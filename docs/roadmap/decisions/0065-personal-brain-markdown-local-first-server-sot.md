@@ -1,10 +1,10 @@
 # ADR-0065 — Sổ tay cá nhân (second brain): thư mục markdown local-first do user sở hữu, bản chính trên MinIO per-user có versioning, chỉ mục semantic tái dùng `typed_store` namespace `user:<sub>`; sổ tay là Context, không bao giờ là policy, không vào KB chính thức
 
 **Status:** Proposed — chờ B duyệt cùng `approve spec v3-digital-workforce` (trả lời OQ-13, OQ-14)
-**Date:** 2026-10-14
-**Decider:** KhoiPD (B)
+**Date:** 2026-10-14 (vòng 3)
+**Decider:** KhoiPD (B — Builder, CTO)
 **Author (M):** agent (Claude Code)
-**Approver (A):** ⬜ chờ
+**Approver (A):** **KhoiPD (CTO)** — ⬜ chờ ký **Responsible AI Checklist** + **DPIA Sổ tay** (dữ liệu cá nhân nhân viên) trước merge; miễn RAI phải ghi trong một ADR riêng (rules §11).
 **BMAD Delegation Level:** **L3** (dữ liệu cá nhân nhân viên; quyền riêng tư)
 **Affected pillars / streams:** Pillar 04 (`services/runtime/brain/`, `memory/typed_store.py`, kỹ năng narrative/report/notify) · Pillar 03 (Cowork "Sổ tay của tôi") · Pillar 06 (owner-only RBAC, audit, retention)
 **Related plan(s):** spec R-15, T-18, OQ-13, OQ-14 · kiến trúc §8 (D8) · ADR-0058 (nhân viên số cá nhân), ADR-0059 (client), ADR-0066 (sync qua kênh Edge)
@@ -26,10 +26,19 @@ B yêu cầu (2026-10-14): mỗi người dùng RAI Cowork có persona riêng �
 6. **Ghi nhớ**: agent **đề xuất** mục memory → user xác nhận trong Cowork; auto-ghi chỉ cho loại low-risk theo policy (dữ liệu), có audit; mọi read/write của agent ghi sự kiện (file, lý do, run_id) và hiển thị cho user.
 7. **Quyền riêng tư**: owner-only (admin thấy metadata/dung lượng, không nội dung); export/xoá toàn bộ là quyền user; không dùng huấn luyện; không chia sẻ ngang (kiến thức chung → KB); retention theo tenant; redact trước LLM kể cả dữ liệu của chính user. Mã hoá: khoá tenant (v3), khoá per-user là nâng cấp sau nếu B yêu cầu (OQ-13).
 
-## Cập nhật quyết định (B, 2026-10-14)
+## Cập nhật quyết định (B, 2026-10-14 — vòng 2 + vòng 3)
 
-- **Object store = S3** (OQ-13): bản chính sổ tay nằm trên S3-compatible qua `services/infra/s3_client.py` — MinIO chỉ cho kind local; prod là FPT Cloud S3 hoặc AWS S3 (multi-cloud). Bucket versioning + SSE; khoá tenant trong v3.
-- **KB chính thức không nhận persona_bundle** (OQ-14 = không) — giữ nguyên Decision §4.
+**Vòng 2 (OQ-13, OQ-14):**
+- **Object store = S3**: bản chính sổ tay nằm trên S3-compatible qua `services/infra/s3_client.py` (hiện có) — MinIO chỉ cho kind local. Bucket versioning + SSE.
+- **KB chính thức không nhận `persona_bundle`** (OQ-14 = không) — giữ nguyên Decision §4.
+
+**Vòng 3:**
+1. **S3 prod: FPT Cloud **hoặc** AWS đều được** (B chốt, SoT §7) — cả hai đi qua cùng một client S3-compatible `services/infra/s3_client.py`, chọn theo quyết định vùng/vận hành của DevOps, **không** phải quyết định kiến trúc trong ADR này. *(Board review §8 dòng 38 đề xuất "mặc định FPT Cloud, AWS chỉ theo OQ-24" — **B quyết khác ở vòng 3**: hai lựa chọn ngang nhau; dòng 38 coi như đã xử lý theo quyết định của B.)*
+2. **Mã hoá: khoá TENANT trong v3.** Khoá per-user là nâng cấp sau nếu B yêu cầu (đánh đổi: agent trên cluster sẽ không đọc được phần mã hoá bằng khoá user).
+3. **Client đồng bộ là Rust trong host Tauri, không còn sidecar Python** (ADR-0059 vòng 3): watcher thư mục + hash + sync hai chiều viết **Rust**; hợp đồng frame đồng bộ nằm trong **một** schema `edge_job.schema.json` (ADR-0066) — **không** enum thứ hai cho sổ tay.
+4. **Redaction phải FAIL-CLOSED trên đường sổ tay** (board review §8 dòng 24): sự thật đã verify — `services/runtime/ai/redactor.py` hiện **tự tắt NER khi lỗi** (`except (Exception, SystemExit)` ⇒ `_presidio_disabled = True` + warning, dòng ~352-354) tức **fail-open**. Với dữ liệu sổ tay cá nhân, lỗi redaction MUST **raise** (không gửi text sang LLM); sửa code trong cùng MR với T-18 và có test đỏ-khi-gỡ.
+5. **Retention/partition** (board review §8 dòng 40): `brain_access_log` MUST **partition theo tháng + DETACH** theo khuôn `services/runtime/migrations/domain_period_dataset.py`, cron chung `services/runtime/memory/maintenance.py`.
+6. **API không tiền tố version** (ADR-0069): `/brain/*` (không `/v3/brain`); owner-only, auth default DENY, audit mọi read/write.
 
 ## Consequences
 
@@ -55,15 +64,18 @@ B yêu cầu (2026-10-14): mỗi người dùng RAI Cowork có persona riêng �
 ## Implementation Tasks
 
 ### Backend
-- `services/runtime/brain/{store,indexer,bundle,lint}.py` (mới); `migrations/user_brain_files.py`; `services/api/routes_v3_brain.py` (owner-only, audit) (spec T-18).
-- Kỹ năng narrative/report/notify nhận `persona_bundle` (schema `persona_bundle.schema.json`); S1 Cổng ý định ghép bundle.
+- `services/runtime/brain/{store,indexer,bundle,lint}.py` (mới); migration `user_brain_files` + `brain_access_log` (**partition tháng**); `services/api/routes_brain.py` (mới) — `/brain/*` **không tiền tố version**, owner-only, audit (spec T-18).
+- `services/runtime/ai/redactor.py` (hiện có) — **sửa fail-open → fail-closed** cho đường sổ tay/LLM (board review §8 dòng 24).
+- Kỹ năng narrative/report/notify nhận `persona_bundle` (schema `persona_bundle.schema.json`, mới); S1 Cổng ý định ghép bundle (ADR-0064).
 
 ### Client
-- Cowork "Sổ tay của tôi": watcher thư mục, sync, duyệt mục nhớ đề xuất, nhật ký đọc.
+- Cowork "Sổ tay của tôi" (**Rust trong host Tauri**, ADR-0059): watcher thư mục, sync hai chiều, duyệt mục nhớ đề xuất, nhật ký đọc. Không sidecar Python.
 
 ### Tests
-- Sửa `style.md` ⇒ email nháp đổi giọng; admin đọc nội dung ⇒ 403; injection trong md không đổi policy/fact; `local_only` không lên server; xoá app → liên kết lại → sổ tay còn nguyên.
+- Sửa `style.md` ⇒ email nháp đổi giọng; admin đọc nội dung ⇒ 403; injection trong md không đổi policy/fact; `local_only` không lên server; xoá app → liên kết lại → sổ tay còn nguyên; **redaction lỗi ⇒ raise, 0 byte gửi sang LLM** (đỏ-khi-gỡ).
 
 ## References
 
-- Kiến trúc §8 (D8) · spec R-15, OQ-13, OQ-14 · ADR-0057, 0058, 0059, 0066 · mẫu memory Claude Code (`~/.claude/projects/*/memory`), Obsidian vault (file thường), Claude Cowork folder permissions.
+- Kiến trúc §8 (D8) · spec R-15, OQ-13, OQ-14 · ADR-0057, 0058, 0059, 0064, 0066, **0069**
+- SoT quyết định: `docs/_handoff/v3-digital-workforce-decisions-2026-10-14.md` §3, §7 · Board review `docs/architecture/v3-digital-workforce-board-review.html` §8 dòng 19, 24, 38, 40
+- Mẫu memory Claude Code, Obsidian vault (file thường), Claude Cowork folder permissions

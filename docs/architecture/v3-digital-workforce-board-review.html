@@ -84,6 +84,7 @@
       <li><a href="#ch8">Danh sách sửa sự thật trong SDD / ADR (áp dụng ngay, không chờ quyết định)</a></li>
       <li><a href="#ch9">Pre-mortem: 6 cách thất bại trong 12 tháng</a></li>
       <li><a href="#ch10">Việc tiếp theo &amp; cách dùng tài liệu này</a></li>
+      <li><a href="#ch11">Quyết định của B — 2026-10-14</a> <span class="muted small">(phản hồi, thêm sau board review)</span></li>
     </ol>
   </section>
 
@@ -418,6 +419,121 @@
       <li>Rồi mới <code>approve spec v3-digital-workforce</code> → orchestrator <code>docs/_handoff/v3-digital-workforce.md</code> → chặng 1.</li>
     </ol>
     <p class="muted small">Nguồn: 13 báo cáo gốc (EN, ≤ 1 800 từ mỗi báo cáo, 24 421 từ tổng) tại <code>docs/architecture/_board/v3-digital-workforce/01…13-*.md</code> + <code>BRIEF.md</code> (đề bài chung). Mọi số đếm trong tài liệu này đã được từng reviewer grep/đọc trên nhánh <code>feat/khoipd-v3-digital-workers</code> ngày 2026-10-14; mục đánh dấu "unverified" giữ nguyên trạng thái đó.</p>
+  </section>
+
+  <h2 id="ch11">11 · Quyết định của B — 2026-10-14</h2>
+  <section class="card">
+    <div class="callout ok"><b>Section này là phản hồi của B (KhoiPD, CTO) sau khi đọc board review. §1–§10 ở trên giữ nguyên, không sửa một chữ.</b> Nguồn: <code>docs/_handoff/v3-digital-workforce-decisions-2026-10-14.md</code> (vòng 3, ngày 2026-10-14) — là nguồn sự thật duy nhất cho lượt cập nhật tài liệu v3. Ba thay đổi nền làm một số câu hỏi của board không còn đối tượng: (1) <b>v3 = AgentOS, hệ thống MỚI</b> trong repo riêng <code>agentos</code>, không còn là nâng cấp tại chỗ AgentOps v2; (2) <b>đội thực thi là AI agent thuần tuý</b>, song song tối đa — năng lực đo bằng số stage/agent, không bằng "kỹ sư × tuần"; (3) <b>kiến trúc đa ngôn ngữ</b> (Python · TypeScript · Rust) với BFF token-handler, Edge Gateway Rust và <b>bỏ hẳn sidecar Python trên máy</b> — ba thứ này KHÔNG có trong board review (§11.5).</div>
+
+    <h3>11.1 Nền thay đổi: v3 là deployment mới, chạy song song v2</h3>
+    <ul>
+      <li><b>Repo + deployment riêng</b>: <code>agentos</code> (GitLab <code>frt-public-projects/aix-bo/agentos</code>, tách từ frt-aix-bo @4588cb94), domain AgentOS (local <code>agentos.test</code>), chạy <b>song song</b> với AgentOps v2.</li>
+      <li><b>DB mới, tên sạch từ đầu</b> (<code>workers</code>, <code>skills</code>, <code>job_roles</code>, <code>runs</code>…): không <code>RENAME</code> tại chỗ, không compat-view, không alias.</li>
+      <li><b>ETL v2 → v3 thay cho cutover</b>: job chạy lại được (idempotent), có đối soát số dòng/checksum — workflow + version, recording, KB (văn bản + chunk + FAQ), user/role/tenant, lịch sử run <b>90 ngày gần nhất</b>; run cũ hơn ở lại v2 chế độ chỉ-đọc.</li>
+      <li><b>Chuyển user dần theo bộ phận</b>; tắt v2 sau khi bộ phận cuối chuyển xong + 30 ngày.</li>
+      <li><b>Local</b>: dùng chung kind cluster <code>ho-agentops</code>, thêm namespace <code>agentos</code> + <code>agentos-infra</code> (PG/Keycloak/Temporal/MinIO riêng), host <code>agentos.test</code> trên cùng ingress-nginx (cách <code>frt-data</code> đang làm).</li>
+      <li><b>Brand hạ tầng</b>: chart/image/namespace mới đặt <code>agentos-*</code>; env prefix chốt trong <b>ADR-0069</b> (<code>AGENTOS_*</code> cho deployment mới; ETL đọc cấu hình v2 riêng). <b>Cả metric namespace</b>: mọi series Prometheus mới của v3 dùng prefix <code>agentos_</code> (ADR-0069 §6), chỉ 3 định danh kế thừa được carve-out có tên. ⇒ <b>đảo đề xuất của board ở §8/§10 ("giữ brand <code>agentops_*</code> metric và <code>AGENTOPS_*</code> env", OQ-19)</b>: lý do không phải thương hiệu mà là hai hệ chạy song song cùng bị scrape ⇒ series trùng tên không phân biệt được nguồn.</li>
+    </ul>
+
+    <h3>11.2 OQ-23 … OQ-38 — quyết định của B</h3>
+    <p class="small muted">Nhãn: <span class="pill go">đồng ý</span> = chấp nhận đề xuất board ở §6 · <span class="pill cgo">khác board</span> = quyết định khác, kèm lý do ngắn · <span class="pill p3">không còn</span> = câu hỏi mất đối tượng vì v3 là hệ thống mới.</p>
+    <div class="tablewrap"><table>
+      <tr><th>OQ</th><th>So với board</th><th>Quyết định của B</th></tr>
+      <tr><td><b>OQ-23</b><br/><span class="muted small">cutover rename DB</span></td><td><span class="pill p3">không còn</span></td><td>Không có cutover: v3 là <b>deployment mới + DB mới</b>, schema đặt tên sạch từ đầu ⇒ không cửa sổ bảo trì, không compat-view, không release chuyển tiếp 2 tên activity, không freeze <code>ci</code>. Thay bằng <b>ETL v2 → v3</b> (§11.1). <i>Lý do khác board:</i> board giả định rename tại chỗ trên DB AgentOps v2 đang sống; B thay bằng hệ thống mới chạy song song.</td></tr>
+      <tr><td><b>OQ-24</b><br/><span class="muted small">đồng thuận · DPIA · A · S3</span></td><td><span class="pill go">đồng ý</span> + <span class="pill cgo">khác board</span></td><td><b>A (Approver) cho mọi L3+, RAI checklist, DPIA, đồng thuận replay/desktop automation = KhoiPD (CTO)</b>. DPIA ×3 (Cowork, Sổ tay, HO) vẫn làm. <b>S3 prod: FPT Cloud hoặc AWS đều được</b> (qua <code>services/infra/s3_client.py</code>, S3-compatible) — <i>khác board</i> (board: mặc định FPT Cloud, AWS chỉ theo quyết định vùng riêng); client đã S3-compatible nên không khoá một nhà cung cấp.</td></tr>
+      <tr><td><b>OQ-25</b><br/><span class="muted small">năng lực · cohort · demo</span></td><td><span class="pill cgo">khác board</span></td><td>Đội thực thi = <b>AI agent thuần tuý</b>, song song tối đa ⇒ <b>dòng năng lực "kỹ sư × tuần" không áp dụng</b>; đo bằng số stage/agent. Cohort pilot ~<b>10 kế toán FPTShop (Win + mac)</b> — board đề xuất Windows. Mốc demo BOD = <b>chặng 1</b> (giữ như board). <i>Lý do:</i> không còn ràng buộc headcount con người.</td></tr>
+      <tr><td><b>OQ-26</b><br/><span class="muted small">HO đọc/ghi</span></td><td><span class="pill go">đồng ý</span></td><td>HO chỉ <b>đọc/tổng hợp</b> (<code>WITH CHECK</code> giữ home); gộp <code>frt</code> → <code>ho</code>; đọc chéo live chỉ sau khi RLS enforce thật. Bổ sung: <b>admin tenant HO = KhoiPD</b>.</td></tr>
+      <tr><td><b>OQ-27</b><br/><span class="muted small">bake-off decision tier</span></td><td><span class="pill go">đồng ý</span></td><td>ADR-0063 giữ: readout logprob trên <b>Gemma 4 tự host</b> mặc định; cánh EVAL = Quyet-1.0-Medium/Large, H2O-Lightning-4B; <b>không dùng Jev API</b>. Bake-off VI không đạt ⇒ <b>T1 off, clarify-only</b>; gate cứng <code>wrong_route = 0</code> + <code>rbac_leak = 0</code> + ECE-CI. <b>Có GPU 80 GB</b>; còn thiếu endpoint vLLM GPU ⇒ tới khi có thì clarify-only (§11.7).</td></tr>
+      <tr><td><b>OQ-28</b><br/><span class="muted small">máy có chạy op?</span></td><td><span class="pill go">đồng ý</span></td><td>Chỉ input/evidence; xoá <code>'op'</code> khỏi enum <code>edge_jobs.kind</code>. Lý do mạnh hơn board: <b>bỏ hẳn sidecar Python trên máy</b> ⇒ máy không có interpreter; op xác định chạy ở <b>server</b>. "Làm tối đa theo use case" = mở rộng năng lực tay của máy (trình duyệt, file, desktop automation), không mang interpreter lên máy.</td></tr>
+      <tr><td><b>OQ-29</b><br/><span class="muted small">scheme path API</span></td><td><span class="pill cgo">khác board</span></td><td><b>API path theo resource, KHÔNG tiền tố version</b>: <code>/workers</code>, <code>/skills</code>, <code>/runs</code>…, không alias. <i>Lý do khác board</i> (board: <code>/v3/…</code> cho resource mới, giữ prefix hiện tại cho resource đổi tên): v3 là API/deployment riêng, không chia bề mặt với v2 nên không cần tiền tố phân biệt.</td></tr>
+      <tr><td><b>OQ-30</b><br/><span class="muted small">i18n ui-v2</span></td><td><span class="pill cgo">khác board</span></td><td><b>Làm EN luôn trong v3</b> — ui-v2 đã có lớp i18n. <i>Lý do khác board</i> (board: vi-only ở v3, i18n là task v3.1): chi phí thêm lớp i18n mà board giả định không còn tồn tại.</td></tr>
+      <tr><td><b>OQ-31</b><br/><span class="muted small">wizard "Dạy việc"</span></td><td><span class="pill go">đồng ý</span></td><td>ui-v2 <b>Tier-0/1</b> cho người dùng; legacy builder = <b>Tier-2</b>; worker cá nhân <b>tự tạo</b>, picker chỉ hiện khi user có quyền publish bộ phận.</td></tr>
+      <tr><td><b>OQ-32</b><br/><span class="muted small">bước máy theo lịch · bề mặt HR</span></td><td><span class="pill go">đồng ý</span> + <span class="pill cgo">khác board</span></td><td>Chặng 2 = <code>login_required</code> push + "chạy khi tôi mở máy"; <b>hands-free ở chặng 3</b> (đồng ý board). <b>Đảo so với board: mobile Tauri làm NGAY trong v3; FPT Chat inbound để sau</b> (board đề xuất ngược lại) — shell Tauri đã là một phần kiến trúc, còn inbound FPT Chat phụ thuộc phía đối tác.</td></tr>
+      <tr><td><b>OQ-33</b><br/><span class="muted small">credential replay trên máy</span></td><td><span class="pill cgo">khác board</span></td><td><b>KHÔNG clone profile Chrome</b> (Chrome 136+ chặn CDP trên profile mặc định; bản copy đổi khoá ⇒ mất cookie; App-Bound Encryption trên Windows; EDR coi là đánh cắp cookie). Chọn <b>cả A + B, một engine</b>: <b>(B) extension trong Chrome/Edge user đang dùng = mặc định</b> khi user đang làm — dùng phiên sẵn có, kể cả trang không-SSO như cổng thuế; thanh báo điều khiển hiển thị; user approve khi chạy. <b>(A) profile riêng do Cowork quản</b> cho bước chạy theo lịch khi user không mở Chrome (user đăng nhập từng trang 1 lần, phiên lưu lâu) — cùng extension cài trong profile đó. Tải file: <code>chrome.downloads</code> bắt file → native messaging báo path → Tauri đọc trong thư mục đã grant, hash, upload S3 presigned làm input/evidence; upload vào form bằng <code>DOM.setFileInputFiles</code>. <i>Khác board</i>: board chỉ lấy context riêng Cowork + cookie vault cho recording không-SSO; B thêm extension-trong-trình-duyệt-user làm engine mặc định và loại hẳn mọi hình thức copy profile.</td></tr>
+      <tr><td><b>OQ-34</b><br/><span class="muted small">học từ confirm</span></td><td><span class="pill go">đồng ý</span> + mở rộng</td><td>Đồng ý cả hai: <code>origin='confirmed'</code> <b>owner-scoped</b>, thăng tenant-wide bằng <b>job định kỳ có re-eval</b>; ngưỡng per-intent quyết sau đường cong bake-off đầu. <b>Mở rộng (mới, không có trong board)</b>: chế độ làm việc kiểu Claude — xem bảng ở §11.5.</td></tr>
+      <tr><td><b>OQ-35</b><br/><span class="muted small">Redis HA · revoke</span></td><td><span class="pill cgo">khác board</span> (nhẹ)</td><td>Redis CI/prod <b>giả định đã HA</b> ⇒ không lấy chart HA / chaos Redis làm <b>điều kiện</b> vào chặng (chaos test vẫn nên có). Revoke <b>≤ 5 s cho WSS</b>; <b>long-poll ≤ 5 s + hold</b> (đồng ý board). <i>Khác board</i>: board đặt "nếu không HA ⇒ ledger + chaos Redis bắt buộc" làm cổng.</td></tr>
+      <tr><td><b>OQ-36</b><br/><span class="muted small">Inside/SSC · MCP</span></td><td><span class="pill go">đồng ý</span> + bổ sung</td><td>Inside/SSC dùng <b>SSO công ty riêng (khác Keycloak) — sẽ broker vào Keycloak</b> (identity brokering) để hệ thống công ty nhận token user; SSC cần user login qua SSO đó. <b>Hầu hết hệ thống sẽ expose MCP thật.</b> Spike chứng minh trước; không được ⇒ adapter REST→MCP; in-doubt ⇒ human task. Chưa có metadata SSO ⇒ <b>Golden 2 chạy mock MCP</b> rồi spike sau.</td></tr>
+      <tr><td><b>OQ-37</b><br/><span class="muted small">ký số · quyền thiết bị</span></td><td><span class="pill go">đồng ý</span> + <span class="pill cgo">khác board</span></td><td>Có <b>account enterprise ký số</b> (iOS/Android). Còn cần kiểm: <b>cert Windows Authenticode</b> (riêng) + <b>Apple Developer ID</b> cho notarize macOS — B kiểm; chỉ chặn <b>phát hành pilot</b>, dev chạy bản chưa ký. <code>devices.manage</code> = <b>chỉ IT</b> (<i>khác board</i>: board cho self-enrol). Capability <code>screen</code>/<code>desktop_action</code> = <b>user tự duyệt trên máy họ</b> (<i>khác board</i>: board yêu cầu quản lý duyệt) — máy là của chính user, duyệt tại máy là nơi quyết định đúng. Vision fallback: <b>hoãn</b> (đồng ý). Kỹ năng scope <code>personal</code>: L ≤ 2 tự duyệt, L ≥ 3 cần approver (tạm). Rust toolchain đã cài trên máy dev (rustup stable); chặng 2 cần <b>1 máy Windows có OpenSSH</b> cho E2E từ xa.</td></tr>
+      <tr><td><b>OQ-38</b><br/><span class="muted small">vị trí rename vật lý</span></td><td><span class="pill p3">không còn</span></td><td><b>Không có rename vật lý ở bất kỳ chặng nào</b>: v3 sinh ra đã dùng tên sạch. Kéo theo mất luôn: codemod <code>services/ui</code> legacy, data-migration ma trận permission RBAC, rename 27 constraint/index, đổi thuộc tính OTel + dashboard/alert (deployment mới dựng dashboard theo tên mới). Thay vào đó là brand + env prefix của hệ mới (§11.1, ADR-0069). Bỏ cột <code>archetype</code> trên <code>workers</code> (thay bằng <code>job_roles.default_skill_types</code>) — schema mới không sinh cột này. <i>Khác board</i>: board chia 2 phương án "chặng 3" vs "v3.1"; cả hai không còn đối tượng.</td></tr>
+    </table></div>
+
+    <h3>11.3 Bảy P0 — trạng thái xử lý</h3>
+    <div class="tablewrap"><table>
+      <tr><th>ID</th><th>Trạng thái</th><th>Xử lý</th></tr>
+      <tr><td><b>B-P0-1</b><br/><span class="muted small">rename DB vs replay-mọi-boot</span></td><td><span class="pill go">đóng</span></td><td><b>Đóng do hệ thống mới</b>: không có <code>RENAME</code> nào để đối đầu cơ chế replay-DDL-mỗi-boot; DB mới sinh ra đã là <code>workers</code>. Cùng với đó mất luôn OQ-23 (cửa sổ bảo trì) và B-P1-13 (hook pre-upgrade). Nghĩa vụ còn lại chuyển sang <b>ETL v2 → v3</b>: idempotent + đối soát số dòng/checksum (§11.1).</td></tr>
+      <tr><td><b>B-P0-2</b><br/><span class="muted small">CHECK sai tên, thiếu 'active'</span></td><td><span class="pill cgo">xử lý lượt này</span></td><td>Xử lý trong spec/SDD lượt này: tập trạng thái viết sạch một lần cho schema mới qua cơ chế <code>status_checks</code> (không DDL ad-hoc, không swap CHECK trên data đang sống). Phần map data <code>'active' → 'published'</code> chuyển vào <b>ETL</b>, có đếm + log.</td></tr>
+      <tr><td><b>B-P0-3</b><br/><span class="muted small">readout T1 hoà phiếu</span></td><td><span class="pill cgo">xử lý lượt này</span></td><td>Vẫn còn nguyên giá trị vì readout logprob là mặc định (ADR-0063). Sửa trong SDD ch.3.4 + ADR-0063 lượt này: ký hiệu 1-token (A/B/C…), assert lúc khởi động trên tokenizer được serve, báo position bias, test đỏ-khi-gỡ.</td></tr>
+      <tr><td><b>B-P0-4</b><br/><span class="muted small">confirmation không ràng buộc args</span></td><td><span class="pill cgo">xử lý lượt này</span></td><td>Sửa trong SDD ch.7.3 lượt này: <code>plan_hash = sha256(tool, canonical_json(args))</code>, dùng 1 lần, TTL ≤ 15 phút, cùng tenant; test "cùng confirmation + args đổi ⇒ 0 gọi ra ngoài".</td></tr>
+      <tr><td><b>B-P0-5</b><br/><span class="muted small">WebView tự duyệt · không CSP</span></td><td><span class="pill cgo">xử lý lượt này</span> + mạnh hơn</td><td>Sửa lượt này (overlay duyệt là cửa sổ native, bỏ <code>approve_task</code> khỏi IPC, CSP chặt, <code>withGlobalTauri=false</code>) <b>và</b> được gia cố bằng quyết định mới <b>BFF token-handler</b> (ADR-0068): trình duyệt không bao giờ giữ access/refresh token ⇒ XSS không còn lấy được token. Lý do đã kiểm: ui-v2 hiện lưu bearer trong <code>localStorage</code> (<code>services/ui-v2/src/lib/authToken.ts</code>, key <code>agentops-v2.token</code>).</td></tr>
+      <tr><td><b>B-P0-6</b><br/><span class="muted small">không số đo · không kế hoạch có ngày</span></td><td><span class="pill cgo">xử lý lượt này</span> (một phần thay)</td><td><b>R-29 Product metrics + baseline funnel giữ nguyên</b> và vào spec lượt này. Phần "kế hoạch có ngày theo kỹ sư × tuần" <b>được thay</b>: đội là AI agent, kế hoạch tính bằng stage/agent song song (OQ-25) — số đo "done" mỗi chặng vẫn là cổng phát hành.</td></tr>
+      <tr><td><b>B-P0-7</b><br/><span class="muted small">chưa có bằng chứng client chạy trên PC công ty</span></td><td><span class="pill cgo">xử lý lượt này</span> + spike giữ</td><td>Giữ làm cổng, nhưng <b>hình dạng kỹ thuật đã đổi</b> nên bớt đúng 2 nguồn báo động EDR mà board nêu: <b>không còn sidecar Python/PyInstaller + Playwright đóng gói</b> (desktop automation viết Rust trong Tauri) và <b>không còn copy profile Chrome</b> (extension MV3 trong trình duyệt user — OQ-33). Spike đóng gói vẫn chạy trước, nay cho <b>Windows + macOS cùng lúc</b>. Cert ký số còn mở (§11.7) — chặn phát hành pilot, không chặn dev.</td></tr>
+    </table></div>
+
+    <h3>11.4 Release train — 3 chặng chạy song song <span class="pill cgo">khác board</span></h3>
+    <p>Giữ nguyên 3 chặng và nội dung của board ở §5, <b>đổi cách chạy</b>: không tuần tự. Việc gây conflict file làm trước, phần còn lại song song tối đa.</p>
+    <div class="flow">
+      <div class="fnode gate"><span class="t">Bước 0 · Schema + tên mới (barrier ngắn)</span><span class="d">Làm <b>ĐẦU TIÊN</b> vì đây là thứ gây conflict file: schema DB mới (<code>workers</code>, <code>skills</code>, <code>job_roles</code>, <code>runs</code>…), tên module/route theo hệ mới, hợp đồng OpenAPI + JSON Schema làm SoT cho codegen 3 ngôn ngữ.</span><span class="m">Xong bước này ⇒ mọi việc khác chạy song song ngay khi không đụng cùng file</span></div>
+    </div>
+    <div class="flow">
+      <div class="fnode srv"><span class="t">Chặng 1 · "Tin cậy lần chạy" (web)</span><span class="d">Nội dung như §5 · ETL v2 → v3 thay cho cutover · <b>Golden 2 chạy mock MCP</b> (chưa có metadata SSO) · R-29 metrics + baseline · DPIA/Nghị định 13 bắt đầu · <b>EN làm luôn</b> (OQ-30)</span><span class="m"><b>Mốc demo BOD</b> (giữ như board)</span></div>
+      <span class="farrow">∥</span>
+      <div class="fnode dev"><span class="t">Chặng 2 · "Làm việc nơi có dữ liệu"</span><span class="d"><b>Windows + macOS CÙNG LÚC</b> (board: Windows trước) · <b>Linux trong v3 nhưng sau</b>, chỉ tay trình duyệt + file, không desktop automation · extension MV3 + profile riêng Cowork (OQ-33) · Edge Gateway <b>Rust</b> · <code>login_required</code> push + "chạy khi tôi mở máy" · <b>mobile Tauri làm ngay</b>; FPT Chat inbound để sau</span><span class="m">Gate vào = spike đóng gói ký số/EDR, nay cho cả Win + mac</span></div>
+      <span class="farrow">∥</span>
+      <div class="fnode out"><span class="t">Chặng 3 · "Lực lượng số"</span><span class="d"><b>Không còn rename lõi vật lý</b> (OQ-38) · desktop_action Windows (UIA + COM) rồi macOS AX · R-12 promote recording · R-15 sổ tay · R-18 A2A inbound + delegate nội bộ · R-19 HO đọc chéo (sau khi RLS enforce) · Golden 1 đầy đủ · T1 decision tier khi có endpoint vLLM GPU · <b>marketplace khép vòng đủ trong v3</b> (publish → install materialize → uninstall/upgrade)</span><span class="m">Số đo "done" của §5 giữ nguyên làm cổng phát hành của chặng</span></div>
+    </div>
+    <div class="callout"><b>Khác board ở đâu.</b> Board yêu cầu chặng sau <b>chỉ bắt đầu</b> khi chặng trước đạt số đo (tuần tự, có cohort pilot từng chặng). B cho <b>3 chặng chạy song song</b>: điều kiện song song duy nhất là <b>không sửa chung file</b> (rules §2), phụ thuộc thật thì tách stage trong DAG. Số đo "done" mỗi chặng <b>vẫn giữ</b> nhưng là cổng <b>phát hành của chính chặng đó</b>, không còn là cổng khởi động của chặng sau. Lý do: đội là AI agent, số nhánh song song không bị giới hạn bởi headcount; cái giới hạn là conflict file và phụ thuộc dữ liệu.</div>
+
+    <h3>11.5 Quyết định MỚI — không có trong board review</h3>
+    <h4>a) Kiến trúc đa ngôn ngữ (ADR-0067)</h4>
+    <div class="tablewrap"><table>
+      <tr><th>Tầng</th><th>Công nghệ</th></tr>
+      <tr><td>Web UI · WebView Cowork/mobile</td><td>TypeScript + React (ui-v2)</td></tr>
+      <tr><td><b>BFF</b> <span class="pill go">mới</span></td><td><b>TypeScript · Node · Fastify 5.12.7</b> · <code>openid-client</code> 6.8.8 — token-handler, ghép dữ liệu theo màn hình, relay SSE. <b>KHÔNG logic nghiệp vụ, KHÔNG gọi LLM, KHÔNG tự kiểm quyền thay core.</b> Cowork/mobile dùng PKCE + keychain, gọi cùng endpoint ghép bằng bearer.</td></tr>
+      <tr><td>Domain API + AI harness + Temporal worker + op/replay server</td><td>Python (giữ)</td></tr>
+      <tr><td>HTTP server core</td><td>Python + <b>Granian 2.8.4</b> (nhiều worker/pod) thay uvicorn; msgspec 0.22 / orjson 3.13 ở đường nóng; polars ưu tiên; profile <code>py-spy</code> trước khi tối ưu. Baseline đo: ~5,3 rps/pod (1 core event-loop), <code>docs/_handoff/enterprise-scale-25k-stage-2-perf-done.md</code>.</td></tr>
+      <tr><td><b>Edge Gateway</b> <span class="pill go">mới</span></td><td><b>Rust (tokio + axum)</b></td></tr>
+      <tr><td>MCP gateway công ty</td><td>agentgateway (Rust) / ContextForge (Python) — ADR-0061 nhánh OSS</td></tr>
+      <tr><td>Desktop/mobile shell</td><td>Rust · Tauri 2 (CLI 2.12.2)</td></tr>
+      <tr><td><b>Sidecar Python trên máy: BỎ</b> <span class="pill p0">mới</span></td><td>Desktop automation viết <b>Rust trong Tauri</b> (crate <code>windows</code> UIA/COM; macOS AX). Điều khiển trình duyệt = <b>extension TS</b> (MV3, <code>chrome.debugger</code>, <code>chrome.downloads</code>) + native messaging → Tauri.</td></tr>
+    </table></div>
+    <ul>
+      <li><b>Không thêm Go.</b> Backend = 3 ngôn ngữ (Python · TypeScript · Rust). Ngôn ngữ thứ 4 cần ADR + số đo.</li>
+      <li><b>Luật polyglot</b>: <b>contract-first</b> (OpenAPI + JSON Schema trong repo = SoT; codegen TS <code>openapi-typescript</code> 7.13 / Rust serde / Python pydantic; CI fail khi lệch) · guardrail ngang nhau (ruff · eslint · clippy; size budget; config tập trung; pre-commit cho cả 3) · OTel xuyên BFF → core → worker → edge; <code>/metrics</code> mọi service.</li>
+      <li><b>KHÔNG port toàn bộ sang Rust</b> — nghẽn đo được là event-loop / DB pool / race, không phải ngôn ngữ; Temporal Rust SDK mới GA 2026-09-23; Playwright không có binding Rust chính thức.</li>
+    </ul>
+    <h4>b) BFF token-handler (ADR-0068)</h4>
+    <ul>
+      <li>Trình duyệt <b>không bao giờ</b> giữ access/refresh token: cookie HttpOnly/Secure/SameSite, token ở server. Lý do đã kiểm: ui-v2 hiện lưu bearer trong <code>localStorage</code> ⇒ XSS lấy được token (liên quan B-P0-5).</li>
+      <li>CSRF: SameSite + double-submit / kiểm Origin. WebView Cowork <b>không được</b> gọi hành động duyệt — duyệt hiệu ứng ghi đi qua overlay native, có CSP (B-P0-5 vẫn áp).</li>
+    </ul>
+    <h4>c) Chế độ làm việc kiểu Claude (mở rộng OQ-34)</h4>
+    <div class="tablewrap"><table>
+      <tr><th>Chế độ</th><th>L0–L1</th><th>L2 (ghi đảo ngược được)</th><th>L3+ (không đảo ngược)</th></tr>
+      <tr><td>Hỏi trước</td><td>hỏi</td><td>hỏi</td><td>hỏi</td></tr>
+      <tr><td>Lập kế hoạch</td><td>chạy</td><td>trình kế hoạch, chờ OK</td><td>trình kế hoạch, chờ OK</td></tr>
+      <tr><td>Tự chạy an toàn</td><td>chạy</td><td>chạy</td><td>hỏi</td></tr>
+      <tr><td>Autonomous</td><td>chạy</td><td>chạy</td><td>hỏi — trừ khi admin tenant mở trần cho bộ phận/quy trình ⇒ chạy, <b>có Undo 30 s</b> trước khi gửi đi</td></tr>
+    </table></div>
+    <p class="small">Chế độ user chọn chỉ có hiệu lực <b>dưới trần policy</b> của admin; mọi L3+ ghi audit.</p>
+
+    <h3>11.6 Quyết định khác chốt kèm</h3>
+    <ul>
+      <li><b>Tên hiển thị run = "Ca làm"</b> (EN: "Shift") — <span class="pill cgo">khác board</span> (board B-P1-45 đề xuất chốt OQ-1 = "Lần chạy").</li>
+      <li><b>Marketplace/domain pack: khép vòng đủ trong v3</b> (publish → install materialize → uninstall/upgrade) — <span class="pill cgo">khác board</span> (board PO-10 đề xuất OQ-20 = v3.1).</li>
+      <li><b>Golden ý định ≥ 300 câu = synthetic do sub-agent độc lập sinh</b>, B/nghiệp vụ duyệt mẫu 30 câu.</li>
+      <li><b>Tenant HO</b>: chỉ đọc/tổng hợp, gộp <code>frt</code> → <code>ho</code>, admin HO = KhoiPD (xem OQ-26).</li>
+      <li><b>Bỏ cột <code>archetype</code></b> trên <code>workers</code>, thay bằng <code>job_roles.default_skill_types</code> — schema mới không sinh cột này (board để ở v3.1 qua OQ-22).</li>
+      <li><b>Revoke</b> ≤ 5 s cho WSS; long-poll ≤ 5 s + hold (xem OQ-35).</li>
+    </ul>
+
+    <h3>11.7 OQ còn mở sau vòng này</h3>
+    <ol>
+      <li><b>Cert Windows Authenticode + Apple Developer ID</b> (B kiểm) — chặn phát hành pilot, không chặn dev.</li>
+      <li><b>Endpoint vLLM GPU</b> cho bake-off decision tier — chưa có ⇒ clarify-only.</li>
+      <li><b>Metadata SSO công ty</b> (OIDC/SAML, client, tài khoản test) + danh sách endpoint MCP/REST Inside/SSC — chưa có ⇒ Golden 2 mock MCP.</li>
+      <li><b>Máy Windows có OpenSSH</b> cho E2E từ xa (cần đến chặng 2).</li>
+    </ol>
+    <p class="muted small">Ghi chú đọc tài liệu: khi §1–§10 (board) và §11 (B) lệch nhau, <b>§11 thắng</b> — đó là quyết định của B sau khi đọc board. Các dòng board bị mất đối tượng (B-P0-1, OQ-23, OQ-38, B-P1-11…14, B-P1-13) giữ nguyên trong §3/§4 để lưu lịch sử lý luận, không xoá.</p>
   </section>
 </div>
 </body>
