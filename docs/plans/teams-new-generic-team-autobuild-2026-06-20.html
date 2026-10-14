@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Teams/new — đối-soát qua hệ thống TỔNG QUÁT (gỡ hardcode, sửa tầng generic)</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--mut:#6e6e73;--line:#e5e5ea;--accent:#0071e3;--ok:#1a7f37;--warn:#9a6700;--bad:#b3261e;--card:#f5f5f7}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--fg:#f5f5f7;--mut:#a1a1a6;--line:#2c2c2e;--accent:#2997ff;--card:#1c1c1e}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;color:var(--fg);background:var(--bg)}
+.wrap{max-width:980px;margin:0 auto;padding:64px 24px}
+h1{font-size:34px;letter-spacing:-.02em;margin:0 0 8px}h2{font-size:23px;margin:42px 0 12px;padding-top:16px;border-top:1px solid var(--line)}h3{font-size:17px;margin:20px 0 8px}
+.sub{color:var(--mut);font-size:18px;margin:0 0 8px}
+.card{background:var(--card);border-radius:14px;padding:16px 20px;margin:12px 0}
+code{font:13px/1.5 "SF Mono",ui-monospace,Menlo,monospace;background:var(--card);padding:1px 6px;border-radius:5px}
+pre{background:var(--card);border-radius:12px;padding:14px;overflow:auto;font:12.5px/1.5 "SF Mono",ui-monospace,Menlo,monospace}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:600}
+.ok{color:var(--ok);font-weight:700}.warn{color:var(--warn);font-weight:700}.bad{color:var(--bad);font-weight:700}
+.tag{display:inline-block;font-size:12px;padding:2px 9px;border-radius:20px;background:var(--card);color:var(--mut);border:1px solid var(--line)}
+ul,ol{margin:6px 0;padding-left:22px}li{margin:4px 0}
+.del{color:var(--bad)}.keep{color:var(--ok)}.fix{color:var(--accent)}
+</style></head><body><div class="wrap">
+
+<h1>Teams/new — đối-soát qua hệ thống TỔNG QUÁT</h1>
+<p class="sub">Gỡ toàn bộ phần hardcode per-case; làm cho hệ thống <b>tự dựng team persona từ archetype</b> xử lý được lớp UC "đối-soát đa nguồn". CQT 10108/1 chỉ là <b>test</b>.</p>
+<p><span class="tag">branch: harden/uc10-succeed</span> <span class="tag">MR #261</span> <span class="tag">gate: .kiro/steering/architecture-conformance.md</span></p>
+
+<h2>1 · Bối cảnh — sai kiến trúc cần sửa</h2>
+<div class="card">
+<p>Bản build trước (commit <code>4cd7b20</code>/<code>6586ca9</code>) <b>hardcode cho CQT</b>: <code>build_reconciliation_spec</code> (1 agent ôm 13 op), <code>reconciliation_extractor</code>, <code>_intake_reconciliation_bridge</code> (đè định nghĩa), FE reconciliation preset. Tối ưu cho "golden 10108/1 xanh" → <b>đi vòng qua</b> cơ chế tự-dựng-team tổng quát + phá mô hình <b>persona kế thừa archetype, mỗi agent 1 việc</b>.</p>
+<p class="bad">Đây là vi phạm kiến trúc, không phải tính năng đúng. Sửa theo <code>architecture-conformance.md §3</code>.</p>
+</div>
+
+<h2>2 · Thiết kế ĐÚNG (invariant)</h2>
+<p>Hệ thống là <b>nền tảng agent/workflow TỔNG QUÁT</b>: user đưa UC bất kỳ → hệ thống <b>tự</b> chọn archetype → dựng <b>persona</b> (mỗi agent 1 archetype, 1 việc) → nối thành workflow DAG → user <b>review + sửa từng agent qua form Đặc tả</b> → <b>dry-run</b> (golden-gate chặn silent-wrong) → <b>activate</b>. UC (CQT…) là <b>test case</b>, không phải mục đích.</p>
+<table>
+<tr><th>Tầng tổng quát (đã có)</th><th>Vai trò</th></tr>
+<tr><td><code>team_composer.propose_team(analysis)</code></td><td>LLM decompose UC → team {agents[persona, archetype, mission, sources], orchestration[edges]}</td></tr>
+<tr><td><code>operation_synthesizer</code></td><td>mỗi agent → chuỗi op theo archetype (fetch/transform/reconcile/aggregate/report…)</td></tr>
+<tr><td><code>spec_workflow.build_workflow_definition</code></td><td>ráp graph → WorkflowDefinition chạy được</td></tr>
+<tr><td><code>AgentSpecForm</code> / <code>AgentOpChainView</code></td><td>form Đặc tả từng agent — bề mặt user sửa</td></tr>
+<tr><td><code>_intake_golden</code> (R-10)</td><td>golden-gate — chốt đúng/sai, fail-loud (silent-wrong guard)</td></tr>
+<tr><td><code>builtin_usecase*_team.py</code></td><td>SoT cấu trúc team-persona đúng (đối chiếu khi done)</td></tr>
+</table>
+
+<h2>3 · Phát hiện từ điều tra tầng generic</h2>
+<div class="card">
+<p>Tầng tổng quát <b>vốn đã</b> tự dựng team multi-agent. Chỗ thiếu (đã đọc code):</p>
+<ul>
+<li><code>operation_synthesizer</code> (mock) sinh op <b>xấp xỉ/placeholder</b> (reconcile mặc định <code>key=["id"], compare_fields=["amount"]</code> — không phải MAP/đa-cột của CQT); LLM khá hơn nhưng không hoàn hảo.</li>
+<li><b>Đúng thiết kế:</b> auto-propose KHÔNG cần ra 10108/1 ngay — user sửa qua Đặc tả → dry-run → activate. Golden-gate là chốt.</li>
+<li>Hardcode của bản trước đi vòng qua chính cơ chế này → phải gỡ.</li>
+</ul>
+</div>
+
+<h2>4 · Phạm vi: GỠ / GIỮ / SỬA</h2>
+<table>
+<tr><th>Hành động</th><th>Thành phần</th></tr>
+<tr><td class="del">GỠ (hardcode per-case)</td><td><code>services/runtime/ai/reconciliation_chain.py</code>, <code>reconciliation_extractor.py</code>, <code>services/api/_intake_reconciliation_bridge.py</code> + đoạn wiring trong <code>routes_intake.confirm_intake</code>, FE <code>reconciliationPreset.ts</code> + <code>ReconciliationPreset.tsx</code> + hook trong <code>OpChainEditor</code>, các test gắn riêng cho chúng</td></tr>
+<tr><td class="keep">GIỮ (tổng quát, đúng)</td><td>base ops <code>services/runtime/operations/*</code>; golden-gate <code>_intake_golden</code>/<code>_intake_definition</code>; RC-6 <code>_teams_trial_binding</code>; row-cap dry-run; cột-gate + acceptance_criteria crash-fix; <b>form Đặc tả</b> + cải tiến reconcile-picker (<code>agentOpAdapter</code>/<code>OpChainPickers</code>)</td></tr>
+<tr><td class="fix">SỬA (tầng generic)</td><td><code>team_composer</code> (prompt/mock) + <code>operation_synthesizer</code> (op theo archetype) để auto-propose team đối-soát <b>hợp lý</b> cho lớp UC đa-nguồn — generic, không nhồi 10108/1</td></tr>
+</table>
+
+<h2>5 · Stages (exit gate verify bằng lệnh)</h2>
+<table>
+<tr><th>Stage</th><th>Việc</th><th>Exit gate</th></tr>
+<tr><td>0 · Cleanup</td><td>Gỡ 4 hardcode artifact + test gắn riêng; giữ phần generic. <code>grep</code> production composition đặt tên theo use-case = 0.</td><td>Suite còn lại xanh trên PG sau khi gỡ; <code>grep -rinE "reconciliation_(chain|extractor)|_intake_reconciliation_bridge|build_reconciliation_spec" services --include=*.py | grep -v test</code> = 0; FE preset gỡ sạch.</td></tr>
+<tr><td>1 · Soi auto-build</td><td>Chạy mô tả CQT qua luồng THẬT analyze→<code>propose_team</code>→<code>operation_synthesizer</code>→<code>spec_workflow</code>; ghi lại team tự dựng + gap (đủ persona CQT-prep/BI-prep/reconcile/report? op hợp lý?).</td><td>Test (PG) chứng minh luồng generic dựng được team multi-agent cho mô tả CQT (≥4 persona, archetype hợp lệ, graph nối đúng); gap được liệt kê.</td></tr>
+<tr><td>2 · Vá tầng generic</td><td>Vá <code>team_composer</code>/<code>operation_synthesizer</code> để team đề xuất hợp lý cho lớp UC đa-nguồn (generic — lợi cho mọi UC). KHÔNG hardcode CQT.</td><td>Auto-build cho mô tả CQT ra team persona đúng khuôn <code>builtin_usecase*_team</code>; conformance gate §3 = YES toàn bộ.</td></tr>
+<tr><td>3 · Form Đặc tả đủ</td><td>Đảm bảo Đặc tả từng agent sửa được mọi op-kind synthesizer sinh (merge config / transform rename·normalize·filter / derive MAP·Phan_loai / aggregate / reconcile key·compare·tolerance / report columns).</td><td>vitest: mỗi op-kind trong team đối-soát render form sửa được (hoặc raw-advanced) trong Đặc tả; round-trip-safe.</td></tr>
+<tr><td>4 · Test UC10 real-UI + patch + review</td><td><b>Chạy lại Playwright E2E trên UI THẬT với UC10 (FAF001 đối-soát)</b> qua luồng TỔNG QUÁT: mô tả → team tự dựng (LLM) → <b>user sửa qua Đặc tả</b> (script hóa chỉnh sửa về đúng cột/khóa/tolerance) → dry-run = <b>10108/1</b> → activate → run. <b>Bug nào lộ ra → patch ĐÚNG architecture đã chốt</b> (tầng generic, KHÔNG hardcode — theo <code>architecture-conformance.md §3</code>), redeploy, re-run, loop tới xanh. Spec UC10 canonical hiện có (<code>uc10-faf001.create-run.spec.ts</code>) cũng phải xanh — cập nhật để phản ánh luồng generic giờ tới được 10108/1 qua sửa-tay (thay vì coi "generic ≠ golden" là terminal chấp nhận như trước). + senior review (gồm conformance gate §3) + security.</td><td>Real-UI UC10 xanh: luồng generic + sửa-tay → 10108/1 (golden-gate xanh) → activate → run đạt terminal đúng; MỌI bug được patch ở <b>tầng generic</b> (0 hardcode mới, conformance §3 = YES); senior review APPROVED (0 P0/P1); security CLEAN; MR → ci.</td></tr>
+</table>
+
+<h2>6 · Exit criteria (acceptance)</h2>
+<div class="card">
+<ul>
+<li>Đối-soát CQT đi qua <b>luồng tự-dựng tổng quát</b> (không hardcode); user sửa team auto-propose qua <b>form Đặc tả từng agent</b> → dry-run = <b>10108/1</b> → activate. Golden-gate chặn silent-wrong.</li>
+<li><b>Playwright E2E UC10 trên UI THẬT chạy lại xanh</b> qua luồng tổng quát (mô tả → tự dựng → sửa Đặc tả → dry-run 10108/1 → activate → run); mọi bug phát hiện được <b>patch đúng architecture đã chốt</b> (tầng generic, 0 hardcode mới — conformance §3).</li>
+<li><b>Không còn file composition đặt tên theo use-case</b> trong production (đã gỡ reconciliation_*); use-case-name chỉ còn ở test/fixture.</li>
+<li>Vá tầng generic <b>lợi cho mọi UC đa-nguồn</b>, không riêng CQT (chứng minh tier-2 bằng 1 mô tả đối-soát khác).</li>
+<li><b>Conformance gate</b> (<code>architecture-conformance.md §3</code>) = YES toàn bộ: team persona-1-việc, qua pipeline generic, không hardcode.</li>
+<li>SDD + senior review APPROVED + security CLEAN + MR → ci.</li>
+</ul>
+</div>
+
+<h2>7 · Cổng chống tái phạm</h2>
+<p>Đã tạo <code>.kiro/steering/architecture-conformance.md</code> (nạp mọi session, ngang §6 security-scan): trước khi build + trước khi done phải chạy conformance gate; per-case hardcode = BLOCK. Senior review Stage 4 PHẢI verify gate này.</p>
+
+</div></body></html>

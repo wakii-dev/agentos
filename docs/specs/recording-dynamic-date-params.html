@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dynamic Date Params for Recordings · AgentOps</title>
+<style>
+  :root{color-scheme:light dark;--bg:#f5f5f7;--paper:#fff;--paper-2:#fafafb;--ink:#1d1d1f;--ink-2:#2c2c2e;--muted:#6e6e73;--line:#d2d2d7;--line-soft:#e5e5ea;--accent:#007a78;--ok:#166534;--ok-bg:#dcfce7;--warn:#92400e;--warn-bg:#fef3c7;--err:#991b1b;--err-bg:#fee2e2;--info:#1e40af;--info-bg:#dbeafe;--font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;--font-mono:"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;}
+  @media (prefers-color-scheme:dark){:root{--bg:#111113;--paper:#1c1c1e;--paper-2:#2c2c2e;--ink:#f5f5f7;--ink-2:#e5e5e7;--muted:#98989d;--line:#3a3a3c;--line-soft:#2c2c2e;--accent:#00b3b0;--ok:#4ade80;--ok-bg:#052e16;--warn:#fbbf24;--warn-bg:#451a03;--err:#f87171;--err-bg:#450a0a;--info:#60a5fa;--info-bg:#172554;}}
+  *{box-sizing:border-box;}html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased;}
+  .wrap{max-width:1000px;margin:0 auto;padding:56px 32px 96px;}
+  .eyebrow{text-transform:uppercase;letter-spacing:.08em;font-size:12px;font-weight:600;color:var(--accent);margin-bottom:8px;}
+  h1{font-size:36px;font-weight:700;letter-spacing:-.02em;margin:0 0 16px;line-height:1.1;}
+  .lede{font-size:18px;color:var(--ink-2);max-width:840px;margin:0;}
+  .meta{display:flex;flex-wrap:wrap;gap:24px;margin-top:28px;padding-top:20px;border-top:1px solid var(--line-soft);font-size:14px;color:var(--muted);}
+  .meta strong{color:var(--ink);font-weight:600;margin-right:6px;}
+  section{margin-top:44px;}h2{font-size:24px;font-weight:700;margin:0 0 8px;}h3{font-size:17px;font-weight:600;margin:24px 0 8px;}
+  p,li{color:var(--ink-2);}ul,ol{padding-left:22px;margin:0 0 14px;}
+  code{font-family:var(--font-mono);font-size:13px;background:var(--paper-2);padding:2px 6px;border-radius:5px;border:1px solid var(--line-soft);}
+  pre{background:var(--paper-2);border:1px solid var(--line-soft);border-radius:10px;padding:14px 16px;overflow-x:auto;font-family:var(--font-mono);font-size:13px;}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px;}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line-soft);vertical-align:top;}
+  th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em;}
+  .badge{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;}
+  .b-ok{background:var(--ok-bg);color:var(--ok);}.b-warn{background:var(--warn-bg);color:var(--warn);}.b-info{background:var(--info-bg);color:var(--info);}.b-err{background:var(--err-bg);color:var(--err);}
+  .callout{background:var(--info-bg);border:1px solid color-mix(in srgb,var(--info) 30%,transparent);border-radius:12px;padding:16px 20px;margin:18px 0;}
+  .callout strong{color:var(--info);}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Spec · Runtime / Browser Automation</div>
+    <h1>Dynamic Date Params for Recordings</h1>
+    <p class="lede">A recorded portal flow captures a literal date (e.g. the from/to of a CQT invoice search). On a production run the agent must search the <em>run's</em> date range, not the date the operator happened to pick while recording. This binds recorded date fields to runtime params so each run substitutes its own range.</p>
+    <div class="meta">
+      <span><strong>Slug</strong> recording-dynamic-date-params</span>
+      <span><strong>Date</strong> 2026-05-29</span>
+      <span><strong>Status</strong> DRAFT → IMPLEMENTING</span>
+      <span><strong>Owner</strong> AI Transformation</span>
+    </div>
+  </header>
+
+  <div class="callout">
+    <strong>Already in place:</strong> replay's <code>_substitute()</code> resolves <code>{{runtime.X}}</code> in a step's <code>value</code> from <code>dynamic_params</code> <em>before</em> <code>_set_date_value</code> runs (replay_engine.py). So a date step whose value is <code>{{runtime.date_from}}</code> already replays correctly. The gaps are authoring (which param, from vs to) and feeding the run's range in.
+  </div>
+
+  <section>
+    <h2>Decisions</h2>
+    <ul>
+      <li><strong>Param names are English</strong> (per project rule): <code>date_from</code> / <code>date_to</code> — not <code>tu_ngay/den_ngay</code>. These are code-level identifiers referenced in DSL/templates.</li>
+      <li><strong>From/to by order</strong>: the 1st <code>date_field</code> step → <code>date_from</code>, the 2nd → <code>date_to</code> (3rd+ → <code>date_3…</code>). Matches the from/to layout of search forms; the operator can override per step in the editor.</li>
+      <li><strong>Run range source</strong>: a production run already carries its period; <code>fetch_via_recording</code> derives <code>date_from</code>/<code>date_to</code> from the run ctx's <code>date_range {from,to}</code> when the DSL step didn't pass them explicitly.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Requirements</h2>
+    <table>
+      <tr><th>ID</th><th>Requirement</th></tr>
+      <tr><td>DD-1</td><td><code>smart_detection.suggest_dynamic_params</code> returns ordered suggestions: 1st date_field → <code>{{runtime.date_from}}</code>, 2nd → <code>{{runtime.date_to}}</code>, rest → <code>{{runtime.date_N}}</code>. (The <code>/detect</code> endpoint surfaces these.)</td></tr>
+      <tr><td>DD-2</td><td>StepEditor shows, for each <code>date_field</code> step, a binding control: <em>Ngày cố định</em> (literal) · <em>Từ ngày</em> (<code>date_from</code>) · <em>Đến ngày</em> (<code>date_to</code>). Selecting a param sets <code>value="{{runtime.date_from}}"</code> + <code>dynamic=true</code>; literal restores the captured date. Replaces the old generic toggle that wrapped the literal date into a broken param name.</td></tr>
+      <tr><td>DD-3</td><td><code>fetch_via_recording</code> populates <code>dynamic_params.date_from/date_to</code> from the run ctx's <code>date_range</code> when present and not already supplied — so production runs substitute the run's range with no extra DSL wiring.</td></tr>
+      <tr><td>DD-4</td><td>Replay substitution already resolves the placeholders (verified) — no change.</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Design</h2>
+    <h3>DD-1 (smart_detection.py)</h3>
+    <p>Track a counter over <code>date_field</code> steps; map index 0→<code>date_from</code>, 1→<code>date_to</code>, n→<code>date_{n+1}</code>. Each suggestion: <code>{seq, field:"value", current, suggested:"{{runtime.date_from}}", reason:"date_field", param:"date_from"}</code>.</p>
+    <h3>DD-2 (StepEditor.tsx)</h3>
+    <p>If <code>step.tags</code> includes <code>date_field</code>, render a <code>&lt;select&gt;</code> whose current option is derived from the value (<code>{{runtime.date_from}}</code>→from, <code>…date_to}}</code>→to, else literal). On change: set value to the placeholder (+ <code>dynamic=true</code>) or restore the tracked literal (<code>_literal</code>, captured at init when the value is not a placeholder). Non-date steps keep the existing toggle.</p>
+    <h3>DD-3 (recording_fetch.py)</h3>
+    <p>In <code>_build_recording_job</code>: <code>dr = (ctx.get("_inputs") or {}).get("date_range") or ctx.get("date_range")</code>; if <code>dr</code>, <code>dynamic_params.setdefault("date_from", dr.get("from"))</code> / <code>("date_to", dr.get("to"))</code> (only when truthy). Explicit DSL <code>dynamic_params</code> always win.</p>
+  </section>
+
+  <section>
+    <h2>Tasks</h2>
+    <table>
+      <tr><th>#</th><th>Task</th><th>Status</th></tr>
+      <tr><td>DD-1</td><td>smart_detection ordered date_from/date_to</td><td><span class="badge b-warn">IN PROGRESS</span></td></tr>
+      <tr><td>DD-2</td><td>StepEditor date-binding control</td><td><span class="badge b-warn">IN PROGRESS</span></td></tr>
+      <tr><td>DD-3</td><td>fetch_via_recording derives range from ctx</td><td><span class="badge b-warn">IN PROGRESS</span></td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Verification</h2>
+    <ul>
+      <li>Unit: <code>suggest_dynamic_params</code> on a 2-date recording → [date_from, date_to]; on a 3-date → adds date_3.</li>
+      <li>Unit: <code>_build_recording_job</code> with ctx <code>date_range</code> → job.dynamic_params has date_from/date_to; explicit params not overwritten; no date_range → unchanged.</li>
+      <li>FE: binding a date step to "Từ ngày" sets value <code>{{runtime.date_from}}</code>; switching back to literal restores the date.</li>
+      <li>Replay (existing tests): a date step with <code>{{runtime.date_from}}</code> + dynamic_params resolves before <code>_set_date_value</code>.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Out of scope</h2>
+    <ul>
+      <li>A value-text editor for date literals in StepEditor (only param binding + restore the captured literal).</li>
+      <li>Auto-applying the suggestion at detect time — kept as a suggestion the operator accepts in the editor (non-destructive).</li>
+      <li>Locale/format conversion of the run's date into the portal's expected format — assumed the run supplies dates in the portal's format (dd/mm/yyyy for CQT).</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Reviewer Log</h2>
+    <h3>Pass 1 — 2026-05-29</h3>
+    <p>Pending implementation + Opus-4.7 senior review + mandatory security scan.</p>
+  </section>
+</div>
+</body>
+</html>

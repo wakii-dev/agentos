@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Spec — Session name continuity (relogin) + probe display</title>
+<style>
+  :root {
+    --bg: #fbfbfd; --paper: #fff; --ink: #1d1d1f; --muted: #6e6e73; --line: #e5e5ea;
+    --accent: #0071e3; --ok: #34c759; --warn: #ff9f0a; --err: #ff3b30;
+    --p0: #ff3b30; --p1: #ff9f0a; --p2: #0071e3; --p3: #8e8e93;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #000; --paper: #1c1c1e; --ink: #f5f5f7; --muted: #98989d; --line: #38383a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 48px 24px 120px; }
+  h1 { font-size: 32px; letter-spacing: -.02em; margin: 0 0 4px; }
+  h2 { font-size: 24px; letter-spacing: -.01em; margin: 48px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  h3 { font-size: 18px; margin: 28px 0 8px; }
+  .sub { color: var(--muted); font-size: 15px; }
+  .num { color: var(--muted); font-weight: 600; margin-right: 8px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  code { background: rgba(127,127,127,.12); padding: 1px 6px; border-radius: 5px; font: 13px/1.4 "SF Mono", ui-monospace, monospace; }
+  pre { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; overflow: auto; font: 13px/1.5 "SF Mono", ui-monospace, monospace; }
+  .pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; color: #fff; }
+  .p0 { background: var(--p0); } .p1 { background: var(--p1); } .p2 { background: var(--p2); } .p3 { background: var(--p3); }
+  .ok { background: var(--ok); } .out { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+  .tag { display: inline-block; font: 700 12px "SF Mono", monospace; background: var(--ink); color: var(--paper); padding: 1px 7px; border-radius: 5px; margin-right: 8px; }
+  details { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin: 10px 0; }
+  summary { cursor: pointer; font-weight: 600; }
+  details p, details ul { margin: 10px 0; }
+  .card { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 12px 0; }
+  .card.warn { border-color: var(--warn); }
+  .exp { border-left: 3px solid var(--ok); padding: 4px 0 4px 12px; margin: 10px 0; }
+  .exp b { color: var(--ok); }
+  ul { padding-left: 22px; }
+  a { color: var(--accent); text-decoration: none; }
+  nav.toc { font-size: 14px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 18px; }
+  nav.toc ol { margin: 6px 0; }
+  .diagram { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin: 14px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .fnode { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 13px; background: var(--bg); }
+  .fnode.dec { border-color: var(--warn); }
+  .fnode.out { border-color: var(--ok); }
+  .arrow { color: var(--muted); font-weight: 700; }
+  .legend { font-size: 12px; color: var(--muted); margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Session name continuity (relogin) + probe display</h1>
+<p class="sub">Hai lỗ hổng UX của "tên phiên đăng nhập" chưa được đóng ở spec <a href="session-naming-and-binding-display.html">session-naming-and-binding-display</a>: (1) khi <b>relogin</b>, phiên mới không kế thừa tên user đã custom → user bối rối; (2) ở <b>/workflow</b> và các bề mặt lỗi phiên, UI hiện <code>session_id</code> trần thay vì tên thân thiện. Spec Kiro-style — Requirements · Design · Tasks gộp 1 file.</p>
+
+<nav class="toc">
+  <strong>Mục lục</strong>
+  <ol>
+    <li><a href="#changelog">Changelog</a></li>
+    <li><a href="#context">Context</a></li>
+    <li><a href="#requirements">Requirements</a> <span class="pill out">approval gate</span></li>
+    <li><a href="#design">Design</a> <span class="pill out">approval gate</span></li>
+    <li><a href="#tasks">Tasks</a> <span class="pill out">approval gate</span></li>
+    <li><a href="#verification">Verification</a></li>
+    <li><a href="#open">Open Questions</a></li>
+    <li><a href="#references">References</a></li>
+    <li><a href="#reviewer">Reviewer Log</a></li>
+  </ol>
+</nav>
+
+<section id="changelog">
+  <h2><span class="num">1.</span> Changelog</h2>
+  <table>
+    <thead><tr><th>Date</th><th>Author</th><th>Change</th></tr></thead>
+    <tbody>
+      <tr><td>2026-07-31</td><td>DiepPNN (draft)</td><td>Spec khởi tạo. Chốt hướng với user: (a) thêm tín hiệu provenance để phân biệt tên user-custom vs auto-default; (b) relogin kế thừa tên chỉ khi custom; (c) một resolver tên-hiển-thị dùng chung cho mọi bề mặt hiện <code>session_key</code> trần. Tên default cũ đã tồn tại coi như <code>auto</code> (không kế thừa).</td></tr>
+      <tr><td>2026-07-31</td><td>DiepPNN</td><td>Chốt Open Questions: OQ-1 → thêm <code>name_inherited: bool</code> vào response <code>inherit-from</code> (+ FE toast "đã giữ tên phiên"). OQ-2 → resolver fallback <code>session_key</code> im lặng khi cache <code>['sessions']</code> chưa có (không tự fetch). OQ-3 → dùng <b>enum <code>name_source ('auto'|'user'|'inherited')</code></b> thay boolean. Cập nhật R-01/R-02 + Design tương ứng.</td></tr>
+      <tr><td>2026-08-01</td><td>DiepPNN</td><td>E2E kịch bản 1 phát hiện bug relogin sinh <b>nhiều successor từ 1 session gốc</b> (2 session cùng tên tồn tại trên UI — bằng chứng 07:14 + 07:15 cùng inherit từ 1 old). Bug SẴN CÓ của luồng relogin (không do naming — case auto cũng lặp), bị R-02 amplify (2 bản sao trùng tên). Thêm <b>R-06</b> (relogin idempotent + refetch-after-revoke) + Design 4.5 + Tasks T12–T14. Fix để sau khi verify kịch bản 2 (fix 1 lần).</td></tr>
+      <tr><td>2026-08-01</td><td>DiepPNN</td><td>Chốt hướng fix best-practice generic (không vá né): <b>R-06 → BE atomic supersede</b> — dời revoke old VÀO <code>inherit-from</code> chạy cùng txn với transfer bindings + carry name (tái dùng <code>inherit_bindings</code>/<code>rename</code>/<code>revoke_session_row</code>), reject 409 <code>RESOURCE_CONFLICT</code> khi old đã revoked (invariant "1 successor/old" server-enforced); FE bỏ call revoke riêng → hết race, xử 409 idempotent. <b>R-04 → targeted name-resolve</b> — <code>useSessionNameResolver</code> (SoT) fast-path cache + tra <code>api.getSession(key)</code> cho key miss (route trả name kể cả revoked), KHÔNG broaden/cap list. Đảo OQ-2, chốt OQ-4/OQ-5.</td></tr>
+      <tr><td>2026-08-04</td><td>KhoiPD</td><td>Adversarial review + hardening: dời toàn bộ quyết định owner/tenant/readiness/name-carry vào transaction khóa <code>OLD+NEW FOR UPDATE</code>; retire losing successor khi conflict; chỉ nuốt đúng <code>409 RESOURCE_CONFLICT</code>; thêm synchronous relogin guard + cancel cleanup; xóa cache query/mutation ở mọi auth transition để giữ redaction cross-principal; giữ <code>name_source</code> BE-internal; cập nhật frozen public-surface guard và regression PG concurrency/CHECK.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="context">
+  <h2><span class="num">2.</span> Context</h2>
+  <p>Một <em>login session</em> (bảng <code>sessions</code>, mã hoá qua <code>SessionVault</code>) là một lần đăng nhập vào portal. Cột tên là <b>một cột duy nhất</b> <code>sessions.name</code> (nullable). <b>Relogin</b> không phải một endpoint riêng — nó là chuỗi 3 bước ghép ở FE (<code>useSessionsPage.onReLogin</code> + <code>onCaptured</code>):</p>
+  <div class="diagram">
+    <div class="flow">
+      <span class="fnode">User bấm "Đăng nhập lại" (phiên cũ, có thể đã custom tên)</span>
+      <span class="arrow">→</span>
+      <span class="fnode">startSession(portal, url, entity)<br/><span class="sub">BE sinh name DEFAULT mới (timestamp mới) — KHÔNG nhận prev.name</span></span>
+    </div>
+    <div class="flow" style="margin-top:10px">
+      <span class="arrow">→</span>
+      <span class="fnode">capture (đăng nhập trong live-browser)</span>
+      <span class="arrow">→</span>
+      <span class="fnode">inheritSessionBindings(new, old)<br/><span class="sub">chỉ chuyển bindings — KHÔNG copy name</span></span>
+      <span class="arrow">→</span>
+      <span class="fnode out">revokeSession(old) — ẩn phiên cũ (kèm tên custom)</span>
+    </div>
+    <div class="legend">Cam = quyết định · Xanh = kết quả cuối. Tên cũ nằm ở <code>sessions.name</code> của phiên cũ nhưng không bước nào đọc để mang sang phiên mới.</div>
+  </div>
+  <p><strong>Hai vấn đề:</strong></p>
+  <ul>
+    <li><b>Đứt tên khi relogin (Issue 2):</b> tên cũ không được kế thừa; phiên mới luôn mang tên default (timestamp mới) dù user chưa custom hay đã custom. User không xác nhận được mình vừa relogin đúng phiên nào.</li>
+    <li><b>Hiện <code>session_id</code> trần (Issue 1):</b> ở /workflow (và các bề mặt lỗi phiên), row lỗi hiển thị <code>sess_ab12cd34…</code> thay vì tên. Component <code>SessionOutcomeRow</code> ĐÃ có prop <code>label</code> (thêm ở TD-0132) nhưng <b>không parent nào truyền</b> → luôn rơi về fallback <code>outcome.session_key</code>.</li>
+  </ul>
+  <p class="card warn"><strong>Ràng buộc kiến trúc (đừng vi phạm):</strong> payload lỗi phiên <code>session_outcomes[]</code> (409) <b>cố ý KHÔNG mang tên/owner</b> (redaction MR394 package 2B). Vì vậy Issue 1 phải resolve tên <b>ở FE</b> từ dữ liệu người dùng đã có (list <code>['sessions']</code> đã cache), truyền vào prop <code>label</code> — <b>KHÔNG</b> đổi contract BE, KHÔNG bỏ redaction.</p>
+  <p class="card"><strong>Định vị component harness:</strong> cả hai thuộc <b>Context (Ngữ cảnh)</b> ở tầng UX — ground bề mặt bằng danh tính phiên thật, nhất quán. Root cause là <b>generic gap</b> (thiếu 1 điểm resolve tên dùng chung + thiếu tín hiệu custom-vs-default), KHÔNG phải hai bug rời để vá cục bộ. Fix ở tầng generic, dùng chính 2 case này làm test.</p>
+</section>
+
+<section id="requirements">
+  <h2><span class="num">3.</span> Requirements <span class="pill out">approval gate</span></h2>
+
+  <details open>
+    <summary><span class="tag">R-01</span><span class="pill p1">P1</span> Tín hiệu provenance phân biệt nguồn gốc tên (enum)</summary>
+    <p>Bảng <code>sessions</code> thêm cột <code>name_source TEXT NOT NULL DEFAULT 'auto'</code> với <code>CHECK (name_source IN ('auto','user','inherited'))</code> (migration idempotent). Ngữ nghĩa deterministic (KHÔNG heuristic đoán theo format timestamp):</p>
+    <ul>
+      <li><code>'auto'</code> — auto-sinh (<code>_default_session_name</code>, name rỗng khi start).</li>
+      <li><code>'user'</code> — user cung cấp tên khi start (<code>req.name</code> không rỗng) HOẶC đổi tên (<code>PATCH /sessions/{id}</code>).</li>
+      <li><code>'inherited'</code> — tên được kế thừa từ phiên cũ khi relogin (R-02).</li>
+      <li>Row cũ đã tồn tại (backfill) → <code>'auto'</code> (coi như auto — chốt với user).</li>
+    </ul>
+    <p><b>Khái niệm "custom":</b> <code>name_source != 'auto'</code> (tức <code>'user'</code> hoặc <code>'inherited'</code>) → coi là custom, đủ điều kiện được kế thừa. Enum giữ được provenance chi tiết (phân biệt user-đặt-trực-tiếp vs kế-thừa) cho audit/telemetry.</p>
+    <div class="exp"><b>Expected:</b> Mọi đường ghi tên đặt đúng <code>name_source</code>; capture không làm mất giá trị; tên auto và tên custom phân biệt bằng cột này, không bằng suy đoán; enum chỉ nhận 3 giá trị hợp lệ (CHECK enforce).</div>
+  </details>
+
+  <details open>
+    <summary><span class="tag">R-02</span><span class="pill p1">P1</span> Relogin kế thừa tên — chỉ khi tên cũ là custom</summary>
+    <p>Khi <code>inherit-from</code> chạy (phiên mới kế thừa binding của phiên cũ), nếu phiên cũ là custom (<code>name_source != 'auto'</code>) thì phiên mới <b>kế thừa luôn</b> <code>name</code> của phiên cũ và set <code>name_source = 'inherited'</code>. Nếu phiên cũ là <code>'auto'</code> → <b>giữ nguyên</b> tên default mới của phiên mới (không kế thừa). Logic đặt ở <b>BE</b> (single source of truth), không phụ thuộc FE nhớ truyền tham số. Response <code>inherit-from</code> thêm <code>name_inherited: bool</code> để FE toast xác nhận "đã giữ tên phiên" (OQ-1).</p>
+    <div class="exp"><b>Expected:</b> Relogin phiên đã custom "Đối soát CQT HCM" → phiên mới cũng tên "Đối soát CQT HCM" (<code>name_source='inherited'</code>, vẫn là custom nên lần relogin sau tiếp tục kế thừa). Relogin phiên tên default → phiên mới mang tên default mới (không kế thừa), <code>name_inherited=false</code>. Có audit + toast phản ánh việc kế thừa.</div>
+  </details>
+
+  <details open>
+    <summary><span class="tag">R-03</span><span class="pill p1">P1</span> Một resolver "tên hiển thị phiên" dùng chung (FE)</summary>
+    <p>Có <b>một</b> hook/helper FE duy nhất map <code>session_key → tên hiển thị</code>, resolve từ list <code>['sessions']</code> đã cache (React Query). Trả <code>undefined</code> khi không tìm thấy (phiên không thuộc list của user / cross-tenant) để consumer fallback về <code>session_key</code>. KHÔNG mỗi bề mặt tự bịa fallback riêng (DRY).</p>
+    <div class="exp"><b>Expected:</b> Một nguồn resolve duy nhất; không disclosure mới (chỉ đọc dữ liệu user đã có quyền); phiên lạ → trả undefined an toàn.</div>
+  </details>
+
+  <details open>
+    <summary><span class="tag">R-04</span><span class="pill p1">P1</span> Mọi bề mặt lỗi phiên hiển thị tên thay vì id trần</summary>
+    <p>Truyền <code>label</code> (từ resolver R-03) vào <code>SessionOutcomeRow</code> tại <b>tất cả</b> nơi mount, đóng cả các case tương tự chưa phát hiện:</p>
+    <ul>
+      <li><code>SessionOutcomesBanner</code> — dùng ở workflow run (<code>RunNewErrorBanner</code>/<code>SessionAwareErrorBanner</code>) VÀ trial trong <code>TeamCreation</code>.</li>
+      <li><code>RemediationPanel</code> (<code>/sessions?remediation=</code>) — render <code>SessionOutcomeRow</code> trong nhánh lỗi.</li>
+    </ul>
+    <p>Khi có tên: hiện tên đậm + <code>session_key</code> mờ ở dưới (hành vi sẵn có của <code>SessionOutcomeRow</code> khi <code>label</code> có mặt). Không có tên → giữ nguyên <code>session_key</code> (như hiện tại). Redaction BE giữ nguyên.</p>
+    <p class="card warn"><b>Bổ sung sau E2E kịch bản 2 (2026-08-01):</b> resolver PHẢI resolve được cả session <b>đã revoke</b>. Bug lộ ra: session <b>expired</b> (<code>revoked=false</code>) hiện tên OK, nhưng session <b>revoked</b> hiện <code>session_id</code> trần — vì cache <code>['sessions']</code> mặc định lọc bỏ revoked → resolver miss. <b>Fix best-practice (Design 4.4.1):</b> resolve <b>targeted theo key</b> — fast-path cache, key miss → tra <code>api.getSession(key)</code> (route trả name kể cả revoked). KHÔNG broaden cả list (sai shape + phình theo lịch sử revoked).</p>
+    <div class="exp"><b>Expected:</b> /workflow probe/lỗi phiên hiện tên (vd "Đối soát CQT HCM") thay vì <code>sess_…</code> cho CẢ session expired LẪN revoked; resolver thật sự không có (cache lạnh / cross-tenant) → mới fallback key. Cả 3 bề mặt đồng nhất.</div>
+  </details>
+
+  <details open>
+    <summary><span class="tag">R-05</span><span class="pill p3">P3</span> Không hồi quy các bề mặt tên sẵn có</summary>
+    <p><code>SessionsTile</code> (list /sessions) tiếp tục hiện <code>session.name</code>; <code>capture</code> tiếp tục giữ <code>name</code>. Thêm <code>name_source</code> không đổi các field wire <code>SessionRow</code> sẵn có (là tín hiệu BE-internal cho R-02, không expose ra FE). Chỉ <code>inherit-from</code> response thêm <code>name_inherited</code> (additive).</p>
+    <div class="exp"><b>Expected:</b> Các test/hành vi tên hiện có vẫn pass; wire contract <code>SessionRow</code> không phình; chỉ response inherit-from thêm 1 field additive.</div>
+  </details>
+
+  <details open>
+    <summary><span class="tag">R-06</span><span class="pill p1">P1</span> Relogin idempotent — đúng MỘT successor cho một session gốc</summary>
+    <p>Một lần relogin một session PHẢI chỉ sinh ra <b>đúng một</b> session kế nhiệm, và session cũ biến mất khỏi UI <b>ngay sau khi revoke</b> (không cần reload tay). KHÔNG được để tạo được 2+ session sống từ cùng 1 gốc (đặc biệt trùng tên khi custom — bug E2E 2026-08-01). Áp dụng cho CẢ tên custom lẫn auto.</p>
+    <p>Hai nguyên nhân (đều ở luồng relogin FE, sẵn có, R-02 amplify):</p>
+    <ul>
+      <li><b>RC1 — refetch chạy trước revoke:</b> trong <code>onCaptured</code>, <code>invalidateSessions()</code> (<code>done()</code>) gọi đồng bộ NGAY, còn <code>revoke(old)</code> chạy async trong <code>.then</code> của <code>inheritSessionBindings</code> → list refetch xong trước khi revoke hoàn tất → session cũ nằm lại tới khi reload.</li>
+      <li><b>RC2 — không guard double-relogin:</b> <code>onReLogin</code> mint successor vô điều kiện; tile cũ còn nằm lại (do RC1) → bấm relogin lần nữa sinh successor thứ 2.</li>
+    </ul>
+    <div class="exp"><b>Expected:</b> Sau relogin: list tự cập nhật (old mất, đúng 1 new) không cần reload; bấm relogin lần 2 trên cùng tile (khi lần 1 đang in-flight) bị chặn/disable; không còn 2 session cùng gốc/cùng tên. Case auto cũng chỉ 1 successor.</div>
+  </details>
+</section>
+
+<section id="design">
+  <h2><span class="num">4.</span> Design <span class="pill out">approval gate</span></h2>
+
+  <h3>4.1 Tech validation</h3>
+  <p>KHÔNG thêm library mới, KHÔNG quyết định công nghệ mới → Context7 verification không áp dụng (rule 1.1 áp cho <em>tech/library/tool mới</em>). Tái dùng nguyên stack đang chạy production trong repo: FastAPI + <code>psycopg</code> (raw SQL, PG-only, migration idempotent) ở BE; React + TanStack Query + typed <code>lib/api.ts</code> + <code>react-intl</code> ở FE. Mọi pattern chạm đến (<code>inherit_bindings</code>, <code>_write_meta</code>, <code>SessionOutcomeRow.label</code>, query cache <code>['sessions']</code>) đều đã hiện hữu.</p>
+
+  <h3>4.2 Provenance <code>name_source</code> enum (R-01)</h3>
+  <p><b>Migration</b> (append vào <code>services/runtime/migrations/base_schema.py</code>, sau block <code>sessions</code>, idempotent như các <code>ALTER</code> khác). Thêm cột + CHECK trong <code>DO $$ … $$</code> để re-run an toàn:</p>
+  <pre>ALTER TABLE sessions ADD COLUMN IF NOT EXISTS name_source TEXT NOT NULL DEFAULT 'auto';
+-- CHECK bọc trong DO block (ADD CONSTRAINT không có IF NOT EXISTS) để idempotent:
+DO $$ BEGIN
+  ALTER TABLE sessions ADD CONSTRAINT chk_sessions_name_source
+    CHECK (name_source IN ('auto','user','inherited'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;</pre>
+  <p><b>Điểm ghi giá trị</b> (audit từng write-path để không sót — bài học COALESCE ở <code>_write_meta</code>):</p>
+  <table>
+    <thead><tr><th>Đường ghi</th><th>File</th><th>Giá trị <code>name_source</code></th></tr></thead>
+    <tbody>
+      <tr><td><code>session_start</code>: name rỗng → auto-name</td><td><code>routes_sessions.py</code></td><td><code>'auto'</code></td></tr>
+      <tr><td><code>session_start</code>: <code>req.name</code> không rỗng</td><td><code>routes_sessions.py</code></td><td><code>'user'</code></td></tr>
+      <tr><td><code>rename</code> (PATCH)</td><td><code>session_vault_metadata.py::rename</code> + <code>routes_sessions_bindings.py</code></td><td><code>'user'</code></td></tr>
+      <tr><td><code>capture</code> (giữ meta cũ)</td><td><code>routes_sessions.py::session_capture</code></td><td>giữ nguyên (COALESCE)</td></tr>
+      <tr><td><code>inherit-from</code> kế thừa custom</td><td><code>routes_sessions_bindings.py</code></td><td><code>'inherited'</code> (R-02)</td></tr>
+    </tbody>
+  </table>
+  <p><code>_write_meta</code> mở rộng để ghi <code>name_source = COALESCE(%s, name_source)</code> (không truyền → không blank giá trị cũ), bám đúng convention COALESCE hiện có cho <code>entity</code>/<code>source_system</code>. <code>rename</code> nhận thêm tham số <code>name_source='user'</code> (mặc định) — để <code>inherit-from</code> gọi lại với <code>'inherited'</code>. Mirror vào <code>TestSessionVault</code> (conftest) để test double không lệch.</p>
+
+  <h3>4.3 Relogin kế thừa tên (R-02)</h3>
+  <div class="diagram">
+    <div class="flow">
+      <span class="fnode">inherit_session_bindings(new, old)</span>
+      <span class="arrow">→</span>
+      <span class="fnode">đọc old_meta (đã có sẵn trong route)</span>
+      <span class="arrow">→</span>
+      <span class="fnode dec">old.name_source != 'auto' ?</span>
+    </div>
+    <div class="flow" style="margin-top:10px">
+      <span class="arrow">có →</span>
+      <span class="fnode out">set new.name = old.name, new.name_source = 'inherited' (+ audit + name_inherited=true)</span>
+      <span class="arrow">·  không →</span>
+      <span class="fnode">giữ tên default của new (name_inherited=false)</span>
+    </div>
+    <div class="legend">Đặt sau bước <code>inherit_bindings</code> hiện có trong route <code>inherit_session_bindings</code> (đã đọc <code>old_meta</code>/<code>new_meta</code>, đã có owner-gate + guard cùng portal). Ghi tên qua <code>vault.rename(new_id, old_name, name_source='inherited')</code> — tái dùng, không mint đường ghi mới.</div>
+  </div>
+  <p><b>Vì sao BE, không FE:</b> relogin là chuỗi FE nhưng <code>inherit-from</code> là điểm hội tụ BE cho mọi đường relogin (kể cả tương lai). Đặt ở đây đảm bảo nhất quán, không phụ thuộc FE nhớ đọc <code>prev.name</code> rồi truyền vào <code>startSession</code>. FE <b>không đổi</b> luồng <code>onReLogin</code>/<code>onCaptured</code> — chỉ cần <code>invalidateSessions</code> hiện có để refetch tên đã kế thừa, cộng toast dựa trên <code>name_inherited</code>.</p>
+  <p><b>Boundary shape:</b> <code>inherit-from</code> response thêm <b>một</b> field <code>name_inherited: boolean</code> (OQ-1) — additive, không breaking. FE type <code>inheritSessionBindings</code> mở rộng tương ứng; consumer cũ bỏ qua field vẫn chạy.</p>
+  <table>
+    <thead><tr><th>Producer (BE JSON)</th><th>Consumer (FE type)</th><th>Ghi chú shape</th></tr></thead>
+    <tbody>
+      <tr><td><code>name_inherited: boolean</code></td><td><code>inheritSessionBindings(...) → { …, name_inherited: boolean }</code></td><td>additive; <code>true</code> ⇒ FE toast "đã giữ tên phiên"; absent (BE cũ) → coi như false</td></tr>
+    </tbody>
+  </table>
+  <p class="card"><b>Review hardening — final authority (2026-08-04):</b> route KHÔNG còn quyết định từ metadata đọc trước transaction. <code>SessionVault.supersede()</code> khóa cả OLD + NEW bằng <code>SELECT … ORDER BY key FOR UPDATE</code>, rồi mới kiểm tra tenant, owner/admin, NEW=<code>captured</code> + non-revoked, portal, provenance và trạng thái OLD. Name carry được derive từ row đã khóa. <code>GET /sessions/{id}</code> project bỏ <code>name_source</code>; test đọc provenance qua vault/DB.</p>
+
+  <h3>4.4 Resolver tên hiển thị (R-03) + wiring (R-04)</h3>
+  <p><b>Resolver dùng chung:</b> một hook nhỏ <code>useSessionNameResolver()</code> đọc query cache <code>['sessions']</code> (đã là SoT của danh sách phiên) và trả về <code>(key: string) =&gt; string | undefined</code> — map từ <code>session_id</code>/<code>key</code> → <code>name</code>. Đặt cạnh contract phiên (vd <code>lib/sessionContracts.ts</code> hoặc <code>pages-next/sessions/useSessionNameResolver.ts</code>). Consumer chỉ gọi resolver rồi truyền <code>label</code>.</p>
+  <div class="diagram">
+    <div class="flow">
+      <span class="fnode">useSessionNameResolver() ← queryClient ['sessions']</span>
+      <span class="arrow">→</span>
+      <span class="fnode">resolve(outcome.session_key)</span>
+      <span class="arrow">→</span>
+      <span class="fnode dec">tìm thấy name ?</span>
+      <span class="arrow">có →</span>
+      <span class="fnode out">&lt;SessionOutcomeRow label={name} /&gt;</span>
+      <span class="arrow">·  không →</span>
+      <span class="fnode">label=undefined → row hiện session_key (như cũ)</span>
+    </div>
+    <div class="legend">Dùng ở: SessionOutcomesBanner (workflow run + trial), RemediationPanel. Redaction BE giữ nguyên — tên chỉ resolve client-side từ list user đã có quyền.</div>
+  </div>
+  <p><b>Lưu ý cache (đảo OQ-2):</b> resolver <b>fast-path</b> đọc cache <code>['sessions']</code> qua <code>queryClient.getQueryData</code> (không fetch cho key đã có). Key <b>miss</b> → tra targeted (§4.4.1) — fetch <b>có mục tiêu, bounded</b> theo số outcome, KHÁC hẳn "over-fetch cả list" mà OQ-2 lo. Chỉ fallback <code>session_key</code> khi query thật sự fail / không quyền. (OQ-2 cũ "chỉ im lặng, không fetch" bị đảo — vì im lặng = né lỗi.)</p>
+  <p class="card"><b>Auth/cache boundary (review 2026-08-04):</b> cache name là user-scoped và không được sống qua principal transition. Mọi login/logout/401/NO_TENANT redirect gọi <code>queryClient.clear()</code> sau khi bỏ credentials, xóa cả query + mutation cache. Context7 verified TanStack Query v5.90.3; project lockfile dùng <code>@tanstack/react-query 5.100.10</code>. Query targeted vẫn dùng <code>['session', key]</code> trong một identity lifetime; auth transition là hard isolation boundary.</p>
+  <p class="card"><b>4.4.1 — Targeted name-resolve (fix kịch bản 2, R-04 · SoT + DRY):</b> Bug: session revoked hiện id trần vì cache <code>['sessions']</code> mặc định lọc revoked → resolver miss. <b>KHÔNG</b> broaden cả list (sai shape: nhồi toàn bộ lịch sử phiên vào cache chỉ để tra vài key + phình theo revoked tích luỹ). Thay bằng resolve <b>theo đúng key cần</b>:
+    <ul>
+      <li><code>useSessionNameResolver</code> vẫn là <b>SoT duy nhất</b> cho name-resolution, nâng cấp 3 tầng: (1) <b>fast-path</b> lấy tên từ cache <code>['sessions']</code> nếu có; (2) key <b>miss</b> → <code>useQueries</code> key <code>['session', key]</code> gọi <code>api.getSession(key)</code> — route <code>GET /sessions/{id}</code> trả <code>name</code> <b>kể cả revoked</b> (<code>_read_meta</code> không lọc revoked); (3) fail/không quyền → fallback <code>session_key</code>.</li>
+      <li><b>Tái dùng (DRY):</b> <code>api.getSession</code> (đã có), react-query cache <code>['session', id]</code>, helper <code>sessionKey()</code> (SessionsModel). <b>KHÔNG</b> thêm endpoint, <b>KHÔNG</b> đổi <code>listSessions</code>/ list mặc định (/sessions giữ sạch, không phình).</li>
+      <li><b>Bounded:</b> số fetch = số outcome trong banner (1–3), cache lại → không đụng poll 30s, phủ revoked bao lâu tuổi cũng được.</li>
+    </ul>
+  <table>
+    <thead><tr><th>Mount site</th><th>File</th><th>Thay đổi</th></tr></thead>
+    <tbody>
+      <tr><td>Workflow run / trial banner</td><td><code>components/composite/SessionOutcomesBanner.tsx</code></td><td>gọi resolver, truyền <code>label</code> cho mỗi <code>SessionOutcomeRow</code></td></tr>
+      <tr><td>Remediation panel</td><td><code>pages-next/sessions/RemediationPanel.tsx</code></td><td>gọi resolver, truyền <code>label</code></td></tr>
+    </tbody>
+  </table>
+
+  <h3>4.5 Relogin idempotent — BE atomic supersede (R-06 · chốt OQ-4)</h3>
+  <div class="diagram">
+    <div class="flow">
+      <span class="fnode">onReLogin → capture</span>
+      <span class="arrow">→</span>
+      <span class="fnode">onCaptured</span>
+      <span class="arrow">→</span>
+      <span class="fnode">inheritSessionBindings(new, old)<br/><span class="sub">BE 1 txn: transfer bindings + carry name + revoke old</span></span>
+      <span class="arrow">→</span>
+      <span class="fnode out">FE invalidateSessions()</span>
+    </div>
+    <div class="legend">revoke KHÔNG còn là call FE riêng → hết race refetch-vs-revoke (RC1) <b>by construction</b>. FE chỉ 1 call rồi refetch.</div>
+  </div>
+  <p><b>Fix RC1 — transaction locked, không TOCTOU:</b> <code>SessionVault.supersede</code> mở một connection/transaction, khóa OLD + NEW theo key order bằng <code>FOR UPDATE</code>, enforce owner-or-admin + tenant + same portal và require NEW đã <code>captured</code>/non-revoked. Sau lock mới derive custom name, gọi lại <code>_inherit_bindings_on_conn</code> + <code>_rename_on_conn</code> + <code>revoke_session_row</code>, rồi commit. Psycopg 3.2.10 transaction semantics đã verify qua Context7; không thêm dependency.</p>
+  <p><b>Invariant + 409:</b> request cạnh tranh phải chờ row lock. Winner chuyển binding/carry name/revoke OLD và stamp internal <code>NEW.supersedes_session_key=OLD</code>; partial unique index là DB backstop một successor/origin. Exact retry với đúng NEW nhận conflict nhưng winner được giữ nguyên; candidate NEW khác là loser và bị soft-revoke trước 409. Vì NEW được tạo/capture trước khi conflict được biết, lineage phân biệt retry-vs-loser và retire loser là bắt buộc. NEW chưa capture/đã revoke → <code>SESSION_NOT_READY</code> và rollback không chạm OLD.</p>
+  <p><b>FE idempotent-409 handling (KHÔNG nuốt mù):</b> chỉ <code>ApiError(status=409, code='RESOURCE_CONFLICT')</code> được coi là idempotent; FE chỉ refetch, không bind candidate conflict. <code>SOURCE_SYSTEM_MISMATCH</code> và mọi 409 khác phải surface. Ref-backed synchronous gate chặn rapid/overlapping relogin trước <code>startSession</code>; generation ref bỏ stale <code>captured</code> message sau close; đóng BrowserView trước capture sẽ best-effort revoke NEW đã được mint, không đụng OLD.</p>
+  <p><b>RC2 UX guard:</b> React state chỉ render disabled label; một ref-backed set là lock đồng bộ trước API call, đồng thời chặn overlap giữa các origin vì UI chỉ có một BrowserView. Cleanup mọi exit path (start fail, capture success/fail, close); close sau start revoke NEW best-effort rồi invalidate.</p>
+  <p class="card warn"><b>Ghi chú scope:</b> bug SẴN CÓ ở luồng relogin, R-02 chỉ amplify (2 bản sao trùng tên). <code>inherit-from</code> vốn đã carry name (R-02) → giờ là thao tác <b>supersede trọn vẹn</b> (transfer + name + revoke) — semantics rõ hơn, không đẻ đường ghi mới.</p>
+
+  <h3>4.6 Cái KHÔNG làm trong spec này</h3>
+  <ul>
+    <li>KHÔNG đổi contract BE <code>session_outcomes[]</code> (giữ redaction) — tên resolve ở FE.</li>
+    <li>KHÔNG expose <code>name_source</code> ra wire FE (là tín hiệu BE-internal cho inherit).</li>
+    <li>KHÔNG đổi luồng resolve session ở runtime; KHÔNG đụng cơ chế binding của <code>inherit_bindings</code> (chỉ thêm bước kế thừa <em>tên</em> cạnh nó).</li>
+    <li>KHÔNG heuristic đoán custom-vs-default theo format timestamp (silent-wrong).</li>
+  </ul>
+</section>
+
+<section id="tasks">
+  <h2><span class="num">5.</span> Tasks <span class="pill out">approval gate</span></h2>
+  <p class="sub">Thứ tự: BE (migration + provenance + inherit tên) → FE (resolver + wiring) → test.</p>
+
+  <h3>5.1 Backend</h3>
+  <table>
+    <thead><tr><th>#</th><th>Task</th><th>File</th><th>Expected</th></tr></thead>
+    <tbody>
+      <tr><td>T1</td><td>Migration idempotent thêm cột <code>name_source TEXT NOT NULL DEFAULT 'auto'</code> + CHECK enum (DO block) (R-01)</td><td><code>services/runtime/migrations/base_schema.py</code></td><td>Cột + CHECK tồn tại sau migrate; row cũ = 'auto'; chạy lại không lỗi</td></tr>
+      <tr><td>T2</td><td><code>_write_meta</code> (COALESCE <code>name_source</code>) + <code>rename(…, name_source='user')</code> + <code>_read_meta</code>/<code>list_sessions</code> đọc <code>name_source</code>; mirror <code>TestSessionVault</code> (R-01)</td><td><code>services/runtime/session_vault_metadata.py</code>, <code>conftest.py</code></td><td>Giá trị ghi đúng; không blank khi omit; double khớp</td></tr>
+      <tr><td>T3</td><td><code>session_start</code> đặt <code>name_source</code>: <code>req.name</code> non-empty → 'user', else 'auto'; <code>rename</code> route → 'user' (R-01)</td><td><code>services/api/routes_sessions.py</code>, <code>routes_sessions_bindings.py</code></td><td>Start có tên user → 'user'; auto → 'auto'; PATCH → 'user'</td></tr>
+      <tr><td>T4</td><td><code>inherit_session_bindings</code>: nếu <code>old.name_source != 'auto'</code> → set new.name = old.name + 'inherited' (qua <code>vault.rename</code>); audit <code>session.name_inherited</code>; response thêm <code>name_inherited: bool</code> (R-02, OQ-1)</td><td><code>services/api/routes_sessions_bindings.py</code></td><td>Custom kế thừa (name_inherited=true); auto không (false); audit ghi khi kế thừa</td></tr>
+      <tr><td>T16</td><td><b>BE atomic supersede (R-06):</b> <code>supersede(...)</code> khóa OLD+NEW <code>FOR UPDATE</code> trên 1 connection; validate tenant/owner/admin, same portal, NEW captured/non-revoked; derive name dưới lock; reuse conn-level inherit/rename/revoke helpers. Winner commit trọn transition; OLD already-superseded → retire NEW loser + commit rồi 409 <code>RESOURCE_CONFLICT</code>.</td><td><code>services/api/routes_sessions_bindings.py</code>, <code>services/runtime/session_vault_bindings.py</code>, <code>services/runtime/session_vault_metadata.py</code>, <code>conftest.py</code></td><td>Concurrent/double inherit chỉ còn 1 successor sống; destination chưa ready không retire OLD; owner/tenant fail-closed; success response không đổi</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.2 Frontend</h3>
+  <table>
+    <thead><tr><th>#</th><th>Task</th><th>File</th><th>Expected</th></tr></thead>
+    <tbody>
+      <tr><td>T5</td><td>Hook dùng chung <code>useSessionNameResolver()</code> đọc cache <code>['sessions']</code> → <code>(key)=&gt;name|undefined</code> (R-03)</td><td><code>services/ui/src/pages-next/sessions/useSessionNameResolver.ts</code> (mới)</td><td>Resolve đúng name; phiên lạ → undefined; không tự fetch gây side-effect</td></tr>
+      <tr><td>T6</td><td><code>SessionOutcomesBanner</code>: gọi resolver, truyền <code>label</code> cho mỗi row (R-04)</td><td><code>components/composite/SessionOutcomesBanner.tsx</code></td><td>Workflow run + trial hiện tên khi có, key khi không</td></tr>
+      <tr><td>T7</td><td><code>RemediationPanel</code>: gọi resolver, truyền <code>label</code> cho <code>SessionOutcomeRow</code> (R-04)</td><td><code>pages-next/sessions/RemediationPanel.tsx</code></td><td>Panel lỗi hiện tên khi có</td></tr>
+      <tr><td>T8a</td><td><code>lib/api.ts</code>: mở rộng type return <code>inheritSessionBindings</code> thêm <code>name_inherited: boolean</code>; <code>onCaptured</code> toast "đã giữ tên phiên" khi true (OQ-1)</td><td><code>services/ui/src/lib/api.ts</code>, <code>pages-next/useSessionsPage.ts</code>, <code>i18n/*.json</code></td><td>Typed, không <code>as any</code>; toast hiện khi kế thừa; i18n balanced</td></tr>
+      <tr><td>T12</td><td><b>FE relogin + auth isolation (R-06/R-04):</b> ref-backed synchronous lock chặn rapid/overlap; sau capture gọi một atomic inherit; chỉ <code>409 RESOURCE_CONFLICT</code> là idempotent, 409 khác surface; close BrowserView revoke NEW đã mint best-effort; mọi auth transition <code>queryClient.clear()</code> query+mutation cache để không leak name cross-principal.</td><td><code>services/ui/src/pages-next/useSessionsPage.ts</code>, <code>services/ui/src/lib/api.ts</code>, <code>SessionsTile.tsx</code>, <code>Sessions.tsx</code>, <code>i18n/*.json</code></td><td>Không overwrite BrowserView/ref; cancel không để orphan; SOURCE_SYSTEM_MISMATCH không bị nuốt; logout/login/401 không giữ session name cache</td></tr>
+      <tr><td>T15</td><td><b>Targeted name-resolve (R-04, fix kịch bản 2):</b> nâng cấp <code>useSessionNameResolver</code> (SoT): fast-path cache <code>['sessions']</code>; key miss → <code>useQueries</code> <code>['session', key]</code> gọi <code>api.getSession</code> (trả name kể cả revoked); fail → fallback key. <b>Tái dùng</b> <code>api.getSession</code>/<code>sessionKey()</code>; KHÔNG thêm endpoint, KHÔNG đổi <code>listSessions</code></td><td><code>services/ui/src/pages-next/sessions/useSessionNameResolver.ts</code></td><td>Session revoked cũng hiện tên ở CẢ banner/trial/remediation; list /sessions không đổi/không phình; bounded theo số outcome</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.3 Test</h3>
+  <table>
+    <thead><tr><th>#</th><th>Task</th><th>Expected</th></tr></thead>
+    <tbody>
+      <tr><td>T9</td><td>BE PG harness: provenance start/rename/capture + DB CHECK; custom/auto carry; real two-connection supersede race; sequential loser retirement; destination readiness; owner/tenant; frozen public method/signature guard; audit + public response projection.</td><td>PG tests pass; exactly 1 live successor; <code>name_source</code> absent from GET wire</td></tr>
+      <tr><td>T10</td><td>FE (vitest): resolver fast-path map từ cache; <b>key miss → fetch <code>getSession</code> hiện tên (kể cả revoked)</b>; fail → fallback key; <code>SessionOutcomesBanner</code>/<code>RemediationPanel</code> render tên/khi không có; toast kế thừa khi <code>name_inherited=true</code></td><td>vitest pass</td></tr>
+      <tr><td>T11</td><td>E2E qua ingress: đặt tên custom → relogin → phiên mới giữ tên; phiên default → relogin → tên default mới; /workflow lỗi phiên hiện tên <b>cho cả expired lẫn revoked</b>; <b>R-06: relogin xong old mất ngay không reload; relogin lần 2 bị chặn → chỉ 1 successor (custom + auto)</b></td><td>Manual/E2E trên kind pass</td></tr>
+      <tr><td>T13</td><td>FE vitest R-06/security: success toast sau supersede; chỉ exact <code>409 RESOURCE_CONFLICT</code> quiet-refetch; mismatch/other conflict surface; ref lock chặn same-tick + cross-origin overlap; cancel retires NEW; login/logout/401/NO_TENANT clear query + mutation caches.</td><td>vitest + tsc + ESLint pass; không cache name cross-principal</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.4 Task dependency</h3>
+  <div class="diagram">
+    <div class="flow">
+      <span class="fnode">T1 migration</span><span class="arrow">→</span>
+      <span class="fnode">T2 vault meta</span><span class="arrow">→</span>
+      <span class="fnode">T3 start/rename cờ</span><span class="arrow">→</span>
+      <span class="fnode">T4 inherit tên</span>
+    </div>
+    <div class="flow" style="margin-top:10px">
+      <span class="fnode">T5 resolver</span><span class="arrow">→</span>
+      <span class="fnode out">T6 banner · T7 remediation</span>
+      <span class="arrow">·</span>
+      <span class="fnode">T4 (BE name_inherited) → T8a toast</span>
+    </div>
+    <div class="flow" style="margin-top:10px">
+      <span class="fnode">Batch fix KB1: T16 (BE supersede)</span><span class="arrow">→</span>
+      <span class="fnode out">T12 (FE relogin + 409 idempotent + RC2)</span>
+      <span class="arrow">·</span>
+      <span class="fnode">Batch fix KB2: T15 (resolver targeted, standalone FE)</span>
+    </div>
+    <div class="flow" style="margin-top:10px">
+      <span class="fnode">T4/T16 (BE) → T9</span><span class="arrow">·</span>
+      <span class="fnode">T5–T8a, T12, T15 (FE) → T10/T13</span><span class="arrow">·</span>
+      <span class="fnode">tất cả → T11 E2E</span>
+    </div>
+    <div class="legend">Nhánh BE (T1→T4, T16) và nhánh FE (T5→T7, T8a, T15) song song. T12 phụ thuộc T16 (BE trả 409/atomic revoke); T15 độc lập (chỉ FE). Test bám cuối mỗi nhánh.</div>
+  </div>
+</section>
+
+<section id="verification">
+  <h2><span class="num">6.</span> Verification</h2>
+  <ul>
+    <li><b>R-01:</b> Query DB sau start(auto) → <code>name_source='auto'</code>; start(có tên)/rename → <code>'user'</code>; capture không đổi giá trị; row cũ backfill = 'auto'; CHECK reject giá trị ngoài enum.</li>
+    <li><b>R-02:</b> Relogin phiên custom → phiên mới cùng tên + <code>name_source='inherited'</code> + response <code>name_inherited=true</code>; relogin phiên auto → tên default mới + <code>false</code>; audit <code>session.name_inherited</code> chỉ khi kế thừa.</li>
+    <li><b>R-03/R-04:</b> /workflow (run + trial) và RemediationPanel: <b>cả expired LẪN revoked đều hiện tên</b> (kịch bản 2 — revoked resolve qua <code>getSession</code>, không còn id trần); resolver fail thật → fallback key (không vỡ). Redaction BE không đổi (payload 409 vẫn không có name); <code>listSessions</code>/list mặc định KHÔNG đổi (không broaden/không phình).</li>
+    <li><b>R-05:</b> Test tên hiện có (spec session-naming) vẫn pass; <code>SessionRow</code> wire không thêm field.</li>
+    <li><b>R-06:</b> inherit-from atomic (transfer+name+revoke 1 txn) → relogin (custom + auto) old revoked ngay, list tự cập nhật không reload; double-inherit → <b>409 RESOURCE_CONFLICT</b> (FE xử idempotent, không tạo successor thứ 2); relogin lần 2 khi in-flight bị disable. DB chỉ còn đúng 1 successor sống / gốc (query <code>sessions</code>). Không tái hiện "2 session cùng tên/cùng gốc".</li>
+    <li><b>Auth isolation:</b> login/logout/401/NO_TENANT xóa credentials + toàn bộ TanStack query/mutation cache; user kế tiếp không đọc được <code>['sessions']</code>/<code>['session',key]</code> cũ.</li>
+    <li><b>Gate 2026-08-04:</b> broad BE PG 953 pass; affected FE 59 pass; Ruff, ESLint, TypeScript, token architecture gate sạch. Full UI baseline debt TD-0146 được tách khỏi scope.</li>
+  </ul>
+  <p class="card">Định nghĩa DONE: 100% R-01..R-05 có code + test + hành vi user thật. Boundary <code>inherit-from</code> (BE cờ/tên) ↔ list refetch (FE hiện tên kế thừa) trace E2E ≥1 lần; boundary <code>session_outcomes[]</code> ↔ resolver label trace E2E ≥1 lần (một phiên có tên hiện đúng ở /workflow).</p>
+</section>
+
+<section id="open">
+  <h2><span class="num">7.</span> Open Questions</h2>
+  <p class="card"><b>✓ OQ-1 (CHỐT 2026-07-31):</b> Thêm <code>name_inherited: bool</code> vào response <code>inherit-from</code> + FE toast "đã giữ tên phiên". → R-02, Design 4.3, T4/T8a.<br/>
+  <b>✓ OQ-2 (ĐẢO 2026-08-01):</b> Resolver KHÔNG chỉ "im lặng fallback" (né lỗi). Fast-path đọc cache; key miss → <b>fetch có mục tiêu, bounded</b> qua <code>getSession</code>; chỉ fallback key khi query fail/không quyền. → Design 4.4/4.4.1, T15.<br/>
+  <b>✓ OQ-3 (CHỐT 2026-07-31):</b> Dùng <b>enum <code>name_source ('auto'|'user'|'inherited')</code></b> (không boolean) — giữ provenance chi tiết. → R-01, Design 4.2.</p>
+  <p class="card"><b>✓ OQ-4 (CHỐT 2026-08-01):</b> Chọn <b>BE atomic supersede</b> (không phải "chỉ fix FE"): revoke old nằm trong txn của <code>inherit-from</code> + reject 409 <code>RESOURCE_CONFLICT</code> → invariant "1 successor/old" server-enforced, fail-loud; FE bỏ revoke riêng (hết race) + xử 409 idempotent. → R-06, Design 4.5, T16/T12.<br/>
+  <b>✓ OQ-5 (CHỐT 2026-08-01):</b> <b>Targeted resolve</b> (không broaden list, không cap): tra <code>getSession</code> theo key miss. Bỏ hẳn hướng <code>include_revoked=true</code> (sai shape + phình). → Design 4.4.1, T15.</p>
+  <ul>
+    <li><i>Không còn Open Question nào mở. Chờ green light để fix 1 lần (T16 + T12 + T15) + test lại.</i></li>
+  </ul>
+</section>
+
+<section id="references">
+  <h2><span class="num">8.</span> References</h2>
+  <ul>
+    <li>Spec liên quan (đã đóng): <a href="session-naming-and-binding-display.html">session-naming-and-binding-display.html</a> (đặt tên default + binding display) — spec này nối tiếp phần relogin đã defer.</li>
+    <li>BE: <code>services/api/routes_sessions.py</code> (session_start, session_capture, list_sessions), <code>services/api/routes_sessions_bindings.py</code> (rename, inherit_session_bindings), <code>services/runtime/session_vault_metadata.py</code> (_write_meta, rename, list_sessions), <code>services/api/_sessions_helpers.py</code> (_default_session_name), <code>services/runtime/migrations/base_schema.py</code> (bảng sessions).</li>
+    <li>FE: <code>services/ui/src/components/composite/SessionOutcomeRow.tsx</code> (đã có prop <code>label</code>), <code>SessionOutcomesBanner.tsx</code>, <code>pages-next/sessions/RemediationPanel.tsx</code>, <code>pages-next/useSessionsPage.ts</code> (onReLogin/onCaptured), <code>lib/api.ts</code> (inheritSessionBindings), <code>lib/sessionContracts.ts</code> (RunSessionOutcome — redacted).</li>
+    <li>Steering: <code>harness-first.md</code> (fix generic-tier, Context component), <code>frontend.md</code> (token/router/typed-api/a11y), <code>infrastructure.md</code> (PG-only, migration idempotent), <code>review-quality.md</code> (boundary-shape + scope-completeness), <code>techdebt.md</code>.</li>
+  </ul>
+</section>
+
+<section id="reviewer">
+  <h2><span class="num">9.</span> Reviewer Log</h2>
+  <p class="sub">Append-only. Mỗi pass review thêm 1 mục, không overwrite lịch sử.</p>
+  <h3>Pass 0 — 2026-07-31 — spec draft</h3>
+  <p>Spec khởi tạo cho 2 issue: relogin kế thừa tên (có provenance) + resolve tên ở bề mặt lỗi phiên (/workflow, remediation). Chờ user duyệt 3 gate (Requirements · Design · Tasks) out-of-band. CHƯA có code.</p>
+  <h3>Pass 1 — 2026-07-31 — chốt Open Questions</h3>
+  <p>User chốt: OQ-1 = thêm <code>name_inherited</code> vào response inherit-from + FE toast; OQ-2 = resolver fallback key im lặng, không tự fetch; OQ-3 = dùng <b>enum <code>name_source</code></b> thay boolean. Cập nhật R-01/R-02, Design 4.2/4.3/4.4, R-05, Tasks (T1–T4, T8a, T9–T11), Verification, Open Questions (đóng cả 3). CHƯA có code — chờ user review lại.</p>
+  <h3>Pass 2 — 2026-08-01 — implemented + test T9/T10 xanh</h3>
+  <p>Đã implement toàn bộ BE (T1–T4: migration <code>name_source</code> enum + CHECK; <code>_write_meta</code>/<code>rename</code>/<code>_read_meta</code> COALESCE cờ; <code>session_start</code>/<code>capture</code> provenance; <code>inherit-from</code> kế thừa tên custom + <code>name_inherited</code> + audit) và FE (T5 <code>useSessionNameResolver</code>; T6 SessionOutcomesBanner; T7 RemediationPanel; T8a api.ts type + toast + i18n en/vi).</p>
+  <p><b>Test kết quả:</b></p>
+  <ul>
+    <li><b>T9 (BE, PG harness kind):</b> <code>test_session_name_continuity.py</code> — <b>7/7 pass</b> (provenance auto/user/rename; relogin carry custom + không carry auto + inherited-stays-custom; audit <code>session.name_inherited</code> trên PG thật qua <code>pg_store</code>). Chạy với <code>AGENTOPS_TEST_PG_URL</code> = kind Postgres (port-forward 5433).</li>
+    <li><b>T10 (FE vitest):</b> <code>SessionOutcomesBanner</code> <b>13/13</b> (gồm 2 case R-03/R-04: hiện tên từ cache + fallback key). Toàn bộ session suite <b>104/104</b> (7 file: banner, aware-banner, interactions, naming-and-binding, remediation, relogin-degate, sessionContracts) — không regression.</li>
+    <li><b>Gate:</b> <code>tsc --noEmit</code> sạch; <code>eslint --quiet</code> sạch trên 5 file đổi; i18n <code>sessions.toast.nameInherited</code> cân bằng en/vi.</li>
+  </ul>
+  <p><b>Còn lại:</b> T11 (E2E qua ingress trên kind) — cần <code>deploy-fast.sh api ui</code> + luồng auth thật; chưa chạy trong phiên này (thao tác deploy, chờ mốc).</p>
+  <h3>Pass 3 — 2026-08-01 — E2E kịch bản 1 phát hiện bug relogin duplicate (R-06)</h3>
+  <p>User E2E kịch bản 1 trên kind: relogin xong session cũ không mất ngay (phải reload) → trong cửa sổ đó relogin lần 2 trên cùng tile → <b>2 session sống cùng gốc, cùng tên</b> (bằng chứng 07:14 + 07:15 cùng inherit từ 1 old). Root cause: RC1 (refetch chạy trước revoke trong <code>onCaptured</code>) + RC2 (không guard double-relogin). Bug SẴN CÓ luồng relogin (case auto cũng lặp), R-02 amplify (trùng tên). Đã thêm R-06 + Design 4.5 + Tasks T12–T14 + OQ-4 vào spec. <b>CHƯA fix code</b> — theo yêu cầu user: verify kịch bản 2 trước rồi fix 1 lần (R-04 wiring + R-06 relogin) cùng lượt.</p>
+  <h3>Pass 4 — 2026-08-01 — E2E kịch bản 2 fail partial: revoked session hiện id trần (R-04)</h3>
+  <p>User E2E kịch bản 2 trên kind: session <b>expired</b> hiện tên OK, nhưng session <b>revoked</b> hiện <code>session_id</code> trần. Root cause: cache <code>['sessions']</code> mặc định lọc revoked → resolver miss → fallback key. (Ghi ban đầu đề "include_revoked" — xem Pass 5 đã thay bằng targeted resolve.)</p>
+  <h3>Pass 5 — 2026-08-01 — chốt fix best-practice generic (DRY/SoT), gỡ các lean "né lỗi"</h3>
+  <p>User yêu cầu best-practice generic, không né lỗi. Chọn lại:</p>
+  <ul>
+    <li><b>R-06 (KB1) → BE atomic supersede</b> thay "chỉ fix FE": dời revoke old vào txn của <code>inherit-from</code> (tái dùng <code>inherit_bindings</code>/<code>rename</code>/<code>revoke_session_row</code> — SoT, không duplicate SQL); reject 409 <code>RESOURCE_CONFLICT</code> (reuse code, không mint) → invariant "1 successor/old" fail-loud ở server; FE bỏ revoke riêng → hết RC1 race, xử 409 idempotent (không nuốt mù). RC2 (disable nút) còn là UX polish, mirror <code>isProbing</code>. → Design 4.5, T16/T12.</li>
+    <li><b>R-04 (KB2) → targeted name-resolve</b> thay "broaden list + cap": <code>useSessionNameResolver</code> (SoT) fast-path cache + tra <code>api.getSession(key)</code> cho key miss (route trả name kể cả revoked); tái dùng <code>getSession</code>/<code>sessionKey</code>, KHÔNG thêm endpoint, KHÔNG đổi list mặc định. Sửa OQ-2 (fetch bounded thay im-lặng). → Design 4.4/4.4.1, T15.</li>
+  </ul>
+  <p>Đảo OQ-2, chốt OQ-4/OQ-5. T14 (guard tuỳ chọn cũ) <b>gộp vào T16</b> (guard 409 nay là core). <b>CHƯA fix code</b> — chờ green light: T16 + T12 + T15 rồi rerun T9/T10 + thêm T13 + E2E lại.</p>
+  <h3>Pass 6 — 2026-08-01 — implemented fix best-practice + test xanh</h3>
+  <p>User green light. Implement (DRY/SoT — tái dùng, không duplicate):</p>
+  <ul>
+    <li><b>T16 (BE atomic supersede):</b> tách <code>_inherit_bindings_on_conn</code> (từ <code>inherit_bindings</code>) + <code>_rename_on_conn</code> (từ <code>rename</code>) làm helper conn-level; thêm <code>SessionVault.supersede()</code> chạy inherit + carry-name + <code>revoke_session_row</code> trong 1 txn (tái dùng cả 3, không viết lại SQL). Route <code>inherit_session_bindings</code> gọi <code>supersede</code>, reject <b>409 <code>RESOURCE_CONFLICT</code></b> khi <code>old.revoked</code> (reuse code). Mirror <code>supersede</code> trong <code>TestSessionVault</code>.</li>
+    <li><b>T12 (FE relogin):</b> <code>onCaptured</code> bỏ <code>revokeSession(prev)</code> riêng; sau inherit-from → invalidate; bắt <code>ApiError 409</code> → idempotent no-op (invalidate), lỗi khác → <code>formatApiError</code>. RC2: state <code>reloggingKeys</code> + <code>onReLogin</code> skip-if-in-flight; <code>SessionTile</code> prop <code>isRelogging</code> → disable nút (mirror <code>isProbing</code>); i18n <code>sessions.reLoggingInProgress</code> (en/vi).</li>
+    <li><b>T15 (FE resolver):</b> <code>useSessionNameResolver(keys)</code> — fast-path cache + <code>useQueries</code> <code>getSession(key)</code> cho key miss (tái dùng <code>api.getSession</code>/<code>sessionKey</code>); banner + remediation truyền keys. KHÔNG broaden list.</li>
+  </ul>
+  <p><b>Test kết quả:</b></p>
+  <ul>
+    <li><b>BE (PG harness kind):</b> <code>test_session_name_continuity.py</code> <b>9/9 pass</b> (7 gốc R-01/R-02/audit + 2 mới T16: old revoked-after-inherit + double-inherit→409). 119s.</li>
+    <li><b>FE (vitest):</b> full session suite <b>110/110 pass</b> (8 file). Cập nhật test theo hành vi mới: adapter "supersede atomic no separate revoke" + "failed inherit surfaces error revokes nothing"; interactions thêm T13 (RC2 disable + 409 idempotent). Mock api thêm <code>ApiError</code>/<code>getSession</code>.</li>
+    <li><b>Gate:</b> <code>tsc --noEmit</code> sạch; <code>eslint --quiet</code> sạch 9 file; i18n <code>reLoggingInProgress</code> cân bằng en/vi.</li>
+  </ul>
+  <p><b>Còn lại:</b> T11 (E2E qua ingress trên kind) — user tự deploy-fast + verify KB1 (relogin không còn duplicate, old mất ngay) + KB2 (revoked hiện tên).</p>
+  <h3>Pass 7 — 2026-08-01 — E2E: KB1 done, KB2 lộ 500 ẩn ở get_session (đã vá)</h3>
+  <p>User E2E: KB1 <b>DONE</b>. KB2 vẫn hỏng. Log pod: <code>GET /sessions/{id}</code> trả <b>500</b> <code>TypeError: Decimal - float</code> tại <code>routes_sessions.py:327</code>. Root cause: bug <b>SẴN CÓ</b> ở <code>get_session</code> — <code>_read_meta</code> trả <code>expires_at</code> dạng <code>Decimal</code> (PG <code>extract(epoch ...)</code>), TTL math <code>exp - now</code> nổ. <code>list_sessions</code> không dính (đã <code>float()</code>). Resolver R-04 (T15) là caller ĐẦU TIÊN gọi <code>getSession</code> cho session <b>CÓ expiry</b> (revoked/expired) → phơi bày 500 → FE fallback key → KB2 vẫn hiện id.</p>
+  <p><b>Fix (BE-only):</b> <code>get_session</code> coerce <code>exp = float(exp)</code> trước khi tính (khớp pattern <code>list_sessions</code> đã có). Regression <code>TestGetSessionExpiryArithmetic</code> (inject <code>Decimal</code> expiry vào double, GET → 200 + name). BE <b>10/10 pass</b> (9 + regression mới). FE không đổi (resolver đã deploy ở lần KB1). <b>Cần redeploy api</b> để pod nhận fix, rồi user E2E lại KB2.</p>
+  <h3>Pass 8 — 2026-08-01 — E2E closeout: KB1 + KB2 xanh trên kind</h3>
+  <p>User redeploy api + E2E lại: <b>cả KB1 và KB2 PASS</b>. Log pod xác nhận: <code>GET /sessions/{id}</code> cho đúng session trước đó 500 (<code>sess_e18cb2657545</code>) nay trả <b>200 OK</b>; đếm trên tail: <code>/sessions/sess_*</code> 200=nhiều, 500=0; không còn <code>Decimal/TypeError</code>. <b>Toàn spec DONE</b>: R-01..R-06 + KB1 (relogin idempotent, atomic supersede) + KB2 (revoked hiện tên qua targeted getSession) — implement + BE 10/10 + FE 110/110 + E2E verified.</p>
+  <h3>Pass 9 — 2026-08-04 — adversarial review + patch blockers</h3>
+  <p>Review lại merge-ref phát hiện atomicity cũ chỉ gom câu lệnh nhưng chưa khóa quyết định: check <code>old.revoked</code> nằm ngoài transaction, concurrent requests có thể cùng thắng; sequential loser đã start/capture vẫn sống sau 409. Đồng thời resolver tin cache singleton qua logout, FE nuốt mọi 409, NEW chưa capture vẫn được nhận, <code>name_source</code> lộ trên wire và frozen method/signature guard đỏ.</p>
+  <ul>
+    <li><b>Backend:</b> <code>SupersedeOutcome</code> + <code>SupersedeCode</code>; khóa OLD+NEW <code>FOR UPDATE</code> theo thứ tự cố định, enforce tenant/owner/admin/readiness/portal + derive name dưới lock; winner chuyển binding/carry/revoke; loser soft-revoke NEW rồi trả canonical conflict. GET project bỏ provenance internal.</li>
+    <li><b>Frontend/security:</b> <code>queryClient.clear()</code> ở login/logout/401/NO_TENANT; credentials clear trước cache notification; chỉ exact <code>409 RESOURCE_CONFLICT</code> quiet-refetch; ref lock chặn rapid/overlap; cancel capture retires NEW.</li>
+    <li><b>Technology freshness:</b> Context7 verified TanStack Query v5.90.3 (<code>QueryClient.clear</code> query+mutation cache; project lock 5.100.10) và Psycopg 3.2.10 transaction semantics; không dependency mới.</li>
+    <li><b>Evidence:</b> focused BE <b>102 pass</b>; broad session/runtime/migration PG sweep <b>953 pass</b>; affected FE <b>59 pass</b>; Ruff, full ESLint, <code>tsc --noEmit</code>, token gate sạch. Full Vitest có <b>1 pre-existing file / 13 failures</b> ở RecordingStudio thiếu QueryClientProvider, reproduced y hệt tại untouched <code>c5bbf34b</code>; <b>1,753 tests pass</b>, debt ghi TD-0146.</li>
+  </ul>
+</section>
+
+</div>
+</body>
+</html>

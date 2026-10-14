@@ -1,0 +1,13 @@
+apiVersion: v2
+name: agentops-codegen-sandbox
+description: >-
+  gVisor-isolated execution sandbox for agent-fidelity code-gen (spec R-08).
+  Provides the gVisor RuntimeClass + a deny-all NetworkPolicy for the one-shot
+  Job pods created at runtime by services.runtime.specs.sandbox.GvisorJobSandbox.
+  Code-gen execution stays OFF (settings.codegen_sandbox_enabled=false) until a
+  gVisor-capable node pool + an enforcing CNI exist AND the sandbox passes a
+  security pen-test. The runner harness additionally self-checks isolation at
+  runtime and refuses to execute when the network is reachable (fail-closed).
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

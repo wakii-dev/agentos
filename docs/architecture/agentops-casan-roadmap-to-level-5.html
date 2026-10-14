@@ -1,0 +1,1610 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>AgentOps — Lộ trình Lên Cấp 5 CASAN (Native)</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<script>mermaid.initialize({startOnLoad:true,theme:'neutral',securityLevel:'loose'});</script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --c-bg:#fff;--c-surface:#f7f8fa;--c-surface2:#eef0f4;--c-border:#dde1e7;
+  --c-text:#1a1d23;--c-text2:#4a5160;--c-text3:#7a8090;
+  --c-accent:#1971c2;--c-accent-soft:#e7f5ff;--c-accent-ink:#0b4a8a;
+  --c-c1:#868e96;--c-c1-soft:#f1f3f5;
+  --c-c2:#1971c2;--c-c2-soft:#e7f5ff;
+  --c-c3:#7048e8;--c-c3-soft:#f3f0ff;
+  --c-c4:#2f9e44;--c-c4-soft:#ebfbee;
+  --c-c5:#e67700;--c-c5-soft:#fff4e6;
+  --c-green:#2f9e44;--c-green-soft:#ebfbee;
+  --c-orange:#e8590c;--c-orange-soft:#fff4e6;
+  --c-red:#c92a2a;--c-red-soft:#fff5f5;
+  --c-purple:#7048e8;--c-purple-soft:#f3f0ff;
+}
+html{font-size:14.5px}
+body{font-family:'Inter','Segoe UI',-apple-system,sans-serif;background:var(--c-bg);color:var(--c-text);line-height:1.65;-webkit-font-smoothing:antialiased}
+.page{max-width:1000px;margin:0 auto;padding:48px 56px}
+
+/* Cover */
+.cover{padding:60px 0 40px;border-bottom:2px solid var(--c-border);page-break-after:always}
+.cover-eyebrow{font-size:.85rem;letter-spacing:.18em;text-transform:uppercase;color:var(--c-accent);font-weight:700;margin-bottom:12px}
+.cover h1{font-size:2.6rem;font-weight:800;letter-spacing:-.025em;line-height:1.15;margin-bottom:14px}
+.cover .lead{font-size:1.1rem;color:var(--c-text2);max-width:720px;margin-bottom:28px}
+.cover-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-top:18px}
+.cover-meta .item{padding:12px 16px;background:var(--c-surface);border-radius:8px;border-left:3px solid var(--c-accent)}
+.cover-meta .label{font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:var(--c-text3);margin-bottom:3px}
+.cover-meta .value{font-size:.92rem;font-weight:600}
+
+/* Journey hero */
+.journey-hero{background:linear-gradient(135deg,#e7f5ff 0%,#f3f0ff 50%,#ebfbee 100%);border-radius:16px;padding:28px 36px;margin:28px 0}
+.journey-line{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:20px;align-items:center}
+.journey-step{text-align:center;padding:12px 8px;background:#fff;border-radius:8px;border:2px solid transparent;position:relative}
+.journey-step.current{border-color:var(--c-accent)}
+.journey-step.target{border-color:var(--c-c5);background:var(--c-c5-soft)}
+.journey-step .lvl{font-size:.7rem;letter-spacing:.1em;color:var(--c-text3);text-transform:uppercase;font-weight:600}
+.journey-step .name{font-size:.95rem;font-weight:700;margin:3px 0}
+.journey-step .score{font-size:.78rem;color:var(--c-text2)}
+
+/* Headings */
+h2{font-size:1.7rem;font-weight:700;letter-spacing:-.015em;margin:48px 0 14px;padding-bottom:12px;border-bottom:2px solid var(--c-border);page-break-after:avoid}
+h2 .num{color:var(--c-accent);font-weight:600;margin-right:12px}
+h3{font-size:1.18rem;font-weight:650;margin:24px 0 10px;page-break-after:avoid}
+h3 .phase-tag{display:inline-block;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;background:var(--c-accent-soft);color:var(--c-accent);padding:2px 8px;border-radius:10px;font-weight:600;margin-right:8px;vertical-align:middle}
+h4{font-size:1rem;font-weight:600;margin:18px 0 8px}
+p{margin:8px 0;color:var(--c-text2)}
+.lead-section{font-size:1rem;color:var(--c-text2);margin-bottom:14px;max-width:780px}
+
+/* Lists */
+ul,ol{margin:8px 0 14px 20px;color:var(--c-text2)}
+li{margin:4px 0}
+strong{color:var(--c-text);font-weight:600}
+code{font-family:'JetBrains Mono','Menlo',monospace;font-size:.83em;background:var(--c-surface2);padding:2px 6px;border-radius:4px;color:var(--c-accent-ink)}
+
+/* CASAN level pills */
+.level-pill{display:inline-block;padding:2px 10px;border-radius:14px;font-size:.74rem;font-weight:700;letter-spacing:.02em}
+.l1{background:var(--c-c1-soft);color:#495057}
+.l2{background:var(--c-c2-soft);color:var(--c-c2)}
+.l3{background:var(--c-c3-soft);color:var(--c-c3)}
+.l4{background:var(--c-c4-soft);color:var(--c-c4)}
+.l5{background:var(--c-c5-soft);color:var(--c-c5)}
+
+/* Priority */
+.prio{display:inline-block;padding:2px 8px;border-radius:6px;font-size:.7rem;font-weight:700;letter-spacing:.04em}
+.p0{background:var(--c-red-soft);color:var(--c-red)}
+.p1{background:var(--c-orange-soft);color:var(--c-orange)}
+.p2{background:var(--c-c2-soft);color:var(--c-c2)}
+.p3{background:var(--c-c1-soft);color:var(--c-text3)}
+
+/* Tables */
+table{width:100%;border-collapse:separate;border-spacing:0;margin:14px 0;font-size:.85rem;border:1px solid var(--c-border);border-radius:10px;overflow:hidden;page-break-inside:avoid}
+th{background:var(--c-surface);font-weight:600;text-align:left;padding:10px 12px;border-bottom:1px solid var(--c-border);font-size:.8rem}
+td{padding:9px 12px;border-bottom:1px solid var(--c-border);color:var(--c-text2);vertical-align:top}
+tr:last-child td{border-bottom:none}
+tr:nth-child(even) td{background:var(--c-surface)}
+
+/* Phase card */
+.phase-card{border:1px solid var(--c-border);border-radius:14px;margin:18px 0;overflow:hidden;page-break-inside:avoid}
+.phase-header{padding:20px 26px;background:linear-gradient(90deg,var(--c-accent-soft),transparent);border-bottom:1px solid var(--c-border)}
+.phase-header .ph-eyebrow{font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--c-accent);font-weight:700}
+.phase-header h3{margin:4px 0 0;border:none;padding:0}
+.phase-header .ph-meta{display:flex;gap:20px;flex-wrap:wrap;margin-top:8px;font-size:.82rem;color:var(--c-text2)}
+.phase-body{padding:18px 26px}
+
+/* Workstream */
+.ws{padding:14px 18px;margin:10px 0;border-radius:10px;background:var(--c-surface);border-left:3px solid var(--c-accent)}
+.ws-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:6px}
+.ws-title{font-weight:650;font-size:.95rem}
+.ws-tags{display:flex;gap:6px;flex-wrap:wrap}
+.ws-body{font-size:.85rem}
+.ws-body p{margin:4px 0}
+.ws-body ul{margin:4px 0 4px 18px;font-size:.85rem}
+
+/* Callout */
+.callout{padding:14px 18px;margin:12px 0;border-radius:10px;border-left:4px solid var(--c-accent);background:var(--c-accent-soft)}
+.callout-title{font-weight:600;color:var(--c-accent-ink);margin-bottom:4px;font-size:.9rem}
+.callout-warn{border-left-color:var(--c-orange);background:var(--c-orange-soft)}
+.callout-warn .callout-title{color:var(--c-orange)}
+.callout-ok{border-left-color:var(--c-green);background:var(--c-green-soft)}
+.callout-ok .callout-title{color:var(--c-green)}
+.callout-purple{border-left-color:var(--c-purple);background:var(--c-purple-soft)}
+.callout-purple .callout-title{color:var(--c-purple)}
+
+/* Diagram */
+.diagram{margin:16px 0;padding:18px;background:var(--c-surface);border-radius:10px;border:1px solid var(--c-border);overflow-x:auto;page-break-inside:avoid}
+
+/* TOC */
+.toc{background:var(--c-surface);border:1px solid var(--c-border);border-radius:12px;padding:24px 32px;margin:28px 0;page-break-after:always}
+.toc-title{font-size:.95rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--c-text3);margin-bottom:14px}
+.toc ol{margin:0;padding-left:0;list-style:none;counter-reset:toc}
+.toc>ol>li{counter-increment:toc;margin:6px 0;font-size:.92rem;font-weight:500}
+.toc>ol>li::before{content:counter(toc) ".";color:var(--c-accent);font-weight:700;margin-right:10px;display:inline-block;min-width:22px}
+.toc a{color:var(--c-text2)}
+.toc a:hover{color:var(--c-accent)}
+
+/* Print */
+@media print{
+  html{font-size:10.5pt}
+  .page{max-width:none;padding:0}
+  h2{page-break-before:always}
+  h2:first-of-type,.cover+.toc+h2{page-break-before:auto}
+  .phase-card,.ws,table,.diagram{page-break-inside:avoid}
+}
+@page{size:A4;margin:18mm 14mm}
+</style>
+</head>
+<body>
+<div class="page">
+
+<!-- COVER -->
+<section class="cover">
+  <div class="cover-eyebrow">FPT Retail · HO AgentOps · CASAN Transformation Plan</div>
+  <h1>Lộ trình Lên Cấp 5 CASAN</h1>
+  <h1 style="font-size:1.4rem;font-weight:500;color:var(--c-text2);letter-spacing:0">Kế hoạch chuyển đổi AgentOps Platform: Cấp 3.4 → Cấp 5 (Native)</h1>
+  <p class="lead">Plan triển khai chi tiết 24 tháng, 4 phases, đóng tất cả gaps theo Khung CASAN. Bao gồm work breakdown, owner, deliverables, success metrics, budget, và risk mitigation. Mọi action item dựa trên Phương pháp luận FPT CASAN (ALPHA/LD/HDCV/FPT).</p>
+  <div class="cover-meta">
+    <div class="item"><div class="label">Đối tượng</div><div class="value">AgentOps Platform</div></div>
+    <div class="item"><div class="label">Hiện tại</div><div class="value">Cấp 3.4 (Standard+)</div></div>
+    <div class="item"><div class="label">Target</div><div class="value">Cấp 5.0 (Native)</div></div>
+    <div class="item"><div class="label">Thời gian</div><div class="value">24 tháng (Q3'26 → Q2'28)</div></div>
+    <div class="item"><div class="label">Phases</div><div class="value">4 phases / 8 quarters</div></div>
+    <div class="item"><div class="label">Workstreams</div><div class="value">35 items</div></div>
+  </div>
+
+  <!-- JOURNEY -->
+  <div class="journey-hero">
+    <h3 style="margin:0;border:none;padding:0;font-size:1rem;color:var(--c-text)">Hành trình CASAN</h3>
+    <div class="journey-line">
+      <div class="journey-step"><div class="lvl">Cấp 1</div><div class="name">Curious</div><div class="score">1.0</div></div>
+      <div class="journey-step"><div class="lvl">Cấp 2</div><div class="name">Augmented</div><div class="score">2.0</div></div>
+      <div class="journey-step current"><div class="lvl">Hiện tại</div><div class="name">Standard+</div><div class="score">3.4</div></div>
+      <div class="journey-step"><div class="lvl">P1-P2</div><div class="name">Automated</div><div class="score">4.0</div></div>
+      <div class="journey-step target"><div class="lvl">P3-P4</div><div class="name">Native</div><div class="score">5.0</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- TOC -->
+<nav class="toc">
+<div class="toc-title">Mục lục</div>
+<ol>
+  <li><a href="#s1">Tóm tắt Điều hành & Chiến lược</a></li>
+  <li><a href="#s2">Phase 1 — Cấp 4 Hardening (Q3 2026, 90 ngày)</a></li>
+  <li><a href="#s3">Phase 2 — Cấp 4 Expansion (Q4 2026 - Q1 2027, 6 tháng)</a></li>
+  <li><a href="#s4">Phase 3 — Cấp 5 Foundations (Q2 - Q3 2027, 6 tháng)</a></li>
+  <li><a href="#s5">Phase 4 — Cấp 5 Native Operation (Q4 2027 - Q1 2028, 6 tháng)</a></li>
+  <li><a href="#s6">Investment & Resource Plan</a></li>
+  <li><a href="#s7">Risk & Mitigation</a></li>
+  <li><a href="#s8">Success Metrics & Stage Gates</a></li>
+  <li><a href="#s9">Governance & Communication</a></li>
+</ol>
+</nav>
+
+<!-- ============== SECTION 1: EXECUTIVE ============== -->
+<h2 id="s1"><span class="num">1</span>Tóm tắt Điều hành &amp; Chiến lược</h2>
+
+<h3>1.1 Bối cảnh</h3>
+<p class="lead-section">AgentOps đang ở <b>CASAN Cấp 3.4 (Standard+)</b>, với 2 trục đã chạm Cấp 4 (Nền tảng Công nghệ + Quy trình Vận hành). Để lên Cấp 5 (Native), cần đóng đồng đều các gap ở 6 trục còn lại và xây các năng lực mới: sovereign AI stack đầy đủ, marketplace, multi-region, AI-native business model.</p>
+
+<h3>1.2 Approach: 4 Phases — Đi từ Hardening sang Native</h3>
+
+<div class="diagram">
+<pre class="mermaid">
+gantt
+    title AgentOps — Lộ trình 24 tháng từ Cấp 3.4 lên Cấp 5
+    dateFormat  YYYY-MM-DD
+    axisFormat  %m/%y
+
+    section Phase 1 — Cấp 4 Hardening
+    OWASP Agentic + MAESTRO + ISO 42001 system readiness :crit, p1a, 2026-07-01, 60d
+    AI Delegation L0–L5 mapping                   :p1b, 2026-07-15, 30d
+    Outcome KPI dashboard                          :p1c, 2026-08-01, 30d
+    Validator Engineer team                        :p1d, 2026-08-15, 30d
+    Customer Zero case study                       :p1e, 2026-09-01, 30d
+
+    section Phase 2 — Cấp 4 Expansion
+    HR domain pack (M2)                            :p2a, 2026-10-01, 90d
+    Multi-tenant runtime full                      :p2b, 2026-10-15, 75d
+    AI Builder copilot complete                    :p2c, 2026-11-01, 90d
+    Knowledge layer (RAG architecture)             :p2d, 2026-12-01, 60d
+    ISO 42001 system maturity                      :p2e, 2027-01-01, 90d
+
+    section Phase 3 — Cấp 5 Foundations
+    EU AI Act system compliance                    :crit, p3a, 2027-04-01, 75d
+    MITRE ATLAS red-teaming                        :p3b, 2027-04-15, 60d
+    Domain-specific fine-tuned models              :p3c, 2027-05-01, 90d
+    Self-healing AgentOps                          :p3d, 2027-06-01, 60d
+    Sovereign AI stack 4 layers                    :p3e, 2027-07-01, 90d
+
+    section Phase 4 — Cấp 5 Native
+    Multi-region deployment                        :p4a, 2027-10-01, 90d
+    Agent marketplace launch                       :p4b, 2027-11-01, 90d
+    AI-native business model                       :p4c, 2027-12-01, 120d
+    Outcome-based pricing rollout                  :p4d, 2028-01-01, 90d
+    Cross-domain orchestrator                      :p4e, 2028-02-01, 90d
+
+    section Pending tracks (offline, when org ready)
+    ISO 42001 external certification               :pend1, 2027-01-01, 120d
+    EU AI Act legal opinion + EU registration      :pend2, 2027-04-01, 90d
+</pre>
+</div>
+
+<h3>1.3 Phase Summary</h3>
+
+<table>
+<thead><tr><th>Phase</th><th>Timeline</th><th>Mục tiêu</th><th>Workstreams</th><th>Score target</th></tr></thead>
+<tbody>
+<tr>
+  <td><b>P1 — Hardening</b><br><span class="level-pill l4">Cấp 4 baseline</span></td>
+  <td>Q3 2026 (90 ngày)</td>
+  <td>Đóng 3 P0 gaps về compliance + formalize roles + Customer Zero proof</td>
+  <td>10 items</td>
+  <td>3.4 → 4.0</td>
+</tr>
+<tr>
+  <td><b>P2 — Expansion</b><br><span class="level-pill l4">Cấp 4 toàn diện</span></td>
+  <td>Q4 2026 - Q1 2027 (6 tháng)</td>
+  <td>Mở rộng domain (HR), AI Builder full, knowledge layer, ISO 42001 system maturity</td>
+  <td>10 items</td>
+  <td>4.0 → 4.5</td>
+</tr>
+<tr>
+  <td><b>P3 — Cấp 5 Foundations</b><br><span class="level-pill l5">Cấp 5 prep</span></td>
+  <td>Q2 - Q3 2027 (6 tháng)</td>
+  <td>EU AI Act, MITRE ATLAS red-team, fine-tuned models, sovereign AI stack</td>
+  <td>9 items</td>
+  <td>4.5 → 4.8</td>
+</tr>
+<tr>
+  <td><b>P4 — Native</b><br><span class="level-pill l5">Cấp 5 launch</span></td>
+  <td>Q4 2027 - Q1 2028 (6 tháng)</td>
+  <td>Marketplace, multi-region, AI-native pricing, cross-domain orchestration</td>
+  <td>6 items</td>
+  <td>4.8 → 5.0</td>
+</tr>
+</tbody>
+</table>
+
+<h3>1.4 Nguyên tắc chỉ đạo</h3>
+<div class="callout callout-purple">
+<div class="callout-title">📐 5 nguyên tắc bất biến trong toàn lộ trình</div>
+<ol style="margin-top:6px">
+  <li><b>Customer Zero first:</b> mọi capability mới phải chạy ổn định trên FPTShop + Long Châu trước khi thương mại hóa.</li>
+  <li><b>Audit-based, not aspirational:</b> mọi claim về capability phải có evidence trong codebase + runtime metrics — không hứa hẹn không có chứng minh.</li>
+  <li><b>Production-like everywhere:</b> dev environment = staging = production (Helm parity), không drift.</li>
+  <li><b>Evidence-driven gating:</b> mỗi Phase có exit criteria objective (số liệu, không cảm tính). Phase sau không start nếu phase trước chưa pass gate.</li>
+  <li><b>System-ready, audit-pending:</b> mọi compliance work (ISO 42001, EU AI Act…) — phần kỹ thuật/hệ thống (controls, audit log, monitoring, documentation source) làm đầy đủ ngay; phần quy trình offline (engage consultant, formal audit, certificate) PENDING tách riêng theo timeline tổ chức.</li>
+</ol>
+</div>
+
+<h3>1.5 Dependencies & Pre-requisites</h3>
+<ul>
+  <li><b>Org alignment (P0):</b> CAIXO FPT Retail + Tổ Chiến lược AIX FPT Retail thành lập trước Phase 1 start.</li>
+  <li><b>Budget approval:</b> đầu tư phân bổ theo CASAN guideline (35% nền tảng, 25% đào tạo, 25% market, 10% governance) — chi tiết §6.</li>
+  <li><b>Headcount ramp:</b> hire Validator Engineer + AgentOps Engineer trước cuối Phase 1 (3 FTE đầu tiên).</li>
+  <li><b>External partner:</b> chọn certification body cho ISO 42001 trước Phase 2 (lead time 3-6 tháng).</li>
+  <li><b>Customer commitment:</b> 1 external client signed for Phase 2 pilot (validation Cấp 4 thực tế).</li>
+</ul>
+
+<h3>1.6 RACI tổng quát</h3>
+<table>
+<thead><tr><th>Vai trò</th><th>Phase 1</th><th>Phase 2</th><th>Phase 3</th><th>Phase 4</th></tr></thead>
+<tbody>
+<tr><td><b>CAIXO (Tập đoàn)</b></td><td>A</td><td>A</td><td>A</td><td>A</td></tr>
+<tr><td><b>CAIXO FPT Retail</b></td><td>R</td><td>R</td><td>R</td><td>R</td></tr>
+<tr><td><b>AIX Chief Architect</b></td><td>R</td><td>R</td><td>R</td><td>R</td></tr>
+<tr><td><b>Harness Engineering Lead</b></td><td>R</td><td>R</td><td>R</td><td>R</td></tr>
+<tr><td><b>Validator Engineer Lead</b></td><td>C → R</td><td>R</td><td>R</td><td>R</td></tr>
+<tr><td><b>AgentOps Engineer Lead</b></td><td>C → R</td><td>R</td><td>R</td><td>R</td></tr>
+<tr><td><b>Security & Compliance Lead</b></td><td>R</td><td>R</td><td>R</td><td>R</td></tr>
+<tr><td><b>Product Manager (AgentOps)</b></td><td>R</td><td>R</td><td>R</td><td>R</td></tr>
+<tr><td><b>Engagement Manager</b></td><td>I</td><td>C</td><td>R</td><td>R</td></tr>
+<tr><td><b>Tổ Chiến lược AIX (FPT)</b></td><td>C</td><td>C</td><td>C</td><td>C</td></tr>
+<tr><td><b>Chủ tịch CTTV</b></td><td>I</td><td>I</td><td>I</td><td>A (đồng phê duyệt)</td></tr>
+</tbody>
+</table>
+<p style="font-size:.82rem;color:var(--c-text3);margin-top:6px"><b>R</b> = Responsible · <b>A</b> = Accountable · <b>C</b> = Consulted · <b>I</b> = Informed</p>
+
+<!-- ============== SECTION 2: PHASE 1 ============== -->
+<h2 id="s2"><span class="num">2</span>Phase 1 — Cấp 4 Hardening (Q3 2026, 90 ngày)</h2>
+
+<div class="phase-card">
+<div class="phase-header">
+  <div class="ph-eyebrow">Phase 1 · Hardening</div>
+  <h3 style="font-size:1.3rem">Đóng 3 P0 gaps + Customer Zero proof point</h3>
+  <div class="ph-meta">
+    <span>📅 <b>2026-07-01 → 2026-09-30</b></span>
+    <span>🎯 Score: 3.4 → 4.0</span>
+    <span>👥 ~12 FTE</span>
+    <span>📦 10 workstreams</span>
+  </div>
+</div>
+<div class="phase-body">
+<p class="lead-section">Mục tiêu duy nhất: <b>đóng 3 gap P0 về compliance frameworks (OWASP Agentic, CSA MAESTRO, ISO 42001 readiness)</b>, formalize 2 roles còn thiếu, và publish 1 Customer Zero case study chính thức. Đây là "tất cả các trục lên 3.5+, không trục nào dưới 3.5".</p>
+
+<h4>2.1 Workstream Detail</h4>
+
+<!-- WS 1.1 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">1.1 — OWASP Agentic Top 10 — Gap Analysis & Mitigation</div>
+  <div class="ws-tags"><span class="prio p0">P0</span><span class="level-pill l4">Cấp 4 baseline</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Security & Compliance Lead · <b>Effort:</b> 2 FTE × 4 tuần · <b>Timeline:</b> Tuần 1-4</p>
+  <p><b>Mô tả:</b> CASAN bắt buộc OWASP Agentic Top 10 là baseline cho mọi Agent vận hành luồng công việc thật ở Cấp 4. Hiện AgentOps chưa có explicit mapping.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Tham chiếu OWASP Agentic Top 10 v1.0 (2026) — 10 risk categories</li>
+    <li>Map vào 12 Agent Types hiện có: Tool Misuse, Agent Identity Abuse, Memory Poisoning, Cascading Hallucinations, Excessive Agency, Supply Chain Compromise, Prompt Injection (direct + indirect), Insecure Output Handling, Inadequate Sandboxing, Excessive Privileges</li>
+    <li>Tạo <code>docs/security/owasp-agentic-mapping.md</code> với mỗi risk: current control, gap, mitigation</li>
+    <li>Implement còn thiếu: prompt injection sentinel, agent identity validation strict, memory poisoning detection</li>
+    <li>Add CI gate: <code>scripts/check-agentic-controls.mjs</code></li>
+  </ul>
+  <p><b>Deliverables:</b> mapping doc + 5+ new mitigations + CI gate · <b>Exit gate:</b> 10/10 risk có explicit control hoặc accepted-risk note + ADR</p>
+</div>
+</div>
+
+<!-- WS 1.2 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">1.2 — CSA MAESTRO 7-Layer Threat Model</div>
+  <div class="ws-tags"><span class="prio p0">P0</span><span class="level-pill l4">Cấp 4 baseline</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Security & Compliance Lead · <b>Effort:</b> 2 FTE × 3 tuần · <b>Timeline:</b> Tuần 2-5</p>
+  <p><b>Mô tả:</b> MAESTRO cung cấp threat modeling 7 lớp riêng cho agentic AI: từ Foundation Model → Agent Ecosystem. CASAN dùng MAESTRO làm bắt buộc trước khi đưa Agent vào production ở Cấp 4.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Mô hình hóa AgentOps theo 7 layers: L1 Foundation Model (Claude API), L2 Data Operations (PostgreSQL + MinIO), L3 Agent Framework (runtime/agents/), L4 Deployment Infrastructure (Helm + K8s), L5 Evaluation & Observability (OTel + eval/), L6 Security & Compliance (RBAC + audit), L7 Agent Ecosystem (multi-agent + external clients)</li>
+    <li>Identify threats per layer (STRIDE-style + agentic-specific)</li>
+    <li>Map mitigations to existing components</li>
+    <li>Document trong <code>docs/security/maestro-threat-model.md</code></li>
+    <li>Đối chiếu với 9 nhóm rủi ro Agentic CASAN nêu (bảng MAESTRO Layer × Tầng CASAN)</li>
+  </ul>
+  <p><b>Deliverables:</b> threat model doc + heat map · <b>Exit gate:</b> Security review pass + sign-off từ Tổ Chiến lược AIX</p>
+</div>
+</div>
+
+<!-- WS 1.3 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">1.3 — ISO 42001 System Readiness <span style="color:var(--c-text3);font-weight:400;font-size:.85rem">(technical work only · audit engagement pending)</span></div>
+  <div class="ws-tags"><span class="prio p0">P0</span><span class="level-pill l3">Cấp 3 readiness</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Compliance Lead + Backend Engineer · <b>Effort:</b> 1.5 FTE × 6 tuần · <b>Timeline:</b> Tuần 3-8</p>
+  <p><b>Scope split:</b></p>
+  <ul>
+    <li>✅ <b>DO (Phase 1):</b> Toàn bộ technical/system work để hệ thống có thể pass audit bất kỳ lúc nào tổ chức quyết định engage</li>
+    <li>⏸️ <b>PENDING (separate track):</b> External consultant engagement, formal Stage 1/2 audit, certificate issuance — chờ org alignment + budget approval theo timeline riêng</li>
+  </ul>
+  <p><b>System work (DO trong Phase 1):</b></p>
+  <ul>
+    <li>Map AgentOps controls vào ISO 42001 Annex A controls — internal mapping doc</li>
+    <li>Bootstrap AI Management System (AIMS) artifacts trong codebase:</li>
+    <li>— Statement of Applicability (SoA) template + initial fill</li>
+    <li>— AI Policy doc (commit vào <code>docs/governance/ai-policy.md</code>)</li>
+    <li>— Risk Register schema + initial entries (<code>docs/governance/risk-register.md</code> hoặc DB-backed)</li>
+    <li>— Incident Response procedures (link với existing devops runbooks)</li>
+    <li>Monitoring system: implement controls evidence collection (logs, metrics, audit events) auto-capture vào dedicated <code>compliance_evidence</code> store</li>
+    <li>Internal gap analysis — self-assessment dùng ISO 42001 checklist (no external consultant required)</li>
+    <li>Build "audit-ready report" generator: 1-click export bundle of evidence cho any auditor</li>
+    <li>Internal audit drill: 2 internal team members do mock audit per quarter</li>
+  </ul>
+  <p><b>Pending (separate track, không block Phase 1 exit):</b></p>
+  <ul>
+    <li>⏸️ Hire certified ISO 42001 consultant (3-month engagement)</li>
+    <li>⏸️ Formal Stage 1 audit (documentation review)</li>
+    <li>⏸️ Stage 2 audit (operational on-site)</li>
+    <li>⏸️ Certificate issuance từ accredited body</li>
+  </ul>
+  <p><b>Deliverables (Phase 1):</b> AIMS skeleton trong code/docs + self-assessment report + audit-ready evidence generator + internal audit drill #1 · <b>Exit gate:</b> Self-assessment readiness score ≥ 75% + audit-ready bundle có thể export trong &lt; 5 phút</p>
+</div>
+</div>
+
+<!-- WS 1.4 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">1.4 — Prompt Injection & Jailbreak Test Suite</div>
+  <div class="ws-tags"><span class="prio p0">P0</span><span class="level-pill l4">Cấp 4 control</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Validator Engineer Lead · <b>Effort:</b> 1 FTE × 4 tuần · <b>Timeline:</b> Tuần 4-7</p>
+  <p><b>Mô tả:</b> Cấp 4 yêu cầu kiểm thử prompt injection, jailbreak, rò rỉ dữ liệu, vượt quyền trước khi đưa vào production.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Tạo <code>services/tests/security/test_prompt_injection.py</code> — pytest suite 30+ cases</li>
+    <li>Direct injection (user input chứa instruction)</li>
+    <li>Indirect injection (qua document, email, web content)</li>
+    <li>Jailbreak attempts (DAN, role-play, encoding tricks)</li>
+    <li>Privilege escalation (Agent gọi tool ngoài scope)</li>
+    <li>Memory poisoning (corrupt long-term memory)</li>
+    <li>Tích hợp vào CI quality gate</li>
+    <li>Baseline metric: % attacks blocked, false positive rate</li>
+  </ul>
+  <p><b>Deliverables:</b> Test suite + CI gate + baseline report · <b>Exit gate:</b> 100% block rate cho top 10 OWASP Agentic attacks; FP rate < 5%</p>
+</div>
+</div>
+
+<!-- WS 1.5 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">1.5 — AI Delegation L0–L5 Explicit Mapping</div>
+  <div class="ws-tags"><span class="prio p1">P1</span><span class="level-pill l4">CASAN core concept</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> AIX Chief Architect · <b>Effort:</b> 1 FTE × 3 tuần · <b>Timeline:</b> Tuần 5-7</p>
+  <p><b>Mô tả:</b> 6 mức ủy quyền AI (L0-L5) là kiến trúc nguyên bản của CASAN. Hiện AgentOps đã có RBAC + approval + policy DSL implicit, cần explicit map vào L0-L5.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Define L0-L5 cho từng Agent Type trong <code>agent_types/__init__.py</code></li>
+    <li>L0: AI quan sát/tóm tắt (read-only) — fetch, detect</li>
+    <li>L1: AI tạo bản nháp + người duyệt toàn bộ — mapping, narrative draft</li>
+    <li>L2: AI đề xuất + người quyết định — reconcile suggestion + approval</li>
+    <li>L3: AI tự thực thi tác vụ rủi ro thấp — transform, report</li>
+    <li>L4: AI vận hành workflow có hàng rào — full reconcile pipeline với governance gate</li>
+    <li>L5: AI tự chủ cao trong vùng đã có governance nghiêm — chưa kích hoạt cho finance domain</li>
+    <li>UI: hiển thị L0-L5 badge cho mỗi agent trong Builder</li>
+    <li>Policy DSL extension: <code>delegation_level: L3</code> field</li>
+    <li>Approval flow auto-trigger từ L3+</li>
+  </ul>
+  <p><b>Deliverables:</b> Code update + UI badge + ADR-009 · <b>Exit gate:</b> 12/12 agent types có explicit L-level + UI display</p>
+</div>
+</div>
+
+<!-- WS 1.6 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">1.6 — Outcome-based KPI Dashboard</div>
+  <div class="ws-tags"><span class="prio p1">P1</span><span class="level-pill l3">Trục 8</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Product Manager + AgentOps Engineer · <b>Effort:</b> 1 FTE × 4 tuần · <b>Timeline:</b> Tuần 6-9</p>
+  <p><b>Mô tả:</b> Move beyond technical SLO sang business outcome metrics — đây là yêu cầu của outcome-based pricing model CASAN.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Define business KPIs per domain pack:</li>
+    <li>Tax reconciliation: số hồ sơ đối soát/ngày, accuracy %, thời gian đóng sổ giảm bao nhiêu, sai lệch phát hiện</li>
+    <li>Bank reconciliation: % giao dịch khớp tự động, FP rate</li>
+    <li>Long Châu cash: chênh lệch tiền mặt phát hiện, tốc độ closing</li>
+    <li>Tổng cost: tokens/run, latency p95, infra cost/transaction</li>
+    <li>Build Grafana dashboard mới với 3 sections: Operations / Business / AI cost</li>
+    <li>Time-series export sang ai_invocations + new <code>business_outcomes</code> table</li>
+    <li>Weekly auto-report → Confluence/email</li>
+  </ul>
+  <p><b>Deliverables:</b> Grafana dashboard JSON + new DB table + weekly report · <b>Exit gate:</b> Dashboard live với 4 weeks data; baseline established</p>
+</div>
+</div>
+
+<!-- WS 1.7 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">1.7 — Validator Engineer Team Formalization</div>
+  <div class="ws-tags"><span class="prio p1">P1</span><span class="level-pill l3">Trục 6</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Engineering Manager · <b>Effort:</b> Hiring + training · <b>Timeline:</b> Tuần 5-12</p>
+  <p><b>Mô tả:</b> CASAN định nghĩa Validator Engineer là vai trò mới: kiểm chứng đầu ra Agent, xây bộ dữ liệu vàng, kiểm thử hồi quy, prompt LLM-as-judge.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Job description + level matrix (L1/L2/L3) theo CASAN</li>
+    <li>Hire 3 Validator Engineers (1 Lead, 2 Mid)</li>
+    <li>Onboarding playbook reuse: existing <code>services/runtime/ai/eval/</code></li>
+    <li>Build golden dataset cho 7 domain packs (300+ test cases mỗi pack)</li>
+    <li>LLM-as-judge framework integration</li>
+    <li>Regression suite hooked vào CI</li>
+    <li>FPT Academy AI-Native Engineer certification path</li>
+  </ul>
+  <p><b>Deliverables:</b> 3 hires + golden datasets + regression CI · <b>Exit gate:</b> Team operational, golden dataset cover 100% production agents</p>
+</div>
+</div>
+
+<!-- WS 1.8 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">1.8 — AgentOps Engineer Team + On-call Rotation</div>
+  <div class="ws-tags"><span class="prio p1">P1</span><span class="level-pill l3">Trục 6</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Engineering Manager · <b>Effort:</b> Hiring + setup · <b>Timeline:</b> Tuần 5-12</p>
+  <p><b>Mô tả:</b> Vận hành Agent trong môi trường thật, giám sát chất lượng/cost/latency, gỡ lỗi, phân tích kiểu lỗi.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Hire 2 AgentOps Engineers</li>
+    <li>On-call rotation 24/7 cho production AgentOps</li>
+    <li>Runbook hardening: 24 existing → +5 new (incident response per Agent Type)</li>
+    <li>Cost tracking dashboard (per-tenant, per-agent, per-model)</li>
+    <li>Anomaly detection trên ai.tokens metrics (alert khi spike)</li>
+    <li>Chaos engineering experiments (lab cho Agent failure)</li>
+  </ul>
+  <p><b>Deliverables:</b> 2 hires + on-call setup + 5 new runbooks · <b>Exit gate:</b> 99.0% production SLA achieved 4 weeks running</p>
+</div>
+</div>
+
+<!-- WS 1.9 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">1.9 — Data Lineage Tool POC</div>
+  <div class="ws-tags"><span class="prio p2">P2</span><span class="level-pill l3">Trục 3</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Data Engineer · <b>Effort:</b> 1 FTE × 3 tuần · <b>Timeline:</b> Tuần 8-10</p>
+  <p><b>Mô tả:</b> Tiêu chuẩn dữ liệu CASAN yêu cầu "có dòng lịch sử dữ liệu". Hiện AgentOps có audit_log nhưng chưa có lineage graph proper.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Evaluate: OpenLineage vs Marquez vs DataHub</li>
+    <li>POC integration với Temporal activities (auto-emit lineage events)</li>
+    <li>UI: lineage view per run trong Run Detail</li>
+    <li>ADR-010 cho choice</li>
+  </ul>
+  <p><b>Deliverables:</b> POC report + ADR + UI prototype · <b>Exit gate:</b> Tool selected, POC merged behind feature flag</p>
+</div>
+</div>
+
+<!-- WS 1.10 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">1.10 — Customer Zero Case Study Publication</div>
+  <div class="ws-tags"><span class="prio p1">P1</span><span class="level-pill l3">Trục 1+2</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Product Manager + Engagement Manager · <b>Effort:</b> 1 FTE × 4 tuần · <b>Timeline:</b> Tuần 9-12</p>
+  <p><b>Mô tả:</b> CASAN bắt buộc Customer Zero proof point trước khi thương mại hóa. Chọn 1 domain pack (tax_reconciliation FPTShop) để publish formal case study.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Lock baseline metrics (pre-AgentOps): thời gian đóng sổ, % sai lệch, FTE workload</li>
+    <li>Capture 4 weeks production data on AgentOps</li>
+    <li>Before/after comparison + ROI calculation</li>
+    <li>Confluence case study (~10 pages) + executive deck (15 slides)</li>
+    <li>Bao gồm: bài toán, kiến trúc CASAN cấp 4, KPI đo, governance, lộ trình mở rộng</li>
+    <li>Internal review từ Tổ Chiến lược AIX</li>
+    <li>External-ready version (đã anonymize)</li>
+  </ul>
+  <p><b>Deliverables:</b> Case study + deck + ROI numbers · <b>Exit gate:</b> Approved by leadership + ready for external client conversations</p>
+</div>
+</div>
+
+<h4>2.2 Phase 1 Exit Criteria (Stage Gate)</h4>
+<table>
+<thead><tr><th>Tiêu chí</th><th>Threshold</th><th>Verifier</th></tr></thead>
+<tbody>
+<tr><td>OWASP Agentic Top 10 control coverage</td><td>10/10 with explicit mapping</td><td>Security review</td></tr>
+<tr><td>CSA MAESTRO threat model signed off</td><td>7 layers documented</td><td>AIX Tổ Chiến lược</td></tr>
+<tr><td>ISO 42001 readiness score</td><td>Self-assessment ≥ 75% · audit-ready bundle exportable</td><td>Internal team</td></tr>
+<tr><td>Prompt injection block rate</td><td>≥ 95% (top 10 attacks)</td><td>Pytest CI metric</td></tr>
+<tr><td>AI Delegation L0-L5 explicit</td><td>12/12 agent types tagged</td><td>Code review + ADR</td></tr>
+<tr><td>Outcome KPI dashboard live</td><td>Yes, ≥ 4 weeks data</td><td>Grafana</td></tr>
+<tr><td>Validator Engineer team operational</td><td>3 FTE hired + golden datasets</td><td>Engineering Manager</td></tr>
+<tr><td>AgentOps Engineer team + on-call</td><td>2 FTE hired + 24/7 coverage</td><td>SLA report</td></tr>
+<tr><td>Production SLA</td><td>≥ 99.0% 4 weeks running</td><td>OTel dashboard</td></tr>
+<tr><td>Customer Zero case study</td><td>Published + leadership approved</td><td>CAIXO FPT Retail</td></tr>
+<tr><td><b>CASAN re-assessment</b></td><td><b>≥ 4.0 trung bình, ≥ 3.5 mọi trục</b></td><td>External CASAN auditor</td></tr>
+</tbody>
+</table>
+
+</div>
+</div>
+
+<!-- ============== SECTION 3: PHASE 2 ============== -->
+<h2 id="s3"><span class="num">3</span>Phase 2 — Cấp 4 Expansion (Q4 2026 - Q1 2027, 6 tháng)</h2>
+
+<div class="phase-card">
+<div class="phase-header">
+  <div class="ph-eyebrow">Phase 2 · Expansion</div>
+  <h3 style="font-size:1.3rem">Mở rộng domain, knowledge layer, ISO 42001 cert + 1 external customer</h3>
+  <div class="ph-meta">
+    <span>📅 <b>2026-10-01 → 2027-03-31</b></span>
+    <span>🎯 Score: 4.0 → 4.5</span>
+    <span>👥 ~18 FTE</span>
+    <span>📦 10 workstreams</span>
+  </div>
+</div>
+<div class="phase-body">
+<p class="lead-section">Sau khi đạt Cấp 4 baseline, mở rộng theo 3 trục: <b>(a) Domain coverage</b> (HR là domain non-finance đầu tiên theo CASAN guidance), <b>(b) Capability depth</b> (knowledge layer, AI Builder full, multi-tenant), <b>(c) Validation thực tế</b> (ISO 42001 certification + 1 external customer pilot).</p>
+
+<h4>3.1 Workstream Detail</h4>
+
+<!-- WS 2.1 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">2.1 — HR Domain Pack (M2 milestone)</div>
+  <div class="ws-tags"><span class="prio p0">P0</span><span class="level-pill l4">Multi-domain</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Domain Lead (HR) + Harness Engineer · <b>Effort:</b> 4 FTE × 3 tháng · <b>Timeline:</b> Tháng 1-3</p>
+  <p><b>Mô tả:</b> CASAN nêu rõ "Domain non-finance đầu tiên để mở rộng = HR". Đây là proof point cho extensibility của 5-tier architecture.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Use cases: payroll reconciliation, leave management automation, recruitment screening, performance review summarization</li>
+    <li>Tạo <code>services/domain/hr_payroll/</code>, <code>hr_recruitment/</code>, <code>hr_performance/</code></li>
+    <li>HR-specific Agent Types nếu cần (e.g. <code>cv_screener</code>, <code>policy_checker</code>)</li>
+    <li>Templates: <code>templates/hr.payroll.v1.json</code>, etc.</li>
+    <li>Redaction policies HR-specific: lương, sức khỏe, hợp đồng, đánh giá → r7-r12 mới</li>
+    <li>Fact-pack contract riêng cho HR (schema khác finance)</li>
+    <li>RBAC roles mới: <code>hr.lead</code>, <code>hr.operator</code>, <code>hr.approver</code>, <code>hr.auditor</code> (ADR-0006 extension)</li>
+    <li>Eval golden set + KPI riêng cho HR</li>
+    <li>Pilot với phòng HR FPT Retail (Customer Zero pattern lần 2)</li>
+  </ul>
+  <p><b>Deliverables:</b> 3 sub-domain packs + 4 templates + HR redaction + RBAC extension · <b>Exit gate:</b> 1 HR workflow chạy production 4 tuần với ≥99% SLA</p>
+</div>
+</div>
+
+<!-- WS 2.2 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">2.2 — Multi-tenant Runtime Full</div>
+  <div class="ws-tags"><span class="prio p0">P0</span><span class="level-pill l4">Architecture</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Backend Lead · <b>Effort:</b> 2 FTE × 2.5 tháng · <b>Timeline:</b> Tháng 1-3</p>
+  <p><b>Mô tả:</b> Hiện AgentOps có tenant filter ở data layer; full multi-tenant cần: per-tenant config, per-tenant rate limiting, per-tenant cost accounting, per-tenant secrets, per-tenant deployment isolation option.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Per-tenant config (overrides, feature flags) trong <code>tenants</code> table</li>
+    <li>Rate limiter per-tenant (Redis token bucket)</li>
+    <li>Cost accounting per-tenant: AI tokens, storage, compute → billing report</li>
+    <li>Secrets per-tenant (Keycloak realm separate hoặc Vault namespacing)</li>
+    <li>Optional dedicated namespace per-tenant (Helm <code>--set tenant=X</code>)</li>
+    <li>Tenant onboarding workflow tự động</li>
+    <li>Tenant offboarding (data export + deletion) GDPR-compliant</li>
+  </ul>
+  <p><b>Deliverables:</b> Multi-tenant code + admin UI + billing dashboard · <b>Exit gate:</b> 3 tenants live (FPTShop, Long Châu, 1 external) với strict isolation</p>
+</div>
+</div>
+
+<!-- WS 2.3 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">2.3 — AI Builder Copilot Complete</div>
+  <div class="ws-tags"><span class="prio p1">P1</span><span class="level-pill l4">UX/AI</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Frontend Lead + AI Engineer · <b>Effort:</b> 3 FTE × 3 tháng · <b>Timeline:</b> Tháng 2-4</p>
+  <p><b>Mô tả:</b> Vision: user mô tả workflow tự nhiên → AI sinh DAG draft. Hiện đã có <code>/ai/draft-workflow</code> backend; cần FE UX hoàn chỉnh + multi-turn refinement.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Builder UI: chat sidebar context-aware (biết workflow đang edit)</li>
+    <li>Multi-turn refinement (user feedback → AI revise)</li>
+    <li>Diff view khi AI suggest changes</li>
+    <li>Per-step explanation: AI giải thích tại sao chọn agent type này</li>
+    <li>Validation pre-save: AI detect missing config, risky combinations</li>
+    <li>"Test run with AI" — AI auto-generate sample data + suggest expected output</li>
+    <li>Schedule + retry config: AI suggest based on workflow characteristics</li>
+    <li>BMAD pattern: AI as junior dev, human as senior architect — implement strictly</li>
+  </ul>
+  <p><b>Deliverables:</b> Builder v3 UI + refined endpoints + UX test report · <b>Exit gate:</b> 80% workflows có thể được tạo từ NL prompt với ≤ 3 refinement turns</p>
+</div>
+</div>
+
+<!-- WS 2.4 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">2.4 — Knowledge Layer (RAG Architecture)</div>
+  <div class="ws-tags"><span class="prio p1">P1</span><span class="level-pill l4">Architecture</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Context Engineer (new role) + AI Engineer · <b>Effort:</b> 2 FTE × 2 tháng · <b>Timeline:</b> Tháng 3-4</p>
+  <p><b>Mô tả:</b> CASAN có vai trò "Kỹ sư Context" thiết kế RAG cho khách hàng. Hiện AgentOps chưa có knowledge layer formal.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Stack selection: pgvector vs Qdrant vs Weaviate (POC)</li>
+    <li>Knowledge base ingestion pipeline (Confluence, runbooks, domain docs, past runs)</li>
+    <li>Per-tenant knowledge isolation</li>
+    <li>RAG retrieval với re-ranking (Cohere reranker hoặc cross-encoder)</li>
+    <li>Citation tracking (every AI output có references)</li>
+    <li>Knowledge freshness monitoring (stale detection)</li>
+    <li>Hire 2 Context Engineers (CASAN role mới)</li>
+    <li>Integrate với Builder copilot (AI dùng KB để gợi ý)</li>
+  </ul>
+  <p><b>Deliverables:</b> Knowledge layer infra + ingestion pipeline + 2 hires · <b>Exit gate:</b> 3 KBs live, citations on 100% AI outputs, retrieval p95 < 500ms</p>
+</div>
+</div>
+
+<!-- WS 2.5 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">2.5 — Agent Memory Long-term + MCP-like Protocol</div>
+  <div class="ws-tags"><span class="prio p1">P1</span><span class="level-pill l4">Agent capability</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Backend AI Engineer · <b>Effort:</b> 2 FTE × 2 tháng · <b>Timeline:</b> Tháng 3-5</p>
+  <p><b>Mô tả:</b> CASAN nêu cần "kho bộ nhớ Agent: ngắn hạn và dài hạn" + "Giao thức tương tự Model Context Protocol (MCP) để mô tả công cụ".</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Memory: short-term (run scope) + long-term (Agent instance scope)</li>
+    <li>Schema: <code>agent_memory</code> table với TTL, access control, poisoning detection</li>
+    <li>Tool description protocol: JSON Schema-based, MCP-compatible</li>
+    <li>Tool registry với versioning</li>
+    <li>Capability negotiation pattern (Agent declares needs, registry resolves)</li>
+    <li>Sandboxing isolation cho tool execution rủi ro cao</li>
+  </ul>
+  <p><b>Deliverables:</b> Memory infra + MCP-like protocol spec + sandbox · <b>Exit gate:</b> 3+ tools migrated to new protocol, memory used in 1 production workflow</p>
+</div>
+</div>
+
+<!-- WS 2.6 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">2.6 — Multi-Agent Patterns (Peer Review, Debate)</div>
+  <div class="ws-tags"><span class="prio p2">P2</span><span class="level-pill l4">Quality</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> AI Engineer · <b>Effort:</b> 1 FTE × 2 tháng · <b>Timeline:</b> Tháng 4-5</p>
+  <p><b>Mô tả:</b> Improve AI output quality via multi-agent: planner + executor + critic. Reduces single-model errors.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Planner agent: decompose complex requests</li>
+    <li>Critic agent: review output, suggest improvements</li>
+    <li>Debate pattern: 2 agents argue, judge decides</li>
+    <li>Cost optimization: dùng haiku cho critic (cheap), sonnet cho main</li>
+    <li>Eval impact: quality lift vs cost increase trade-off</li>
+  </ul>
+  <p><b>Deliverables:</b> 3 multi-agent patterns + eval report · <b>Exit gate:</b> ≥10% accuracy lift trên golden dataset, cost increase ≤ 30%</p>
+</div>
+</div>
+
+<!-- WS 2.7 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">2.7 — Training Certification Rollout (Foundation + Professional)</div>
+  <div class="ws-tags"><span class="prio p1">P1</span><span class="level-pill l3">Trục 6</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> FPT Academy + HR + Engineering Lead · <b>Effort:</b> 1 FTE × 4 tháng · <b>Timeline:</b> Tháng 1-4</p>
+  <p><b>Mô tả:</b> CASAN yêu cầu 75% kỹ sư đạt Harness Engineering certification trước 2028.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li><b>Foundation (Harness Operator):</b> 8-16h online, AI tools usage, prompt engineering, AI ethics, DLP, prompt injection awareness — target 30,000 nhân viên FPT</li>
+    <li><b>Professional (Harness Engineer):</b> 4-6 tuần bootcamp, RAG, MLOps, governance, ISO 42001 readiness — target ~500 engineers FPT Retail</li>
+    <li>Course material + lab exercises + project-based assessment</li>
+    <li>Internal certification body (FPT Academy AI-Native Engineer)</li>
+    <li>Co-certification path: Microsoft, Anthropic certificates</li>
+    <li>Quarterly cohorts (50 engineers/cohort)</li>
+  </ul>
+  <p><b>Deliverables:</b> 2 certification programs live + 100+ certified · <b>Exit gate:</b> 50+ Foundation certified, 20+ Professional certified, NPS ≥ 50</p>
+</div>
+</div>
+
+<!-- WS 2.8 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">2.8 — ISO 42001 Operational Maturity <span style="color:var(--c-text3);font-weight:400;font-size:.85rem">(certification process pending)</span></div>
+  <div class="ws-tags"><span class="prio p1">P1</span><span class="level-pill l4">Compliance system</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Compliance Lead + Engineering · <b>Effort:</b> 1 FTE × 3 tháng · <b>Timeline:</b> Tháng 4-6</p>
+  <p><b>Scope split:</b></p>
+  <ul>
+    <li>✅ <b>DO (Phase 2):</b> Operationalize AIMS — chuyển từ "readiness" sang "running system"; tự audit định kỳ; mọi control có evidence auto-collected</li>
+    <li>⏸️ <b>PENDING:</b> Stage 1 + Stage 2 formal external audit, certificate issuance — wait org green-light</li>
+  </ul>
+  <p><b>System work (DO trong Phase 2):</b></p>
+  <ul>
+    <li>Operationalize 9 ISO 42001 clauses trong daily ops:</li>
+    <li>— Context, Leadership, Planning, Support, Operation, Performance Evaluation, Improvement, Annex A controls</li>
+    <li>Internal audit team training — 2 internal auditors certified (online + practice)</li>
+    <li>Quarterly internal audit drill (mock audit by internal team)</li>
+    <li>Continuous improvement loop: findings → tickets → fix → re-audit</li>
+    <li>Management review meeting cadence (quarterly) — minutes documented</li>
+    <li>Surveillance audit prep documents (annual cycle template)</li>
+    <li>Audit-ready evidence dashboard: 1-click bundle generation per ISO clause</li>
+    <li>Mature SoA + AI Policy + Risk Register (lessons từ Phase 1 self-assessment)</li>
+  </ul>
+  <p><b>Pending (separate track):</b></p>
+  <ul>
+    <li>⏸️ Stage 1 audit (documentation review by external accredited body)</li>
+    <li>⏸️ Stage 2 audit (operational review on-site)</li>
+    <li>⏸️ Certificate issuance + 3-year cycle</li>
+    <li>⏸️ Annual surveillance audit by external body</li>
+  </ul>
+  <p><b>Deliverables (Phase 2):</b> Mature AIMS in operation + 2 internal auditors trained + 4 quarterly internal audit drills · <b>Exit gate:</b> Self-assessment score ≥ 90%; latest internal audit drill ≤ 5 findings, all P0/P1 closed</p>
+</div>
+</div>
+
+<!-- WS 2.9 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">2.9 — First External Customer Pilot</div>
+  <div class="ws-tags"><span class="prio p0">P0</span><span class="level-pill l4">Commercial</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Engagement Manager + AIX Consultant · <b>Effort:</b> 3 FTE × 3 tháng · <b>Timeline:</b> Tháng 3-6</p>
+  <p><b>Mô tả:</b> Triển khai AgentOps cho 1 khách hàng ngoài FPT Retail group — proof external scalability.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Customer selection: 1 enterprise đã ở CASAN Cấp 3 (data ready, governance baseline)</li>
+    <li>CASAN diagnostic workshop (40-question assessment)</li>
+    <li>Blueprint design theo CASAN 5-tier</li>
+    <li>Pilot scope: 1-2 use cases, 8-12 tuần proof-of-value</li>
+    <li>Outcome-based contract: phí nền + kết quả (ticket xử lý, đối soát hoàn thành)</li>
+    <li>Joint team FPT + customer (knowledge transfer)</li>
+    <li>Before/after metrics → ROI report</li>
+    <li>Customer reference (case study external) sau pilot</li>
+  </ul>
+  <p><b>Deliverables:</b> Pilot live + ROI report + customer reference · <b>Exit gate:</b> Pilot KPI met, customer signs expansion contract OR converts to managed service</p>
+</div>
+</div>
+
+<!-- WS 2.10 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">2.10 — Expanded Self-running Service Catalog</div>
+  <div class="ws-tags"><span class="prio p1">P1</span><span class="level-pill l4">Product</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Product Manager · <b>Effort:</b> 2 FTE × 3 tháng · <b>Timeline:</b> Tháng 3-5</p>
+  <p><b>Mô tả:</b> Move from "platform" to "self-running services" — đóng gói thành SKU theo CASAN catalog.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Package 5 self-running services (theo CASAN tham chiếu):</li>
+    <li>S1: Tự vận hành đối soát tài chính (tax + bank, available now)</li>
+    <li>S2: Tự vận hành xử lý tài liệu (cod_gsm, ewallet, available now)</li>
+    <li>S3: Tự vận hành phát hiện thất thoát mua sắm (new build)</li>
+    <li>S4: Tự vận hành rà soát hợp đồng (new domain pack)</li>
+    <li>S5: Tự vận hành hỗ trợ khách hàng (new domain - CSKH)</li>
+    <li>SLA template per service (tickets/day, accuracy, latency)</li>
+    <li>Pricing template (subscription + outcome-based)</li>
+    <li>Marketing collateral (one-pagers, demo videos)</li>
+    <li>Sales enablement training</li>
+  </ul>
+  <p><b>Deliverables:</b> 5 service SKUs + pricing + collateral · <b>Exit gate:</b> 3 services with paying customers (FPT internal + external)</p>
+</div>
+</div>
+
+<h4>3.2 Phase 2 Exit Criteria</h4>
+<table>
+<thead><tr><th>Tiêu chí</th><th>Threshold</th><th>Verifier</th></tr></thead>
+<tbody>
+<tr><td>HR domain pack production</td><td>1 workflow live ≥ 4 tuần SLA 99%</td><td>OTel + Domain Lead</td></tr>
+<tr><td>Multi-tenant strict isolation</td><td>3 tenants, no cross-leak in audit</td><td>Security review</td></tr>
+<tr><td>AI Builder copilot effectiveness</td><td>≥ 80% workflow created from NL ≤ 3 turns</td><td>UX research</td></tr>
+<tr><td>Knowledge layer live</td><td>3 KBs, citations 100%, p95 retrieval &lt; 500ms</td><td>OTel</td></tr>
+<tr><td>ISO 42001 system maturity</td><td>Self-assessment ≥ 90% · 4 internal audit drills passed</td><td>Internal audit team</td></tr>
+<tr><td>External customer pilot</td><td>1 customer pilot KPI met + reference</td><td>Engagement Manager</td></tr>
+<tr><td>Training certification</td><td>50+ Foundation, 20+ Professional</td><td>FPT Academy</td></tr>
+<tr><td>Service catalog</td><td>5 SKUs, 3 with paying customers</td><td>Sales</td></tr>
+<tr><td>Production SLA</td><td>≥ 99.5% sustained</td><td>OTel</td></tr>
+<tr><td><b>CASAN re-assessment</b></td><td><b>≥ 4.5 trung bình, ≥ 4.0 mọi trục</b></td><td>External auditor</td></tr>
+</tbody>
+</table>
+
+</div>
+</div>
+
+<!-- ============== SECTION 4: PHASE 3 ============== -->
+<h2 id="s4"><span class="num">4</span>Phase 3 — Cấp 5 Foundations (Q2 - Q3 2027, 6 tháng)</h2>
+
+<div class="phase-card">
+<div class="phase-header">
+  <div class="ph-eyebrow">Phase 3 · Cấp 5 Prep</div>
+  <h3 style="font-size:1.3rem">EU AI Act, MITRE ATLAS, sovereign AI stack, fine-tuned models</h3>
+  <div class="ph-meta">
+    <span>📅 <b>2027-04-01 → 2027-09-30</b></span>
+    <span>🎯 Score: 4.5 → 4.8</span>
+    <span>👥 ~22 FTE</span>
+    <span>📦 9 workstreams</span>
+  </div>
+</div>
+<div class="phase-body">
+<p class="lead-section">Cấp 5 (Native) yêu cầu khả năng tự thiết kế lại tổ chức + sản phẩm + business model quanh AI. Phase 3 xây các foundations: <b>compliance đa khu vực pháp lý</b>, <b>red-teaming chủ động</b>, <b>sovereign AI stack đầy đủ</b>, <b>self-healing operations</b>.</p>
+
+<h4>4.1 Workstream Detail</h4>
+
+<!-- WS 3.1 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">3.1 — EU AI Act System Compliance <span style="color:var(--c-text3);font-weight:400;font-size:.85rem">(legal opinion + EU registration pending)</span></div>
+  <div class="ws-tags"><span class="prio p0">P0</span><span class="level-pill l5">Compliance multi-jurisdiction</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Compliance Lead + Backend Engineer · <b>Effort:</b> 2 FTE × 3 tháng · <b>Timeline:</b> Tháng 1-3</p>
+  <p><b>Scope split:</b></p>
+  <ul>
+    <li>✅ <b>DO (Phase 3):</b> Mọi technical controls + documentation hệ thống yêu cầu bởi EU AI Act</li>
+    <li>⏸️ <b>PENDING:</b> External legal opinion, EU AI Act database registration cho high-risk systems, formal CE marking — chờ commercial decision (khi nào phục vụ EU customer)</li>
+  </ul>
+  <p><b>System work (DO trong Phase 3):</b></p>
+  <ul>
+    <li>Risk classification engine: auto-classify per workflow (Unacceptable / High-risk / Limited-risk / Minimal) — code-based + UI</li>
+    <li>High-risk control set: additional gates cho workflows fall vào high-risk category</li>
+    <li>Technical Documentation auto-generator (theo Annex IV EU AI Act format)</li>
+    <li>Conformity Assessment self-checklist trong code</li>
+    <li>Post-market monitoring system: continuous capture of model performance, drift, incidents</li>
+    <li>Serious incident reporting workflow (template + escalation paths)</li>
+    <li>Human oversight controls: explicit checkpoints for high-risk workflows</li>
+    <li>Data quality controls: traceable lineage cho training/inference data</li>
+    <li>Transparency artifacts: AI system cards (model card style) per workflow</li>
+    <li>GPAI compliance docs cho LLM usage (Anthropic + fine-tuned)</li>
+    <li>Internal review cadence: quarterly với compliance team</li>
+  </ul>
+  <p><b>Pending (separate track):</b></p>
+  <ul>
+    <li>⏸️ External EU-licensed legal counsel engagement + formal opinion</li>
+    <li>⏸️ EU AI Act database registration cho high-risk systems</li>
+    <li>⏸️ CE marking process (formal conformity assessment by notified body)</li>
+    <li>⏸️ Notification to EU national supervisory authorities</li>
+  </ul>
+  <p><b>Deliverables (Phase 3):</b> Risk classifier + Technical Documentation generator + post-market monitoring + system cards · <b>Exit gate:</b> System produces audit-ready EU AI Act compliance evidence on-demand; internal compliance review pass</p>
+</div>
+</div>
+
+<!-- WS 3.2 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">3.2 — MITRE ATLAS Red-teaming Chương trình</div>
+  <div class="ws-tags"><span class="prio p0">P0</span><span class="level-pill l5">Security Cấp 5</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Security Lead + Red Team Lead (new hire) · <b>Effort:</b> 3 FTE × 2 tháng · <b>Timeline:</b> Tháng 1-3</p>
+  <p><b>Mô tả:</b> CASAN bắt buộc Cấp 5 dùng MITRE ATLAS làm cơ sở cho red-teaming chủ động và detection engineering.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Hire Red Team Lead (chuyên gia adversarial AI)</li>
+    <li>Map AgentOps surface → MITRE ATLAS tactics + techniques</li>
+    <li>Quarterly red-team exercises (full attack chain simulation)</li>
+    <li>Detection engineering: Sigma rules cho ATLAS techniques</li>
+    <li>Bug bounty program (internal first, then external)</li>
+    <li>Tabletop exercises với Engineering + Legal + PR</li>
+    <li>Continuous adversarial testing trong CI (light-weight subset)</li>
+    <li>Annual external red-team engagement</li>
+  </ul>
+  <p><b>Deliverables:</b> Red team operational + detection rules + bug bounty · <b>Exit gate:</b> 1 full red-team exercise complete với findings remediated; CI ATLAS check passing</p>
+</div>
+</div>
+
+<!-- WS 3.3 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">3.3 — Domain-specific Fine-tuned Models</div>
+  <div class="ws-tags"><span class="prio p1">P1</span><span class="level-pill l5">Sovereign AI</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> ML Engineering Lead · <b>Effort:</b> 3 FTE × 3 tháng · <b>Timeline:</b> Tháng 1-3</p>
+  <p><b>Mô tả:</b> CASAN Stack AI tự chủ Layer 2 (Mô hình tự chủ): "mô hình chuyên sâu cho ngành dọc, hoặc model chuyên sâu cho mảng lập trình hẹp hơn LLM phổ biến nhưng có chất lượng cho miền hẹp".</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Pick 2 use cases có repetitive patterns: (a) tax invoice extraction, (b) bank transaction categorization</li>
+    <li>Build training datasets từ production data đã masked</li>
+    <li>Fine-tune base models (e.g. Llama 3.1 70B, hoặc smaller for inference cost)</li>
+    <li>Evaluation framework: accuracy vs cost vs latency vs sonnet</li>
+    <li>Production deployment với A/B test (10% traffic to fine-tuned)</li>
+    <li>Continuous learning loop: production data → quarterly retrain</li>
+    <li>Tận dụng FPT AI Factory infrastructure</li>
+    <li>IP protection cho fine-tuned weights</li>
+  </ul>
+  <p><b>Deliverables:</b> 2 fine-tuned models in production + eval framework + retrain pipeline · <b>Exit gate:</b> ≥30% cost reduction or ≥10% accuracy lift on target use cases</p>
+</div>
+</div>
+
+<!-- WS 3.4 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">3.4 — Self-healing AgentOps</div>
+  <div class="ws-tags"><span class="prio p1">P1</span><span class="level-pill l5">Trục 7</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> AgentOps Engineer Lead · <b>Effort:</b> 2 FTE × 2 tháng · <b>Timeline:</b> Tháng 3-4</p>
+  <p><b>Mô tả:</b> Cấp 5 yêu cầu "phản ứng sự cố tự chủ". Move from manual intervention sang automated recovery.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Auto-tune retry policies based on error patterns (per-agent learning)</li>
+    <li>Auto-scale workers based on queue depth + cost budget</li>
+    <li>Auto-rollback on quality degradation (eval score drop &gt; threshold)</li>
+    <li>Auto-failover model (if Claude down, fallback to fine-tuned)</li>
+    <li>Anomaly detection on AI invocations (sudden cost spike, latency increase, quality drop)</li>
+    <li>Chaos engineering automation (weekly fault injection)</li>
+    <li>Self-healing runbook execution (lift common manual steps)</li>
+  </ul>
+  <p><b>Deliverables:</b> 4+ self-healing automations + chaos pipeline · <b>Exit gate:</b> MTTR reduced 50% vs Phase 2 baseline; auto-recovery rate ≥ 70%</p>
+</div>
+</div>
+
+<!-- WS 3.5 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">3.5 — Cost Optimization Automation</div>
+  <div class="ws-tags"><span class="prio p1">P1</span><span class="level-pill l5">Trục 4+8</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> AgentOps Engineer · <b>Effort:</b> 1 FTE × 2 tháng · <b>Timeline:</b> Tháng 3-4</p>
+  <p><b>Mô tả:</b> CASAN nguyên tắc xuyên suốt: "Kiểm soát chi phí: điều phối mô hình rẻ-trung-mạnh, hạn mức theo Agent/người dùng/khách thuê".</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Adaptive model routing: simple tasks → haiku/fine-tuned; complex → sonnet; critical → opus</li>
+    <li>Token budget per Agent/user/tenant với hard limits + warnings</li>
+    <li>Prompt caching (Anthropic native + custom layer)</li>
+    <li>Batch processing cho non-realtime workloads</li>
+    <li>Context compression khi dài</li>
+    <li>Quarterly cost review automation → recommendation report</li>
+  </ul>
+  <p><b>Deliverables:</b> Adaptive routing + budget enforcement + cost dashboard v2 · <b>Exit gate:</b> ≥40% cost reduction per workflow vs Phase 2 baseline</p>
+</div>
+</div>
+
+<!-- WS 3.6 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">3.6 — Sovereign AI Stack 4 Layers Complete</div>
+  <div class="ws-tags"><span class="prio p1">P1</span><span class="level-pill l5">CASAN core</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> AIX Chief Architect · <b>Effort:</b> Coordination · <b>Timeline:</b> Tháng 3-6</p>
+  <p><b>Mô tả:</b> CASAN nêu Stack AI tự chủ 4 lớp: hạ tầng + mô hình + harness + tri thức. Aggregate workstream — đảm bảo cả 4 layer của AgentOps đáp ứng định nghĩa "tự chủ".</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>L1 Hạ tầng tự chủ: deploy to FPT AI Factory option, FPT Cloud zone, on-premise option cho khách yêu cầu data residency</li>
+    <li>L2 Mô hình tự chủ: kết hợp foundation models global + fine-tuned domain (WS 3.3)</li>
+    <li>L3 Harness tự chủ: AgentOps là chính (FPT IP rõ ràng, document)</li>
+    <li>L4 Tri thức tự chủ: CASAN methodology, 6 data standards, AI Delegation, blueprint ngành — đã có, formalize ownership</li>
+    <li>IP register: file patents/trademarks where applicable</li>
+    <li>"FPT-owned AI" capability statement cho customer materials</li>
+  </ul>
+  <p><b>Deliverables:</b> 4-layer stack documented + IP register + customer-facing capability deck · <b>Exit gate:</b> Customer can choose deployment: FPT Cloud / hyperscaler / on-prem with same AgentOps</p>
+</div>
+</div>
+
+<!-- WS 3.7 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">3.7 — Self-service Domain Pack Creation</div>
+  <div class="ws-tags"><span class="prio p1">P1</span><span class="level-pill l5">Marketplace prep</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Platform Engineer · <b>Effort:</b> 2 FTE × 3 tháng · <b>Timeline:</b> Tháng 4-6</p>
+  <p><b>Mô tả:</b> M3 milestone trong existing roadmap: cho phép user tự tạo domain pack mới mà không cần platform team can thiệp.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Domain Pack SDK (Python + TypeScript) với scaffold</li>
+    <li>Self-service domain registration UI</li>
+    <li>Per-pack lifecycle: draft → testing → review → publish</li>
+    <li>Quality gates: schema validation, security scan, performance baseline</li>
+    <li>Reviewer queue (platform team approves before publish)</li>
+    <li>Sandbox testing environment isolated</li>
+    <li>Documentation auto-generation từ pack metadata</li>
+  </ul>
+  <p><b>Deliverables:</b> SDK + self-service flow + reviewer tools · <b>Exit gate:</b> 1 external partner publishes domain pack via SDK successfully</p>
+</div>
+</div>
+
+<!-- WS 3.8 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">3.8 — Adaptive Governance (NIST AI RMF Profile per Industry)</div>
+  <div class="ws-tags"><span class="prio p2">P2</span><span class="level-pill l5">Governance Cấp 5</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Compliance Lead + Vertical AIX Consultants · <b>Effort:</b> 2 FTE × 2 tháng · <b>Timeline:</b> Tháng 4-5</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>NIST AI RMF Profile cho Finance, HR, Customer Service (3 verticals)</li>
+    <li>Per-vertical risk register</li>
+    <li>Per-vertical compliance gates trong policy_dsl</li>
+    <li>Auto-detect industry context → activate appropriate profile</li>
+    <li>Quarterly profile review</li>
+  </ul>
+  <p><b>Deliverables:</b> 3 NIST profiles + adaptive policy engine · <b>Exit gate:</b> 3 customers in 3 different industries each with appropriate profile active</p>
+</div>
+</div>
+
+<!-- WS 3.9 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">3.9 — Expert Level Certification + Thought Leadership</div>
+  <div class="ws-tags"><span class="prio p2">P2</span><span class="level-pill l5">Trục 6</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> FPT Academy + Engineering Lead · <b>Effort:</b> 1 FTE × 4 tháng · <b>Timeline:</b> Tháng 3-6</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li><b>Expert (Harness Architect):</b> 12-week intensive program, AI-native enterprise architecture, AgentOps mastery, Responsible AI, vertical AIX, business model design</li>
+    <li>Target: 30 Harness Architects FPT Retail (across CTTV)</li>
+    <li>Capstone project: design AI-native business model cho 1 use case</li>
+    <li>External speaking opportunities (FPT Forum, industry conferences)</li>
+    <li>Research papers / white papers (2-3 per year)</li>
+    <li>Open source contributions (Harness components, eval framework)</li>
+    <li>Internal community of practice (Slack/Teams + monthly meetups)</li>
+  </ul>
+  <p><b>Deliverables:</b> Expert program + 30 Architects + 3 thought leadership pieces · <b>Exit gate:</b> 30 certified Architects, 1 conference talk delivered, 1 white paper published</p>
+</div>
+</div>
+
+<h4>4.2 Phase 3 Exit Criteria</h4>
+<table>
+<thead><tr><th>Tiêu chí</th><th>Threshold</th><th>Verifier</th></tr></thead>
+<tbody>
+<tr><td>EU AI Act compliance</td><td>System evidence audit-ready · internal review pass</td><td>Compliance Lead</td></tr>
+<tr><td>MITRE ATLAS red-team operational</td><td>1 full exercise complete + remediated</td><td>Red Team Lead</td></tr>
+<tr><td>Fine-tuned models in production</td><td>2 models, ≥30% cost reduction OR ≥10% accuracy lift</td><td>Eval framework</td></tr>
+<tr><td>Self-healing automation</td><td>MTTR reduced 50%, auto-recovery ≥ 70%</td><td>OTel + AgentOps Engineer</td></tr>
+<tr><td>Cost optimization</td><td>≥40% cost reduction per workflow</td><td>Cost dashboard</td></tr>
+<tr><td>Sovereign AI stack 4 layers</td><td>Customer can choose deployment option</td><td>Architecture review</td></tr>
+<tr><td>Self-service domain pack</td><td>1 external partner publishes via SDK</td><td>Platform team</td></tr>
+<tr><td>Expert certification</td><td>30 Harness Architects certified</td><td>FPT Academy</td></tr>
+<tr><td>Production SLA</td><td>≥ 99.9% sustained</td><td>OTel</td></tr>
+<tr><td><b>CASAN re-assessment</b></td><td><b>≥ 4.8 trung bình, ≥ 4.5 mọi trục</b></td><td>External auditor</td></tr>
+</tbody>
+</table>
+
+</div>
+</div>
+
+<!-- ============== SECTION 5: PHASE 4 ============== -->
+<h2 id="s5"><span class="num">5</span>Phase 4 — Cấp 5 Native Operation (Q4 2027 - Q1 2028, 6 tháng)</h2>
+
+<div class="phase-card">
+<div class="phase-header">
+  <div class="ph-eyebrow">Phase 4 · Native</div>
+  <h3 style="font-size:1.3rem">Marketplace, multi-region, AI-native business model, cross-domain</h3>
+  <div class="ph-meta">
+    <span>📅 <b>2027-10-01 → 2028-03-31</b></span>
+    <span>🎯 Score: 4.8 → 5.0</span>
+    <span>👥 ~28 FTE</span>
+    <span>📦 6 workstreams</span>
+  </div>
+</div>
+<div class="phase-body">
+<p class="lead-section">Cấp 5 (Native): tổ chức + sản phẩm + business model được thiết kế lại quanh AI ngay từ đầu. AgentOps không còn là "internal platform có khách hàng ngoài", mà là <b>nền tảng AI-Native commercial</b> với marketplace, multi-region scale, outcome-based pricing as default, và cross-domain orchestration.</p>
+
+<h4>5.1 Workstream Detail</h4>
+
+<!-- WS 4.1 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">4.1 — Multi-region Deployment</div>
+  <div class="ws-tags"><span class="prio p0">P0</span><span class="level-pill l5">Scale Cấp 5</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Platform Engineering Lead · <b>Effort:</b> 4 FTE × 3 tháng · <b>Timeline:</b> Tháng 1-3</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Region selection: VN (primary), JP (Asia), EU (compliance), US (optional)</li>
+    <li>Per-region Kubernetes cluster với Helm parity</li>
+    <li>Per-region Postgres với streaming replication + cross-region failover</li>
+    <li>MinIO multi-region replication</li>
+    <li>Temporal global namespace OR per-region với cross-region orchestrator</li>
+    <li>SSE pub/sub: Redis cluster per-region + cross-region sync</li>
+    <li>Data residency: tenant chọn region (compliance EU AI Act, Vietnam Cybersecurity Law)</li>
+    <li>Latency optimization: edge caching, CDN cho UI</li>
+    <li>Multi-region runbooks (failover, chaos)</li>
+    <li>SLO targets: 99.95% per-region, 99.99% globally</li>
+  </ul>
+  <p><b>Deliverables:</b> 3+ regions live + cross-region orchestration · <b>Exit gate:</b> 3 regions in production, customer in each, SLO met</p>
+</div>
+</div>
+
+<!-- WS 4.2 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">4.2 — Agent Marketplace Launch</div>
+  <div class="ws-tags"><span class="prio p0">P0</span><span class="level-pill l5">Cấp 5 capability</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Product Manager + Platform Engineering · <b>Effort:</b> 5 FTE × 3 tháng · <b>Timeline:</b> Tháng 2-4</p>
+  <p><b>Mô tả:</b> M3 milestone: marketplace cho phép FPT, partners, customers publish + monetize Agent Types và Domain Packs.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Marketplace UI (browse, search, filter, ratings, reviews)</li>
+    <li>Publisher portal (CTTV, partners, certified developers)</li>
+    <li>Quality gates: code review, security scan, performance baseline, eval pass</li>
+    <li>Pricing models: free, one-time, subscription, usage-based, revenue share</li>
+    <li>Billing integration (Stripe / FPT Pay / direct invoice)</li>
+    <li>Discovery: featured agents, top-rated, trending</li>
+    <li>Per-tenant install + config customization</li>
+    <li>Versioning + auto-update opt-in</li>
+    <li>Revenue share mechanism (FPT 30%, publisher 70% baseline)</li>
+    <li>Curation: "FPT Verified" badge cho high-quality agents</li>
+    <li>Launch with 20+ agents (FPT internal + 3 external partners seeded)</li>
+  </ul>
+  <p><b>Deliverables:</b> Marketplace v1 + 20+ agents + billing · <b>Exit gate:</b> Marketplace live with 20+ agents, ≥3 paying customers, ≥3 publishers</p>
+</div>
+</div>
+
+<!-- WS 4.3 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">4.3 — AI-native Business Model Rollout</div>
+  <div class="ws-tags"><span class="prio p0">P0</span><span class="level-pill l5">CASAN business strategy</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> CAIXO FPT Retail + Sales Lead · <b>Effort:</b> Strategy + execution · <b>Timeline:</b> Tháng 3-6</p>
+  <p><b>Mô tả:</b> CASAN Phần 3: Chuyển từ T&amp;M sang Outcome-based. Phase 4 = full rollout, không còn pilot.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Default contract template: outcome-based + subscription base</li>
+    <li>5 pricing models live (theo CASAN bảng 7): managed outcome, gain-share, fixed+bonus, subscription+usage, risk-share</li>
+    <li>Sales enablement: 100% sales certified Outcome-based selling</li>
+    <li>Customer success team formalize (track outcomes, expansion)</li>
+    <li>TCO transparency reports cho khách (build trust)</li>
+    <li>Reference customers: 5+ public case studies</li>
+    <li>Competitive positioning vs Big 4 / hyperscalers</li>
+    <li>Q4 launch event + press</li>
+  </ul>
+  <p><b>Deliverables:</b> Pricing live + customer success team + 5 case studies + launch event · <b>Exit gate:</b> ≥50% new contracts outcome-based; revenue from outcome-based ≥20% total</p>
+</div>
+</div>
+
+<!-- WS 4.4 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">4.4 — Cross-domain Orchestrator</div>
+  <div class="ws-tags"><span class="prio p1">P1</span><span class="level-pill l5">Architecture Cấp 5</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> AIX Chief Architect + Backend Lead · <b>Effort:</b> 3 FTE × 3 tháng · <b>Timeline:</b> Tháng 3-5</p>
+  <p><b>Mô tả:</b> Cấp 5 yêu cầu workflows xuyên domain (e.g. tax + bank + legal cùng phối hợp). Existing <code>cross_domain_correlator.py</code> cần level-up thành full orchestrator.</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Cross-domain workflow DSL extension</li>
+    <li>Inter-domain data contracts (typed, validated)</li>
+    <li>Domain dependency resolver (Tax depends on Bank for reconciliation)</li>
+    <li>Cross-domain RBAC (operator có thể trigger workflow xuyên domain nếu có scope)</li>
+    <li>Semantic layer cho data (entity resolution across domain entities)</li>
+    <li>Cross-domain audit trail aggregation</li>
+    <li>Use case demo: "Đối soát tổng quan FPTShop" — tax + bank + revenue cùng chạy, AI tổng hợp insight</li>
+  </ul>
+  <p><b>Deliverables:</b> Cross-domain orchestrator + 1 demo workflow · <b>Exit gate:</b> 1 cross-domain workflow live in production with ≥3 domains</p>
+</div>
+</div>
+
+<!-- WS 4.5 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">4.5 — Adaptive AI for New Domains (Auto-onboarding)</div>
+  <div class="ws-tags"><span class="prio p1">P1</span><span class="level-pill l5">AI-Native</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> AI Engineer + Context Engineer · <b>Effort:</b> 2 FTE × 3 tháng · <b>Timeline:</b> Tháng 4-6</p>
+  <p><b>Mô tả:</b> Cấp 5 đặc trưng: AI tự đề xuất domain pack mới khi customer onboard với data lạ. AI làm việc như "AIX Consultant junior".</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Customer onboarding wizard có AI analyze incoming data</li>
+    <li>AI suggest domain pack (existing) hoặc propose new (custom)</li>
+    <li>AI sinh skeleton cho domain pack mới</li>
+    <li>Auto-generate first workflow draft</li>
+    <li>Auto-suggest redaction policies dựa trên data</li>
+    <li>Auto-generate eval golden set từ historical data</li>
+    <li>Human review + approve trước khi go live</li>
+  </ul>
+  <p><b>Deliverables:</b> Onboarding AI assistant + 1 successful auto-onboarding · <b>Exit gate:</b> 1 customer onboarded ≤1 week (vs 4-8 tuần manual baseline)</p>
+</div>
+</div>
+
+<!-- WS 4.6 -->
+<div class="ws">
+<div class="ws-head">
+  <div class="ws-title">4.6 — Continuous Red-teaming + Thought Leadership</div>
+  <div class="ws-tags"><span class="prio p1">P1</span><span class="level-pill l5">Trust + Brand</span></div>
+</div>
+<div class="ws-body">
+  <p><b>Owner:</b> Security Lead + Communications · <b>Effort:</b> Ongoing · <b>Timeline:</b> Tháng 1-6</p>
+  <p><b>Sub-tasks:</b></p>
+  <ul>
+    <li>Continuous red-team (24/7 automated + quarterly manual)</li>
+    <li>Public security disclosure program (responsible disclosure)</li>
+    <li>Annual external pen test (Big 4 firm)</li>
+    <li>Thought leadership: 3 white papers/year, 10 conference talks/year, 5 research papers/year</li>
+    <li>Open source: release Harness Engineering toolkit (selected components)</li>
+    <li>Industry standards: contribute to OWASP Agentic Top 10 next version</li>
+    <li>Academic partnerships (research collaboration)</li>
+    <li>FPT becomes recognized authority in AI-Native enterprise transformation</li>
+  </ul>
+  <p><b>Deliverables:</b> Public security posture + 5+ thought leadership outputs · <b>Exit gate:</b> Industry recognition (analyst report mentions, awards)</p>
+</div>
+</div>
+
+<h4>5.2 Phase 4 Exit Criteria — Achieving Cấp 5 (Native)</h4>
+<table>
+<thead><tr><th>Tiêu chí</th><th>Threshold</th><th>Verifier</th></tr></thead>
+<tbody>
+<tr><td>Multi-region production</td><td>3+ regions live, customer in each</td><td>SRE dashboard</td></tr>
+<tr><td>Marketplace operational</td><td>20+ agents, 3+ publishers, 3+ paying customers</td><td>Marketplace metrics</td></tr>
+<tr><td>Outcome-based revenue mix</td><td>≥20% revenue, ≥50% new contracts</td><td>Sales report</td></tr>
+<tr><td>Cross-domain orchestration</td><td>1 workflow ≥3 domains in production</td><td>OTel</td></tr>
+<tr><td>Auto-onboarding</td><td>1 customer onboarded ≤1 week</td><td>Customer Success</td></tr>
+<tr><td>Industry recognition</td><td>Analyst mention OR award OR top conference talk</td><td>External</td></tr>
+<tr><td>Production SLA</td><td>≥99.95% per-region, 99.99% globally</td><td>OTel</td></tr>
+<tr><td>Customer base</td><td>≥10 enterprise customers, ≥3 industries</td><td>Sales</td></tr>
+<tr><td><b>CASAN final assessment</b></td><td><b>≥ 5.0 trung bình, ≥ 4.8 mọi trục</b></td><td>External auditor + CAIXO sign-off</td></tr>
+</tbody>
+</table>
+
+<div class="callout callout-purple">
+<div class="callout-title">🏆 Phase 4 sign-off = AgentOps đạt CASAN Cấp 5 (Native)</div>
+<p>Tổ chức (Engineering + Sales + Customer Success) đã được tái thiết kế quanh AI-native operation. Sản phẩm là marketplace + outcome-based services thay vì T&amp;M staff augmentation. Mô hình kinh doanh dựa trên kết quả khách hàng, không phải số lượng nhân sự bán ra. AgentOps trở thành <b>tài sản chiến lược vận hành cốt lõi</b> theo định nghĩa CASAN.</p>
+</div>
+
+</div>
+</div>
+
+<!-- ============== SECTION 6: INVESTMENT ============== -->
+<h2 id="s6"><span class="num">6</span>Investment &amp; Resource Plan</h2>
+
+<h3>6.1 Phân bổ ngân sách theo CASAN guidance</h3>
+<p>CASAN đề xuất tỷ lệ: <b>35% nền tảng/Harness/AgentOps/hạ tầng</b>, <b>25% đào tạo</b>, <b>25% phát triển thị trường</b>, <b>10% governance/tuân thủ</b>, <b>5% partnerships/M&amp;A</b>. Áp dụng cho lộ trình AgentOps:</p>
+
+<div class="diagram">
+<pre class="mermaid">
+pie title Phân bổ Ngân sách 24 tháng (theo CASAN guidance)
+    "Nền tảng + Harness + AgentOps + Hạ tầng" : 35
+    "Đào tạo + Chứng chỉ" : 25
+    "Phát triển thị trường + Sales" : 25
+    "Governance + Bảo mật + Tuân thủ" : 10
+    "Partnerships + M&A" : 5
+</pre>
+</div>
+
+<h3>6.2 Headcount Plan</h3>
+<table>
+<thead><tr><th>Role</th><th>Q3'26 (P1)</th><th>Q4'26-Q1'27 (P2)</th><th>Q2-Q3'27 (P3)</th><th>Q4'27-Q1'28 (P4)</th><th>Total Phase 4</th></tr></thead>
+<tbody>
+<tr><td>Engineering (Backend + Frontend + Platform)</td><td>10</td><td>+4 = 14</td><td>+4 = 18</td><td>+4 = 22</td><td>22</td></tr>
+<tr><td>AI Engineers (Harness + Context + ML)</td><td>2</td><td>+2 = 4</td><td>+2 = 6</td><td>+2 = 8</td><td>8</td></tr>
+<tr><td>Validator Engineers</td><td>3 (new)</td><td>+1 = 4</td><td>+1 = 5</td><td>+1 = 6</td><td>6</td></tr>
+<tr><td>AgentOps Engineers</td><td>2 (new)</td><td>+1 = 3</td><td>+2 = 5</td><td>+2 = 7</td><td>7</td></tr>
+<tr><td>Security + Compliance</td><td>1.5</td><td>+1 = 2.5</td><td>+1 = 3.5 (incl. Red Team)</td><td>4.5</td><td>4.5</td></tr>
+<tr><td>Product Manager + Engagement Manager</td><td>1</td><td>+1 = 2</td><td>+1 = 3</td><td>+2 = 5</td><td>5</td></tr>
+<tr><td>Sales + Customer Success</td><td>0</td><td>+2 = 2</td><td>+3 = 5</td><td>+5 = 10</td><td>10</td></tr>
+<tr><td>FPT Academy / Training</td><td>0.5</td><td>+1 = 1.5</td><td>1.5</td><td>1.5</td><td>1.5</td></tr>
+<tr><td>Leadership (CAIXO FR + AIX Lead)</td><td>2</td><td>2</td><td>2</td><td>2</td><td>2</td></tr>
+<tr><td><b>TOTAL FTE</b></td><td><b>~22</b></td><td><b>~33</b></td><td><b>~46</b></td><td><b>~66</b></td><td><b>~66</b></td></tr>
+</tbody>
+</table>
+
+<h3>6.3 External Investments</h3>
+<p>Items tagged <span class="prio p3" style="font-size:.7rem">PENDING</span> chỉ trigger khi org green-light cho offline tracks (xem §10.3); không tính vào core 24-tháng budget.</p>
+<table>
+<thead><tr><th>Item</th><th>Phase</th><th>Estimated Cost (USD)</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td>Internal ISO 42001 audit drills (consultant 1-month advisory only, optional)</td><td>P1-P2</td><td>$10K - $20K (optional)</td><td>OPTIONAL</td></tr>
+<tr><td>Initial AI security pen test (specialized firm)</td><td>P1</td><td>$30K - $50K</td><td>BUDGETED</td></tr>
+<tr><td>Annual external red-team</td><td>P3-P4</td><td>$100K/year</td><td>BUDGETED</td></tr>
+<tr><td>FPT AI Factory GPU compute (fine-tuning)</td><td>P3</td><td>Internal allocation</td><td>BUDGETED</td></tr>
+<tr><td>Multi-region cloud infra</td><td>P4</td><td>$300K-$500K/year</td><td>BUDGETED</td></tr>
+<tr><td>Marketplace billing system</td><td>P4</td><td>$50K-$100K</td><td>BUDGETED</td></tr>
+<tr><td>Marketing + Launch event</td><td>P4</td><td>$200K</td><td>BUDGETED</td></tr>
+<tr><td>Annual Anthropic + cloud LLM costs</td><td>All</td><td>$500K-$1M/year (scale)</td><td>BUDGETED</td></tr>
+<tr><td>ISO 42001 external Stage 1+2 + certificate</td><td>—</td><td>$80K - $150K</td><td><span class="prio p3">PENDING</span></td></tr>
+<tr><td>EU AI Act external legal counsel + opinion</td><td>—</td><td>$50K - $100K</td><td><span class="prio p3">PENDING</span></td></tr>
+<tr><td>EU notified body (CE marking)</td><td>—</td><td>$80K - $200K</td><td><span class="prio p3">PENDING</span></td></tr>
+<tr><td>Annual ISO surveillance audits</td><td>—</td><td>$30K-$50K/year</td><td><span class="prio p3">PENDING</span></td></tr>
+<tr><td><b>Core BUDGETED total (24 mo)</b></td><td><b>—</b></td><td><b>$1.5M - $2M</b></td><td>—</td></tr>
+<tr><td><b>If all PENDING tracks activated</b></td><td><b>—</b></td><td><b>+$300K - $500K</b></td><td>—</td></tr>
+</tbody>
+</table>
+
+<div class="callout">
+<div class="callout-title">💰 ROI Justification</div>
+<p>Theo CASAN, target rev model dịch chuyển từ T&amp;M sang Outcome-based + Subscription. Ước tính:</p>
+<ul style="margin-top:6px">
+  <li><b>Internal savings (Customer Zero):</b> ~30-50% reduction trong FTE workload finance ops, ~$1M-$2M/năm value FPT Retail</li>
+  <li><b>External revenue (P3-P4 onwards):</b> 10+ enterprise customers × $300K-$500K average ARR = $3M-$5M ARR by end of P4</li>
+  <li><b>Marketplace revenue share:</b> $200K-$500K ARR by end of P4</li>
+  <li><b>Break-even:</b> ~Q1 2028 if commercial milestones met</li>
+</ul>
+</div>
+
+<!-- ============== SECTION 7: RISKS ============== -->
+<h2 id="s7"><span class="num">7</span>Risk &amp; Mitigation</h2>
+
+<table>
+<thead><tr><th>#</th><th>Risk</th><th>Impact</th><th>Likelihood</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr>
+  <td>R1</td>
+  <td><b>System not audit-ready when org triggers ISO/EU offline track</b> — evidence collection gap, controls không document đầy đủ</td>
+  <td>Medium (delay offline track 1-3 mo nhưng không block roadmap chính)</td>
+  <td>Low</td>
+  <td>Internal audit drills hàng quý từ Phase 1; audit-ready bundle generator validated; SoA + AI Policy + Risk Register kept current; mock audit by 2 internal certified auditors</td>
+</tr>
+<tr>
+  <td>R2</td>
+  <td><b>Customer pilot churn</b> — first external customer không sign expansion sau pilot</td>
+  <td>High (commercial proof point lost)</td>
+  <td>Medium</td>
+  <td>Select customer carefully (must be CASAN Cấp 3 ready); joint executive sponsorship; clear pilot KPIs in contract; backup customer in pipeline</td>
+</tr>
+<tr>
+  <td>R3</td>
+  <td><b>Talent shortage</b> — không tuyển đủ Validator + AgentOps Engineers (mới mẻ trong thị trường)</td>
+  <td>High (delay all phases)</td>
+  <td>High</td>
+  <td>Internal upskilling FPT pool (FPT Academy Foundation/Professional); competitive comp; remote-friendly; partnership với universities; 6-month contractor option</td>
+</tr>
+<tr>
+  <td>R4</td>
+  <td><b>LLM provider lock-in / pricing change</b> — Anthropic policy change ảnh hưởng cost/availability</td>
+  <td>Medium</td>
+  <td>Medium</td>
+  <td>Multi-provider abstraction (sonnet alternative: Llama, Gemini, GPT); fine-tuned models giảm dependency (P3); FPT-hosted options</td>
+</tr>
+<tr>
+  <td>R5</td>
+  <td><b>Security incident</b> — prompt injection, data leak, agent misbehavior in production</td>
+  <td>Critical (reputational + legal)</td>
+  <td>Low-Medium</td>
+  <td>OWASP Agentic + MAESTRO + ATLAS layers; quarterly red-team; incident response runbooks; comprehensive insurance; bug bounty program</td>
+</tr>
+<tr>
+  <td>R6</td>
+  <td><b>Regulatory shift</b> — EU AI Act, Vietnam AI law, industry rules tighten unexpectedly</td>
+  <td>High (scope creep)</td>
+  <td>Medium</td>
+  <td>Quarterly regulatory monitoring; flexible compliance architecture; legal counsel retainer; ISO 42001 baseline đã cover 70% scenarios</td>
+</tr>
+<tr>
+  <td>R7</td>
+  <td><b>Marketplace adoption slow</b> — không đủ publishers OR customers in P4</td>
+  <td>Medium-High</td>
+  <td>Medium</td>
+  <td>Seed marketplace với 20+ FPT-built agents; partner program với incentives; revenue share favorable to publishers (70/30); curated launch trước open submission</td>
+</tr>
+<tr>
+  <td>R8</td>
+  <td><b>Competitive disruption</b> — hyperscaler hoặc Big 4 launch competitive offering</td>
+  <td>High</td>
+  <td>High</td>
+  <td>FPT differentiation: sovereign AI stack, Vietnamese + regional expertise, vertical AIX consulting; Customer Zero proof; outcome-based pricing competitive moat</td>
+</tr>
+<tr>
+  <td>R9</td>
+  <td><b>Org change resistance</b> — các đơn vị/CTTV liên quan không adopt AgentOps consistently</td>
+  <td>Medium</td>
+  <td>Medium</td>
+  <td>CAIXO Tập đoàn governance; Customer Zero internal proof; quarterly cross-CTTV review; success-based incentives; CASAN training thresholds</td>
+</tr>
+<tr>
+  <td>R10</td>
+  <td><b>Cost overrun</b> — LLM inference + infra costs scale faster than revenue</td>
+  <td>High</td>
+  <td>Medium</td>
+  <td>Adaptive model routing (P3); fine-tuned models; budget per-tenant; cost dashboards monthly review; outcome-based pricing transfers risk to value</td>
+</tr>
+</tbody>
+</table>
+
+<!-- ============== SECTION 8: SUCCESS METRICS ============== -->
+<h2 id="s8"><span class="num">8</span>Success Metrics &amp; Stage Gates</h2>
+
+<h3>8.1 KPI Dashboard (xuyên suốt 24 tháng)</h3>
+<table>
+<thead><tr><th>Category</th><th>Metric</th><th>P1 target</th><th>P2 target</th><th>P3 target</th><th>P4 target</th></tr></thead>
+<tbody>
+<tr><td rowspan="3"><b>Maturity</b></td><td>CASAN average score</td><td>4.0</td><td>4.5</td><td>4.8</td><td>5.0</td></tr>
+<tr><td>Min score across 8 axes</td><td>3.5</td><td>4.0</td><td>4.5</td><td>4.8</td></tr>
+<tr><td>External CASAN audit pass</td><td>Cấp 4 baseline</td><td>Cấp 4 full</td><td>Cấp 5 prep</td><td>Cấp 5 full</td></tr>
+<tr><td rowspan="4"><b>Operations</b></td><td>Production SLA</td><td>99.0%</td><td>99.5%</td><td>99.9%</td><td>99.95% (region) / 99.99% (global)</td></tr>
+<tr><td>MTTR</td><td>2h</td><td>1h</td><td>30min</td><td>15min (auto-recovery)</td></tr>
+<tr><td>Auto-recovery rate</td><td>10%</td><td>30%</td><td>70%</td><td>85%</td></tr>
+<tr><td>Workflow runs / day</td><td>500</td><td>2,000</td><td>10,000</td><td>50,000</td></tr>
+<tr><td rowspan="4"><b>Compliance</b></td><td>OWASP Agentic Top 10 coverage</td><td>10/10</td><td>10/10 + tested</td><td>10/10 + red-teamed</td><td>10/10 + continuous</td></tr>
+<tr><td>ISO 42001</td><td>Readiness 75% (system)</td><td>Maturity 90% + drills</td><td>Continuous internal audit</td><td>System maintains for multi-region readiness</td></tr>
+<tr><td>EU AI Act (system)</td><td>—</td><td>—</td><td>System evidence ready</td><td>System evidence ready · audit on-demand</td></tr>
+<tr><td>Red-team exercises</td><td>0</td><td>1 internal</td><td>1 external + 4 internal</td><td>Continuous + annual external</td></tr>
+<tr><td rowspan="3"><b>People</b></td><td>Foundation certified</td><td>20</td><td>100</td><td>500</td><td>1,500+</td></tr>
+<tr><td>Professional certified</td><td>5</td><td>30</td><td>100</td><td>300+</td></tr>
+<tr><td>Expert certified</td><td>0</td><td>5</td><td>30</td><td>50+</td></tr>
+<tr><td rowspan="4"><b>Commercial</b></td><td>Internal Customer Zero (FPT Retail)</td><td>1 case study</td><td>3 case studies</td><td>5 case studies</td><td>10 case studies</td></tr>
+<tr><td>External customers</td><td>0</td><td>1 pilot</td><td>3 paying</td><td>10+ paying</td></tr>
+<tr><td>Outcome-based revenue %</td><td>0%</td><td>10%</td><td>30%</td><td>50%+</td></tr>
+<tr><td>ARR</td><td>~$500K (internal value)</td><td>$1M</td><td>$3M</td><td>$5M+</td></tr>
+<tr><td rowspan="3"><b>Innovation</b></td><td>Fine-tuned models in prod</td><td>0</td><td>0</td><td>2</td><td>5+</td></tr>
+<tr><td>Marketplace agents</td><td>—</td><td>—</td><td>—</td><td>20+</td></tr>
+<tr><td>Thought leadership outputs</td><td>0</td><td>2</td><td>5</td><td>10+ (papers + talks + open source)</td></tr>
+</tbody>
+</table>
+
+<h3>8.2 Quarterly Stage Gates</h3>
+
+<div class="callout callout-warn">
+<div class="callout-title">🚦 Stage Gate Process</div>
+<p>Mỗi cuối Phase, có 1 formal review với Tổ Chiến lược AIX FPT + CAIXO Tập đoàn:</p>
+<ol style="margin-top:6px">
+  <li><b>External CASAN audit</b> theo bảng điểm 8 trục</li>
+  <li><b>Exit criteria checklist</b> review (per phase)</li>
+  <li><b>Risk register update</b></li>
+  <li><b>Budget actuals vs forecast</b></li>
+  <li><b>Decision:</b> proceed to next phase / extend current phase / pivot strategy</li>
+</ol>
+<p style="margin-top:6px">Nếu phase không pass exit criteria, <b>không proceed sang phase sau</b> — buộc remediate (1-2 tháng) hoặc revise plan.</p>
+</div>
+
+<!-- ============== SECTION 9: GOVERNANCE ============== -->
+<h2 id="s9"><span class="num">9</span>Governance &amp; Communication</h2>
+
+<h3>9.1 Governance Cadence</h3>
+<table>
+<thead><tr><th>Forum</th><th>Frequency</th><th>Participants</th><th>Decisions</th></tr></thead>
+<tbody>
+<tr><td><b>AgentOps Daily Standup</b></td><td>Daily</td><td>Engineering + Validator + AgentOps Eng</td><td>Tactical execution, blockers</td></tr>
+<tr><td><b>Weekly Steering</b></td><td>Weekly</td><td>CAIXO FR + Engineering Lead + PM + Security</td><td>Cross-team alignment, gates</td></tr>
+<tr><td><b>Bi-weekly with Tổ Chiến lược AIX</b></td><td>Bi-weekly</td><td>+ Tổ AIX Tập đoàn</td><td>CASAN alignment, cross-team coordination</td></tr>
+<tr><td><b>Monthly with CAIXO Tập đoàn</b></td><td>Monthly</td><td>+ CAIXO + CAIO/CTO/CIO CTTVs</td><td>Cross-CTTV adoption, M&amp;A, budget</td></tr>
+<tr><td><b>Quarterly Phase Gate</b></td><td>Quarterly</td><td>All above + Chairman CTTV + external auditor</td><td>Phase exit, formal sign-off, next phase scope</td></tr>
+<tr><td><b>Annual CASAN Review</b></td><td>Annual</td><td>FPT Group BoD + CAIXO + all CTTV Chairman</td><td>Long-term strategy, investment commit</td></tr>
+</tbody>
+</table>
+
+<h3>9.2 Communication Plan</h3>
+<table>
+<thead><tr><th>Audience</th><th>Channel</th><th>Frequency</th><th>Content</th></tr></thead>
+<tbody>
+<tr><td>FPT Retail Engineering</td><td>Slack/Teams + Confluence</td><td>Weekly</td><td>Sprint progress, technical decisions, learnings</td></tr>
+<tr><td>FPT Retail Leadership</td><td>Email digest + Monthly meeting</td><td>Monthly</td><td>KPI dashboard, milestones, risks</td></tr>
+<tr><td>Cross-CTTV / cross-unit</td><td>Quarterly summit + Confluence</td><td>Quarterly</td><td>AgentOps learnings, reusable components, knowledge transfer</td></tr>
+<tr><td>FPT Group BoD</td><td>Executive briefing</td><td>Quarterly</td><td>Strategic progress, budget actuals, ROI</td></tr>
+<tr><td>External customers</td><td>Newsletter + webinars</td><td>Quarterly</td><td>New capabilities, case studies, roadmap</td></tr>
+<tr><td>Industry / Public</td><td>Conference talks, papers, blog</td><td>Quarterly</td><td>Thought leadership, open source, research</td></tr>
+</tbody>
+</table>
+
+<h3>9.3 Documentation Discipline</h3>
+<ul>
+  <li><b>Mọi decision &gt; tactical phải có ADR</b> (<code>docs/roadmap/decisions/</code>)</li>
+  <li><b>Mọi major workstream có 1 design doc</b> (<code>docs/design/</code>) trước khi start build</li>
+  <li><b>Mọi phase có 1 retrospective doc</b> (<code>docs/_review/</code>) sau gate</li>
+  <li><b>Customer Zero learnings publish nội bộ</b> trước external case study</li>
+  <li><b>Plan re-assessment mỗi 6 tháng</b> — cập nhật phase scope theo learnings, không thay đổi north star</li>
+  <li><b>Audit trail bất biến</b>: không sửa, không xoá historical decisions</li>
+</ul>
+
+<!-- ============== APPENDIX ============== -->
+<h2><span class="num">10</span>Appendix</h2>
+
+<h3>10.1 Quick Reference — Top 10 Actions for Next 90 Days</h3>
+<ol>
+  <li><b>OWASP Agentic Top 10 mapping</b> — Security Lead, week 1-4</li>
+  <li><b>CSA MAESTRO threat model</b> — Security Lead, week 2-5</li>
+  <li><b>ISO 42001 readiness assessment</b> — Compliance Lead, week 3-8</li>
+  <li><b>Prompt injection test suite</b> — Validator Lead, week 4-7</li>
+  <li><b>AI Delegation L0-L5 explicit</b> — AIX Architect, week 5-7</li>
+  <li><b>Outcome KPI dashboard</b> — PM + AgentOps Eng, week 6-9</li>
+  <li><b>Validator Engineer team (3 hires)</b> — Engineering Manager, week 5-12</li>
+  <li><b>AgentOps Engineer team (2 hires)</b> — Engineering Manager, week 5-12</li>
+  <li><b>Data lineage POC</b> — Data Engineer, week 8-10</li>
+  <li><b>Customer Zero case study</b> — PM + Engagement Manager, week 9-12</li>
+</ol>
+
+<h3>10.2 Key References</h3>
+<ul>
+  <li><b>CASAN methodology:</b> <code>Phương pháp luận FPT CASAN</code> (ALPHA/LD/HDCV/FPT, hiệu lực 19/5/2026)</li>
+  <li><b>AgentOps architecture:</b> <code>docs/architecture/agentops-technical-architecture.html</code></li>
+  <li><b>CASAN scorecard hiện tại:</b> <code>docs/architecture/agentops-casan-readiness-scorecard.html</code></li>
+  <li><b>Vision:</b> <code>docs/vision/agentops-product-vision.md</code></li>
+  <li><b>Backend conventions:</b> <code>docs/conventions/backend-architecture.md</code></li>
+  <li><b>Frontend conventions:</b> <code>docs/conventions/frontend-architecture.md</code></li>
+  <li><b>OWASP Agentic Top 10 (2026):</b> https://owasp.org/www-project-agentic-security-initiative/</li>
+  <li><b>CSA MAESTRO Framework:</b> https://cloudsecurityalliance.org/research/topics/maestro</li>
+  <li><b>ISO/IEC 42001:</b> AI Management System standard</li>
+  <li><b>EU AI Act:</b> Regulation (EU) 2024/1689</li>
+  <li><b>NIST AI RMF:</b> https://www.nist.gov/itl/ai-risk-management-framework</li>
+  <li><b>MITRE ATLAS:</b> https://atlas.mitre.org/</li>
+</ul>
+
+<h3>10.3 Compliance offline tracks (PENDING)</h3>
+<p>Các quy trình offline được tách riêng khỏi roadmap chính, không block phase exit. Khi tổ chức có alignment + budget, các tracks này có thể trigger song song. System đã sẵn sàng cho audit bất kỳ thời điểm nào.</p>
+<table>
+<thead><tr><th>Track</th><th>Trigger condition</th><th>Owner</th><th>Estimated lead time</th></tr></thead>
+<tbody>
+<tr><td>ISO 42001 external certification (Stage 1 + Stage 2 + certificate)</td><td>Org green-light + budget approval</td><td>Compliance Lead + external accredited body</td><td>3-6 tháng</td></tr>
+<tr><td>EU AI Act external legal opinion</td><td>First commercial engagement với EU customer</td><td>Legal + EU-licensed counsel</td><td>2-3 tháng</td></tr>
+<tr><td>EU AI Act database registration (high-risk systems)</td><td>After legal opinion + EU customer signed</td><td>Compliance Lead</td><td>1-2 tháng</td></tr>
+<tr><td>CE marking / conformity assessment via notified body</td><td>EU high-risk product launch</td><td>Compliance + notified body</td><td>3-6 tháng</td></tr>
+<tr><td>Annual ISO surveillance audits</td><td>Sau certificate issued</td><td>Compliance + accredited body</td><td>Annual cycle, ~2 tuần</td></tr>
+<tr><td>External penetration test (Big 4)</td><td>Annual cadence từ Phase 3</td><td>Security Lead + external firm</td><td>4-6 tuần per engagement</td></tr>
+</tbody>
+</table>
+<div class="callout callout-warn">
+<div class="callout-title">⏸️ Nguyên tắc PENDING</div>
+<p>Các offline tracks không block roadmap. <b>System work để ready cho mọi audit/inspection vẫn execute trong roadmap chính</b> (controls, monitoring, evidence collection, internal drills, audit-ready report generator). Khi cần engage external party, system có thể export evidence bundle trong &lt; 5 phút và pass mock audit.</p>
+</div>
+
+<div style="margin-top:60px;padding:24px;text-align:center;color:var(--c-text3);font-size:.82rem;border-top:1px solid var(--c-border)">
+  <p><b>AgentOps — Lộ trình lên CASAN Cấp 5 (Native)</b></p>
+  <p>Plan v1.0 · 24 tháng · 4 phases · 35 workstreams</p>
+  <p>FPT Retail · HO AgentOps · 2026-05-23</p>
+  <p style="margin-top:8px;font-style:italic">Khung tham chiếu: Phương pháp luận FPT CASAN — Mã hiệu ALPHA/LD/HDCV/FPT</p>
+</div>
+
+</div>
+</body>
+</html>

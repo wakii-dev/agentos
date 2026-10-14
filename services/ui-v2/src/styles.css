@@ -1,0 +1,206 @@
+@import "tailwindcss";
+
+/* ── Semantic design tokens (rules.md §3.7: cấm raw palette, mọi màu qua token) ──
+   v2 tự định nghĩa token set (R-9). Tailwind v4 @theme sinh utility:
+   bg-bg, bg-card, text-ink, text-muted, border-line, bg-accent, text-accent,
+   bg-status-ok-bg/text-status-ok, ... Dark-mode override bằng prefers-color-scheme. */
+@theme {
+  --color-bg: #f5f7fc;
+  --color-card: #ffffff;
+  --color-card-2: #eef3fa;
+  --color-ink: #152238;
+  --color-muted: #64748b;
+  --color-line: #dbe4ef;
+  --color-line-soft: #e9eff6;
+  --color-accent: #3157d5;
+  --color-accent-ink: #ffffff;
+  --color-sidebar: #172554;
+  --color-sidebar-2: #123a5a;
+  --color-sidebar-ink: #f7faff;
+  --color-sidebar-muted: #aab9d2;
+  --color-sidebar-line: rgba(32, 199, 217, 0.14);
+  --color-sidebar-hover: rgba(255, 255, 255, 0.08);
+
+  --color-status-ok: #1d8a4e;
+  --color-status-ok-bg: rgba(29, 138, 78, 0.12);
+  --color-status-warn: #b25000;
+  --color-status-warn-bg: rgba(178, 80, 0, 0.14);
+  --color-status-err: #c4264a;
+  --color-status-err-bg: rgba(196, 38, 74, 0.12);
+  --color-status-info: #0071e3;
+  --color-status-info-bg: rgba(0, 113, 227, 0.12);
+
+  /* Accent nhận diện domain — chỉ dùng cho icon/tag/chart, không thay brand core. */
+  --color-domain-finance: #16875d;
+  --color-domain-legal: #53618d;
+  --color-domain-marketing: #c34b9b;
+  --color-domain-people: #7c5cc4;
+  --color-domain-commerce: #e47728;
+  --color-domain-operations: #159bb5;
+  --color-domain-data: #3478d4;
+
+  /* Mực chữ trên bề mặt neon/gradient tối (luôn sáng, không theo theme). */
+  --color-on-ai: #ffffff;
+
+  /* Elevation — v2 trước đây phẳng (không bóng). Token bóng mềm dùng chung;
+     áp qua utility shadow-[var(--shadow-*)] để dark-mode override runtime. */
+  --shadow-card: 0 1px 2px rgba(16, 35, 63, 0.03), 0 8px 24px rgba(16, 35, 63, 0.05);
+  --shadow-card-hover: 0 12px 30px rgba(16, 35, 63, 0.10);
+  --shadow-float: 0 18px 46px rgba(16, 35, 63, 0.15);
+
+  /* Accent tint theo khu vực — 4 tab mỗi màu riêng, vẫn qua token (rules.md §3.7). */
+  --color-tab-teams: #7c5cc4;
+  --color-tab-teams-bg: rgba(124, 92, 196, 0.11);
+  --color-tab-workflows: #167451;
+  --color-tab-workflows-bg: rgba(22, 116, 81, 0.11);
+  --color-tab-sessions: #159bb5;
+  --color-tab-sessions-bg: rgba(21, 155, 181, 0.11);
+  --color-tab-runs: #3478d4;
+  --color-tab-runs-bg: rgba(52, 120, 212, 0.11);
+
+  --radius-card: 16px;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+}
+
+/* Dark mode: override token VALUES (KHÔNG nest @theme trong @media — Tailwind v4
+   utility tham chiếu var(--color-*) nên override :root là đủ). */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #101b31;
+    --color-card: #172641;
+    --color-card-2: #13213a;
+    --color-ink: #eef4fb;
+    --color-muted: #9aabc0;
+    --color-line: #22344c;
+    --color-line-soft: #182b43;
+    --color-accent: #7ea2ff;
+    --color-accent-ink: #ffffff;
+    --color-sidebar: #111f43;
+    --color-sidebar-2: #11324f;
+    --color-sidebar-ink: #f7faff;
+    --color-sidebar-muted: #aab9d2;
+    --color-sidebar-line: rgba(32, 199, 217, 0.18);
+    --color-sidebar-hover: rgba(255, 255, 255, 0.09);
+
+    --color-status-ok: #30d158;
+    --color-status-ok-bg: rgba(48, 209, 88, 0.16);
+    --color-status-warn: #ff9f0a;
+    --color-status-warn-bg: rgba(255, 159, 10, 0.16);
+    --color-status-err: #ff453a;
+    --color-status-err-bg: rgba(255, 69, 58, 0.16);
+    --color-status-info: #2997ff;
+    --color-status-info-bg: rgba(41, 151, 255, 0.16);
+
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.5);
+    --shadow-card-hover: 0 8px 20px rgba(0, 0, 0, 0.55), 0 20px 46px rgba(0, 0, 0, 0.6);
+    --shadow-float: 0 12px 40px rgba(0, 0, 0, 0.6);
+
+    --color-tab-teams: #9fc4eb;
+    --color-tab-teams-bg: rgba(124, 174, 226, 0.16);
+    --color-tab-workflows: #4fd07d;
+    --color-tab-workflows-bg: rgba(48, 209, 88, 0.20);
+    --color-tab-sessions: #ffb057;
+    --color-tab-sessions-bg: rgba(255, 159, 10, 0.20);
+    --color-tab-runs: #8ab9ea;
+    --color-tab-runs-bg: rgba(124, 174, 226, 0.16);
+  }
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  /* Vệt accent rất nhẹ ở đỉnh phải để nền bớt phẳng — vẫn qua color token. */
+  background:
+    radial-gradient(900px 480px at 100% -8%, rgba(25, 211, 255, 0.10), transparent 66%),
+    radial-gradient(760px 420px at -8% 102%, rgba(89, 119, 255, 0.08), transparent 68%),
+    var(--color-bg);
+  background-attachment: fixed;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Fade-in nhẹ khi trang/section xuất hiện — tôn trọng prefers-reduced-motion. */
+@keyframes ao-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ao-rise { animation: ao-rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+}
+
+/* ── Neon / AI accent layer ────────────────────────────────────────────────
+   Palette AI (violet → blue → cyan) tập trung ở token; component chỉ dùng
+   class semantic (.text-gradient-ai / .bg-gradient-ai / .glow-ai) — không rải
+   raw palette (rules.md §3.7). Glow đậm hơn ở dark. */
+:root {
+  --gradient-ai: linear-gradient(120deg, #3157d5 0%, #2787e6 55%, #20c7d9 100%);
+  --gradient-ai-soft: linear-gradient(120deg, rgba(49, 87, 213, 0.13), rgba(32, 199, 217, 0.11));
+  --glow-ai: 0 8px 26px rgba(49, 87, 213, 0.20), 0 0 0 1px rgba(32, 199, 217, 0.09);
+  --glow-ai-strong: 0 14px 38px rgba(49, 87, 213, 0.27), 0 0 26px rgba(32, 199, 217, 0.17);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --glow-ai: 0 8px 28px rgba(0, 0, 0, 0.30);
+    --glow-ai-strong: 0 12px 34px rgba(0, 0, 0, 0.38);
+  }
+}
+
+.bg-gradient-ai { background-image: var(--gradient-ai); background-size: 180% 180%; }
+.bg-sidebar-gradient { background: linear-gradient(165deg, var(--color-sidebar) 0%, var(--color-sidebar-2) 100%); }
+.bg-gradient-ai-soft { background-image: var(--gradient-ai-soft); }
+.text-gradient-ai {
+  background-image: var(--gradient-ai);
+  background-size: 180% 180%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.border-gradient-ai {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--color-card), var(--color-card)) padding-box,
+    var(--gradient-ai) border-box;
+}
+.glow-ai { box-shadow: var(--glow-ai); }
+.glow-ai-strong { box-shadow: var(--glow-ai-strong); }
+
+/* Đồng bộ hero cũ với palette đa-domain mà không nhân bản markup trang. */
+.glow-ai-strong[style] {
+  background: radial-gradient(130% 140% at 12% 0%, #263f91 0%, #172554 52%, #101b31 100%) !important;
+}
+.glow-ai-strong > div[aria-hidden="true"]:first-of-type {
+  background: radial-gradient(circle, rgba(49, 87, 213, 0.58), transparent 70%) !important;
+}
+.glow-ai-strong > div[aria-hidden="true"]:nth-of-type(2) {
+  background: radial-gradient(circle, rgba(32, 199, 217, 0.42), transparent 70%) !important;
+}
+
+.neon-hover {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.neon-hover::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  opacity: 0;
+  background: linear-gradient(110deg, transparent 18%, rgba(22, 196, 223, 0.10) 50%, transparent 82%);
+  transform: translateX(-55%);
+  transition: opacity .25s ease, transform .55s cubic-bezier(.22,1,.36,1);
+}
+.neon-hover:hover::after { opacity: 1; transform: translateX(55%); }
+.neon-hover:hover { box-shadow: var(--glow-ai); }
+
+@keyframes ao-shimmer {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ao-shimmer { animation: ao-shimmer 7s ease infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .neon-hover::after { transition: none; }
+}

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HO AgentOps — Sprint 10: Bank Reconciliation SDD</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f5f5f7; --paper:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --soft:#eef7f5; --accent:#007a78; --shadow:rgba(0,0,0,.05); --code:#f2f2f7; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#111113; --paper:#1c1c1e; --ink:#f5f5f7; --muted:#a1a1a6; --line:#3a3a3c; --soft:#10211f; --shadow:rgba(0,0,0,.35); --code:#2c2c2e; } }
+    * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif; line-height:1.58; }
+    main { max-width:1080px; margin:0 auto; padding:48px 24px 80px; }
+    header, section { background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:30px; margin-bottom:20px; box-shadow:0 18px 60px var(--shadow); }
+    h1 { margin:0 0 12px; font-size:clamp(34px,6vw,54px); line-height:1.1; } h2 { margin:0 0 14px; font-size:25px; } h3 { margin:20px 0 8px; font-size:17px; } p { margin:0 0 12px; }
+    ul,ol { padding-left:22px; } li { margin:7px 0; }
+    code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; background:var(--code); border-radius:6px; padding:1px 5px; font-size:.93em; }
+    table { width:100%; border-collapse:collapse; margin:12px 0 18px; font-size:14px; } th,td { border:1px solid var(--line); padding:10px 12px; text-align:left; vertical-align:top; } th { background:color-mix(in srgb,var(--paper),var(--bg) 55%); }
+    .muted { color:var(--muted); } .eyebrow { color:var(--accent); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; margin-bottom:10px; }
+    .callout { border-left:4px solid var(--accent); background:var(--soft); border-radius:0 14px 14px 0; padding:16px 18px; margin:16px 0; }
+    @media (max-width:760px) { main { padding:28px 14px 56px; } header,section { padding:22px; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Software Design Document</div>
+    <h1>Bank Reconciliation</h1>
+    <p class="muted">Sprint 10 — Domain #2 scaffold. Matching engine with 6 industry-standard rules, Pydantic schemas, workflow template, and approval gate.</p>
+  </header>
+
+  <section>
+    <h2>Context</h2>
+    <p>Bank reconciliation is the second domain on the AgentOps platform. It matches bank statement transactions against ERP/accounting ledger entries to surface discrepancies. The scaffold follows the same domain template structure established in Sprint 4/5 (tax reconciliation).</p>
+    <p>This SDD covers the initial scaffold: schemas, matcher stubs (with TBD thresholds pending Finance confirmation), transformers, reports, and workflow template. Business rules are intentionally left as <code>NotImplementedError</code> until Finance provides confirmed thresholds.</p>
+  </section>
+
+  <section>
+    <h2>Requirements</h2>
+    <ul>
+      <li>6 matching rules: Exact, Fuzzy, Reference-only, Date-window, Partial, Manual</li>
+      <li>Pydantic schemas for <code>BankStatementRow</code>, <code>ErpExportRow</code>, <code>MatchResult</code>, <code>MatchReport</code></li>
+      <li>Transformer stubs for bank statement and ERP export ingestion</li>
+      <li>Report generation: 3 outputs (matched, unmatched_bank, unmatched_erp)</li>
+      <li>Approval gate before publishing reconciliation report</li>
+      <li>Workflow template <code>bank.reconciliation.v1.json</code> registered in platform</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Design Decisions</h2>
+    <table>
+      <thead><tr><th>Decision</th><th>Rationale</th></tr></thead>
+      <tbody>
+        <tr><td>Chain-of-matchers pattern</td><td>Each rule is an independent matcher class. <code>BankReconciler</code> runs them in priority order (exact → fuzzy → … → manual). First match wins.</td></tr>
+        <tr><td>All thresholds are TBD</td><td>Fuzzy similarity scores, date-window days, amount tolerances require Finance sign-off. Stubs raise <code>NotImplementedError</code>.</td></tr>
+        <tr><td>Pydantic v2 models</td><td>Typed schemas enable validation at ingestion boundary. Same pattern as tax domain.</td></tr>
+        <tr><td>Approval before publish</td><td>Reconciliation reports may trigger accounting adjustments — requires human sign-off.</td></tr>
+        <tr><td>Separate transformer per source</td><td>Bank formats (VCB, BIDV, MT940) and ERP formats differ significantly. Each gets its own normalizer.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Matcher Signatures</h3>
+    <p>Each matcher implements: <code>match(self, bank_row: BankStatementRow, erp_candidates: list[ErpExportRow]) -> MatchResult | None</code></p>
+    <table>
+      <thead><tr><th>#</th><th>Rule</th><th>Match Logic</th><th>TBD</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Exact</td><td>Date + Amount + Reference Number</td><td>—</td></tr>
+        <tr><td>2</td><td>Fuzzy</td><td>Date + Amount + fuzzy Description</td><td>Similarity threshold (e.g. 0.8?)</td></tr>
+        <tr><td>3</td><td>Reference-only</td><td>Reference match, allow date drift</td><td>Allowed drift days</td></tr>
+        <tr><td>4</td><td>Date-window</td><td>Date ± N days + Amount</td><td>N value</td></tr>
+        <tr><td>5</td><td>Partial</td><td>Split/merged transactions (1:N, N:1)</td><td>Grouping rules, sum tolerance</td></tr>
+        <tr><td>6</td><td>Manual</td><td>Operator-asserted match with reason</td><td>—</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Schemas (Pydantic)</h3>
+    <table>
+      <thead><tr><th>Model</th><th>Fields</th></tr></thead>
+      <tbody>
+        <tr><td><code>BankStatementRow</code></td><td>txn_date, amount, currency, reference, description, balance, txn_id</td></tr>
+        <tr><td><code>ErpExportRow</code></td><td>post_date, amount, currency, reference, description, voucher_id, account_code</td></tr>
+        <tr><td><code>MatchResult</code></td><td>bank_row, erp_row(s), rule_name, confidence, matched_at</td></tr>
+        <tr><td><code>MatchReport</code></td><td>matched: list[MatchResult], unmatched_bank: list[BankStatementRow], unmatched_erp: list[ErpExportRow], summary: dict</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>File Changes</h2>
+    <ul>
+      <li><code>services/domain/bank_reconciliation/__init__.py</code> — exports BankReconciler, MATCHERS</li>
+      <li><code>services/domain/bank_reconciliation/core.py</code> — BankReconciler ABC, ChainConfig</li>
+      <li><code>services/domain/bank_reconciliation/schemas.py</code> — Pydantic models</li>
+      <li><code>services/domain/bank_reconciliation/matchers/__init__.py</code> — MATCHERS registry</li>
+      <li><code>services/domain/bank_reconciliation/matchers/{exact,fuzzy,reference,date_window,partial,manual}.py</code></li>
+      <li><code>services/domain/bank_reconciliation/transformers/__init__.py</code></li>
+      <li><code>services/domain/bank_reconciliation/transformers/{bank_statement,erp_export}.py</code></li>
+      <li><code>services/domain/bank_reconciliation/reports.py</code></li>
+      <li><code>templates/bank.reconciliation.v1.json</code></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Verification</h2>
+    <ul>
+      <li><code>python -c 'from services.domain.bank_reconciliation import BankReconciler, MATCHERS; print(list(MATCHERS.keys()))'</code> → 6 rules</li>
+      <li><code>python -c 'import json; json.load(open("templates/bank.reconciliation.v1.json"))'</code> → valid JSON</li>
+      <li><code>pytest services/tests/ -x -q</code> → green (no import breakage)</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Open Questions</h2>
+    <div class="callout">
+      <ul>
+        <li><strong>TBD:</strong> Finance confirm fuzzy description similarity threshold</li>
+        <li><strong>TBD:</strong> Finance confirm allowed date drift days for reference-only matching</li>
+        <li><strong>TBD:</strong> Finance confirm N for date-window rule (Date ± N days)</li>
+        <li><strong>TBD:</strong> Finance confirm grouping rules for partial (split/merged) matching</li>
+        <li><strong>TBD:</strong> Finance confirm bank statement column schema (per bank)</li>
+        <li><strong>TBD:</strong> Finance confirm ERP export column schema</li>
+      </ul>
+    </div>
+  </section>
+</main>
+</body>
+</html>

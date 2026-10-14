@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Intake — Degrade-to-editable-draft (resolvable inputs, no dead-end refuse)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p0 { background: rgba(196,38,74,.12); color: var(--err); }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+  /* box-and-arrow flow (visual HTML, theme-var driven → light/dark safe) */
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Intake — Degrade-to-editable-draft</h1>
+  <div class="sub">Spec slug <code>intake-resolvable-inputs</code> · Owner <code>KhoiPD@fpt.com</code> · extends <code>intake-dag-wiring</code> (resolves its OQ-1 + OQ-2) · Born 2026-07-13 from tracing the real stuck session <code>ts_c2fb248f8803</code> (BRD_DoisoatTTOL_V4, tenant fptshop) after MR&nbsp;#359</div>
+
+  <!-- CHANGELOG -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-07-13</td><td>Initial spec. Born from a live trace: session <code>ts_c2fb248f8803</code> (a real đối-soát draft) stuck at <code>readiness.ok=false</code> with 4 <em>"chỉ dùng được 1 nguồn nhưng có 2 nguồn"</em> issues (missing <code>from_ref</code>). Empirically ran the stored intake through MR&nbsp;#359 code: <strong>still refuses</strong> (Gap 1 from_ref + Gap 2 empty <code>union_columns</code> are prompt-only → need re-extraction). A hand-corrected extraction DID build (13 steps) — proving the code side is sufficient but the LLM-first path is not reliable. Root cause is structural: the build is <strong>all-or-nothing</strong> and the fix path is "make the LLM perfect", an unwinnable loop. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+    </table>
+  </section>
+
+  <!-- CONTEXT -->
+  <h2>Context</h2>
+  <section class="card">
+    <p>The wizard's own invariant (<code>architecture-conformance §1.3</code>) says the auto-proposal is a <strong>STARTING POINT</strong> and the user reaches correctness by <strong>editing the proposed team</strong> — not by the extractor guessing perfectly. Today's implementation contradicts that in two places, and that contradiction is the source of the endless patching:</p>
+    <ol>
+      <li><strong>The build is all-or-nothing.</strong> When extraction is imperfect (a branch step with no <code>from_ref</code>, a <code>union</code> with no columns), <code>build_from_mapped</code> returns <code>ok=false</code> + issues and the flow <strong>dead-ends</strong> — the user never reaches an editable draft. Evidence: <code>intake_builder.py</code> capacity guard (<code>~:300</code>, the <em>"chỉ dùng được 1 nguồn…"</em> issue) does <code>continue</code> (skip + refuse), and <code>routes_teams_propose.py:225</code> / the intake build routes surface it as a 422.</li>
+      <li><strong>Even if a draft were shown, the shapes aren't editable.</strong> <code>agentOpAdapter.ts</code> makes a <code>union</code> merge and an asymmetric (<code>left_on</code>/<code>right_on</code>) join <strong>read-only</strong> in the wizard (<code>canEditJoin</code> returns false when <code>left_on/right_on</code> present, <code>:99–104</code>; a merge is picker-editable only when <code>mode==='concat'</code>, <code>:107–120</code>). So the exact shapes real đối-soát BRDs need cannot be fixed by hand.</li>
+    </ol>
+    <p>Together they force <strong>every</strong> new BRD variation to be closed by nudging the LLM prompt — divergent (infinite BRD phrasings) and non-deterministic. The predecessor spec <code>intake-dag-wiring</code> already foresaw this: its <strong>OQ-1</strong> ("<code>strict</code> guarantees schema-validity, not semantic-correctness") and <strong>OQ-2</strong> (a deterministic-inference fallback) are exactly what keeps biting. This spec resolves both by changing the <em>shape of failure</em>, not by chasing the LLM.</p>
+    <p><strong>Invariant preserved (finance safety):</strong> "degrade" must NOT mean "ship a silently-wrong reconciliation". A degraded draft carries <strong>explicit unresolved markers</strong> that <strong>block activation</strong> until the user resolves them; the golden-gate / dry-run (R-10 of the parent) remains the output-correctness net. This keeps the existing <em>map-or-refuse / fail-loud</em> guarantee (no fake op ever runs) while removing the <em>dead-end</em>.</p>
+  </section>
+
+  <!-- REQUIREMENTS -->
+  <h2>Requirements <span class="gate">Gate: CHỜ APPROVE</span></h2>
+  <section class="card">
+    <h3>R-1 — Build degrades, never dead-ends</h3>
+    <p>When a transform is <em>ambiguous</em> (a first/branch step with no <code>from_ref</code> but &gt;1 confirmed source) or <em>incomplete</em> (a buildable op kind missing required params, e.g. <code>union</code> without <code>union_columns</code>), the builder emits a <strong>DRAFT node</strong> + a typed <code>unresolved[]</code> entry — it does NOT hard-refuse the whole build. A <em>genuinely unbuildable</em> op kind (no engine op, e.g. <code>teleport</code>) still map-or-refuses as today (that is a capability gap, not a resolvable input).</p>
+
+    <h3>R-2 — Resolvable-input model is generic + typed</h3>
+    <p>Each <code>unresolved</code> item is generic (no per-case / per-usecase logic — <code>architecture-conformance §2</code>) and carries: <code>step_id</code>, <code>kind</code> (<code>source_choice</code> | <code>op_param</code>), the human label, the <em>candidates</em> the UI renders (source display-names for <code>source_choice</code>; sampled column names for a <code>union_columns</code>/<code>left_on</code>/<code>right_on</code> <code>op_param</code>), and the target param path the resolution writes back. One mechanism serves from_ref, union, asymmetric-join, and any future incomplete param.</p>
+
+    <h3>R-3 — Wizard surfaces + resolves through the SHARED edit surface</h3>
+    <p>A "Cần bạn xác nhận" panel lists <code>unresolved[]</code>. A <code>source_choice</code> renders a source dropdown; an <code>op_param</code> renders inside the <strong>shared <code>OpChainEditorCore</code></strong> (never a new per-step editor — <code>teams-wizard-architecture INV-2</code>). This requires closing the editability gap: <code>union</code> and asymmetric-join (<code>left_on</code>/<code>right_on</code>) become <strong>picker-editable</strong> in <code>OpChainEditorCore</code> + <code>agentOpAdapter</code> (round-trip-safe, per that adapter's deepEqual contract).</p>
+
+    <h3>R-4 — DraftState is the single source of truth for resolutions</h3>
+    <p>Resolutions live in <code>DraftState</code> (<code>draftReducer.ts</code>) — durable, server-persisted, re-hydrated on resume (<code>INV-1</code>). No parallel <code>useState</code>. A resolution flows back into the intake and the build re-runs, so downstream steps inherit it (stale/reset honored).</p>
+
+    <h3>R-5 — Activation is BLOCKED while unresolved (fail-safe)</h3>
+    <p>A draft with a non-empty <code>unresolved[]</code> can be viewed + edited but <strong>cannot be activated</strong>; the trial/dry-run gate + golden-gate remain the output-correctness net. This preserves the finance-safety property (never ship a silently-wrong reconcile) while removing the build-time dead-end.</p>
+
+    <h3>R-6 — Determinism + no regression</h3>
+    <p>An intake that builds cleanly today still builds <strong>byte-identically</strong> (<code>_stable</code> determinism test holds; no new <code>unresolved</code> emitted when nothing is ambiguous). A FULLY-resolved draft equals a correct from-scratch extraction — proven against <code>ts_c2fb248f8803</code>: resolving its 4 from_ref + the union columns must yield the same 13-step definition the hand-corrected TEST-2 produced.</p>
+
+    <h3>R-7 — (Optional, Phase 3) Deterministic from_ref inference</h3>
+    <p><code>intake-dag-wiring</code> OQ-2: for the unambiguous case, infer <code>from_ref</code> from a step's referenced columns mapping to exactly one source's sampled columns (e.g. <code>PaymentRequestCode</code>→BC_113_BRAVO, <code>Hình thức thanh toán</code>→Report FRT). Reduces how often the user must resolve manually; still generic (no per-case). Pre-fills the resolution, never auto-activates.</p>
+  </section>
+
+  <!-- DESIGN -->
+  <h2>Design <span class="gate">Gate: CHỜ APPROVE</span></h2>
+  <section class="card">
+    <h3>Failure shape: dead-end → editable loop</h3>
+    <p class="flabel">Today (all-or-nothing)</p>
+    <div class="flow">
+      <div class="fnode"><span class="t">Extract</span><span class="d">LLM → intake JSON</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode"><span class="t">Build</span><span class="d">build_from_mapped</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode bad"><span class="t">REFUSE</span><span class="d">ok=false + issues · 422 · dead-end</span></div>
+    </div>
+    <p class="flabel">Proposed (degrade → resolve → rebuild)</p>
+    <div class="flow">
+      <div class="fnode"><span class="t">Extract</span><span class="d">LLM → intake JSON (imperfect OK)</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode good"><span class="t">Build draft</span><span class="d">definition + unresolved[]</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode act"><span class="t">Resolve in wizard</span><span class="d">source dropdown · OpChainEditorCore</span></div>
+      <div class="farrow">↺</div>
+      <div class="fnode good"><span class="t">Rebuild</span><span class="d">unresolved shrinks → 0</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode"><span class="t">Dry-run → Activate</span><span class="d">gated on unresolved==0 + golden</span></div>
+    </div>
+
+    <h3>Where each change lands</h3>
+    <table>
+      <tr><th>Layer</th><th>File · symbol</th><th>Change</th></tr>
+      <tr><td>Builder</td><td><code>intake_builder.py</code> (capacity guard <code>~:300</code>, <code>multi_source_join_issue</code>) · <code>_intake_build_transforms.py::_build_transform_op</code></td><td>Ambiguous/incomplete → append a typed <code>unresolved</code> + emit a <strong>draft node</strong> (placeholder ref / empty param flagged), instead of <code>continue</code>+refuse. Build returns <code>{ok:true, definition, unresolved:[…]}</code>. Genuinely-unbuildable op unchanged (still refuses).</td></tr>
+      <tr><td>Build API</td><td><code>_intake_definition.py</code>, <code>routes_intake.py</code>, <code>routes_teams_propose.py:225</code></td><td>Thread <code>unresolved[]</code> to the FE instead of only a 422. A draft-with-unresolved is a 200 (draft), not a 422 (refuse).</td></tr>
+      <tr><td>State (SoT)</td><td><code>draftReducer.ts</code> (<code>DraftState</code>)</td><td>Add <code>unresolved[]</code> (derived from build) + <code>resolutions{}</code> (user input). One reducer, no sidecar state. A resolution → re-run build (R-4).</td></tr>
+      <tr><td>Edit surface</td><td><code>OpChainEditorCore.tsx</code> + <code>agentOpAdapter.ts</code> (<code>canEditJoin :99</code>, merge <code>:107</code>) + containers</td><td>Make <code>union</code> (union_columns/as) + asymmetric join (left_on/right_on) <strong>picker-editable</strong> (round-trip-safe). Closes the INV-2 read-only gap.</td></tr>
+      <tr><td>Wizard UI</td><td><code>TeamCreation.tsx</code> + a small "Cần bạn xác nhận" panel</td><td>List <code>unresolved[]</code>; <code>source_choice</code> → source dropdown; <code>op_param</code> → mount <code>OpChainEditorCore</code>. Block "Kích hoạt" while non-empty (R-5).</td></tr>
+      <tr><td>Inference (P3)</td><td>new generic pass near the mapper (uses <code>sample_columns</code>)</td><td>Pre-fill <code>from_ref</code> when referenced columns map to exactly one source. Optional; additive.</td></tr>
+    </table>
+
+    <h3>Resolvable-input shape (generic)</h3>
+    <pre>// build_from_mapped(...) → { ok: true, definition, unresolved: Unresolved[] }
+type Unresolved =
+ | { step_id:"T1", kind:"source_choice", label:"Bước lọc PaymentRequestCode đọc nguồn nào?",
+     candidates:["BC_113_BRAVO","Report FRT"], writes:"transforms[0].from_ref" }
+ | { step_id:"T5", kind:"op_param", op:"merge/union", label:"Chọn cột khóa từ mỗi nguồn",
+     candidates:{ left:[…sampled cols…], right:[…] },
+     writes:["params.union_columns","params.as"] };
+// resolution (DraftState.resolutions) is applied back onto the intake → build re-runs.</pre>
+    <p>The mechanism is one generic loop: <em>anything the extractor left ambiguous/incomplete becomes a resolvable input</em>. No <code>if usecase == …</code>, no per-BRD preset (<code>architecture-conformance §2</code>).</p>
+
+    <h3>Reconciling "degrade" with "fail-loud" (the crux)</h3>
+    <p>A draft node for an unresolved step is NOT a fake op that could silently run wrong: (a) it is explicitly flagged in <code>unresolved[]</code>; (b) <code>Activate</code> is hard-blocked while unresolved (R-5); (c) the dry-run/golden-gate still validate real output. So the existing safety guarantee holds — we only move the wall from "build refuses (dead-end)" to "activate refuses (with an actionable, in-UI fix in between)".</p>
+
+    <h3>Technology validation (Context7)</h3>
+    <p><strong>No new external dependency.</strong> This is an internal-architecture change reusing the existing stack (FastAPI + psycopg BE; React 19 + TanStack Query + the existing <code>OpChainEditorCore</code>/<code>DraftState</code> FE). Context7 external-lib verification is N/A — the canonical references are the in-repo modules listed above and in References. If implementation introduces any new lib, it will be Context7-verified at that point (workflow §1.1). Notably this spec <em>reduces</em> reliance on the LLM tool-use lever that <code>intake-dag-wiring</code> leaned on (its OQ-1 caveat), rather than adding to it.</p>
+  </section>
+
+  <!-- TASKS -->
+  <h2>Tasks <span class="gate">Gate: CHỜ APPROVE</span></h2>
+  <section class="card">
+    <p class="muted">Phased so each increment is independently approvable + shippable. Phase 1 alone gives the fastest relief (unblocks the #1 recurring from_ref dead-end).</p>
+    <h3>Phase 1 — Backend: degrade-not-refuse + resolvable model <span class="tag">deterministic, testable without UI</span></h3>
+    <ol>
+      <li><strong>T-1</strong> — <code>intake_builder.py</code>: convert the capacity-ambiguity refuse (<code>~:300</code>) + the <code>multi_source_join_issue</code> path into a <code>source_choice</code> <code>unresolved</code> + a draft node; keep genuinely-unbuildable refuse intact.</li>
+      <li><strong>T-2</strong> — <code>_build_transform_op</code>: an incomplete buildable op (e.g. <code>union</code> with empty <code>union_columns</code>) → <code>op_param</code> <code>unresolved</code> + draft node (not the current empty-param op that only fails at runtime — also closes the [P3] from the MR&nbsp;#359 review).</li>
+      <li><strong>T-3</strong> — build result contract: <code>{ok:true, definition, unresolved[]}</code>; thread through <code>_intake_definition.py</code> / <code>routes_intake.py</code> / <code>routes_teams_propose.py</code> (draft = 200, not 422). Unit: draft returned + unresolved populated; determinism unchanged when nothing ambiguous.</li>
+    </ol>
+    <h3>Phase 2 — Frontend: surface + resolve (shared edit surface)</h3>
+    <ol start="4">
+      <li><strong>T-4</strong> — <code>draftReducer.ts</code>: <code>unresolved[]</code> + <code>resolutions{}</code> in <code>DraftState</code>; action to set a resolution → trigger re-build; persist + HYDRATE.</li>
+      <li><strong>T-5</strong> — <code>agentOpAdapter.ts</code> + <code>OpChainEditorCore.tsx</code>: make <code>union</code> + asymmetric-join picker-editable (round-trip-safe); pickers use <code>sample_columns</code> (fallback: free-text when samples absent — see OQ-3).</li>
+      <li><strong>T-6</strong> — <code>TeamCreation.tsx</code>: "Cần bạn xác nhận" panel rendering <code>unresolved[]</code> (dropdown / OpChainEditorCore); block Activate while non-empty (R-5); a11y labels.</li>
+    </ol>
+    <h3>Phase 3 — Optional: deterministic from_ref inference</h3>
+    <ol start="7">
+      <li><strong>T-7</strong> — generic column→source inference pre-fills <code>from_ref</code> when unambiguous; leaves ambiguous ones as <code>unresolved</code>. Never auto-activates.</li>
+    </ol>
+    <h3>Close-out</h3>
+    <ol start="8">
+      <li><strong>T-8</strong> — senior review (§5) + secret scan (§6) + MR. E2E on the real session (see Verification).</li>
+    </ol>
+  </section>
+
+  <!-- VERIFICATION -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><strong>Unit</strong>: ambiguous from_ref → <code>source_choice</code> unresolved + draft (not refuse); incomplete union → <code>op_param</code> unresolved; genuinely-unbuildable op → still refuses; <code>_stable</code> determinism byte-identical when nothing ambiguous.</li>
+      <li><strong>Resolution round-trip</strong>: applying the 4 from_ref + union resolutions to <code>ts_c2fb248f8803</code>'s intake yields the SAME 13-step definition as the hand-corrected TEST-2 build (R-6).</li>
+      <li><strong>Adapter</strong>: <code>union</code> + asymmetric-join round-trip through <code>agentOpAdapter</code> (edit → lower → raise equals original) so they are truly picker-editable, not read-only.</li>
+      <li><strong>E2E on local kind</strong> (deploy.md §11): re-drive session <code>ts_c2fb248f8803</code> through the wizard → draft appears (no dead-end) → resolve the 4 sources + union columns in UI → build ok → dry-run reaches a result. Activate stays blocked until unresolved==0.</li>
+      <li><strong>No-regress</strong>: the golden usecases + a clean single-source intake build byte-identically (no spurious unresolved).</li>
+    </ul>
+  </section>
+
+  <!-- OPEN QUESTIONS -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <ul>
+      <li><strong>OQ-1 — UX granularity.</strong> Resolve from_ref per-step (4 dropdowns for this session) or grouped by branch ("these 3 steps read Report FRT")? Grouping is fewer clicks but needs branch inference. Decide at Design approval.</li>
+      <li><strong>OQ-2 — Run Phase-3 inference before showing unresolved?</strong> If inference pre-fills confidently, the user only <em>confirms</em> rather than picks from scratch — better UX, but adds Phase-3 as a Phase-1 dependency. Proposed: ship Phase 1–2 first (explicit resolve), add inference as pure pre-fill later.</li>
+      <li><strong>OQ-3 — Column candidates for op_param pickers.</strong> The union/join column pickers need sampled column names per source; <code>ts_c2fb248f8803.sample_columns</code> was <code>null</code>. Depends on the sampling path populating columns at upload. Fallback: free-text entry when samples are absent (still resolves the build).</li>
+      <li><strong>OQ-4 — Migration of already-stuck drafts.</strong> Existing refused drafts (like this session) — re-run build on HYDRATE to convert an old hard-refuse into a resolvable draft, or only apply to new analyses? Re-run-on-hydrate rescues in-flight work but must stay deterministic.</li>
+      <li><strong>OQ-5 — Both lanes.</strong> The classic lane (<code>compose_team_from_analysis</code>) also refuses (<code>routes_teams_propose.py:225</code>). Does degrade apply there too, or is intake-lane-only enough for the đối-soát cases? (Intake lane covers the traced case; classic lane is a follow-up.)</li>
+    </ul>
+  </section>
+
+  <!-- REFERENCES -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Predecessor (this resolves its OQ-1/OQ-2): <code>docs/specs/intake-dag-wiring.html</code>; parent <code>teams-new-intake-mapping-layer.html</code>.</li>
+      <li>Refuse logic: <code>intake_builder.py</code> capacity guard <code>~:300</code> + <code>multi_source_join_issue</code>; build entrypoints <code>_intake_definition.py</code>, <code>routes_intake.py</code>, <code>routes_teams_propose.py:225</code>.</li>
+      <li>Op construction: <code>_intake_build_transforms.py::_build_transform_op</code> (+ <code>_split_paired_on</code>, union) — the MR&nbsp;#359 surface.</li>
+      <li>Edit surface (INV-2): <code>OpChainEditorCore.tsx</code>, <code>agentOpAdapter.ts</code> (<code>canEditJoin :99–104</code>, merge <code>:107–120</code>), <code>IntakeOpChainContainer.tsx</code>, <code>AgentOpChainContainer.tsx</code>.</li>
+      <li>State SoT: <code>draftReducer.ts</code> (<code>DraftState</code>, <code>PHASES</code>, HYDRATE).</li>
+      <li>Live evidence: CI session <code>ts_c2fb248f8803</code> (table <code>team_sessions.data</code>, tenant fptshop, <code>BRD_DoisoatTTOL_V4.docx</code>); MR&nbsp;#359 empirical tests (TEST 1 refuse / TEST A paired-on ✓ / TEST B empty-union / TEST 2 corrected build ✓).</li>
+      <li>Governing steering: <code>architecture-conformance.md §1.3/§2</code>, <code>teams-wizard-architecture.md INV-1/INV-2</code>, <code>bmad.md</code> (this is a B-owned architecture decision).</li>
+    </ul>
+  </section>
+
+  <!-- REVIEWER LOG -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">Append-only. Each review pass adds an <code>h3</code>, never overwrites history.</p>
+    <h3>Pass 0 — 2026-07-13 (authoring)</h3>
+    <p>Drafted after tracing the real stuck session <code>ts_c2fb248f8803</code> from the CI cluster and running its stored intake through MR&nbsp;#359 code (TEST 1 still refuses; TEST A paired-on join fixed; TEST B union empty; TEST 2 hand-corrected extraction builds 13 steps). Diagnosis: the repeated "doesn't cover the case" pain is structural (all-or-nothing build + read-only op shapes forcing an unwinnable LLM-perfection loop), not a series of missed cases. Direction: change the shape of failure — degrade to an editable draft with explicit, activation-blocking resolvable inputs — which converges (finite user resolution) instead of diverging (infinite prompt patching). No code written; awaiting Requirements / Design / Tasks approval (B/owner decision per bmad.md).</p>
+
+    <h3>Pass 1 — 2026-07-14 (senior review + patch)</h3>
+    <p>Rigorous review of the completed Stage-1 (backend) + Stage-2 (frontend) work on branch <code>feat/khoipd-intake-resolvable-inputs</code> (base <code>76aea81f</code> = MR&nbsp;#359). Method per <code>workflow.md §5</code>: scope completeness (§5.1), tech freshness (§5.2), boundary shape (§5.3), architecture-conformance §2, teams-wizard INV-1/INV-2, frontend P0/P1. Reviewer patched directly; loop exited with 0 P0–P1 remaining.</p>
+
+    <h4>Scope checklist (R-1 … R-6)</h4>
+    <table>
+      <tr><th>Req</th><th>Code · wired · test · usable</th><th>Verdict</th></tr>
+      <tr><td>R-1 build degrades, never dead-ends</td><td>Capacity-guard degrade + <code>incomplete_union</code> in <code>intake_builder.py</code>; genuinely-unbuildable + no-fan-in still refuse. Tests: <code>test_ambiguous_first_filter_…</code>, <code>test_bare_union_…</code>, <code>test_unknown_op_still_refuses…</code>, <code>test_multi_source_single_input_no_fanin…</code></td><td class="ok">✅</td></tr>
+      <tr><td>R-2 resolvable model generic + typed</td><td><code>_intake_resolvable.py</code> (frozen flat dict, <code>step_id</code> derived); no per-usecase. Test: <code>test_unresolved_model_flat_shape…</code></td><td class="ok">✅</td></tr>
+      <tr><td>R-3 surfaces + resolves via SHARED surface</td><td><code>UnresolvedPanel</code> → source <code>&lt;select&gt;</code> + shared <code>OpChainEditorCore</code>/<code>UnionPicker</code> (INV-2). Tests: <code>UnresolvedPanel.test.tsx</code>, <code>agentOpAdapter.union.test.ts</code></td><td class="ok">✅</td></tr>
+      <tr><td>R-4 DraftState sole SoT</td><td><code>draftReducer</code> <code>unresolved[]</code>+<code>resolutions{}</code>, <code>SET_UNRESOLVED</code>/<code>SET_RESOLUTION</code>, HYDRATE. No sidecar durable state. Tests: <code>draftReducer.test.ts</code> (53)</td><td class="ok">✅</td></tr>
+      <tr><td>R-5 activation BLOCKED while unresolved</td><td><code>activateBlockedByUnresolved</code> + button <code>disabled</code>/<code>aria-disabled</code> + defensive <code>requestActivate</code> guard + resume-fold GET&nbsp;/intake</td><td class="ok">✅</td></tr>
+      <tr><td>R-6 determinism + no regression + convergence</td><td>Determinism + clean-build-no-unresolved tests held. <strong>Convergence round-trip test was MISSING</strong> → reviewer added <code>test_incremental_source_choice_resolution_keeps_sibling_gaps_and_converges</code></td><td class="ok">✅ (after patch)</td></tr>
+    </table>
+
+    <h4>Boundary shape (§5.3) — BE <code>unresolved</code> producer ↔ FE consumer</h4>
+    <table>
+      <tr><th>Field</th><th>BE (<code>_intake_resolvable.to_dict</code>)</th><th>FE (<code>Unresolved</code> / panel / write-back)</th><th>Match</th></tr>
+      <tr><td><code>step_id</code></td><td><code>str</code> "T{n}" (derived)</td><td><code>string</code>; row key + co-location</td><td class="ok">✅</td></tr>
+      <tr><td><code>transform_index</code></td><td><code>int</code> 0-based</td><td><code>number</code>; write-back target <code>transforms[i]</code></td><td class="ok">✅</td></tr>
+      <tr><td><code>kind</code></td><td><code>source_choice</code>|<code>op_param</code></td><td>both handled + <strong>unknown fallback</strong> (fail-safe blocking note)</td><td class="ok">✅</td></tr>
+      <tr><td><code>field</code></td><td><code>from_ref</code>|<code>union_columns</code></td><td>source_choice→<code>transforms[i].from_ref</code>; op_param→<code>transforms[i].params.union_columns</code></td><td class="ok">✅</td></tr>
+      <tr><td><code>label</code></td><td><code>str</code> (VI, pre-localized)</td><td>rendered as-is (not re-keyed)</td><td class="ok">✅</td></tr>
+      <tr><td><code>options</code></td><td><code>list[str]</code> source display-names / []</td><td><code>string[]</code>; select options / free-text from samples</td><td class="ok">✅</td></tr>
+      <tr><td>threaded on</td><td>confirm (200, built±) · GET /intake · resolve_definition · GRAPH_INVALID catch</td><td><code>IntakeResponse/Confirm/SpecRestore/DryRunResult.unresolved?</code></td><td class="ok">✅</td></tr>
+    </table>
+    <p>Traced ONE value E2E: user picks source → <code>transforms[i].from_ref</code> → <code>normalize_transform_refs</code> → <code>params.input_ref</code> → <code>_multi_input_refs</code> non-None → capacity guard skipped → gap resolves. Union: fill <code>union_columns</code> → built op non-empty → <code>incomplete_union_unresolved</code> returns None → gap resolves. Full resolution CONVERGES to <code>unresolved==[]</code> (verified by probe R0→R3 + the new test).</p>
+
+    <h4>Issues found + patches applied</h4>
+    <ul>
+      <li><span class="pill p1">P1</span> <strong>Incremental source_choice resolution collapsed sibling gaps.</strong> A source_choice DRAFT deliberately does not advance the backbone, so while ALL branch steps are unresolved they all degrade. But a <em>resolved</em> source_choice (from_ref set → <code>explicit_refs</code>) DID advance, so the next unresolved sibling saw <code>prev_output != None</code> and wired LINEARLY — dropping its gap from the panel + orphaning a source (empirical probe: resolve T1 → <code>ok=False</code> ORPHAN, <code>unresolved</code> shrank 5→[T5], T2/T3/T4 pickers vanished → user stranded). Contradicts R-1 ("never dead-ends") + the degrade's own documented intent ("a later ambiguous branch step must degrade too"). <strong>Patch</strong> (<code>intake_builder.py</code>): a <code>sources_unified</code> flag; a capacity-1 single-input step with no explicit ref keeps degrading (<code>reads_source_branch</code>) until a genuine ≥2-producer fan-in unifies the sources. Generic, no per-case; determinism preserved. Post-fix probe: resolve T1 → 4 gaps REMAIN; full resolution → <code>[]</code>. Regression test added.</li>
+      <li><span class="pill p2">P2</span> <strong>R-6 convergence had no automated backend test.</strong> Only the degrade (5 gaps) was tested, not the resolution round-trip the spec's Verification names. <strong>Patch</strong>: added <code>test_incremental_source_choice_resolution_keeps_sibling_gaps_and_converges</code> (partial resolve keeps siblings; full resolve → <code>unresolved==[]</code> + a definition).</li>
+      <li><span class="pill p2">P3</span> (accepted, not fixed) Intermediate partial-resolution build is <code>built:false</code> (ORPHAN readiness error) until all branches resolve — honest fail-loud, gaps stay visible + activation blocked, so not a dead-end. Panel union editor not disabled mid-resolve (source select is) — at worst one extra rebuild. Benign.</li>
+    </ul>
+
+    <h4>Conformance + tech freshness</h4>
+    <p><span class="tag">arch §2</span> generic degrade — no <code>if usecase</code>/per-BRD preset. <span class="tag">INV-1</span> <code>unresolved</code>/<code>resolutions</code> live only in DraftState (transient <code>resolving</code> flag is UI-only). <span class="tag">INV-2</span> union edits go through the ONE shared <code>OpChainEditorCore</code>+<code>agentOpAdapter</code> (deepEqual round-trip; extra-sibling → read-only). <span class="tag">FE P0/P1</span> semantic tokens, typed api, <code>label htmlFor</code>+<code>aria-label</code>, no raw fetch — <code>eslint --quiet</code> CLEAN. <span class="tag">MR #359</span> base files (<code>_intake_build_transforms</code>, <code>merge.py</code>, <code>operation_kinds.schema.json</code>, <code>contract_validator</code>) UNCHANGED. <span class="tag">§5.2</span> no new external dep — Context7 N/A.</p>
+
+    <h4>Test results (after patches)</h4>
+    <ul>
+      <li>Backend (real kind PG): <code>test_intake_builder.py</code> <span class="ok">65 passed</span> (64 + 1 new); <code>test_intake_builder + test_routes_intake</code> <span class="ok">145 passed</span>.</li>
+      <li>Frontend: <code>agentOpAdapter.union</code> + <code>UnresolvedPanel</code> + <code>draftReducer</code> + <code>OpChainEditor</code> <span class="ok">93 passed</span>; <code>eslint --quiet</code> on all 13 changed UI files CLEAN.</li>
+    </ul>
+    <p><strong>Verdict: <span class="ok">APPROVED</span></strong> — 0 P0–P1 remaining (the P1 was patched + regression-tested), 100% of R-1…R-6 covered (code wired, tested, user-usable). Not committed/pushed (per task).</p>
+
+    <h3>Pass 2 — 2026-07-14 (consolidation)</h3>
+    <p>Settled consolidation on branch <code>feat/khoipd-intake-resolvable-inputs</code>. Pass&nbsp;1's incremental-resolution patch was found to be a <strong>net regression</strong> and its one behavioural line was reverted by the orchestrator; this pass removes the now-dead code, re-points the backend test at the shipped design, and gates the FE rebuild so the reverted mechanism can never be needed. Mechanical + verify only — no new design decisions.</p>
+
+    <h4>What changed vs Pass 1</h4>
+    <ul>
+      <li><span class="pill p1">P1</span> <strong>Pass 1's <code>sources_unified</code>/<code>reads_source_branch</code> mechanism was REVERTED (net regression on batch convergence).</strong> Forcing every sibling to keep its gap during INCREMENTAL single-step resolution made downstream steps spuriously degrade, so a FULL resolution of the real traced intake left <strong>3 residual gaps</strong> instead of converging to zero. The orchestrator restored the wiring guard to <code>elif prev_output is None:</code> and verified batch convergence on the real trace: R0 degrade → <code>unresolved=5</code> (no dead-end); resolving ALL surfaced items in ONE rebuild → <code>unresolved=0</code>, 13 steps. <strong>Consolidation:</strong> removed the dead <code>sources_unified</code> declaration + comment, the <code>_verb_capacity</code>/<code>reads_source_branch</code> block + comment, and the <code>len(wire_from)&nbsp;&gt;=&nbsp;2</code> fan-in setter + comment; restored the inline <code>capacity = _FIRST_TRANSFORM_SOURCE_CAPACITY.get(…)</code> lookup. Grep for <code>reads_source_branch|sources_unified|_verb_capacity</code> across <code>services/</code> = <strong>0</strong>. The degrade path (source_choice + op_param + draft node + fail-loud refuse) is unchanged.</li>
+      <li><strong>Shipped design = Stage-1 degrade + BATCH resolution.</strong> The user fills EVERY panel pick, then ONE rebuild converges — not incremental single-step.</li>
+      <li><strong>Backend test re-pointed.</strong> Replaced <code>test_incremental_source_choice_resolution_keeps_sibling_gaps_and_converges</code> (which asserted the reverted behaviour) with <code>test_batch_resolution_converges_to_zero_unresolved</code>: R0 degrades to ≥2 gaps + has a definition; applying ALL resolutions at once → <code>ok=True</code> ∧ <code>unresolved==[]</code>. The other Stage-1 degrade tests were kept.</li>
+      <li><strong>FE BATCH-resolve gate added.</strong> The "Áp dụng" control is DISABLED until every unresolved item has a pick (<code>allGapsFilled</code>); each pick STAGES onto the working intake + the DraftState audit WITHOUT rebuilding (<code>stageGap</code>); the single batch rebuild fires only on Áp dụng (<code>applyResolutions</code> → ONE <code>/intake/confirm</code>). A partial rebuild — which would orphan a source mid-resolution — can therefore NEVER be triggered.</li>
+    </ul>
+
+    <h4>Incremental single-step ordering edge — RESOLVED (not an open bug)</h4>
+    <p>Pass&nbsp;1's P1 (a resolved <code>source_choice</code> advancing the backbone and collapsing sibling gaps) exists only on an INCREMENTAL per-pick rebuild. The FE all-filled rebuild gate removes per-pick rebuilds entirely: the intake is re-submitted only once ALL gaps carry a pick, so the backbone is never advanced against a partially-resolved intake. The concern is closed <strong>by construction</strong> — no <code>sources_unified</code> mechanism is required, and reintroducing it would re-break batch convergence.</p>
+
+    <h4>Conformance</h4>
+    <p><span class="tag">arch §2</span> generic degrade — no per-case. <span class="tag">INV-1</span> DraftState remains the sole durable SoT (staged picks write the working intake + the <code>resolutions</code> audit; transient <code>resolving</code> is UI-only). <span class="tag">INV-2</span> union edits still go through the ONE shared <code>OpChainEditorCore</code>. <span class="tag">FE P0/P1</span> semantic tokens, <code>FormattedMessage</code> (en==vi balanced, 2 new keys), <code>aria-describedby</code> hint on the disabled control — <code>eslint --quiet</code> CLEAN. <span class="tag">MR #359</span> base files (<code>_intake_build_transforms</code>, <code>merge.py</code>, <code>operation_kinds.schema.json</code>, <code>contract_validator</code>) UNCHANGED.</p>
+
+    <h4>Test results</h4>
+    <ul>
+      <li>Backend (real kind PG): <code>test_intake_builder.py + test_routes_intake.py</code> <span class="ok">145 passed</span>. Dead-code grep = <span class="ok">0</span>.</li>
+      <li>Standalone probe (no PG) on the real <code>/tmp/ts_intake_spec.json</code>: R0 <code>ok=True unresolved=5</code> (T1–T4 source_choice + T5 op_param); batch resolve (from_ref <code>BC_113_BRAVO</code> on T1, <code>Report FRT</code> on T2–T4, <code>union_columns</code>+<code>as</code> on T5) → <code>ok=True unresolved=0 steps=13</code>.</li>
+      <li>Frontend: <code>agentOpAdapter.union</code> (5) + <code>UnresolvedPanel</code> (8, incl. 4 new batch-gate) + <code>draftReducer</code> (53) <span class="ok">66 passed</span>; <code>eslint --quiet</code> on changed UI files CLEAN.</li>
+    </ul>
+    <p><strong>Verdict: <span class="ok">APPROVED</span></strong> — dead code removed (grep 0), shipped design = Stage-1 degrade + batch resolution, batch convergence verified (5→0 on the real trace), the incremental ordering edge is structurally unreachable via the all-filled rebuild gate. Not committed/pushed (per task).</p>
+
+    <h3>Pass 3 — 2026-07-14 (option B: resolve-before-propose + full UI E2E)</h3>
+    <p>A full browser UI E2E on the real đối-soát session <code>ts_c2fb248f8803</code> (deployed to local kind, through ingress + Keycloak auth as <code>finance.lead</code>) revealed an integration behaviour the unit tests could not: on "Dựng đội" a degraded build (<code>built:true</code> WITH gaps) AUTO-ADVANCED to phase-2 showing a placeholder-wired DRAFT team, and the "Cần bạn xác nhận" panel (which lives in Cổng vào/phase-1) was only reachable by back-navigation. <strong>Owner decision: option B — resolve-before-propose.</strong> <code>IntakePanel.handleConfirm</code> + <code>applyResolutions</code> now advance (<code>onBuilt</code>) ONLY when <code>unresolved.length === 0</code>: a build with gaps STAYS in Cổng vào rendering the panel; once every gap is resolved and "Áp dụng" rebuilds to zero, the wizard advances to the proposed team. Verified E2E: build → panel shows in phase-1 (phase-2 NOT reached) → resolve 4 sources + union → apply → panel clears AND advances to phase-2 (<span class="ok">5 passed</span>, 16.9s; 3 screenshots). FE regression: <code>eslint</code> clean + <span class="ok">97 tests</span> (reducer/panel/adapter/editor) pass. The E2E spec (<code>services/ui/e2e/usecases/resolve-flow.run.spec.ts</code>) is a LOCAL artifact (depends on the manually-copied session; a self-seeding CI version is a follow-up).</p>
+  </section>
+</div>
+</body>
+</html>

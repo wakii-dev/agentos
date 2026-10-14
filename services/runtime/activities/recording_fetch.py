@@ -1,0 +1,286 @@
+"""Recording-replay fetch activity (R-06..R-08) — the runtime submitter.
+
+When a workflow fetch step authenticates by replaying a taught browser recording
+(a portal with no API, only a web UI), this activity builds a ``browser_recording``
+FetchJob and drives a per-invocation BrowserWorker. The BrowserWorker reads the
+bound login session via the service-principal endpoint (agent↔chain scoped, R-03)
+and replays the recording to fetch evidence.
+
+This is opt-in per step (``access_method=browser_recording``); the existing
+direct-read tax sources (CQT/BI/einvoice in ``live_fetch.py``) are unchanged.
+
+VERIFICATION: unit-tested with a fake worker + synthetic recording. End-to-end
+against a REAL portal + a REAL captured recording needs real credentials and has
+NOT been run unattended — see docs/specs/recording-replay-submitter.html.
+"""
+from __future__ import annotations
+
+import logging
+import json
+from uuid import uuid4
+
+from . import register
+from .live_fetch import _resolve_run_chain, _resolve_session_agent_map
+
+logger = logging.getLogger(__name__)
+
+
+def _recording_dynamic_params(ctx: dict, dynamic_params: dict | None) -> dict[str, str]:
+    """Resolve the exact scalar parameters that will be sent to the replay worker."""
+    params = dict(dynamic_params or {})
+    inputs = ctx.get("inputs") or {}
+    nested = inputs.get("_inputs") if isinstance(inputs.get("_inputs"), dict) else {}
+    reserved = {"date_range", "column_map", "live_mode", "chain", "initiator", "run_id"}
+    for source in (inputs, nested):
+        for key, value in (source or {}).items():
+            if not isinstance(key, str) or key.startswith("_") or key in reserved:
+                continue
+            if isinstance(value, str) or (
+                isinstance(value, (int, float)) and not isinstance(value, bool)
+            ):
+                params.setdefault(key, str(value))
+    date_range = inputs.get("date_range") or nested.get("date_range") or {}
+    if isinstance(date_range, dict):
+        if date_range.get("from"):
+            params.setdefault("date_from", str(date_range["from"]))
+        if date_range.get("to"):
+            params.setdefault("date_to", str(date_range["to"]))
+    return params
+
+
+def _build_recording_job(ctx: dict, session_key: str, recording_id: str, dynamic_params: dict | None):
+    """Build a ``browser_recording`` FetchJob from run ctx (pure, no I/O — testable).
+
+    Fails closed: the session must have a run-start-bound fetch agent, the run
+    must carry its identity-derived chain (tenant), and a recording_id is
+    required — otherwise the replay cannot be tenant-scoped or located.
+    """
+    from ..browser_worker import FetchJob
+    agent_map = _resolve_session_agent_map(ctx)
+    agent_id = agent_map.get(session_key)
+    if not agent_id:
+        raise RuntimeError(
+            f"session '{session_key}' has no bound fetch agent (run-start binding missing)"
+        )
+    chain = _resolve_run_chain(ctx)
+    if not chain:
+        raise RuntimeError("run chain (tenant) missing — cannot tenant-scope recording replay")
+    if not recording_id:
+        raise RuntimeError("recording_id required for a browser_recording fetch")
+    # Feed the run's own date range into the recording's date params so a taught
+    # date_field bound to {{runtime.date_from}}/{{runtime.date_to}} replays the
+    # run's period — not the literal date captured while recording. Explicit defaults
+    # remain authoritative; the receipt later proves they match the requested values.
+    params = _recording_dynamic_params(ctx, dynamic_params)
+    # Same ctx traversal as _resolve_run_chain: in-process puts run inputs at
+    # ctx["inputs"]; the Temporal worker nests them under ctx["inputs"]["_inputs"].
+    # BUG #2: surface the recording's OWN runtime params. The run form (RunNew) now
+    # renders a field per {{runtime.<key>}} the recording binds (e.g. from_Date /
+    # to_Date) and sends them as TOP-LEVEL run inputs. Forward each scalar run input
+    # as a dynamic_param under its own key so the replay's _substitute resolves
+    # {{runtime.from_Date}} from the input named "from_Date". Only str/number/bool
+    # scalars are forwarded (a dict/list input — date_range, column_map, the wiring
+    # keys — is not a placeholder value); reserved/internal keys (leading "_",
+    # date_range, column_map, live_mode, chain) are skipped. setdefault keeps an
+    # explicit DSL dynamic_param authoritative.
+    return FetchJob(
+        job_id=f"rec_{uuid4().hex[:12]}",
+        url="",  # the recording drives navigation
+        auth_key=session_key,
+        extract={},
+        task_id=ctx.get("task_id"),
+        run_id=ctx.get("run_id"),
+        tenant_id=chain,
+        access_method="browser_recording",
+        recording_id=recording_id,
+        agent_id=agent_id,
+        dynamic_params=params,
+    )
+
+
+@register("fetch_via_recording")
+async def fetch_via_recording(
+    ctx: dict,
+    *,
+    session_key: str,
+    recording_id: str,
+    dynamic_params: dict | None = None,
+    _worker=None,  # test seam: inject a fake BrowserWorker (no real browser/DB)
+) -> dict:
+    """Replay a taught browser recording to fetch a source, returning evidence.
+
+    Q2: one BrowserWorker per invocation — Playwright launches + closes its own
+    chromium inside ``_fetch_via_recording``, so there is no shared/pooled state
+    to leak across runs.
+    """
+    job = _build_recording_job(ctx, session_key, recording_id, dynamic_params)
+    worker = _worker
+    if worker is None:
+        from ..browser_worker import BrowserWorker
+        from services.runtime.store import Store
+        # The browser_recording branch of BrowserWorker._handle reads the bound
+        # session via the service-principal endpoint (runtime_session_client),
+        # NOT the vault — self.vault is only touched by the real/mock direct-read
+        # path, which this job never reaches. Passing vault=None avoids coupling
+        # this activity to AGENTOPS_DB_URL/AGENTOPS_VAULT_KEY (which SessionVault()
+        # would require) for env it does not use. The store IS required (recording
+        # load + artifact register), so fail-closed if it cannot be constructed.
+        worker = BrowserWorker(vault=None, store=ctx.get("store") or Store())
+    # One-shot processing (same pattern as FetchAgent.fetch_invoice).
+    result = await worker._handle(job)  # noqa: SLF001
+    if not result.get("ok"):
+        err = result.get("error") or result
+        # "session unavailable" = the agent's BOUND login session is missing/expired/
+        # forbidden (browser_worker._handle's RuntimeSessionError branch). This is
+        # DETERMINISTIC + user-fixable by binding a fresh session, so raise the typed
+        # SessionNotBoundError: it fails the run FAST (non_retryable, not a retry-storm)
+        # AND the run page classifies it as a SESSION failure → shows the "bind a login
+        # session" CTA. The message embeds agent '<id>' so the bind dialog targets the
+        # right step (agentIdFromReason). A transient "session fetch failed" (network/
+        # Keycloak) stays a retryable RuntimeError. Other replay failures (selector/no
+        # file) also stay RuntimeError — those need a re-teach, not a session bind.
+        if isinstance(err, str) and "session unavailable" in err:
+            from ..operations.base import SessionNotBoundError
+            raise SessionNotBoundError(
+                f"recording replay for agent {job.agent_id!r} could not start — its "
+                f"bound login session is unavailable or expired; bind a fresh login "
+                f"session for this step and re-run",
+                agent_id=job.agent_id, recording_id=recording_id)
+        raise RuntimeError(f"recording replay failed: {err}")
+    logger.info("recording replay ok (job=%s recording=%s)", job.job_id, recording_id)
+    return result
+
+
+def _session_key_for_agent(ctx: dict, agent_id: str | None) -> str | None:
+    """The login session_key bound to this fetch agent at run start — the reverse of
+    the ``{session_key: agent_id}`` map. None when the agent has no bound session."""
+    if not agent_id:
+        return None
+    for skey, aid in (_resolve_session_agent_map(ctx) or {}).items():
+        if aid == agent_id:
+            return skey
+    return None
+
+
+async def resolve_browser_recording_fetch_data(
+    agent_spec: dict, fetch: dict | None, *, run_id, task_id, inputs: dict, store,
+) -> dict:
+    """Replay every TAUGHT browser-recording fetch op in ``agent_spec`` and inject the
+    downloaded + parsed file as the op's ``fetch_data[op_id]`` — so the interpreter's
+    ``fetch`` op returns the freshly-downloaded data instead of needing a user upload.
+    This is the run-path wiring that turns a taught recording into live run data.
+
+    A fetch op qualifies when ``params.source == 'recording'`` AND
+    ``params.access_method == 'browser_recording'`` AND it carries a REAL recording_id
+    (NOT the ``rec_pending_*`` not-yet-taught sentinel). Pending/absent recordings are
+    left untouched (the agent still surfaces "Cần dạy"; the fixture / FetchNotAvailable
+    path applies). Runs ONLY in the prod ``run_agent_spec`` activity (a browser-capable
+    worker); the dev executor's golden runs carry no real recordings → no-op there.
+
+    Fail-closed: a taught op with no bound login session, or a replay that downloads
+    nothing / cannot be parsed, RAISES (never a silent empty frame)."""
+    ops = (agent_spec or {}).get("operations") or []
+    rec_ops = [
+        op for op in ops
+        if op.get("kind") == "fetch"
+        and (op.get("params") or {}).get("source") == "recording"
+        and (op.get("params") or {}).get("access_method") == "browser_recording"
+    ]
+    if not rec_ops:
+        return dict(fetch or {})
+
+    from ..ai.operation_synthesizer import is_pending_recording
+    from ..specs.artifact_data import resolve_download_data
+
+    out = dict(fetch or {})
+    fetch_data = dict(out.get("fetch_data") or {})
+    fetch_receipts = dict(out.get("fetch_receipts") or {})
+    # spec excel-multi-sheet-selection OQ-1: N ops reading N sheets of ONE recording share a
+    # single replay (keyed by recording id) — one download, each op parses its own sheet.
+    replays: dict[tuple, dict] = {}
+    ctx = {"run_id": run_id, "task_id": task_id, "store": store, "inputs": inputs}
+    agent_id = (agent_spec or {}).get("agent_id")
+
+    for op in rec_ops:
+        op_id = op.get("id")
+        rec_id = (op.get("params") or {}).get("recording_id")
+        if not rec_id or is_pending_recording(rec_id):
+            continue  # not taught yet — leave to the needs-teaching / fixture path
+        if op_id in fetch_data:
+            continue  # already supplied (e.g. a fixture snapshot in a trial)
+        session_key = _session_key_for_agent(ctx, agent_id)
+        if not session_key:
+            # DETERMINISTIC (no retry can conjure a missing binding) → SessionNotBoundError
+            # ⊂ OperationError fails the run FAST (non_retryable) instead of retry-storming
+            # for many minutes. Carries agent_id/recording_id for the targeted re-bind CTA.
+            from ..operations.base import SessionNotBoundError
+            raise SessionNotBoundError(
+                f"browser-recording fetch {op_id!r} (recording {rec_id}) has no bound "
+                f"login session for agent {agent_id!r} — bind a session at run start",
+                op_id=op_id, agent_id=agent_id, recording_id=rec_id)
+        # portal-v2 ER: resolve this op's dynamic params (date range, etc.) before replay.
+        configured_params = _resolved_recording_params(
+            store,
+            rec_id,
+            _resolve_run_chain(ctx),
+            _runtime_param_values(ctx, (op.get("params") or {}).get("dynamic_params")),
+        )
+        # ci replay-dedup cache — but keyed by (recording, resolved params): two ops sharing a
+        # recording_id yet differing params MUST NOT reuse each other's replay (that would be a
+        # silent-wrong parameter bleed). Same recording + same params → reuse the fetched evidence.
+        cache_key = (rec_id, repr(sorted((configured_params or {}).items())))
+        if cache_key not in replays:
+            replays[cache_key] = await fetch_via_recording(
+                ctx,
+                session_key=session_key,
+                recording_id=rec_id,
+                dynamic_params=configured_params,
+            )
+        result = replays[cache_key]
+        # ``_handle`` returns the EvidenceBundle under ``evidence`` (``ok``/``mode``/
+        # ``evidence``), so the downloaded files are ``evidence.downloads`` — a list of
+        # ``{filename, artifact_id, size_bytes}`` — NOT a top-level ``downloads`` key.
+        # Reading the wrong key silently yielded [] → "downloaded no file" on a replay
+        # that actually downloaded (the run-path bug this fixes).
+        downloads = (result.get("evidence") or {}).get("downloads") or []
+        if not downloads:
+            raise RuntimeError(
+                f"browser-recording fetch {op_id!r} replayed recording {rec_id} but "
+                f"downloaded no file")
+        dl = downloads[0]
+        params = op.get("params") or {}
+        fetch_data[op_id] = resolve_download_data(
+            store, dl, run_id=run_id, step_id=op_id,
+            sheet=params.get("sheet"), sheet_pattern=params.get("sheet_pattern"))
+        if not all(hasattr(store, name) for name in ("_conn", "_fetchone", "_now")):
+            continue  # lightweight unit/test adapters do not provide runtime receipt metadata
+        with store._conn() as connection:  # noqa: SLF001 - runtime store boundary
+            row = store._fetchone(  # noqa: SLF001
+                connection,
+                "SELECT recorded_steps FROM agent_recordings WHERE id=? AND tenant_id=?",
+                (rec_id, _resolve_run_chain(ctx)),
+            )
+            run = store._fetchone(  # noqa: SLF001
+                connection, "SELECT started_at FROM runs WHERE run_id=?", (run_id,),
+            ) if run_id else None
+        from .source_coverage import (
+            build_recording_receipt, recording_has_date_control, recording_param_keys,
+        )
+        nested = inputs.get("_inputs") if isinstance(inputs.get("_inputs"), dict) else {}
+        reference_at = (
+            inputs.get("_coverage_reference_at") or nested.get("_coverage_reference_at")
+            or ((dict(run).get("started_at")) if run else None) or store._now()
+        )
+        raw_steps = dict(row).get("recorded_steps") if row else None
+        fetch_receipts[op_id] = build_recording_receipt(
+            recording_id=rec_id,
+            param_keys=recording_param_keys(raw_steps),
+            dynamic_params=_recording_dynamic_params(ctx, {}),
+            reference_at=reference_at, has_date_control=recording_has_date_control(raw_steps),
+            requested_params=_recording_dynamic_params(ctx, {}),
+        )
+
+    out["fetch_data"] = fetch_data
+    if fetch_receipts:
+        out["fetch_receipts"] = fetch_receipts
+    return out

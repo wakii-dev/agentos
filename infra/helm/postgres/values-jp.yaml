@@ -1,0 +1,8 @@
+# Region JP self-hosted Postgres + pgvector. Namespace: agentops · release: postgres-jp
+fullnameOverride: postgres-jp   # → postgres-jp.agentops.svc.cluster.local
+image:
+  registry: asia-northeast1-docker.pkg.dev
+  repository: agentops-prod/agentops/postgresql-pgvector
+primary:
+  persistence:
+    size: 50Gi

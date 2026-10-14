@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AgentOps — Data model & ERD (Postgres SoT)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  h4 { font-size: 14px; margin: 16px 0 6px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p0 { background: rgba(196,38,74,.12); color: var(--err); }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .done { color: var(--ok); font-weight: 700; }
+  .tcol { color: var(--ok); font-weight: 600; }
+  .ncol { color: var(--muted); }
+  .key { font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Data model &amp; ERD</h1>
+  <div class="sub">Postgres single source of truth for the AgentOps runtime · Every core table with columns / PKs / FKs · Tenant-scoping invariant · ASCII ER diagram · FK &amp; index audit · Generated 2026-06-15 from <code>services/runtime/store.py</code> + <code>services/runtime/migrations/</code></div>
+
+  <!-- CONTEXT -->
+  <h2>Context</h2>
+  <section class="card">
+    <p>The data layer is a single <strong>PostgreSQL</strong> schema (the SoT for all terminal truth — runs, approvals, audit, agent registry, governance config) with an <em>optional</em> Redis L2 cache (fail-safe: unreachable → degrade to DB; ephemeral, no schema). Access is via <code>psycopg</code> with a dict-row factory in <code>services/runtime/store.py</code>; domain-specific concerns live in ~19 sibling <code>*_store.py</code> modules.</p>
+    <p><strong>Schema assembly.</strong> The boot migration runner is <code>migrations/__init__.py::apply(conn)</code> (<code>services/runtime/migrations/__init__.py:574</code>). It takes a Postgres <em>session advisory lock</em> (<code>0x41474F50</code> = "AGOP", <code>__init__.py:571</code>) so concurrent pod boots serialize DDL instead of deadlocking on <code>AccessExclusiveLock</code>, then runs <code>_apply_all</code> (<code>__init__.py:599</code>): the base <code>POSTGRES_SCHEMA</code> list, then <code>phase4/postgres.sql</code>, then ~30 per-feature migration modules in a fixed dependency order. <strong>Every statement is idempotent</strong> (<code>CREATE … IF NOT EXISTS</code>, <code>ADD COLUMN IF NOT EXISTS</code>, guarded <code>DO $$</code> blocks) and <strong>never breaks boot on a dirty/legacy DB</strong> (conditional FKs skip-on-orphan, dedup-before-unique-index).</p>
+    <p><strong>Multi-tenancy.</strong> Tenant isolation is enforced as a <em>schema invariant</em>: the SQL key is <code>tenant_id</code>, derived ONLY from the verified JWT <code>chain</code> claim (<code>auth.tenant_of(p)</code>) — never from a request field. The <code>tenants</code> table and the chain enum are a <em>registry</em>, NOT the security boundary (the JWT identity is). Reads are STRICT: <code>WHERE tenant_id = :t OR tenant_id IS NULL OR tenant_id = ''</code> (legacy untagged rows visible to all; cross-tenant rows invisible). Admin reads pass <code>tenant_id=None</code> to bypass (explicit + logged).</p>
+  </section>
+
+  <!-- TABLE INVENTORY -->
+  <h2>Table inventory (by domain)</h2>
+  <section class="card">
+    <p class="muted">~35 tables across base + phase4 + ~30 per-feature migrations. Tenant column legend: <span class="tcol">tenant_id</span> = carries the SQL isolation key · <span class="ncol">global</span> = no tenant column (config/registry/audit-by-join).</p>
+    <table>
+      <tr><th>Domain</th><th>Tables</th></tr>
+      <tr><td><strong>Run / execution</strong></td><td><code>runs</code> · <code>run_steps</code> · <code>approvals</code> · <code>audit_events</code> · <code>artifacts</code></td></tr>
+      <tr><td><strong>Agent registry (MA-0)</strong></td><td><code>agents</code> · <code>capabilities</code> · <code>agent_capabilities</code></td></tr>
+      <tr><td><strong>Agent audit core</strong></td><td><code>agent_invocations</code> · <code>policy_decisions</code> · <code>idempotency_keys</code> · <code>handoff_events</code> · <code>evidence_refs</code> · <code>contributions</code></td></tr>
+      <tr><td><strong>Work Inbox</strong></td><td><code>tasks</code></td></tr>
+      <tr><td><strong>Workflows / authoring</strong></td><td><code>workflows</code> · <code>workflow_versions</code> · <code>workflow_schedules</code> · <code>workflow_drafts</code></td></tr>
+      <tr><td><strong>Sessions / portals</strong></td><td><code>sessions</code> · <code>session_agent_binding</code> · <code>portal_catalog</code> · <code>recording_sessions_live</code> · <code>workflow_session_bindings</code></td></tr>
+      <tr><td><strong>Agent memory</strong></td><td><code>agent_memory</code> · <code>agent_episodic</code> · <code>agent_semantic</code> · <code>agent_procedural</code></td></tr>
+      <tr><td><strong>Tenancy / config SoT</strong></td><td><code>tenants</code> · <code>tenant_config</code> · <code>tenant_cost_ledger</code> · <code>domains</code> · <code>tenant_domains</code> · <code>nist_profiles</code>(+history) · <code>domain_redaction_policies</code>(+history)</td></tr>
+      <tr><td><strong>Teams / chat</strong></td><td><code>team_chat_messages</code> · (<code>team_sessions</code>, <code>onboarding_sessions</code> via persistence_migration)</td></tr>
+      <tr><td><strong>Other SoT</strong></td><td><code>rbac_permissions</code>(+history) · <code>user_domain_assignments</code> · <code>marketplace_*</code> · <code>departments</code> · <code>tool_catalog</code> · <code>agent_archetypes</code> · notification_* · objectives / bottleneck_snapshots</td></tr>
+    </table>
+  </section>
+
+  <!-- ASCII ERD -->
+  <h2>ER diagram (ASCII)</h2>
+  <section class="card">
+    <p class="muted">Lines show FK / logical references. <code>──▶</code> = FK with the documented ON DELETE action. <code>┄┄▶</code> = logical / join reference (no DB FK). <span class="tcol">[t]</span> = carries <code>tenant_id</code>.</p>
+<pre>
+                    ┌──────────────────────────────┐
+                    │  tenants (registry, NOT auth) │  slug PK
+                    │  frt · fptshop · long_chau    │
+                    └──────────────────────────────┘
+                       ▲ slug = JWT chain claim (logical; no FK from data rows)
+                       ┆  tenant_id (TEXT) on the rows below = auth.tenant_of(p)
+   ┌───────────────────┼──────────────────────────────────────────────────┐
+   ┆                   ┆                                                    ┆
+┌──────────────┐  workflow_id (FK, cond.)   ┌───────────────────────────────────┐
+│ workflows [t]│◀───────────────────────────│ runs [t]                          │
+│  id PK       │   runs.workflow_id          │  run_id PK                        │
+└──────────────┘   ┄┄▶ workflows(id)*        │  workflow_id, workflow_version    │
+   │  id                                     │  status, inputs_json, outputs_json│
+   │──▶ workflow_versions(workflow_id) CASCADE│  workspace, initiator, tenant_id │
+   │──▶ workflow_schedules(workflow_id)CASCADE└───────────────────────────────────┘
+   │                                            │ run_id          │ run_id        │ run_id
+   │                              ┌─────────────▼──┐   ┌───────────▼──┐  ┌─────────▼────┐
+   │                              │ run_steps      │   │ approvals[t] │  │ artifacts    │
+   │                              │ id PK,(run_id  │   │ approval_id  │  │ id PK        │
+   │                              │ ,step_id) UQ   │   │ PK           │  │ run_id ──▶runs│
+   │                              │ run_id ──▶runs │   │ run_id ──▶runs│  └──────────────┘
+   │                              └────────────────┘   │ step_id      │
+   │                                                   │ UQ(run_id,   │   ┌──────────────┐
+   │                                                   │  step_id)    │   │ audit_events │
+   │                                                   │  WHERE       │   │ [t] id PK    │
+   │                                                   │  pending     │   │ run_id(null- │
+   │                                                   │ signal_      │   │  able,no FK) │
+   │                                                   │  pending     │   └──────────────┘
+   │                                                   └──────────────┘
+
+   AGENT REGISTRY (GLOBAL — no tenant_id)        AGENT AUDIT CORE (tenant denorm Phase-2a)
+┌───────────────┐                          ┌────────────────────────────────────────────┐
+│ agents        │◀──────RESTRICT───────────│ agent_invocations [t]                        │
+│  agent_id PK  │   ai.agent_id ──▶agents   │  invocation_id PK · agent_id · run_id ──▶runs│
+│  archetype    │                          │  task_id · attempt · status · *_hash         │
+│  display_name │◀───┐                     │  (run_id FK → runs SET NULL, cond.)          │
+│  risk_level   │    │ agent_capabilities  └────────────────────────────────────────────┘
+└───────────────┘    │  (agent_id ──▶agents,  │ invocation_id          │ invocation_id
+        ▲            │   capability_name      ▼                        ▼
+        │ name       │   ──▶capabilities)  ┌──────────────────┐  ┌──────────────────┐
+┌───────────────┐    │   PK(agent_id,name) │ policy_decisions │  │ evidence_refs    │
+│ capabilities  │◀───┘   ⚠ NO FK INDEXES   │ [t] id PK        │  │ id PK            │
+│  name PK      │                          │ invocation_id    │  │ invocation_id    │
+└───────────────┘                          │ ──▶agent_invoc.  │  │ (no FK)          │
+                                           │ SET NULL (cond., │  └──────────────────┘
+   ┌──────────────────┐                    │ nullable Ph-2a)  │
+   │ handoff_events[t]│                    └──────────────────┘   ┌──────────────────┐
+   │ id PK            │  run_id ──▶runs SET NULL (cond.)          │ idempotency_keys │
+   │ invocation_id    │  invocation_id ──▶agent_invoc. SET NULL   │ key PK           │
+   │ from/to_agent_id │  (free-text personas: NO FK)              │ invocation_id    │
+   └──────────────────┘                                          └──────────────────┘
+
+   ┌──────────────────┐  run_id ┄┄▶runs    ┌───────────────────────────────────────┐
+   │ contributions[t] │  task_id ──▶tasks  │ tasks [t]  (Work Inbox)               │
+   │ id PK · run_id   │◀──────────────────▶│  id UUID PK                            │
+   │ ──▶runs SET NULL │  (FK Phase-4B)     │  parent_task_id ──▶tasks(id) (self-FK)│
+   │ task_id ──▶tasks │                    │  assigned_agent_id ──▶agents(agent_id)│
+   │ invocation_id    │                    │  status CHECK · tenant_id (nullable)  │
+   │ role CHECK       │                    └───────────────────────────────────────┘
+   └──────────────────┘
+
+   SESSIONS / PORTALS                              AGENT MEMORY (all [t], no FK to agents)
+┌──────────────────┐  session_key       ┌────────────────────────────────────────────┐
+│ sessions [t]     │◀──────────────┐    │ agent_memory [t]  id PK · agent_id · kind    │
+│  key PK · actor  │  session_     │    │   CHECK(short/long/episodic/semantic/proc)  │
+│  source_system   │  agent_       │    ├────────────────────────────────────────────┤
+│  entity · BYTEA  │  binding      │    │ agent_episodic [t] · agent_semantic [t]     │
+│  expires_at      │  PK(session_  │    │ agent_procedural [t] UQ(tenant,agent,skill) │
+└──────────────────┘  key,agent_id)│    └────────────────────────────────────────────┘
+        ┆ source_system            │ agent_id ┄┄▶ agents (logical; NO FK)
+        ┆ ┄┄▶ portal_catalog       │
+┌──────────────────┐               │    ┌──────────────────────┐
+│ portal_catalog   │  (no FK; the  │    │ recording_sessions_  │
+│ source_system PK │   binding's   │    │  live [t]            │
+│ login_url ·      │   agent_id is │    │  recording_id PK ·   │
+│ entities JSONB   │   a free-text │    │  session_id·agent_id │
+└──────────────────┘   agent ref)  │    │  status CHECK · GC   │
+                                   │    └──────────────────────┘
+   CONFIG / GOVERNANCE SoT (GLOBAL or tenant-declaration)
+┌──────────────┐ domain_id ──▶domains(slug)  ┌──────────────────────────────────────┐
+│ domains      │◀────────────────────────────│ tenant_domains  UQ(tenant_id,domain) │
+│ slug PK      │                             │ (declaration, NOT a security boundary)│
+│ vertical     │                             └──────────────────────────────────────┘
+└──────────────┘ vertical ┄┄▶ nist_profiles(vertical)   domain_redaction_policies
+                                                          UQ(domain,feature)
+</pre>
+    <p class="muted">* <code>runs.workflow_id → workflows(id)</code> is a <strong>conditional</strong> FK (<code>runs_workflow_fk.py</code>): added only when zero orphan runs exist, else logged + skipped — so on legacy clusters it may be a logical reference, not an enforced FK.</p>
+  </section>
+
+  <!-- CORE TABLES -->
+  <h2>Core tables — columns, PKs, FKs</h2>
+
+  <section class="card">
+    <h3>runs <span class="pill p2">[t] tenant-scoped</span></h3>
+    <p class="muted">Primary workflow-execution log. <code>migrations/__init__.py:14-26</code> · created/written by <code>store.create_run</code> (<code>store.py:288-309</code>).</p>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">run_id</td><td>TEXT</td><td><strong>PK</strong></td></tr>
+      <tr><td>workflow_id</td><td>TEXT NOT NULL</td><td>conditional FK → <code>workflows(id)</code> (zero-orphan gated)</td></tr>
+      <tr><td>workflow_version</td><td>TEXT NOT NULL</td><td></td></tr>
+      <tr><td>status</td><td>TEXT NOT NULL</td><td>CHECK added Phase-3a (running/succeeded/failed/cancelled/…); terminal-status guarded against overwrite</td></tr>
+      <tr><td>started_at / finished_at</td><td>TIMESTAMPTZ</td><td>finished_at nullable</td></tr>
+      <tr><td>inputs_json / outputs_json</td><td>JSONB</td><td>inputs NOT NULL; outputs nullable. NaN rejected by <code>store._json</code> (Postgres JSON forbids NaN)</td></tr>
+      <tr><td>error</td><td>TEXT</td><td></td></tr>
+      <tr><td>workspace</td><td>TEXT NOT NULL</td><td></td></tr>
+      <tr><td>initiator</td><td>TEXT</td><td></td></tr>
+      <tr><td class="tcol">tenant_id</td><td>TEXT</td><td>added by value_metrics; STAMPED at write time from <code>inputs["chain"]</code> (<code>store.py:297</code>); backfilled from <code>inputs_json-&gt;&gt;'chain'</code> (<code>runs_tenant_backfill</code>). The SQL isolation key for <code>list_runs</code>.</td></tr>
+    </table>
+    <p class="muted">Generated columns <code>input_count</code> / <code>step_count</code> derive array lengths from <code>definition_json</code> with a <code>jsonb_typeof</code> guard (safe on malformed defs).</p>
+  </section>
+
+  <section class="card">
+    <h3>run_steps <span class="pill p2">via run</span></h3>
+    <p class="muted">Per-step execution trace. <code>migrations/__init__.py:28-41</code> + <code>run_steps_unique.py</code> + <code>run_steps_io_log.py</code>.</p>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">id</td><td>BIGSERIAL</td><td><strong>PK</strong></td></tr>
+      <tr><td>run_id</td><td>TEXT NOT NULL</td><td><strong>FK → runs(run_id)</strong> (base schema, default RESTRICT)</td></tr>
+      <tr><td>step_id</td><td>TEXT NOT NULL</td><td><strong>UNIQUE(run_id, step_id)</strong> — Temporal at-least-once retry UPSERTs the row instead of inserting a phantom duplicate (MR-F / P1-8)</td></tr>
+      <tr><td>step_type / status</td><td>TEXT NOT NULL</td><td>status CHECK Phase-3a</td></tr>
+      <tr><td>started_at / finished_at</td><td>TIMESTAMPTZ</td><td></td></tr>
+      <tr><td>inputs_json / outputs_json / log_json</td><td>JSONB</td><td>resolved inputs + per-op trace; legacy rows NULL</td></tr>
+      <tr><td>error</td><td>TEXT</td><td></td></tr>
+    </table>
+  </section>
+
+  <section class="card">
+    <h3>approvals <span class="pill p2">[t] tenant-scoped</span></h3>
+    <p class="muted">Multi-approver quorum state machine — the SINGLE source of terminal truth (<code>compute_decision()</code>). <code>migrations/__init__.py:43-55</code> + <code>approvals_quorum.py</code> + <code>approvals_tenant.py</code> + <code>approvals_pending_unique.py</code> + <code>approvals_signal_state.py</code>. Written by <code>store.create_approval</code> (<code>store.py:465-497</code>).</p>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">approval_id</td><td>TEXT</td><td><strong>PK</strong></td></tr>
+      <tr><td>run_id</td><td>TEXT NOT NULL</td><td><strong>FK → runs(run_id)</strong></td></tr>
+      <tr><td>step_id</td><td>TEXT NOT NULL</td><td><strong>partial UNIQUE(run_id, step_id) WHERE status='pending'</strong> — at most ONE pending approval per step (idempotency key; <code>ON CONFLICT DO NOTHING</code> falls back to existing pending row)</td></tr>
+      <tr><td>approver_role / status</td><td>TEXT</td><td>status CHECK (pending/approved/rejected)</td></tr>
+      <tr><td>payload_json</td><td>JSONB NOT NULL</td><td></td></tr>
+      <tr><td>decided_by / decided_at / comment</td><td>TEXT / TIMESTAMPTZ</td><td></td></tr>
+      <tr><td>required_approvers</td><td>INT NOT NULL DEFAULT 1</td><td>N distinct approvers for quorum (governance policy)</td></tr>
+      <tr><td>escalated</td><td>BOOLEAN NOT NULL DEFAULT FALSE</td><td>bound as real BOOLEAN (psycopg no int↔bool cast)</td></tr>
+      <tr><td>amount</td><td>NUMERIC</td><td>resolved amount_expr at create time (nullable)</td></tr>
+      <tr><td>signatures_json</td><td>JSONB NOT NULL DEFAULT '[]'</td><td>append-only {approver, decision, at, comment} — quorum compute + double-count prevention</td></tr>
+      <tr><td>signal_delivered_at</td><td>TIMESTAMPTZ</td><td>NULL until the approve signal reaches the durable workflow (MR-L / P1-7)</td></tr>
+      <tr><td>signal_pending</td><td>BOOLEAN NOT NULL DEFAULT FALSE</td><td>TRUE when a terminal decision's signal delivery FAILED → queued for the background reconciler. Partial index <code>WHERE signal_pending</code> keeps the scan cheap.</td></tr>
+      <tr><td class="tcol">tenant_id</td><td>TEXT</td><td>stamped at create from the parent run (<code>_run_tenant</code>, <code>store.py:478</code>); closes the /inbox cross-tenant leak</td></tr>
+    </table>
+  </section>
+
+  <section class="card">
+    <h3>audit_events <span class="pill p2">[t] tenant-scoped</span></h3>
+    <p class="muted">Immutable audit trail for run/approval/step/artifact events; also the SSE emit point (topic_run_events, TOPIC_RUNS_GLOBAL, TOPIC_APPROVALS_GLOBAL). <code>migrations/__init__.py:57-65</code> + <code>_apply_audit_tenant_postgres</code> (<code>__init__.py:559-566</code>). Written by <code>store.add_audit</code> (<code>store.py:748</code>).</p>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">id</td><td>BIGSERIAL</td><td><strong>PK</strong></td></tr>
+      <tr><td>run_id</td><td>TEXT</td><td>NULLABLE + <strong>no FK</strong> — system/global events have no run; SSE tenant resolves via <code>_run_tenant(run_id)</code></td></tr>
+      <tr><td>actor / event_type</td><td>TEXT</td><td>event_type NOT NULL</td></tr>
+      <tr><td>payload_json</td><td>JSONB NOT NULL</td><td></td></tr>
+      <tr><td>created_at</td><td>TIMESTAMPTZ NOT NULL</td><td></td></tr>
+      <tr><td class="tcol">tenant_id</td><td>TEXT NOT NULL DEFAULT ''</td><td>index <code>(tenant_id, id DESC)</code>; blank '' = global/login event (visible to all)</td></tr>
+    </table>
+  </section>
+
+  <section class="card">
+    <h3>artifacts <span class="pill p2">via run</span></h3>
+    <p class="muted">Run output files (append-only). <code>migrations/__init__.py:67-76</code>.</p>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">id</td><td>BIGSERIAL</td><td><strong>PK</strong></td></tr>
+      <tr><td>run_id</td><td>TEXT NOT NULL</td><td><strong>FK → runs(run_id)</strong></td></tr>
+      <tr><td>name / path / content_type</td><td>TEXT</td><td>name, path NOT NULL</td></tr>
+      <tr><td>size_bytes</td><td>BIGINT</td><td></td></tr>
+      <tr><td>created_at</td><td>TIMESTAMPTZ NOT NULL</td><td></td></tr>
+    </table>
+  </section>
+
+  <section class="card">
+    <h3>agents <span class="pill p1">GLOBAL — no tenant_id</span> · capabilities · agent_capabilities</h3>
+    <p class="muted">Agent registry (MA-0). <code>phase4/postgres.sql:8-34</code> + base mirror in <code>migrations/__init__.py:173-203</code> + extensions in <code>migrations_phase3.py:12-20</code>. <strong>agents is GLOBAL config — intentionally NOT tenant-scoped</strong> (see §Tenant isolation).</p>
+    <h4>agents</h4>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">agent_id</td><td>TEXT</td><td><strong>PK</strong></td></tr>
+      <tr><td>display_name</td><td>VARCHAR(128)</td><td>partial UNIQUE on <code>LOWER(display_name) WHERE display_name != ''</code> (case-insensitive)</td></tr>
+      <tr><td>archetype</td><td>TEXT NOT NULL</td><td>renamed from <code>kind</code> (<code>agents_rename_kind_to_archetype</code>); index <code>idx_agents_archetype</code>. One concept = archetype.</td></tr>
+      <tr><td>owner_role / version / status</td><td>TEXT / VARCHAR</td><td>status CHECK widened to active/disabled/deprecated/archived (Phase-3a)</td></tr>
+      <tr><td>risk_level</td><td>VARCHAR(16) DEFAULT 'normal'</td><td>normal / sensitive / risky_action</td></tr>
+      <tr><td>config_json / description / retry_policy</td><td>JSONB / TEXT</td><td>added Phase-3</td></tr>
+      <tr><td>created_at / updated_at</td><td>TIMESTAMPTZ</td><td>updated_at maintained by <code>trg_agents_updated_at</code> trigger</td></tr>
+    </table>
+    <p class="muted">The vestigial <code>type_id</code> column was dropped (<code>agents_drop_type_id</code>) — it always shadowed the archetype.</p>
+    <h4>capabilities</h4>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">name</td><td>TEXT</td><td><strong>PK</strong></td></tr>
+      <tr><td>description</td><td>TEXT</td><td></td></tr>
+      <tr><td>schema_input_ref / schema_output_ref</td><td>TEXT</td><td></td></tr>
+      <tr><td>risk_level</td><td>VARCHAR(16)</td><td></td></tr>
+    </table>
+    <h4>agent_capabilities (join, M:N)</h4>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">agent_id</td><td>TEXT NOT NULL</td><td><strong>FK → agents(agent_id)</strong> · part of PK · <span class="pill p2">P2 no index</span></td></tr>
+      <tr><td class="key">capability_name</td><td>TEXT NOT NULL</td><td><strong>FK → capabilities(name)</strong> · part of PK · <span class="pill p2">P2 no index</span></td></tr>
+      <tr><td>priority</td><td>INTEGER DEFAULT 0</td><td></td></tr>
+      <tr><td colspan="3"><strong>PK(agent_id, capability_name)</strong> — note the composite PK indexes <code>(agent_id, capability_name)</code> left-to-right, so lookups by <code>capability_name</code> alone are unindexed. See §FK &amp; index audit.</td></tr>
+    </table>
+  </section>
+
+  <section class="card">
+    <h3>agent_invocations <span class="pill p2">[t] tenant-denorm Phase-2a</span></h3>
+    <p class="muted">Agent task-execution record + at-least-once idempotency cache. <code>phase4/postgres.sql:36-50</code> + <code>agent_invocations_output.py</code> + <code>audit_core_tenant.py</code> + <code>cross_domain_orchestration.py</code> (adds <code>domain</code>).</p>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">invocation_id</td><td>TEXT</td><td><strong>PK</strong> = sha256(run_id:task_id:attempt) — the idempotency key</td></tr>
+      <tr><td>agent_id</td><td>TEXT NOT NULL</td><td>conditional <strong>FK → agents(agent_id) ON DELETE RESTRICT</strong> (registry ref — cannot delete a config row audit points at)</td></tr>
+      <tr><td>run_id</td><td>TEXT</td><td>conditional <strong>FK → runs(run_id) ON DELETE SET NULL</strong> (audit survives run deletion)</td></tr>
+      <tr><td>task_id / attempt / status</td><td>TEXT / INT</td><td>status CHECK; attempt DEFAULT 1</td></tr>
+      <tr><td>input_hash / output_hash</td><td>TEXT</td><td>idempotency / dedup</td></tr>
+      <tr><td>output_json</td><td>TEXT</td><td>added so a cache HIT returns the REAL persisted output (not a <code>{_cached:True}</code> sentinel that dropped the result — MR-D / P0-5)</td></tr>
+      <tr><td>correlation_id / display_name_at_decision / error_code</td><td>TEXT</td><td>display name snapshot for audit fidelity</td></tr>
+      <tr><td class="tcol">tenant_id</td><td>TEXT</td><td>denormalized + backfilled from <code>runs.tenant_id</code> via run_id (Phase-2a defense-in-depth)</td></tr>
+    </table>
+  </section>
+
+  <section class="card">
+    <h3>policy_decisions <span class="pill p2">[t] two-hop backfill</span></h3>
+    <p class="muted">Policy-evaluation log. <code>phase4/postgres.sql:52-62</code> + <code>policy_decisions_tenant.py</code>. <code>invocation_id</code> made <strong>nullable</strong> in Phase-2a so the audit row survives orphaned invocations (5 legacy reconciled).</p>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">id</td><td>BIGSERIAL</td><td><strong>PK</strong></td></tr>
+      <tr><td>invocation_id</td><td>TEXT (now NULLABLE)</td><td>conditional <strong>FK → agent_invocations(invocation_id) ON DELETE SET NULL</strong></td></tr>
+      <tr><td>policy_name / version / effect / reason</td><td>TEXT</td><td>effect DEFAULT 'allow'</td></tr>
+      <tr><td>accountable_role / decision_hash / input_hash</td><td>TEXT</td><td></td></tr>
+      <tr><td class="tcol">tenant_id</td><td>TEXT</td><td>backfilled via the <strong>two-hop join</strong> <code>policy_decisions → agent_invocations → runs.tenant_id</code> (<code>policy_decisions_tenant.py:38-45</code>); read path also applies a LIVE join-gate fallback. Unresolvable rows stay NULL (hidden from non-admin).</td></tr>
+    </table>
+  </section>
+
+  <section class="card">
+    <h3>idempotency_keys · handoff_events · evidence_refs · contributions</h3>
+    <h4>idempotency_keys <span class="pill p2">global</span> <span class="muted">phase4/postgres.sql:64-72</span></h4>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">key</td><td>TEXT</td><td><strong>PK</strong></td></tr>
+      <tr><td>invocation_id / entity_type / entity_id</td><td>TEXT</td><td>index on invocation_id</td></tr>
+      <tr><td>status / result_hash</td><td>TEXT</td><td>status DEFAULT 'pending'</td></tr>
+      <tr><td>expires_at</td><td>TIMESTAMPTZ</td><td>index <code>idx_idempotency_keys_expires</code> for TTL cleanup</td></tr>
+    </table>
+    <h4>handoff_events <span class="pill p2">[t] cross-domain</span> <span class="muted">phase4/postgres.sql:74-84 + cross_domain_orchestration</span></h4>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">id</td><td>BIGSERIAL</td><td><strong>PK</strong></td></tr>
+      <tr><td>invocation_id / run_id</td><td>TEXT</td><td>conditional <strong>FKs SET NULL</strong> (added Gating-MR1)</td></tr>
+      <tr><td>from_agent_id / to_agent_id / to_capability</td><td>TEXT</td><td>free-text PERSONA ids — <strong>intentionally NOT FK-able</strong></td></tr>
+      <tr><td>message / output_refs / status</td><td>TEXT / JSONB</td><td></td></tr>
+      <tr><td>cross_domain</td><td>BOOLEAN</td><td>Phase-2b marker</td></tr>
+      <tr><td class="tcol">tenant_id</td><td>TEXT</td><td>backfilled via run_id OR invocation_id→run (Phase-2a)</td></tr>
+    </table>
+    <h4>evidence_refs <span class="pill p2">global (travels with invocation)</span> <span class="muted">phase4/postgres.sql:86-93</span></h4>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">id</td><td>BIGSERIAL</td><td><strong>PK</strong></td></tr>
+      <tr><td>invocation_id</td><td>TEXT</td><td>no FK (index only)</td></tr>
+      <tr><td>uri / content_hash / mime_type</td><td>TEXT</td><td>uri NOT NULL</td></tr>
+      <tr><td>retention_class</td><td>TEXT DEFAULT 'audit_7y'</td><td></td></tr>
+    </table>
+    <h4>contributions <span class="pill p2">[t] decision accountability</span> <span class="muted">phase4/postgres.sql:97-111 + phase4b_tasks_extend.sql</span></h4>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">id</td><td>BIGSERIAL</td><td><strong>PK</strong></td></tr>
+      <tr><td>run_id</td><td>TEXT</td><td>conditional <strong>FK → runs(run_id) SET NULL</strong></td></tr>
+      <tr><td>step_id / invocation_id / agent_id</td><td>TEXT</td><td>indexes on agent_id, run_id, invocation_id</td></tr>
+      <tr><td>task_id</td><td>UUID</td><td><strong>FK → tasks(id)</strong> (Phase-4B)</td></tr>
+      <tr><td>role</td><td>TEXT</td><td><strong>CHECK</strong> ∈ {contributor, reviewer, accountable, delegator}</td></tr>
+      <tr><td>action / evidence_uri / payload / decided_at</td><td>TEXT / JSONB</td><td></td></tr>
+      <tr><td class="tcol">tenant_id</td><td>TEXT</td><td>backfilled from runs (Phase-2a)</td></tr>
+    </table>
+  </section>
+
+  <section class="card">
+    <h3>tasks <span class="pill p2">[t] Work Inbox</span></h3>
+    <p class="muted"><code>phase4b_tasks_extend.sql:65-79</code>. Requires <code>pgcrypto</code> for <code>gen_random_uuid()</code>.</p>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">id</td><td>UUID DEFAULT gen_random_uuid()</td><td><strong>PK</strong></td></tr>
+      <tr><td>parent_task_id</td><td>UUID</td><td><strong>self-FK → tasks(id)</strong> (subtask tree)</td></tr>
+      <tr><td>title / description</td><td>TEXT</td><td>title NOT NULL</td></tr>
+      <tr><td>status</td><td>TEXT</td><td><strong>CHECK</strong> ∈ {pending, claimed, in_progress, completed, cancelled}</td></tr>
+      <tr><td>assigned_agent_id</td><td>TEXT</td><td><strong>FK → agents(agent_id)</strong></td></tr>
+      <tr><td>creator_role / priority / due_at</td><td>TEXT / INT / TS</td><td></td></tr>
+      <tr><td>payload / created_at / updated_at / completed_at</td><td>JSONB / TS</td><td>updated_at via <code>trg_tasks_updated_at</code></td></tr>
+      <tr><td class="tcol">tenant_id</td><td>TEXT (nullable)</td><td>hard isolation; legacy rows NULL (no reliable source) → hidden by the strict filter (before this, any <code>inbox.read</code> holder saw every tenant's tasks)</td></tr>
+    </table>
+  </section>
+
+  <section class="card">
+    <h3>workflows · workflow_versions · workflow_schedules · workflow_drafts</h3>
+    <p class="muted"><code>migrations_phase3.py:23-98</code> + <code>workflows_tenant.py</code> + <code>workflow_session_link.py</code>; drafts in <code>migrations/__init__.py:300-315</code>.</p>
+    <h4>workflows <span class="pill p2">[t] tenant-scoped DATA</span></h4>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">id</td><td>TEXT</td><td><strong>PK</strong></td></tr>
+      <tr><td>name / description / version / domain / owner_role</td><td>TEXT</td><td>name NOT NULL</td></tr>
+      <tr><td>definition_json</td><td>JSONB NOT NULL</td><td>the DSL spec</td></tr>
+      <tr><td>status</td><td>TEXT</td><td><strong>CHECK</strong> ∈ {draft, active, archived}</td></tr>
+      <tr><td>based_on / created_by / activated_by_session</td><td>TEXT</td><td>session link for push-on-delete cleanup</td></tr>
+      <tr><td>created_at / updated_at / published_at</td><td>TIMESTAMPTZ</td><td></td></tr>
+      <tr><td class="tcol">tenant_id</td><td>TEXT (nullable)</td><td>hard isolation — /templates + GET /workflows/:id serve only the caller's tenant; NULL = legacy/untagged (not served)</td></tr>
+    </table>
+    <h4>workflow_versions</h4>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">id</td><td>TEXT</td><td><strong>PK</strong></td></tr>
+      <tr><td>workflow_id</td><td>TEXT NOT NULL</td><td><strong>FK → workflows(id)</strong> (CASCADE per audit_core_fk doc)</td></tr>
+      <tr><td>version / definition_json / published_by / published_at / changelog</td><td>TEXT / JSONB / TS</td><td></td></tr>
+    </table>
+    <h4>workflow_schedules</h4>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">id</td><td>TEXT</td><td><strong>PK</strong></td></tr>
+      <tr><td>workflow_id</td><td>TEXT NOT NULL</td><td><strong>FK → workflows(id)</strong> (CASCADE)</td></tr>
+      <tr><td>cron_expression</td><td>TEXT NOT NULL</td><td>manual rows store ''</td></tr>
+      <tr><td>timezone</td><td>TEXT DEFAULT 'Asia/Ho_Chi_Minh'</td><td></td></tr>
+      <tr><td>enabled</td><td>BOOLEAN DEFAULT TRUE</td><td>bound as real BOOLEAN</td></tr>
+      <tr><td>schedule_mode</td><td>TEXT</td><td><strong>CHECK</strong> ∈ {auto, manual, paused}</td></tr>
+      <tr><td>default_inputs / temporal_schedule_id / created_by / created_at</td><td>JSONB / TEXT / TS</td><td>temporal_schedule_id links the Temporal Schedule</td></tr>
+    </table>
+    <h4>workflow_drafts <span class="muted">(authoring scratch)</span></h4>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">id</td><td>TEXT</td><td><strong>PK</strong></td></tr>
+      <tr><td>owner / name / definition_json / status</td><td>TEXT / JSONB</td><td>status CHECK ∈ {draft, published}; indexes on owner, status</td></tr>
+      <tr><td>created_at / updated_at</td><td>TIMESTAMPTZ</td><td></td></tr>
+    </table>
+  </section>
+
+  <section class="card">
+    <h3>sessions · session_agent_binding · portal_catalog · recording_sessions_live · workflow_session_bindings</h3>
+    <h4>sessions <span class="pill p2">[t] encrypted creds</span> <span class="muted">migrations/__init__.py:83-106</span></h4>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">key</td><td>TEXT</td><td><strong>PK</strong></td></tr>
+      <tr><td>encrypted</td><td>BYTEA NOT NULL</td><td>Fernet-encrypted browser cookies/state (SessionVault)</td></tr>
+      <tr><td>actor</td><td>TEXT</td><td>owner; index <code>idx_sessions_actor</code></td></tr>
+      <tr><td>source_system / entity / name / target_url / success_pattern</td><td>TEXT</td><td>source_system ┄┄▶ portal_catalog (logical)</td></tr>
+      <tr><td>status / expires_at / revoked</td><td>TEXT / TS / BOOL</td><td></td></tr>
+      <tr><td class="tcol">tenant_id</td><td>TEXT NOT NULL DEFAULT '__legacy__'</td><td>index <code>(tenant_id, source_system)</code></td></tr>
+    </table>
+    <h4>session_agent_binding <span class="pill p2">M:N agents↔sessions</span> <span class="muted">migrations/__init__.py:112-133</span></h4>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">session_key</td><td>TEXT NOT NULL</td><td>part of <strong>PK</strong> (NO FK to sessions — many-to-many seam)</td></tr>
+      <tr><td class="key">agent_id</td><td>TEXT NOT NULL</td><td>part of <strong>PK</strong>; index <code>idx_session_binding_agent</code> (NO FK to agents — free-text)</td></tr>
+      <tr><td>bound_by / bound_at</td><td>TEXT / TS</td><td></td></tr>
+      <tr><td>service_eligible</td><td>BOOLEAN NOT NULL DEFAULT FALSE</td><td>owner pre-authorized UNATTENDED reuse for a scheduled fetch (MR-O)</td></tr>
+      <tr><td>authorized_by</td><td>TEXT</td><td>who delegated (audit)</td></tr>
+      <tr><td colspan="3"><strong>PK(session_key, agent_id)</strong></td></tr>
+    </table>
+    <h4>portal_catalog <span class="pill p2">global SoT</span> <span class="muted">migrations/__init__.py:136-171</span></h4>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">source_system</td><td>TEXT</td><td><strong>PK</strong> (alepay, report_frt, cqt_portal, bi_report, einvoice)</td></tr>
+      <tr><td>display_name / login_url / success_pattern</td><td>TEXT</td><td>seeded ON CONFLICT DO NOTHING</td></tr>
+      <tr><td>entities</td><td>JSONB DEFAULT '[]'</td><td>drives FE <code>needsEntity</code> (e.g. CQT = ["HNI","HCM","DAG"])</td></tr>
+      <tr><td>created_by / created_at / updated_at</td><td>TEXT / TS</td><td></td></tr>
+    </table>
+    <h4>recording_sessions_live <span class="pill p2">[t] ephemeral</span> <span class="muted">recording_sessions_live.py:28-48</span></h4>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">recording_id</td><td>TEXT</td><td><strong>PK</strong></td></tr>
+      <tr><td>session_id / agent_id / owner</td><td>TEXT NOT NULL</td><td></td></tr>
+      <tr><td>kind</td><td>TEXT</td><td>CHECK ∈ {record, test_run}</td></tr>
+      <tr><td>pool_endpoint / context_ref</td><td>TEXT</td><td>routes the live WS to the pool process holding the session</td></tr>
+      <tr><td>status</td><td>TEXT</td><td>CHECK ∈ {active, closing, closed}</td></tr>
+      <tr><td>started_at / last_seen_at</td><td>TIMESTAMPTZ</td><td>partial index <code>WHERE status='active'</code> for GC of idle sessions</td></tr>
+      <tr><td class="tcol">tenant_id</td><td>TEXT NOT NULL</td><td>per-tenant concurrency count</td></tr>
+    </table>
+    <h4>workflow_session_bindings <span class="pill p2">[t] D4 scoped binding</span> <span class="muted">workflow_session_bindings.py:11-55</span></h4>
+    <p class="muted"><strong>D4 fix:</strong> workflow/team-scoped session + recording bindings. Replaces global <code>session_agent_binding</code> as the primary resolution path at run-start. Legacy table kept as fallback.</p>
+    <table>
+      <tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+      <tr><td class="key">id</td><td>BIGSERIAL</td><td><strong>PK</strong> (surrogate — two partial unique indexes enforce scope)</td></tr>
+      <tr><td class="tcol">tenant_id</td><td>TEXT NOT NULL</td><td>hard multi-tenant isolation key</td></tr>
+      <tr><td>workflow_id</td><td>TEXT</td><td>FK → workflows.id (nullable for draft scope)</td></tr>
+      <tr><td>team_session_id</td><td>TEXT</td><td>team wizard session (nullable for published scope)</td></tr>
+      <tr><td>agent_id</td><td>TEXT NOT NULL</td><td>the agent this binding is for</td></tr>
+      <tr><td>recording_id</td><td>TEXT</td><td>taught recording associated with this binding</td></tr>
+      <tr><td>session_key</td><td>TEXT NOT NULL</td><td>the login session (vault key) → sessions.key</td></tr>
+      <tr><td>source_system / entity</td><td>TEXT</td><td>future expansion (nullable phase-1)</td></tr>
+      <tr><td>scope</td><td>TEXT NOT NULL DEFAULT 'published'</td><td>CHECK ∈ {draft, published} — discriminator</td></tr>
+      <tr><td>bound_by / bound_at</td><td>TEXT / TIMESTAMPTZ</td><td></td></tr>
+      <tr><td>created_at / updated_at</td><td>TIMESTAMPTZ</td><td></td></tr>
+      <tr><td colspan="3"><strong>Partial UNIQUE:</strong> <code>(tenant_id, workflow_id, agent_id) WHERE scope='published' AND workflow_id IS NOT NULL</code></td></tr>
+      <tr><td colspan="3"><strong>Partial UNIQUE:</strong> <code>(tenant_id, team_session_id, agent_id) WHERE scope='draft' AND team_session_id IS NOT NULL</code></td></tr>
+      <tr><td colspan="3"><strong>Index:</strong> <code>(workflow_id, agent_id, bound_at DESC) WHERE scope='published'</code> — run-start resolution</td></tr>
+    </table>
+  </section>
+
+  <section class="card">
+    <h3>agent_memory · agent_episodic · agent_semantic · agent_procedural <span class="pill p2">all [t]</span></h3>
+    <p class="muted"><code>agent_memory.py:20-100</code>. <strong>tenant_id is mandatory (NOT NULL) on all four</strong>. <code>agent_id</code> references the global registry only logically (no FK).</p>
+    <table>
+      <tr><th>Table</th><th>PK / key columns</th><th>Notes</th></tr>
+      <tr><td>agent_memory (KV)</td><td>id PK · agent_id · tenant_id · key</td><td>kind CHECK widened to short_term/long_term/episodic/semantic/procedural; ttl_seconds + expires_at (partial index); poison_score</td></tr>
+      <tr><td>agent_episodic</td><td>id PK · tenant_id · agent_id · run_id</td><td>event_type, payload JSONB, expires_at — retention independent of the audit ledger</td></tr>
+      <tr><td>agent_semantic</td><td>id PK · tenant_id · agent_id</td><td>text, embedding (TEXT JSON), model_id, dim, metadata — brute-force cosine recall per agent</td></tr>
+      <tr><td>agent_procedural</td><td>id PK · <strong>UNIQUE(tenant_id, agent_id, skill_key)</strong></td><td>steps JSONB, success/failure counts, <code>approved</code> BOOLEAN gates reads (human-approved MVP)</td></tr>
+    </table>
+  </section>
+
+  <section class="card">
+    <h3>Tenancy &amp; governance config SoT</h3>
+    <table>
+      <tr><th>Table</th><th>PK / UQ</th><th>tenant</th><th>Notes</th></tr>
+      <tr><td>tenants</td><td>slug PK</td><td><span class="ncol">registry</span></td><td>display_name, timezone (per-tenant reporting TZ), status CHECK ∈ {active, inactive}. Seed: frt/fptshop/long_chau. <strong>NOT the security boundary.</strong> <code>tenants.py:21-52</code></td></tr>
+      <tr><td>tenant_config</td><td>UQ(tenant_id, key)</td><td><span class="tcol">[t]</span></td><td>per-tenant KV; <code>secret</code> BOOLEAN; backs feature flags. <code>multi_tenant.py:7-20</code></td></tr>
+      <tr><td>tenant_cost_ledger</td><td>UQ(tenant_id, period, category)</td><td><span class="tcol">[t]</span></td><td>amount_usd NUMERIC; <strong>provisioned-ahead, not yet written/read</strong> (ROI sink). <code>multi_tenant.py:27-40</code></td></tr>
+      <tr><td>domains</td><td>slug PK</td><td><span class="ncol">global</span></td><td>flat catalog (vertical, owner_role, status CHECK). SoT. <code>domains.py:146-162</code></td></tr>
+      <tr><td>tenant_domains</td><td>UQ(tenant_id, domain_id)</td><td><span class="tcol">[t]</span></td><td><strong>FK domain_id → domains(slug)</strong>; declaration of domains a tenant MAY use — <strong>NOT a security boundary</strong> (absence = any). <code>domains.py:195-207</code></td></tr>
+      <tr><td>nist_profiles (+history)</td><td>vertical PK</td><td><span class="ncol">global</span></td><td>vertical governance profiles; fail-safe to in-code seed on missing row. <code>domains.py:164-192</code></td></tr>
+      <tr><td>domain_redaction_policies (+history)</td><td>UQ(domain, feature)</td><td><span class="ncol">global</span></td><td>PII masking per domain×feature (mask_identity / preserve_deidentified_amounts BOOLEANs). <code>domains.py:210-237</code></td></tr>
+      <tr><td>team_chat_messages</td><td>id PK</td><td><span class="tcol">[t]</span></td><td>append-only chat transcript; role CHECK ∈ {user, assistant, tool}; analysis_snapshot backs per-turn undo. <code>team_chat_messages.py:23-39</code></td></tr>
+    </table>
+  </section>
+
+  <!-- TENANT ISOLATION -->
+  <h2>Tenant isolation</h2>
+  <section class="card">
+    <h3>The invariant</h3>
+    <p>Tenant isolation is a <strong>schema invariant</strong>: a row's <code>tenant_id</code> column is the SQL filter key, and it is derived ONLY from the verified JWT <code>chain</code> claim via <code>auth.tenant_of(p)</code> (fail-closed). <strong>The request never supplies tenant directly</strong> — there is no request field that selects a tenant. The <code>tenants</code> registry and the FE chain enum are convenience metadata, NOT the boundary: the binding is the identity token.</p>
+    <h3>Read pattern (STRICT)</h3>
+    <pre>-- list_runs (store.py:382-384) — non-admin reader
+WHERE (tenant_id = :t OR tenant_id IS NULL OR tenant_id = '')
+-- list_approvals (store.py:657-659) / list_audit (store.py:801-803): same shape
+-- admin: tenant_id=None → no predicate (explicit cross-tenant, logged)</pre>
+    <p>Legacy untagged rows (<code>NULL</code>/<code>''</code>) are visible to all by design (pre-tenant data); a row tagged with another tenant is invisible.</p>
+
+    <h3>Which tables carry tenant_id</h3>
+    <table>
+      <tr><th>Has tenant_id (isolation key)</th><th>How populated</th></tr>
+      <tr><td><code>runs</code></td><td>stamped at write from <code>inputs["chain"]</code> (<code>store.py:297</code>) + backfill from <code>inputs_json-&gt;&gt;'chain'</code></td></tr>
+      <tr><td><code>approvals</code></td><td>stamped at create from the parent run (<code>store.py:478</code>)</td></tr>
+      <tr><td><code>audit_events</code></td><td>stamped at write (param) or resolved from the owning run</td></tr>
+      <tr><td><code>workflows</code>, <code>tasks</code></td><td>per-tenant DATA; NULL legacy hidden by strict filter</td></tr>
+      <tr><td><code>agent_invocations</code>, <code>contributions</code>, <code>handoff_events</code></td><td>denormalized + backfilled from <code>runs.tenant_id</code> (Phase-2a)</td></tr>
+      <tr><td><code>policy_decisions</code></td><td>two-hop backfill <code>→ agent_invocations → runs</code> + live join-gate fallback</td></tr>
+      <tr><td><code>sessions</code></td><td>NOT NULL DEFAULT <code>'__legacy__'</code></td></tr>
+      <tr><td><code>agent_memory</code>, <code>agent_episodic</code>, <code>agent_semantic</code>, <code>agent_procedural</code></td><td>NOT NULL (mandatory)</td></tr>
+      <tr><td><code>tenant_config</code>, <code>tenant_cost_ledger</code>, <code>tenant_domains</code>, <code>team_chat_messages</code>, <code>recording_sessions_live</code></td><td>NOT NULL / per-row</td></tr>
+    </table>
+
+    <h3>Global (no tenant_id) — by design</h3>
+    <table>
+      <tr><th>Table</th><th>Why global</th></tr>
+      <tr><td><code>agents</code>, <code>capabilities</code>, <code>agent_capabilities</code></td><td>shared agent registry / config (see gap below)</td></tr>
+      <tr><td><code>domains</code>, <code>nist_profiles</code>, <code>domain_redaction_policies</code></td><td>governance/catalog config; tenant scoping is via the <code>tenant_domains</code> declaration table</td></tr>
+      <tr><td><code>portal_catalog</code></td><td>shared portal metadata SoT</td></tr>
+      <tr><td><code>idempotency_keys</code>, <code>evidence_refs</code></td><td>travel with the invocation; not directly tenant-filtered</td></tr>
+      <tr><td><code>tenants</code></td><td>the registry of tenants itself</td></tr>
+    </table>
+
+    <h3 class="warn">The agents-table global-config gap <span class="pill p1">P3 / arch-drift</span></h3>
+    <p>The <code>agents</code> table is GLOBAL (no <code>tenant_id</code>; <code>phase4/postgres.sql:8-19</code>) yet is referenced by tenant-scoped tables: <code>agent_invocations.agent_id</code> (FK RESTRICT), <code>tasks.assigned_agent_id</code> (FK), <code>contributions.agent_id</code>, and the <code>agent_memory</code> family (logical). This is <strong>architecturally correct</strong> — agents are shared platform config, not per-tenant data — but it is <strong>undocumented and creates a latent isolation gap</strong>: an agent could in theory be created/disabled/deleted in a way that crosses tenants, and tenant-scoped audit rows point at a config object that no tenant "owns". The RESTRICT FK on <code>agent_invocations.agent_id</code> at least prevents deleting an agent that audit history references. <strong>Recommendation:</strong> either document agents as deliberately global config (preferred — this doc does so now) or, if per-tenant agent fleets are ever needed, add a nullable <code>tenant_id</code> with <code>NULL = global</code> semantics. No code change shipped; this is the documentation of record.</p>
+  </section>
+
+  <!-- FK & INDEX AUDIT -->
+  <h2>FK &amp; index audit</h2>
+  <section class="card">
+    <h3>Conditional (skip-on-orphan) FKs</h3>
+    <p>Phase-2a referential integrity is added via <code>audit_core_fk.py::_add_fk_conditional</code>. For each FK it: (1) creates the child-side index first (Postgres does NOT auto-index FK child columns); (2) fast-path skips if the constraint already exists; (3) counts orphans and <strong>logs + skips if any orphan</strong> (never breaks boot); (4) only on zero orphans adds the constraint with the documented ON DELETE action.</p>
+    <table>
+      <tr><th>FK</th><th>ON DELETE</th><th>Rationale</th><th>Live status (2026-06)</th></tr>
+      <tr><td>agent_invocations.run_id → runs</td><td>SET NULL</td><td>audit ref — survives run deletion</td><td><span class="ok">0 orphans → APPLIES</span></td></tr>
+      <tr><td>agent_invocations.agent_id → agents</td><td>RESTRICT</td><td>registry ref — cannot delete config audit points at</td><td><span class="ok">0 orphans → APPLIES</span></td></tr>
+      <tr><td>contributions.run_id → runs</td><td>SET NULL</td><td>audit ref</td><td><span class="ok">0 orphans → APPLIES</span></td></tr>
+      <tr><td>policy_decisions.invocation_id → agent_invocations</td><td>SET NULL</td><td>audit ref; column made NULLABLE first</td><td><span class="warn">5 legacy orphans → reconciled (NULLed), FK lands next boot</span></td></tr>
+      <tr><td>handoff_events.run_id → runs</td><td>SET NULL</td><td>log ref (Gating-MR1)</td><td>conditional</td></tr>
+      <tr><td>handoff_events.invocation_id → agent_invocations</td><td>SET NULL</td><td>log ref (Gating-MR1)</td><td>conditional</td></tr>
+      <tr><td>runs.workflow_id → workflows(id)</td><td>(default)</td><td><code>runs_workflow_fk.py</code> — zero-orphan gated</td><td>conditional</td></tr>
+    </table>
+    <p class="muted"><strong>Implication:</strong> on a legacy/dirty cluster a conditional FK may be a logical reference, not an enforced constraint, until the orphans are reconciled and boot re-runs. The audit-survival contract (SET NULL) only holds where the FK has actually landed.</p>
+
+    <h3>Base-schema FKs (always enforced)</h3>
+    <ul>
+      <li><code>run_steps.run_id</code>, <code>approvals.run_id</code>, <code>artifacts.run_id</code> → <code>runs(run_id)</code> (default RESTRICT, NOT cascade)</li>
+      <li><code>agent_capabilities.agent_id</code> → <code>agents</code>, <code>.capability_name</code> → <code>capabilities</code></li>
+      <li><code>workflow_versions.workflow_id</code>, <code>workflow_schedules.workflow_id</code> → <code>workflows(id)</code></li>
+      <li><code>tasks.parent_task_id</code> → <code>tasks(id)</code> (self-FK), <code>tasks.assigned_agent_id</code> → <code>agents</code>, <code>contributions.task_id</code> → <code>tasks(id)</code></li>
+      <li><code>tenant_domains.domain_id</code> → <code>domains(slug)</code></li>
+    </ul>
+
+    <h3 class="err">Missing FK indexes <span class="pill p2">P2 — safe patch</span></h3>
+    <p><code>agent_capabilities</code> declares <strong>two FK columns but neither has a standalone index</strong> (<code>phase4/postgres.sql:29-34</code>). The composite <code>PK(agent_id, capability_name)</code> covers <code>agent_id</code> prefix lookups, but:</p>
+    <ul>
+      <li>lookups by <code>capability_name</code> alone (e.g. "which agents have capability X") do a sequential scan;</li>
+      <li>an FK referential check / cascade on <code>capabilities(name)</code> deletion scans the child table.</li>
+    </ul>
+    <p>Phase-4A comments documented the needed indexes. <strong>Safe patch:</strong></p>
+    <pre>CREATE INDEX IF NOT EXISTS idx_agent_capabilities_agent ON agent_capabilities(agent_id);
+CREATE INDEX IF NOT EXISTS idx_agent_capabilities_name  ON agent_capabilities(capability_name);</pre>
+    <p class="muted">(The <code>idx_agent_capabilities_agent</code> is partly redundant with the PK prefix but harmless; the <code>_name</code> index is the real win.)</p>
+
+    <h3>Idempotency / uniqueness indexes (notable)</h3>
+    <table>
+      <tr><th>Index</th><th>Purpose</th></tr>
+      <tr><td><code>run_steps UNIQUE(run_id, step_id)</code></td><td>Temporal retry UPSERT, no phantom dup step (MR-F / P1-8)</td></tr>
+      <tr><td><code>uq_approvals_pending_run_step</code> partial WHERE status='pending'</td><td>at most one PENDING approval per step (TOCTOU close, ON CONFLICT fallback). <strong>Tightness assumption</strong> (P2): a re-created phantom pending under a prior retry bug would collide — the migration dedup-collapses pre-existing dup pending groups first.</td></tr>
+      <tr><td><code>idx_approvals_signal_pending</code> partial WHERE signal_pending</td><td>cheap reconciler scan over outstanding undelivered signals (MR-L / P1-7)</td></tr>
+      <tr><td><code>uq_agents_display_name_ci</code> partial WHERE display_name != ''</td><td>case-insensitive display name uniqueness (empty allowed multiple)</td></tr>
+      <tr><td><code>agent_procedural UNIQUE(tenant_id, agent_id, skill_key)</code></td><td>one curated skill per (tenant, agent, key)</td></tr>
+      <tr><td><code>idx_idempotency_keys_expires</code> / <code>idx_agent_memory_expires</code> partial WHERE expires_at IS NOT NULL</td><td>TTL cleanup scans</td></tr>
+    </table>
+
+    <h3>Tenant-filter indexes</h3>
+    <p>Each tenant-scoped table has a <code>tenant_id</code> index (or composite): <code>idx_workflows_tenant</code>, <code>idx_tasks_tenant</code>, <code>idx_audit_events_tenant (tenant_id, id DESC)</code>, <code>idx_sessions_tenant (tenant_id, source_system)</code>, <code>idx_agent_invocations_tenant</code>, <code>idx_contributions_tenant</code>, <code>idx_handoff_events_tenant</code>, <code>idx_policy_decisions_tenant</code>, <code>idx_tenant_config_tenant</code>, <code>idx_agent_memory_tenant</code>, etc. <code>runs.tenant_id</code> is covered by value_metrics indexes.</p>
+
+    <h3>Known data-layer deviations (from the discovery map, verified)</h3>
+    <table>
+      <tr><th>Item</th><th>Sev</th><th>Status</th></tr>
+      <tr><td>agent_capabilities missing FK indexes</td><td><span class="pill p2">P2</span></td><td>safe to patch (above)</td></tr>
+      <tr><td>agent_invocations.agent_id conditional FK may not have landed on legacy clusters</td><td><span class="pill p2">P2</span></td><td>verified APPLIES on the live DB (0 orphans); legacy clusters depend on re-boot after cleanup</td></tr>
+      <tr><td>agents global-config / tenant gap</td><td><span class="pill p1">P3</span></td><td>documented here (intentional)</td></tr>
+      <tr><td><code>phase4_agent_tables.sql</code> dead stub (TBD, older shapes)</td><td><span class="pill p1">P3</span></td><td>NOT imported by <code>migrations/__init__.py</code>; superseded by <code>phase4/postgres.sql</code> — safe to delete</td></tr>
+      <tr><td>policy_decisions two-hop tenant backfill undocumented</td><td><span class="pill p1">P3</span></td><td>documented (decision → invocation → run); live join-gate fallback exists</td></tr>
+      <tr><td>approvals partial-unique tightness</td><td><span class="pill p2">P2</span></td><td>dedup-before-index mitigates; documented in <code>approvals_pending_unique.py</code></td></tr>
+    </table>
+  </section>
+
+  <!-- NOTES -->
+  <h2>Notes &amp; conventions</h2>
+  <section class="card">
+    <ul>
+      <li><strong>BOOLEAN binding gap.</strong> A recurring bug: psycopg does NOT implicitly cast int↔bool. Callers MUST bind Python <code>True</code>/<code>False</code> for <code>enabled</code>, <code>escalated</code>, <code>signal_pending</code>, <code>revoked</code>, etc. (SQLite test doubles mask this — Postgres rejects <code>1</code> into a BOOLEAN). Noted across <code>approvals_quorum.py</code>, <code>approvals_signal_state.py</code>, <code>workflows_tenant.py</code>.</li>
+      <li><strong>JSON NaN.</strong> <code>store._json</code> rejects NaN (Postgres JSON forbids it); a NaN in run outputs previously hung <code>set_run_status</code> (SQLite masked it).</li>
+      <li><strong>SQLite test double.</strong> A TestStore mirrors the schema for unit tests but does NOT enforce the Postgres FKs / CHECKs — integration/e2e against real Postgres is required to validate referential integrity and isolation.</li>
+      <li><strong>updated_at triggers.</strong> <code>trg_agents_updated_at</code> and <code>trg_tasks_updated_at</code> call the shared <code>set_updated_at()</code> plpgsql function.</li>
+      <li><strong>Redis L2.</strong> Optional, fail-safe (unreachable → degrade to DB), ephemeral (no schema). Backs sot_cache, agent_memory, the LLM circuit-breaker. <code>services/runtime/cache.py</code>.</li>
+    </ul>
+  </section>
+
+  <!-- REFERENCES -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>services/runtime/store.py</code> — psycopg Store (create_run :288, _run_tenant :350, list_runs :367, create_approval :465, list_approvals :644, add_audit :748, list_audit :786)</li>
+      <li><code>services/runtime/migrations/__init__.py</code> — boot runner (apply :574, advisory lock :571, _apply_all :599) + base POSTGRES_SCHEMA + audit_events tenant :559</li>
+      <li><code>services/runtime/migrations/phase4/postgres.sql</code> — MA-0 agent tables + indexes + triggers</li>
+      <li><code>services/runtime/migrations/phase4/phase4b_tasks_extend.sql</code> — tasks + contributions Phase-4B</li>
+      <li><code>services/runtime/migrations_phase3.py</code> — workflows / workflow_versions / workflow_schedules / agents extensions</li>
+      <li><code>services/runtime/migrations/audit_core_fk.py</code> — conditional skip-on-orphan FKs + ON DELETE policy</li>
+      <li><code>services/runtime/migrations/audit_core_tenant.py</code>, <code>policy_decisions_tenant.py</code>, <code>approvals_tenant.py</code>, <code>workflows_tenant.py</code>, <code>tasks_tenant</code> — tenant denorm/backfill</li>
+      <li><code>services/runtime/migrations/approvals_quorum.py</code>, <code>approvals_pending_unique.py</code>, <code>approvals_signal_state.py</code>, <code>run_steps_unique.py</code> — quorum + idempotency</li>
+      <li><code>services/runtime/migrations/agent_memory.py</code>, <code>tenants.py</code>, <code>multi_tenant.py</code>, <code>domains.py</code>, <code>recording_sessions_live.py</code>, <code>team_chat_messages.py</code></li>
+      <li>Sibling: <code>docs/architecture/data-architecture-review.html</code> (ERD/layers/cache review + P0→P3 remediation)</li>
+    </ul>
+  </section>
+
+</div>
+</body>
+</html>

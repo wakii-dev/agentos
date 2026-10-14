@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Activity dataset_read — Period Reader (portal dataset → DataFrame)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .err { color: var(--err); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .defer { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(110,110,115,.12); color: var(--muted); }
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Activity <code>dataset_read</code> — Period Reader (archetype <code>dataset_source</code>)</h1>
+  <div class="sub">Spec slug <code>dataset-read-activity</code> · Owner <code>dieppnn@fpt.com</code> (M) · Architect <code>KhoiPD@fpt.com</code> (B) · Born 2026-09-08 · Component con của <a href="period-dataset-retention.html"><code>period-dataset-retention</code></a> — hiện thực đường ĐỌC (parent R-3) đối xứng với đường GHI <a href="dataset-persist-activity.html"><code>dataset-persist-activity</code></a> (T-2). Chỉ đặc tả <strong>activity đọc</strong>: query period dataset store theo KỲ → trả DataFrame thô. Nhóm/tính/đối soát/xuất báo cáo là các op/agent bước sau (reuse, không dựng lại).</div>
+
+  <!-- ═══ CHANGELOG ═══ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-09-08</td><td>Bản nháp đầu, chưng cất từ thảo luận DiepPNN ↔ agent (grounded codebase). Chốt: read = <strong>activity <code>dataset_read</code></strong> trên archetype MỚI <code>dataset_source</code> (category <code>input</code>), KHÔNG phải interpreter op (đọc DB = I/O, giống lập luận đã dùng cho persist). Output = <strong>DataFrame thô</strong> (đã version-resolve + phẳng payload) — đối xứng ngược op <code>fetch</code> nhưng nguồn là DB nội bộ. Quyết định scope: (1) dropdown KỲ gồm ngày/tuần/WTD/MTD/tháng-trước/<strong>quý/QTD</strong>/năm/YTD; (2) chế độ "hỏi lúc chạy" (kỳ bất kỳ) <span class="defer">hoãn — YAGNI</span> (RQ-1); (3) <strong>bổ sung quý cho <code>relative_date.py</code></strong> (mở rộng generic + test) — anh (B/owner) đã yêu cầu làm; (4) tenant khóa theo tenant của flow, KHÔNG cho chọn tenant khác; (5) check thiếu ngày = <strong>spec RIÊNG</strong> đứng sau (RQ-4). <strong>Context7 verify PENDING</strong>: MCP context7 chưa kết nối lúc soạn — các mẫu PG read (<code>DISTINCT ON</code>/window latest-version, <code>jsonb ->></code>, partition pruning) đánh dấu "cần verify trước code" ở §Technology (partitioning đã verify ở spec cha). <span class="gate">Gates: Requirements / Design / Tasks — CHỜ KhoiPD APPROVE (dữ liệu tài chính, L3+)</span></td></tr>
+      <tr><td>2026-09-08</td><td>Pass 2 (DiepPNN chốt 7 quyết định từ review Open Questions): <strong>quý/QTD → YAGNI</strong> (đảo Pass 1) — dropdown còn ngày/tuần/WTD/MTD/tháng-trước/năm/YTD, bỏ task mở rộng <code>relative_date</code>, gộp RQ-2 vào RQ-1; RQ-3 authz tầng workflow + audit; RQ-4 hạ OUT-OF-SCOPE (spec riêng, chỉ để lộ <code>business_dates_present</code>); RQ-5 chốt lookback guard qua <code>Settings</code> (config.py) mặc định 1 năm (RD-21/RT-2 mới); RQ-6 giữ; RQ-7 df rỗng; RQ-8 chốt symbolic ref = wiring DAG <code>${'{'}persist_step.dataset_id{'}'}</code>. Vẫn <strong>chưa code</strong>, chờ approve.</td></tr>
+      <tr><td>2026-09-09</td><td>Pass 3 (DiepPNN chốt review pre-implementation): (1) <code>dataset_source.category="ingest"</code>; (2) xóa scope quý/QTD lỗi thời khỏi Context; (3) bỏ kỳ <strong>năm</strong> khỏi v1 (YAGNI); (4) <code>DATASET_READ_MAX_LOOKBACK</code> là env-backed <code>Settings</code>, không cam kết hot reload/deploy trong feature spec; (5) latest-version = chọn version mới nhất tổng thể trước, chỉ trả nếu chính version đó <code>active</code> — không làm sống lại version cũ; (6) contract frame phải parity local executor ↔ Temporal; (7) Mode B trial chạy PostgreSQL thật trong <strong>transaction sandbox dùng chung</strong> qua generic Activity Unit of Work rồi luôn rollback; (8) catalog browser chỉ hiện portal/dataset thuộc tenant của principal và không hiện/chấp nhận tenant selector; (9) permission mới <code>datasets.raw_read</code> mặc định chỉ finance tax lead/operator/auditor, <strong>không có platform.admin</strong>; (10) DB reader role fail-closed; (11) chốt adapter PII theo ô DataFrame; (12) chốt tên kỳ rõ nghĩa. <strong>Chưa code</strong>, gates vẫn chờ approve.</td></tr>
+      <tr><td>2026-09-09</td><td>Pass 4 (implementation): đã implement RT-0, RT-2..RT-8 và focused tests. Senior review đã sửa các blocker về ReactFlow activity binding, composite <code>dataset_store</code> (register→persist), runtime <code>dataset_id</code>, Mode A synthetic receipt không false-green, immutable run as-of, scheduled authorization re-check, catalog <code>domain_reader</code> và upstream ancestor picker. Static verification đạt: <code>compileall</code>, JSON/schema validation, <code>git diff --check</code>, ratchet/ceiling và focused graph tests. <strong>Chưa rebuild/deploy service, chưa chạy PG harness/full pytest và chưa chạy kind E2E</strong> theo điểm dừng của owner; RT-1, RT-9 và phần test/security còn lại của RT-10 vẫn pending.</td></tr>
+      <tr><td>2026-09-23</td><td>Human owner phê duyệt out-of-band ba gate <strong>Requirements / Design / Tasks</strong> cho spec con này. Việc phê duyệt không sửa hoặc thay mặt phê duyệt spec cha; các điểm lệch với spec cha được ghi riêng tại <a href="README.md"><code>README.md</code></a>.</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══ CONTEXT ═══ -->
+  <h2>Context</h2>
+  <section class="card">
+    <p><strong>Là gì.</strong> <code>dataset_read</code> là một <strong>activity</strong> (bước workflow có I/O, dispatch qua <code>step.activity</code> → <code>services/runtime/activities/REGISTRY</code>), <strong>đối xứng ngược với <code>dataset_persist</code></strong>. Nó đọc <code>period_dataset_records</code> theo một <em>kỳ báo cáo</em> (hôm nay/tuần/tháng và các kỳ-to-date được chốt ở RD-6) và trả về <strong>một DataFrame thô</strong> để các bước sau xử lý. Đây là đường ĐỌC hiện thực <strong>parent R-3</strong> (báo cáo lũy kế = query aggregate thuần trên raw <code>[period_start, period_end]</code>).</p>
+    <p><strong>Vì sao là activity, KHÔNG phải interpreter op.</strong> Hợp đồng op (<code>services/runtime/operations/base.py</code>): op phải <em>deterministic, no wall-clock, no I/O</em>; data được executor bơm sẵn vào <code>ctx.extra["fetch_data"]</code>. Đọc DB = <strong>I/O thật</strong> → thuộc tầng activity (như <code>db_insert</code>/<code>db_bulk_insert</code>/<code>recording_fetch</code> nằm NGOÀI bộ máy op). Vì thế KHÔNG đụng <code>operation_kinds.schema.json</code>, <code>ARCHETYPE_OP_FAMILY</code>, <code>_OP_KIND_TO_AGENT_TYPE</code>, persona-coverage.</p>
+    <p><strong>Mô hình = "fetch nhưng nguồn là DB".</strong> <code>fetch</code> op là ranh giới I/O kéo data từ NGOÀI (portal/API/upload) vào frame. <code>dataset_read</code> là ranh giới I/O kéo data từ store nội bộ (<code>period_dataset_records</code>) lên frame. Cả hai <strong>chỉ trả frame</strong>; nhóm/tính là bước sau.</p>
+    <p><strong>Single-responsibility.</strong> Activity CHỈ đọc → df. Nó KHÔNG aggregate (op <code>aggregate</code>), KHÔNG reconcile (op <code>reconcile</code>), KHÔNG xuất báo cáo (op <code>report</code>), KHÔNG tự kiểm "đủ ngày" (spec riêng, RQ-4). Nhưng nó BẮT BUỘC làm 3 việc gắn liền với ngữ nghĩa store, vì bước sau không tự đoán được: <em>(a)</em> lọc <strong>version mới nhất còn active</strong>, <em>(b)</em> filter <strong>kỳ</strong> (<code>business_date</code> range), <em>(c)</em> <strong>phẳng <code>payload</code> jsonb → cột</strong>.</p>
+    <p><strong>Generic-first.</strong> Activity data-agnostic: mọi ngữ nghĩa cột đến từ catalog (theo <code>dataset_id</code>), KHÔNG rẽ nhánh <code>if dataset==…</code>, KHÔNG tên <code>zalopay_*</code> trong code production. ZaloPay chỉ là test case.</p>
+    <p><strong>Harness-first.</strong> Component <strong>Context</strong> (read grounding dataset) → feed <strong>Validation</strong> (aggregate/reconcile/completeness bước sau). Độ tin cậy từ <em>recompute deterministic trên raw</em> (parent R-1) + version-resolution trung thực + governance (tenant isolation, audit, PII redact), KHÔNG từ fold trạng thái mong manh.</p>
+    <p><strong>Phạm vi.</strong> CHỈ đặc tả activity <code>dataset_read</code> + lớp mỏng "kỳ → khoảng ngày" dùng anchor hiện có. Bảng <code>period_dataset_records</code>, <code>dataset_catalog</code>, cổng completeness (thiếu ngày), op aggregate/report/reconcile — thuộc spec cha / spec riêng / đã có sẵn, chỉ tham chiếu. Quý/QTD, kỳ năm và kỳ tùy ý lúc chạy đều hoãn YAGNI.</p>
+  </section>
+
+  <!-- ═══ REQUIREMENTS ═══ -->
+  <h2>Requirements <span class="ok">APPROVED · IMPLEMENTED</span></h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+
+      <tr><td>RD-1</td><td><strong>Single responsibility.</strong> Activity CHỈ đọc period dataset store → DataFrame. KHÔNG aggregate/reconcile/report/completeness-check; KHÔNG biết cột nghiệp vụ.</td><td>Grep impl: không gọi aggregate/reconcile/report; không nhánh <code>if dataset==…</code> / tên use-case.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>RD-2</td><td><strong>Generic, no per-case.</strong> Mọi ngữ nghĩa cột/khóa/ngày resolve từ catalog theo <code>dataset_id</code>. ZaloPay là test case.</td><td>Dataset synthetic thứ 2 (cột khác hẳn) đọc được chỉ bằng đổi lựa chọn dataset — 0 dòng code mới.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>RD-3</td><td><strong>Đặt đúng chỗ: activity <code>dataset_read</code> + archetype RIÊNG <code>dataset_source</code>.</strong> Đăng ký executor qua <code>activities.register("dataset_read")</code>; Tổ = archetype MỚI <code>dataset_source</code> (category hợp lệ <code>ingest</code>, delegation L3) với <code>config_schema</code> riêng. KHÔNG là interpreter op, KHÔNG thuộc <code>action</code>.</td><td>Archetype đăng ký qua <code>register_archetype("dataset_source", … category="ingest")</code>; KHÔNG thêm entry vào <code>operation_kinds.schema.json</code>/<code>ARCHETYPE_OP_FAMILY</code>/<code>_OP_KIND_TO_AGENT_TYPE</code>; dispatch qua <code>step.activity="dataset_read"</code>; facet/op-family/persona tests vẫn xanh.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>RD-4</td><td><strong>Tái dùng hạ tầng đọc (DRY) + DB fail-closed.</strong> Dùng lại primitive an toàn của <code>_db_write.py</code>: <code>safe_ident</code>, cô lập <code>domain.*</code>, tenant scope. Trích <strong>module đọc chung <code>activities/_db_read.py</code></strong> (query-builder + connection). Mọi production/Mode-B read chạy bằng role <code>domain_reader</code> chỉ có SELECT trên <code>domain.*</code>; thiếu/không set được role → fail-closed, KHÔNG fallback app role.</td><td>Helper dùng chung, không copy; role chỉ có USAGE+SELECT; test role không đọc/ghi platform table và không INSERT/UPDATE domain table; role vắng → read bị chặn rõ.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>RD-5</td><td><strong>Version-resolution (restatement/tombstone-safe, parent R-4).</strong> Chọn <strong>version mới nhất tổng thể</strong> per <code>(tenant_id, dataset_id, business_date, natural_key)</code> trước; chỉ trả key nếu chính version mới nhất đó có <code>status='active'</code>. KHÔNG lọc active trước khi xếp version, vì sẽ làm sống lại bản cũ khi version mới nhất là tombstone/soft-delete.</td><td>Version 1 active + version 2 active → trả v2; version 1 active + version 2 non-active → không trả key; không double-count; thứ tự chọn deterministic.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>RD-6</td><td><strong>Kỳ → khoảng ngày (deterministic, tz-aware).</strong> User chọn đúng một kỳ có tên không mơ hồ: <em>Hôm nay</em> · <em>Tuần trước</em> · <em>Từ đầu tuần đến hôm nay (WTD)</em> · <em>Từ đầu tháng đến hôm nay (MTD)</em> · <em>Tháng trước</em> · <em>Từ đầu năm đến hôm nay (YTD)</em>. Hệ resolve thành <code>[period_start, period_end]</code> qua anchor sẵn có của <code>relative_date.py</code>. Kỳ năm, quý/QTD và kỳ tùy ý hoãn YAGNI. "Lũy kế" = query range, KHÔNG stateful fold.</td><td>Mỗi nhãn map đúng một cặp token duy nhất; Hôm nay=<code>D..D</code>; cùng kỳ + cùng <code>now</code> → cùng khoảng; dùng timezone của flow, không UTC server.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>RD-8</td><td><strong>Query scope + partition pruning.</strong> <code>WHERE tenant_id=? AND dataset_id=? AND business_date BETWEEN ? AND ?</code> — dựa partition theo tháng để prune.</td><td>Explain plan prune về đúng partition trong kỳ; không full-scan toàn bảng.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>RD-9</td><td><strong>Phẳng <code>payload</code> jsonb → cột.</strong> Persist ghi mọi cột data vào <code>payload</code>; read bung ra thành cột theo <code>columns_raw</code>/<code>column_signature</code> của catalog để op sau (thao tác trên cột) dùng được. Thứ tự cột deterministic.</td><td>df trả ra có đúng tập cột theo catalog + <code>business_date</code>/<code>natural_key</code>; thứ tự cột ổn định giữa các lần chạy.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>RD-10</td><td><strong>Tenant khóa theo flow, không cross-tenant (parent R-8).</strong> Tenant lấy từ context của workflow (như persist), KHÔNG cho user chọn tenant khác. Danh sách dataset/portal khi chọn "data đã có" cũng lọc trong đúng tenant đó.</td><td>Không có UI/param chọn tenant khác; query luôn scope tenant của flow; catalog browser chỉ hiện dataset cùng tenant. KHÔNG bao giờ đọc <code>tenant='default'</code>.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>RD-11</td><td><strong>Chọn dataset — discriminated union 2 mode.</strong> (a) <code>{mode:"upstream", from_step}</code>: nếu workflow có persist → mặc định wire runtime <code>dataset_id</code> từ bước đó. (b) <code>{mode:"catalog", dataset_id}</code>: browser chỉ liệt kê portal/dataset thuộc tenant của authenticated principal, kèm <code>columns_raw</code>. Tenant là boundary backend, KHÔNG hiện selector và KHÔNG nhận từ client. Hai mode loại trừ nhau.</td><td>Backend reject config trộn/thiếu mode; upstream không gán id tĩnh; catalog API parameterized + tenant từ principal; response/UI không cho duyệt tenant khác.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>RD-12</td><td><strong>Output = frame + read-receipt, parity hai engine.</strong> Logical contract: <code>{frame, dataset_id, period_start, period_end, rows_read, business_dates_present, version_policy="latest_then_active", tenant_id, run_id, redaction_applied, pii_columns}</code>. Local executor và Temporal phải dùng cùng serializer/deserializer để downstream aggregate luôn nhận <code>pandas.DataFrame</code>, còn persisted step output là JSON-safe.</td><td>Trace cùng fixture qua local + Temporal: <code>${'{'}read_step.frame{'}'}</code> tới aggregate có cùng cột/row order/type contract; receipt JSON-safe và không làm mất frame downstream.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>RD-13</td><td><strong>PII redaction DataFrame fail-closed (parent R-7/R-8).</strong> Resolve <code>pii_policy</code> catalog qua <code>domain_redaction_policies</code>; adapter mask từng scalar cell ở đúng cột PII, giữ null, giữ column order và không đụng cột ngoài scope. Nếu policy/cột/type không resolve an toàn → fail-closed. V1 luôn trả bản masked cho <code>datasets.raw_read</code>; unmasked access ngoài scope.</td><td>Test string/number/date/null/nested value; cột PII masked, non-PII byte-equivalent, order ổn định; receipt ghi <code>redaction_applied</code> + <code>pii_columns</code>; không policy hợp lệ → không trả frame.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>RD-14</td><td><strong>Fail-loud, no silent-wrong.</strong> <code>dataset_id</code> không có trong catalog, kỳ resolve lỗi, catalog thiếu định nghĩa → raise rõ. Kỳ rỗng (0 dòng trong khoảng) = success + df rỗng + log (KHÔNG lỗi; "thiếu ngày" là việc của completeness-gate riêng).</td><td>dataset lạ/kỳ lỗi → fail có báo cáo; kỳ 0 dòng → df rỗng + <code>rows_read=0</code> + log, không raise.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>RD-15</td><td><strong>Audit mọi lần đọc raw (parent R-8).</strong> Đọc dữ liệu kế toán raw là auditable → ghi <code>audit_events</code>: <code>run_id, tenant, dataset_id, period, rows_read, principal (nếu có)</code>.</td><td>Mỗi read raw sinh 1 <code>audit_events</code> với đủ trường; verify được ai/khi/đọc dataset+kỳ nào.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>RD-16</td><td><strong>Determinism (parent R-1).</strong> Cùng kỳ (đã resolve cận ngày) + cùng raw + cùng version-set → df byte-identical, thứ tự dòng ổn định. Không <code>now()</code> ẩn trong logic đọc (kỳ resolve từ run-time là INPUT, xảy ra trước, deterministic khi đã cố định cận).</td><td>Chạy lại cùng kỳ trên cùng snapshot → df identical (cột + thứ tự dòng).</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>RD-17</td><td><strong>Trial honest, không để lại dữ liệu.</strong> Mode A dùng synthetic frame, không DB. Mode B chạy thật chuỗi <code>dataset_register → dataset_persist → dataset_read → downstream</code> trên PostgreSQL trong một transaction sandbox dùng chung qua generic <code>ActivityUnitOfWork</code>; <code>dataset_id</code> sinh runtime và truyền bằng DAG như production; cuối trial luôn rollback. Chỉ pass khi mọi bước executed thật, không simulated.</td><td>Mode B chứng minh runtime id + SQL + wiring thật; pass/fail đều không còn catalog row, business row, partition hoặc business audit trial; ghi một audit kết quả trial riêng ngoài sandbox, không chứa raw data.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>RD-18</td><td><strong>Boundary shape khớp persist.</strong> Read PHẢI đọc đúng shape persist ghi: <code>payload</code>/<code>version</code>/<code>status</code>/<code>natural_key</code>(encode khóa ghép)/<code>business_date</code>/<code>tenant_id</code>.</td><td>Viết read bằng cách đọc SONG SONG cả 2 phía (persist ghi ↔ read đọc); trace 1 giá trị E2E xuyên boundary (persist → read → df).</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>RD-19</td><td><strong>Đúng tầng harness-memory.</strong> Đọc từ Context-grounding dataset (domain data plane), KHÔNG từ <code>agent_episodic/semantic/procedural</code>.</td><td>Grep: 0 đọc business rows từ <code>agent_*</code>.</td><td><span class="pill p2">Should</span></td></tr>
+
+      <tr><td>RD-20</td><td><strong>Access raw finance qua permission riêng.</strong> Permission <code>datasets.raw_read</code> mặc định chỉ gồm <code>finance.tax_lead</code>, <code>finance.operator</code>, <code>finance.auditor</code>; <strong>không gồm <code>platform.admin</code></strong> và không dùng admin bypass. Gate tại catalog browser, publish/activate và manual/Mode-B run; scheduled run re-check authorization của actor/workflow grant, lỗi resolve → fail-closed. Activity vẫn enforce tenant + audit như defence-in-depth.</td><td>Platform admin mặc định nhận 403 và không thấy catalog/raw; ba finance role được cấp theo matrix; thu hồi permission chặn lần chạy sau; scheduler không có quyền ngầm chỉ vì actor là <code>scheduler</code>.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>RD-21</td><td><strong>Lookback guard qua config tập trung.</strong> Sau khi resolve range, chặn nếu <code>period_start</code> vượt cận. Khai env-backed setting <code>DATASET_READ_MAX_LOOKBACK</code> trong <code>Settings</code> (config.py), mặc định <strong>365d</strong>; activity chỉ import <code>settings</code>, CẤM <code>os.getenv</code> rải rác. Cách rollout/restart config là vận hành chuẩn, ngoài scope spec.</td><td>Kỳ vượt cận → fail-loud; setting được parse/validate từ env; grep không <code>os.getenv</code> trong activity; YTD hợp lệ trong cận 365d.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+    <p class="muted"><strong>Đưa sang "chưa làm (YAGNI)" — xem Open Questions:</strong> chế độ dynamic "hỏi kỳ bất kỳ lúc chạy" + <strong>quý/QTD</strong> (RQ-1).</p>
+  </section>
+
+  <!-- ═══ DESIGN ═══ -->
+  <h2>Design <span class="ok">APPROVED · IMPLEMENTED</span></h2>
+  <section class="card">
+    <h3>Vị trí trong pipeline (đối xứng ngược fetch)</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode good"><span class="t">dataset_read</span><span class="d">activity: query kỳ + version-active + phẳng payload → df</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">df thô</span><span class="d">rows chi tiết trong kỳ (mọi cột)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">aggregate op</span><span class="d">nhóm + gộp (group_by/sum) — CÓ SẴN</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">report op</span><span class="d">xuất báo cáo — CÓ SẴN</span></div>
+      </div>
+      <div class="flabel">Song song: cổng đối soát / completeness (spec riêng)</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">completeness gate</span><span class="d">so dải ngày kỳ vọng vs business_dates_present → thiếu ngày nào (SPEC RIÊNG, RQ-4)</span></div>
+        <span class="farrow">⟲</span>
+        <div class="fnode act"><span class="t">reconcile op</span><span class="d">sum(Gold)==sum(raw) — CÓ SẴN</span></div>
+      </div>
+      <div class="legend">
+        <span class="l-accent">Reuse op có sẵn</span>
+        <span class="l-ok">read chỉ trả df thô</span>
+        <span class="l-err">Anti: read tự aggregate/tự dựng report builder per-case</span>
+      </div>
+    </div>
+
+    <h3>Đặt đúng chỗ — activity, dispatch theo tên</h3>
+    <pre>services/runtime/activities/dataset_read.py
+  @register("dataset_read")
+  async def dataset_read(ctx, *, _step_config=None, **_): ...
+
+# Dispatch (đã có sẵn, executor.py): activity_name = step.activity or step.id
+#   → activities.get(activity_name) → REGISTRY["dataset_read"]
+# Tổ hiển thị (archetype): dataset_source (MỚI; category "ingest", delegation L3)
+#   register_archetype("dataset_source", config_schema=&lt;params read&gt;).
+#   archetype ≠ op-kind → KHÔNG đụng operation_kinds.schema.json / ARCHETYPE_OP_FAMILY.</pre>
+
+    <h3>Contract — config user KHAI lúc build</h3>
+    <pre>step.activity = "dataset_read"
+step.config = {
+  // ── Chọn dataset (2 mode, RD-11) ──
+  "dataset_ref": {                       // discriminated union, đúng 1 mode:
+     "mode": "upstream",
+     "from_step": "&lt;persist step id&gt;"    // wire ${<persist_step>.dataset_id} lúc runtime
+     // hoặc {"mode":"catalog", "dataset_id":"&lt;id thuộc tenant hiện tại&gt;"}
+  },
+  // ── Chọn KỲ (RD-6) ── (năm/quý/QTD/dynamic hoãn — YAGNI)
+  "period": "today | week_prev | wtd | mtd | month_prev | ytd",
+  // KHÔNG có "tenant" (khóa theo flow — RD-10).
+  // KHÔNG có group_by/aggregations (đó là của bước aggregate — RD-1).
+}
+// business_date range, version-policy, tenant → resolve tự động, user không khai.</pre>
+
+    <h3>Output — DataFrame + read-receipt (RD-12)</h3>
+    <pre>{ frame: &lt;df thô&gt;,                       // logical DataFrame; serializer parity local↔Temporal
+  dataset_id, tenant_id, run_id,
+  period_start, period_end,
+  rows_read,
+  business_dates_present: ["2026-09-01", ...],   // distinct — cho completeness-gate
+  version_policy: "latest_then_active",
+  redaction_applied: true|false,
+  pii_columns: [...] }</pre>
+    <p><strong>Engine parity:</strong> runtime giữ frame sống cho downstream; persisted step output dùng representation JSON-safe. Local executor và Temporal PHẢI dùng cùng serializer/deserializer boundary để <code>${'{'}read_step.frame{'}'}</code> luôn hydrate thành <code>pandas.DataFrame</code> trước <code>aggregate</code>. Test contract chạy cùng fixture trên cả hai engine.</p>
+
+    <h3>Kỳ → khoảng ngày (RD-6) — lớp mỏng trên <code>relative_date</code></h3>
+    <p><code>relative_date.py</code> resolve MỘT ngày (token <code>D-1</code>, <code>M-1:SOM</code>…) — một kỳ cần CẶP (đầu, cuối). Lớp mỏng map mỗi lựa chọn kỳ → 2 token, resolve qua <code>relative_date</code> với <code>now</code> (tz của flow):</p>
+    <table>
+      <tr><th>Kỳ (dropdown)</th><th>period_start</th><th>period_end</th><th>Ghi chú</th></tr>
+      <tr><td>Hôm nay</td><td><code>D</code></td><td><code>D</code></td><td>Đúng ngày hiện tại theo timezone của flow</td></tr>
+      <tr><td>Tuần trước</td><td><code>W-1:SOW</code></td><td><code>W-1:EOW</code></td><td>tuần Mon–Sun trước</td></tr>
+      <tr><td>Đầu tuần → nay (WTD)</td><td><code>D:SOW</code></td><td><code>D</code></td><td></td></tr>
+      <tr><td>MTD</td><td><code>D:SOM</code></td><td><code>D</code></td><td>từ đầu tháng đến nay</td></tr>
+      <tr><td>Tháng trước</td><td><code>M-1:SOM</code></td><td><code>M-1:EOM</code></td><td></td></tr>
+      <tr><td>YTD</td><td><code>D:SOY</code></td><td><code>D</code></td><td>từ đầu năm đến nay</td></tr>
+    </table>
+    <p><strong>Tất cả kỳ trên dựng được từ anchor SẴN CÓ</strong> — KHÔNG sửa <code>relative_date</code>. Kỳ năm bị bỏ khỏi v1 vì không có nhu cầu flow chạy theo năm; quý/QTD và kỳ tùy ý cũng hoãn YAGNI. Khi có nhu cầu thật sẽ mở rộng generic + test, không hardcode per-case.</p>
+
+    <h3>Lookback guard (RD-21) — cận kỳ chọn từ config tập trung</h3>
+    <p>Sau khi resolve range, kiểm <code>period_start</code> không vượt cận lookback tối đa. Cận = env-backed setting <code>DATASET_READ_MAX_LOOKBACK</code> trong <strong><code>Settings</code> (config.py)</strong>, mặc định <strong>365d</strong>; import <code>settings</code> ở activity, KHÔNG <code>os.getenv</code> rải rác. Vượt cận → fail-loud. Cách rollout/restart khi đổi env thuộc vận hành chuẩn, không phải contract feature. Đây là guard UX, KHÁC retention purge thật.</p>
+
+    <h3>Chọn dataset — 2 mode (RD-11)</h3>
+    <ul>
+      <li><strong>(a) Nội-flow:</strong> <code>{mode:"upstream", from_step}</code>. Vì <code>dataset_id</code> sinh runtime, read dùng wiring DAG <code>dataset_id = ${'{'}&lt;persist_step&gt;.dataset_id{'}'}</code>; KHÔNG gán id tĩnh lúc build.</li>
+      <li><strong>(b) Catalog browser:</strong> <code>{mode:"catalog", dataset_id}</code>. API lấy tenant từ authenticated principal, query parameterized đúng tenant rồi trả portal → dataset → <code>columns_raw</code>. UI không hiện tenant; request không có tenant; response không cần tenant. Control dùng lại <code>DatasetReferencePicker</code> ghi qua draft/form SoT hiện có, không dựng op-chain editor mới.</li>
+      <li>Backend fail-loud nếu thiếu <code>mode</code>, có cả <code>from_step</code> lẫn <code>dataset_id</code>, hoặc dataset không thuộc tenant.</li>
+    </ul>
+
+    <h3>Version-resolution + query (RD-5/RD-8) — mẫu PG</h3>
+    <pre>-- Chọn latest tổng thể trước; chỉ sau đó giữ key mà latest là active.
+WITH latest AS (
+  SELECT DISTINCT ON (business_date, natural_key) *
+  FROM domain.period_dataset_records
+  WHERE tenant_id = %(tenant)s
+    AND dataset_id = %(dataset_id)s
+    AND business_date BETWEEN %(period_start)s AND %(period_end)s
+  ORDER BY business_date, natural_key, version DESC
+)
+SELECT * FROM latest
+WHERE status = 'active'
+ORDER BY business_date, natural_key;
+-- BETWEEN trên partition key → partition pruning (RD-8).
+-- DISTINCT ON (…) ORDER BY … version DESC → bản mới nhất per key (RD-5).
+-- ⚠ Context7 verify PG16/17 trước code (§Technology).</pre>
+    <p><strong>Phẳng payload (RD-9):</strong> mỗi row có <code>payload</code> jsonb → bung thành cột theo <code>columns_raw</code> của catalog; kèm <code>business_date</code>, <code>natural_key</code>. Thứ tự cột theo catalog (deterministic). Không hardcode tên cột nghiệp vụ.</p>
+
+    <h3>Tái dùng &amp; trích module chung (DRY — RD-4)</h3>
+    <table>
+      <tr><th>Lấy lại</th><th>Viết mới cho dataset_read</th></tr>
+      <tr><td><code>_safe_ident</code>, cô lập <code>domain.*</code>, tenant scope (từ <code>_db_write.py</code> của spec ghi) → gom cùng module <code>_db_read.py</code></td><td>version-resolution query; kỳ→range; phẳng payload; read-receipt; PII redact; catalog resolve; symbolic dataset_ref</td></tr>
+      <tr><td>role least-privilege trên <code>domain.*</code></td><td>Tạo <code>domain_reader</code> chỉ USAGE+SELECT. Activity bắt buộc <code>SET LOCAL ROLE domain_reader</code>; thiếu/không set được → fail-closed, không fallback app role.</td></tr>
+    </table>
+
+    <h3>PII (RD-13) — redact trên đọc, fail-closed</h3>
+    <ul>
+      <li>Đọc <code>pii_policy</code> từ catalog → resolve policy SoT → adapter mask từng scalar cell ở đúng cột PII; giữ null, giữ thứ tự cột, không đổi cột ngoài scope.</li>
+      <li>V1 <code>datasets.raw_read</code> luôn nhận bản masked. Quyền unmasked chưa làm.</li>
+      <li>Fail-closed nếu policy, cột hoặc kiểu giá trị không thể mask an toàn; receipt ghi <code>redaction_applied</code> + <code>pii_columns</code>.</li>
+      <li>Gold (aggregate bước sau, vd revenue-by-shop) PII-free → chia sẻ rộng an toàn (parent "least-privilege free").</li>
+    </ul>
+
+    <h3>Authorization raw dataset (RD-20)</h3>
+    <p>Thêm permission matrix <code>datasets.raw_read</code>, mặc định chỉ <code>finance.tax_lead</code>, <code>finance.operator</code>, <code>finance.auditor</code>; <strong>không có <code>platform.admin</code></strong> và không admin bypass. Gate tại catalog API, publish/activate workflow và manual/Mode-B run. Scheduled run re-check authorization thay vì cấp quyền ngầm cho actor <code>scheduler</code>; không resolve được → fail-closed. Tenant isolation trong activity là lớp defence-in-depth riêng.</p>
+
+    <h3>Trial Mode A/B + transaction sandbox (RD-17)</h3>
+    <ul>
+      <li><strong>Mode A:</strong> synthetic frame theo contract, không truy cập DB.</li>
+      <li><strong>Mode B:</strong> mở một PostgreSQL transaction sandbox dùng chung; chạy thật <code>dataset_register → dataset_persist → dataset_read → aggregate/report</code>. Runtime <code>dataset_id</code> truyền qua DAG như production. Chỉ xanh khi mọi bước executed, không simulated.</li>
+      <li><strong>Cleanup:</strong> luôn rollback trong <code>finally</code>, nên catalog row, business row, partition DDL và business audit trong sandbox đều biến mất. Sau rollback chỉ ghi audit kết quả trial riêng, không raw data.</li>
+      <li><strong>Generic tier:</strong> tạo <code>ActivityUnitOfWork</code>/<code>activity_connection</code>; production không có UoW thì activity sở hữu transaction như hiện tại, trial có UoW thì các DB activity dùng cùng connection và không tự commit/close. Primitive này generic cho DB activities, không hardcode dataset case.</li>
+      <li><strong>Giới hạn:</strong> sandbox chạy trong trial runner cùng process; production Temporal vẫn dùng transaction riêng per activity. Contract nghiệp vụ, serializer và DAG phải có parity test; transaction trial có timeout/row ceiling để không giữ lock dài.</li>
+    </ul>
+
+    <h3>Activity này TUYỆT ĐỐI KHÔNG làm (chống bias)</h3>
+    <p>Aggregate/group · reconcile · dựng report · tự kiểm "đủ ngày" (spec riêng) · đọc mọi version hoặc lọc active trước khi chọn latest (phải latest-then-active) · dùng insert-time thay business_date · rẽ nhánh theo use case · hardcode cột shop/amount · cho chọn tenant khác · đọc <code>agent_*</code> · trả data khi PII policy không resolve.</p>
+
+    <h3>Technology verification (Context7 — <span class="err">PENDING, MCP chưa kết nối lúc soạn</span>)</h3>
+    <table>
+      <tr><th>Pattern</th><th>Trạng thái</th></tr>
+      <tr><td>PG <code>DISTINCT ON (…) ORDER BY … version DESC</code> trong CTE, sau đó lọc <code>status='active'</code> (latest-then-active)</td><td class="err">Cần Context7 verify PG16/17 trước code; tài liệu PostgreSQL 17 chính thức đã xác nhận <code>DISTINCT ON</code> chọn row đầu theo <code>ORDER BY</code>.</td></tr>
+      <tr><td>PG <code>jsonb ->></code> / <code>jsonb_populate_record</code>-style phẳng payload → cột</td><td class="err">Cần verify PG16/17 trước code</td></tr>
+      <tr><td>Partition pruning trên <code>business_date BETWEEN</code> (<code>enable_partition_pruning</code>)</td><td><span class="ok">OK</span> — đã verify ở spec cha (partitioning)</td></tr>
+      <tr><td><code>relative_date.py</code> (anchor SẴN CÓ, không sửa), <code>Settings</code>/config.py (lookback), <code>audit_events</code>, <code>redactor.py</code>/<code>domain_redaction_policies</code>, <code>dataset_catalog</code>, <code>period_dataset_records</code>, <code>_db_write.py</code> plumbing</td><td><span class="ok">OK</span> — primitive nền, không dep mới</td></tr>
+    </table>
+    <p class="muted">Bắt buộc chạy Context7 (resolve-library-id + query-docs cho PostgreSQL 16/17) verify 2 dòng đỏ TRƯỚC khi implement — working-model §1.1.</p>
+
+    <h3>Boundary shape — khớp với persist (RD-18, review-quality §5.3)</h3>
+    <table>
+      <tr><th>Field</th><th>persist ghi</th><th>read đọc</th></tr>
+      <tr><td><code>payload</code> jsonb</td><td>mọi cột data</td><td>phẳng lại đúng key theo catalog</td></tr>
+      <tr><td><code>version</code></td><td>tăng, giữ bản cũ</td><td>chỉ lấy max active</td></tr>
+      <tr><td><code>status</code></td><td>soft-delete</td><td>lọc <code>active</code></td></tr>
+      <tr><td><code>natural_key</code></td><td>khóa ghép encode từ catalog</td><td>decode cùng quy tắc</td></tr>
+      <tr><td><code>business_date</code></td><td>partition key</td><td>range filter đúng tz/định nghĩa catalog</td></tr>
+      <tr><td><code>tenant_id</code></td><td>từ catalog/run</td><td>scope theo tenant của flow</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══ TASKS ═══ -->
+  <h2>Tasks <span class="ok">APPROVED · IMPLEMENTED</span></h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>RT-0</td><td><strong>Prereq (dependency):</strong> bảng <code>period_dataset_records</code> + <code>dataset_catalog</code> phải tồn tại (spec cha / spec ghi DT-0). Read CONSUME, KHÔNG tự tạo bảng.</td><td>B/M</td><td>parent T-1, persist DT-0</td><td>✅</td></tr>
+      <tr><td>RT-1</td><td><strong>Context7 verify</strong> (khi MCP kết nối): PG16/17 <code>DISTINCT ON</code> latest-then-active + phẳng <code>jsonb</code>; ghi kết quả vào §Technology. Official PG17 docs đã được đọc làm evidence sơ bộ, không thay gate Context7 của project.</td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td>RT-2</td><td><strong>Lookback guard:</strong> thêm env-backed <code>DATASET_READ_MAX_LOOKBACK</code> (default 365d) vào <code>Settings</code>; validate sau khi resolve range; KHÔNG <code>os.getenv</code> rải rác. Năm/quý/QTD/dynamic ngoài scope.</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>RT-3</td><td><strong>Lớp "kỳ → khoảng ngày":</strong> map nhãn rõ nghĩa (Hôm nay/Tuần trước/WTD/MTD/Tháng trước/YTD) → cặp anchor sẵn có → resolve theo timezone flow; bảng test từng kỳ.</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>RT-4</td><td><strong>DB primitives:</strong> <code>activities/_db_read.py</code> + role <code>domain_reader</code> fail-closed; generic <code>ActivityUnitOfWork/activity_connection</code> hỗ trợ transaction owner production và shared rollback-only sandbox trial.</td><td>M</td><td>RT-0</td><td>✅</td></tr>
+      <tr><td>RT-5</td><td><strong>Archetype + activity:</strong> đăng ký <code>dataset_source</code> category <code>ingest</code>, L3; <code>dataset_read</code> resolve discriminated dataset ref + kỳ, chọn latest tổng thể rồi lọc active, phẳng payload, PII mask, trả frame+receipt có serializer parity local/Temporal.</td><td>M</td><td>RT-3, RT-4</td><td>✅</td></tr>
+      <tr><td>RT-6</td><td><strong>Catalog browser + dataset ref:</strong> tenant-scoped typed API; reusable <code>DatasetReferencePicker</code>; upstream/catalog modes loại trừ nhau; không tenant selector/request; persist qua DraftState/form/HYDRATE.</td><td>M</td><td>RT-5</td><td>✅</td></tr>
+      <tr><td>RT-7</td><td><strong>Governance + PII + audit:</strong> permission <code>datasets.raw_read</code> mặc định tax lead/operator/auditor, không platform admin; gate catalog/publish/activate/manual/Mode-B/schedule; DataFrame PII adapter fail-closed; audit mọi read.</td><td>M</td><td>RT-5, RT-6</td><td>✅</td></tr>
+      <tr><td>RT-8</td><td><strong>Trial + fail-loud:</strong> Mode A synthetic/no DB; Mode B chạy register→persist→read→downstream thật trong shared PG sandbox, runtime id qua DAG, always rollback + audit trial riêng; dataset/kỳ/catalog lỗi raise, kỳ rỗng success.</td><td>M</td><td>RT-4..RT-7</td><td>✅</td></tr>
+      <tr><td>RT-9</td><td><strong>Test case ZaloPay + dataset synthetic thứ 2</strong> (chứng minh generic): cùng activity đọc 2 dataset cột khác nhau chỉ bằng chọn dataset, 0 code mới. E2E: persist(portal) → dataset_read(kỳ) → df → aggregate → report. KHÔNG hardcode <code>zalopay_*</code>. PG-only, E2E qua kind cluster.</td><td>M</td><td>RT-5..RT-8</td><td>🔄 PostgreSQL focused suite xanh; chờ được cấp quyền rebuild/redeploy để chạy kind E2E qua ingress.</td></tr>
+      <tr><td>RT-10</td><td>Senior review (review-quality: correctness + boundary-shape persist↔read + tech-freshness) + security scan trước commit.</td><td>M/A</td><td>RT-1..RT-9</td><td>✅ Independent senior review không còn P0/P1; security scan CLEAN. Kind E2E + RAI là release gates còn lại.</td></tr>
+    </table>
+    <p class="muted">⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. B=KhoiPD (kiến trúc/approve), M=DiepPNN (implement), A=human approver (L3+). Change <strong>L3+</strong> (dữ liệu tài chính) → cần A hoàn tất Responsible AI Checklist trước merge (bmad.md).</p>
+  </section>
+
+  <!-- ═══ VERIFICATION ═══ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><strong>RD-2:</strong> dataset synthetic thứ 2 (cột khác hẳn) đọc được chỉ bằng chọn dataset → 0 code mới.</li>
+      <li><strong>RD-3:</strong> grep — không thêm entry <code>operation_kinds.schema.json</code>/<code>ARCHETYPE_OP_FAMILY</code>/<code>_OP_KIND_TO_AGENT_TYPE</code>; <code>test_op_family.py</code> + persona tests xanh không đổi.</li>
+      <li><strong>RD-5:</strong> latest active được trả; latest non-active làm key biến mất, không hồi sinh active version cũ.</li>
+      <li><strong>RD-6:</strong> bảng test Hôm nay/Tuần trước/WTD/MTD/Tháng trước/YTD; không có kỳ năm/quý/QTD; <code>relative_date.py</code> không sửa.</li>
+      <li><strong>RD-21:</strong> kỳ vượt cận lookback → fail-loud; đổi setting trong <code>Settings</code> → cận đổi; grep không <code>os.getenv</code> trong <code>dataset_read.py</code>.</li>
+      <li><strong>RD-8:</strong> explain plan prune đúng partition trong kỳ.</li>
+      <li><strong>RD-9:</strong> df có đúng tập cột theo catalog, thứ tự cột ổn định.</li>
+      <li><strong>RD-10:</strong> không có path chọn tenant khác; query luôn scope tenant flow; catalog browser chỉ hiện dataset cùng tenant.</li>
+      <li><strong>RD-11:</strong> mode (a) dùng đúng dataset bước persist ghi (symbolic, runtime); mode (b) chọn từ catalog trong tenant.</li>
+      <li><strong>RD-13:</strong> dataset có PII → cột PII bị mask; khai PII mà policy không resolve → fail-loud.</li>
+      <li><strong>RD-17:</strong> Mode B sinh dataset_id runtime, chạy thật toàn chain, 0 simulated; pass/fail đều rollback sạch; Mode A không DB.</li>
+      <li><strong>RD-20:</strong> platform admin mặc định 403; catalog/raw chỉ finance roles đã chốt; scheduled run không có quyền ngầm.</li>
+      <li><strong>RD-12:</strong> cùng fixture qua local và Temporal → aggregate nhận DataFrame tương đương, persisted receipt JSON-safe.</li>
+      <li><strong>RD-14:</strong> dataset lạ/kỳ lỗi → fail có báo cáo; kỳ 0 dòng → df rỗng + log, không raise.</li>
+      <li><strong>RD-15:</strong> mỗi read raw sinh 1 <code>audit_events</code> đủ trường.</li>
+      <li><strong>RD-16:</strong> chạy lại cùng kỳ trên cùng snapshot → df identical.</li>
+      <li><strong>RD-18:</strong> trace 1 giá trị E2E persist → read → df (boundary khớp).</li>
+      <li><strong>RD-19:</strong> grep 0 đọc business rows từ <code>agent_*</code>.</li>
+      <li>Tests PG-only (harness thật); E2E qua kind cluster (deploy.md §11), không uvicorn đơn lẻ.</li>
+    </ul>
+  </section>
+
+  <!-- ═══ OPEN QUESTIONS ═══ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision / Status</th></tr>
+      <tr><td>RQ-1</td><td>Chế độ "hỏi lúc chạy" (chọn tháng/tuần/năm bất kỳ) + <strong>quý/QTD</strong> — làm chưa?</td><td><span class="defer">CHƯA LÀM — YAGNI</span> Quyết 2026-09-08: bản đầu chỉ dropdown kỳ tương đối (mặc định), <strong>KHÔNG</strong> quý/QTD, <strong>KHÔNG</strong> nhập kỳ tuỳ ý lúc chạy. Cả hai thêm sau không phá kiến trúc (quý = mở rộng <code>relative_date</code> generic; dynamic = date-input run-form sẵn có). Gộp RQ-2 (quý dương lịch/tài chính) vào đây — chỉ xét khi thực sự làm quý.</td></tr>
+      <tr><td>RQ-3</td><td>Raw = finance-only enforce ở đâu?</td><td><span class="ok">Chốt</span> <code>datasets.raw_read</code> gate catalog + lifecycle + run/trial/schedule; activity enforce tenant + audit defence-in-depth. Default tax lead/operator/auditor, <strong>không platform admin</strong>.</td></tr>
+      <tr><td>RQ-4</td><td>Cổng "kiểm đủ ngày" (thiếu ngày 3,4,7…) đặt ở đâu?</td><td><span class="defer">OUT OF SCOPE spec này</span> — là <strong>spec RIÊNG</strong> đứng sau. Spec đọc CHỈ có nghĩa vụ để lộ <code>business_dates_present</code> trong receipt cho spec kia dùng (đã ghi ở §Design). Không phải câu hỏi cần quyết ở đây.</td></tr>
+      <tr><td>RQ-5</td><td>Chặn kỳ chọn theo giới hạn lookback.</td><td><span class="ok">Chốt</span> Env-backed <code>Settings.DATASET_READ_MAX_LOOKBACK</code> mặc định 365d; validate sau resolve. Không mô tả deployment; khác retention purge.</td></tr>
+      <tr><td>RQ-6</td><td>DB role read-only.</td><td><span class="ok">Chốt</span> Tạo <code>domain_reader</code> chỉ USAGE+SELECT; read bắt buộc set role, thiếu role → fail-closed.</td></tr>
+      <tr><td>RQ-7</td><td>Kỳ rỗng (0 dòng) — success df rỗng hay cảnh báo?</td><td><span class="ok">Chốt</span> <strong>success + df rỗng + log</strong> (RD-14). "Thiếu ngày" là việc completeness-gate riêng (RQ-4), không phải read.</td></tr>
+      <tr><td>RQ-8</td><td>Cơ chế symbolic ref (mode a) tới bước <code>dataset_persist</code> resolve <code>dataset_id</code> lúc chạy.</td><td><span class="ok">Chốt</span> Dùng wiring DAG sẵn có: read wire input <code>dataset_id = ${'{'}&lt;persist_step&gt;.dataset_id{'}'}</code> từ receipt persist (D-12). Không channel mới. <em>Điều kiện: persist receipt expose <code>dataset_id</code> như field DAG resolve được — confirm với chủ spec persist.</em></td></tr>
+      <tr><td>RQ-9</td><td>Trial kiểm chứng runtime dataset_id mà không để lại dữ liệu thế nào?</td><td><span class="ok">Chốt</span> Mode B dùng generic shared PostgreSQL transaction sandbox/Activity UoW, chạy register→persist→read thật rồi always rollback; Mode A synthetic/no DB.</td></tr>
+      <tr><td>RQ-10</td><td>Catalog có cho chọn tenant không?</td><td><span class="ok">Chốt</span> Không. Backend lấy tenant từ principal và chỉ trả portal/dataset tenant đó; UI/request không có tenant selector.</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══ REFERENCES ═══ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Spec cha: <a href="period-dataset-retention.html"><code>period-dataset-retention.html</code></a> (raw=SoT, medallion, R-3 báo cáo lũy kế, R-6 reconcile, R-7 retention/PII, R-8 access). Activity này hiện thực đường ĐỌC của R-3.</li>
+      <li>Spec anh em (ghi): <a href="dataset-persist-activity.html"><code>dataset-persist-activity.html</code></a> — boundary shape phải khớp (payload/version/status/natural_key/business_date/tenant); module <code>_db_write.py</code>, catalog register-or-get.</li>
+      <li>Code chạm: <code>services/runtime/activities/</code> (<code>__init__.py</code> register/get, shared DB connection/UoW primitives, <code>_db_read.py</code> mới, <code>dataset_read.py</code> mới), <code>executor.py</code>/<code>workflow.py</code> (frame serializer parity), <code>agent_types/</code> (<code>dataset_source</code> category <code>ingest</code>), trial runner, typed dataset-catalog API + reusable picker, permission matrix, <code>config.py</code>/<code>Settings</code>, PII adapter/audit và migration <code>domain_reader</code>. <code>relative_date.py</code> không sửa.</li>
+      <li>Steering: <code>harness-first</code>, <code>architecture-conformance</code>, <code>infrastructure</code>, <code>security-precommit</code>, <code>bmad</code>, <code>review-quality</code>, <code>working-model</code>.</li>
+      <li>Compliance: Nghị định 13/2023 (PDPD — PII đọc/redact), Luật Kế toán VN (retention — spec cha).</li>
+    </ul>
+  </section>
+
+  <!-- ═══ REVIEWER LOG ═══ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-09-08</h3>
+    <p>Soạn bởi M (DiepPNN) sau nhiều vòng thảo luận + trace codebase (<code>operations/base.py</code> op=deterministic/no-I/O → read phải là activity; <code>activities/__init__.py</code>/<code>db_bulk_insert.py</code> plumbing; <code>operations/{aggregate,report,reconcile}.py</code> reuse bước sau; <code>relative_date.py</code> resolve 1 ngày + anchor). Chốt: read = <strong>activity <code>dataset_read</code></strong> trên archetype MỚI <code>dataset_source</code> (category input), output = df thô (version-active + phẳng payload), đối xứng ngược <code>fetch</code>. <strong>Context7 verify PENDING</strong> (MCP chưa kết nối) — 2 mẫu PG read đánh dấu cần verify trước code (RT-1). <strong>Chưa code</strong> — spec-only, chờ KhoiPD (B) approve Requirements/Design/Tasks (out-of-band). Change <strong>L3+</strong> (dữ liệu tài chính) → cần A hoàn tất Responsible AI Checklist trước merge.</p>
+
+    <h3>Pass 2 — 2026-09-08 (chốt 7 quyết định — DiepPNN)</h3>
+    <p>Sau vòng review Open Questions với DiepPNN, cập nhật: (1) <strong>Quý/QTD → YAGNI</strong> (đảo quyết định Pass 1) — bỏ khỏi dropdown + bỏ task mở rộng <code>relative_date</code>; RD-6 còn ngày/tuần/WTD/MTD/tháng-trước/năm/YTD (đều từ anchor sẵn có). Gộp RQ-2 vào RQ-1. (2) <strong>RQ-3</strong> chốt authz ở tầng workflow + audit. (3) <strong>RQ-4</strong> hạ thành OUT-OF-SCOPE (spec riêng) — spec đọc chỉ để lộ <code>business_dates_present</code>. (4) <strong>RQ-5</strong> chốt: lookback guard đọc từ <code>Settings</code> (config.py), mặc định 1 năm (RD-21/RT-2 mới), KHÔNG <code>os.getenv</code> rải rác. (5) <strong>RQ-6</strong> giữ (kiểm + tạo role read-only nếu thiếu). (6) <strong>RQ-7</strong> chốt df rỗng. (7) <strong>RQ-8</strong> chốt: symbolic ref = wiring DAG <code>${'{'}persist_step.dataset_id{'}'}</code> từ receipt persist, không channel mới. <strong>Chưa code</strong> — chờ KhoiPD approve.</p>
+
+    <h3>Pass 3 — 2026-09-09 (pre-implementation decisions — DiepPNN)</h3>
+    <p>Đã hợp nhất 12 quyết định vào Requirements/Design/Tasks/Verification: category <code>ingest</code>; bỏ scope quý cũ và kỳ năm; env-backed lookback không mô tả deploy; latest-then-active; frame parity local/Temporal; trial Mode B bằng generic shared transaction sandbox với runtime dataset_id + always rollback; catalog tenant-scoped không tenant selector; <code>datasets.raw_read</code> không cấp mặc định cho platform admin; <code>domain_reader</code> fail-closed; PII DataFrame adapter; tên kỳ rõ nghĩa. Official PostgreSQL 17 docs được kiểm tra sơ bộ cho DISTINCT ON/JSON/partition pruning; RT-1 Context7 vẫn là gate trước code. <strong>Chưa implement</strong>; Requirements/Design/Tasks vẫn chờ approval out-of-band.</p>
+
+    <h3>Pass 4 — 2026-09-09 (implementation + senior review)</h3>
+    <p>Đã implement activity/archetype, period resolver, immutable run as-of, latest-then-active SQL, PII DataFrame adapter, tenant-scoped catalog/UI, finance-only permission và lifecycle/scheduled gates, read-only DB role, local/Temporal frame parity, composite sink register→persist, runtime DAG wiring và Mode A/B trial contract. Senior review đã đóng các finding P1/P2 trong scope. Static/focused verification đạt; full PostgreSQL harness, rebuild/deploy và kind E2E chưa chạy theo điểm dừng của owner. Không ghi nhận commit/push trong pass này.</p>
+    <h3>Pass 5 — 2026-09-23 (human approval + authz review)</h3>
+    <p>Human owner phê duyệt out-of-band Requirements/Design/Tasks của spec con. Review đã đóng bypass quyền qua executable shape <code>data._activity="dataset_read"</code> và sửa scheduled authorization dùng publisher grant đã được server stamp thay vì buộc publisher trùng creator. PostgreSQL focused tests: auth/graph 19 pass, persist/read 42 pass, catalog/store/trial 9 pass. Focused FE 4 pass và ESLint diff sạch; full TypeScript gate còn hai lỗi pre-existing ngoài scope, đã ghi TD-0224 (ledger dedup 2026-10-01 renumber từ TD-0173/TD-0210 trùng). E2E kind/UI và Responsible AI approval vẫn pending.</p>
+    <h3>Pass 6 — 2026-09-28 (server-owned grant remediation)</h3>
+    <p><strong>Verdict code: APPROVED trong scope; release gate: INCOMPLETE.</strong> Mọi definition write boundary create/update/clone/publish đều strip metadata quyền do client gửi và server re-stamp theo principal thật; definition active/đã schedule không được sửa tại chỗ; lúc bật lịch phải là workflow active và grant được cấp lại theo scheduling principal. Scheduled fire kiểm exact grant shape, issuer/version/tenant, live role và permission matrix nên grant giả hoặc role bị thu hồi fail-closed. PostgreSQL focused persist/read/authz/role <strong>83 pass</strong>; orphan schedule proof <strong>2 pass</strong>; secret scan CLEAN. Kind E2E chưa chạy vì lượt redeploy không được cấp quyền; Responsible AI checklist vẫn pending.</p>
+  </section>
+
+</div>
+</body>
+</html>

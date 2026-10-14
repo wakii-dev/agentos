@@ -1,0 +1,122 @@
+{
+  "$schema": "https://ho-agentops/dsl/v1.json",
+  "id": "longchau.ewallet.v1",
+  "name": "Long Châu — Đối soát ví điện tử",
+  "description": "Đối soát Báo cáo quỹ (Report FRT) vs Bravo TK 1131004001. Phát hiện chênh lệch giữa Report và Bravo cho giao dịch ví điện tử.",
+  "version": "1.0.0",
+  "domain": "longchau",
+  "owner_role": "longchau.accounting_lead",
+  "approver_role": "longchau.approver",
+  "inputs": [
+    {
+      "name": "tu_ngay",
+      "type": "date",
+      "format": "dd/MM/yyyy",
+      "required": true
+    },
+    {
+      "name": "den_ngay",
+      "type": "date",
+      "format": "dd/MM/yyyy",
+      "required": true
+    },
+    {
+      "name": "report_quy_file",
+      "type": "file",
+      "accept": [".csv"],
+      "required": false,
+      "description": "Báo cáo quỹ from report.frt.vn/fafFundReport"
+    },
+    {
+      "name": "bravo_file",
+      "type": "file",
+      "accept": [".xlsx"],
+      "required": false,
+      "description": "Bravo bảng kê chứng từ TK 1131004001"
+    },
+    {
+      "name": "live_mode",
+      "type": "boolean",
+      "required": false,
+      "default": false
+    }
+  ],
+  "steps": [
+    {
+      "id": "fetch_report_quy",
+      "type": "action",
+      "title": "Tải Báo cáo quỹ từ Report FRT",
+      "activity": "longchau.ewallet.fetch_report_quy",
+      "description": "TBD wiring — fetch from report.frt.vn, filter Ví điện tử + Chuyển khoản/Zalopay",
+      "guard": "live_mode == true",
+      "inputs": {"tu_ngay": "${tu_ngay}", "den_ngay": "${den_ngay}"},
+      "outputs": ["report_quy_file"]
+    },
+    {
+      "id": "fetch_bravo",
+      "depends_on": ["fetch_report_quy"],
+      "type": "action",
+      "title": "Tải bảng kê Bravo TK 1131004001",
+      "activity": "longchau.ewallet.fetch_bravo",
+      "description": "TBD wiring — fetch from Bravo",
+      "guard": "live_mode == true",
+      "inputs": {"tu_ngay": "${tu_ngay}", "den_ngay": "${den_ngay}"},
+      "outputs": ["bravo_file"]
+    },
+    {
+      "id": "transform_report",
+      "depends_on": ["fetch_bravo"],
+      "type": "transform",
+      "title": "Xử lý Báo cáo quỹ",
+      "activity": "longchau.ewallet.transform_report_quy",
+      "description": "TBD wiring — filter Thu, Ví điện tử, Chuyển khoản+Zalopay",
+      "inputs": {"file": "${report_quy_file}"},
+      "outputs": ["df_report"]
+    },
+    {
+      "id": "transform_bravo",
+      "depends_on": ["transform_report"],
+      "type": "transform",
+      "title": "Xử lý Bravo TK 1131004001",
+      "activity": "longchau.ewallet.transform_bravo",
+      "description": "TBD wiring — filter rows with RSA order number",
+      "inputs": {"file": "${bravo_file}"},
+      "outputs": ["df_bravo"]
+    },
+    {
+      "id": "reconcile",
+      "depends_on": ["transform_bravo"],
+      "type": "reconcile",
+      "title": "Đối soát Report quỹ vs Bravo",
+      "activity": "longchau.ewallet.reconcile",
+      "description": "TBD wiring — match by Số đơn RSA",
+      "inputs": {"df_report": "${df_report}", "df_bravo": "${df_bravo}"},
+      "outputs": ["reconcile_result"]
+    },
+    {
+      "id": "detect",
+      "depends_on": ["reconcile"],
+      "type": "rules",
+      "title": "Phát hiện chênh lệch",
+      "activity": "longchau.ewallet.detect_discrepancies",
+      "description": "TBD wiring",
+      "inputs": {"df_report": "${df_report}", "df_bravo": "${df_bravo}"},
+      "outputs": ["discrepancy_result"]
+    },
+    {
+      "id": "report",
+      "depends_on": ["detect"],
+      "type": "report",
+      "title": "Xuất kết quả đối chiếu ví",
+      "activity": "longchau.ewallet.write_reports",
+      "description": "TBD wiring — write ket_qua_doi_chieu_Vi.xlsx",
+      "inputs": {"reconcile_result": "${reconcile_result}", "discrepancy_result": "${discrepancy_result}"},
+      "outputs": ["artifacts"]
+    }
+  ],
+  "permissions": {
+    "run": ["longchau.accounting_lead", "longchau.operator"],
+    "approve": ["longchau.approver"],
+    "view": ["longchau.accounting_lead", "longchau.operator", "longchau.approver", "longchau.auditor"]
+  }
+}

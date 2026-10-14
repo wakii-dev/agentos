@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Portal v2 Engine — ER-2 Reconciliation Read Model</title>
+<style>
+  :root{--bg:#f5f5f7;--card:#fff;--ink:#1d1d1f;--muted:#6e6e73;--line:#e3e3e6;--accent:#0071e3;--ok:#1d8a4e;--warn:#b25000;--err:#c4264a;--code-bg:#f2f2f4;font-synthesis:none;-webkit-font-smoothing:antialiased}
+  @media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--ink:#f5f5f7;--muted:#98989d;--line:#2c2c2e;--accent:#2997ff;--ok:#30d158;--warn:#ff9f0a;--err:#ff453a;--code-bg:#2c2c2e}}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;line-height:1.6;padding:48px 20px}.wrap{max-width:940px;margin:0 auto}h1{font-size:32px;letter-spacing:-.02em;margin:0 0 4px}.sub{color:var(--muted);font-size:15px;margin-bottom:32px}h2{font-size:22px;letter-spacing:-.01em;margin:40px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}h3{font-size:17px;margin:24px 0 8px}section.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px 28px;margin-bottom:20px}code,pre{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace}code{background:var(--code-bg);padding:1px 6px;border-radius:5px;font-size:13px}pre{background:var(--code-bg);padding:14px 16px;border-radius:10px;overflow-x:auto;font-size:12.5px;line-height:1.5}table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}.pill,.gate{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600}.p1,.gate{background:rgba(178,80,0,.14);color:var(--warn)}.p2{background:rgba(0,113,227,.12);color:var(--accent)}.ok{color:var(--ok);font-weight:600}.warn{color:var(--warn);font-weight:600}.muted{color:var(--muted)}ul,ol{padding-left:22px}li{margin:4px 0}.diagram{margin:20px 0}.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:0;margin:16px 0}.fnode{flex:1 1 0;min-width:130px;background:var(--code-bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px}.fnode .t{font-weight:600;display:block;margin-bottom:2px}.fnode .d{color:var(--muted);font-size:12px}.fnode.good{border-color:var(--ok)}.fnode.act{border-color:var(--accent)}.farrow{align-self:center;color:var(--muted);font-size:20px;padding:0 10px;flex:0 0 auto}.legend{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0;font-size:12px;color:var(--muted)}.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:middle}.legend .l-ok::before{background:var(--ok)}.legend .l-accent::before{background:var(--accent)}
+</style>
+</head>
+<body><div class="wrap">
+  <h1>Portal v2 Engine — ER-2 Reconciliation Read Model</h1>
+  <div class="sub">Spec slug <code>portal-v2-engine-er2-reconciliation-read-model</code> · Owner <code>M / Agent D2</code> · Approver <code>KhoiPD (B)</code> · Born 2026-09-10</div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-09-10</td><td>Context7 technology validation (Kiro, chỉ validation — KHÔNG implement): verified FastAPI, psycopg 3, pandas, PyArrow/Parquet qua Context7 official docs + latest-stable cross-check, và code-verified repo-native TableRef/MinIO (<code>table_transport.py</code>, <code>table_io.py</code>, <code>_s3.py</code>, <code>s3_client.py</code>, <code>metrics.py</code>, <code>config.py</code>). Điền bảng Technology verification (library id · latest stable · repo range · APIs verified · deprecated · verdict · ngày). Verdict: 4/5 COMPATIBLE; pandas COMPATIBLE-có-điều-kiện do range <code>&gt;=2.2</code> float qua breaking pandas 3.0 → cần B quyết pin. Không sửa Requirements/API contract/production code; Design approval vẫn là gate ngoài tài liệu.</td></tr>
+    <tr><td>2026-09-10</td><td>Pre-implementation readiness review: xác nhận ER-2 là thay đổi xuyên execution boundary, provenance, persistence và read path; không phải route reshape. Ghi nhận ratchet hiện tại (<code>run_agent_spec_exec.py</code> 501 LOC, <code>store.py</code> 956 LOC, <code>app.py</code> 499 LOC, <code>table_transport.py</code> 396 LOC), chốt không mở rộng các file đã chạm/vượt trần và bổ sung Context7 verification packet. Không có code implementation; ba approval gate và Context7 vẫn pending.</td></tr>
+    <tr><td>2026-09-10</td><td>B chốt OQ-1→OQ-12 theo recommendations: multi-measure; technical <code>_match</code> semantics; explicit expected periods; multi-step; cursor pagination; file/sheet/row provenance; typed not-available; PG+MinIO hybrid; masked-by-default; run opt-in; projection failure làm trust degraded nhưng không đổi core run success; retention theo run/artifact. <span class="gate">Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+    <tr><td>2026-09-10</td><td>Initial planning draft riêng ER-2: generic opt-in write-time projection, multi-measure/multi-step, row provenance, PostgreSQL summary + MinIO detail, paginated read endpoint.</td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Run engine hiện lưu run, step inputs/outputs/log, artifacts, source-file index, audit và approvals. Operation <code>reconcile</code> đã outer-join hai bảng theo key, so <code>compare_fields</code> trong tolerance và đánh dấu từng row bằng <code>_match = match | missing_left | missing_right | mismatch</code>. Tuy nhiên chưa có read-model ổn định trả totals, phần đã/không phân bổ, chênh lệch chưa giải thích, coverage và provenance cấp row.</p>
+    <p>ER-2 bổ sung một capability <strong>Validation + AgentOps generic</strong>. Khi run opt-in, engine tạo reconciliation projection ngay tại execution boundary; endpoint mới chỉ đọc projection đã xác minh, không parse Excel/report text và không tính lại đối soát trong request path.</p>
+    <p><strong>BMAD.</strong> B/Approver: KhoiPD chốt contract, aggregate semantics, retention và privacy. M: Agent D2 viết spec/code/test sau approval. B đồng thời là Driver, tự build/deploy và chạy kind E2E theo checklist bàn giao. Thay đổi L3 harness cần human approval trước merge.</p>
+  </section>
+
+  <h2>Requirements <span class="gate">CHỜ APPROVE</span></h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+    <tr><td>R-1</td><td><strong>Generic read endpoint.</strong> Thêm <code>GET /runs/{run_id}/reconciliation</code>, route đăng ký không có <code>/api</code>.</td><td>Auth default-deny; dùng <code>runs.read_details</code> + canonical <code>require_run_access</code>; unknown=404, unauthorized/cross-tenant=403, projection thiếu trả typed <code>not_available</code>.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2</td><td><strong>Opt-in, zero-impact default.</strong> Projection chỉ sinh khi run snapshot có option generic <code>reconciliation_projection=true</code>.</td><td>Option thiếu/false giữ execution/output/storage path cũ và không tạo projection; v2 caller chủ động bật; endpoint không compute/parse artifact fallback.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3</td><td><strong>Structured summary.</strong> Trả multi-measure <code>totals</code>, <code>allocated</code>, <code>unallocated</code>, <code>unexplained_diff</code> với row counts và hai phía.</td><td>Mọi aggregate trace được tới persisted reconcile output; không giả định field tên amount/currency; schema versioned; số liệu toàn dataset, không phụ thuộc page rows đang đọc.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-4</td><td><strong>Honest coverage.</strong> So expected periods explicit trong workflow/run contract với present periods suy từ structured input.</td><td>Thiếu expected contract ⇒ <code>coverage.status=unknown</code>; không suy đoán kỳ đầu/cuối từ min/max; missing periods fail-loud trong response.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-5</td><td><strong>Multi-step.</strong> Một run có thể có nhiều reconcile steps.</td><td>Response liệt kê/index theo <code>step_id</code>; query có thể chọn một step; engine không im lặng lấy step cuối.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-6</td><td><strong>Paginated rows.</strong> Detail rows dùng stable cursor pagination với limit bounded từ config.</td><td>Default 50; max từ Settings; stable order theo status+key+row id; <code>next_cursor</code>; không tải toàn dataset vào API memory.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-7</td><td><strong>Row provenance.</strong> Mỗi projected row mang source refs tới file/sheet/row khi nguồn cung cấp được metadata đó.</td><td>Không đoán provenance; thiếu metadata được biểu diễn explicit; carrier sống qua supported transforms/reconcile; technical metadata không lọt vào report/output user.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-8</td><td><strong>PostgreSQL + MinIO only.</strong> Summary/index ở PostgreSQL; detail lớn ở object store qua gateway hiện có.</td><td>Migration idempotent, TIMESTAMPTZ/JSONB, no SQLite/file-state; object key không lộ ra public response; retry idempotent theo run+step+schema version.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-9</td><td><strong>No-leak.</strong> Redact/mask public key/value/provenance theo policy và quyền.</td><td>Chỉ trả sanitized basename/opaque ids; không log row values/PII; metrics label không có run/key/file/user; audit chỉ ghi action/count/status.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-10</td><td><strong>Observable and bounded.</strong> Projection/write/read có outcome đo được.</td><td>Metrics cho projection latency/error/row count/object bytes/read latency/not-available; external MinIO calls có latency+error; projection failure fail-loud nhưng policy về run outcome phải được B chốt.</td><td><span class="pill p2">Should</span></td></tr>
+    <tr><td>R-11</td><td><strong>Generic proof.</strong> Không có use-case composition hoặc field-name hardcode.</td><td>Ít nhất hai synthetic datasets khác domain/measure/date shape; grep 0 <code>zalopay</code> trong production ER-2 code.</td><td><span class="pill p1">Must</span></td></tr>
+  </table></section>
+
+  <h2>Design <span class="gate">CHỜ APPROVE</span></h2>
+  <section class="card">
+    <h3>Architecture / data flow</h3>
+    <div class="diagram"><div class="flow">
+      <div class="fnode"><span class="t">Source ingestion</span><span class="d">Rows + compact source refs</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">Generic op-chain</span><span class="d">Preserve/transform provenance</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">Reconcile projector</span><span class="d">Opt-in write-time summary + rows</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">PG + MinIO</span><span class="d">Versioned durable projection</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">Read route</span><span class="d">Auth · redact · paginate</span></div>
+    </div><div class="legend"><span class="l-ok">New ER-2 component</span><span class="l-accent">Durable boundary</span></div></div>
+
+    <h3>Execution contract</h3>
+    <ul>
+      <li>V2 run request bật option generic <code>reconciliation_projection=true</code>; option được snapshot bền vững vào run config/input để audit và Temporal retry dùng cùng quyết định.</li>
+      <li>Reconcile operation giữ nguyên public DataFrame/output. Projector đọc structured result + op params tại activity/execution boundary, không nằm trong deterministic Temporal workflow body.</li>
+      <li>Projection write có idempotency key <code>(tenant_id, run_id, step_id, schema_version)</code>; retry update cùng projection, không tạo bản sao.</li>
+      <li>Projection lỗi không được tạo snapshot nửa vời: status <code>building | ready | failed</code> và write transition atomic. Core run vẫn giữ kết quả thành công; trust status chuyển <code>degraded</code>, có audit/metric và retry projection idempotent.</li>
+    </ul>
+
+    <h3>Aggregate semantics đề xuất</h3>
+    <table>
+      <tr><th>Field</th><th>Generic definition</th></tr>
+      <tr><td><code>totals[measure]</code></td><td>Tổng <code>left/right</code> và <code>difference</code> cho từng numeric <code>compare_field</code>; không mặc định amount/currency.</td></tr>
+      <tr><td><code>allocated</code></td><td>Rows <code>_match=match</code>; trả <code>row_count</code> và totals theo measure. Đây là technical match, không tự tuyên bố đã settlement.</td></tr>
+      <tr><td><code>unallocated.left</code></td><td>Rows chỉ có bên trái (<code>missing_right</code>).</td></tr>
+      <tr><td><code>unallocated.right</code></td><td>Rows chỉ có bên phải (<code>missing_left</code>).</td></tr>
+      <tr><td><code>unexplained_diff</code></td><td>Rows có đủ hai phía nhưng compare fields vượt tolerance (<code>mismatch</code>); tổng delta theo measure.</td></tr>
+    </table>
+
+    <h3>API contract đề xuất</h3>
+<pre>{
+  "run_id": "run_123",
+  "schema_version": 1,
+  "projection_status": "ready",
+  "reconciliations": [{
+    "step_id": "reconcile_1",
+    "summary": {
+      "totals": {"net_amount":{"left":100000,"right":99000,"difference":1000}},
+      "allocated": {"row_count":95,"measures":{}},
+      "unallocated": {"left":{"row_count":2,"measures":{}},"right":{"row_count":3,"measures":{}}},
+      "unexplained_diff": {"row_count":4,"measures":{}}
+    },
+    "coverage": {
+      "status": "partial",
+      "expected_periods": ["2026-07","2026-08","2026-09"],
+      "present_periods": ["2026-07","2026-09"],
+      "missing_periods": ["2026-08"]
+    }
+  }],
+  "rows": [{
+    "row_id": "opaque-id",
+    "step_id": "reconcile_1",
+    "key": {"display":"***001"},
+    "status": "match",
+    "values": {"net_amount":{"left":1000,"right":1000,"difference":0}},
+    "provenance": {"sources":[{"source_id":"src_1","source_file":"source-a.xlsx","sheet":"Sheet1","row_number":12}],"matched_count":2,"date_range":null}
+  }],
+  "next_cursor": null
+}</pre>
+    <p>Query hỗ trợ <code>step_id</code>, <code>cursor</code>, <code>page_size</code> và status filter. Nếu run hợp lệ nhưng không opt-in/legacy, HTTP 200 trả <code>projection_status=not_available</code> + machine-readable reason; không parse artifact fallback.</p>
+
+    <h3>Persistence</h3>
+    <ul>
+      <li>PostgreSQL table/index mới chứa identity, tenant, run, step, version, status, summary JSONB, coverage JSONB, rows object reference, counts/checksum và timestamps.</li>
+      <li>Detail rows nhỏ có thể inline theo threshold cấu hình; detail lớn ghi columnar object qua canonical MinIO/TableRef gateway. Public API không trả bucket/key.</li>
+      <li>Không dùng audit làm source of truth; audit chỉ ghi projection lifecycle và read/export actions ở mức metadata.</li>
+      <li>Retention/soft-delete theo lifecycle run; không hard-delete trực tiếp.</li>
+    </ul>
+
+    <h3>Implementation boundaries và code-health ratchet</h3>
+    <ul>
+      <li><strong>Run option snapshot:</strong> mở rộng typed run request bằng một execution-options object generic; server snapshot giá trị đã validate vào <code>runs.inputs_json</code> cùng tenant-authoritative run inputs. Projector chỉ đọc snapshot bền vững này; không đọc feature flag động trong retry.</li>
+      <li><strong>Execution hook:</strong> tích hợp tại shared activity/executor path sau khi interpreter tạo structured reconcile result và trước khi output bị JSON-safe/transport hóa. Không đặt I/O projection trong Temporal workflow body và không thay đổi public output của operation <code>reconcile</code>.</li>
+      <li><strong>Persistence boundary:</strong> tạo migration và repository/service ER-2 riêng; không thêm method vào <code>services/runtime/store.py</code> đang 956 LOC. SQL luôn parameterized; identity duy nhất là <code>(tenant_id, run_id, step_id, schema_version)</code>.</li>
+      <li><strong>Router registration:</strong> route file mới dưới 400 LOC, path đăng ký <code>/runs/{run_id}/reconciliation</code> không có <code>/api</code>. Không thêm trực tiếp vào <code>app.py</code> đang 499 LOC; đăng ký qua bootstrap/router-registration module hiện hữu hoặc tách registration module trước khi thêm.</li>
+      <li><strong>Execution-file ceiling:</strong> <code>run_agent_spec_exec.py</code> đang 501 LOC nên mọi thay đổi phải đi qua helper/module mới và đồng thời hạ ratchet; không tiếp tục nhồi projector vào file này.</li>
+      <li><strong>Object pagination:</strong> không giả định gateway hiện tại đã hỗ trợ row-range scan. Trước implementation phải pin một layout/index cho phép page read bounded; nếu API TableRef hiện tại chỉ materialize toàn object thì tách gateway reader mới hoặc lưu page/chunk manifest, không gọi full materialization trong request path.</li>
+      <li><strong>Trust degradation:</strong> không tự phát minh field trên <code>runs</code>. T-2 phải trace consumer hiện hữu và pin typed contract/status owner; nếu chưa có canonical owner thì B phải approve schema addition trước T-5.</li>
+    </ul>
+
+    <h3>Provenance carrier</h3>
+    <p>Dùng compact sidecar thay vì hidden user columns. Mỗi source row có opaque source id + optional sheet/row position. Các op generic phải định nghĩa propagation: filter giữ ref; derive giữ refs của input row; merge/reconcile union refs hai phía; aggregate lưu bounded contributing summary thay vì toàn bộ row list. Carrier bị strip khỏi report/public output và chỉ projector tiêu thụ.</p>
+
+    <h3>Technology verification <span class="ok">Context7 verified · 2026-09-10</span></h3>
+    <p class="muted">Verified qua Context7 (<code>resolve-library-id</code> → <code>query-docs</code>, tài liệu chính thức) + latest-stable cross-check trên PyPI/site chính thức. Ngày kiểm tra <strong>2026-09-10</strong>. Không package nào BLOCKED.</p>
+    <table>
+      <tr><th>Library</th><th>Context7 id</th><th>Latest stable (2026-09-10)</th><th>Repo range</th><th>APIs/pattern verified</th><th>Deprecated / cảnh báo</th><th>Verdict</th></tr>
+      <tr>
+        <td>FastAPI</td>
+        <td><code>/websites/fastapi_tiangolo</code> (High, 86.96)</td>
+        <td>0.141.1 (2026-07-29)</td>
+        <td><code>fastapi&gt;=0.110</code> (float, latest patch)</td>
+        <td>Typed query params qua <code>Annotated[T, Query(...)]</code>; auth qua <code>Depends()</code> (route-level <code>dependencies=[...]</code> hoặc param-injected); <code>response_model</code>/<code>status_code</code> trên decorator; <code>HTTPException</code> + <code>fastapi.status</code> constants; dynamic status qua <code>Response.status_code</code>.</td>
+        <td><code>Annotated</code> là dạng khuyến nghị hiện hành; dạng cũ <code>q: str = Query(default=...)</code> (không-Annotated) vẫn chạy nhưng non-preferred → ER-2 dùng <code>Annotated</code>. 0.x pre-1.0 nhưng production-stable, pin float an toàn.</td>
+        <td><span class="ok">COMPATIBLE</span></td>
+      </tr>
+      <tr>
+        <td>psycopg 3</td>
+        <td><code>/psycopg/psycopg</code> (v3.2.10 indexed) · <code>/websites/psycopg_psycopg3</code> (High, 85.69)</td>
+        <td>3.3.x (current gen; binary 3.3.4)</td>
+        <td><code>psycopg[binary]&gt;=3.2</code> + <code>psycopg_pool&gt;=3.2</code></td>
+        <td>Parameterized: <code>%s</code> positional / <code>%(name)s</code> named (KHÔNG f-string); JSONB write qua <code>psycopg.types.json.Jsonb(obj)</code> wrapper; transaction qua <code>with conn.transaction():</code> (atomic block, tự commit/rollback); <code>ON CONFLICT ... DO UPDATE</code> = SQL chuẩn với named/positional params (idempotency key); <code>row_factory=dict_row</code> ở connect/cursor; keyset pagination qua parameterized <code>WHERE (status,key,row_id) &gt; (...)</code> + <code>ORDER BY ... LIMIT</code>; server-side named cursor <code>conn.cursor('name')</code> cho streaming lớn.</td>
+        <td>Không deprecated cho các pattern trên. Lưu ý gateway S3 note: boto3&gt;=1.36 checksum — không liên quan psycopg. Range <code>&gt;=3.2</code> float tới 3.3 an toàn (DB-API 2.0 giữ nguyên).</td>
+        <td><span class="ok">COMPATIBLE</span></td>
+      </tr>
+      <tr>
+        <td>pandas</td>
+        <td><code>/websites/pandas_pydata</code> (High, 78.59)</td>
+        <td>3.0.5 (2026-07-22); 3.0.0 ra 2026-01-21</td>
+        <td><code>pandas&gt;=2.2</code> (float — cho phép 3.0.x)</td>
+        <td>Nullable dtypes <code>Int64Dtype()</code>/<code>Float64Dtype()</code> giữ NA không coerce; <code>groupby().sum()</code> hoạt động trên nullable, propagate <code>&lt;NA&gt;</code>; measure totals nên dùng nullable numeric để tránh int→float silent coercion khi có NA.</td>
+        <td><span class="warn">CẢNH BÁO version-skew:</span> range <code>&gt;=2.2</code> float qua ranh giới breaking pandas 3.0 (deprecated APIs bị gỡ; nullable-float NaN nay coi là NA — đổi kết quả arithmetic/aggregate). Guidance chính thức: nâng 2.3 + chạy sạch warning TRƯỚC 3.0. Không phải ER-2 tự chọn API mới, nhưng runtime version phải được pin/verify ở deploy trước khi implement aggregate. Đề xuất: pin lower bound (vd <code>&gt;=2.2,&lt;3.0</code>) hoặc test explicit trên 3.0 — <strong>quyết định thuộc B (ngoài scope validation này)</strong>.</td>
+        <td><span class="warn">COMPATIBLE có điều kiện</span></td>
+      </tr>
+      <tr>
+        <td>PyArrow / Parquet</td>
+        <td><code>/apache/arrow</code> (High, 68.95; v19 indexed)</td>
+        <td>25.0.1 (2026-08-10)</td>
+        <td><code>pyarrow&gt;=15.0</code> (float)</td>
+        <td>Dùng GIÁN TIẾP qua repo gateway (<code>perf/table_io.py</code>, <code>table_transport.py</code>). Verified: <code>pq.ParquetFile(path).iter_batches(batch_size=…, columns=…)</code> = bounded row-group batches (peak ~1 batch, không materialize full); <code>pq.ParquetWriter</code> append theo locked schema; <code>read_row_group(i)</code>; <code>read_table(filters=…)</code> predicate pushdown (DNF list / <code>pc.field()</code> expr) skip row-group qua statistics. Đủ cho stable cursor pagination bounded.</td>
+        <td>Không deprecated cho iter_batches/ParquetWriter/filters. Range <code>&gt;=15.0</code> → 25.x: API iter_batches/filters ổn định xuyên các version này.</td>
+        <td><span class="ok">COMPATIBLE</span></td>
+      </tr>
+      <tr>
+        <td>TableRef / MinIO gateway</td>
+        <td>Repo-native (code verification, không phải Context7 lookup)</td>
+        <td>—</td>
+        <td>boto3&gt;=1.35 qua <code>services/infra/s3_client.py</code></td>
+        <td>Xem "Repository TableRef/MinIO — code verification" bên dưới cho file/symbol evidence.</td>
+        <td>—</td>
+        <td><span class="ok">REUSE canonical path</span></td>
+      </tr>
+    </table>
+
+    <h4>Repository TableRef/MinIO — code verification (evidence)</h4>
+    <ul>
+      <li><strong>Write API:</strong> <code>table_transport.spill_frame(df, run_id, step_id, name)</code> serialize → temp FILE (Parquet ưu tiên, pickle fallback) → <code>_persist_spill_file</code> upload; <code>spill_table_file(path, …)</code> spill Parquet đã viết sẵn (streaming, không materialize whole). Upload/download qua <code>activities/_s3.py::upload_to_s3</code>/<code>download_from_s3</code> → <code>infra/s3_client.py::get_s3_client</code> (boto3 <code>upload_file</code>/<code>download_file</code> streaming từ/ra disk). Evidence: <code>services/runtime/perf/table_transport.py</code>, <code>services/runtime/activities/_s3.py</code>, <code>services/infra/s3_client.py</code>.</li>
+      <li><strong>Read — bounded, KHÔNG full-materialize:</strong> <code>table_io.iter_ref_batches(ref, columns, batch_rows)</code> download 1 lần ra temp rồi <code>pq.ParquetFile.iter_batches(batch_size=…, columns=…)</code> → peak ~1 batch. <code>resolve_ref(ref, columns=…)</code> materialize FULL (column-projected) — dùng khi frame nhỏ. <strong>Kết luận: có row-group/chunk/column-projection read; full-materialize CHỈ khi caller chủ động gọi <code>resolve_ref</code>/<code>resolve_ref_full</code> hoặc format=pickle (không row-group-seekable).</strong> Evidence: <code>services/runtime/perf/table_io.py</code> (<code>iter_ref_batches</code>, <code>is_chunkable_ref</code>, <code>ParquetStreamWriter</code>).</li>
+      <li><strong>Range/page read:</strong> row-group batch qua <code>iter_batches(batch_size)</code>; chunkability gate <code>is_chunkable_ref</code> (format==parquet & bytes ≥ <code>table_chunk_threshold_bytes</code>=4MB default). Pickle refs KHÔNG chunkable → cursor pagination phải dựa trên Parquet-format ref (ER-2 lưu detail dạng Parquet). Config: <code>table_chunk_rows</code>=50k, <code>table_spill_threshold_bytes</code>=512KB, <code>table_read_large_threshold_bytes</code>=8MB (SoT: <code>services/api/config.py</code> Settings).</li>
+      <li><strong>Checksum + failure semantics:</strong> content-addressed key <code>runs/{run_id}/spill/{step_id}/{name}-{sha256[:16]}.{parquet|pkl}</code> (SHA-256 của file, replay-stable retry). Write FAIL-LOUD: <code>_persist_spill_file</code> verify <code>_s3_object_exists</code> sau upload → RAISE nếu không persist (từ chối inline megabytes). Read FAIL-LOUD: <code>download_from_s3</code> propagate boto ClientError (404). Key-shape guard <code>_assert_spill_uri</code> reject path traversal / out-of-scope key. boto3 checksum: <code>request/response_checksum_calculation="when_required"</code> cho MinIO/FPT S3 portability (evidence <code>s3_client.py</code>).</li>
+      <li><strong>Metrics latency/error/bytes hiện có:</strong> per-op S3 latency + ok/error counter qua <code>_MeteredS3Client</code> (<code>EXTERNAL_LATENCY.labels("s3", op)</code>, <code>EXTERNAL_CALLS.labels("s3", op, "ok"|"error")</code>) — bao gồm <code>upload_file</code>/<code>download_file</code>/<code>head_object</code>. Spill/resolve counters: <code>agentops_table_spill_total</code>, <code>agentops_table_spill_bytes</code> (Histogram buckets tới 1e9), <code>agentops_table_resolve_total</code> (evidence <code>services/runtime/perf/metrics.py</code>). <span class="warn">Gap ghi nhận:</span> spill/resolve counters fire trong worker process chưa expose <code>/metrics</code> (tracked separately trong module docstring) — ER-2 read endpoint chạy API-side sẽ được scrape; projection write chạy worker-side kế thừa gap này.</li>
+    </ul>
+    <p class="muted">Verify trên là điều kiện gỡ block Context7. Design approval vẫn là gate ngoài tài liệu (chưa approve tại đây). Version-skew pandas 3.0 (<span class="warn">CẢNH BÁO</span>) cần B quyết pin trước khi implement aggregate — KHÔNG suy đoán.</p>
+  </section>
+
+  <h2>Tasks <span class="ok">ER-2 DONE</span></h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+    <tr><td>T-1</td><td>OQ-1→OQ-13, Context7 packet và approval ngoài tài liệu đã hoàn tất.</td><td>B + M</td><td>—</td><td>✅ 2026-09-10</td></tr>
+    <tr><td>T-2</td><td>Pin typed API/projection schemas, aggregate semantics, option snapshot và failure policy.</td><td>M</td><td>T-1</td><td>✅</td></tr>
+    <tr><td>T-3</td><td>Thiết kế migration idempotent + repository/service boundary; kiểm ratchet/ceiling trước sửa.</td><td>M</td><td>T-2</td><td>✅</td></tr>
+    <tr><td>T-4</td><td>Implement compact provenance carrier và propagation qua source/filter/derive/merge/reconcile/aggregate; strip ở public outputs.</td><td>M</td><td>T-2</td><td>✅</td></tr>
+    <tr><td>T-5</td><td>Implement opt-in write-time projector, summary/coverage, PG+MinIO persistence và idempotent retry.</td><td>M</td><td>T-3,T-4</td><td>✅</td></tr>
+    <tr><td>T-6</td><td>Implement thin <code>routes_runs_reconciliation.py</code>, auth/access/redaction/cursor pagination; include router không prefix <code>/api</code>.</td><td>M</td><td>T-5</td><td>✅</td></tr>
+    <tr><td>T-7</td><td>Unit/contract/property/performance/security tests; two-domain generic proof; v1 zero-impact regression.</td><td>M</td><td>T-4,T-5,T-6</td><td>✅ 63 focused PG tests; 205 regression pass</td></tr>
+    <tr><td>T-8</td><td>B tự build/deploy API và chạy authenticated/cross-tenant/large-row E2E qua kind ingress theo checklist M bàn giao.</td><td>B (Driver)</td><td>T-7</td><td>✅ auth 401 · tenant 403 · Parquet 1,205 rows/7 pages/0 duplicate/no ref leak</td></tr>
+    <tr><td>T-9</td><td>Senior review loop: scope, boundary shapes, technology freshness, storage/security, retry/durability.</td><td>Reviewer</td><td>T-8</td><td>✅ post-T8 APPROVED</td></tr>
+    <tr><td>T-10</td><td>Cập nhật HANDOFF §5 bằng shape thật và README; chỉ đánh dấu D2 done khi ER-1/2/3 đều hoàn tất.</td><td>M</td><td>T-9</td><td>✅ ER-2 shape/log cập nhật; README/D2 DONE chờ ER-3</td></tr>
+  </table><p class="muted">Không implement trước khi Requirements, Design và Tasks được approve ngoài tài liệu.</p></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li>Zero-impact: run không opt-in giữ nguyên output, latency/storage path trong tolerance; không có projection row/object.</li>
+    <li>Projection correctness: summary recompute oracle khớp từng status và multi-measure trên ít nhất hai domain synthetic.</li>
+    <li>Boundary shape: reconcile output → projector → PostgreSQL/MinIO → route → D-wrap consumer, field-by-field.</li>
+    <li>Coverage: explicit expected/present/missing; thiếu expected trả unknown, không silent-complete.</li>
+    <li>Multi-step + pagination: không mất/trùng row qua cursor; stable ordering; summary không đổi giữa pages.</li>
+    <li>Provenance: filter/derive/merge/reconcile propagation đúng; aggregate bounded; technical carrier không xuất hiện trong report/artifact public body.</li>
+    <li>Durability: activity retry ghi cùng projection; partial/object failure không trả ready; missing object fail-loud.</li>
+    <li>Security: 401/403/404 đúng; cross-user/cross-tenant fail-closed; redaction; filename/path/object key không leak.</li>
+    <li>Performance: large TableRef không full-materialize tại API; metrics chứng minh read/projection latency và object bytes.</li>
+    <li>E2E chỉ qua kind: create opt-in run → complete → GET qua <code>https://agentops.test/api/runs/{id}/reconciliation</code>.</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Question</th><th>Recommendation</th><th>Decision</th></tr>
+    <tr><td>OQ-1</td><td><code>totals</code> scalar, two-side hay multi-measure?</td><td>Multi-measure theo numeric <code>compare_fields</code>, mỗi measure có left/right/difference; optional unit/currency chỉ khi contract khai báo explicit.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-2</td><td>Semantics allocated/unallocated/unexplained?</td><td>Technical mapping từ <code>_match</code> như bảng Design; trả row_count + measures, không claim business settlement.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-3</td><td>Expected periods đến từ đâu?</td><td>Explicit workflow/run contract; schedule chỉ evidence phụ; thiếu contract ⇒ unknown.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-4</td><td>Nhiều reconcile steps xử lý thế nào?</td><td>Engine trả danh sách/index theo step và hỗ trợ <code>step_id</code>; BFF có thể flatten khi chỉ một step.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-5</td><td>Rows có pagination?</td><td>Cursor bắt buộc; default 50, max từ config.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-6</td><td>Độ sâu provenance?</td><td>Phase này tới source id + sanitized file + optional sheet/row + matched_count/date_range; chưa cell-level.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-7</td><td>Run legacy/không opt-in?</td><td>HTTP 200 typed <code>not_available</code>; không artifact fallback.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-8</td><td>Lưu projection ở đâu?</td><td>Hybrid: PG summary/index/status; MinIO structured rows lớn; audit không là SoT.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-9</td><td>Redaction/read detail?</td><td>Masked display + opaque row id ở endpoint này; raw detail nếu cần là capability quyền cao khác, ngoài scope.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-10</td><td>Opt-in ở đâu?</td><td>Run execution option được snapshot bền vững; default false; v2 bật.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-11</td><td>Projection write thất bại có làm run thất bại?</td><td>Không đổi core run success; trust/projection status fail-loud thành <code>degraded/failed</code>, có audit/metric và retry projection idempotent; không fallback số cũ.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-12</td><td>Retention projection theo run bao lâu?</td><td>Kế thừa retention của run/artifact; soft-delete theo lifecycle, cleanup object sau retention; DB giữ tombstone/audit tối thiểu theo policy.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-13</td><td>Compatibility policy cho <code>pandas&gt;=2.2</code> khi range hiện tại cho phép breaking pandas 3.x?</td><td>Pin <code>pandas&gt;=2.2,&lt;3.0</code> cho ER-2 để giữ semantics hiện hữu; mở pandas 3.x bằng một dependency-upgrade riêng có full regression cho nullable numeric, NaN/NA và aggregate precision.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li><code>docs/specs/portal_v2/HANDOFF-D-D2.md</code> — B.3 / ER-2.</li>
+    <li><code>docs/specs/portal_v2/portal-v2-bff-facade.html</code> — §(c), §(e) source contract.</li>
+    <li><code>services/runtime/operations/reconcile.py</code> — canonical keyed/tolerant reconcile output.</li>
+    <li><code>services/runtime/store.py</code> — runs, run_steps, artifacts, audit persistence.</li>
+    <li><code>services/runtime/specs/run_agent_spec_exec.py</code>, <code>formula_lineage.py</code>, <code>services/runtime/perf/table_transport.py</code> — activity boundary, lineage và TableRef.</li>
+    <li><code>services/api/routes_runs.py</code>, <code>routes_runs_views.py</code>, <code>routes_runs_reports.py</code> — canonical run auth/read patterns.</li>
+    <li><code>.kiro/steering/rules.md §0</code>, <code>architecture-conformance.md</code>, <code>infrastructure.md</code>, <code>deploy.md</code>, <code>review-quality.md</code>, <code>security-precommit.md</code>.</li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card"><h3>Pass 1 — 2026-09-10 (M planning self-review)</h3>
+    <p>Scope chỉ ER-2; không kéo ER-1 classifier, ER-3 answers hoặc D-wrap vào implementation. Đã đọc cả producer và consumer boundaries: reconcile output, run_steps JSON, artifact/source indices, formula lineage, TableRef, run access gates. Kết luận provenance hiện có là column/formula lineage và file index, chưa đủ row-level source provenance; ER-2 vì vậy là runtime projection capability chứ không phải route reshape. Chọn opt-in write-time projection để giữ v1 default path và tránh compute-on-read. Context7 pending nên Design chưa đủ điều kiện approve. Không có code implementation.</p>
+    <h3>Pass 2 — 2026-09-10 (B decisions)</h3>
+    <p>B chấp thuận toàn bộ recommendations OQ-1→OQ-12. Spec nay chốt multi-measure technical semantics, explicit coverage contract, multi-step/cursor API, bounded row provenance, hybrid persistence, masked reads, opt-in run snapshot, degraded-trust failure behavior và inherited retention. Ba approval gate vẫn tách riêng và Context7 vẫn pending; chưa implement.</p>
+    <h3>Pass 3 — 2026-09-10 (M pre-implementation readiness)</h3>
+    <p>Đọc lại toàn bộ steering, HANDOFF và các boundary code hiện hữu. Xác nhận route-only implementation sẽ thiếu provenance, durability và bounded-read guarantees. Ratchet buộc tách repository/projector/reader/router thành module riêng; không mở rộng <code>store.py</code>, <code>app.py</code> hoặc file execution đang chạm/vượt trần. Bổ sung các boundary decisions và Context7 verification packet ở Design. Không sửa code production; gate còn lại: Context7 hoàn tất và B approve riêng Requirements, Design, Tasks.</p>
+    <h3>Pass 4 — 2026-09-10 (Context7 technology verification)</h3>
+    <p>Scope: CHỈ technology validation, không implement code, không sửa Requirements/API contract. Dùng Context7 <code>resolve-library-id</code> → <code>query-docs</code> trên official docs cho FastAPI (<code>/websites/fastapi_tiangolo</code>), psycopg 3 (<code>/psycopg/psycopg</code>), pandas (<code>/websites/pandas_pydata</code>), PyArrow/Arrow (<code>/apache/arrow</code>); cross-check latest-stable trên PyPI/site chính thức (FastAPI 0.141.1 · psycopg 3.3.x · pandas 3.0.5 · pyarrow 25.0.1, ngày 2026-09-10). Code-verified repo-native TableRef/MinIO bằng đọc thật <code>table_transport.py</code>/<code>table_io.py</code>/<code>_s3.py</code>/<code>s3_client.py</code>/<code>metrics.py</code>/<code>config.py</code>: xác nhận bounded row-group read qua <code>iter_ref_batches</code>+<code>ParquetFile.iter_batches</code> (không full-materialize trừ khi caller gọi <code>resolve_ref</code>/format=pickle), content-addressed SHA-256 key, fail-loud write/read, S3 latency+error+bytes metrics đã có (kèm gap worker-side <code>/metrics</code> chưa expose).</p>
+    <p><strong>Findings:</strong> [P3] version-skew pandas — repo <code>pandas&gt;=2.2</code> float qua breaking pandas 3.0 (nullable-float NaN→NA, deprecated APIs gỡ); flag để B quyết pin/lower-bound trước khi implement aggregate (không tự sửa requirements — ngoài scope). Các dependency còn lại COMPATIBLE, không deprecated API cho pattern ER-2 dự kiến. <strong>Verdict:</strong> Context7 verification PASS (không BLOCKED); Design/Requirements/Tasks approval vẫn là gate ngoài tài liệu — KHÔNG đánh dấu approved tại đây.</p>
+    <h3>Pass 5 — 2026-09-10 (Senior implementation review, pre-E2E)</h3>
+    <p>Review toàn bộ boundary option snapshot → execution hook → projector → PostgreSQL/Parquet → authenticated route. Đã sửa hai P1 (read tenant SoT cho admin; giữ provenance khi concat nhiều upload) và hai P2 (domain-separated cursor HMAC; audit failure không còn bị broad-catch im lặng). Không còn P0/P1 actionable. Ruff, compile, diff-check, nested Parquet/provenance smoke đều pass; parent rerun 63 focused PostgreSQL tests pass. Verdict: <strong>code-ready</strong>, nhưng ER-2 chưa DONE cho tới khi B/Driver hoàn tất authenticated, cross-tenant và large-Parquet E2E qua kind ingress (T-8), sau đó closeout T-9/T-10.</p>
+    <h3>Pass 6 — 2026-09-10 (post-rebuild ingress verification, partial T-8)</h3>
+    <p>API và worker rollout healthy (1/1, 0 restart), ingress health 200 và deployed OpenAPI có ER-2 route/schema. Trigger thật <code>usecase3_fx_reconciliation</code> tạo run <code>run_bfe5f2c31ff943ee</code>; reconcile step ghi một projection ready. GET qua ingress với JWT trả 200/ready, 1 reconciliation, page_size=2 có next_cursor và page 2 đọc được 2 rows; key được mask; unauthenticated trả 401. Workflow tổng thể sau đó fail ở bước legacy downstream <code>db_bulk_insert</code> vì rows là dict, không phải lỗi projection. Cross-tenant chưa có fixture vì cluster không có run <code>long_chau</code>; large-Parquet chưa có run đủ lớn. Vì vậy T-8 vẫn partial và ER-2 chưa DONE.</p>
+    <h3>Pass 7 — 2026-09-10 (T-8 completion + senior closeout)</h3>
+    <p>Tạo fixture tạm đúng scope trên kind: foreign-tenant run xác nhận caller <code>fptshop</code> nhận 403; projection Parquet 1,205 rows được đọc qua ingress trong 7 pages với 1,205 row IDs unique, 0 duplicate và không lộ <code>rows_object_ref</code>/object key. Hai run fixture, audit/projection children và một object Parquet đã cleanup; temporary scripts không còn trong worktree/pod. Senior post-T8 verdict APPROVED, không có finding/blocker mới. <strong>ER-2 DONE</strong>; tổng D2 vẫn IN-PROGRESS cho tới ER-3.</p>
+  </section>
+</div></body></html>

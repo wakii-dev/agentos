@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Tenant Management — DB Source of Truth · AgentOps</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg:#f5f5f7;--paper:#fff;--paper-2:#fafafb;--ink:#1d1d1f;--ink-2:#2c2c2e;--muted:#6e6e73;
+    --line:#d2d2d7;--line-soft:#e5e5ea;--accent:#007a78;--accent-soft:#eaf6f5;
+    --ok:#166534;--ok-bg:#dcfce7;--warn:#92400e;--warn-bg:#fef3c7;--err:#991b1b;--err-bg:#fee2e2;--info:#1e40af;--info-bg:#dbeafe;
+    --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue",Arial,sans-serif;
+    --font-mono:"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
+  }
+  @media (prefers-color-scheme: dark){:root{--bg:#111113;--paper:#1c1c1e;--paper-2:#2c2c2e;--ink:#f5f5f7;--ink-2:#e5e5e7;--muted:#98989d;--line:#3a3a3c;--line-soft:#2c2c2e;--accent:#00b3b0;--accent-soft:#0d2e2d;--ok:#4ade80;--ok-bg:#052e16;--warn:#fbbf24;--warn-bg:#451a03;--err:#f87171;--err-bg:#450a0a;--info:#60a5fa;--info-bg:#172554;}}
+  *{box-sizing:border-box;} html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased;}
+  .wrap{max-width:1100px;margin:0 auto;padding:56px 32px 96px;}
+  header.doc-head{margin-bottom:48px;} .eyebrow{text-transform:uppercase;letter-spacing:.08em;font-size:12px;font-weight:600;color:var(--accent);margin-bottom:8px;}
+  h1{font-size:40px;font-weight:700;letter-spacing:-.02em;margin:0 0 16px;line-height:1.1;} .lede{font-size:18px;color:var(--ink-2);max-width:880px;margin:0;}
+  .meta{display:flex;flex-wrap:wrap;gap:24px;margin-top:28px;padding-top:20px;border-top:1px solid var(--line-soft);font-size:14px;color:var(--muted);} .meta strong{color:var(--ink);font-weight:600;margin-right:6px;}
+  section{margin-top:56px;} h2{font-size:26px;font-weight:700;letter-spacing:-.01em;margin:0 0 8px;display:flex;align-items:baseline;gap:12px;} h2 .num{color:var(--muted);font-weight:500;font-size:20px;}
+  h3{font-size:18px;font-weight:600;margin:28px 0 10px;} h4{font-size:14px;font-weight:600;margin:18px 0 6px;color:var(--ink-2);text-transform:uppercase;letter-spacing:.04em;}
+  p{margin:0 0 12px;color:var(--ink-2);} ul,ol{padding-left:22px;margin:0 0 14px;} li{margin:5px 0;color:var(--ink-2);}
+  code{font-family:var(--font-mono);font-size:13px;background:var(--paper-2);padding:2px 6px;border-radius:5px;border:1px solid var(--line-soft);color:var(--ink);}
+  pre{font-family:var(--font-mono);font-size:13px;background:var(--paper-2);padding:16px 18px;border-radius:10px;border:1px solid var(--line-soft);overflow-x:auto;line-height:1.5;} pre code{background:transparent;border:none;padding:0;}
+  .card{background:var(--paper);border:1px solid var(--line-soft);border-radius:14px;padding:20px 24px;margin:14px 0;} .card.accent{border-left:3px solid var(--accent);} .card.warn{border-left:3px solid var(--warn);background:var(--warn-bg);} .card.warn p,.card.warn li{color:var(--warn);} .card.err{border-left:3px solid var(--err);background:var(--err-bg);} .card.err p,.card.err li,.card.err strong{color:var(--err);}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:13px;background:var(--paper);border:1px solid var(--line-soft);border-radius:12px;overflow:hidden;} th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line-soft);vertical-align:top;} th{background:var(--paper-2);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em;} tr:last-child td{border-bottom:none;}
+  .pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap;} .pill.ok{background:var(--ok-bg);color:var(--ok);} .pill.warn{background:var(--warn-bg);color:var(--warn);} .pill.out{background:var(--paper-2);color:var(--muted);border:1px solid var(--line-soft);} .pill.p1{background:var(--warn-bg);color:var(--warn);} .pill.p2{background:var(--info-bg);color:var(--info);}
+  .ascii{font-family:var(--font-mono);font-size:12px;background:var(--paper-2);padding:14px;border-radius:10px;border:1px solid var(--line-soft);white-space:pre;overflow-x:auto;line-height:1.4;}
+  .toc{background:var(--paper);border:1px solid var(--line-soft);border-radius:12px;padding:16px 20px;margin-bottom:32px;font-size:14px;} .toc ol{margin:8px 0;padding-left:22px;} .toc a{color:var(--accent);text-decoration:none;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="doc-head">
+  <div class="eyebrow">Spec · Feature · Multi-tenant</div>
+  <h1>Tenant Management — DB Source of Truth</h1>
+  <p class="lede">Hiện danh sách tenant bị <strong>hardcode</strong>: FE <code>tenant.tsx</code> enum <code>'frt'|'fptshop'|'longchau'</code> + <code>TENANT_META</code>; BE rải rác chain literal. Spec này đưa <strong>danh sách + metadata tenant về một bảng Postgres <code>tenants</code> (Source of Truth)</strong>, có admin CRUD, và FE đọc động từ DB — bỏ hardcode. <strong>Quan trọng (giữ nguyên):</strong> tenant phục vụ <em>bảo mật</em> vẫn đến từ <strong>Keycloak <code>chain</code> claim</strong> — bảng <code>tenants</code> là <em>registry quản trị</em> (tồn tại/tên/trạng thái/brand), KHÔNG phải security boundary. Tái dùng pattern store/route/admin-page đã có; không dependency mới.</p>
+  <div class="meta">
+    <span><strong>Slug:</strong> <code>tenant-management-db-sot</code></span>
+    <span><strong>Date:</strong> 2026-06-06</span>
+    <span><strong>Owner:</strong> BE (migration, tenant_registry, routes) · FE (tenant.tsx, admin tenants page)</span>
+    <span><strong>Risk:</strong> Medium — đụng tenant model (security-adjacent); de-hardcode FE switcher</span>
+    <span><strong>Status:</strong> <span class="pill warn">Approved (user "làm luôn") — implementing</span></span>
+  </div>
+</header>
+
+<nav class="toc"><strong>Mục lục</strong>
+  <ol>
+    <li><a href="#changelog">Changelog</a></li><li><a href="#context">Context</a></li><li><a href="#requirements">Requirements</a></li>
+    <li><a href="#design">Design</a></li><li><a href="#tasks">Tasks</a></li><li><a href="#verification">Verification</a></li>
+    <li><a href="#open-questions">Open Questions</a></li><li><a href="#references">References</a></li><li><a href="#reviewer-log">Reviewer Log</a></li>
+  </ol>
+</nav>
+
+<section id="changelog"><h2><span class="num">1.</span> Changelog</h2>
+  <table><thead><tr><th>Date</th><th>Author</th><th>Change</th></tr></thead><tbody>
+    <tr><td>2026-06-06</td><td>vendor.01@frt.vn</td><td>Initial draft. User: "làm luôn tenant management, SoT là DB Postgres, không hardcode". Facts từ Explore: chưa có bảng <code>tenants</code> (chỉ tenant_config/tenant_cost_ledger); FE hardcode enum+META ở <code>tenant.tsx</code>; BE chain literal ở auth dev-users + rate_limiter/metrics/tax (business logic — ngoài scope de-hardcode đợt này). Security model giữ theo memory: chain claim = boundary, DB = registry. Tái dùng FastAPI/psycopg/React-query — không dep mới.</td></tr>
+  </tbody></table>
+</section>
+
+<section id="context"><h2><span class="num">2.</span> Context</h2>
+  <ul>
+    <li>Chưa có bảng <code>tenants</code>. <code>tenant_config</code> (per-tenant key/value) + <code>tenant_cost_ledger</code> đã tồn tại.</li>
+    <li>FE <code>services/ui/src/lib/tenant.tsx</code>: <code>type Tenant='frt'|'fptshop'|'longchau'</code>, <code>TENANT_META</code> (logo/name/sub/swatch), parse JWT <code>tenant</code> claim + validate bằng mảng hardcode; switcher ở AppShell.</li>
+    <li>BE: <code>auth.py</code> dev users có <code>chain</code> (fptshop/long_chau); <code>tenant_of(p)</code> lấy chain từ token (fail-closed). Không có registry/validation tập trung.</li>
+    <li>FE active tenant resolve: URL <code>?tenant=</code> → localStorage → JWT chain → default. (Lưu ý: lựa chọn FE chỉ để hiển thị/scope view; bảo mật do token claim + BE <code>tenant_of</code>.)</li>
+  </ul>
+</section>
+
+<section id="requirements"><h2><span class="num">3.</span> Requirements <span class="pill out">approval gate</span></h2>
+  <table><thead><tr><th>ID</th><th>Requirement</th><th>Acceptance</th><th>Prio</th></tr></thead><tbody>
+    <tr><td><strong>R-1</strong></td><td>Bảng <code>tenants</code> (Postgres SoT) + migration idempotent + seed frt/fptshop/longchau khớp meta hiện tại.</td><td>Cột: <code>slug</code> PK, <code>display_name</code>, <code>sub_label</code>, <code>logo</code>, <code>brand_color</code>, <code>status</code> (active|inactive), created/updated_at. Seed 3 tenant; restart pod → còn.</td><td><span class="pill p1">P1</span></td></tr>
+    <tr><td><strong>R-2</strong></td><td>Registry store (dual Pg/in-memory): <code>list_tenants(active_only)</code>, <code>get_tenant(slug)</code>, <code>create</code>, <code>update</code>, <code>set_status</code>.</td><td>Parameterized, dialect-aware; slug validate (lowercase, <code>[a-z0-9_-]</code>); create trùng slug → conflict.</td><td><span class="pill p1">P1</span></td></tr>
+    <tr><td><strong>R-3</strong></td><td>API: <code>GET /tenants</code> (mọi authenticated — active list cho switcher) + admin <code>GET /admin/tenants</code> (all), <code>POST /admin/tenants</code>, <code>PUT /admin/tenants/{slug}</code> (update/enable/disable). Audit ghi write.</td><td>GET trả [{slug,display_name,sub_label,logo,brand_color,status}]; admin write require_role platform.admin; non-admin write → 403; slug lạ → 404; tạo trùng → 409.</td><td><span class="pill p1">P1</span></td></tr>
+    <tr><td><strong>R-4</strong></td><td>FE <code>tenant.tsx</code> đọc danh sách từ <code>GET /tenants</code> — bỏ enum + <code>TENANT_META</code> hardcode. <code>Tenant</code> thành <code>string</code>.</td><td>Switcher render từ DB; active tenant resolve từ JWT chain claim (giữ security) validate theo list DB (không mảng hardcode); brand/meta từ DB. Tenant không trong list → fallback an toàn.</td><td><span class="pill p1">P1</span></td></tr>
+    <tr><td><strong>R-5</strong></td><td>FE trang admin quản lý tenant: list (cả inactive), tạo, bật/tắt, sửa display/sub/logo/brand.</td><td>Route <code>/admin/tenants</code> (AdminGuard), nav item (platform.admin), form tạo + toggle status; i18n vi/en. Mirror admin page pattern.</td><td><span class="pill p1">P1</span></td></tr>
+    <tr><td><strong>R-6</strong></td><td>Không vỡ security/behavior: chain claim vẫn là boundary; seed khớp Keycloak dev users; <code>tenant_of</code> không đổi.</td><td>Tenant-isolation tests vẫn xanh; <code>GET /tenants</code> không lộ tenant người gọi không thuộc (active list công khai metadata là chấp nhận — chỉ tên/brand, không data).</td><td><span class="pill p2">P2</span></td></tr>
+  </tbody></table>
+</section>
+
+<section id="design"><h2><span class="num">4.</span> Design <span class="pill out">approval gate</span></h2>
+  <h3>4.1 Ranh giới security (chốt theo memory)</h3>
+  <div class="card warn"><p><strong>Bảng <code>tenants</code> = registry SoT</strong> (tồn tại/tên/trạng thái/brand) cho admin UI + FE list + feature-flags target. <strong>KHÔNG</strong> phải nguồn bảo mật. Request→tenant vẫn bind bằng <strong>JWT <code>chain</code> claim</strong> qua <code>tenant_of(p)</code> (không đổi). FE chọn tenant chỉ để hiển thị/scope view (đã vậy từ trước). Tạo tenant trong DB <strong>không</strong> tự provision Keycloak (local realm — <a href="#">RBAC matrix local-first</a>); seed phải khớp chain của dev users. <em>Hard-reject claim lạ (chain không có trong registry) để FOLLOW-UP</em> — tránh lockout; đợt này chỉ registry + validate-mềm.</p></div>
+
+  <h3>4.2 BE</h3>
+  <ul>
+    <li><strong>Migration</strong> <code>migrations/tenants.py</code> (wired vào <code>migrations/__init__.apply()</code> như agent_type_proposals/domain_pack_review): <code>CREATE TABLE IF NOT EXISTS tenants (...)</code> + seed 3 row idempotent (ON CONFLICT DO NOTHING) khớp <code>TENANT_META</code> hiện tại (frt='FRT · Hội sở', fptshop='FRT · FPT Shop', longchau='FRT · Long Châu').</li>
+    <li><strong>Store</strong> <code>runtime/tenant_registry.py</code>: dual Pg/in-memory (mẫu <code>domain_pack_review_store</code>). slug normalize + validate. <code>reset_store()</code> cho test.</li>
+    <li><strong>Route</strong> <code>routes_tenants.py</code>: <code>GET /tenants</code> (current_principal — active), admin GET/POST/PUT (require_role platform.admin, <code>store.audit</code>). Register app.py.</li>
+  </ul>
+
+  <h3>4.3 FE</h3>
+  <ul>
+    <li><code>tenant.tsx</code>: <code>Tenant=string</code>; <code>TenantProvider</code> fetch <code>GET /tenants</code> (react-query), giữ map slug→meta từ DB; active resolve từ JWT chain → validate ∈ fetched slugs → else URL/storage → else first active. <code>data-tenant</code> + brand từ DB (brand_color set CSS var <code>--brand</code> inline thay vì <code>.tenant-swatch-*</code> hardcode, hoặc giữ class nếu slug khớp). Loading: fallback meta tối thiểu để không chớp.</li>
+    <li>api.ts: <code>listTenants()</code>, <code>adminListTenants()</code>, <code>adminCreateTenant(body)</code>, <code>adminUpdateTenant(slug, body)</code> + types.</li>
+    <li><code>pages-next/admin/Tenants.tsx</code> (mirror Policies.tsx): bảng tenant + form tạo + Switch bật/tắt + edit. Route <code>/admin/tenants</code> + nav + i18n.</li>
+  </ul>
+
+  <h3>4.4 Liên kết feature-flags</h3>
+  <p>Trang admin feature-flags (<a href="admin-tenant-feature-flags.html">spec riêng</a>) lấy <strong>target tenant từ <code>GET /tenants</code></strong> này (giải open-question "list-tenants" của spec đó). MR feature-flags chạy sau MR tenant-management.</p>
+</section>
+
+<section id="tasks"><h2><span class="num">5.</span> Tasks — DAG <span class="pill out">approval gate</span></h2>
+  <table><thead><tr><th>#</th><th>Task</th><th>File</th><th>Req</th></tr></thead><tbody>
+    <tr><td>T1</td><td>Migration <code>tenants</code> + seed idempotent + wire apply()</td><td>migrations/tenants.py, __init__.py</td><td>R-1</td></tr>
+    <tr><td>T2</td><td>Registry store dual Pg/in-memory (list/get/create/update/set_status, slug validate)</td><td>runtime/tenant_registry.py</td><td>R-2</td></tr>
+    <tr><td>T3</td><td>Routes GET /tenants + admin CRUD (auth, audit) + register app.py</td><td>routes_tenants.py, app.py</td><td>R-3</td></tr>
+    <tr><td>T4</td><td>BE tests: store CRUD, GET active, admin 403/404/409, seed present, audit</td><td>services/tests/</td><td>R-3,R-6</td></tr>
+    <tr><td>T5</td><td>FE tenant.tsx DB-driven (remove hardcode) + api.ts client + types</td><td>ui/src/lib/tenant.tsx, lib/api.ts</td><td>R-4</td></tr>
+    <tr><td>T6</td><td>FE admin Tenants page + route + nav + i18n vi/en</td><td>ui/src/pages-next/admin/Tenants.tsx, App.tsx, AppShell.tsx, i18n</td><td>R-5</td></tr>
+    <tr><td>T7</td><td>FE tests (provider fetches list; switcher renders DB; admin page toggle)</td><td>ui/src/__tests__/</td><td>R-4,R-5</td></tr>
+    <tr><td>T8</td><td>Senior review + security scan §6 + branch→MR</td><td>—</td><td>all</td></tr>
+  </tbody></table>
+</section>
+
+<section id="verification"><h2><span class="num">6.</span> Verification</h2>
+  <ul>
+    <li>Migration: bảng + 3 seed row trên Postgres live; restart → còn; create thêm 1 tenant qua admin → list phản ánh; disable → biến khỏi <code>GET /tenants</code> active nhưng còn ở admin all.</li>
+    <li>Security: <code>tenant_of</code> + tenant-isolation tests xanh; chain claim vẫn quyết định scope; FE đổi chọn tenant KHÔNG vượt được isolation BE.</li>
+    <li>FE: switcher render từ DB (không hardcode); thêm tenant DB → xuất hiện sau refetch; brand từ DB.</li>
+    <li>Admin: non-admin 403 write; tạo trùng slug 409; slug lạ 404.</li>
+  </ul>
+</section>
+
+<section id="open-questions"><h2><span class="num">7.</span> Open Questions</h2>
+  <ul>
+    <li><strong>Hard-reject chain lạ:</strong> <span class="pill out">deferred</span> — chưa fail-closed khi token chain không có trong registry (tránh lockout khi registry/Keycloak lệch). Follow-up sau khi registry mirror đầy đủ Keycloak.</li>
+    <li><strong>Keycloak provisioning:</strong> <span class="pill out">deferred</span> — tạo tenant DB không auto-tạo Keycloak realm/client/user (local realm first per [[project_rbac_matrix_local_first]]). Admin tự cấu hình Keycloak tương ứng khi cần.</li>
+    <li><strong>BE chain literals khác</strong> (rate_limiter/metrics/tax): <span class="pill out">deferred</span> — là business logic per-chain, không phải tenant list; audit/de-hardcode riêng nếu cần.</li>
+  </ul>
+</section>
+
+<section id="references"><h2><span class="num">8.</span> References</h2>
+  <ul>
+    <li>BE: <code>migrations/multi_tenant.py</code> + <code>domain_pack_review.py</code> (migration+seed pattern), <code>domain_pack_review_store.py</code> (dual store), <code>auth.py</code> (chain/tenant_of), <code>routes_agent_type_proposals.py</code> (admin route pattern).</li>
+    <li>FE: <code>lib/tenant.tsx</code>, <code>components/AppShell.tsx</code> (switcher+nav), <code>pages-next/admin/Policies.tsx</code>, <code>lib/api.ts</code>, <code>components/ui/switch.tsx</code>, <code>i18n/{en,vi}.json</code>.</li>
+    <li>Security model: memory multi_tenant_chains + rbac_matrix_local_first; <a href="tenant-model-hardening.html">tenant-model-hardening.html</a>. Consumer: <a href="admin-tenant-feature-flags.html">admin-tenant-feature-flags.html</a>.</li>
+  </ul>
+</section>
+
+<section id="reviewer-log"><h2><span class="num">9.</span> Reviewer Log</h2>
+  <p>(append-only.)</p>
+
+  <h3>Pass 1 — 2026-06-06 — Senior architect review (claude-opus-4-8)</h3>
+
+  <div class="card ok"><p><strong>Verdict: APPROVED.</strong> Security model intact, all R-1..R-6 deliverables present + wired + tested, slug migration correct. No <code>[P0]</code>–<code>[P2]</code> findings; only <code>[P3]</code> cosmetic notes (consistent with existing accepted codebase conventions — no patches required). Tests: BE 73 passed, FE 24 passed (+full FE suite 294 passed), <code>tsc --noEmit</code> clean.</p></div>
+
+  <h4>Security verdict (§4.1 — #1 priority)</h4>
+  <ul>
+    <li><strong>Isolation boundary unchanged.</strong> <code>services/api/auth.py</code> is NOT in the branch diff — <code>tenant_of()</code> (fail-closed, derives tenant from the verified JWT <code>chain</code> claim) and <code>require_role</code> are untouched. Request→tenant binding still comes from the token, never from FE state or <code>GET /tenants</code>.</li>
+    <li><strong>FE selection is view-only.</strong> <code>tenant.tsx</code> resolves the active tenant from the JWT <code>chain</code> claim, validated against the fetched active-slug list; an unknown/stale claim falls through to URL→storage→first-active and grants no access (BE re-derives tenant from the token). A FE switch cannot cross BE isolation.</li>
+    <li><strong>GET /tenants = metadata only.</strong> Returns <code>{slug, display_name, sub_label, logo, brand_color, status}</code> via <code>_public()</code> projection — no tenant data. Any-authenticated read of the registry (names/brands) is acceptable per spec R-6. Verified by <code>test_get_tenants_metadata_only</code>.</li>
+    <li><strong>Writes deny-by-default.</strong> <code>POST/PUT /admin/tenants</code> gated by <code>require_role("platform.admin")</code>; each emits a <code>store.audit</code> event from the verified identity (<code>p.username</code>) with target slug. <code>GET /admin/tenants</code> (incl. inactive) likewise admin-gated. 403 for non-admin confirmed by tests.</li>
+  </ul>
+
+  <h4>Slug-migration verdict (#3 priority) — CORRECT</h4>
+  <ul>
+    <li>BE seeds <code>frt</code> / <code>fptshop</code> / <code>long_chau</code> matching the dev-user <code>chain</code> claims in <code>auth.py</code> (verified: <code>fptshop</code>, <code>long_chau</code>). A Long Châu user's <code>chain=long_chau</code> now resolves against the list.</li>
+    <li>TENANT slugs migrated everywhere: <code>styles.css</code> <code>[data-tenant="long_chau"]</code> (both the base and <code>[data-theme="light"]</code> blocks) + <code>.tenant-swatch-long_chau</code>; FE union removed (<code>Tenant=string</code>); test fixtures updated.</li>
+    <li>DEPARTMENT slugs correctly LEFT untouched (these are NOT tenant slugs): <code>Templates.tsx:45</code> dept filter <code>longchau</code> (<code>domains:['longchau','pharma']</code>) and <code>BrandAvatar.tsx</code> <code>longchau_cash</code>/<code>_revenue_cogs</code>/<code>_tax</code>/<code>_ewallet</code>/<code>_cod_gsm</code> (capability ids). Remaining <code>longchau</code> hits are these dept ids plus two historical code-comments — no wrong rename.</li>
+  </ul>
+
+  <h4>Scope checklist R-1..R-6</h4>
+  <table>
+    <thead><tr><th>Req</th><th>Status</th><th>Evidence</th></tr></thead>
+    <tbody>
+      <tr><td><strong>R-1</strong></td><td><span class="pill ok">✅</span></td><td><code>migrations/tenants.py</code>: <code>CREATE TABLE IF NOT EXISTS</code> + status CHECK + <code>ON CONFLICT DO NOTHING</code> seed (idempotent); TIMESTAMPTZ for created/updated_at; wired into <code>migrations/__init__.apply()</code> via <code>_apply_tenants_postgres</code>. Seed matches FE meta.</td></tr>
+      <tr><td><strong>R-2</strong></td><td><span class="pill ok">✅</span></td><td><code>tenant_registry.py</code> dual Pg/in-memory; <code>list/get/create/update/set_status</code>; slug <code>normalize_slug</code> (<code>^[a-z0-9_-]{2,40}$</code>); duplicate→Conflict; in-memory pre-seeded for parity. 36 unit tests pass.</td></tr>
+      <tr><td><strong>R-3</strong></td><td><span class="pill ok">✅</span></td><td><code>routes_tenants.py</code>: <code>GET /tenants</code> (current_principal, active-only) + admin GET-all/POST/PUT; 403/404/409/422 mapped from typed exceptions; audit on write; registered in <code>app.py</code>. 37 route tests pass.</td></tr>
+      <tr><td><strong>R-4</strong></td><td><span class="pill ok">✅</span></td><td><code>tenant.tsx</code> DB-driven (no enum/static map); <code>Tenant=string</code>; switcher renders from <code>useTenant().tenants</code>; active from JWT chain validated vs list; brand_color→<code>--brand</code> inline override. No hardcoded tenant array remains in logic (grep clean).</td></tr>
+      <tr><td><strong>R-5</strong></td><td><span class="pill ok">✅</span></td><td><code>pages-next/admin/Tenants.tsx</code> (table + create + edit + status toggle); route in <code>App.tsx</code> (Protected+AdminGuard); nav item in <code>AppShell.tsx</code> ADMIN; i18n en+vi (28 keys each). 5 FE tests pass.</td></tr>
+      <tr><td><strong>R-6</strong></td><td><span class="pill ok">✅</span></td><td><code>auth.py</code>/<code>tenant_of</code> unchanged (not in diff); seed slugs match Keycloak dev-user chains; <code>test_tenant_isolation.py</code> green; <code>GET /tenants</code> metadata-only.</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Code-health / correctness findings</h4>
+  <ul>
+    <li><strong>[P3]</strong> <code>tenant_registry.py:866</code> reads <code>os.environ.get("AGENTOPS_DB_URL")</code> directly (outside <code>config.py</code>). Deliberately mirrors the sibling <code>domain_pack_review_store.py:163</code> dual-store convention; <code>AGENTOPS_DB_URL</code> is the bootstrap DSN (store can't depend on config). Left as-is for consistency — not a regression.</li>
+    <li><strong>[P3]</strong> Dead CSS: <code>.tenant-swatch-*</code> rules in <code>styles.css</code> are now unreferenced (JS moved to inline <code>brand_color</code>/<code>--brand</code>). Harmless; left to avoid scope creep.</li>
+    <li><strong>[P3]</strong> Pg <code>_conn()</code> <code>with</code>-block commits the txn but does not close the connection — identical to the sibling store's pre-existing pattern; acceptable for low-frequency registry/admin calls.</li>
+    <li><strong>[P3]</strong> Admin-set <code>brand_color</code> is injected via <code>root.style.setProperty('--brand', value)</code>. <code>setProperty</code> sanitizes invalid CSS values (drops them, no rule-escape), and writes are <code>platform.admin</code>-gated — no injection vector. Optional future hardening: validate as a CSS colour on write.</li>
+    <li><strong>SQL safety (confirmed clean):</strong> the only SQL f-string (<code>tenant_registry.py:191</code> <code>f"{col} = %s"</code>) interpolates column names that come from the fixed allowlist <code>_UPDATABLE</code> + literal <code>"status"</code> only — never user input; all values bound via <code>%s</code>. Slug validated on every read/write. Status bound as TEXT, timestamps TIMESTAMPTZ — no enabled-boolean-style type mismatch.</li>
+    <li><strong>FE loading (confirmed clean):</strong> <code>TenantProvider</code> never crashes pre-load — <code>fallbackMeta()</code> stub + lazy initial slug; no flash to a wrong tenant (brand defers to <code>:root</code> until list resolves). English identifiers throughout; Vietnamese only in i18n/comments/seed display strings.</li>
+  </ul>
+
+  <h4>Tech freshness</h4>
+  <table>
+    <thead><tr><th>Library</th><th>Used</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>psycopg</td><td>3.3.4 (<code>dict_row</code>, ctx-manager conn)</td><td>OK — current psycopg3 API, no deprecated calls.</td></tr>
+      <tr><td>@tanstack/react-query</td><td>v5 (<code>useQuery</code>/<code>useMutation</code> object form, <code>queryKey</code>+<code>queryFn</code>)</td><td>OK — current v5 object-arg API.</td></tr>
+      <tr><td>FastAPI / pydantic</td><td><code>model_dump(exclude_none=True)</code></td><td>OK — pydantic v2 API.</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Test results</h4>
+  <ul>
+    <li>BE: <code>test_routes_tenants.py · test_tenant_registry.py · test_tenant_isolation.py</code> → <strong>73 passed</strong>.</li>
+    <li>FE: <code>AdminTenants.test.tsx · stage6-pwa-tenant.test.tsx · stage5-responsive.test.tsx</code> → <strong>24 passed</strong>; full FE suite <strong>294 passed (41 files)</strong>.</li>
+    <li><code>npx tsc --noEmit</code> → <strong>clean (exit 0)</strong>.</li>
+  </ul>
+</section>
+
+</div>
+</body>
+</html>

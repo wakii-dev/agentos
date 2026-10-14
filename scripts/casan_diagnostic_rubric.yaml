@@ -1,0 +1,64 @@
+# CASAN Diagnostic Scoring Rubric
+# Used by: services/api/routes_diagnostic.py
+# Reference: Phương pháp luận FPT CASAN (ALPHA/LD/HDCV/FPT)
+
+version: "1.0"
+
+scoring_method: "average_per_axis"
+overall_method: "mean_of_axes"
+
+level_thresholds:
+  1: [1.0, 1.4]
+  2: [1.5, 2.4]
+  3: [2.5, 3.4]
+  4: [3.5, 4.4]
+  5: [4.5, 5.0]
+
+axes:
+  - name: Architecture
+    weight: 1.0
+    questions: 5
+    description: "Hạ tầng, container, CI/CD, observability, multi-tenant"
+
+  - name: Data
+    weight: 1.0
+    questions: 5
+    description: "Data catalog, quality, lineage, PII protection, knowledge base"
+
+  - name: "Agent & Tool"
+    weight: 1.0
+    questions: 5
+    description: "Agent registry, tool framework, memory, multi-agent, eval"
+
+  - name: Orchestration
+    weight: 1.0
+    questions: 5
+    description: "Workflow engine, builder, scheduling, HITL, error handling"
+
+  - name: Governance
+    weight: 1.0
+    questions: 5
+    description: "Policy-as-code, AI Delegation, risk register, compliance, security"
+
+  - name: Roles
+    weight: 1.0
+    questions: 5
+    description: "Specialized roles, RBAC, training, operating model, audit"
+
+  - name: Process
+    weight: 1.0
+    questions: 5
+    description: "Development lifecycle, incident mgmt, change mgmt, improvement"
+
+  - name: Outcomes
+    weight: 1.0
+    questions: 5
+    description: "KPI dashboard, SLA, service catalog, customer satisfaction, references"
+
+interpretation:
+  overall_score:
+    "1.0-1.4": "Cấp 1 (Ad-hoc) — AI là thí nghiệm, không có quy trình"
+    "1.5-2.4": "Cấp 2 (Repeatable) — Có 1-2 use cases, chưa chuẩn hóa"
+    "2.5-3.4": "Cấp 3 (Defined) — Quy trình chuẩn hóa, đo lường được"
+    "3.5-4.4": "Cấp 4 (Managed) — Tự động hóa, quản trị chủ động"
+    "4.5-5.0": "Cấp 5 (Native) — AI-native, tự tối ưu, tự mở rộng"

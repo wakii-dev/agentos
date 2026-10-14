@@ -1,0 +1,24 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  type: {{ .Values.service.type }}
+  # Owner-pod WS routing (recording-owner-pod-ws-routing) is the correctness
+  # mechanism for live recording at api replicas>1. ClientIP affinity is cheap
+  # defense-in-depth: all app traffic arrives from the single ui-nginx pod, so
+  # pinning by source IP keeps a recording's /start + /stream + /stop on ONE pod
+  # in the common case (fewer cross-pod proxy hops). Owner-proxy still guarantees
+  # correctness if affinity changes the backend (timeout / pod churn / ui scale-out).
+  sessionAffinity: {{ .Values.service.sessionAffinity | default "ClientIP" }}
+  {{- if eq (.Values.service.sessionAffinity | default "ClientIP") "ClientIP" }}
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: {{ .Values.service.affinityTimeoutSeconds | default 10800 }}
+  {{- end }}
+  selector:
+    app: {{ .Release.Name }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: 8000

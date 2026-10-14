@@ -1,0 +1,68 @@
+# .dockerignore — keep image builds fast and slim.
+# Anything matched here is NOT sent to the Docker build context.
+# Adding to this file: prefer broad patterns over narrow ones; smaller context = faster build.
+
+# ── Frontend artifacts that don't belong in API/Worker images ──────────────
+services/ui/node_modules
+services/ui/dist
+services/ui/test-results
+services/ui/playwright-report
+services/ui/.vite
+services/ui/coverage
+services/ui-v2/node_modules
+services/ui-v2/dist
+services/ui-v2/test-results
+services/ui-v2/.vite
+
+# ── Python runtime caches & compiled bytecode ──────────────────────────────
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/*.pyd
+.pytest_cache
+.ruff_cache
+.hypothesis
+**/.hypothesis
+.venv
+**/.venv
+
+# ── Test artifacts (we run pytest in CI, not inside the image) ─────────────
+services/tests
+services/tmp
+**/*.sqlite
+**/*.db
+tmp
+
+# ── Repo-level dev artifacts ───────────────────────────────────────────────
+.git
+.gitignore
+.github
+.gitlab
+.gitlab-ci.yml
+.kiro
+.claude
+.agentops
+.agentops-demo
+.agent-status.md
+
+# ── Docs are not needed at runtime ────────────────────────────────────────
+docs
+*.md
+HO_AgentOps_Platform_Roadmap_Architecture.html
+
+# ── Editor / OS noise ──────────────────────────────────────────────────────
+.DS_Store
+.vscode
+.idea
+*.swp
+*.swo
+
+# ── Keep these at the root only — never inside the image ───────────────────
+README.md
+Makefile
+conftest.py
+pyproject.toml
+
+# ── Sample data (large fixtures used only for local dev) ───────────────────
+sample_data
+.agentops-demo

@@ -1,0 +1,218 @@
+{
+  "realm": "${KC_REALM}",
+  "enabled": true,
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": true,
+  "sslRequired": "external",
+  "attributes": {
+    "frontendUrl": "${KC_FRONTEND_URL}",
+    "kc.user.profile.config": "{\"unmanagedAttributePolicy\":\"ENABLED\"}"
+  },
+  "defaultRole": {
+    "name": "default-roles-${KC_REALM}",
+    "composite": true
+  },
+  "roles": {
+    "realm": [
+      {"name": "finance.tax_lead"},
+      {"name": "finance.operator"},
+      {"name": "finance.approver"},
+      {"name": "finance.auditor"},
+      {"name": "finance.bank_ops"},
+      {"name": "platform.admin"},
+      {"name": "workflow.publish"},
+      {"name": "builder.finance"},
+      {"name": "builder.tax"},
+      {"name": "hr.lead"},
+      {"name": "hr.operator"},
+      {"name": "hr.approver"},
+      {"name": "hr.auditor"},
+      {"name": "legal.lead"},
+      {"name": "legal.operator"},
+      {"name": "legal.approver"},
+      {"name": "legal.auditor"},
+      {"name": "ecommerce.lead"},
+      {"name": "ecommerce.operator"},
+      {"name": "ecommerce.approver"},
+      {"name": "ecommerce.auditor"},
+      {"name": "marketing.lead"},
+      {"name": "marketing.editor"},
+      {"name": "marketing.planner"},
+      {"name": "marketing.publisher"},
+      {"name": "marketing.analyst"}
+    ]
+  },
+  "groups": [
+    {"name": "finance.tax_lead", "realmRoles": ["finance.tax_lead"]},
+    {"name": "finance.operator", "realmRoles": ["finance.operator"]},
+    {"name": "finance.approver", "realmRoles": ["finance.approver"]},
+    {"name": "finance.auditor", "realmRoles": ["finance.auditor"]},
+    {"name": "finance.bank_ops", "realmRoles": ["finance.bank_ops"]},
+    {"name": "platform.admin", "realmRoles": ["platform.admin"]},
+    {"name": "workflow.publish", "realmRoles": ["workflow.publish"]},
+    {"name": "builder.finance", "realmRoles": ["builder.finance"]},
+    {"name": "builder.tax", "realmRoles": ["builder.tax"]},
+    {"name": "hr.lead", "realmRoles": ["hr.lead"]},
+    {"name": "hr.operator", "realmRoles": ["hr.operator"]},
+    {"name": "hr.approver", "realmRoles": ["hr.approver"]},
+    {"name": "hr.auditor", "realmRoles": ["hr.auditor"]},
+    {"name": "legal.lead", "realmRoles": ["legal.lead"]},
+    {"name": "legal.operator", "realmRoles": ["legal.operator"]},
+    {"name": "legal.approver", "realmRoles": ["legal.approver"]},
+    {"name": "legal.auditor", "realmRoles": ["legal.auditor"]},
+    {"name": "ecommerce.lead", "realmRoles": ["ecommerce.lead"]},
+    {"name": "ecommerce.operator", "realmRoles": ["ecommerce.operator"]},
+    {"name": "ecommerce.approver", "realmRoles": ["ecommerce.approver"]},
+    {"name": "ecommerce.auditor", "realmRoles": ["ecommerce.auditor"]},
+    {"name": "marketing.lead", "realmRoles": ["marketing.lead"]},
+    {"name": "marketing.editor", "realmRoles": ["marketing.editor"]},
+    {"name": "marketing.planner", "realmRoles": ["marketing.planner"]},
+    {"name": "marketing.publisher", "realmRoles": ["marketing.publisher"]},
+    {"name": "marketing.analyst", "realmRoles": ["marketing.analyst"]}
+  ],
+  "clients": [
+    {
+      "clientId": "agentops-web",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": [
+        "${WEB_ORIGIN}/*"
+      ],
+      "webOrigins": [
+        "${WEB_ORIGIN}"
+      ],
+      "attributes": {"pkce.code.challenge.method": "S256"},
+      "protocolMappers": [
+        {
+          "name": "agentops-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "agentops-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
+          "name": "chain-tenant",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "chain",
+            "claim.name": "chain",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "departments",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "departments",
+            "claim.name": "departments",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "agentops-api",
+      "enabled": true,
+      "bearerOnly": true
+    },
+    {
+      "clientId": "agentops-runtime",
+      "name": "AgentOps Runtime (service account)",
+      "enabled": true,
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "secret": "${RUNTIME_SECRET}",
+      "protocolMappers": [
+        {
+          "name": "agentops-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "agentops-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "agentops-runtime-fptshop",
+      "name": "AgentOps Runtime (FPTShop)",
+      "enabled": true,
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "secret": "${RUNTIME_FPTSHOP_SECRET}",
+      "protocolMappers": [
+        {
+          "name": "agentops-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {"included.client.audience": "agentops-api", "access.token.claim": "true", "id.token.claim": "false"}
+        },
+        {
+          "name": "chain-claim",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {"claim.name": "chain", "claim.value": "fptshop", "jsonType.label": "String", "access.token.claim": "true", "id.token.claim": "false", "access.tokenResponse.claim": "false"}
+        }
+      ]
+    },
+    {
+      "clientId": "agentops-runtime-long_chau",
+      "name": "AgentOps Runtime (Long Chau)",
+      "enabled": true,
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "secret": "${RUNTIME_LONGCHAU_SECRET}",
+      "protocolMappers": [
+        {
+          "name": "agentops-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {"included.client.audience": "agentops-api", "access.token.claim": "true", "id.token.claim": "false"}
+        },
+        {
+          "name": "chain-claim",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {"claim.name": "chain", "claim.value": "long_chau", "jsonType.label": "String", "access.token.claim": "true", "id.token.claim": "false", "access.tokenResponse.claim": "false"}
+        }
+      ]
+    },
+    {
+      "clientId": "agentops-admin",
+      "name": "AgentOps Admin (Keycloak Admin REST service account)",
+      "description": "Confidential service-account client used by the API /admin/users feature to call the Keycloak Admin REST API (list users, manage realm role-mappings, create/enable users). Its service account MUST hold the realm-management roles view-users + manage-users + query-users; provision-keycloak.sh grants them idempotently. The secret is set out-of-band via env (KC_AGENTOPS_ADMIN_SECRET) — this prod template deliberately carries NO secret (no-secrets prod template convention).",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    }
+  ]
+}

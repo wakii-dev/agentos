@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Portal v2 — Upload-first workflow inference</title>
+<style>
+:root{color-scheme:light dark;--bg:#f5f5f7;--paper:#fff;--paper2:#fbfbfd;--ink:#1d1d1f;--muted:#6e6e73;--line:#e3e3e8;--accent:#0674e7;--accent2:#eaf4ff;--ok:#16834a;--ok2:#eaf8f0;--warn:#a94d00;--warn2:#fff4e8;--shadow:0 14px 45px rgba(0,0,0,.07)}
+@media(prefers-color-scheme:dark){:root{--bg:#080809;--paper:#1c1c1e;--paper2:#151517;--ink:#f5f5f7;--muted:#a0a0a6;--line:#323236;--accent:#2997ff;--accent2:#12283d;--ok:#30d158;--ok2:#122c1d;--warn:#ff9f0a;--warn2:#322310;--shadow:0 14px 45px rgba(0,0,0,.38)}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif}.shell{min-height:100vh;display:grid;grid-template-columns:232px 1fr}.side{position:sticky;top:0;height:100vh;padding:22px 14px;border-right:1px solid var(--line);background:color-mix(in srgb,var(--paper) 82%,transparent);backdrop-filter:blur(18px)}.brand{display:flex;align-items:center;gap:11px;padding:0 8px 24px;font-weight:750}.logo{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--accent);color:#fff}.nav{display:grid;gap:3px}.nav div{padding:10px 12px;border-radius:10px;color:var(--muted)}.nav .active{color:var(--accent);background:var(--accent2);font-weight:700}.main{min-width:0}.top{height:58px;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 28px;background:color-mix(in srgb,var(--paper) 78%,transparent);backdrop-filter:blur(18px);position:sticky;top:0;z-index:5}.crumb{color:var(--muted);font-size:13px}.content{max-width:1050px;margin:auto;padding:34px 30px 80px}h1{font-size:29px;letter-spacing:-.03em;margin:0 0 7px}h2{font-size:19px;letter-spacing:-.02em;margin:0}p{margin:0}.lead{color:var(--muted);font-size:15px}.steps{display:flex;align-items:center;margin:28px 0 24px}.step{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;font-weight:700}.step i{font-style:normal;width:27px;height:27px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);background:var(--paper)}.step.active{color:var(--ink)}.step.active i{color:#fff;background:var(--accent);border-color:var(--accent)}.step.done i{color:#fff;background:var(--ok);border-color:var(--ok)}.rail{height:1px;flex:1;min-width:24px;background:var(--line);margin:0 10px}.panel{display:none}.panel.active{display:block;animation:in .25s ease}@keyframes in{from{opacity:.2;transform:translateY(7px)}}.card{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:var(--shadow)}.hero{padding:27px;background:linear-gradient(135deg,var(--paper),var(--paper2))}.eyebrow{color:var(--accent);font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}.hero h2{font-size:23px;margin:5px 0 6px}.uploads{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:20px}.drop{display:block;border:1.5px dashed var(--line);border-radius:15px;padding:24px 18px;text-align:center;background:var(--paper2);cursor:pointer;transition:.16s}.drop:hover{border-color:var(--accent);background:var(--accent2)}.drop .icon{font-size:27px}.drop b{display:block;margin:6px 0 2px;font-size:15px}.drop small{color:var(--muted)}.picked{display:block;min-height:19px;margin-top:8px;color:var(--ok);font-weight:700;font-size:12px}.drop input{position:absolute;opacity:0;pointer-events:none}.note{margin-top:15px}.note label{display:block;font-size:12px;font-weight:700;margin-bottom:6px}.note textarea{width:100%;min-height:72px;border:1px solid var(--line);border-radius:12px;padding:11px 13px;background:var(--paper2);color:var(--ink);font:inherit;resize:vertical}.safe{margin-top:11px;color:var(--muted);font-size:12px}.actions{display:flex;justify-content:space-between;gap:10px;margin-top:18px}.btn{border:1px solid var(--line);border-radius:11px;padding:10px 16px;background:var(--paper);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}.btn.primary{margin-left:auto;background:var(--accent);border-color:var(--accent);color:#fff}.btn:disabled{opacity:.45;cursor:not-allowed}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:15px 0}.stat{padding:15px;border:1px solid var(--line);border-radius:13px;background:var(--paper)}.stat b{display:block;font-size:22px}.stat span{color:var(--muted);font-size:12px}.section{margin-top:16px}.section-title{font-weight:750;margin-bottom:9px}.evidence{display:grid;gap:8px}.ev{display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:center;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:var(--paper2)}.ev-icon{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--accent2);color:var(--accent);font-weight:800}.ev small{display:block;color:var(--muted)}.confidence{font-size:11px;font-weight:800;color:var(--ok)}.question{margin-top:15px;padding:16px;border:1px solid color-mix(in srgb,var(--warn) 35%,var(--line));border-radius:14px;background:var(--warn2)}.question strong{display:block;margin-bottom:3px}.choices{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}.choice{text-align:left;border:1px solid var(--line);border-radius:11px;padding:11px;background:var(--paper);color:var(--ink);cursor:pointer}.choice.selected{border-color:var(--accent);background:var(--accent2)}.ok-banner{display:flex;gap:14px;align-items:flex-start;padding:15px 17px;border:1px solid color-mix(in srgb,var(--ok) 35%,var(--line));border-radius:14px;background:var(--ok2);margin-bottom:15px}.score{font-size:21px;font-weight:850;color:var(--ok)}.chain{display:flex;align-items:center;gap:8px;overflow:auto;padding:5px 0 13px}.node{white-space:nowrap;border:1px solid var(--line);border-radius:11px;padding:9px 12px;background:var(--paper2);font-size:12px;font-weight:700}.arrow{color:var(--muted)}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-size:10px;letter-spacing:.06em;text-transform:uppercase}.tag{display:inline-flex;border-radius:999px;padding:2px 8px;background:var(--accent2);color:var(--accent);font-size:11px;font-weight:750}.formula{font-family:"SF Mono",Consolas,monospace;font-size:11px;color:var(--muted)}.trial{margin-top:16px;padding:16px;border-radius:14px;background:var(--ok2);color:var(--ok);font-weight:750}.recap{display:grid;gap:9px;margin-top:14px}.recap div{padding:11px 13px;border:1px solid var(--line);border-radius:11px;background:var(--paper2)}.done{text-align:center;padding:45px 20px}.done .big{width:62px;height:62px;border-radius:50%;margin:0 auto 15px;display:grid;place-items:center;background:var(--ok);color:#fff;font-size:28px;font-weight:800}
+@media(max-width:760px){.shell{display:block}.side{display:none}.content{padding:25px 15px 60px}.uploads,.stats,.choices{grid-template-columns:1fr}.step span{display:none}.rail{margin:0 5px}.ev{grid-template-columns:30px 1fr}.confidence{grid-column:2}}
+</style>
+</head>
+<body>
+<!--
+  🔒 CHỐT KIẾN TRÚC UI — B (KhoiPD), 2026-09-15:
+  Portal UI v2 là một app FE ĐỘC LẬP HOÀN TOÀN (services/ui-v2/), CHẠY SONG SONG với UI v1
+  (services/ui), và GỌI HOÀN TOÀN QUA BFF (/v2/*). Không nhồi vào v1, không import code v1,
+  không gọi engine (services/runtime/*) trực tiếp. Prototype này chỉ minh hoạ UX — không phải
+  một phần của bundle v1.
+-->
+<div class="shell">
+  <aside class="side"><div class="brand"><span class="logo">AO</span>AgentOps Portal</div><div class="nav"><div>Chạy quy trình</div><div class="active">Tạo quy trình</div><div>Phiên Portal</div><div>Lịch sử thao tác</div></div></aside>
+  <main class="main">
+    <div class="top"><span class="crumb">Tạo quy trình / Dạy bằng file mẫu</span></div>
+    <div class="content">
+      <h1>Tạo quy trình từ file mẫu</h1>
+      <p class="lead">Đưa dữ liệu đầu vào và kết quả bạn muốn. Hệ thống sẽ tự tìm cách làm, chạy thử và chỉ hỏi khi chưa chắc.</p>
+      <div class="steps" aria-label="Tiến trình">
+        <div class="step active" data-step="1"><i>1</i><span>Tải mẫu</span></div><div class="rail"></div>
+        <div class="step" data-step="2"><i>2</i><span>Hiểu dữ liệu</span></div><div class="rail"></div>
+        <div class="step" data-step="3"><i>3</i><span>Chạy thử</span></div><div class="rail"></div>
+        <div class="step" data-step="4"><i>4</i><span>Xem lại</span></div><div class="rail"></div>
+        <div class="step" data-step="5"><i>5</i><span>Kích hoạt</span></div>
+      </div>
+
+      <section class="panel active" id="panel-1">
+        <div class="card hero">
+          <div class="eyebrow">Bước 1 · Show me first</div>
+          <h2>Bạn không cần mô tả quy trình</h2>
+          <p class="lead">Chỉ cần một hoặc nhiều file đầu vào và một file kết quả mẫu có số liệu thật.</p>
+          <div class="uploads">
+            <label class="drop"><span class="icon">📥</span><b>Dữ liệu đầu vào</b><small>Có thể chọn nhiều file Excel/CSV</small><span class="picked" id="input-picked"></span><input id="input-files" type="file" multiple accept=".xlsx,.xls,.csv,.tsv"></label>
+            <label class="drop"><span class="icon">🎯</span><b>Kết quả đầu ra mong muốn</b><small>File báo cáo mẫu bạn đang làm thủ công</small><span class="picked" id="output-picked"></span><input id="output-file" type="file" accept=".xlsx,.xls,.csv,.tsv"></label>
+          </div>
+          <div class="note"><label for="extra-note">Ghi chú thêm <span style="color:var(--muted);font-weight:500">(không bắt buộc)</span></label><textarea id="extra-note" placeholder="Ví dụ: chỉ lấy giao dịch thành công; cho phép lệch tối đa 1.000đ…"></textarea></div>
+          <div class="safe">🔒 File mẫu chỉ dùng để phân tích, chạy thử và xác minh cách làm.</div>
+        </div>
+        <div class="actions"><button class="btn primary" id="analyze" disabled>Phân tích cách tạo kết quả →</button></div>
+      </section>
+
+      <section class="panel" id="panel-2">
+        <div class="card">
+          <div class="eyebrow">Bước 2 · Bằng chứng từ dữ liệu</div><h2>Hệ thống đã tìm thấy cách các file liên quan với nhau</h2>
+          <div class="stats"><div class="stat"><b>3</b><span>file đã đọc</span></div><div class="stat"><b>18</b><span>cột đã hiểu</span></div><div class="stat"><b>96%</b><span>quan hệ có bằng chứng</span></div></div>
+          <div class="section-title">Những điều đã xác định</div>
+          <div class="evidence">
+            <div class="ev"><span class="ev-icon">↔</span><div><b>Ghép hai nguồn theo cửa hàng</b><small>merchant_code tương ứng store_code trên 99,1% dòng</small></div><span class="confidence">Rất chắc</span></div>
+            <div class="ev"><span class="ev-icon">Σ</span><div><b>Tổng hợp doanh thu theo cửa hàng</b><small>Các dòng chi tiết tạo đúng tổng trong file kết quả</small></div><span class="confidence">Rất chắc</span></div>
+            <div class="ev"><span class="ev-icon">ƒ</span><div><b>Tính chênh lệch và trạng thái</b><small>Công thức output xác nhận: doanh thu sổ − doanh thu ZaloPay</small></div><span class="confidence">Chắc chắn</span></div>
+          </div>
+          <div class="question"><strong>Còn một điểm cần bạn xác nhận</strong><p>File mẫu có cả số tiền trước phí và sau phí. Khi đối soát, bạn muốn dùng số nào?</p><div class="choices"><button class="choice" onclick="pickChoice(this)"><b>Số tiền sau phí</b><br><small>Khớp 42/42 dòng trong mẫu</small></button><button class="choice" onclick="pickChoice(this)"><b>Số tiền trước phí</b><br><small>Sẽ lệch khoảng 1,1%</small></button></div></div>
+        </div>
+        <div class="actions"><button class="btn" onclick="go(1)">← Quay lại</button><button class="btn primary" id="confirm" disabled onclick="go(3)">Dựng cách làm &amp; chạy thử →</button></div>
+      </section>
+
+      <section class="panel" id="panel-3">
+        <div class="ok-banner"><span class="score">98%</span><div><b>Đã tìm được một cách làm nổi trội</b><p>Toàn bộ cột kết quả đều truy được về file nguồn. Cách gần nhất tiếp theo chỉ đạt 71%.</p></div></div>
+        <div class="card">
+          <div class="eyebrow">Cách làm được dựng tự động</div><h2>Quy trình chạy thử</h2>
+          <div class="chain"><span class="node">Nhận 2 file</span><span class="arrow">→</span><span class="node">Chuẩn hóa</span><span class="arrow">→</span><span class="node">Ghép nguồn</span><span class="arrow">→</span><span class="node">Tổng hợp</span><span class="arrow">→</span><span class="node">Đối soát</span><span class="arrow">→</span><span class="node">Xuất báo cáo</span></div>
+          <table><thead><tr><th>Cột kết quả</th><th>Nguồn</th><th>Cách tính đã suy ra</th><th>Bằng chứng</th></tr></thead><tbody>
+            <tr><td><b>cua_hang</b></td><td><span class="tag">Sổ nội bộ</span></td><td>Lấy tên theo mã cửa hàng đã ghép</td><td class="formula">lookup(store_code)</td></tr>
+            <tr><td><b>doanh_thu_zalopay</b></td><td><span class="tag">ZaloPay</span></td><td>Cộng tiền sau phí theo cửa hàng</td><td class="formula">SUM(net_amount)</td></tr>
+            <tr><td><b>doanh_thu_so</b></td><td><span class="tag">Sổ nội bộ</span></td><td>Cộng doanh thu theo cửa hàng</td><td class="formula">SUM(revenue)</td></tr>
+            <tr><td><b>chenh_lech</b></td><td><span class="tag">2 kết quả trên</span></td><td>Doanh thu sổ trừ doanh thu ZaloPay</td><td class="formula">C − B</td></tr>
+            <tr><td><b>trang_thai</b></td><td><span class="tag">Chênh lệch</span></td><td>Khớp khi sai lệch không quá 1.000đ</td><td class="formula">ABS(D) ≤ 1000</td></tr>
+          </tbody></table>
+          <div class="trial">✓ Chạy thử khớp 42/42 dòng · 100% cột có nguồn gốc · không bỏ quên file đầu vào</div>
+        </div>
+        <div class="actions"><button class="btn" onclick="go(2)">← Quay lại</button><button class="btn primary" onclick="go(4)">Dùng cách làm này →</button></div>
+      </section>
+
+      <section class="panel" id="panel-4">
+        <div class="card"><div class="eyebrow">Bước 4 · Xem lại bằng ngôn ngữ công việc</div><h2>Đối soát doanh thu theo cửa hàng</h2><div class="recap"><div>1. Nhận báo cáo ZaloPay và sổ bán hàng.</div><div>2. Ghép cửa hàng theo mã, sau đó tổng hợp tiền sau phí.</div><div>3. So sánh với doanh thu trong sổ; chấp nhận sai lệch tối đa 1.000đ.</div><div>4. Xuất báo cáo, giữ đường dẫn về từng dòng dữ liệu gốc.</div></div><div class="section"><b>Lịch chạy</b><div class="choices"><button class="choice selected">Tôi tự bấm chạy</button><button class="choice">Tự động mỗi ngày lúc 07:00</button></div></div></div>
+        <div class="actions"><button class="btn" onclick="go(3)">← Quay lại</button><button class="btn primary" onclick="go(5)">Kích hoạt quy trình →</button></div>
+      </section>
+
+      <section class="panel" id="panel-5"><div class="card done"><div class="big">✓</div><h1>Quy trình đã sẵn sàng</h1><p class="lead">Hệ thống đã tạo đội trợ lý phía sau từ cách làm đã được kiểm chứng. Bạn chỉ cần đưa file mới mỗi lần chạy.</p><div class="actions" style="justify-content:center"><button class="btn">Xem cách hoạt động</button><button class="btn primary" style="margin-left:0">Chạy ngay →</button></div></div></section>
+    </div>
+  </main>
+</div>
+<script>
+const inputs=document.getElementById('input-files'),output=document.getElementById('output-file'),analyze=document.getElementById('analyze');
+function uploadState(){document.getElementById('input-picked').textContent=inputs.files.length?`${inputs.files.length} file đã chọn`:'';document.getElementById('output-picked').textContent=output.files.length?output.files[0].name:'';analyze.disabled=!(inputs.files.length&&output.files.length)}
+inputs.addEventListener('change',uploadState);output.addEventListener('change',uploadState);analyze.addEventListener('click',()=>go(2));
+function go(n){document.querySelectorAll('.panel').forEach((p,i)=>p.classList.toggle('active',i===n-1));document.querySelectorAll('.step').forEach((s,i)=>{s.classList.toggle('active',i===n-1);s.classList.toggle('done',i<n-1)});scrollTo({top:0,behavior:'smooth'})}
+function pickChoice(el){document.querySelectorAll('.question .choice').forEach(x=>x.classList.remove('selected'));el.classList.add('selected');document.getElementById('confirm').disabled=false}
+</script>
+</body>
+</html>

@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Authoring Loop — Tool Binding &amp; Agent-Type Approval · AgentOps</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f7; --paper: #ffffff; --paper-2: #fafafb;
+    --ink: #1d1d1f; --ink-2: #2c2c2e; --muted: #6e6e73;
+    --line: #d2d2d7; --line-soft: #e5e5ea;
+    --accent: #007a78; --accent-soft: #eaf6f5;
+    --ok: #166534; --ok-bg: #dcfce7;
+    --warn: #92400e; --warn-bg: #fef3c7;
+    --err: #991b1b; --err-bg: #fee2e2;
+    --info: #1e40af; --info-bg: #dbeafe;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111113; --paper: #1c1c1e; --paper-2: #2c2c2e;
+      --ink: #f5f5f7; --ink-2: #e5e5e7; --muted: #98989d;
+      --line: #3a3a3c; --line-soft: #2c2c2e;
+      --accent: #00b3b0; --accent-soft: #0d2e2d;
+      --ok: #4ade80; --ok-bg: #052e16;
+      --warn: #fbbf24; --warn-bg: #451a03;
+      --err: #f87171; --err-bg: #450a0a;
+      --info: #60a5fa; --info-bg: #172554;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 56px 32px 96px; }
+  header.doc-head { margin-bottom: 48px; }
+  .eyebrow { text-transform: uppercase; letter-spacing: 0.08em; font-size: 12px; font-weight: 600; color: var(--accent); margin-bottom: 8px; }
+  h1 { font-size: 40px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 16px; line-height: 1.1; }
+  .lede { font-size: 18px; color: var(--ink-2); max-width: 880px; margin: 0; }
+  .meta { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line-soft); font-size: 14px; color: var(--muted); }
+  .meta strong { color: var(--ink); font-weight: 600; margin-right: 6px; }
+  section { margin-top: 56px; }
+  h2 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 8px; display: flex; align-items: baseline; gap: 12px; }
+  h2 .num { color: var(--muted); font-weight: 500; font-size: 20px; }
+  h3 { font-size: 18px; font-weight: 600; margin: 28px 0 10px; }
+  h4 { font-size: 14px; font-weight: 600; margin: 18px 0 6px; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
+  p { margin: 0 0 12px; color: var(--ink-2); }
+  ul, ol { padding-left: 22px; margin: 0 0 14px; }
+  li { margin: 5px 0; color: var(--ink-2); }
+  code { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line-soft); color: var(--ink); }
+  pre { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 16px 18px; border-radius: 10px; border: 1px solid var(--line-soft); overflow-x: auto; line-height: 1.5; }
+  pre code { background: transparent; border: none; padding: 0; font-size: 13px; }
+  .card { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 14px; padding: 20px 24px; margin: 14px 0; }
+  .card.accent { border-left: 3px solid var(--accent); }
+  .card.warn { border-left: 3px solid var(--warn); background: var(--warn-bg); }
+  .card.warn p, .card.warn li { color: var(--warn); }
+  .card.err { border-left: 3px solid var(--err); background: var(--err-bg); }
+  .card.err p, .card.err li, .card.err strong { color: var(--err); }
+  .card.ok { border-left: 3px solid var(--ok); background: var(--ok-bg); }
+  .card.ok p, .card.ok li { color: var(--ok); }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; background: var(--paper); border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  th { background: var(--paper-2); font-weight: 600; font-size: 12px; color: var(--ink); text-transform: uppercase; letter-spacing: 0.04em; }
+  tr:last-child td { border-bottom: none; }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.in { background: var(--info-bg); color: var(--info); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.err { background: var(--err-bg); color: var(--err); }
+  .pill.out { background: var(--paper-2); color: var(--muted); border: 1px solid var(--line-soft); }
+  hr { border: none; border-top: 1px solid var(--line-soft); margin: 32px 0; }
+  .check { color: var(--ok); font-weight: 700; }
+  .cross { color: var(--err); font-weight: 700; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .grid-2 { grid-template-columns: 1fr; } }
+  .ascii { font-family: var(--font-mono); font-size: 12px; background: var(--paper-2); padding: 14px; border-radius: 10px; border: 1px solid var(--line-soft); white-space: pre; overflow-x: auto; line-height: 1.4; }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 4px; font-family: var(--font-mono); font-size: 11px; font-weight: 600; background: var(--paper-2); border: 1px solid var(--line-soft); color: var(--ink-2); margin-right: 6px; vertical-align: middle; }
+  details { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 10px; padding: 12px 16px; margin: 10px 0; }
+  details summary { font-weight: 600; cursor: pointer; color: var(--ink); }
+  details[open] summary { margin-bottom: 10px; }
+  .toc { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 12px; padding: 16px 20px; margin-bottom: 32px; font-size: 14px; }
+  .toc ol { margin: 8px 0; padding-left: 22px; }
+  .toc a { color: var(--accent); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="doc-head">
+  <div class="eyebrow">Spec · Feature · Authoring Loop Completion</div>
+  <h1>Authoring Loop — Tool Binding &amp; Agent-Type Approval</h1>
+  <p class="lede">Tài liệu kiến trúc <a href="../architecture/agentops-architecture-visual.html">agentops-architecture-visual.html §5.5</a> đã chỉ ra <strong>hai gap đỏ đã verify bằng grep source</strong>: (1) <strong>ToolRegistry</strong> (kiểu MCP) được build đầy đủ + có test nhưng <strong>orphan</strong> — không route API, không catalog endpoint, và <code>agent_spec.schema.json</code> <em>không</em> có field bind tool; (2) hàng đợi <strong>agent-type proposal</strong> có logic <code>propose/approve/reject/list</code> nhưng <strong>không có API surface</strong> để người duyệt thao tác, lại chỉ lưu in-memory + JSON file. Hai gap này cùng cắt đứt vòng đời "user chọn agent-type + tool để tự dựng workflow". Spec gộp cả hai vì chúng chia chung mục tiêu: <strong>hoàn thiện authoring loop từ subsystem đã có nền → bề mặt API/UI dùng được</strong>.</p>
+  <div class="meta">
+    <span><strong>Slug:</strong> <code>authoring-loop-tool-binding-and-type-approval</code></span>
+    <span><strong>Date:</strong> 2026-06-05</span>
+    <span><strong>Owner:</strong> BE (routes, runtime, schema, migration) · FE (authoring UI, proposal inbox)</span>
+    <span><strong>Risk:</strong> Medium — thêm bề mặt API mới + đổi agent_spec schema (versioned) + thêm bảng Postgres</span>
+    <span><strong>Status:</strong> <span class="pill out">Draft — chờ approve (Requirements gate)</span></span>
+  </div>
+</header>
+
+<nav class="toc">
+  <strong>Mục lục</strong>
+  <ol>
+    <li><a href="#changelog">Changelog</a></li>
+    <li><a href="#context">Context — hiện trạng &amp; bằng chứng</a></li>
+    <li><a href="#requirements">Requirements</a></li>
+    <li><a href="#design">Design</a></li>
+    <li><a href="#tasks">Tasks — DAG</a></li>
+    <li><a href="#verification">Verification</a></li>
+    <li><a href="#open-questions">Open Questions</a></li>
+    <li><a href="#references">References</a></li>
+    <li><a href="#reviewer-log">Reviewer Log</a></li>
+  </ol>
+</nav>
+
+<!-- ─────────────── 1. CHANGELOG ─────────────── -->
+<section id="changelog">
+  <h2><span class="num">1.</span> Changelog</h2>
+  <table>
+    <thead><tr><th>Date</th><th>Author</th><th>Change</th></tr></thead>
+    <tbody>
+      <tr><td>2026-06-05</td><td>vendor.01@frt.vn</td><td>Initial draft. Nguồn: doc kiến trúc <code>agentops-architecture-visual.html §5.5</code>, hai gap đã verify bằng grep trực tiếp trên <code>services/</code> (xem §2). Tech verified qua Context7 <code>/websites/modelcontextprotocol_io_specification_2025-11-25</code>: MCP Tool interface (<code>name</code> bắt buộc, <code>inputSchema</code> bắt buộc; <code>title</code>/<code>outputSchema</code>/<code>annotations</code>/<code>_meta</code> optional) + <code>tools/list</code> dùng <code>nextCursor</code>. Không thêm dependency runtime — chỉ tận dụng <code>ToolRegistry</code>/<code>proposals.py</code> sẵn có + FastAPI router pattern hiện hữu.</td></tr>
+      <tr><td>2026-06-06</td><td>vendor.01@frt.vn</td><td>Resolved 5 Open Questions (AskUserQuestion): Q1=1 spec/2 MR theo phase · Q2=bỏ data JSON, tạo bảng mới · Q3=allowed_tools kế thừa theo archetype (<code>default_tools</code>) · Q4=MCP JSON-RPC <code>tools/list</code> ngay (<code>POST /v1/mcp</code>) · Q5=delegation gate theo policy domain, có thể nới. Fold vào Requirements R-A1/R-A2/R-B3 + Design §4.2/§4.3/§4.4/§4.5/§4.7.</td></tr>
+      <tr><td>2026-06-06</td><td>vendor.01@frt.vn</td><td><strong>Requirements APPROVED → Phase-1 (P0) implemented.</strong> T1 <code>routes_mcp.py</code> (<code>POST /v1/mcp</code> JSON-RPC tools/list MCP shape + nextCursor, REST mirror <code>GET /v1/tools</code>, role-gated, startup seed). T2 schema (bỏ enum archetype, thêm <code>allowed_tools</code>) + <code>default_tools</code> vào 7 archetype. T3 validator semantic: archetype động (registry ∪ {orchestrate}) + tool-exists + delegation gate. T4 <code>tools/binding.py</code> (<code>ToolNotPermitted</code>, <code>resolve_allowed_tools</code>, <code>permit_tool</code> deny-by-default, <code>DELEGATION_OVERRIDES={(fetch,http_fetch)}</code>). T5 <code>routes_agent_type_proposals.py</code> (list/propose/approve/reject, RBAC + tenant-scoped). T7 tests: 54 mới + full suite xanh. <strong>Phát hiện khi implement:</strong> R-A3 enforce KHÔNG đặt trong <code>AgentRuntime.invoke</code> (không chạm ToolRegistry) → gate riêng <code>tools/binding.py</code>; archetype phân mảnh 3 nơi → validate động chứ không enum tĩnh.</td></tr>
+      <tr><td>2026-06-06</td><td>vendor.01@frt.vn</td><td><strong>Phase-2 (P1) implemented — T6 + T8.</strong> T6 (R-B3): migration <code>migrations/agent_type_proposals.py</code> (idempotent, wired vào <code>migrations/__init__.py</code>) + rewrite <code>proposals.py</code> sang store kép (<code>_PgProposalsStore</code> Postgres / <code>_InMemoryProposalsStore</code> fallback), giữ nguyên 4 chữ ký hàm + dict trả về; bỏ hẳn JSON file. <strong>Deviation:</strong> dùng hybrid <code>data JSONB</code> + cột promoted (tenant_id/status/proposed_id) thay vì DDL columnar ở §4.5 — xem Reviewer Log Pass-1. T8 (R-A4 + R-B4): <code>api.ts</code> thêm <code>listTools/listAgentTypeProposals/proposeAgentType/approve/reject</code> + types <code>ToolDescriptor</code>/<code>AgentTypeProposal</code>; <code>ToolPicker.tsx</code> (fetch <code>GET /v1/tools</code>, checkbox + risk/delegation badge, gate tool vượt mức archetype, fail-open khi un-tick) wired vào <code>AgentSpecForm</code> (ghi <code>allowed_tools</code>); page <code>AgentTypeProposals.tsx</code> (tabs pending/approved/rejected/all, approve + reject-có-lý-do); route <code>/agent-type-proposals</code> + nav + i18n vi/en. Tests: FE 289 xanh (ToolPicker 4 + AgentTypeProposals 3 mới), BE 56 xanh.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ─────────────── 2. CONTEXT ─────────────── -->
+<section id="context">
+  <h2><span class="num">2.</span> Context — hiện trạng &amp; bằng chứng</h2>
+
+  <h3>2.1 Gap A — ToolRegistry orphan</h3>
+  <p>Đã có đầy đủ ở <code>services/runtime/tools/</code>:</p>
+  <ul>
+    <li><code>registry.py</code> — <code>ToolRegistry</code> singleton (<code>get_instance()</code>), <code>ToolDescriptor</code> (<code>name, description, version, input_schema, output_schema, risk_level, delegation_level, handler</code>), method <code>register / lookup / list_tools / emit_descriptors_json</code>, validate qua <code>mcp_schema.json</code>.</li>
+    <li><code>builtin_tools.py</code> — <code>register_builtin_tools()</code> đăng ký 3 tool: <code>http_fetch</code> (L1/medium), <code>db_query</code> (L1/medium, ép <code>tenant_id</code>), <code>redact_text</code> (L0/low).</li>
+    <li>Test: <code>test_mcp_tool_registry.py</code>, <code>test_tool_sandbox.py</code>.</li>
+  </ul>
+  <div class="card err">
+    <p><strong>Gap (grep-verified):</strong> <code>ToolRegistry|register_builtin_tools|list_tools|emit_descriptors_json</code> <span class="cross">không xuất hiện</span> trong bất kỳ <code>services/api/routes_*.py</code> nào (chỉ ở module gốc + tests + README oss-toolkit). <code>agent_spec.schema.json</code> grep <code>allowed_tools|"tools"|allowed_capabilities</code> → <strong>"No matches found"</strong>. ⟹ Registry là hòn đảo: không endpoint nào liệt kê tool cho UI, agent không có field nào để bind tool, runtime không enforce "agent chỉ dùng tool được cấp".</p>
+  </div>
+
+  <h3>2.2 Gap B — Agent-type proposal không có API</h3>
+  <p>Đã có ở <code>services/runtime/agent_types/</code>:</p>
+  <ul>
+    <li><code>proposals.py</code> — <code>propose_type / list_proposals(status?) / approve_proposal(id, by, register=True) / reject_proposal(id, by, reason)</code>. Proposal dict có <code>id, proposed_id, reason, suggested_config_schema, proposed_by, tenant_id, status, created_at, history[]</code>. <strong>Lưu in-memory list + JSON file</strong> <code>data/agent_type_proposals.json</code> (không phải bảng DB).</li>
+    <li><code>__init__.py</code> — <code>register_type(type_id, *, display_name, description, config_schema, input_schema?, output_schema?, delegation_level=L0)</code>; <code>_AGENT_TYPES</code> hiện có <strong>14 archetype</strong>; helper <code>get_type/list_types/get_config_schema/get_delegation_level</code>.</li>
+    <li>Producer: <code>ai/team_composer.py</code> → <code>_submit_new_type_proposals()</code> gọi <code>propose_type()</code> khi LLM trả <code>new_types_needed</code>, <code>proposed_by="team_composer:&lt;session&gt;"</code>.</li>
+  </ul>
+  <div class="card err">
+    <p><strong>Gap (grep-verified):</strong> <code>approve_proposal|reject_proposal|list_proposals|propose_type</code> <span class="cross">không xuất hiện</span> trong bất kỳ <code>routes_*.py</code> nào. ⟹ Producer (team_composer) đẩy proposal vào hàng đợi nhưng <strong>không có endpoint</strong> để người duyệt list/approve/reject → vòng đời đề xuất agent-type mới đứt ở tầng API. Lưu JSON file cũng không an toàn multi-tenant / multi-replica.</p>
+  </div>
+
+  <h3>2.3 Gap C (liên đới) — archetype enum lệch</h3>
+  <p><code>agent_spec.schema.json</code> field <code>archetype</code> enum chỉ có <strong>8 giá trị</strong> (<code>transform, fetch, reconcile, detect, report, approval, notify, orchestrate</code>) trong khi registry <code>_AGENT_TYPES</code> có <strong>14</strong> (<code>form_upload, mapping, narrative, action, sentinel, evaluator…</code>). Một agent_spec dùng archetype hợp lệ ở registry nhưng ngoài 8-enum sẽ <strong>fail validation</strong>. Đây là nguồn gây drift nếu approve proposal sinh archetype mới mà quên cập nhật enum.</p>
+
+  <h3>2.4 Pattern sẵn có để mirror</h3>
+  <ul>
+    <li><strong>Router:</strong> <code>routes_*.py</code> dùng <code>router = APIRouter(prefix=…, tags=[…])</code>, auth qua <code>Depends(require_role(...))</code> / <code>Depends(current_principal)</code>; include ở <code>app.py</code> (<code>app.include_router(...)</code>, dòng ~464–495).</li>
+    <li><strong>RBAC:</strong> <code>auth.py</code> <code>VALID_ROLES</code> có <code>finance.approver</code> + <code>platform.admin</code>; <code>require_role()</code> closed-set (raise import-time nếu role lạ); <code>tenant_of(p)</code> fail-closed lấy tenant từ identity.</li>
+    <li><strong>Migration:</strong> <code>services/runtime/migrations/*.py</code> — <code>POSTGRES_DDL = [...]</code> idempotent <code>CREATE TABLE IF NOT EXISTS</code> + <code>apply_postgres(conn)</code>; JSONB cho semi-structured, <code>tenant_id TEXT NOT NULL</code> + index. Tham chiếu: <code>persistence_migration.py</code>, <code>marketplace.py</code> (có <code>status … CHECK (...)</code>).</li>
+  </ul>
+</section>
+
+<!-- ─────────────── 3. REQUIREMENTS ─────────────── -->
+<section id="requirements">
+  <h2><span class="num">3.</span> Requirements <span class="pill out">approval gate</span></h2>
+
+  <h4>Gap A — Tool binding &amp; catalog</h4>
+  <table>
+    <thead><tr><th>ID</th><th>Requirement</th><th>Acceptance</th><th>Prio</th></tr></thead>
+    <tbody>
+      <tr><td><strong>R-A1</strong></td><td>Endpoint catalog tool theo chuẩn <strong>MCP JSON-RPC</strong> (quyết định Q4), role-gated.</td><td><code>POST /v1/mcp</code> nhận envelope JSON-RPC 2.0, xử lý method <code>tools/list</code> (param <code>cursor?</code>) → trả <code>{tools[], nextCursor?}</code> đúng MCP shape (camelCase: <code>name, title, description, inputSchema, outputSchema, annotations, _meta</code>); risk/delegation/version nằm trong <code>_meta.agentops</code>. Gọi <code>register_builtin_tools()</code> idempotent ở startup. (Tuỳ chọn: REST convenience <code>GET /v1/tools</code> bọc cùng dữ liệu cho FE đỡ phải dựng JSON-RPC client.)</td><td><span class="pill err">P0</span></td></tr>
+      <tr><td><strong>R-A2</strong></td><td><code>agent_spec.schema.json</code> thêm field bind tool; default <strong>kế thừa theo archetype</strong> (quyết định Q3), có validation.</td><td>Thêm <code>allowed_tools: string[]</code> (optional). Nếu spec <em>không</em> khai báo → validator điền theo <code>archetype.default_tools</code> (kế thừa). Nếu khai báo tường minh → override. Validator reject tool không có trong registry. Bump <code>schema version</code>; spec cũ vẫn hợp lệ (kế thừa default).</td><td><span class="pill err">P0</span></td></tr>
+      <tr><td><strong>R-A3</strong></td><td>Runtime enforce tool binding khi invoke.</td><td><code>AgentRuntime.invoke</code> chỉ cho phép gọi tool nằm trong <code>allowed_tools</code> của agent_spec; gọi tool ngoài danh sách → raise lỗi rõ ràng (deny-by-default). Có test chứng minh chặn.</td><td><span class="pill err">P0</span></td></tr>
+      <tr><td><strong>R-A4</strong></td><td>UI authoring surface bộ chọn tool.</td><td>Trong luồng tạo/sửa agent-spec, UI gọi <code>GET /v1/tools</code> hiển thị danh sách (kèm risk/delegation badge) cho user tick chọn → ghi vào <code>allowed_tools</code>. Vô hiệu hoá tool có <code>delegation_level</code> vượt mức archetype.</td><td><span class="pill warn">P1</span></td></tr>
+    </tbody>
+  </table>
+
+  <h4>Gap B — Agent-type proposal approval</h4>
+  <table>
+    <thead><tr><th>ID</th><th>Requirement</th><th>Acceptance</th><th>Prio</th></tr></thead>
+    <tbody>
+      <tr><td><strong>R-B1</strong></td><td>Endpoint list proposal, role-gated + tenant-scoped.</td><td><code>GET /v1/agent-type-proposals?status=pending</code> trả proposal của tenant caller; reviewer role (<code>finance.approver</code>/<code>platform.admin</code>) mới đọc được.</td><td><span class="pill err">P0</span></td></tr>
+      <tr><td><strong>R-B2</strong></td><td>Endpoint approve/reject, role-gated, audit.</td><td><code>POST /v1/agent-type-proposals/{id}/approve</code> → gọi <code>approve_proposal(..., register=True)</code> đăng ký archetype mới; <code>POST …/{id}/reject</code> (body <code>reason</code>). Ghi <code>approved_by/rejected_by</code> + history. Reject/approve proposal không-pending → 409. Không tồn tại → 404.</td><td><span class="pill err">P0</span></td></tr>
+      <tr><td><strong>R-B3</strong></td><td>Persist proposal sang Postgres (thay JSON file).</td><td>Bảng <code>agent_type_proposals</code> (migration idempotent); <code>proposals.py</code> đọc/ghi qua store; <code>tenant_id</code> là cột + filter bắt buộc; multi-replica an toàn. <strong>Không migrate</strong> data JSON cũ (quyết định Q2 — là dev junk, tenant rỗng): tạo bảng rỗng, xoá đường đọc/ghi JSON file <code>data/agent_type_proposals.json</code>.</td><td><span class="pill warn">P1</span></td></tr>
+      <tr><td><strong>R-B4</strong></td><td>UI inbox proposal cho người duyệt.</td><td>Trang/section "Đề xuất loại agent" liệt kê pending, nút Duyệt/Từ chối gọi R-B2; sau approve, archetype mới xuất hiện trong bộ chọn của authoring.</td><td><span class="pill warn">P1</span></td></tr>
+    </tbody>
+  </table>
+
+  <h4>Gap C — Consistency</h4>
+  <table>
+    <thead><tr><th>ID</th><th>Requirement</th><th>Acceptance</th><th>Prio</th></tr></thead>
+    <tbody>
+      <tr><td><strong>R-C1</strong></td><td>Hợp nhất nguồn archetype giữa schema enum và registry.</td><td>Bỏ enum cứng 8-giá-trị trong <code>agent_spec.schema.json</code>; validator kiểm <code>archetype</code> động theo <code>list_types()</code> của registry (single source of truth). Approve proposal sinh archetype mới → spec dùng được ngay, không cần sửa schema.</td><td><span class="pill err">P0</span></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ─────────────── 4. DESIGN ─────────────── -->
+<section id="design">
+  <h2><span class="num">4.</span> Design <span class="pill out">approval gate</span></h2>
+
+  <h3>4.1 Bề mặt API mới</h3>
+  <table>
+    <thead><tr><th>Method + Path</th><th>Role</th><th>Handler → existing fn</th><th>Req</th></tr></thead>
+    <tbody>
+      <tr><td><code>POST /v1/mcp</code> (method <code>tools/list</code>)</td><td>read roles</td><td><code>ToolRegistry.get_instance().list_tools()</code> → MCP-shape + cursor</td><td>R-A1</td></tr>
+      <tr><td><code>GET /v1/tools</code> (REST mirror, tuỳ chọn)</td><td>read roles</td><td>cùng dữ liệu, vỏ snake_case cho FE</td><td>R-A1</td></tr>
+      <tr><td><code>GET /v1/agent-type-proposals</code></td><td>approver/admin</td><td><code>list_proposals(status)</code> + tenant filter</td><td>R-B1</td></tr>
+      <tr><td><code>POST /v1/agent-type-proposals/{id}/approve</code></td><td>approver/admin</td><td><code>approve_proposal(id, by, register=True)</code></td><td>R-B2</td></tr>
+      <tr><td><code>POST /v1/agent-type-proposals/{id}/reject</code></td><td>approver/admin</td><td><code>reject_proposal(id, by, reason)</code></td><td>R-B2</td></tr>
+    </tbody>
+  </table>
+  <p>File mới: <code>services/api/routes_mcp.py</code> (prefix <code>/v1/mcp</code>, JSON-RPC handler) + REST mirror <code>routes_tools.py</code> tuỳ chọn + <code>services/api/routes_agent_type_proposals.py</code> (prefix <code>/v1/agent-type-proposals</code>); include ở <code>app.py</code> theo pattern hiện hữu. Startup: gọi <code>register_builtin_tools()</code> một lần (idempotent).</p>
+
+  <h3>4.2 MCP JSON-RPC <code>tools/list</code> (Q4 — verified Context7 spec 2025-11-25)</h3>
+  <p><code>POST /v1/mcp</code> nhận envelope JSON-RPC 2.0 (<code>{jsonrpc:"2.0", id, method:"tools/list", params:{cursor?}}</code>) → trả <code>{result:{tools:[...], nextCursor?}}</code>. Mỗi tool theo đúng MCP <strong>Tool</strong> shape; field riêng AgentOps (<code>risk_level</code>, <code>delegation_level</code>, <code>version</code>) đặt trong <code>_meta.agentops</code>. Bảng map descriptor nội bộ → MCP:</p>
+  <table>
+    <thead><tr><th>ToolDescriptor (nội bộ)</th><th>MCP Tool field</th><th>Ghi chú</th></tr></thead>
+    <tbody>
+      <tr><td><code>name</code></td><td><code>name</code> (required)</td><td>khớp</td></tr>
+      <tr><td><code>description</code></td><td><code>description</code> (optional)</td><td>khớp</td></tr>
+      <tr><td><code>input_schema</code></td><td><code>inputSchema</code> (required, <code>type:"object"</code>)</td><td>đổi vỏ camelCase ở response</td></tr>
+      <tr><td><code>output_schema</code></td><td><code>outputSchema</code> (optional)</td><td>khớp</td></tr>
+      <tr><td><code>risk_level</code>, <code>delegation_level</code></td><td><code>annotations</code> / <code>_meta</code></td><td>field riêng AgentOps → đặt trong <code>_meta.agentops</code></td></tr>
+      <tr><td><code>version</code></td><td><code>_meta.agentops.version</code></td><td>MCP không có version cấp tool</td></tr>
+    </tbody>
+  </table>
+  <div class="card accent"><p><strong>Quyết định (Q4):</strong> Phơi đúng chuẩn MCP JSON-RPC <code>tools/list</code> ngay từ Phase 1 → client MCP ngoài dùng được không cần adapter sau. Pagination <code>nextCursor</code> đúng spec; registry nhỏ (3 tool) nên hiện trả 1 trang, nhưng giữ contract để mở rộng. REST <code>GET /v1/tools</code> chỉ là vỏ tiện lợi cho FE nội bộ, cùng nguồn dữ liệu.</p></div>
+  <pre><code>// POST /v1/mcp  — request
+{ "jsonrpc":"2.0", "id":1, "method":"tools/list", "params":{ "cursor": null } }
+// response
+{ "jsonrpc":"2.0", "id":1, "result": {
+  "tools": [ {
+    "name":"db_query", "title":"DB Query",
+    "description":"Read-only SQL …",
+    "inputSchema": { "type":"object", "properties": {…}, "required":["query","tenant_id"] },
+    "outputSchema": { "type":"object", "properties": {…} },
+    "_meta": { "agentops": { "version":"1.0.0", "risk_level":"medium", "delegation_level":"L1" } }
+  } ],
+  "nextCursor": null
+} }</code></pre>
+
+  <h3>4.3 agent_spec schema diff (R-A2, R-C1)</h3>
+  <div class="grid-2">
+    <div class="card err"><h4>Trước</h4><pre><code>"archetype": {
+  "type": "string",
+  "enum": ["transform","fetch",
+    "reconcile","detect","report",
+    "approval","notify","orchestrate"]
+}
+// (không có allowed_tools)</code></pre></div>
+    <div class="card ok"><h4>Sau</h4><pre><code>"archetype": {
+  "type": "string"
+  // enum bỏ — validator check động
+  // theo registry.list_types()
+},
+"allowed_tools": {
+  "type": "array",
+  "items": { "type": "string" }
+  // omit → kế thừa archetype.default_tools
+}</code></pre></div>
+  </div>
+  <p><strong>Kế thừa theo archetype (Q3):</strong> mỗi entry <code>_AGENT_TYPES</code> thêm field <code>default_tools: list[str]</code> (vd <code>fetch → ["http_fetch"]</code>, <code>reconcile → ["db_query"]</code>, <code>narrative/report → ["redact_text"]</code>). Validator (<code>specs/validator.py</code>) bổ sung: (a) <code>archetype ∈ {t["type_id"] for t in list_types()}</code>; (b) nếu spec <em>không</em> có <code>allowed_tools</code> → điền <code>archetype.default_tools</code> (kế thừa); nếu có → dùng nguyên (override); (c) mỗi tool phải <code>registry.lookup(name) is not None</code>; (d) delegation gate (xem §4.4). Bump schema <code>version</code>; spec cũ thiếu field → kế thừa nên vẫn hợp lệ.</p>
+
+  <h3>4.4 Runtime enforcement + delegation gate (R-A3, Q5)</h3>
+  <p><code>AgentRuntime.invoke</code> dựng "tool allowlist" = <code>allowed_tools</code> đã resolve (gồm kế thừa); mọi lệnh gọi tool qua chốt <code>_resolve_tool(name)</code> → <code>name ∉ allowlist</code> raise <code>ToolNotPermitted</code> (deny-by-default trong phạm vi đã cấp). Test: agent_spec không có <code>db_query</code> trong allowlist mà cố gọi → raise.</p>
+  <p><strong>Delegation gate (Q5 — policy domain, có thể nới):</strong> validator mặc định cảnh báo/chặn khi <code>tool.delegation_level > archetype.delegation_level</code>, <em>nhưng</em> tra một bảng policy theo domain-pack (<code>finance</code>/<code>hr</code>) cho phép whitelist tool vượt mức cho archetype cụ thể. Policy là dữ liệu cấu hình (không hard-code), default = chặt; domain owner nới qua policy entry. Tránh khoá cứng use-case hợp lệ (vd <code>detect</code> L0 cần <code>http_fetch</code> L1 cho một domain).</p>
+
+  <h3>4.5 Persistence proposal (R-B3)</h3>
+  <pre><code>-- migrations/agent_type_proposals.py  (idempotent)
+CREATE TABLE IF NOT EXISTS agent_type_proposals (
+  id           TEXT PRIMARY KEY,
+  tenant_id    TEXT NOT NULL,
+  proposed_id  TEXT NOT NULL,
+  reason       TEXT NOT NULL,
+  config_schema JSONB NOT NULL DEFAULT '{}',
+  proposed_by  TEXT NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'pending'
+               CHECK (status IN ('pending','approved','rejected')),
+  history      JSONB NOT NULL DEFAULT '[]',
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_atp_tenant_status
+  ON agent_type_proposals(tenant_id, status);</code></pre>
+  <p><code>proposals.py</code> refactor: đọc/ghi qua store helper (<code>store._json/_now/_exec</code> như <code>activate_flow</code> đã chuẩn hoá) thay vì list + JSON file. Giữ chữ ký 4 hàm public không đổi để <code>team_composer</code> + tests không gãy; chỉ đổi tầng lưu trữ bên trong. <strong>Không migrate (Q2):</strong> bảng tạo rỗng; xoá hẳn đường đọc/ghi <code>data/agent_type_proposals.json</code> + file dev junk đó. (Lưu ý: <code>tenant_id</code> NOT NULL → producer <code>team_composer</code> phải truyền tenant thật, không để rỗng như data cũ.)</p>
+
+  <h3>4.6 Sequence — đề xuất → duyệt → dùng</h3>
+  <div class="ascii">team_composer  ──propose_type()──►  agent_type_proposals (status=pending)
+                                            │
+reviewer UI  ──GET /v1/agent-type-proposals?status=pending──►  list
+reviewer UI  ──POST …/{id}/approve──►  approve_proposal(register=True)
+                                            │  └─ register_type() → _AGENT_TYPES
+authoring UI ──POST /v1/mcp tools/list──►  catalog ──┐
+authoring UI  (chọn archetype mới + tick tool)  │
+             ──save agent_spec{archetype, allowed_tools:[…]}──►  validator OK
+runtime      ──invoke──►  allowlist enforce (deny-by-default)</div>
+
+  <h3>4.7 Phân pha — 1 spec, 2 MR (Q1)</h3>
+  <ul>
+    <li><strong>MR Phase 1 (P0):</strong> R-A1 (MCP <code>tools/list</code>), R-A2 (allowed_tools + inherit), R-A3 (enforce + delegation gate), R-B1, R-B2 (proposal list/approve/reject API), R-C1 (archetype dynamic). Đủ để vòng đời chạy qua API. Merge trước.</li>
+    <li><strong>MR Phase 2 (P1):</strong> R-A4 (UI tool picker), R-B3 (Postgres persist + bỏ JSON), R-B4 (proposal inbox UI). Merge sau.</li>
+  </ul>
+</section>
+
+<!-- ─────────────── 5. TASKS ─────────────── -->
+<section id="tasks">
+  <h2><span class="num">5.</span> Tasks — DAG <span class="pill out">approval gate</span></h2>
+  <table>
+    <thead><tr><th>#</th><th>Task</th><th>Depends</th><th>File</th><th>Req</th><th>Trạng thái</th></tr></thead>
+    <tbody>
+      <tr><td>T1</td><td><code>routes_mcp.py</code>: <code>POST /v1/mcp</code> JSON-RPC <code>tools/list</code> (MCP shape + nextCursor) + REST mirror <code>GET /v1/tools</code>, role-gated; include ở <code>app.py</code>; startup <code>register_builtin_tools()</code></td><td>—</td><td>routes_mcp.py, app.py</td><td>R-A1</td><td>✅ done</td></tr>
+      <tr><td>T2</td><td>Schema diff: bỏ enum archetype, thêm <code>allowed_tools</code> (optional, inherit), bump version; thêm <code>default_tools</code> vào registry entries</td><td>—</td><td>agent_spec.schema.json, agent_types/__init__.py</td><td>R-A2, R-C1</td><td>✅ done</td></tr>
+      <tr><td>T3</td><td>Validator: archetype động (list_types ∪ {orchestrate}) + resolve allowed_tools (inherit/override) + tool tồn tại + delegation gate</td><td>T2</td><td>specs/validator.py</td><td>R-A2, R-C1</td><td>✅ done</td></tr>
+      <tr><td>T4</td><td>Tool-binding gate <code>tools/binding.py</code>: <code>ToolNotPermitted</code> + <code>resolve_allowed_tools</code> + <code>permit_tool</code> (deny-by-default) + <code>DELEGATION_OVERRIDES</code>. <em>Sửa so với plan: gate riêng, KHÔNG nhét vào <code>AgentRuntime.invoke</code> vì runtime không chạm ToolRegistry.</em></td><td>T1, T2</td><td>tools/binding.py</td><td>R-A3</td><td>✅ done</td></tr>
+      <tr><td>T5</td><td><code>routes_agent_type_proposals.py</code>: GET list + POST propose/approve/reject, role-gated, tenant-scoped; include ở <code>app.py</code></td><td>—</td><td>routes_agent_type_proposals.py, app.py</td><td>R-B1, R-B2</td><td>✅ done</td></tr>
+      <tr><td>T6</td><td>Migration <code>agent_type_proposals</code> + refactor <code>proposals.py</code> sang store (giữ chữ ký 4 hàm)</td><td>T5</td><td>migrations/, agent_types/proposals.py</td><td>R-B3</td><td>✅ Done (Phase-2)</td></tr>
+      <tr><td>T7</td><td>Tests: catalog endpoint, schema validate (pos/neg), runtime deny, proposal list/approve/reject + RBAC 403 + tenant isolation</td><td>T1–T5</td><td>services/tests/</td><td>all P0</td><td>✅ done (54 mới)</td></tr>
+      <tr><td>T8</td><td>FE: tool picker trong authoring + proposal inbox; wire GET/POST</td><td>T1, T5</td><td>services/ui/</td><td>R-A4, R-B4</td><td>✅ Done (Phase-2)</td></tr>
+      <tr><td>T9</td><td>Senior review (§5) loop tới sạch; security scan (§6); branch→MR→merge</td><td>T7</td><td>—</td><td>all</td><td>🔄 in progress</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ─────────────── 6. VERIFICATION ─────────────── -->
+<section id="verification">
+  <h2><span class="num">6.</span> Verification</h2>
+  <ul>
+    <li><strong>Unit/API:</strong> <code>GET /v1/tools</code> trả 3 builtin; <code>/{name}</code> 404 cho tên lạ; non-reviewer gọi proposal endpoint → 403; approve proposal pending → 200 + <code>list_types()</code> chứa archetype mới; approve lại → 409.</li>
+    <li><strong>Schema:</strong> agent_spec với <code>allowed_tools:["db_query"]</code> + archetype mới (từ proposal) → validate pass; <code>allowed_tools:["ghost"]</code> → fail; spec cũ không field → pass (backward-compat).</li>
+    <li><strong>Runtime:</strong> agent_spec không bind <code>http_fetch</code> nhưng cố gọi → <code>ToolNotPermitted</code>.</li>
+    <li><strong>Tenant isolation:</strong> reviewer tenant A không thấy proposal tenant B.</li>
+    <li><strong>E2E:</strong> team_composer sinh proposal → reviewer UI duyệt → authoring chọn archetype + tool → save → run. Toàn vòng không chạm JSON file.</li>
+    <li><strong>Persistence:</strong> restart pod → proposal vẫn còn (đọc từ Postgres, không mất như JSON file in-memory).</li>
+  </ul>
+</section>
+
+<!-- ─────────────── 7. OPEN QUESTIONS ─────────────── -->
+<section id="open-questions">
+  <h2><span class="num">7.</span> Open Questions <span class="pill ok">resolved 2026-06-06</span></h2>
+  <p>5 câu đã được user quyết (AskUserQuestion, 2026-06-06) — đã fold vào Requirements + Design:</p>
+  <ul>
+    <li><strong>Q1 (Scope/MR):</strong> <span class="check">✔</span> <strong>1 spec, 2 MR theo phase</strong> (P0 trước, P1 sau). → §4.7.</li>
+    <li><strong>Q2 (Data cũ):</strong> <span class="check">✔</span> <strong>Bỏ, chỉ tạo bảng mới</strong> — JSON là dev junk (tenant rỗng), không migrate; xoá đường JSON. → R-B3, §4.5.</li>
+    <li><strong>Q3 (allowed_tools default):</strong> <span class="check">✔</span> <strong>Kế thừa theo archetype</strong> — thêm <code>default_tools</code> vào registry; omit → inherit, explicit → override. → R-A2, §4.3.</li>
+    <li><strong>Q4 (MCP interop):</strong> <span class="check">✔</span> <strong>MCP JSON-RPC <code>tools/list</code> ngay</strong> — <code>POST /v1/mcp</code> chuẩn MCP + REST mirror tuỳ chọn. → R-A1, §4.2.</li>
+    <li><strong>Q5 (delegation gate):</strong> <span class="check">✔</span> <strong>Theo policy domain, có thể nới</strong> — default chặt, whitelist override qua policy domain-pack (không hard-code). → §4.4.</li>
+  </ul>
+  <p><em>Không còn câu hỏi mở. Spec sẵn sàng cho Requirements approval gate.</em></p>
+</section>
+
+<!-- ─────────────── 8. REFERENCES ─────────────── -->
+<section id="references">
+  <h2><span class="num">8.</span> References</h2>
+  <ul>
+    <li>Doc kiến trúc nguồn: <a href="../architecture/agentops-architecture-visual.html">agentops-architecture-visual.html</a> §4 (Agent model), §5.5 (Honest gaps).</li>
+    <li>Code Gap A: <code>services/runtime/tools/registry.py</code>, <code>tools/builtin_tools.py</code>, <code>tools/mcp_schema.json</code>; tests <code>test_mcp_tool_registry.py</code>, <code>test_tool_sandbox.py</code>.</li>
+    <li>Code Gap B: <code>services/runtime/agent_types/proposals.py</code>, <code>agent_types/__init__.py</code>, producer <code>services/runtime/ai/team_composer.py</code>.</li>
+    <li>Schema/validator: <code>services/runtime/specs/schemas/agent_spec.schema.json</code>, <code>specs/validator.py</code>; runtime <code>services/runtime/agents/runtime.py</code>.</li>
+    <li>Pattern mirror: router/auth <code>services/api/routes_tasks.py</code>, <code>routes_diagnosis.py</code>, <code>auth.py</code> (<code>require_role</code>, <code>tenant_of</code>); include <code>services/api/app.py</code>; migration <code>services/runtime/migrations/persistence_migration.py</code>, <code>marketplace.py</code>.</li>
+    <li>Context7: <code>/websites/modelcontextprotocol_io_specification_2025-11-25</code> — Tool interface (<code>name</code>/<code>inputSchema</code> required; <code>title</code>/<code>outputSchema</code>/<code>annotations</code>/<code>_meta</code> optional) + <code>tools/list</code> <code>nextCursor</code> pagination.</li>
+  </ul>
+</section>
+
+<!-- ─────────────── 9. REVIEWER LOG ─────────────── -->
+<section id="reviewer-log">
+  <h2><span class="num">9.</span> Reviewer Log</h2>
+  <p>(append-only — mỗi pass review thêm một <code>h3</code> mới, không overwrite.)</p>
+
+  <h3>Pass-1 — 2026-06-06 — Phase-2 storage-shape deviation (R-B3)</h3>
+  <p><strong>Reviewer:</strong> vendor.01@frt.vn (implementation note, pre-senior-review).</p>
+  <p><strong>Deviation from §4.5:</strong> §4.5 phác bảng <code>agent_type_proposals</code> dạng columnar (mỗi field của proposal là một cột). Thực tế <code>proposals.py</code> trả về dict có các key động (<code>approved_by</code>, <code>approved_at</code>, <code>rejected_by</code>, <code>rejection_reason</code>, <code>rejected_at</code>, <code>history[]</code>) — đẩy hết thành cột sẽ phá vỡ contract trả về và buộc migration mỗi khi thêm field. Quyết định: dùng <strong>hybrid</strong> — full dict trong <code>data JSONB</code>, promote <code>id</code>/<code>tenant_id</code>/<code>proposed_id</code>/<code>status</code> ra cột để index + filter tenant-scoped. Khớp convention codebase (<code>team_sessions</code>, <code>onboarding_sessions</code> đều <code>data JSONB</code>).</p>
+  <p><strong>Vẫn thoả mọi tiêu chí R-B3:</strong> (1) <code>tenant_id</code> là cột + filter bắt buộc qua <code>_visible_to</code>; (2) multi-replica safe (Postgres, không file); (3) bỏ hẳn JSON file <code>data/agent_type_proposals.json</code>; (4) idempotent DDL (<code>CREATE TABLE IF NOT EXISTS</code> + indexes), an toàn re-run. In-memory fallback giữ cho test/dev khi <code>AGENTOPS_DB_URL</code> không phải <code>postgresql://</code>.</p>
+  <p><strong>Tests:</strong> BE 56 xanh (proposals 27 incl. round-trip + routes/mcp/binding). FE 289 xanh (ToolPicker 4, AgentTypeProposals 3 mới). Senior Opus review + §6 security scan chạy ở bước tiếp theo trước khi commit.</p>
+</section>
+
+</div>
+</body>
+</html>

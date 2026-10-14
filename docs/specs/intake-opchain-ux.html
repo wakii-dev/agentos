@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Intake op-chain — UX refinements (add/reorder · inline formula · combobox columns)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p0 { background: rgba(196,38,74,.12); color: var(--err); }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Intake op-chain — UX refinements</h1>
+  <div class="sub">Spec slug <code>intake-opchain-ux</code> · extends <code>teams-new-intake-mapping-layer</code> ("Cổng vào") + <code>intake-dag-wiring</code> · Surfaced 2026-06-14 from the user reviewing the live intake panel at <code>/teams/new</code> after "Phân tích"</div>
+
+  <!-- CHANGELOG -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-06-14</td><td>Initial spec. Born from a live UX review of the intake "Cổng vào" panel: three concrete friction points the user hit after analysing a real BRD — (1) can REMOVE an extracted step but cannot ADD or REORDER one; (2) the per-step "Đánh giá ánh xạ" summary and the "Công thức xử lý" (op-chain editor) sit in SEPARATE sections, so the user can't see+fix each step's formula inline; (3) every column picker is a dropdown fed ONLY from uploaded-sample columns — a MID-CHAIN column (produced by an earlier step, in no input file) can't be picked for a join_key/group_by, and there's no type-it-yourself fallback (except the filter/derive raw-expression escape). <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-06-14</td><td>Added <strong>R-4 (sample upload made first-class &amp; discoverable)</strong> per user feedback — the original Q3 had two halves: (a) WHERE/HOW to upload the sample is unclear (the uploader is buried at the bottom of the dry-run panel and nothing links it to the empty column pickers), and (b) typing a column. R-3 covered (b); R-4 now covers (a): per-source labelled uploader reusing <code>/intake/sample-columns</code>, columns grouped by source, and an empty-picker CTA.</td></tr>
+      <tr><td>2026-06-14</td><td>Added <strong>R-5 (persona + inherited archetype visible per step)</strong> + clarified R-4 is surfaced per-step (upload keyed per-source, shown on the consuming step card). From a 3-agent audit: each op-chain step IS a persona that INHERITS an archetype (PERSONA_BY_OP + <code>_OP_KIND_TO_AGENT_TYPE</code>; invariant holds, no backend gap), but the UI shows neither persona nor archetype on the step card.</td></tr>
+      <tr><td>2026-06-14</td><td>User co-design → the org VISION: a 3-level hierarchy <strong>Phòng (Department / archetype Category) → Tổ (Team / Archetype) → Nhân viên (Employee / Persona)</strong>, to be surfaced later in a "Nhân sự Agent" page. R-5 reframed to show all three levels per step; added <strong>R-6 (persona names unique)</strong> and <strong>R-7 (all labels editable metadata, not hardcoded — Tổ/Team/Phòng via i18n + SoT, not literals)</strong>. User greenlit implementation ("ngon rồi, let do it until done, by workflow"). Tasks T-5…T-9.</td></tr>
+    </table>
+  </section>
+
+  <!-- CONTEXT -->
+  <h2>Context</h2>
+  <section class="card">
+    <p>Today the intake panel (<code>IntakePanel.tsx</code>) renders three stacked sections: <strong>Đánh giá ánh xạ</strong> (<code>intake-assessment</code> — one summary row per extracted element) → <strong>Danh sách kiểm tra sẵn sàng</strong> (<code>intake-readiness</code> — a "what's still missing" checklist, the name reads as jargon) → the <strong>OpChainEditor</strong> ("Công thức xử lý / chuỗi phép" — the per-op formula editor + the sample dry-run). The formula editor lives BELOW, detached from the per-step summary above.</p>
+    <p>Grounded in the code (<code>OpChainEditor.tsx</code>):</p>
+    <ul>
+      <li>Each op row has a remove (<code>op-remove-{i}</code>); there is <strong>no add or reorder</strong> — <code>OpChainEditor</code> only exposes <code>removeOp</code>. The op set is exactly what the LLM extracted.</li>
+      <li><code>JoinPicker</code> join_key (<code>op-join-key-{i}</code>) and <code>GroupPicker</code> group_by (<code>op-group-by-{i}</code>) and reconcile-key are <code>&lt;select&gt;</code>/checkbox lists fed from <code>columns</code> = <code>unionColumns(sampleColumns)</code> — the union of columns detected from UPLOADED sample files. No free-text. <code>FilterPicker</code> + <code>DerivePicker</code> alone have a raw-expression escape (<code>op-filter-raw</code> / <code>op-derive-expr</code>) where any column name can be typed.</li>
+      <li>Samples are uploaded in the dry-run panel ("Chạy thử với mẫu" → "Thêm tệp mẫu" → <code>dry-run-file-input</code>); column detection there is what fills the dropdowns. A column PRODUCED mid-chain (e.g. a <code>derive</code>'s output <code>CL</code>) exists in no uploaded file, so it never appears in any dropdown.</li>
+    </ul>
+    <p>Net effect: a user who needs to add a missing step, or join/group on a derived column, or simply read "what does step 3 do + is its formula right" is blocked or forced into trial-and-error. These are authoring affordances the op-chain editor was meant to provide.</p>
+  </section>
+
+  <!-- REQUIREMENTS -->
+  <h2>Requirements <span class="gate">Gate: CHỜ APPROVE</span></h2>
+  <section class="card">
+    <h3>R-1 — Add / remove / reorder a step</h3>
+    <p>The op-chain editor gains <strong>"+ Thêm bước"</strong> (pick an op kind: lọc/gộp/nối/tính/đối-soát…) inserting an op at a chosen position, and <strong>reorder</strong> (move up/down) in addition to the existing remove. Mirrors the existing <code>builder/StepEditor.tsx</code> add+move pattern. Each edit re-confirms (re-runs the build/readiness) so an invalid insert surfaces immediately. Reordering must keep the dataflow refs (<code>from_ref</code>/<code>left_ref</code>/<code>right_ref</code>, intake-dag-wiring) coherent — a ref to a step that moved AFTER its consumer becomes a refusal (R-4 of that spec), shown inline.</p>
+
+    <h3>R-2 — Formula inline under each step (one card per step)</h3>
+    <p>Merge the per-op formula editor INTO the per-step assessment: each extracted step renders as ONE card — <em>step description → its editable formula (the relevant picker) → its live status (đúng / sai / thiếu param) right there</em>. The separate bottom "Công thức xử lý" block is folded into these cards. The "Danh sách kiểm tra sẵn sàng" heading is renamed to plain language (e.g. "Còn thiếu gì để chạy") OR dissolved into per-card inline warnings. The dry-run panel + golden stay as a single shared section (they act on the whole chain, not one step).</p>
+
+    <h3>R-3 — Choose-or-type columns + mid-chain columns</h3>
+    <p>Every column picker (join_key, group_by, reconcile-key, filter-column) becomes a <strong>combobox</strong> (choose a suggested column OR type a name) instead of a closed dropdown — so a column that is not in any sample (typed exactly) is always usable. Additionally, after a dry-run, each step's INPUT column suggestions include the OUTPUT columns of its upstream step(s) (read from the dry-run per-op preview), so a mid-chain produced column (e.g. <code>CL</code>) appears as a suggestion, not only as free text. A typed column that the dry-run later shows does not exist is flagged (warn), never silently dropped.</p>
+
+    <h3>R-4 — Sample upload made first-class &amp; discoverable</h3>
+    <p>Today the only place to upload a sample is the dry-run panel at the BOTTOM ("Chạy thử với mẫu" → "Thêm tệp mẫu" → <code>dry-run-file-input</code>), and nothing tells the user that uploading there is what fills the column pickers above — so the pickers look empty for no apparent reason. Fix:</p>
+    <ul>
+      <li><strong>Per-source uploader, labelled by source.</strong> Surface an uploader for EACH input source (by its display name — "Tệp mẫu cho <em>CQT</em>", "<em>Báo cáo nội bộ</em>") near the formula section, reusing the existing <code>POST /intake/sample-columns</code> (keyed by <code>input_name</code>, R-05) — no backend change. Detected columns are then shown grouped/labelled by source, so the user knows which column came from which file.</li>
+      <li><strong>Inline CTA when a picker is empty.</strong> Where a column picker currently shows "—" (no columns), show an inline call-to-action — "Tải tệp mẫu để lấy danh sách cột" — that opens the uploader, so the path from "I need columns" → "upload a sample" is one click and self-explanatory.</li>
+      <li><strong>One sentence of why.</strong> A short helper line states the contract plainly: "Tải tệp mẫu của từng nguồn để hệ lấy được tên cột — dùng để chọn/kiểm tra công thức trước khi chạy thật." (For a mid-chain column with no input file, R-3's type-it-yourself + dry-run-output suggestions are the path.)</li>
+    </ul>
+    <p>The dry-run/golden upload stays (it runs the chain), but sample-for-columns and sample-for-dry-run share one uploaded set — uploading once both fills the pickers AND seeds the dry-run.</p>
+    <p><strong>Per-step surfacing (user clarification):</strong> the upload is keyed per SOURCE (one file per input source, reused by every step that reads it), but it is SHOWN on the step card (R-2) that consumes that source — so a step reading "CQT" shows "Tải tệp mẫu cho CQT" inline, and a step reading an upstream output shows no uploader (its columns come from the dry-run). One source's sample is uploaded once even if two steps read it.</p>
+
+    <h3>R-5 — The org hierarchy visible on each step (Nhân viên · Tổ · Phòng)</h3>
+    <p>Each op-chain step is already a real AGENT in a 3-level org: <strong>Phòng (Department) = archetype Category → Tổ (Team) = Archetype → Nhân viên (Employee) = Persona</strong>. Verified: <code>build_transform_agent</code> sets both <code>name</code> (persona) and <code>archetype</code> on every step's AgentSpec; <code>PERSONA_BY_OP</code> resolves filter→"An Lọc", join/merge→"An Gộp Nguồn", group→"An Tổng Hợp", derive→"An Tính Toán", reconcile→"An Đối Soát", pivot→"An Xoay Bảng"; archetype via <code>_OP_KIND_TO_AGENT_TYPE</code> → transform / reconcile / fetch / report; and the archetype carries a Category facet (T-9). The invariant holds. But the UI shows none of it — <code>OpRow</code> shows only op-kind + description. R-5: each step card displays its <strong>persona name · Tổ (archetype) · Phòng (category)</strong> — e.g. "An Lọc · Tổ Chuẩn hoá · Phòng Transform" — so the user sees WHO does the step and WHERE it sits in the org. Data is already on <code>definition.steps[*].config.agent_spec.{name,archetype}</code> + the archetype's category; the only backend touch is an ADDITIVE <code>archetype</code> (and its <code>category</code>) field on the dry-run <code>per_agent</code>/<code>per_op</code> response so the preview cards can show it before confirm.</p>
+
+    <h3>R-6 — Persona names are unique</h3>
+    <p>A persona is an EMPLOYEE — one unique identity. Today persona names are reused (audited: "An Báo Cáo" ×8, "An Tổng Hợp" ×5, "An Gộp Nguồn" ×4 across rosters/usecases). R-6: the persona registry (<code>persona_registry.py</code>) becomes the canonical SoT with <strong>unique</strong> display names; a validator (fail-closed, like I-persona) rejects a duplicate persona name at registration; the bootstrap rosters + builtin usecases reconcile to the canonical set. (Two STEPS may still be the SAME persona reused across teams — one employee, many assignments — but the NAME maps to exactly one identity + archetype.)</p>
+
+    <h3>R-7 — All labels are editable metadata, not hardcoded</h3>
+    <p>The STRUCTURE (Phòng→Tổ→Nhân viên + which op maps to which archetype/category) is the stable code SoT. Every DISPLAY LABEL is editable so the wording can change without a code build:</p>
+    <ul>
+      <li><strong>Tổ (archetype) label</strong> — ALREADY editable (<code>archetype_store.py</code> SoT + admin <code>PUT /admin/.../archetypes</code>). No literal archetype names in components; read from the SoT. Add a bilingual EN label field if missing.</li>
+      <li><strong>Phòng (category) label</strong> — make it editable like the archetype label (a category-metadata SoT with VN/EN display labels); today only the ID tuple exists. Close this gap.</li>
+      <li><strong>The three LEVEL words</strong> — "Tổ"/"Team", "Phòng"/"Department", "Nhân viên"/"Employee" + any prefix — live in <strong>i18n keys</strong> (editable), NEVER as literals in TSX. Renaming "Tổ"→another word = an i18n/config edit.</li>
+    </ul>
+  </section>
+
+  <!-- DESIGN -->
+  <h2>Design <span class="gate">Gate: CHỜ APPROVE</span></h2>
+  <section class="card">
+    <h3>Where each change lands (FE, plus ONE additive backend field for R-5)</h3>
+    <table>
+      <tr><th>Req</th><th>File · symbol</th><th>Change</th></tr>
+      <tr><td>R-1</td><td><code>OpChainEditor.tsx</code> — <code>ops</code> state + <code>removeOp</code></td><td>Add <code>addOp(kind, at)</code> + <code>moveOp(from, to)</code> (state edits on the same <code>ops</code> array the editor already owns); an "+ Thêm bước" menu + up/down controls per <code>op-row</code>. Persist via the existing <code>/confirm</code> path. Mirror <code>builder/StepEditor.tsx</code>.</td></tr>
+      <tr><td>R-2</td><td><code>IntakePanel.tsx</code> (sections) + <code>OpChainEditor.tsx</code> (OpRow)</td><td>Render one card per step combining the assessment row + its picker + its inline status. Rename/relocate the readiness checklist into per-card warnings (keep <code>intake-readiness</code> testid for the residual global checks like missing sources). Dry-run + golden remain one shared block.</td></tr>
+      <tr><td>R-3</td><td><code>OpChainEditor.tsx</code> — <code>JoinPicker</code>/<code>GroupPicker</code>/<code>ReconcilePicker</code>/<code>FilterPicker</code> column fields + <code>columns</code> source</td><td>Replace the closed <code>&lt;select&gt;</code>/checkbox column controls with a choose-or-type combobox (native <code>&lt;input list&gt;</code> + a <code>&lt;datalist&gt;</code> of suggestions — zero new dep; the repo's <code>command.tsx</code> is an alternative if a richer popover is wanted). Extend the column-suggestion source from <code>unionColumns(sampleColumns)</code> to ALSO include each upstream op's dry-run output columns (the <code>dry-run</code> per-op preview already carries them).</td></tr>
+      <tr><td>R-4</td><td><code>OpChainEditor.tsx</code> — sample-upload UI + <code>setSampleColumns</code> / <code>api.intakeSampleColumns</code> + the picker "—" empty state</td><td>Promote the uploader: a per-source upload control (labelled by source display name) calling the existing <code>POST /intake/sample-columns</code> per <code>input_name</code>; group the detected columns by source. Replace each picker's bare "—" empty state with a CTA that opens the uploader. Surface the uploader on the step card (R-2) that reads that source. The single uploaded set feeds both the pickers and the dry-run. No backend/schema change.</td></tr>
+      <tr><td>R-5</td><td>FE: <code>OpRow</code> / step card + <code>IntakeMappedRow</code> read <code>agent_spec.{name,archetype}</code> + archetype→category; types <code>IntakeDryRunOpResult</code> / <code>IntakeMappedEntry</code>. BE: <code>_intake_dry_run.py</code> <code>per_agent</code>/<code>per_op</code> response</td><td>FE renders persona · Tổ · Phòng per step from the built <code>agent_spec.{name,archetype}</code> + the archetype's category (label via SoT/i18n, R-7). BE: add ADDITIVE <code>archetype</code>(+<code>category</code>) to the dry-run result; add to FE types.</td></tr>
+      <tr><td>R-6</td><td>BE: <code>persona_registry.py</code> (SoT) + a uniqueness validator at <code>validate_agent_spec</code>; bootstrap rosters + builtin usecases</td><td>Make persona display names unique in the canonical registry; fail-closed validator rejects a duplicate; reconcile the reused names ("An Báo Cáo"×8…) to one identity each. Tests: duplicate registration refuses; every op_kind → one unique persona.</td></tr>
+      <tr><td>R-7</td><td>BE: archetype <code>label</code> SoT (exists) + a NEW category-label SoT; FE: i18n keys for the 3 level-words; all components read labels from SoT/i18n</td><td>Category (Phòng) gains editable VN/EN labels like archetype; add the "Tổ/Team", "Phòng/Department", "Nhân viên/Employee" i18n keys; NO literal level-words/labels in TSX. Tests: renaming a label is a data/i18n change, components reflect it.</td></tr>
+    </table>
+    <p><strong>Design principle (cross-cutting, R-7):</strong> structure = code SoT (stable, validated); every display label (Phòng/Tổ/Nhân viên names + the three level-words) = editable metadata (DB SoT for item labels, i18n for level-words). A component never hardcodes "Tổ"/"Phòng"/an archetype name — it reads them. This keeps the org wording renameable without a code build.</p>
+
+    <h3>Technology validation (Context7)</h3>
+    <p>No new external library is introduced — R-1 reuses the in-repo <code>builder/StepEditor.tsx</code> add/move pattern, R-3 uses the web-standard <code>&lt;input list&gt;</code>/<code>&lt;datalist&gt;</code> (or the already-present <code>command.tsx</code>/cmdk). Per §1.1 a Context7 version/best-practice check is required only for a NEW tool/library proposal; there is none here, so the validation is "reuse existing in-repo primitives + web standards" — recorded so the decision is auditable. (If Design review prefers a drag-reorder library over up/down buttons, that WOULD need a Context7 pass before adoption — flagged in Open Questions.)</p>
+  </section>
+
+  <!-- TASKS -->
+  <h2>Tasks <span class="gate">Gate: CHỜ APPROVE</span></h2>
+  <section class="card">
+    <ol>
+      <li><strong>T-1</strong> — addOp + moveOp + the "+ Thêm bước" menu + up/down controls; preserve dataflow refs on reorder (refuse on a now-forward ref). Tests: add/remove/reorder updates the built definition; a reorder that breaks a ref surfaces the inline refusal.</li>
+      <li><strong>T-2</strong> — fold the formula editor into per-step cards in IntakePanel; rename/relocate the readiness checklist; keep the shared dry-run + golden block. Tests: each step card shows description + picker + status; global checks still surface.</li>
+      <li><strong>T-3</strong> — choose-or-type combobox on all column pickers; extend suggestions with upstream dry-run output columns; flag a typed column the dry-run proves missing. Tests: typing a mid-chain column builds; suggestions include upstream outputs after a dry-run.</li>
+      <li><strong>T-4</strong> — promote the sample uploader: per-source labelled upload (reuse <code>/intake/sample-columns</code>), columns grouped by source, empty-picker CTA, the one-line "why", surfaced on the consuming step card. Tests: uploading a source's sample fills its pickers; the empty-state CTA opens the uploader.</li>
+      <li><strong>T-5</strong> — show persona · Tổ · Phòng per step (FE from <code>agent_spec.{name,archetype}</code>+category via SoT/i18n); add additive <code>archetype</code>(+category) to the dry-run response + FE types. Tests: each step card shows "An Lọc · Tổ Chuẩn hoá · Phòng …".</li>
+      <li><strong>T-6</strong> — persona uniqueness: canonical registry + fail-closed validator; reconcile reused names; tests for duplicate-refuse + one-persona-per-op.</li>
+      <li><strong>T-7</strong> — editable labels: category-label SoT (VN/EN) + the three level-word i18n keys; strip any literal level-words/labels from components. Tests: a label edit reflects in the UI without code change.</li>
+      <li><strong>T-8</strong> — Playwright e2e on live CQT/ALEPAY intake: upload a source sample → columns appear, add a step, reorder, type a mid-chain join key, each step shows persona · Tổ · Phòng, dry-run reaches a result.</li>
+      <li><strong>T-9</strong> — §5 senior review + §6 secret scan + MR into <code>ci</code>. (Follow-up, SEPARATE spec: "Nhân sự Agent" = the Phòng→Tổ→Nhân viên org-chart page.)</li>
+    </ol>
+  </section>
+
+  <!-- VERIFICATION -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>Unit/component: add/remove/reorder mutate the op-chain + rebuild; combobox accepts typed + suggested columns; ref coherence on reorder.</li>
+      <li>No backend/schema change → the intake-dag-wiring + builder tests stay green unchanged.</li>
+      <li>Live: on the real CQT chain, a user can add a missing filter, reorder, type a derived join key, and the dry-run runs.</li>
+    </ul>
+  </section>
+
+  <!-- OPEN QUESTIONS -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <ul>
+      <li><strong>OQ-1 reorder UI</strong> — up/down buttons (no dep, ship now) vs drag-and-drop (nicer, needs a dnd lib + a Context7 pass). Default: up/down first.</li>
+      <li><strong>OQ-2 readiness section fate</strong> — fully dissolve "Danh sách kiểm tra sẵn sàng" into per-card warnings, or keep a slim global strip for cross-step checks (missing source / no output)? Default: per-card + a slim global strip.</li>
+      <li><strong>OQ-3 add-step ↔ extraction</strong> — a user-added step has no LLM description/params; does it need a mapper round-trip to validate its op-kind, or is the builder's per-op validation enough? Likely builder-only (deterministic), confirm at Design.</li>
+      <li><strong>OQ-4 typed-column safety</strong> — a typed column unknown to every sample can only be VERIFIED at dry-run; until then it's a soft-warn. Acceptable, or block build until a dry-run confirms it exists?</li>
+    </ul>
+  </section>
+
+  <!-- REFERENCES -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Parent specs: <code>teams-new-intake-mapping-layer.html</code> (R-03a op-chain editor, R-05 column sampling, R-06 dry-run), <code>intake-dag-wiring.html</code> (dataflow refs the reorder must preserve).</li>
+      <li>Code: <code>OpChainEditor.tsx</code> (JoinPicker/GroupPicker/FilterPicker/DerivePicker + dry-run panel), <code>IntakePanel.tsx</code> (assessment/readiness/op-chain sections), <code>builder/StepEditor.tsx</code> (existing add/move pattern), <code>components/ui/command.tsx</code>.</li>
+      <li>Source of the review: live <code>/teams/new?session=…</code> after "Phân tích", 2026-06-14.</li>
+    </ul>
+  </section>
+
+  <!-- REVIEWER LOG -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">Append-only. Each review pass adds an <code>h3</code>, never overwrites history.</p>
+    <h3>Pass 0 — 2026-06-14 (authoring)</h3>
+    <p>Drafted from a live UX review + a read of <code>OpChainEditor.tsx</code> / <code>IntakePanel.tsx</code> confirming all three gaps in code (remove-only op set; detached formula section; dropdown-only column pickers fed from sample columns with no mid-chain/typed fallback except filter/derive raw). FE-only, no backend/schema change, no new external library. Awaiting Requirements/Design/Tasks approval before any code.</p>
+  </section>
+</div>
+</body>
+</html>

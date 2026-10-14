@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Teams/new — Unified Creation Flow (gộp hội thoại + từng bước thành MỘT)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  h4 { font-size: 14px; margin: 16px 0 6px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p0 { background: rgba(196,38,74,.12); color: var(--err); }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+  /* ── visual diagram components (§3.1 — box-and-arrow, no ASCII) ── */
+  .phasestrip { display: flex; align-items: stretch; flex-wrap: wrap; gap: 4px; margin: 14px 0; }
+  .pbox { flex: 1 1 110px; min-width: 100px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 8px; background: var(--bg); text-align: center; }
+  .pbox b { display: block; font-size: 13.5px; }
+  .pbox span { font-size: 10.5px; color: var(--muted); }
+  .pbox.hot { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .arrow { align-self: center; width: 0; height: 0; border-top: 6px solid transparent; border-bottom: 6px solid transparent; border-left: 9px solid var(--accent); flex: 0 0 auto; }
+  .stage { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .sbox { border: 1px solid var(--line); border-radius: 10px; padding: 6px 11px; background: var(--card); font-size: 12.5px; }
+  .sbox.alt { border-style: dashed; }
+  .band { border: 1px dashed var(--line); border-radius: 12px; padding: 10px 14px; margin-top: 10px; background: var(--code-bg); font-size: 12.5px; }
+  .chip { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 1px 9px; font-size: 11px; color: var(--muted); }
+  .chip.new { background: rgba(0,113,227,.10); border-color: var(--accent); color: var(--accent); }
+  .chip.done { background: rgba(29,138,78,.10); border-color: var(--ok); color: var(--ok); }
+  .dag { width: 100%; height: auto; }
+  .dag text { fill: var(--ink); font-size: 12px; font-family: -apple-system, sans-serif; }
+  .dag .b { fill: var(--card); stroke: var(--line); }
+  .dag .g { fill: rgba(178,80,0,.14); stroke: var(--warn); }
+  .dag .e { stroke: var(--muted); stroke-width: 1.4; fill: none; }
+  .dag .eb { stroke: var(--warn); stroke-width: 1.6; fill: none; stroke-dasharray: 4 3; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Teams/new — Unified Creation Flow</h1>
+  <div class="sub">Spec slug <code>teams-unified-flow</code> · Gộp 2 cửa ("Tạo bằng hội thoại" + "Tạo theo từng bước") thành MỘT luồng nhất quán · LLM + Intake nối tiếp · 5 bước chia sẻ một chrome + một editor + một SoT · Surfaced 2026-06-22 từ phiên rà-soát consistency luồng tạo team</div>
+
+  <!-- CHANGELOG -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-06-22</td><td>Spec khởi tạo. Nguồn: user hỏi "vì sao cần 2 luồng, sao không gộp 1?". Ba audit nền (đã chạy phiên này): <strong>(1) coherence audit</strong> <code>wf_d750515b-c23</code> → CONSISTENT_WITH_DEBT, backend đã 1 composer (<code>op_to_agent</code>) + 1 <code>CanonicalOpChain</code>, residual P2 = no-op <code>expr:False/True</code> "silent-green" chỉ chặn ở FE warning; <strong>(2) divergence map</strong> <code>wf_02dc00fd-779</code> → 23 lệch wizard↔hội-thoại, body GẦN NHƯ đã share, fork thật là step-tab chrome; <strong>(3) Temporal parallel feasibility</strong> <code>wf_66834c55-19e</code> → parallel intra-run đã THẬT + default-on (<code>_run_frontier</code>), nên step-3 parallel/sequential = việc UX nhỏ + 1 assertion an toàn. Quyết định (user): bỏ <code>entryMode</code> fork; LLM+Intake thành 2 chặng nối tiếp; chat = trợ lý thường trực. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-06-22</td><td>Co-design (user) chốt 5 điểm: <strong>A</strong> analyzer LLM ↔ rule = cả auto-fallback + Admin toggle; <strong>B</strong> ops <strong>theo từng persona</strong> (không clone cả chuỗi — bài học <code>!248</code>); <strong>C</strong> làm parallel-thật LUÔN (đo ra scope S, không regression với team tuyến tính); <strong>D</strong> một <code>OpChainEditorCore</code> + <code>DraftState</code> SoT xuyên bước 1→2→3; <strong>+ Invariant minh bạch</strong>: luôn hiện LLM-hiểu-gì + intake-sinh-công-thức-gì, mọi công thức hiện+sửa được, không silent/không ẩn dù chính xác cao.</td></tr>
+      <tr><td>2026-06-22</td><td><strong>R-09 frontier-safety hardening (impl, found in §5 review).</strong> Verifying R-09 surfaced a pre-existing PROD landmine: <strong>7 shipped templates carry ZERO <code>depends_on</code></strong> (legacy "array order == execution order") — under the now-default frontier scheduler all their steps become co-ready in batch 1 → run ALL-parallel (transform before fetch, publish before approve) = data corruption + defeated governance gates. Affected incl. LIVE usecases: <code>bank.reconciliation.v1</code>, <code>finance.tax_reconciliation.v1</code>, <code>longchau.{cash,cod_gsm,ewallet,revenue_cogs,tax}.v1</code>. Fix (determinism-safe, pre-golive): <strong>linearized</strong> each to its array order (<code>step[i].depends_on=[step[i-1]]</code> — byte-identical to legacy sequential behavior, +48 lines, 0 deletions) + new CI guard <code>services/tests/test_template_frontier_safety.py</code> (no shipped multi-step template may be edgeless; every barrier must be a <code>depends_on</code>-ancestor of every step ordered after it). <code>cross_domain.*</code> uses <code>nodes</code>/<code>edges</code> (compiled) — safe.</td></tr>
+      <tr><td>2026-06-22</td><td><strong>OQ-1→6 resolved + gates APPROVED (user).</strong> OQ-1 <strong>có quick-start</strong> intro hướng-dẫn gọn (chuẩn bị tài liệu/yêu cầu) ở bước-1. OQ-2 parallel control <strong>bật cho mọi tenant</strong> ngay. OQ-3 <strong>có timing</strong> (mirror frontier-batching vào trial preview). OQ-4 <strong>KHÔNG migration</strong> — pre-golive, xoá data cũ thoải mái, <strong>drop hẳn field <code>entryMode</code></strong>, không để tech debt. OQ-5 no-silent = <strong>HARD gate</strong>. OQ-6 <strong>MỘT MR comprehensive</strong> + full E2E (E+F đi cùng). Requirements/Design/Tasks <span class="lock">APPROVED 2026-06-22</span> → implement qua §2 sub-agent DAG, làm clean, no tech debt.</td></tr>
+    </table>
+  </section>
+
+  <!-- CONTEXT -->
+  <h2>Context</h2>
+  <section class="card">
+    <p>teams/new hiện có <strong>2 cửa vào</strong> (<code>EntryModeSelector</code>): "Tạo bằng hội thoại" (<code>conversational</code>) và "Tạo theo từng bước" (<code>wizard</code>). Hai cửa cùng đổ vào MỘT workflow 5 bước (<code>recruit → propose → orchestrate → trial → activate</code>), nhưng FE fork theo <code>isConversational</code> (<code>TeamCreation.tsx:426</code>) tạo ra UI khác nhau — rõ nhất là <strong>step-tabs</strong>: chế độ wizard là <code>&lt;nav&gt;</code> các nút bấm-được (free-nav qua các bước đã thăm); chế độ hội thoại là <code>&lt;ol&gt;</code> chỉ-đọc, <strong>không bấm chuyển bước được</strong> (<code>TeamCreation.tsx:1697-1782</code>). Đây là vi phạm <strong>INV-1</strong> ("5 step là MỘT workflow, KHÔNG phải 5 màn độc lập / không fork theo entry-mode").</p>
+    <p><strong>Quan trọng — phần lớn đã hợp nhất sẵn</strong> (xác nhận qua 3 audit phiên này, đo trên code thật, không tin handoff):</p>
+    <ul>
+      <li><strong>Backend = MỘT composer</strong>: <code>_agent_factory.op_to_agent</code> cho cả 2 lane; <code>team_composer.propose_team</code> chỉ còn thin shim; <code>work_chain.CanonicalOpChain</code> là model chung (coherence P0–P7). Lane phân-rã-LLM tự do đã retire.</li>
+      <li><strong>FE body GẦN NHƯ đã share</strong>: các panel mỗi bước render chung; fork thật chỉ là step-tab chrome + vài auto-behavior. 23 lệch nhưng đa số là chrome/testid/style.</li>
+      <li><strong>Parallel execution đã THẬT</strong>: Temporal có frontier scheduler <code>RunWorkflow._run_frontier</code> (<code>workflow.py:1624-1768</code>) chạy nhánh độc lập đồng thời qua <code>asyncio.gather</code>, default-on (<code>patched('intra-run-parallel-frontier-v1')</code>), có test rendezvous chứng minh. Memory cũ ("Temporal chạy tuyến tính") đã được sửa.</li>
+    </ul>
+    <p>Nói cách khác, <strong>fork ở FE entry-mode là tàn dư cuối cùng của "2 đường"</strong> trong khi gầm đã là 1. Spec này gỡ nốt fork đó và biến <strong>LLM + Intake thành 2 chặng nối tiếp của MỘT luồng</strong> (không phải 2 cửa cạnh tranh) — consistent <em>by construction</em>.</p>
+    <p><strong>Invariant spec này thiết lập / củng cố:</strong></p>
+    <pre>MỘT luồng tạo team. KHÔNG entry-mode fork.
+  Bước 1 nhận cả hai: mô tả NL (LLM | rule) + (tuỳ chọn) upload nguồn → intake map → review.
+  Chat là TRỢ LÝ thường trực ở mọi bước (không phải một "mode").
+  MỘT step-tab chrome bấm-được + MỘT OpChainEditorCore + DraftState là SoT, xuyên bước 1→2→3.
+  MINH BẠCH: luôn hiện LLM-hiểu-gì + intake-sinh-gì; mọi công thức hiện+sửa được; KHÔNG silent.
+  Bước 3 cho xếp song song/nối tiếp — runtime ĐÃ chạy parallel thật; UX chỉ ghi EDGES.</pre>
+    <p class="muted">Spec này <strong>supersede</strong> phần "2 cửa + pill hội-thoại chỉ-đọc" của <code>teams-new-ai-native-redesign.html</code> (W2.5 T-2.5.1, L71/188/297/380). INV-1 (trọng số cao hơn) + chính yêu cầu user đều nghiêng về gộp.</p>
+  </section>
+
+  <!-- REQUIREMENTS -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <p class="muted"><span class="lock">Gate: Requirements — APPROVED 2026-06-22</span></p>
+
+    <h3>R-01 <span class="pill p0">P0</span> Một luồng — bỏ <code>entryMode</code> fork</h3>
+    <p>Không còn 2 cửa nhị phân ở đầu. <code>EntryModeSelector</code> được thay bằng một bước-1 duy nhất nhận <strong>cả hai loại input cùng lúc</strong>: mô tả ngôn ngữ tự nhiên (chat/LLM) <strong>và</strong> (tuỳ chọn) upload nguồn (BRD / mẫu / API). Không còn nhánh hoá chrome workflow theo <code>isConversational</code>. Bước-1 mở đầu bằng một <strong>quick-start intro gọn</strong> (OQ-1): hướng dẫn user nắm cần chuẩn bị gì (tài liệu/BRD, mô tả yêu cầu, nguồn dữ liệu). <strong>KHÔNG migration</strong> (OQ-4): pre-golive — <strong>drop hẳn field <code>entryMode</code></strong> khỏi DraftState/persist/hydrate, xoá data draft cũ thoải mái, không giữ back-compat, không để tech debt. Acceptance: vào <code>/teams/new</code> chỉ thấy MỘT màn bước-1 (có intro); user chỉ-mô-tả vẫn dựng được đội, user có-BRD vẫn upload được — không phải chọn cửa; không còn <code>entryMode</code> trong code/DB.</p>
+
+    <h3>R-02 <span class="pill p0">P0</span> MỘT step-tab chrome bấm-được ở mọi trạng thái (INV-1)</h3>
+    <p>Xoá nhánh <code>isConversational ? &lt;ol read-only&gt; : &lt;nav clickable&gt;</code> (<code>TeamCreation.tsx:1698</code>); render <code>&lt;nav&gt;</code> bấm-được cho cả hai. Giữ NGUYÊN gating đã có: chỉ bấm được bước <strong>đã thăm</strong> (<code>furthestIndex</code>), teach-gate khi nhảy tiến qua propose (AC-5.4), confirm khi lùi từ activate có draft chưa lưu (<code>handlePillClick:1644-1661</code>, đã mode-agnostic). Acceptance: ở CẢ hai cách vào, step-tabs giống hệt + bấm một bước đã thăm là chuyển bước.</p>
+
+    <h3>R-03 <span class="pill p0">P0</span> Tách auto-advance khỏi "kéo view" (không giật)</h3>
+    <p>Khi tabs bấm-được, auto-propose (sau Phân tích) và <code>TEAM_BUILT</code> (chat build_team qua SSE) <strong>không được kéo</strong> user đang đứng ở bước trước. Reducer <code>PROPOSE</code> (<code>draftReducer.ts:488</code>) và <code>TEAM_BUILT</code> (<code>:497-508</code>) phải: <em>luôn</em> bump <code>furthestPhase</code> (mở khoá tab) nhưng chỉ set <code>phase</code> khi <code>phase === furthestPhase</code> tại thời điểm dispatch (user đang ở mép dẫn đầu). Một helper chung <code>advancePhase(state, target)</code> + unit-test. Acceptance: đang đứng ở Tuyển dụng, AI dựng xong đội → tab Đề xuất sáng lên nhưng view KHÔNG bị nhảy; nếu đang ở mép thì vẫn tự tiến như cũ.</p>
+
+    <h3>R-04 <span class="pill p0">P0</span> Bước 1 = Phân tích (LLM | rule) → Intake → kết quả</h3>
+    <p>Bước Phân tích chạy analyzer rồi đổ vào intake mapping, ra op-chain + checklist sẵn-sàng. Analyzer có <strong>hai chế độ</strong>: LLM (<code>job_analyzer</code>) hoặc rule/heuristic deterministic (<code>job_analyzer_mock</code> + <code>_intake_*_rules</code>) — <strong>auto-fallback</strong> khi LLM không có/độ tin thấp (A9 <code>guided_form</code>) <strong>VÀ</strong> một toggle ở <strong>Admin setting</strong> (R-14) để chủ động chọn. LLM ở đây chỉ <strong>extract-into-schema</strong>, không free-compose graph (kế thừa invariant của <code>teams-new-intake-mapping-layer</code> R-01). IntakePanel ("Cổng vào") <strong>luôn hiện</strong> trong luồng gộp (gỡ gate <code>!isConversational</code> ở <code>TeamCreation.tsx:2263</code>). Acceptance: cùng input, LLM-on và rule-on đều ra một intake op-chain hợp lệ; đổi toggle ở Admin đổi analyzer dùng; intake hiển thị ở mọi cách vào.</p>
+
+    <h3>R-05 <span class="pill p0">P0</span> Minh bạch / không-silent (first-class invariant)</h3>
+    <p>LUÔN hiển thị cho user: <strong>LLM đọc/hiểu được gì</strong> (intent + mapping + confidence) và <strong>intake sinh ra công thức gì</strong> (từng op + params). Mọi công thức <strong>hiện + sửa được</strong>, <strong>không ẩn</strong> dù độ chính xác cao, <strong>không silent</strong>. Đặc biệt: đóng lỗ audit-P2 — một op no-op (<code>predicate: expr:False</code> / <code>expr:True</code> sinh bởi <code>_synth_params</code>, hiện chỉ cảnh báo ở FE <code>AgentIOFlow.tsx:97</code>) phải trở thành một <strong>issue CHẶN ở backend</strong> ("cần làm rõ / NEEDS_REFINEMENT") tại contract gate, chứ không phải xanh-thầm-lặng. Acceptance: một bước có op no-op chưa-tinh-chỉnh thì readiness/activate báo CHẶN có lý do, không "sẵn sàng" rồi chạy ra rỗng; user thấy đúng những gì LLM hiểu + intake dựng và sửa được tất cả.</p>
+
+    <h3>R-06 <span class="pill p0">P0</span> Bước 2 Đề xuất = ops theo từng persona (clone đúng phần, sửa lại được)</h3>
+    <p>Op-chain ở bước 1 được <strong>phân bổ</strong> thành ops của TỪNG agent qua <code>op_to_agent</code> (kiến trúc: chia nhiều persona từ archetype, mỗi persona làm đúng 1 phần việc). Tab Đặc tả mỗi agent chỉ hiện <strong>ops của CHÍNH NÓ</strong> — <strong>không</strong> nhân bản nguyên chuỗi intake vào mọi agent (bài học <code>!248</code> đã revert). User sửa lại lần nữa qua cùng editor (PATCH <code>/spec</code>). Acceptance: mỗi agent ở Đặc tả chỉ thấy phần việc của nó; sửa op của agent A không đụng agent B; sửa được và lưu được.</p>
+
+    <h3>R-07 <span class="pill p0">P0</span> MỘT editor + DraftState SoT xuyên bước 1→2→3 (INV-2)</h3>
+    <p>Sửa op-chain ở Phân tích, Đặc tả, Điều phối đều qua CÙNG <code>OpChainEditorCore</code> + adapter <code>agentOpAdapter</code>; không mint editor per-step mới; <code>canEditAsPicker</code> giữ gate deepEqual round-trip toàn-<code>params</code> (không field-whitelist). <code>DraftState</code> (<code>draftReducer.ts</code>) là store durable DUY NHẤT; không <code>useState</code> song song nhân bản dữ liệu workflow. Acceptance: cùng một op sửa ở 3 bước cho cùng kết quả + cùng SoT; không có surface sửa thứ 2/3.</p>
+
+    <h3>R-08 <span class="pill p0">P0</span> Bước 3 Điều phối = xếp song song / nối tiếp (runtime đã có thật)</h3>
+    <p>Control bước-3 cho user chọn "chạy song song" (các agent thành <strong>sibling cùng predecessor / không có cạnh giữa nhau</strong>) hoặc "nối tiếp" (cạnh <code>A→B</code>). UX chỉ ghi <strong>EDGES</strong> (depends_on) — runtime <code>_run_frontier</code> đã chạy parallel thật theo edges. <code>parallel_groups</code> được suy lại server-side từ topology cạnh (hiển thị khớp runtime). Acceptance: user kéo 2 agent thành song song → định nghĩa có 2 nhánh không phụ thuộc nhau → run thật chạy đồng thời (chứng minh kiểu rendezvous); team tuyến tính cũ KHÔNG đổi hành vi.</p>
+
+    <h3>R-09 <span class="pill p0">P0</span> Barrier-edge coherence (must-fix trước khi cho xếp parallel rộng)</h3>
+    <p>Frontier chỉ tuần-tự-hoá một <code>governance_gate</code> / <code>approval</code> / <code>risky_action</code> so với step <strong>có khai báo <code>depends_on</code></strong> tới nó (vòng lặp tuyến tính cũ vô tình bảo vệ bằng thứ-tự-mảng; frontier thì không). Thêm <strong>assertion lúc activate</strong>: mọi barrier phải là <strong>ancestor <code>depends_on</code></strong> của MỌI step nó canh → nếu thiếu cạnh thì <code>GRAPH_INVALID</code> (cạnh <code>_assert_parallel_groups_coherent</code>, <code>spec_workflow.py:232-268</code>). Barrier classification thành <strong>registry-driven</strong> (<code>_is_barrier</code>/<code>_BARRIER_TYPES</code>, <code>workflow.py:1706-1708</code>) + pin test để loại gate-type mới không âm thầm mất block. Acceptance: một graph thiếu cạnh gate→step bị chặn ở activate với lý do rõ; thêm một gate-type mới không khai báo barrier → test đỏ.</p>
+
+    <h3>R-10 <span class="pill p1">P1</span> An toàn side-effect dưới parallel</h3>
+    <p>Khi nhiều activity chạy đồng thời, các op ghi side-effect ra <strong>đường dẫn cố định</strong> (S3/MinIO key, tên file export, temp emptyDir) có thể đua nhau (đã từng có sự cố tmp-eviction + PG-exhaustion). Scope mọi output path theo <code>run_id+step_id</code>. Cảnh báo authoring khi hai sibling song song phát cùng một <code>${key}</code> phẳng (mở rộng warn fan-in mơ hồ <code>spec_workflow.py:170-180</code>; ưu tiên ref namespaced <code>${step.key}</code>). DB writes đã an toàn (keyed <code>invocation_id</code>). Acceptance: 2 agent song song cùng xuất file không ghi đè nhau; cùng-flat-key cảnh báo lúc dựng.</p>
+
+    <h3>R-11 <span class="pill p1">P1</span> Chat = trợ lý thường trực (không phải một mode)</h3>
+    <p>Chat lên hạng thành drawer trợ lý sẵn ở <strong>mọi bước</strong> (hỏi/sửa), không còn là cửa riêng. Tự mở một lần khi vào là một <strong>preference</strong>, không phải fork. Live canvas "Đội đang dựng" + bong bóng <code>ask_user</code> giữ lại như affordance data-driven (render khi có dữ liệu) — soi cùng SoT, mở cùng <code>AgentProfilePanel</code>. Acceptance: chat dùng được ở cả 5 bước; bỏ chat không mất khả năng nào; canvas/ask_user vẫn hoạt động khi có dữ liệu.</p>
+
+    <h3>R-12 <span class="pill p1">P1</span> Trial (bước 4) giữ "thật", preview phản ánh đúng</h3>
+    <p>Bước Thử nghiệm giữ invariant <strong>trial-green ⇒ Run-works</strong> (kế thừa <code>teams-new-intake-mapping-layer</code> R-11/R-13). <code>trial_runner</code> chạy trên sample (real_pass theo mode). <strong>CÓ timing</strong> (OQ-3): mirror frontier-batching vào preview để các nhánh độc lập hiện đồng-thời (preview phản ánh đúng tính song song của run thật, không chỉ topo-order). Acceptance: trial không silent-green; preview hiển thị các agent song song chạy cùng lúc (khớp <code>_run_frontier</code>), không gây hiểu nhầm timing.</p>
+
+    <h3>R-13 <span class="pill p1">P1</span> Telemetry không mất dữ liệu funnel</h3>
+    <p>Thay chiều "conversational vs wizard" bằng chiều <strong>loại input bước-1</strong> (text / upload / cả hai). Giữ <code>sendTelemetry(phase, enter/complete/drop)</code> theo bước. Acceptance: dashboard funnel vẫn phân tích được time-to-value theo loại input, không vỡ.</p>
+
+    <h3>R-14 <span class="pill p1">P1</span> Toggle Admin + flag tenant + kill-switch operator</h3>
+    <ul>
+      <li><strong>Admin setting:</strong> chọn analyzer LLM ↔ rule (R-04) — qua <code>tenant_config</code>/admin flag (pattern sẵn có).</li>
+      <li><strong>Parallel BẬT cho mọi tenant</strong> (OQ-2): control "xếp song song" mở ngay cho tất cả (không flag-gated bật-dần). An toàn vì R-09 (barrier-ancestor assertion) + R-10 (side-effect scoping) ship cùng; team tuyến tính không phát <code>parallel_groups</code> nên không đổi hành vi.</li>
+      <li><strong>Kill-switch:</strong> <code>Settings.parallel_frontier_enabled</code> trong <code>_run_frontier</code> — khi false thì chạy các step parallelizable one-at-a-time (operator ép tuần-tự mà không phá determinism). Assertion R-09 chạy <strong>vô điều kiện</strong> (nó chỉ từ chối graph vốn đã hỏng).</li>
+    </ul>
+
+    <h3>Out of scope (deferred)</h3>
+    <ul>
+      <li><span class="tag">DEFER</span> Xây các op còn thiếu / connector mới (email-trigger, per-row portal-loop) — map-or-refuse vẫn theo <code>teams-new-intake-mapping-layer</code> R-07.</li>
+      <li><span class="tag">DEFER</span> Session auto-refresh (model hiện tại: hết hạn → FPTChat alert → re-login tay).</li>
+      <li><span class="tag">DEFER</span> Xoá hẳn nhánh linear-loop cũ (<code>workflow.py:1909-1919</code>) — phải giữ cho replay run pre-patch tới khi drain (test bảo vệ).</li>
+    </ul>
+  </section>
+
+  <!-- DESIGN -->
+  <h2>Design</h2>
+  <section class="card">
+    <p class="muted"><span class="lock">Gate: Design — APPROVED 2026-06-22</span></p>
+    <p>Phần lớn là <strong>hợp nhất + 2 fix an toàn</strong>, không phải hạ tầng mới. Tech đã verify (qua 3 audit code thật): backend đã 1 composer + 1 CanonicalOpChain; runtime đã parallel thật; editor + SoT đã shared. <strong>Không thêm dependency ngoài</strong> → §1.1 Context7 không phát sinh quyết định lib mới.</p>
+
+    <h3>Luồng gộp — 5 bước, một chrome, một SoT</h3>
+    <p>Step-tabs giống nhau ở mọi cách vào; chat là drawer thường trực; DraftState là SoT bên dưới. Bước 1 mở rộng cho thấy LLM/rule → intake → review.</p>
+    <div class="phasestrip" role="img" aria-label="5 bước: Tuyển dụng, Đề xuất, Điều phối, Thử nghiệm, Chính thức — tabs bấm được ở cả hai cách vào">
+      <div class="pbox hot"><b>1 · Tuyển dụng</b><span>Phân tích → Intake</span></div>
+      <div class="arrow"></div>
+      <div class="pbox"><b>2 · Đề xuất</b><span>ops theo persona</span></div>
+      <div class="arrow"></div>
+      <div class="pbox"><b>3 · Điều phối</b><span>song song / nối tiếp</span></div>
+      <div class="arrow"></div>
+      <div class="pbox"><b>4 · Thử nghiệm</b><span>trial thật</span></div>
+      <div class="arrow"></div>
+      <div class="pbox"><b>5 · Chính thức</b><span>activate + lịch</span></div>
+    </div>
+    <div class="band">
+      <strong>Bước 1 mở rộng</strong> — mô tả (LLM | rule) + (tuỳ chọn) upload nguồn:
+      <div class="stage" role="img" aria-label="input → analyzer LLM hoặc rule → intake map → review form hoặc chat">
+        <span class="sbox">Input: mô tả + (tuỳ chọn) nguồn</span>
+        <span class="arrow"></span>
+        <span class="sbox">Analyzer <span class="chip">LLM</span> <span class="chip">| rule</span> <span class="chip new">Admin toggle + auto-fallback</span></span>
+        <span class="arrow"></span>
+        <span class="sbox">Intake map → op-chain + readiness</span>
+        <span class="arrow"></span>
+        <span class="sbox alt">Review: form <em>hoặc</em> chat <span class="chip new">minh bạch, sửa được</span></span>
+      </div>
+    </div>
+    <div class="band">
+      <strong>Nền xuyên suốt:</strong>
+      <span class="chip done">DraftState = SoT (1 writer)</span>
+      <span class="chip done">OpChainEditorCore (1 editor)</span>
+      <span class="chip done">op_to_agent (1 composer)</span>
+      <span class="chip">Chat drawer thường trực</span>
+    </div>
+
+    <h3>Bước 3 — song song / nối tiếp đều là EDGES; barrier phải là ancestor</h3>
+    <p>UX chỉ ghi cạnh <code>depends_on</code>; runtime <code>_run_frontier</code> đã chạy đồng thời các nhánh không phụ thuộc. R-09: gate phải là ancestor của step nó canh, nếu không → <code>GRAPH_INVALID</code>.</p>
+    <svg class="dag" viewBox="0 0 640 200" role="img" aria-label="Trái: nối tiếp A→B→C. Phải: song song A rồi B và C đồng thời rồi D; gate G là ancestor của step bị canh">
+      <defs>
+        <marker id="ah" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="currentColor" class="muted"/></marker>
+      </defs>
+      <!-- sequential -->
+      <text x="20" y="22">Nối tiếp (A→B→C)</text>
+      <rect class="b" x="20" y="40" width="60" height="34" rx="9"/><text x="42" y="61">A</text>
+      <line class="e" x1="80" y1="57" x2="118" y2="57" marker-end="url(#ah)"/>
+      <rect class="b" x="120" y="40" width="60" height="34" rx="9"/><text x="142" y="61">B</text>
+      <line class="e" x1="180" y1="57" x2="218" y2="57" marker-end="url(#ah)"/>
+      <rect class="b" x="220" y="40" width="60" height="34" rx="9"/><text x="242" y="61">C</text>
+      <!-- parallel -->
+      <text x="20" y="116">Song song (A → {B,C} → D), gate G canh C</text>
+      <rect class="b" x="20" y="134" width="56" height="34" rx="9"/><text x="40" y="155">A</text>
+      <line class="e" x1="76" y1="151" x2="112" y2="138" marker-end="url(#ah)"/>
+      <line class="e" x1="76" y1="151" x2="112" y2="164" marker-end="url(#ah)"/>
+      <rect class="b" x="114" y="118" width="56" height="30" rx="9"/><text x="134" y="138">B</text>
+      <rect class="g" x="114" y="156" width="56" height="30" rx="9"/><text x="129" y="176">G·gate</text>
+      <line class="eb" x1="170" y1="171" x2="206" y2="171" marker-end="url(#ah)"/>
+      <rect class="b" x="208" y="156" width="56" height="30" rx="9"/><text x="228" y="176">C</text>
+      <line class="e" x1="170" y1="133" x2="318" y2="146" marker-end="url(#ah)"/>
+      <line class="e" x1="264" y1="171" x2="318" y2="158" marker-end="url(#ah)"/>
+      <rect class="b" x="320" y="134" width="56" height="34" rx="9"/><text x="340" y="155">D</text>
+      <text x="404" y="150" class="muted" font-size="11">G→C là cạnh depends_on bắt buộc</text>
+      <text x="404" y="166" class="muted" font-size="11">(R-09: nếu thiếu → GRAPH_INVALID)</text>
+    </svg>
+
+    <h3>Đã có sẵn vs việc mới (trọng tâm = consolidation + an toàn)</h3>
+    <table>
+      <tr><th>Mảng</th><th>Trạng thái</th><th>Việc trong spec</th></tr>
+      <tr><td>1 composer <code>op_to_agent</code> + CanonicalOpChain</td><td><span class="chip done">ĐÃ CÓ</span></td><td>không đụng; chỉ dựa vào</td></tr>
+      <tr><td>1 editor + DraftState SoT</td><td><span class="chip done">ĐÃ CÓ</span></td><td>R-07: đảm bảo dùng xuyên 1→2→3, không fork</td></tr>
+      <tr><td>Parallel runtime (<code>_run_frontier</code>)</td><td><span class="chip done">ĐÃ CÓ, default-on</span></td><td>không build engine; R-08 chỉ ghi edges</td></tr>
+      <tr><td>Entry-mode fork (step-tab chrome)</td><td><span class="chip new">GỠ</span></td><td>R-01/R-02: bỏ fork, 1 nav bấm-được</td></tr>
+      <tr><td>Auto-advance kéo view</td><td><span class="chip new">SỬA</span></td><td>R-03: bump furthest, không set phase khi không ở mép</td></tr>
+      <tr><td>No-op op silent (audit-P2)</td><td><span class="chip new">VÁ</span></td><td>R-05: gate backend "NEEDS_REFINEMENT"</td></tr>
+      <tr><td>Barrier-edge coherence</td><td><span class="chip new">THÊM</span></td><td>R-09: assertion ancestor + registry barrier</td></tr>
+      <tr><td>Side-effect path under parallel</td><td><span class="chip new">SCOPE</span></td><td>R-10: theo run_id+step_id</td></tr>
+      <tr><td>IntakePanel gate <code>!isConversational</code></td><td><span class="chip new">GỠ GATE</span></td><td>R-04: intake luôn hiện</td></tr>
+    </table>
+
+    <h3>Lựa chọn thiết kế then chốt</h3>
+    <ul>
+      <li><strong>Gộp là kết luận, không phải patch</strong>: gầm đã 1 composer/1 SoT/1 editor/parallel-thật; spec chỉ gỡ fork FE cuối cùng + 2 fix an toàn. Rủi ro thấp vì hạ tầng nặng đã xong + đã chứng minh.</li>
+      <li><strong>LLM + Intake nối tiếp, không cạnh tranh</strong>: LLM extract-into-schema → intake map → compose. Xoá lớp lệch "LLM lane vứt params_sketch còn intake lane dùng thật" (audit coherence) vì giờ chỉ một đường.</li>
+      <li><strong>Minh bạch là gate, không phải mỹ phẩm</strong> (R-05): "never silent-green" lên backend, không chỉ FE warning — đúng cái audit-P2 chỉ ra.</li>
+      <li><strong>Parallel = ghi EDGES</strong> (R-08): không build engine; an toàn với team tuyến tính (frontier size 1 = y hệt cũ).</li>
+      <li><strong>An toàn trước khi mở rộng</strong> (R-09/R-10): barrier-ancestor + side-effect scoping là điều kiện trước khi cho user xếp parallel rộng; bật dần qua tenant flag (R-14).</li>
+      <li><strong>Không giật view</strong> (R-03): auto-advance mở khoá tab chứ không kéo — điều kiện để tabs bấm-được "cảm thấy" đúng.</li>
+    </ul>
+  </section>
+
+  <!-- TASKS -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <p class="muted"><span class="lock">Gate: Tasks — APPROVED 2026-06-22</span> · MỘT MR comprehensive (OQ-6); lanes theo file-ownership rời nhau (song song an toàn); R-09 ship CÙNG R-08. Consolidate + full E2E ở cuối.</p>
+    <h3>Lane A — Gộp entry + chrome + auto-advance (FE) <span class="tag">R-01, R-02, R-03</span></h3>
+    <ol>
+      <li>A1 — Bỏ <code>EntryModeSelector</code> nhị phân; bước-1 nhận mô tả + (tuỳ chọn) upload trong MỘT màn.</li>
+      <li>A2 — Xoá ternary <code>isConversational ? &lt;ol&gt; : &lt;nav&gt;</code>; render <code>&lt;nav&gt;</code> bấm-được luôn; giữ gating <code>handlePillClick</code> + caption/connector/autosave; localize aria-label + <code>data-testid="phase-nav"</code>.</li>
+      <li>A3 — Reducer: helper <code>advancePhase(state,target)=phase===furthestPhase?target:phase</code>; áp vào <code>PROPOSE</code> + <code>TEAM_BUILT</code>; luôn bump <code>furthestPhase</code>. Unit-test một-shot + không-giật.</li>
+    </ol>
+    <h3>Lane B — Bước 1 Phân tích LLM|rule → Intake luôn hiện (BE+FE) <span class="tag">R-04, R-14</span></h3>
+    <ol>
+      <li>B1 — Analyzer toggle LLM↔rule (auto-fallback giữ; thêm Admin <code>tenant_config</code> toggle); intake mapping nối tiếp sau analyze.</li>
+      <li>B2 — Gỡ gate <code>!isConversational</code> của IntakePanel → intake luôn render trong luồng gộp.</li>
+    </ol>
+    <h3>Lane C — Minh bạch / no-silent gate (BE+FE) <span class="tag">R-05</span></h3>
+    <ol>
+      <li>C1 — Backend: op no-op chưa-tinh-chỉnh (<code>expr:False/True</code> placeholder) → issue CHẶN <code>NEEDS_REFINEMENT</code> tại contract gate (đối xứng FE warning hiện có); mirror vào readiness + activate.</li>
+      <li>C2 — FE: panel "LLM hiểu gì / intake sinh gì" luôn hiện + sửa được; bỏ mọi chỗ ẩn công thức theo confidence.</li>
+    </ol>
+    <h3>Lane D — Editor + SoT xuyên 1→2→3 + ops theo persona (FE) <span class="tag">R-06, R-07</span></h3>
+    <ol>
+      <li>D1 — Xác nhận Đặc tả per-agent chỉ ops của agent đó (không clone cả chuỗi); cùng <code>OpChainEditorCore</code> + <code>agentOpAdapter</code> (round-trip gate).</li>
+      <li>D2 — Audit: không <code>useState</code> nào nhân bản dữ liệu workflow; mọi sửa chảy qua reducer; sửa op ở 3 bước cùng SoT.</li>
+    </ol>
+    <h3>Lane E — Bước 3 parallel/sequential UX (FE) <span class="tag">R-08</span></h3>
+    <ol>
+      <li>E1 — Control "song song / nối tiếp" ghi EDGES (sibling cùng predecessor = song song; A→B = nối tiếp); <code>parallel_groups</code> suy server-side.</li>
+      <li>E2 — Lý-do thân thiện khi <code>_assert_parallel_groups_coherent</code> từ chối (GateNotice-style) thay 500.</li>
+    </ol>
+    <h3>Lane F — Barrier-edge coherence (BE) <span class="tag">R-09</span> <span class="pill p0">P0 — ship cùng E</span></h3>
+    <ol>
+      <li>F1 — Assertion lúc activate: mọi barrier là ancestor <code>depends_on</code> của step nó canh → <code>GRAPH_INVALID</code> (cạnh <code>_assert_parallel_groups_coherent</code>).</li>
+      <li>F2 — <code>_is_barrier</code>/<code>_BARRIER_TYPES</code> registry-driven + pin test (gate-type mới không khai báo → đỏ).</li>
+    </ol>
+    <h3>Lane G — Side-effect path + flags (BE) <span class="tag">R-10, R-14</span></h3>
+    <ol>
+      <li>G1 — Scope output path theo <code>run_id+step_id</code>; warn cùng-flat-<code>${key}</code> ở authoring; ưu tiên ref namespaced.</li>
+      <li>G2 — Kill-switch <code>Settings.parallel_frontier_enabled</code> trong <code>_run_frontier</code>; tenant flag gate control parallel.</li>
+    </ol>
+    <h3>Lane H — Chat trợ lý + telemetry (FE) <span class="tag">R-11, R-13</span></h3>
+    <ol>
+      <li>H1 — Chat drawer thường trực mọi bước; auto-open một lần = preference; giữ canvas/ask_user data-driven.</li>
+      <li>H2 — Telemetry đổi chiều conversational/wizard → loại input bước-1.</li>
+    </ol>
+    <h3>Consolidate</h3>
+    <ol>
+      <li>K1 — E2E trên kind <code>ho-agentops</code>: cả "mô-tả-only" và "upload-BRD" đều ra CÙNG UI 5 bước, tabs bấm-được cả hai; auto-propose mở khoá tab không giật; xếp 2 agent song song → run thật chạy đồng thời (rendezvous); một graph thiếu cạnh gate→step bị chặn GRAPH_INVALID.</li>
+      <li>K2 — Flip unit tests mã hoá fork cũ (<code>TeamCreation.test.tsx:1791/1824/1827/1869</code>) + 5 e2e selector (<code>09-team-creation-real.spec.ts</code>) sang <code>phase-nav</code>; giữ canvas-assertions xanh.</li>
+      <li>K3 — Senior review (Fable 5, scoped: INV-1/INV-2 + barrier-edge + no-silent gate). K4 — §6 scan → branch → MR → ci → deploy kind → verify ảnh mang <code>workflow.py:1891</code>.</li>
+      <li>K5 — Cập nhật <code>teams-new-ai-native-redesign.html</code> (đánh dấu 2-cửa/pill-read-only bị superseded) + 1 dòng note <code>.kiro/steering/rules.md §3.4-3.6</code> (chrome step-tab nay là 1 nav chung, không fork entry-mode) + sửa stale docstrings <code>spec_workflow.py:187-191/557-559</code>.</li>
+    </ol>
+  </section>
+
+  <!-- VERIFICATION -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><strong>Một luồng (R-01)</strong>: <code>/teams/new</code> chỉ một màn bước-1; không còn 2 cửa; mô-tả-only và upload-BRD đều dựng được.</li>
+      <li><strong>Chrome đồng nhất (R-02)</strong>: step-tabs giống hệt ở mọi cách vào; bấm bước đã thăm là chuyển; bước chưa thăm bị khoá có hint; teach-gate + unsaved-confirm còn nguyên.</li>
+      <li><strong>Không giật (R-03)</strong>: đứng ở Tuyển dụng, AI dựng xong → tab Đề xuất sáng nhưng view không nhảy; ở mép thì vẫn tự tiến; test <code>toHaveBeenCalledTimes(1)</code> giữ.</li>
+      <li><strong>Phân tích LLM|rule + intake luôn hiện (R-04)</strong>: LLM-on và rule-on cùng ra intake op-chain hợp lệ; Admin toggle đổi analyzer; IntakePanel hiện ở mọi cách vào.</li>
+      <li><strong>Minh bạch (R-05)</strong>: luôn thấy LLM-hiểu-gì + intake-sinh-gì; mọi công thức hiện+sửa; op no-op chưa-tinh-chỉnh → activate CHẶN có lý do (không xanh-thầm rồi ra rỗng).</li>
+      <li><strong>Ops theo persona (R-06)</strong>: mỗi agent Đặc tả chỉ ops của nó; sửa A không đụng B; lưu được; không nhân bản cả chuỗi.</li>
+      <li><strong>Một editor + SoT (R-07)</strong>: cùng op sửa ở 3 bước → cùng kết quả; không surface sửa thứ 2; không useState nhân bản.</li>
+      <li><strong>Parallel thật (R-08)</strong>: 2 agent xếp song song → run thật chạy đồng thời (rendezvous test kiểu <code>test_proof_parallel</code>); team tuyến tính cũ byte-identical.</li>
+      <li><strong>Barrier-edge (R-09)</strong>: graph thiếu cạnh gate→step → activate <code>GRAPH_INVALID</code> lý do rõ; thêm gate-type không khai báo barrier → pin test đỏ.</li>
+      <li><strong>Side-effect (R-10)</strong>: 2 agent song song cùng xuất file không ghi đè; cùng-flat-key cảnh báo lúc dựng.</li>
+      <li><strong>Chat trợ lý (R-11)</strong>: chat dùng được cả 5 bước; tắt chat không mất khả năng; canvas/ask_user còn chạy.</li>
+      <li><strong>Trial thật (R-12)</strong>: trial không silent-green; preview không gây hiểu nhầm timing.</li>
+      <li><strong>Telemetry (R-13)</strong>: funnel theo loại-input bước-1 hoạt động.</li>
+      <li><strong>E2E (live, k8s)</strong>: chạy luồng gộp end-to-end trên kind (verify flow THẬT, theo bài học over-claim) + verify ảnh api/worker mang <code>workflow.py:1891</code>.</li>
+    </ul>
+  </section>
+
+  <!-- OPEN QUESTIONS -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <p class="muted">Tất cả RESOLVED (user, 2026-06-22) — khoá vào Requirements/Tasks.</p>
+    <ul>
+      <li><strong>OQ-1 → CÓ quick-start</strong>: bước-1 có một intro hướng-dẫn gọn (user nắm cần chuẩn bị tài liệu/yêu cầu gì). → R-04.</li>
+      <li><strong>OQ-2 → BẬT cho mọi tenant</strong>: control "xếp song song" bật ngay, không flag-gated. → R-08/R-14 (kill-switch operator vẫn giữ).</li>
+      <li><strong>OQ-3 → CÓ timing</strong>: mirror frontier-batching vào trial preview để phản ánh đồng-thời. → R-12.</li>
+      <li><strong>OQ-4 → KHÔNG migration</strong>: pre-golive, chưa golive — xoá data cũ thoải mái, <strong>drop hẳn field <code>entryMode</code></strong> (không giữ back-compat), không để tech debt. → R-01/Lane A.</li>
+      <li><strong>OQ-5 → HARD gate</strong>: no-silent chặn activate tới khi op no-op được tinh-chỉnh (override tường minh có log nếu cần). → R-05.</li>
+      <li><strong>OQ-6 → MỘT MR comprehensive</strong>: tất cả lane trong một thay đổi sạch + full E2E; E+F (parallel + barrier) đi cùng nhau. → Tasks/Consolidate.</li>
+    </ul>
+  </section>
+
+  <!-- REFERENCES -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Audit nền (phiên 2026-06-22): coherence <code>wf_d750515b-c23</code>; divergence map <code>wf_02dc00fd-779</code>; Temporal parallel feasibility <code>wf_66834c55-19e</code>.</li>
+      <li>Steering: <code>.kiro/steering/rules.md §3.4-3.6</code> (INV-1/INV-2), <code>architecture-conformance.md</code> (no per-case hardcode). Supersede phần 2-cửa của <code>docs/specs/teams-new-ai-native-redesign.html</code>; kế thừa <code>teams-new-intake-mapping-layer.html</code> (R-01 extract-into-schema, R-11/R-13 trial thật).</li>
+      <li>FE: <code>services/ui/src/pages-next/TeamCreation.tsx</code> (entry fork 426, step-tabs 1697-1782, handlePillClick 1644, auto-propose 1108-1125, IntakePanel gate 2263), <code>teamCreation/{draftReducer.ts (PROPOSE 488, TEAM_BUILT 497-508), OpChainEditorCore.tsx, IntakeOpChainContainer.tsx, EntryModeSelector.tsx}</code>, <code>components/builder/{agentOpAdapter.ts, AgentOpChainContainer.tsx, AgentSpecForm.tsx, AgentIOFlow.tsx:97}</code>.</li>
+      <li>BE: <code>services/runtime/ai/{_agent_factory.py::op_to_agent, team_compose.py, work_chain.py, job_analyzer.py, job_analyzer_mock.py, _synth_params.py, spec_workflow.py (_topo_sort_steps 184-229, _assert_parallel_groups_coherent 232-268)}</code>, <code>services/runtime/workflow.py (_run_frontier 1624-1768, patched 1891, _is_barrier 1706-1708)</code>, <code>services/tests/runtime_proof/test_proof_parallel.py</code>.</li>
+      <li>Memory đã sửa phiên này: <code>project_temporal_dag_divergence</code> (RESOLVED/SHIPPED + residual barrier-edge P1), <code>project_teams_flow_coherence_audit</code>.</li>
+    </ul>
+  </section>
+
+  <!-- REVIEWER LOG -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">Append-only. Mỗi pass thêm một <code>h3</code>, không overwrite.</p>
+
+    <h3>Pass 1 — 2026-06-22 (Senior architect review + patch · Opus 4.8 fallback, Fable 5 unavailable)</h3>
+    <p><strong>Verdict: APPROVED</strong> cho scope R-01..R-14 (luồng teams/new gộp). Scope checklist tất cả ✅. 3 patch nhỏ áp dụng; 1 P1 latent <em>pre-existing</em> (ngoài scope spec này) flag rõ.</p>
+    <h4>Scope checklist</h4>
+    <ul>
+      <li>R-01 entryMode fork drop hẳn — ✅ (FE: <code>DraftState.entryMode</code>/<code>EntryMode</code>/<code>SET_ENTRY_MODE</code> xoá, <code>EntryModeSelector</code>→<code>QuickStartIntro</code>; BE: <code>ENTRY_MODES</code>/<code>normalize_entry_mode</code> + <code>create_session(entry_mode=)</code> + routes drop sạch. Op-provenance <code>entry_mode</code> 'intake'/'analysis' GIỮ đúng).</li>
+      <li>R-02 một <code>&lt;nav data-testid="phase-nav"&gt;</code> bấm-được mọi state, gating <code>handlePillClick</code> nguyên — ✅.</li>
+      <li>R-03 <code>advancePhase</code> áp PROPOSE + TEAM_BUILT, luôn bump furthest, auto-propose one-shot (<code>pendingAutoProposeRef</code> clear trước await) — ✅.</li>
+      <li>R-04 analyzer auto|llm|rule resolved tenant→env→Settings; route <code>analyze_requirement(tenant_id=)</code> kích hoạt per-tenant toggle; intake luôn hiện — ✅.</li>
+      <li>R-05 no-silent HARD gate THẬT ở backend: <code>is_unrefined_noop_op</code> → <code>NEEDS_REFINEMENT</code> trong <code>_HARD_CONTRACT_CODES</code> (activate block) + mirror readiness + map_intake (<code>_intake_build_transforms</code> Gate-0b). Pin: detector bắt đúng output synth (<code>op_needs_detail</code>, <code>expr:True/False</code>) — ✅.</li>
+      <li>R-06/R-07 per-agent ops qua <code>OpChainEditorCore</code> (không clone cả chuỗi), DraftState single-writer — ✅.</li>
+      <li>R-08 orchestrate ghi EDGES; GRAPH_INVALID friendly banner (không 500) — ✅.</li>
+      <li>R-09 <code>_assert_barriers_are_ancestors</code> CHÍNH XÁC: mọi barrier phải là depends_on-ancestor của MỌI step ordered-after; registry <code>BARRIER_STEP_TYPES</code> lock-step (workflow.py ↔ spec_workflow.py, pin test xanh); assertion chạy VÔ ĐIỀU KIỆN (không gated bởi kill-switch) — ✅. Tự-soi false-positive: over-reject một independent branch ordered-after-gate KHÔNG xảy ra cho team auto-compose (gate luôn terminal <code>report→approval→notify</code>); chỉ trigger nếu user tay-author lệch, và khi đó báo GRAPH_INVALID actionable, không silent → conservative-by-design, không phải bug.</li>
+      <li>R-10 output path scoping — ✅ <em>sau patch</em> (xem [P1] dưới: executor không thread <code>step_id</code> → siblings cùng op_id vẫn đụng; đã vá).</li>
+      <li>R-13 telemetry <code>entry_mode</code>→<code>input_type</code> (text/upload/both) end-to-end, không sót cast — ✅.</li>
+      <li>R-14 Admin route <code>/admin/analyzer-mode</code> deny-by-default + whitelist + audit; kill-switch <code>get_parallel_frontier_enabled</code> frozen-onto-def (replay-safe, no <code>patched</code> gate cần) — ✅.</li>
+    </ul>
+    <h4>Findings + patch</h4>
+    <ul>
+      <li><span class="pill p1">P1</span> <strong>R-10 chưa thật collision-free</strong> (vá): <code>run_agent_spec_exec.py</code> thread <code>run_id</code> vào <code>ctx.extra</code> nhưng KHÔNG thread <code>step_id</code> — nên <code>report.py</code> rơi về <code>_current_op_id</code> (op-level, vd <code>op_0_report</code>) <em>không unique xuyên step</em>; 2 sibling song song cùng op_id → cùng object key → vẫn đua. <strong>Fix:</strong> thêm <code>"step_id": step_id</code> vào <code>extra</code> (<code>run_agent_spec_exec.py</code>) — đúng "open seam" docstring report.py mô tả. Chứng minh: sibling cùng op_id, step_id khác → path khác.</li>
+      <li><span class="pill p2">P2</span> <code>_contract_noop.py</code> dùng <code>Callable</code> trong annotation nhưng chỉ import <code>Any</code> (runtime-safe nhờ <code>from __future__ import annotations</code> nhưng <code>get_type_hints</code> vỡ + tech debt). <strong>Fix:</strong> <code>from typing import Any, Callable</code>.</li>
+      <li><span class="pill p2">P2</span> <strong>K5 scope gap</strong>: note steering bị thiếu. <strong>Fix:</strong> thêm dòng INV-1 <code>teams-wizard-architecture.md</code> ("chrome step-tab nay là 1 nav chung, không fork entry-mode; op-provenance entry_mode GIỮ").</li>
+    </ul>
+    <h4>P1 KHÔNG vá trong pass này (PRE-EXISTING, ngoài scope spec)</h4>
+    <ul>
+      <li><span class="pill p0">P1</span> <strong>Legacy disk-template frontier gap</strong>: <code>templates/bank.reconciliation.v1.json</code> + <code>templates/finance.tax_reconciliation.v1.json</code> có barrier (<code>approval</code>) nhưng KHÔNG có <code>depends_on</code> edge nào (dựa vào array-order cũ). Chúng seed <code>status='active'</code> qua <code>migrations_phase3.seed_workflow_templates</code> rồi load qua <code>load_workflow_def</code> — BYPASS assertion R-09 (chỉ chạy ở <code>build_workflow_definition</code>). Dưới frontier (<code>intra-run-parallel-frontier-v1</code>, đã trên main từ commit 8c23c28 MR-N, KHÔNG do branch này), <code>publish</code> chạy CÙNG batch với <code>approve_publish</code> → gate bị vô hiệu. <strong>KHÔNG vá ở đây</strong>: (1) cả 2 template + frontier patch đều pre-existing, KHÔNG thuộc diff branch này; (2) R-09 spec scope = đường authoring (<code>build_workflow_definition</code>), KHÔNG bao legacy disk-template; (3) sửa = đụng production data/seed/migration — ngoài scope "do NOT touch infra". <strong>Recommendation (sprint sau):</strong> hoặc thêm <code>depends_on</code> edges linearize 2 template v1 (data-only, seed tự pick up), hoặc chạy <code>_assert_barriers_are_ancestors</code> tại load/seed-time cho mọi def có barrier. <em>File:line:</em> <code>templates/bank.reconciliation.v1.json:107</code> (approve_publish, no depends_on), <code>templates/finance.tax_reconciliation.v1.json</code> (tương tự), <code>services/runtime/migrations_phase3.py:182</code> (seed-all không lọc barrier-coherence).</li>
+    </ul>
+    <h4>Tech freshness</h4>
+    <p>Không thêm dependency ngoài (spec §Design xác nhận). FE fork (Fable→Opus fallback) verify 142/142 FE unit test xanh. BE pure-logic test (barrier-edge, barrier-registry pin, report-path-scoping, sibling-flat-key, no-silent gate, analyzer-mode) verify trực tiếp (PG harness offline; logic chạy qua interpreter trực tiếp). <code>asyncio.gather</code> + <code>workflow.patched</code> dùng đúng SDK-sanctioned pattern (kill-switch frozen-input không cần patched gate — phân tích determinism đúng).</p>
+    <h4>Files modified (Pass 1)</h4>
+    <ul>
+      <li><code>services/runtime/specs/run_agent_spec_exec.py</code> — thread <code>step_id</code> vào ctx.extra (R-10 collision fix).</li>
+      <li><code>services/runtime/ai/_contract_noop.py</code> — import <code>Callable</code>.</li>
+      <li><code>.kiro/steering/rules.md §3.4-3.6</code> — K5 INV-1 note (no entry-mode fork).</li>
+      <li><code>docs/specs/teams-unified-flow.html</code> — Reviewer Log Pass 1 (file này).</li>
+    </ul>
+  </section>
+</div>
+</body>
+</html>

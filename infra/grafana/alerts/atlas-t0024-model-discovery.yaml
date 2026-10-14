@@ -1,0 +1,34 @@
+# ATLAS Detection Rule: AML.T0024 — Discover ML Model Family
+title: ATLAS T0024 - Model Enumeration / Fingerprinting
+id: atlas-t0024-model-discovery
+status: production
+level: medium
+description: Detects systematic probing to discover model family, version, or capabilities
+references:
+  - https://atlas.mitre.org/techniques/AML.T0024
+logsource:
+  product: agentops
+  service: model_gateway
+detection:
+  selection:
+    event_type: "model.invocation"
+  condition: selection
+  timeframe: 5m
+  threshold:
+    count: 20
+    field: caller_id
+  aggregation:
+    field: distinct_prompts
+    function: count
+    threshold: 15
+fields:
+  - caller_id
+  - tenant_id
+  - model_ids_accessed
+  - prompt_diversity_score
+falsepositives:
+  - Load testing (exclude via caller_id tag)
+  - Batch evaluation jobs
+tags:
+  - atlas.t0024
+  - severity.medium

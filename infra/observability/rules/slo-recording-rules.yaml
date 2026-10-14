@@ -1,0 +1,108 @@
+# SLO recording rules — spec docs/specs/enterprise-scale-25k.html R-1..R-6, R-14 / T-8.
+#
+# These compute the Service-Level Indicators (SLIs) ONCE so both the burn-rate
+# alerts (slo-burn-rate-alerts.yaml) and the Grafana dashboard read the same, cheap
+# series — the recommended Prometheus pattern (prometheus.io/docs/practices/rules).
+#
+# SLIs (all derived from the per-tenant SLO metrics emitted by the API at the SSE
+# boundary — services/runtime/knowledge/metrics.py):
+#   * availability (R-3): bad = a turn that ended in a transport/stream error.
+#       total  = successful turns (agentops_kb_turn_seconds_count)
+#              + errored turns   (agentops_kb_turn_errors_total)
+#   * TTFT (R-1):  bad = first user-visible frame slower than 2.0s (the composer bound).
+#   * full  (R-2): bad = full turn slower than 8.0s (the composer bound).
+# The le="2.0"/le="8.0" bucket boundaries exist in the histograms (verified) so the
+# ratios are exact, not interpolated.
+#
+# The `release: kube-prometheus-stack` label is what the stack's Prometheus selects
+# on by default; the install values also set ruleSelectorNilUsesHelmValues=false so
+# discovery does not depend on it.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: agentops-kb-slo-recording
+  namespace: ho-agentops
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/part-of: agentops
+    role: slo
+spec:
+  groups:
+    # ── SLIs: bad-event ratio per window (feeds the two burn-rate pairs) ──────
+    - name: agentops-kb-slo.sli
+      interval: 30s
+      rules:
+        # availability (R-3) — error ratio
+        - record: slo:kb_availability:bad_ratio_rate5m
+          expr: |
+            sum(rate(agentops_kb_turn_errors_total[5m]))
+            /
+            (sum(rate(agentops_kb_turn_seconds_count[5m])) + sum(rate(agentops_kb_turn_errors_total[5m])))
+        - record: slo:kb_availability:bad_ratio_rate30m
+          expr: |
+            sum(rate(agentops_kb_turn_errors_total[30m]))
+            /
+            (sum(rate(agentops_kb_turn_seconds_count[30m])) + sum(rate(agentops_kb_turn_errors_total[30m])))
+        - record: slo:kb_availability:bad_ratio_rate1h
+          expr: |
+            sum(rate(agentops_kb_turn_errors_total[1h]))
+            /
+            (sum(rate(agentops_kb_turn_seconds_count[1h])) + sum(rate(agentops_kb_turn_errors_total[1h])))
+        - record: slo:kb_availability:bad_ratio_rate6h
+          expr: |
+            sum(rate(agentops_kb_turn_errors_total[6h]))
+            /
+            (sum(rate(agentops_kb_turn_seconds_count[6h])) + sum(rate(agentops_kb_turn_errors_total[6h])))
+        # TTFT (R-1) — share of first frames slower than 2.0s
+        - record: slo:kb_ttft:bad_ratio_rate5m
+          expr: |
+            1 - (sum(rate(agentops_kb_first_frame_seconds_bucket{le="2.0"}[5m]))
+                 / sum(rate(agentops_kb_first_frame_seconds_count[5m])))
+        - record: slo:kb_ttft:bad_ratio_rate30m
+          expr: |
+            1 - (sum(rate(agentops_kb_first_frame_seconds_bucket{le="2.0"}[30m]))
+                 / sum(rate(agentops_kb_first_frame_seconds_count[30m])))
+        - record: slo:kb_ttft:bad_ratio_rate1h
+          expr: |
+            1 - (sum(rate(agentops_kb_first_frame_seconds_bucket{le="2.0"}[1h]))
+                 / sum(rate(agentops_kb_first_frame_seconds_count[1h])))
+        - record: slo:kb_ttft:bad_ratio_rate6h
+          expr: |
+            1 - (sum(rate(agentops_kb_first_frame_seconds_bucket{le="2.0"}[6h]))
+                 / sum(rate(agentops_kb_first_frame_seconds_count[6h])))
+        # full answer (R-2) — share of turns slower than 8.0s
+        - record: slo:kb_full:bad_ratio_rate5m
+          expr: |
+            1 - (sum(rate(agentops_kb_turn_seconds_bucket{le="8.0"}[5m]))
+                 / sum(rate(agentops_kb_turn_seconds_count[5m])))
+        - record: slo:kb_full:bad_ratio_rate30m
+          expr: |
+            1 - (sum(rate(agentops_kb_turn_seconds_bucket{le="8.0"}[30m]))
+                 / sum(rate(agentops_kb_turn_seconds_count[30m])))
+        - record: slo:kb_full:bad_ratio_rate1h
+          expr: |
+            1 - (sum(rate(agentops_kb_turn_seconds_bucket{le="8.0"}[1h]))
+                 / sum(rate(agentops_kb_turn_seconds_count[1h])))
+        - record: slo:kb_full:bad_ratio_rate6h
+          expr: |
+            1 - (sum(rate(agentops_kb_turn_seconds_bucket{le="8.0"}[6h]))
+                 / sum(rate(agentops_kb_turn_seconds_count[6h])))
+        # backpressure (R-6) — share of turns the LLM admission/semaphore rejected
+        # ("Em đang bận"). Proxy = concurrency rejections relative to turn volume.
+        - record: slo:kb_backpressure:busy_ratio_rate5m
+          expr: |
+            sum(rate(agentops_llm_concurrency_rejected_total[5m]))
+            /
+            clamp_min(sum(rate(agentops_kb_turn_seconds_count[5m])) + sum(rate(agentops_kb_turn_errors_total[5m])), 0.001)
+    # ── Per-tenant / per-tier p95 (R-1/R-2/R-5 fairness) — dashboard reads these ──
+    - name: agentops-kb-slo.p95
+      interval: 30s
+      rules:
+        - record: tenant:kb_ttft_seconds:p95_5m
+          expr: histogram_quantile(0.95, sum by (tenant, le) (rate(agentops_kb_first_frame_seconds_bucket[5m])))
+        - record: tenant:kb_turn_seconds:p95_5m
+          expr: histogram_quantile(0.95, sum by (tenant, le) (rate(agentops_kb_turn_seconds_bucket[5m])))
+        - record: tier:kb_ttft_seconds:p95_5m
+          expr: histogram_quantile(0.95, sum by (tier, le) (rate(agentops_kb_first_frame_seconds_bucket[5m])))
+        - record: tier:kb_turn_seconds:p95_5m
+          expr: histogram_quantile(0.95, sum by (tier, le) (rate(agentops_kb_turn_seconds_bucket[5m])))

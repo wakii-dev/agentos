@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Nhân sự Agent — sơ đồ tổ chức Phòng → Tổ → Nhân viên (Category → Archetype → Persona)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p0 { background: rgba(196,38,74,.12); color: var(--err); }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.14); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .req { border-left: 3px solid var(--accent); padding-left: 14px; margin: 14px 0; }
+  .tag { display:inline-block; font-size:11px; font-weight:600; padding:1px 7px; border-radius:6px; background:var(--code-bg); color:var(--muted); margin-left:6px; }
+  .tree { font-size: 13.5px; line-height: 1.7; }
+  .tree .ph { font-weight: 700; }
+  .tree .to { color: var(--accent); font-weight: 600; }
+  .tree .nv { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Nhân sự Agent — sơ đồ tổ chức</h1>
+  <div class="sub">Spec slug <code>agent-org-chart</code> · trang directory <strong>Phòng → Tổ → Nhân viên</strong> = <strong>Category → Archetype → Persona</strong> · tiếp nối <code>intake-opchain-ux</code> (R-5/R-6/R-7) và chuẩn-hoá taxonomy <code>archetype</code> (MR !202–!205) · 2026-06-14</div>
+
+  <!-- CHANGELOG -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Ngày</th><th>Thay đổi</th></tr>
+      <tr><td>2026-06-14</td><td>Spec khởi tạo. Hiện thực hoá VISION đã chốt ở <code>intake-opchain-ux</code>: một trang "Nhân sự Agent" liệt kê sơ đồ tổ chức 3 cấp <strong>Phòng (Category, 7) → Tổ (Archetype, 13) → Nhân viên (Persona)</strong>. Mục tiêu của user: "đi theo vision … hiểu được concept" — biến taxonomy trừu tượng thành một "sơ đồ nhân sự" trực quan, nối ô khái niệm (archetype/category/persona) với roster agent thật (<code>An Quang</code>, <code>An Lan</code>…). <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-06-14</td><td><strong>User chốt OQ-1/4/5</strong> (qua AskUserQuestion): <strong>OQ-1</strong> = "Nhân viên" gồm CẢ role-persona + agent thật; <strong>OQ-4</strong> = trực quan dạng <strong>cây org-chart có đường nối</strong> (KHÔNG phải section/cột) → dùng <code>@xyflow/react</code> v12 + <code>@dagrejs/dagre</code> (đã là dependency, builder + RunDetail <code>AgentWorkDAG</code> đã dùng) layout top-down, read-only (fitView, non-interactive); <strong>OQ-5</strong> = route <code>/agents/org</code>, nhãn "<strong>Sơ đồ tổ chức</strong>". OQ-2 (không sửa persona ở v1) + OQ-3 (instance global theo <code>/agents</code>) giữ default. R-3/R-4/D-3 cập nhật theo.</td></tr>
+    </table>
+  </section>
+
+  <!-- CONTEXT -->
+  <h2>Context</h2>
+  <section class="card">
+    <p>Sau chuẩn-hoá taxonomy (1 khái niệm = <code>archetype</code>), hệ thống đã có sẵn 3 tầng phân cấp nhưng <strong>chưa có nơi nào hiển thị nó như một sơ đồ tổ chức</strong>. Dữ liệu nguồn đã tồn tại, KHÔNG cần dựng mới:</p>
+    <ul>
+      <li><strong>Phòng = Category (7)</strong> — <code>services/runtime/agent_types/category_labels.py</code>: <code>ingest</code> (Thu thập), <code>transform</code> (Chuẩn hoá), <code>assess</code> (Đánh giá), <code>decide</code> (Quyết định), <code>output</code> (Kết xuất), <code>govern</code> (Kiểm soát), <code>monitor</code> (Giám sát). Label editable (SoT + admin PUT), getter fail-safe <code>get_category_label(id, locale)</code>.</li>
+      <li><strong>Tổ = Archetype (13)</strong> — <code>services/runtime/agent_types/__init__.py</code>, 13 <code>register_archetype(...)</code> với <code>display_name</code> tiếng Việt + <code>category</code> + <code>execution_mode</code> + schema. Đã serve qua <code>GET /archetypes</code> (kèm <code>category_label</code>).</li>
+      <li><strong>Nhân viên = Persona</strong> — <code>services/runtime/ai/persona_registry.py</code>: <code>PERSONA_BY_ARCHETYPE</code> (7) + <code>PERSONA_BY_OP</code> (role-persona, vd <code>reconcile</code> → "An Đối Soát") + <code>resolve_persona(...)</code>; và roster THẬT đã seed ở <code>services/runtime/agents/bootstrap_finance.py</code> (<code>An Quang</code>=<code>automation_cqt_browser</code>, <code>An Lan</code>, <code>An Phong</code>, <code>An Tin</code>, <code>An Thu</code>…), đọc qua <code>GET /agents</code> (cột <code>kind</code> = archetype).</li>
+    </ul>
+    <p><strong>Khoảng trống:</strong> (1) không có endpoint nào ghép 3 tầng thành một cây; (2) không có trang FE nào hiển thị "ai thuộc Tổ nào, Tổ nào thuộc Phòng nào"; (3) trang <code>/agents</code> (AgentCatalog) chỉ là lưới phẳng các agent, KHÔNG nhóm theo Phòng/Tổ và KHÔNG có trong sidebar.</p>
+    <p class="muted">Bản 13 Tổ → Phòng (đã đọc từ code, dùng cho acceptance):</p>
+    <div class="tree">
+      <span class="ph">Phòng Thu thập (ingest)</span> → <span class="to">Tổ Nhận file từ người dùng</span> (form_upload), <span class="to">Tổ Thu thập dữ liệu</span> (fetch)<br/>
+      <span class="ph">Phòng Chuẩn hoá (transform)</span> → <span class="to">Tổ Ánh xạ cột</span> (mapping), <span class="to">Tổ Chuẩn hoá dữ liệu</span> (transform)<br/>
+      <span class="ph">Phòng Đánh giá (assess)</span> → <span class="to">Tổ Phát hiện bất thường</span> (detect), <span class="to">Tổ Đối soát</span> (reconcile), <span class="to">Tổ Đánh giá chất lượng</span> (evaluator)<br/>
+      <span class="ph">Phòng Quyết định (decide)</span> → <span class="to">Tổ Hành động</span> (action)<br/>
+      <span class="ph">Phòng Kết xuất (output)</span> → <span class="to">Tổ Tường thuật AI</span> (narrative), <span class="to">Tổ Xuất báo cáo</span> (report), <span class="to">Tổ Thông báo</span> (notify)<br/>
+      <span class="ph">Phòng Kiểm soát (govern)</span> → <span class="to">Tổ Phê duyệt</span> (approval)<br/>
+      <span class="ph">Phòng Giám sát (monitor)</span> → <span class="to">Tổ Giám sát liên tục</span> (sentinel)
+    </div>
+  </section>
+
+  <!-- REQUIREMENTS -->
+  <h2>Requirements <span class="gate">CHỜ APPROVE</span></h2>
+  <section class="card">
+    <div class="req"><strong>R-1 — Endpoint sơ đồ tổ chức (read-only).</strong> <code>GET /org-chart</code> trả cây 3 cấp Phòng → Tổ → Nhân viên, GHÉP từ registries hiện có (KHÔNG dựng SoT mới): <code>category_labels</code> + <code>list_archetypes()</code> + <code>resolve_persona</code> + <code>/agents</code> nhóm theo <code>kind</code>. Auth bắt buộc (deny-by-default), không ghi.</div>
+    <div class="req"><strong>R-2 — Shape đầy đủ + fail-safe.</strong> Mỗi <em>Phòng</em>: <code>{category_id, label, label_en, counts}</code>. Mỗi <em>Tổ</em>: <code>{archetype, display_name, role_persona, execution_mode, member_count}</code>. Mỗi <em>Nhân viên</em>: với role-persona <code>{persona, kind:"role"}</code>; với instance thật <code>{persona:display_name, kind:"agent", agent_id, status, capabilities}</code>. Label thiếu → id; persona gap → <code>DEFAULT_PERSONA</code>; KHÔNG bao giờ raise.</div>
+    <div class="req"><strong>R-3 — Trang FE "Sơ đồ tổ chức" (org-chart diagram).</strong> Route <code>/agents/org</code> (lazy), render <strong>cây có đường nối</strong> top-down 3 cấp <em>Phòng → Tổ → Nhân viên</em> bằng <code>@xyflow/react</code> + auto-layout <code>dagre</code> (đã là dependency). Read-only: <code>fitView</code> + pan/zoom, nodes không kéo/nối. 3 node-type tuỳ biến cho 3 cấp; edge nối Phòng→Tổ và Tổ→Nhân viên. Mỗi cấp hiện đúng từ-cấp song ngữ <strong>Phòng/Tổ/Nhân viên</strong> (vi) · <strong>Department/Team/Employee</strong> (en) từ i18n (R-7), KHÔNG hardcode. <span class="tag">OQ-1: node Nhân viên gồm cả role-persona (★ trưởng tổ) lẫn agent thật.</span></div>
+    <div class="req"><strong>R-4 — Điều hướng.</strong> Thêm mục sidebar <code>shell.nav.agentOrg</code> nhãn "Sơ đồ tổ chức" (gắn vùng <code>/agents</code>) + route <code>/agents/org</code> trong <code>App.tsx</code> + i18n keys vi/en. Lazy import như các trang khác.</div>
+    <div class="req"><strong>R-5 — Tìm + đếm.</strong> Ô tìm (lọc theo tên persona / archetype / category). Badge đếm: số Tổ/ số Nhân viên mỗi Phòng; số Nhân viên mỗi Tổ. Lọc rỗng → empty-state thân thiện (không trắng trang).</div>
+    <div class="req"><strong>R-6 — Chi tiết Tổ/Persona.</strong> Click một Tổ mở panel chi tiết (tái dùng pattern <code>ArchetypeDetailSheet</code>): mô tả archetype, ops thuộc Tổ (op-family), default_tools, và danh sách agent thật của Tổ đó (link tới <code>/agents</code>).</div>
+    <div class="req"><strong>R-7 — Fail-safe render (không tái diễn white-screen).</strong> Avatar/illustration phải chịu được field thiếu (đã có guard <code>BrandAvatar domain || 'other'</code>); Tổ rỗng nhân sự vẫn hiển thị (role-persona + gợi ý "chưa có nhân sự"); một persona/label gap không được làm hỏng cả trang. Bài học từ MR !203.</div>
+    <div class="req"><strong>R-8 — Test.</strong> BE: shape + coverage (đủ 7 Phòng, 13 Tổ; role-persona resolve; agent instances nhóm đúng <code>kind</code>; fail-safe khi label/persona thiếu). FE: render unit (≥7 Phòng, ≥13 Tổ) + e2e (trang load, hiện đủ Phòng/Tổ/persona rows, search lọc, click Tổ mở detail).</div>
+    <p class="muted">Ngoài phạm vi v1: chỉnh-sửa tên persona qua UI (chỉ <em>hiển thị</em>; sửa label Category/Archetype đã có ở admin R-7); sơ đồ cây có đường nối (diagram) — v1 dùng dạng cột/section nhóm (xem OQ-4); CASAN maturity / delegation-level overlay per persona (để Wave sau).</p>
+  </section>
+
+  <!-- DESIGN -->
+  <h2>Design <span class="gate">CHỜ APPROVE</span></h2>
+  <section class="card">
+    <h3>D-1. Nguồn dữ liệu &amp; quan hệ (không tạo SoT mới)</h3>
+    <p>Cấu trúc = code registries (ổn định, validated); nhãn hiển thị = metadata editable (đã có). Endpoint chỉ <em>ghép</em>:</p>
+    <pre>Phòng (category)         ← category_labels.CATEGORY_LABELS + get_category_label(id, locale)
+  └ Tổ (archetype)       ← list_archetypes()  (type_id, display_name, category, execution_mode)
+      ├ Nhân viên(role)  ← resolve_persona(archetype=…)  → PERSONA_BY_ARCHETYPE / PERSONA_BY_OP
+      └ Nhân viên(thật)  ← GET /agents nhóm theo kind == archetype  (An Quang, An Lan, …)</pre>
+    <p><strong>Hai mặt của "Nhân viên":</strong> (a) <em>role-persona</em> = định danh chuẩn của Tổ ("Tổ Đối soát" do <strong>An Đối Soát</strong> đứng đầu) — luôn có, kể cả khi chưa seed agent nào; (b) <em>instance</em> = agent thật đã đăng ký có <code>kind</code>=archetype đó. Tổ hiển thị role-persona làm "trưởng tổ" + liệt kê instance làm "nhân sự".</p>
+
+    <h3>D-2. Backend</h3>
+    <ul>
+      <li>Router mới gọn (&lt; 150 LOC) <code>services/api/routes_org_chart.py</code>, đăng ký vào <code>app.py</code>; KHÔNG nhồi vào <code>routes_agents.py</code>. Hàm assemble thuần đọc, không SQL ngoài <code>store</code> SELECT agents (parameterized).</li>
+      <li><strong>Tenant:</strong> cấu trúc Phòng/Tổ/role-persona là GLOBAL; danh sách agent-instance đọc qua cùng đường <code>/agents</code> (hiện global). Nếu sau này <code>/agents</code> tenant-scope thì org-chart kế thừa tự nhiên (OQ-3).</li>
+      <li><strong>Fail-safe:</strong> mọi nhãn qua getter fail-safe; persona qua <code>resolve_persona</code> (đã có fallback <code>DEFAULT_PERSONA</code>); bọc assemble từng Tổ, một Tổ lỗi không làm sập cả cây (log + skip-with-placeholder).</li>
+      <li><strong>Observability:</strong> endpoint có latency metric + error counter như các route khác.</li>
+    </ul>
+    <pre>GET /org-chart  →  [
+  { "category_id":"assess", "label":"Đánh giá", "label_en":"Assess",
+    "team_count":3, "member_count":5,
+    "teams":[
+      { "archetype":"reconcile", "display_name":"Đối soát", "role_persona":"An Đối Soát",
+        "execution_mode":"deterministic", "member_count":1,
+        "members":[ {"persona":"An Hoa","kind":"agent","agent_id":"reconcile_bi_cqt_v1",
+                     "status":"active","capabilities":["reconcile.bi_cqt"]} ] },
+      … ] }, … ]</pre>
+
+    <h3>D-3. Frontend — org-chart diagram (OQ-4: cây có đường nối)</h3>
+    <ul>
+      <li>Trang <code>services/ui/src/pages-next/AgentOrg.tsx</code> (lazy trong <code>App.tsx</code>, route <code>/agents/org</code>, <code>&lt;Protected&gt;</code>).</li>
+      <li><strong>Data:</strong> <code>@tanstack/react-query</code> v5 (^5.75) — object-form <code>useQuery({ queryKey:['org-chart'], queryFn:()=&gt;api.getOrgChart(), staleTime: 5*60_000, select })</code>; <code>select</code> nhớ hoá (useCallback) để dựng nodes/edges + lọc client-side. Org-chart gần tĩnh → <code>staleTime</code> cao. <span class="tag">Context7 verified: react-query v5 object-form + select + staleTime.</span></li>
+      <li><strong>Diagram:</strong> <code>@xyflow/react</code> v12 (^12.10, đã có — builder &amp; <code>RunDetail/AgentWorkDAG</code> dùng) + <code>@dagrejs/dagre</code> v3 (^3.0, đã có) auto-layout. Pattern: build dagre graph (<code>rankdir:'TB'</code>, setNode w/h theo cấp, setEdge), <code>dagre.layout()</code>, map vị trí ra <code>nodes</code>; render <code>&lt;ReactFlow nodes edges nodeTypes fitView nodesDraggable={false} nodesConnectable={false} elementsSelectable&gt;</code> + <code>&lt;Background/&gt;&lt;Controls/&gt;</code>; import <code>@xyflow/react/dist/style.css</code>. <span class="tag">Context7 verified: dagre TB layout + custom nodeTypes + fitView read-only.</span> <strong>KHÔNG thêm dependency mới.</strong></li>
+      <li><strong>3 node-type tuỳ biến:</strong> <code>deptNode</code> (Phòng — nhãn + badge đếm Tổ/NV), <code>teamNode</code> (Tổ — display_name + execution_mode + ★ role-persona), <code>personaNode</code> (Nhân viên — <code>BrandAvatar</code> đã guard + tên + status pill cho instance, dấu ★ cho role-persona "trưởng tổ"). Edge Phòng→Tổ, Tổ→Nhân viên.</li>
+      <li><strong>Từ-cấp song ngữ (R-7):</strong> i18n keys <code>org.level.department</code>="Phòng"/"Department", <code>org.level.team</code>="Tổ"/"Team", <code>org.level.employee</code>="Nhân viên"/"Employee" — đổi từ về sau chỉ sửa i18n.</li>
+      <li><strong>Detail:</strong> click node Tổ → mở <code>ArchetypeDetailSheet</code> (components/archetypes/) + danh sách agent của Tổ.</li>
+      <li><strong>Quy mô &amp; fail-safe:</strong> 7 Phòng + 13 Tổ + N persona (~40–60 node) → pan/zoom + <code>fitView</code> xử lý bề rộng (không tràn như layout cột tĩnh). Tổ rỗng vẫn có node + role-persona; field thiếu → avatar neutral, không trắng trang (R-7).</li>
+      <li><code>api.ts</code>: <code>getOrgChart: () =&gt; call&lt;OrgChartDept[]&gt;('/org-chart')</code>; type <code>OrgChartDept/Team/Member</code> trong <code>types/api.ts</code>.</li>
+    </ul>
+
+    <h3>D-4. Nhất quán taxonomy</h3>
+    <p>Endpoint đọc <code>agent.kind</code> (archetype) — KHÔNG đọc <code>type_id</code> đã retire (bài học MR !203/!205). FE consume <code>archetype</code>/<code>kind</code>, không tạo lại khái niệm "agent-type". Pin test FE↔BE op→archetype (<code>test_fe_be_op_taxonomy_pin</code>) không bị ảnh hưởng (trang này chỉ đọc).</p>
+  </section>
+
+  <!-- TASKS -->
+  <h2>Tasks (DAG) <span class="gate">CHỜ APPROVE</span></h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Phụ thuộc</th><th>Req</th></tr>
+      <tr><td>T-1</td><td>BE <code>routes_org_chart.py</code>: assemble cây + getter fail-safe + đăng ký app.py</td><td>—</td><td>R-1,R-2,R-7</td></tr>
+      <tr><td>T-2</td><td>BE metric/error-counter + tenant note; <code>test_org_chart.py</code> (coverage 7 Phòng/13 Tổ, persona resolve, fail-safe label/persona gap)</td><td>T-1</td><td>R-1,R-8</td></tr>
+      <tr><td>T-3</td><td>FE <code>api.ts getOrgChart</code> + types <code>OrgChartDept/Team/Member</code></td><td>T-1</td><td>R-3</td></tr>
+      <tr><td>T-4</td><td>FE <code>AgentOrg.tsx</code> + sub-components (DeptSection/TeamCard/MemberRow) — react-query + select; reuse BrandAvatar/EmptyState/StatusBadge</td><td>T-3</td><td>R-3,R-5,R-7</td></tr>
+      <tr><td>T-5</td><td>FE search + count badges + empty-state; click Tổ → detail sheet</td><td>T-4</td><td>R-5,R-6</td></tr>
+      <tr><td>T-6</td><td>Nav entry (AppShell nhóm 2) + route App.tsx + i18n vi/en (level words + nav label)</td><td>T-4</td><td>R-4,R-7</td></tr>
+      <tr><td>T-7</td><td>FE unit test (≥7 Phòng/≥13 Tổ render) + e2e <code>26-agent-org.spec.ts</code> (load, counts, search, detail)</td><td>T-5,T-6</td><td>R-8</td></tr>
+      <tr><td>T-8</td><td>§5 senior review (Fable 5) + §6 scan + deploy + live verify; MR → ci</td><td>T-7</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <!-- VERIFICATION -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><strong>R-1/R-2</strong>: <code>GET /org-chart</code> 200, JSON có đúng 7 Phòng &amp; 13 Tổ; mỗi Tổ có <code>role_persona</code> non-empty; agent thật (vd <code>reconcile_bi_cqt_v1</code>) xuất hiện đúng dưới Tổ <code>reconcile</code>. Khi xoá 1 label/persona seed (mô phỏng gap) → vẫn 200, fallback id/DEFAULT_PERSONA.</li>
+      <li><strong>R-3/R-4</strong>: <code>/org</code> render; sidebar có mục mới; chuyển vi/en thấy Phòng↔Department, Tổ↔Team, Nhân viên↔Employee.</li>
+      <li><strong>R-5/R-6</strong>: search "Đối soát" thu hẹp còn Tổ tương ứng; badge đếm khớp; click Tổ mở detail có ops + agent list.</li>
+      <li><strong>R-7</strong>: với agent <code>kind</code> rỗng/lạ → avatar neutral, không trắng trang; Tổ chưa seed agent vẫn hiện với role-persona.</li>
+      <li><strong>R-8</strong>: <code>test_org_chart.py</code> + FE unit + e2e xanh; live deploy verify trên kind.</li>
+    </ul>
+  </section>
+
+  <!-- OPEN QUESTIONS -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <ol>
+      <li><strong>OQ-1 <span class="ok">✓ CHỐT</span> — "Nhân viên" gồm gì?</strong> → CẢ role-persona (★ trưởng tổ) <em>và</em> agent-instance thật.</li>
+      <li><strong>OQ-2 <span class="ok">✓ default</span> — Sửa tên persona trong v1?</strong> → KHÔNG (chỉ hiển thị); sửa label Phòng/Tổ vẫn ở admin. Defer.</li>
+      <li><strong>OQ-3 <span class="ok">✓ default</span> — Tenant scope agent-instance?</strong> → Global theo <code>/agents</code> hiện tại; kế thừa tự nhiên nếu <code>/agents</code> tenant-scope sau này.</li>
+      <li><strong>OQ-4 <span class="ok">✓ CHỐT</span> — Hình thức trực quan?</strong> → <strong>Cây org-chart có đường nối</strong> (<code>@xyflow/react</code> + <code>dagre</code> TB, read-only fitView). Không dùng layout cột/section.</li>
+      <li><strong>OQ-5 <span class="ok">✓ CHỐT</span> — Route + nav.</strong> → <code>/agents/org</code>, nhãn "<strong>Sơ đồ tổ chức</strong>".</li>
+    </ol>
+    <p class="muted">Tất cả OQ đã chốt → spec sẵn sàng cho 3 gate (Requirements / Design / Tasks). Approve xong sẽ chạy DAG T-1..T-8 autonomous.</p>
+  </section>
+
+  <!-- REFERENCES -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Taxonomy chuẩn-hoá: MR !202 (archetype) · !203 (/agents white-screen) · !204 (seed_db P0 + api 3Gi) · !205 (test-tier residue) — đã merge ci.</li>
+      <li>Spec tiền nhiệm: <code>docs/specs/intake-opchain-ux.html</code> (R-5 persona·Tổ·Phòng per step, R-7 editable labels — vision gốc).</li>
+      <li>Code nguồn: <code>agent_types/category_labels.py</code> (7 Phòng), <code>agent_types/__init__.py</code> (13 Tổ), <code>ai/persona_registry.py</code> (persona), <code>agents/bootstrap_finance.py</code> (instance "An X"), <code>routes_agents.py</code> (<code>GET /archetypes</code>, <code>GET /agents</code>).</li>
+      <li>FE: <code>components/AppShell.tsx</code> (nav), <code>App.tsx</code> (routes), <code>components/archetypes/ArchetypeDetailSheet.tsx</code> + <code>ReferenceCatalog.tsx</code> (precedent), <code>components/foundation/BrandAvatar.tsx</code> (guard).</li>
+      <li>Tech (đều đã có trong <code>package.json</code>, KHÔNG thêm mới): React ^19.2; <code>@tanstack/react-query</code> ^5.75 (Context7 verified v5 object-form <code>useQuery</code> + <code>select</code> + <code>staleTime</code>); <code>@xyflow/react</code> ^12.10 + <code>@dagrejs/dagre</code> ^3.0 cho org diagram (Context7 verified dagre TB layout + custom <code>nodeTypes</code> + <code>fitView</code> read-only). Precedent: <code>components/RunDetail/AgentWorkDAG.tsx</code> (đã render DAG agent có đường nối).</li>
+    </ul>
+  </section>
+
+  <!-- REVIEWER LOG -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-06-14 (author draft)</h3>
+    <p class="muted">Spec dựng từ dữ liệu đọc trực tiếp khỏi code (7 Phòng + 13 Tổ + persona maps đã verify). Tech validated qua Context7 (react-query v5). Chưa implement — chờ user duyệt Requirements → Design → Tasks (3 gate, out-of-band). Open Questions OQ-1..OQ-5 cần chốt; mặc định đề xuất đã ghi để có thể chạy autonomous nếu user "approve + theo đề xuất".</p>
+  </section>
+</div>
+</body>
+</html>

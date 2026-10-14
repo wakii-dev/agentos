@@ -1,0 +1,72 @@
+import { Card, Field, TextInput } from "@/components/ui";
+import { WizardNav } from "@/components/wizard/WizardShell";
+import { ScheduleControls } from "@/components/wizard/ScheduleControls";
+import type { ScheduleFreq } from "@/components/wizard/schedule";
+import type { WorkflowPresentation } from "@/lib/types";
+
+/**
+ * Bước 4 — Xem lại & lịch chạy. Đặt tên + chọn thủ công/tự động + tần suất/giờ. "2 lần chạy
+ * kế tiếp" là DỰ KIẾN tính client-side (workflow chưa tồn tại trước activate). State do
+ * WizardFlow sở hữu → truyền qua props; activate (bước 5) gửi schedule (chuỗi) + mode.
+ */
+export function Step4ReviewSchedule({
+  name, setName,
+  mode, setMode,
+  freq, setFreq,
+  time, setTime,
+  summary, scheduleLabel, loadingSummary,
+  onBack, onNext,
+}: {
+  name: string;
+  setName: (v: string) => void;
+  mode: "manual" | "auto";
+  setMode: (v: "manual" | "auto") => void;
+  freq: ScheduleFreq;
+  setFreq: (v: ScheduleFreq) => void;
+  time: string;
+  setTime: (v: string) => void;
+  summary: WorkflowPresentation | null;
+  scheduleLabel: string;
+  loadingSummary: boolean;
+  onBack: () => void;
+  onNext: () => void;
+}) {
+  return (
+    <div>
+      <p className="mb-4 text-sm text-muted">Đặt tên, chọn cách chạy rồi kích hoạt trợ lý.</p>
+
+      <Card className="mb-4">
+        <Field id="job-name" label="🏷️ Tên gọi nhớ cho quy trình" hint="Giúp bạn tìm lại trong danh sách.">
+          <TextInput id="job-name" value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+      </Card>
+
+      <Card className="mb-4">
+        <h3 className="mb-3 font-semibold text-ink">🕒 Bạn muốn chạy quy trình này thế nào?</h3>
+        <ScheduleControls mode={mode} setMode={setMode} freq={freq} setFreq={setFreq} time={time} setTime={setTime} />
+      </Card>
+
+      <Card className="mb-4">
+        <h3 className="mb-2 font-semibold text-ink">Tóm tắt quy trình</h3>
+        {summary ? (
+          <>
+            <p className="mb-3 text-sm text-ink">{summary.overview}</p>
+            <h4 className="mb-1 text-sm font-medium text-ink">Các bước sẽ làm</h4>
+            {summary.steps.length > 0 ? (
+              <ol className="list-decimal space-y-1 pl-5 text-sm text-ink">
+                {summary.steps.map((item, index) => <li key={index}>{item}</li>)}
+              </ol>
+            ) : <p className="text-sm text-muted">Chưa có mô tả bước xử lý. Quay lại bước 3 để kiểm tra.</p>}
+          </>
+        ) : <p className="text-sm text-muted">{loadingSummary ? "Đang tải bản quy trình…" : "Chưa có bản quy trình đã dựng. Quay lại bước 3 để kiểm tra."}</p>}
+      </Card>
+
+      <Card className="mb-4">
+        <h3 className="mb-1 font-semibold text-ink">Tóm tắt lịch chạy</h3>
+        <p className="text-sm text-ink">{scheduleLabel}</p>
+      </Card>
+
+      <WizardNav onBack={onBack} onNext={onNext} nextLabel="✓ Kích hoạt trợ lý →" nextDisabled={!name.trim() || !summary} />
+    </div>
+  );
+}

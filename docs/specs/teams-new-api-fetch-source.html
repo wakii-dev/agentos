@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Teams/new — API fetch source (full end-to-end) + remove dead "live"</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  h4 { font-size: 14px; margin: 16px 0 6px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p0 { background: rgba(196,38,74,.12); color: var(--err); }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .done { color: var(--ok); font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Teams/new — API fetch source (full E2E) + remove dead "live"</h1>
+  <div class="sub">Spec slug <code>teams-new-api-fetch-source</code> · Extends the fetch-source layer (op <code>fetch</code>, <code>params.source</code>) · Born 2026-06-15 from a deep audit that found the <code>api</code> option is a stub and <code>live</code> is dead</div>
+
+  <!-- CHANGELOG -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-06-15</td><td>Initial spec. A 7-agent adversarial audit proved that of the 4 fetch sources only <code>recording</code> + <code>upload</code> work; <code>api</code> is a stub (no config UI, auth not modeled, builder refuses it, runtime <code>FetchNotAvailable</code>) and <code>live</code> is dead. Plan approved by user. <span class="gate">Gates: Requirements / Design / Tasks — pre-approved by user (2026-06-15), implemented same session.</span></td></tr>
+      <tr><td>2026-06-15</td><td>User decisions: (1) <strong>remove <code>live</code></strong> (no usecase yet); (2) build <code>api</code> full E2E with auth = none / bearer / api_key / basic / <strong>oauth2_client_credentials</strong> / <strong>login_exchange</strong>; (3) usecase7 e2e hits a <strong>real external public API</strong>. Architecture confirmed: api = a SOURCE variant of the <code>fetch</code> op (not a new op/tool).</td></tr>
+      <tr><td>2026-06-15</td><td><strong>DRY / no-overlap pass (user-requested).</strong> Three dedup decisions to avoid parallel mechanisms: (a) secret storage reuses <code>SessionVault</code> DIRECTLY via a ~15-line key-convention helper (no parallel vault; social <code>token_vault</code> untouched); (b) <code>api_fetch.py</code> is the FIRST generic auth-aware fetcher (no generic one exists — <code>http_fetch</code> is only a descriptor, <code>live_fetch</code>=tax, <code>price_crawler</code>=price), reuses the existing <code>fetch→http_fetch</code> binding + ONE httpx+SSRF helper; (c) NO new op-params route — fold the non-secret config into the existing <code>set_fetch_source</code> PATCH; only <code>fetch-secret</code> (vault write) is a new route. No 2nd vault / 2nd HTTP tool / 2nd op-params route created.</td></tr>
+    </table>
+  </section>
+
+  <!-- CONTEXT -->
+  <h2>Context</h2>
+  <section class="card">
+    <p>The fetch op (<code>op.kind=="fetch"</code>) chooses HOW a source is fetched via <code>params.source</code> — a FE dropdown (<code>FetchSourcePicker.tsx</code>) backed by <code>operation_kinds.schema.json#params_fetch.source</code>. Audit verdict (adversarially confirmed):</p>
+    <ul>
+      <li><strong><code>api</code> = STUB</strong>: the picker only PATCHes the enum; there is NO UI to set url/method/headers/auth; <code>canonical_fetch_params</code> seeds only <code>{source,url:"",params:{}}</code>; the schema is <code>additionalProperties:false</code> with NO auth field (auth structurally impossible); <code>intake_builder.build_from_mapped</code> has no <code>build_api_agent</code> → REFUSES api (contradicting the mapper which marks it buildable, conf 0.9); the runtime <code>operations/fetch.py</code> raises <code>FetchNotAvailable</code> for api (no HTTP executor, no <code>resolve_api_fetch_data</code>).</li>
+      <li><strong><code>live</code> = DEAD</strong>: canonicalizes to bare <code>{source:"live"}</code>; no config, no executor, no usage/test → fail-closes at run time.</li>
+    </ul>
+    <p><strong>Goal:</strong> make <code>api</code> a first-class, configurable, auth-capable, runnable source (teach-once-use-forever, self-service), and stop offering the dead <code>live</code> option (misleading UX). The credential UX must minimize copy-paste: static keys are pasted once; OAuth2 / login_exchange take credentials once and the system mints + refreshes the rotating token.</p>
+    <p class="muted"><strong>Security framing (§4.1):</strong> fetching a user-supplied URL server-side is an SSRF surface; storing API tokens is a secret-management surface. Both are first-class concerns here (see Design §E, §C).</p>
+  </section>
+
+  <!-- REQUIREMENTS -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <p class="muted"><span class="gate">Gate: Requirements — pre-approved (user)</span></p>
+
+    <h3>RA-01 <span class="pill p0">P0</span> Remove the dead <code>live</code> source</h3>
+    <p>Drop <code>live</code> from the fetch-source enum + picker + canonicalizer + read-only display + i18n + e2e. Acceptance: the picker offers exactly <code>recording / upload / api</code>; no path produces <code>source:"live"</code>; the schema rejects it.</p>
+
+    <h3>RA-02 <span class="pill p0">P0</span> Configurable API request (authoring)</h3>
+    <p>A user picking <code>api</code> can configure: <strong>url, method (GET/POST/PUT), query params, headers, body (POST/PUT), response_format (json/csv/xlsx), record_path (JSON array path), timeout</strong> — via a real UI panel, persisted on the op. Acceptance: the configured request round-trips through save + reopen; the op's params validate against the schema.</p>
+
+    <h3>RA-03 <span class="pill p0">P0</span> Auth — 6 modes, secrets never in the spec</h3>
+    <p>Support auth types: <code>none</code>, <code>bearer</code> (token), <code>api_key</code> (custom header name + value), <code>basic</code> (user:pass), <code>oauth2_client_credentials</code> (client_id+secret → token endpoint), <code>login_exchange</code> (username+password → <code>POST login_url</code> → extract token). The raw secret value is ALWAYS stored encrypted in the vault; the spec carries only a <code>secret_ref</code> + non-secret config. Acceptance: a stored secret never appears in any API response or persisted spec; the run injects it correctly per type.</p>
+
+    <h3>RA-04 <span class="pill p1">P1</span> Token minting + refresh (no manual rotation)</h3>
+    <p>For <code>oauth2_client_credentials</code> and <code>login_exchange</code>, the system obtains the short-lived token at run time, caches it (vault, TTL from <code>expires_in</code> − buffer), reuses while valid, and re-acquires on expiry/401. Acceptance: the user supplies long-lived credentials ONCE; subsequent runs never require re-entry until the long-lived credential itself changes.</p>
+
+    <h3>RA-05 <span class="pill p0">P0</span> SSRF-safe server-side fetch</h3>
+    <p>Before fetching the user-supplied URL: require <code>https</code> (allow <code>http</code> only for an explicit in-cluster mock host), block private/loopback/link-local IPs + cloud metadata (<code>169.254.169.254</code>, <code>metadata.*</code>), do not follow redirects to internal hosts, cap response bytes + timeout. Acceptance: a url pointing at an internal/metadata address is rejected with an honest 4xx, never fetched.</p>
+
+    <h3>RA-06 <span class="pill p0">P0</span> Runnable end-to-end (build + execute)</h3>
+    <p>An <code>api</code> source must BUILD (intake <code>build_api_agent</code>, no refusal) and EXECUTE at run time (resolver fetches → DataFrame → downstream ops). In a pre-activation trial/dry-run it returns a fail-closed mock (never a live call on sample data), like <code>recording</code>. Acceptance: a team with an api source activates + a real run fetches rows and reconciles.</p>
+
+    <h3>RA-07 <span class="pill p1">P1</span> usecase7 — real public API end-to-end</h3>
+    <p>A comprehensive-UI e2e creates/configures an api source against a <strong>real public API</strong> (<code>https://api.frankfurter.app/latest</code>, open FX rates, JSON, no key) and runs it. Auth modes verified against a real echo endpoint (<code>httpbin.org</code>) where egress allows; OAuth2/login_exchange verified by integration tests (mock endpoints). Acceptance: usecase7 fetches live rows through the UI.</p>
+
+    <h3>RA-08 <span class="pill p2">P2</span> Guided credential UX (login feel)</h3>
+    <p>The config panel guides the user: static key → paste once; oauth2/login_exchange → enter credentials once (we mint/refresh); a note steers web-login-only sources to the <code>recording</code> source. Acceptance: the panel never asks the user to paste a rotating token.</p>
+  </section>
+
+  <!-- DESIGN -->
+  <h2>Design</h2>
+  <section class="card">
+    <p class="muted"><span class="gate">Gate: Design — pre-approved (user)</span> · Tech verified via Context7 (httpx <code>AsyncClient</code>, header/<code>auth=</code> injection, explicit timeout).</p>
+
+    <h3>Architecture: api is a SOURCE of the <code>fetch</code> op</h3>
+    <p>Not a new op, not a new tool. Layers: <strong>op</strong> <code>fetch</code> (<code>params.source="api"</code> + config/auth) → <strong>runtime</strong> resolver <code>resolve_api_fetch_data</code> + executor module <code>api_fetch.py</code> (httpx + auth + SSRF + parse) → reuses the <code>http_fetch</code> tool / <code>httpx</code> underneath. Mirrors <code>recording</code>/<code>upload</code>.</p>
+
+    <h4>A. Remove <code>live</code></h4>
+    <p>Drop from <code>FETCH_SOURCES</code> (<code>fetch_sources.py</code>), <code>params_fetch.source</code> enum, <code>FetchSourcePicker</code> <code>SOURCES</code>, <code>AgentProfilePanel</code> note, vi/en i18n, <code>canonical_fetch_params</code> branch, <code>fetch-source-switch.spec.ts</code>.</p>
+
+    <h4>B. Schema (<code>operation_kinds.schema.json#params_fetch</code>) — keep <code>additionalProperties:false</code>, add</h4>
+    <pre>method(GET|POST|PUT, def GET) · query(object) · headers(object) · body(object)
+response_format(json|csv|xlsx, def json) · record_path(string) · timeout_seconds(int, capped)
+auth: { type: none|bearer|api_key|basic|oauth2_client_credentials|login_exchange,
+        secret_ref?, header_name?(api_key),
+        token_url?(oauth2) · client_id?(oauth2) · scope?(oauth2),
+        login_url?(login_exchange) · username?(login_exchange) · token_json_path?(login_exchange) }
+// secret VALUE never here — only secret_ref (a vault key)
+// conditional required: api→url; api_key→header_name; oauth2→token_url+client_id; login_exchange→login_url+username</pre>
+
+    <h4>C. Secret storage — <code>services/runtime/api_credentials.py</code> (mirror social <code>token_vault.py</code>)</h4>
+    <p>Reuse <code>SessionVault</code> (Fernet, tenant gate, agent-binding access-control) — NOT a 1-1-with-browser store; social tokens already reuse it. Key <code>api_cred:{tenant}:{op_ref}:{kind}</code> (kind ∈ token/basic_password/client_secret/login_password/oauth2_access/login_token_cache). <code>put_api_secret</code>/<code>load_api_secret</code>; spec keeps only the <code>secret_ref</code>. The api-fetch agent is bound to its credential key (same binding the recording path uses) so the service-caller access-control applies.</p>
+
+    <h4>D. Auth executor + token minting (<code>api_fetch.py</code>)</h4>
+    <ul>
+      <li><code>bearer</code> → <code>Authorization: Bearer &lt;secret&gt;</code>; <code>api_key</code> → <code>{header_name}: &lt;secret&gt;</code>; <code>basic</code> → httpx BasicAuth(user, secret).</li>
+      <li><code>oauth2_client_credentials</code> → POST <code>token_url</code> grant=client_credentials (client_id + client_secret-from-vault + scope) → cache <code>access_token</code> in vault (TTL=expires_in−60s) → inject Bearer.</li>
+      <li><code>login_exchange</code> → POST <code>login_url</code> with {username, password-from-vault} → extract token via <code>token_json_path</code> → cache + inject (Bearer by default) → re-login on expiry/401.</li>
+    </ul>
+
+    <h4>E. Runtime fetch + SSRF guard</h4>
+    <p><code>resolve_api_fetch_data</code> (wired in <code>workflow.py</code> beside the recording/price resolvers): SSRF-validate url → <code>httpx.AsyncClient(timeout=…, follow_redirects=guarded)</code> → method+query+headers+body → parse (json <code>record_path</code> → rows; csv/xlsx bytes → existing capped readers) → row/byte-capped DataFrame → <code>fetch_data[op_id]</code>. <code>operations/fetch.py</code>: add <code>api</code> branch (consume resolved data; trial → fail-closed mock).</p>
+
+    <h4>F. Intake <code>build_api_agent</code></h4>
+    <p>Add to <code>_intake_build_parts.py</code> (mirror <code>build_ingest_agent</code>) + dispatch in <code>build_from_mapped</code> so api BUILDS (removes the refusal). Mapper already maps api→api-fetch.</p>
+
+    <h4>G. FE — <code>ApiSourceConfig.tsx</code> + secure secret entry</h4>
+    <p>Rendered (in <code>AgentOperationsList</code>) when <code>source==="api"</code>: url/method/query/headers/body/format/record_path + an Auth section (type → conditional fields). Secret field POSTs to a vault-store endpoint, returns a <code>secret_ref</code>, is NEVER echoed back (shows "•••• đã lưu" + "thay đổi"). New api client + BE routes: <code>PATCH …/fetch-config</code> (non-secret) + <code>POST …/fetch-secret</code> (vault → secret_ref). i18n vi/en. A guiding note steers web-login sources to <code>recording</code>.</p>
+  </section>
+
+  <!-- TASKS -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <p class="muted"><span class="gate">Gate: Tasks — pre-approved (user)</span></p>
+    <ol>
+      <li>[BE] Remove <code>live</code> (enum/canonical/schema + FE picker/profile/i18n + e2e).</li>
+      <li>[BE] Schema params_fetch api config + auth; canonicalizer.</li>
+      <li>[BE] <code>api_credentials.py</code> vault module.</li>
+      <li>[BE] <code>api_fetch.py</code> executor (6 auth + OAuth2/login mint+refresh + SSRF) + <code>resolve_api_fetch_data</code> + <code>fetch.py</code> api branch.</li>
+      <li>[BE] <code>build_api_agent</code> in intake builder.</li>
+      <li>[BE] routes <code>fetch-config</code> + <code>fetch-secret</code>.</li>
+      <li>[FE] <code>ApiSourceConfig.tsx</code> + api client + i18n + profile summary.</li>
+      <li>[Test] BE unit + integration (vault, canonical, oauth2/login mint+refresh, auth inject, parse, SSRF, build, routes no-echo).</li>
+      <li>[Test] FE tsc/eslint/vitest + usecase7 e2e (real frankfurter.app) + update fetch-source-switch.</li>
+      <li>[Ops] egress check + deploy + live e2e; review + scan + MR→ci.</li>
+    </ol>
+  </section>
+
+  <!-- VERIFICATION -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><code>pytest</code> the new BE suites + intake suites; <code>ruff check</code> clean.</li>
+      <li>FE <code>tsc --noEmit</code> + <code>eslint</code> + <code>vitest</code> (ApiSourceConfig + picker minus live).</li>
+      <li>Deploy api+ui to kind; usecase7 e2e against <code>api.frankfurter.app</code> live (rows fetched). Egress must be open (RA-07 risk).</li>
+      <li>§5 Opus senior review (SSRF + secret-handling focus) + §6 Opus secret scan before commit; MR → <code>ci</code>.</li>
+    </ul>
+  </section>
+
+  <!-- OPEN QUESTIONS -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <ul>
+      <li><strong>OQ-1</strong> — Cluster egress for the real-API e2e is UNVERIFIED (kubectl exec was classifier-blocked). If NetworkPolicy blocks egress, add an allowance. Confirm with user before the cluster check.</li>
+      <li><strong>OQ-2</strong> — OAuth2/login_exchange have no shareable public test endpoint → verified via mock endpoints, not the live e2e (stated honestly).</li>
+      <li><strong>OQ-3</strong> — Response pagination (multi-page APIs) deferred to v2 (single response in v1; record_path extracts the array).</li>
+    </ul>
+  </section>
+
+  <!-- REFERENCES -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Audit finding: <a href="#">fetch-source-api-live-audit</a> workflow (api=STUB, live=DEAD).</li>
+      <li>Reuse: <code>session_vault.py</code> (SessionVault), <code>social_connector/token_vault.py</code> (token reuse template), <code>tools/builtin_tools.py</code> (http_fetch), <code>operations/fetch.py</code>, <code>workflow.py</code> resolvers, <code>_intake_build_parts.py</code>, <code>fetch_sources.py</code>, <code>operation_kinds.schema.json</code>.</li>
+      <li>Related spec: <code>docs/specs/teams-new-intake-mapping-layer.html</code> (the intake layer api source feeds).</li>
+    </ul>
+  </section>
+
+  <!-- REVIEWER LOG -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">Append-only. Each pass adds an <code>h3</code>, never overwrites history.</p>
+
+    <h3>Pass 1 — 2026-06-15 — Multi-dim senior review (Opus) + all findings fixed</h3>
+    <p>3 dims (security / correctness / DRY-scope). Dedup constraints (a)–(d) + the live-KEPT override all CONFIRMED honored. Initial security verdict NOT-CLEAN → every finding remediated:</p>
+    <ul>
+      <li><strong>[P1] SSRF TOCTOU / DNS-rebinding → FIXED.</strong> <code>ssrf_check_url</code> now resolves+validates ONCE and returns the vetted IP; every request (data fetch + token + login) PINS to that IP (<code>URL.copy_with(host=ip)</code> + <code>Host</code> header + <code>sni_hostname</code> extension) so httpx never re-resolves the hostname to an internal address. IPv4-mapped IPv6 + scope-id handled.</li>
+      <li><strong>[P1] Unbounded token/login response → FIXED.</strong> All 3 request paths go through one <code>_pinned_request</code> helper that STREAMS with a byte cap (64MB data, 4MB token) — a hostile token endpoint can't OOM the worker. (DRY: one helper, not three.)</li>
+      <li><strong>[P1] CI-red <code>test_fetch_sources</code> → FIXED</strong> (canonical api now defaults <code>method=GET</code>).</li>
+      <li><strong>[P2] Token cache ignored config → FIXED.</strong> Cache keyed by a hash of the token-determining config (<code>variant</code>) so a re-config re-mints; a 401/403 busts the cache + re-mints ONCE.</li>
+      <li><strong>[P2] NetworkPolicy IPv4-only → FIXED.</strong> Worker egress now blocks IPv6 ULA/link-local/loopback/IPv4-mapped/NAT64 + <code>127.0.0.0/8</code> — the network-layer SSRF backstop even if the app pin is bypassed.</li>
+      <li><strong>[P3] error echoed full URL → FIXED</strong> (query stripped via <code>_safe_url</code>); <strong>[P3] secret-write-before-op-check → FIXED</strong> (validate source=api BEFORE the vault write — no orphan blob); <strong>[P3] 3xx-not-an-error → FIXED</strong>; <strong>[P2] FE missing body/timeout → FIXED</strong> (JSON body + timeout inputs); <strong>[P3] op_ref duplication → FIXED</strong> (one shared helper in <code>api_credentials</code>).</li>
+    </ul>
+    <p>Re-verified: <strong>214 BE + 76 api-fetch tests pass</strong>, ruff clean (new files), FE tsc/eslint clean. <strong>§6 secret scan = CLEAN</strong> (0 BLOCK/WARN; secrets confirmed vault-only, never echoed).</p>
+  </section>
+</div>
+</body>
+</html>

@@ -1,0 +1,306 @@
+"""Upload→DataFrame bridge — the run-side twin of the browser download bridge.
+
+The browser-recording flow downloads a portal file to MinIO and parses it into a
+``DataFrame`` via ``artifact_data.load_download_frame`` BEFORE the op runs
+(``resolve_browser_recording_fetch_data`` in ``workflow.py``). A user UPLOAD had
+NO equivalent step: ``POST /uploads`` stored the file and the run received only an
+OBJECT KEY / path (a ``str``), which flowed untouched through
+``interpreter._coerce_table_inputs`` straight into the ingest ``merge`` op — raising
+``merge cannot interpret input of type str``. The uploaded bytes were also
+unreachable from the worker pod (its ``/tmp`` is a separate emptyDir from the API
+pod), so the run could never see the file at all.
+
+This module is that missing bridge for the upload path: given an ``agent_spec`` and
+the run inputs, it materializes every declared ``source:"upload"`` input from its
+MinIO object key (or a local path in the single-process dev/test engine) into the
+``DataFrame`` shape the operations expect, keeping shape by declared type:
+
+  * ``file[]`` / folder  → ``list[DataFrame]``  (the ingest ``merge`` concats parts);
+  * ``table`` / single   → one ``DataFrame``.
+
+Fail-LOUD: an upload ref that resolves to nothing readable raises ``OperationError``
+with an actionable message, instead of letting a bare string reach ``merge`` and
+crash with the opaque "cannot interpret input of type str".
+"""
+from __future__ import annotations
+
+import logging
+import os
+from pathlib import PurePosixPath
+from typing import Any
+
+logger = logging.getLogger("agentops.specs.upload_data")
+
+
+def _attach_upload_provenance(value: Any, ref: str):
+    """Seed tabular upload lineage while the private storage reference is available."""
+    import pandas as pd
+    from services.runtime.perf import table_transport
+    from services.runtime.reconciliation.provenance import (
+        attach_ref_source, attach_source_rows, opaque_source_id,
+    )
+    source_id = opaque_source_id(ref)
+    source_file = PurePosixPath(ref.replace("\\", "/")).name
+    if table_transport.is_table_ref(value):
+        return attach_ref_source(value, source_id=source_id, source_file=source_file)
+    if not isinstance(value, pd.DataFrame):
+        return value
+    return attach_source_rows(
+        value,
+        source_id=source_id,
+        source_file=source_file,
+    )
+
+
+def _upload_input_names(spec: dict) -> dict[str, bool]:
+    """Map ``{input_name: is_multi}`` for every declared ``source:"upload"`` input.
+
+    ``is_multi`` is True for a ``file[]`` (or any ``…[]``) declaration → the op
+    receives a ``list[DataFrame]``; otherwise the op receives a single frame."""
+    out: dict[str, bool] = {}
+    for decl in spec.get("inputs") or []:
+        if not isinstance(decl, dict) or decl.get("source") != "upload":
+            continue
+        name = decl.get("name")
+        if not name:
+            continue
+        itype = (decl.get("type") or "").lower()
+        out[name] = itype.endswith("[]") or itype.startswith("file[")
+    return out
+
+
+def _upload_input_sheets(spec: dict) -> dict[str, tuple[str | None, str | None]]:
+    """``{input_name: (sheet, sheet_pattern)}`` for upload inputs that configure a workbook
+    sheet (spec excel-multi-sheet-selection R-6/R-7). Inputs without one are absent."""
+    out: dict[str, tuple[str | None, str | None]] = {}
+    for decl in spec.get("inputs") or []:
+        if not isinstance(decl, dict) or decl.get("source") != "upload" or not decl.get("name"):
+            continue
+        sheet, pattern = decl.get("sheet"), decl.get("sheet_pattern")
+        if sheet or pattern:
+            out[decl["name"]] = (sheet or None, pattern or None)
+    return out
+
+
+def _read_local(
+    path: str, *, run_id: str = "unscoped", step_id: str = "fetch",
+    sheet: str | None = None, sheet_pattern: str | None = None,
+):
+    """Read a LOCAL upload file (single-process dev/test engine) through the SAME
+    robust readers the rest of the runtime uses — never a bare ``pd.read_*``."""
+    from services.runtime.csv_io import read_csv_robust, read_excel_robust
+    from services.runtime.operations.base import OperationError
+
+    from services.runtime.content_formats import classify_content
+    from services.runtime.document_content import materialize_document
+
+    descriptor = classify_content(path)
+    suffix = PurePosixPath(path).suffix.lower()
+    if descriptor.shape == "document":
+        with open(path, "rb") as handle:
+            return materialize_document(
+                handle.read(), format_id=descriptor.id, filename=PurePosixPath(path).name,
+                run_id=run_id, step_id=step_id,
+            )
+    if suffix in (".csv", ".tsv", ".txt"):
+        return read_csv_robust(path)
+    if suffix in (".xlsx", ".xls"):
+        from services.runtime.excel_sheets import SheetNotFoundError, resolve_workbook_sheet
+
+        try:
+            sheet_name = resolve_workbook_sheet(
+                path, sheet=sheet, pattern=sheet_pattern, label=PurePosixPath(path).name,
+            )
+        except SheetNotFoundError as exc:
+            raise OperationError(f"upload {PurePosixPath(path).name!r}: {exc}", kind="fetch") from exc
+        return read_excel_robust(path, sheet_name=sheet_name)
+    raise OperationError(
+        f"unsupported upload type {suffix!r} for {path!r} "
+        "(supported: .csv .tsv .txt .xlsx .xls)",
+        kind="fetch",
+    )
+
+
+def _is_safe_local_upload(path: str) -> bool:
+    """True iff ``path`` resolves to a real file UNDER the upload base dir.
+
+    LFI defense: the local-file branch below reads a path taken from a RUN INPUT (user-
+    controllable). Without a bound, a crafted value (e.g. ``/etc/…​.csv`` or a symlink)
+    could read an arbitrary file off the worker/API pod and leak it into the run output.
+    A legitimate uploaded file only ever lives under ``UPLOAD_DIR`` (the single-process
+    dev/test engine path); anything else must go through the MinIO-key branch (which
+    fail-closes on a bogus key). ``realpath`` collapses ``..`` and resolves symlinks, so a
+    symlink planted inside ``UPLOAD_DIR`` pointing outside is rejected. Any resolution
+    error → not a safe local file (fail-closed)."""
+    try:
+        from services.api.config import UPLOAD_DIR  # lazy runtime→api config (existing pattern)
+
+        base = os.path.realpath(str(UPLOAD_DIR))
+        real = os.path.realpath(path)
+        return (real == base or real.startswith(base + os.sep)) and os.path.isfile(real)
+    except Exception:  # noqa: BLE001 — any resolution failure ⇒ treat as unsafe/non-local
+        return False
+
+
+def _read_one_ref(
+    ref: Any, *, store, input_name: str, run_id: str = "unscoped", step_id: str = "fetch",
+    sheet: str | None = None, sheet_pattern: str | None = None,
+) -> Any:
+    """Read ONE upload ref into a ``DataFrame``.
+
+    Precedence: an already-materialized ``DataFrame`` (in-process engine / tests) passes
+    through; a LOCAL existing path UNDER ``UPLOAD_DIR`` is read directly (LFI-bounded — see
+    ``_is_safe_local_upload``); otherwise the value is a MinIO object key read via the
+    shared download bridge (dispatch by suffix/content-type, ``.zip`` unwrap, large-CSV
+    streaming).
+
+    A run value that is a LOCAL FS path the worker cannot read (an older-UI run, before the
+    FE sent the object key) FAILS LOUD with an actionable message — the correct authoring
+    path (POST /uploads returning a key + the FE sending it) is enforced at the SOURCE, so
+    the bridge does not guess/reconstruct keys here (garbage-in is rejected, not tolerated)."""
+    import pandas as pd
+
+    from services.runtime.operations.base import OperationError
+    from .artifact_data import load_download_frame, resolve_artifact_bytes
+    from services.runtime.content_formats import classify_content
+    from services.runtime.document_content import materialize_document
+
+    from services.runtime.perf import table_transport
+    if isinstance(ref, pd.DataFrame) or table_transport.is_table_ref(ref):
+        return ref
+    if not isinstance(ref, str) or not ref.strip():
+        # Not an upload ref we can read — leave it; the op fails-closed on it.
+        return ref
+
+    # 1) Local path — single-process dev/test engine, BOUNDED to UPLOAD_DIR (LFI defense:
+    # a crafted run-input path outside the upload dir is NOT read locally).
+    if _is_safe_local_upload(ref):
+        logger.info("upload input %r: reading local file %s", input_name, ref)
+        return _attach_upload_provenance(
+            _read_local(
+                ref, run_id=run_id, step_id=step_id, sheet=sheet, sheet_pattern=sheet_pattern,
+            ),
+            ref,
+        )
+
+    # 2) A LOCAL FS path not readable here (older-UI run stored the path, not the object
+    # key). The worker cannot read the API pod's filesystem — fail LOUD + actionable rather
+    # than mis-using the path as a MinIO key (opaque NoSuchKey) or guessing the key.
+    if ref.startswith("/"):
+        raise OperationError(
+            f"upload input {input_name!r}: tệp tải lên chưa đồng bộ lên kho lưu trữ "
+            f"(chỉ có đường dẫn cục bộ, worker không đọc được) — hãy tải lại tệp rồi chạy lại.",
+            kind="fetch",
+        )
+
+    # 3) MinIO object key — the production run path (worker pod reads object storage).
+    logger.info("upload input %r: reading object-store key %s", input_name, ref)
+    try:
+        descriptor = classify_content(PurePosixPath(ref).name)
+        if descriptor.shape == "document":
+            body, content_type = resolve_artifact_bytes(store, ref)
+            descriptor = classify_content(PurePosixPath(ref).name, content_type, body[:512])
+            return materialize_document(
+                body, format_id=descriptor.id, filename=PurePosixPath(ref).name,
+                store=store, run_id=run_id, step_id=step_id,
+            )
+        return _attach_upload_provenance(
+            load_download_frame(
+                store, minio_key=ref, filename=PurePosixPath(ref).name,
+                sheet=sheet, sheet_pattern=sheet_pattern,
+            ),
+            ref,
+        )
+    except OperationError as exc:
+        raise OperationError(
+            f"upload input {input_name!r}: cannot read uploaded file {ref!r} "
+            f"— not found in object storage ({exc})",
+            kind="fetch",
+        ) from exc
+
+
+def materialize_upload_inputs(
+    spec: dict, inputs: dict[str, Any], *, store=None,
+    run_id: str = "unscoped", step_id: str = "fetch",
+) -> dict[str, Any]:
+    """Return a COPY of ``inputs`` with every declared ``source:"upload"`` input read
+    from its object key / path into ``DataFrame`` shape.
+
+    No-op when the spec declares no upload input, or the value is already
+    materialized (a ``DataFrame`` / list of them — the in-process engine). Shape is
+    set by the declared type: ``file[]`` → ``list[DataFrame]``; otherwise one
+    ``DataFrame`` (a multi-file value is concatenated so a single-frame consumer
+    still gets one table).
+
+    Fail-LOUD (``OperationError``) when an upload input resolves to nothing readable
+    — this is the guard that turns the opaque ``merge cannot interpret input of type
+    str`` into an actionable "uploaded file not found" at the correct layer."""
+    import pandas as pd
+
+    from services.runtime.operations.base import OperationError
+
+    upload_names = _upload_input_names(spec)
+    if not upload_names:
+        return inputs
+    sheet_facets = _upload_input_sheets(spec)
+
+    out = dict(inputs)
+    for name, is_multi in upload_names.items():
+        if name not in out:
+            continue
+        val = out[name]
+
+        # Already materialized by the caller (in-process engine / tests) → keep it.
+        from services.runtime.document_content import is_document
+        from services.runtime.perf import table_transport
+        if isinstance(val, pd.DataFrame) or table_transport.is_table_ref(val) or is_document(val):
+            continue
+        if isinstance(val, list) and val and all(
+            isinstance(v, pd.DataFrame) or table_transport.is_table_ref(v) for v in val
+        ):
+            continue
+
+        refs = list(val) if isinstance(val, (list, tuple)) else [val]
+        sheet, sheet_pattern = sheet_facets.get(name, (None, None))
+        frames = [
+            _read_one_ref(
+                r, store=store, input_name=name, run_id=run_id, step_id=step_id,
+                sheet=sheet, sheet_pattern=sheet_pattern,
+            )
+            for r in refs
+        ]
+        materialized = [
+            f for f in frames
+            if isinstance(f, pd.DataFrame) or table_transport.is_table_ref(f) or is_document(f)
+        ]
+        if not materialized:
+            raise OperationError(
+                f"upload input {name!r}: no readable file resolved from {val!r}",
+                kind="fetch",
+            )
+
+        if is_multi:
+            out[name] = materialized
+        else:
+            if any(is_document(item) for item in materialized):
+                if len(materialized) != 1:
+                    raise OperationError(f"upload input {name!r}: multiple documents require a file[] input", kind="fetch")
+                out[name] = materialized[0]
+            else:
+                if len(materialized) > 1 and any(
+                    table_transport.is_table_ref(item) for item in materialized
+                ):
+                    raise OperationError(
+                        f"upload input {name!r}: multiple large tables require a file[] input",
+                        kind="fetch",
+                    )
+                if len(materialized) == 1:
+                    out[name] = materialized[0]
+                else:
+                    combined = pd.concat(materialized, ignore_index=True)
+                    from services.runtime.reconciliation.provenance import concat_lineage
+                    out[name] = concat_lineage(materialized, combined)
+    return out
+
+
+__all__ = ["materialize_upload_inputs"]

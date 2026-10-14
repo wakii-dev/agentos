@@ -1,0 +1,1 @@
+{"id":"mkt.support_tier1.v1","name":"Customer Support Tier-1 Agent","version":"1.0.0","vertical":"support","description":"Tier-1 customer support.","pricing_model":"usage","price":0.02,"publisher":"FPT AI Center","region_code":"vn","steps":[{"id":"s1","type":"action","title":"Respond"}],"tags":["support"]}

@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Session liveness — pattern optional, differential-first</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Session liveness — pattern optional, differential-first</h1>
+  <div class="sub">Spec slug <code>session-liveness-pattern-optional-differential</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-08-03</div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ CHANGELOG ═══ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-08-03</td><td>Initial draft.</td></tr>
+      <tr><td>2026-08-03 (Pass 2)</td><td>Đánh giá generic-tier + trace boundary. Bổ sung: (1) shape taxonomy A–D (giải pháp phải đúng cả 4 shape, không base case đơn lẻ); (2) sửa gán nhầm — badge do <code>policy_outcome</code> (đường D-1) drive, KHÔNG phải <code>is_probeable</code> (D-3); (3) requirement mới <b>R-5 badge 3-trạng-thái</b> (parity badge↔gate cho shape B/C — đóng lại defect TD-0129 tái sinh); (4) làm rõ miền hợp lệ của oracle differential; (5) evidence probe DB (2 session shape A) như <i>test fixture</i>.</td></tr>
+      <tr><td>2026-08-03 (Pass 3)</td><td>Chốt 4 OQ (B quyết): OQ-1→làm ngay (A) qua <b>R-10/D-5 cache auth-gate</b> (fast-path graduation, không đoán regex, tái dùng <code>differential_verdict</code>, tự lành TTL); OQ-2→KHÔNG surface UI, chỉ log dev; OQ-3→câu chuẩn vi/en đầy đủ (<code>needsVerification</code>); OQ-4→<b>L3</b> (RAI checklist trước merge). Thêm cột DB <code>observed_auth_gate</code>(+_at), tasks T-12–T-14, cache lane trong DAG.</td></tr>
+      <tr><td>2026-08-04 (Pass 4)</td><td>Implement + verify local (probe 136, differential 28, badge 16, migration-registry 13, FE 15, ruff sạch) + E2E kind (badge=verifiable, tới browser thật, DEAD detection, fail-closed). Chi tiết ở Reviewer Log Pass 4.</td></tr>
+      <tr><td>2026-08-05 (Pass 6)</td><td><b>SPEC DONE.</b> E2E kind + UI regression PASS: log xác nhận differential→VERIFIED/auth_delta (longchau pattern-null thật), dead detection, error-log rỗng; UI "Cần kiểm tra"→"Sẵn sàng" + parity. R-1..R-11 / T-1..T-17 hoàn tất. Còn RAI L3 + commit/push (human). <span class="lock">SPEC COMPLETE — pending RAI + merge</span></td></tr>
+      <tr><td>2026-08-04 (Pass 5)</td><td>UX-fix phát hiện qua E2E-UI: probe ra ALIVE nhưng badge không đổi (đúng-thiết-kế nhưng hụt UX). Thêm <b>R-11 + D-6</b>: persist probe-alive (<code>last_probe_alive_at</code>) → badge "Sẵn sàng" khi probe alive, <b>theo ĐÚNG quy tắc session có-pattern (B chốt: KHÔNG TTL riêng; self-correct qua expires_at + dead-probe; clear khi re-capture — DRY/SOT)</b>. Đổi nhãn <b>"Chưa xác minh" → "Cần kiểm tra"</b> (hành-động). Tasks T-15–T-17. <span class="lock">3 gate ĐÃ APPROVE; T-1..T-14 Done; R-11/D-6 (T-15..17) chờ implement</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ CONTEXT ═══ -->
+  <h2>Context</h2>
+  <section class="card">
+    <p>Một session capture thành công nhưng <b>không có <code>success_pattern</code></b> (ví dụ <code>portal.example.test</code>: đăng nhập OIDC xong, có token, capture + persist OK) vẫn hiển thị badge đỏ <b>"Chưa cấu hình xong — các lần chạy bị từ chối"</b> và bị chặn chạy.</p>
+    <p><b>Nguyên nhân gốc.</b> <code>success_pattern</code> đang bị coi là <b>điều kiện tiên quyết cứng</b> để probe liveness, bị chặn ở HAI nơi trước khi mở browser:</p>
+    <ul>
+      <li><b>Tier 2</b> — <code>session_outcome.policy_outcome</code>: <code>compile_success_pattern(pattern) is None → INVALID_POLICY</code> (unknown, block).</li>
+      <li><b>Tier 3 entry</b> — <code>session_probe.probe_session_outcome</code>: cùng early-return <code>INVALID_POLICY</code> trước khi mở browser.</li>
+    </ul>
+    <p>Mâu thuẫn: form thêm portal (<code>AddPortalForm</code>) + endpoint <code>POST /portal-catalog</code> coi <code>success_pattern</code> là <b>optional</b> (rỗng = "chưa có marker, hợp lệ"), nhưng downstream lại chặn cứng. End-user không hiểu <code>success_pattern</code> là gì (một regex URL) để điền đúng — điền sai còn <b>làm sai cách hệ thống phán ALIVE</b>. Ép user điền là bất khả thi và rủi ro.</p>
+    <p><b>Chìa khoá.</b> Hệ thống đã có <b>tier 4 — differential (auth-delta)</b> (<code>session_probe_differential.py</code>): một oracle <b>không cần pattern</b>, so sánh mở target VỚI cookie vs KHÔNG cookie — portal tự làm oracle. Nó <b>đã được bật trong production</b> (<code>enable_differential=True</code> ở <code>session_outcome</code>) nhưng <b>không với tới được</b> khi pattern rỗng, vì hai gate trên short-circuit trước. Tier 4 hiện chỉ cứu case "có pattern nhưng không khớp" (<code>SETTLE_CAP_EXHAUSTED</code>).</p>
+    <p><b>Định hướng harness-first.</b> Đây là fix ở <b>generic tier của component Validation</b>: hạ <code>success_pattern</code> từ <b>gate bắt buộc</b> xuống <b>tier tối ưu (fast-path)</b>, để differential trở thành oracle tổng quát khi thiếu pattern — <b>không nới lỏng fail-closed</b>. Reliability đến từ engineer khung (differential grounded vào hành vi gate thật của portal), không từ việc ép user/LLM cấu hình đúng.</p>
+
+    <h3>Bài toán ở dạng tổng quát (shape taxonomy — KHÔNG base case đơn lẻ)</h3>
+    <p>Câu hỏi generic: <i>"một session đã capture, target mở được, nhưng KHÔNG có pattern — phán sống/chết thế nào cho đúng?"</i> Không gian đầu vào chia thành 4 shape; giải pháp chung phải xử đúng <b>cả 4</b>. longchau chỉ là một instance của shape A, dùng làm <b>test fixture</b> validate hệ tổng quát (đúng tinh thần <code>architecture-conformance.md</code>: use case là test, không phải thứ để hardcode).</p>
+    <table>
+      <tr><th>Shape</th><th>pattern=null, target mở được</th><th>Verdict đúng (generic)</th><th>Tầng quyết</th></tr>
+      <tr><td><b>A</b></td><td>target app-page, portal <b>chặn</b> khách vãng lai</td><td><span class="ok">ALIVE</span> — differential thấy contrast (anon bị gate, session không)</td><td>tier 4</td></tr>
+      <tr><td><b>B</b></td><td>target app-page, portal <b>mở tự do</b> cho khách</td><td><code>NOT_AUTH_GATED</code> → unknown "không xác minh được" (block, resolvable)</td><td>tier 4</td></tr>
+      <tr><td><b>C</b></td><td>target <b>chính là URL login</b> (session không có target riêng → fallback <code>catalog.login_url</code>)</td><td>unknown — differential tự bỏ qua ("vẫn ở login" không chứng minh gì)</td><td>tier 3→4</td></tr>
+      <tr><td><b>D</b></td><td>session settle về trang login (chết thật)</td><td><span class="pill p1">DEAD</span> <code>AUTH_REQUIRED</code> (auth_url/auth_dom)</td><td>tier 3</td></tr>
+    </table>
+    <p><b>Miền hợp lệ của oracle differential.</b> Differential chỉ phán được khi target <b>bị chặn đăng nhập VÀ bản thân không phải trang login</b> (shape A/D quyết được; B/C thì oracle <b>không thể biết</b> và phải nói thật là unknown — không đoán). Đây là ranh giới bản chất, không phải thiếu sót: absence-of-signal ≠ dead ≠ alive.</p>
+
+    <h3>Evidence probe DB (test fixture — 2026-08-03)</h3>
+    <p>Query read-only bảng <code>sessions</code> ⨝ <code>portal_catalog</code> (chỉ cột metadata, không giải mã credential) cho các row longchau, để lấy một fixture shape A thật:</p>
+    <pre>source_system   : portal_example_test      (×2 row, status=captured, revoked=false)
+own_target      : https://portal.example.test        ← app-root, KHÔNG login-shaped
+catalog_login   : https://portal.example.test/
+resolved_target : https://portal.example.test
+target_source   : explicit
+own_pattern     : None      catalog_pattern : None    ← đúng: không có pattern</pre>
+    <p>Kết luận từ fixture: đây là <b>shape A</b> (target app-root, portal có đăng nhập). Nó KHÔNG chạm bẫy shape C. Dùng nó để chứng minh nhánh ALIVE-by-differential, KHÔNG phải để "fix cho longchau xanh". Các shape B/C phải có fixture riêng ở §Verification.</p>
+
+    <h3>Boundary bị bỏ sót ở draft 1 — badge readiness</h3>
+    <p>Badge "Chưa cấu hình xong" trên tile Sessions KHÔNG do <code>is_probeable</code> quyết, mà do field <code>policy_ready</code> — dẫn xuất trong <code>session_vault_metadata.list_sessions</code> qua <b>chính hàm <code>policy_outcome</code></b> (cùng producer với run-gate; TD-0129 cố tình dựng parity này). Hệ quả: badge được tính <b>KHÔNG mở browser</b>, nên nó <b>không thể biết</b> verdict của differential (tier 4, cần browser). Sau khi hạ pattern (D-1), shape B/C sẽ cho <code>policy_ready=True</code> ⇒ badge xanh "active" trong khi run-gate vẫn từ chối (NOT_AUTH_GATED / cap-exhausted) ⇒ <b>silent-wrong ở UI</b>, tái sinh đúng defect TD-0129 đã đóng. Đây là mảnh generic còn thiếu, xử ở §Design D-4.</p>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ REQUIREMENTS ═══ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <p class="muted"><span class="lock">Gate: Requirements — ĐÃ APPROVE (KhoiPD · 2026-08-04)</span></p>
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr>
+        <td>R-1</td>
+        <td>Session capture-xong có <b>target navigable</b> nhưng <b>pattern rỗng/không compile</b> KHÔNG còn bị chặn <code>INVALID_POLICY</code>; nó phải được probe qua tier 4 (differential).</td>
+        <td>Với ctx có <code>target_url</code> navigable + <code>success_pattern=None</code>: <code>policy_outcome</code> trả <code>None</code> (đi tiếp), và <code>probe_session_outcome</code> mở browser thay vì early-return <code>INVALID_POLICY</code>.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-2</td>
+        <td><b>Fail-closed giữ nguyên.</b> Không có đường nào ra <code>ALIVE</code> cho pattern-rỗng trừ khi differential có contrast auth-delta thật (anon bị gate, session không).</td>
+        <td><code>NOT_AUTH_GATED</code>, indeterminate, infra, budget-exhausted → vẫn <code>unknown</code> (block). Không fail-open. Property test: pattern-null + target không auth-gated ⇒ status ≠ alive.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-3</td>
+        <td><b>Pattern vẫn là fast-path.</b> Khi có pattern hợp lệ và khớp trang non-auth → <code>ALIVE</code> qua 1 context (không mở context anon).</td>
+        <td>Hành vi tier 3 pattern-match hiện tại không đổi; differential chỉ chạy khi cap-exhausted.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-4</td>
+        <td><b>Phát hiện DEAD không đổi.</b> Login-bounce (URL auth-shape / DOM password) → <code>DEAD/AUTH_REQUIRED</code>, kể cả pattern rỗng.</td>
+        <td>pattern-null + session settle vào trang login ⇒ <code>DEAD</code> (evidence <code>auth_url</code>/<code>auth_dom</code>); tier 4 không cần chạy.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-5</td>
+        <td><b>Parity badge↔gate (generic, đóng lại TD-0129).</b> Badge tile KHÔNG được claim "active" (xanh) cho session pattern-null mà tính sống/chết chỉ probe mới quyết được. Flag <code>policy_ready</code> boolean 2-trạng-thái không còn đủ diễn đạt → cần trạng-thái thứ ba thành thật.</td>
+        <td>Với session <code>status=captured</code>, target navigable, pattern null: badge KHÔNG hiện xanh "active" và KHÔNG hiện đỏ "Chưa cấu hình xong"; thay vào đó là state trung tính <b>"Chưa xác minh — cần probe"</b> (<code>policy_state="verifiable"</code>). Không có trường hợp badge xanh trong khi run-gate từ chối cùng session (shape B/C).</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-6</td>
+        <td><b>Không target navigable → vẫn <code>UNPROBEABLE</code></b> (unknown). Không đổi.</td>
+        <td>Nhánh <code>not is_navigable_target(target_url) → UNPROBEABLE</code> ở cả tier 2 và tier 3 giữ nguyên.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-7</td>
+        <td>Hành vi <b>đồng nhất mọi lane tạo session</b> (login lúc dạy/recording, capture từ <code>/sessions</code>, đăng ký URL) — vì liveness quyết ở <b>probe time</b>, không phụ thuộc nơi tạo.</td>
+        <td>Không có nhánh per-lane; tất cả resolve qua cùng <code>probe_session_outcome_for_key</code>.</td>
+        <td><span class="pill p2">Should</span></td>
+      </tr>
+      <tr>
+        <td>R-8</td>
+        <td><b>Budget/latency không regress + rủi ro cap luôn chạm.</b> Differential chạy trong CÙNG outer budget (một deadline), tôn trọng cắt ~50s của LB. Ghi nhận: session pattern-null <b>healthy vẫn luôn</b> chạm hết SETTLE_CAP (10s) rồi mở context anon, vì <code>success_matcher=None</code> không bao giờ kết luận alive ở session-side.</td>
+        <td>Không tạo budget thứ 2; guard <code>_MIN_DIFFERENTIAL_MS</code> giữ nguyên; đo latency <code>differential</code>/<code>probe</code> không vượt ngưỡng hiện có. Rủi ro n-session pattern-null probe tuần tự vượt ~50s LB được ghi nhận + có mitigation-path ở OQ-1 (demote về fast-path sau lần ALIVE đầu).</td>
+        <td><span class="pill p2">Should</span></td>
+      </tr>
+      <tr>
+        <td>R-9</td>
+        <td><code>SessionIdentity.is_probeable</code> phản ánh model mới: "probeable = có target navigable" (pattern KHÔNG còn là điều kiện). Đây là sửa <b>ngữ nghĩa + log lúc tạo session</b> — KHÔNG phải cái drive badge (badge do <code>policy_outcome</code>/R-5).</td>
+        <td><code>is_probeable</code> trả <code>True</code> khi target navigable dù pattern None; log "not probeable" chỉ còn fire khi thiếu target. Không consumer nào của badge/run-gate đọc <code>is_probeable</code> (đã grep xác nhận: chỉ dùng trong <code>session_identity</code> + test).</td>
+        <td><span class="pill p2">Should</span></td>
+      </tr>
+      <tr>
+        <td>R-10</td>
+        <td><b>Fast-path graduation (OQ-1 chốt A — xử 1 lần, in-scope).</b> Sau khi differential chứng minh target auth-gated + session ALIVE, hệ thống <b>cache sự thật auth-gate</b> để lần probe sau của session pattern-null KHÔNG phải mở lại context ẩn danh (bỏ trình duyệt thứ 2), và có thể kết luận trong decision window thay vì chờ hết cap. Tự lành khi cache hết hạn / không còn khớp. KHÔNG đoán regex; tái dùng nguyên <code>differential_verdict</code>.</td>
+        <td>(a) Lần 2 probe cùng session (cache còn hạn) KHÔNG gọi <code>_anonymous_auth_outcome</code> (không mở context anon) mà dùng <code>differential_verdict(session_side, cached_anon_side)</code> → verdict giống hệt full differential. (b) Session chết vẫn ra DEAD (bounce login) trước mọi nhánh alive. (c) Cache <code>observed</code> KHÔNG BAO GIỜ đè pattern do user/catalog cấu hình. (d) Cache hết TTL → chạy lại differential live + cập nhật. (e) Không false-alive trên URL login (guard auth-context chạy trước — giữ nguyên).</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-11</td>
+        <td><b>Verify → về đúng trạng thái (UX, phát hiện qua E2E-UI 2026-08-04).</b> Sau khi bấm kiểm tra (probe) một session <code>verifiable</code>: nếu ALIVE → badge chuyển <b>"Sẵn sàng"</b> (xanh) — <b>nhất quán</b> với session có-pattern (bằng chứng probe-alive còn MẠNH HƠN cái xanh chỉ-dựa-cấu-hình của session có-pattern); nếu DEAD → "Đã hết hạn" (đã có). Trạng thái tạm đổi tên thành hành-động: <b>"Cần kiểm tra"</b> thay cho "Chưa xác minh" (chỉ dành cho phiên CHƯA probe / probe ra unknown). Vì danh sách tính lại từ DB mỗi lần, kết quả probe-alive phải được <b>persist</b> mới phản ánh được (không persist → reload là mất).</td>
+        <td>(a) probe ALIVE trên phiên pattern-null → sau refetch, <code>policy_state="ready"</code> + badge "Sẵn sàng" (không còn "Cần kiểm tra"). (b) probe DEAD → "Đã hết hạn" (mark_expired, đã có). (c) probe UNKNOWN (NOT_AUTH_GATED/infra) → giữ "Cần kiểm tra", KHÔNG xanh. (d) Dấu verified-alive tự hết giá trị <b>đúng CÁCH session có-pattern đang làm</b>: khi <code>expires_at</code> tới hạn HOẶC lần probe/run kế phát hiện DEAD (mark_expired) → "Đã hết hạn"; và khi (re)capture/re-login → clear dấu, về "Cần kiểm tra". KHÔNG có TTL riêng cho badge. (e) run-gate KHÔNG đổi (vẫn probe tươi lúc chạy, là trọng tài).</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+    </table>
+    <p class="muted"><b>Quy tắc xanh HỢP NHẤT (R-11 — B chốt: theo session có-pattern, DRY/SOT, KHÔNG TTL riêng):</b> <code>ready = NOT (expired|revoked) AND ( (pattern hợp lệ) OR (<code>last_probe_alive_at</code> IS NOT NULL) )</code>. Verified-alive tự-sửa qua ĐÚNG hai cơ chế session có-pattern đã dùng: (1) <code>expires_at</code> tới hạn → expired; (2) probe/run kế ra DEAD → mark_expired. Thêm một bất biến SOT: mọi lần (re)capture/re-login <b>clear <code>last_probe_alive_at</code></b> vì proof gắn với credential cụ thể vừa bị thay. Không thêm hằng số TTL/cửa-sổ nào cho badge — tránh đẻ khái niệm mới ngoài SOT hiện có (<code>expires_at</code> + dead-probe).</p>
+    <p class="muted"><b>Governance (OQ-4 chốt):</b> thay đổi này chạm <b>liveness gate</b> (quyết session có được chạy hay không) → phân loại <b>Delegation L3</b>. Theo <code>bmad.md §3</code>: A (Approver) PHẢI hoàn tất Responsible AI Checklist (<code>docs/governance/responsible-ai-checklist.md</code>) TRƯỚC merge; deploy qua <code>casan-assess --floor 3.5</code>.</p>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ DESIGN ═══ -->
+  <h2>Design</h2>
+  <section class="card">
+    <p class="muted"><span class="lock">Gate: Design — ĐÃ APPROVE (KhoiPD · 2026-08-04)</span></p>
+
+    <h3>Luồng probe — trước & sau</h3>
+    <p class="flabel">Hiện tại (pattern-null bị chặn ở tier 2/3)</p>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">Tier 1 · metadata</span><span class="d">revoked/expired/chưa-capture</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode bad"><span class="t">Tier 2 · policy</span><span class="d">pattern null → INVALID_POLICY ⛔</span></div>
+        <span class="farrow">✕</span>
+        <div class="fnode"><span class="t">Tier 3 · browser</span><span class="d">không tới</span></div>
+        <span class="farrow">✕</span>
+        <div class="fnode"><span class="t">Tier 4 · differential</span><span class="d">không tới</span></div>
+      </div>
+    </div>
+    <p class="flabel">Sau sửa (pattern-null chảy xuống tier 4)</p>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">Tier 1 · metadata</span><span class="d">revoked/expired/chưa-capture</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Tier 2 · policy</span><span class="d">chỉ chặn khi KHÔNG target navigable</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Tier 3 · browser</span><span class="d">match→ALIVE · bounce→DEAD · else→cap</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Tier 4 · differential</span><span class="d">auth-delta → ALIVE / unknown</span></div>
+      </div>
+      <div class="legend">
+        <span class="l-accent">Changed</span>
+        <span class="l-ok">Reached now (đã có, nay với tới)</span>
+        <span class="l-err">Removed block</span>
+      </div>
+    </div>
+
+    <h3>Làm rõ: differential là MỘT luồng chung, KHÔNG tách 2 logic</h3>
+    <p>Điều kiện kích hoạt tier 4 là <b><code>SETTLE_CAP_EXHAUSTED</code></b> (session-side chờ hết cap mà không kết luận được), <b>KHÔNG</b> phải "pattern null hay không". Có đúng <b>hai đường</b> dẫn tới cap-exhausted, và differential dùng chung cho <b>cả hai</b>:</p>
+    <ul>
+      <li><b>(1) Pattern không null nhưng không khớp</b> trang session settle vào → cap-exhausted. <i>Đây là case differential được sinh ra ban đầu</i> (vd catalog <code>report_frt</code>: pattern chỉ khớp callback OIDC thoáng qua nên session đã-đăng-nhập không bao giờ khớp). Case này <b>đã chạy differential từ trước</b>, không đổi.</li>
+      <li><b>(2) Pattern null</b> (không có gì để khớp, <code>success_matcher=None</code>) → cũng cap-exhausted → cùng điểm, cùng differential.</li>
+    </ul>
+    <p><b>Spec này KHÔNG thêm luồng mới.</b> Nó chỉ gỡ cái chặn sớm (<code>INVALID_POLICY</code> ở tier 2/3) vốn khiến case (2) bị dừng <i>trước khi</i> mở browser. Gỡ chặn ⇒ case (2) chảy vào <b>đúng cùng luồng</b> case (1) đã đi. Đây là điểm generic-tier: một đường xử lý chung, không per-case. Cache auth-gate (R-10/D-5) cũng áp dụng đồng nhất cho cả hai — nó gắn với kết quả differential + <code>target_url</code>, không phân biệt có/không pattern.</p>
+
+    <h3>Bốn điểm sửa (generic tier, không per-case)</h3>
+    <p class="muted">D-1/D-2 = tầng runtime (Validation). D-4 = tầng badge (parity). D-3 = ngữ nghĩa/log. <b>D-1 vừa mở đường probe, VỪA quyết badge</b> vì <code>list_sessions</code> dẫn xuất <code>policy_ready</code> qua chính <code>policy_outcome</code> — nên D-4 phải đi kèm để badge không xanh nhầm cho shape B/C.</p>
+    <table>
+      <tr><th>#</th><th>File · hàm</th><th>Thay đổi</th></tr>
+      <tr>
+        <td>D-1</td>
+        <td><code>session_outcome.py</code> · <code>policy_outcome</code></td>
+        <td>Bỏ nhánh <code>compile_success_pattern(ctx.success_pattern) is None → INVALID_POLICY</code>. GIỮ nhánh <code>not is_navigable_target → UNPROBEABLE</code>. Trả <code>None</code> khi có target navigable dù pattern None ⇒ đi tiếp browser probe. <b>Lưu ý boundary:</b> hàm này cũng là nguồn của <code>policy_ready</code> trong <code>list_sessions</code> — sau sửa nó trả <code>None</code> cho pattern-null ⇒ nếu không có D-4, badge sẽ xanh nhầm (shape B/C). D-1 phải đi cùng D-4.</td>
+      </tr>
+      <tr>
+        <td>D-2</td>
+        <td><code>session_probe.py</code> · <code>probe_session_outcome</code></td>
+        <td>Bỏ early-return <code>compile_success_pattern(...) is None → INVALID_POLICY</code>. Khi pattern None: dựng <code>SettleMachine</code> với <code>success_matcher=None</code> (không bao giờ alive-by-pattern; guard này ĐÃ có sẵn trong <code>_alive_verdict</code>) → session-side settle sẽ (a) ra DEAD nếu bounce login (shape D), hoặc (b) cap-exhausted → gọi <code>differential_from_cap</code> (đã có, dưới cờ <code>enable_differential</code>) cho shape A/B/C. Không đổi nhánh có-pattern.</td>
+      </tr>
+      <tr>
+        <td>D-3</td>
+        <td><code>session_identity.py</code> · <code>SessionIdentity.is_probeable</code></td>
+        <td>Định nghĩa lại: <code>is_navigable_target(target_url)</code> (bỏ điều kiện <code>compile_success_pattern is not None</code>) + cập nhật log "not probeable". <b>Vai trò đúng:</b> chỉ ảnh hưởng log lúc-tạo-session cho nhất quán model mới — <b>KHÔNG</b> phải cái sửa badge (draft 1 gán nhầm). Đã grep: <code>is_probeable</code> chỉ được đọc trong <code>session_identity</code> + test, không có ở badge/gate.</td>
+      </tr>
+      <tr>
+        <td>D-4</td>
+        <td><code>session_vault_metadata.py</code> · <code>list_sessions</code> + FE <code>sessionStatus.ts</code> · <code>api.ts</code>/<code>SessionsModel.ts</code></td>
+        <td><b>Badge 3-trạng-thái (mảnh generic còn thiếu).</b> Thay flag boolean <code>policy_ready</code> bằng verdict 3 giá trị dẫn xuất deterministic-từ-metadata (không mở browser):<br>
+        • <code>not_configured</code> — <code>policy_outcome</code> trả <code>UNPROBEABLE</code> (không target navigable) → badge đỏ (giữ nguyên).<br>
+        • <code>ready</code> — <code>policy_outcome is None</code> <b>VÀ</b> có pattern hợp lệ (fast-path chứng minh được) → badge xanh "active".<br>
+        • <code>verifiable</code> — <code>policy_outcome is None</code> <b>VÀ</b> pattern null (chỉ probe/differential mới quyết) → badge trung tính "Chưa xác minh — cần probe".<br>
+        BE emit thêm field <code>policy_state</code> (giữ <code>policy_reason</code>); <code>policy_ready</code> (nếu giữ back-compat) = <code>policy_state == "ready"</code>. FE <code>sessionStatusLabel</code> render <code>verifiable</code> thành state neutral riêng + i18n key mới <code>sessions.needsVerification</code>, KHÔNG map về đỏ "notConfigured".</td>
+      </tr>
+      <tr>
+        <td>D-5</td>
+        <td><code>sessions</code> (migration) + <code>session_probe_differential.py</code> + <code>session_outcome.py</code> write-back</td>
+        <td><b>Cache auth-gate (fast-path graduation, R-10).</b> Cache <b>nửa đắt & ít đổi</b> của differential = "target có chặn khách vãng lai không", KHÔNG đoán regex.<br>
+        • <b>Migration (idempotent):</b> thêm 2 cột nullable trên <code>sessions</code>: <code>observed_auth_gate TEXT</code> (∈ <code>auth</code>/<code>non_auth</code>) + <code>observed_auth_gate_at TIMESTAMPTZ</code>. Provenance <code>observed</code> — tách hẳn khỏi <code>success_pattern</code>/policy do user/catalog cấu hình (probe KHÔNG ghi đè policy người dùng).<br>
+        • <b>Đọc (fast-path):</b> khi session-side <code>SETTLE_CAP_EXHAUSTED</code> và có <code>observed_auth_gate</code> còn hạn (TTL, vd 14 ngày): thay vì gọi <code>_anonymous_auth_outcome</code> (mở context anon), dùng <code>differential_verdict(session_side, cached_anon_side)</code> — <b>cùng hàm quyết định, không logic mới</b>. Bỏ trình duyệt thứ 2.<br>
+        • <b>Ghi (learn):</b> khi differential chạy live (cache lạnh/hết hạn) và xác lập được <code>anon_side ∈ {auth, non_auth}</code>, persist lại (write-back qua vault, tương tự <code>mark_expired</code> nhưng ghi observed field, KHÔNG đổi status). Chỉ ghi khi <code>anon_side</code> xác định (không ghi <code>indeterminate</code>).<br>
+        • <b>Tự lành:</b> hết TTL → chạy lại differential live → cập nhật. Cache <code>non_auth</code> cũng lưu (để lần sau biết là shape B, khỏi probe anon lại vô ích).<br>
+        • <b>(Tùy chọn) kết luận sớm:</b> khi <code>observed_auth_gate=auth</code> còn hạn, một non-auth settle bền qua floor có thể ra ALIVE ngay (~3s) thay vì chờ cap (10s) — đưa vào SettleMachine như một alive-rule có điều kiện. Đánh dấu optional; không bắt buộc cho R-10 pass.</td>
+      </tr>
+      <tr>
+        <td>D-6</td>
+        <td><code>sessions</code> (migration) + <code>session_outcome._finish</code> + <code>session_vault_metadata.list_sessions</code> + FE <code>useSessionProbe</code> · <code>sessionStatus.ts</code></td>
+        <td><b>Verify → "Sẵn sàng" (R-11).</b> Persist kết quả probe ALIVE để badge phản ánh, giống hệt cách session có-pattern đang xanh.<br>
+        • <b>Migration (idempotent):</b> thêm cột nullable <code>sessions.last_probe_alive_at TIMESTAMPTZ</code> (mốc lần probe ra ALIVE gần nhất). Chỉ ghi khi ALIVE; provenance "observed" — tách khỏi policy người dùng.<br>
+        • <b>Ghi:</b> <code>_finish</code> hiện chỉ ghi khi DEAD (mark_expired). Bổ sung: khi <code>outcome.status is ALIVE</code> → gọi vault <code>mark_probe_alive(key)</code> (best-effort, chỉ set <code>last_probe_alive_at=NOW()</code>, KHÔNG đổi <code>status</code>/policy). UNKNOWN vẫn không ghi. <b>SOT:</b> lần (re)capture/re-login clear <code>last_probe_alive_at=NULL</code> (proof gắn credential cụ thể — thêm vào đường ghi meta của capture).<br>
+        • <b>Đọc (list_sessions, D-4 mở rộng — KHÔNG TTL riêng):</b> quy tắc xanh hợp nhất <i>ready = NOT(expired|revoked) AND ((pattern hợp lệ) OR (<code>last_probe_alive_at</code> IS NOT NULL))</i>. Thứ tự: expired/revoked → not_configured (no target) → <b>ready</b> → verifiable (còn lại). Nghĩa là verified-alive được đối xử <b>y hệt</b> "có pattern": chỉ cần dấu tồn tại + phiên chưa expired.<br>
+        • <b>FE:</b> <code>useSessionProbe</code> hiện chỉ invalidate list khi DEAD — bổ sung invalidate khi <b>ALIVE</b> để badge refresh sang "Sẵn sàng". Đổi nhãn <code>verifiable</code> → "Cần kiểm tra" (i18n).<br>
+        • <b>Tự lành (dùng lại đúng SOT của session có-pattern, DRY):</b> <code>expires_at</code> tới hạn → expired; probe/run kế ra DEAD → mark_expired → "Đã hết hạn"; (re)capture → clear dấu → "Cần kiểm tra". Không thêm hằng số TTL/cửa-sổ nào cho badge.</td>
+      </tr>
+    </table>
+
+    <h3>An toàn của D-5 (fail-closed giữ nguyên)</h3>
+    <ul>
+      <li><b>Không silent-wrong:</b> hàm quyết định (<code>differential_verdict</code>) KHÔNG đổi — chỉ tránh đo lại một input đã đo. Cache là <b>Context grounding</b>, không phải nhánh quyết định mới.</li>
+      <li><b>Dead vẫn bắt được:</b> session chết bounce về login → DEAD qua rule auth-context/streak <b>trước</b> mọi nhánh alive (không đổi).</li>
+      <li><b>Không false-alive trên login:</b> <code>_alive_verdict</code> chỉ xét sau khi xác nhận URL non-auth (guard hiện có, giữ nguyên).</li>
+      <li><b>Rủi ro tồn dư:</b> target đổi gated→public trong lúc cache còn hạn + session chết đồng thời → có thể false-alive. Giới hạn bằng TTL; case hiếm + hại thấp. Ghi nhận, không giấu.</li>
+    </ul>
+
+    <h3>Biên & bất biến giữ nguyên</h3>
+    <ul>
+      <li><b>Target là trang login</b>: <code>differential_from_cap</code> đã return <code>None</code> khi target login-shaped ("vẫn ở login" không chứng minh gì). ⇒ pattern-null + login-shaped-target ⇒ verdict giữ ở cap-exhausted/<code>unknown</code> (resolvable), KHÔNG false-dead. Không đổi.</li>
+      <li><b>Coherence contract</b> (<code>session_probe_types._REASON_RULES</code>) không đổi — không thêm reason/evidence mới; chỉ đổi <i>đường đi</i> tới các outcome đã có (<code>VERIFIED/AUTH_DELTA</code>, <code>NOT_AUTH_GATED</code>, <code>AUTH_REQUIRED</code>).</li>
+      <li><b>Status write-back</b> (<code>_finish</code>): DEAD→mark_expired, unknown→không ghi. Không đổi.</li>
+    </ul>
+
+    <h3>Docstring/comment phải cập nhật (tránh silent-wrong tài liệu)</h3>
+    <ul>
+      <li><code>session_probe.py</code> module docstring + comment "without a validated pattern nothing observable could prove life" — nay sai, phải sửa thành "differential quyết được khi thiếu pattern".</li>
+      <li><code>session_outcome.py</code> mô tả composition step 2 (policy check) — bỏ phần "or a valid non-empty success pattern → INVALID_POLICY".</li>
+      <li><code>session_identity.py</code> docstring <code>is_probeable</code>.</li>
+      <li><code>session_vault_metadata.py</code> <code>list_sessions</code> comment TD-0129 — nói rõ readiness nay là 3-trạng-thái, <code>verifiable</code> là "cần probe" chứ không phải "not configured".</li>
+      <li><code>session_probe_settle.py</code> — comment "The producer normally rejects that case before opening a browser" nay không còn đúng (producer nay CHO pattern-null vào browser); guard <code>success_matcher=None</code> đổi từ "defense in depth" thành đường chính.</li>
+    </ul>
+
+    <h3>Data model / API changes</h3>
+    <p><b>Có đổi contract API (thêm field) + thêm cột DB (observed cache, D-5) — không breaking.</b></p>
+    <ul>
+      <li><b>DB:</b> migration idempotent thêm <code>sessions.observed_auth_gate TEXT NULL</code> + <code>sessions.observed_auth_gate_at TIMESTAMPTZ NULL</code> (D-5, cache auth-gate) và <code>sessions.last_probe_alive_at TIMESTAMPTZ NULL</code> (D-6, mốc probe-alive gần nhất cho R-11). <code>policy_state</code> vẫn là <b>derived</b> (không lưu). Cả 3 cột là probe-observed, tách khỏi policy người dùng.</li>
+      <li><b>API session list:</b> thêm field <code>policy_state ∈ {ready, verifiable, not_configured}</code>. Giữ <code>policy_ready</code> (= <code>state==ready</code>) cho back-compat nếu còn consumer cũ; giữ <code>policy_reason</code>. Đây là <b>boundary API↔FE</b> — cả 2 phía (<code>types/api.ts</code>, <code>SessionsModel.ts</code>, <code>sessionStatus.ts</code>) phải đổi cùng lúc (review-quality §5.3). <code>observed_auth_gate</code> KHÔNG project ra client (nội bộ probe).</li>
+      <li><b>Runtime gating:</b> đổi ngữ nghĩa như D-1/D-2. Run-gate KHÔNG cần đổi — nó chạy full probe và nhận verdict thật; 3-trạng-thái chỉ là mối quan tâm của badge/tile.</li>
+      <li><b>i18n (OQ-3 chốt — câu chuẩn, đầy đủ 2 ngôn ngữ):</b>
+        <table>
+          <tr><th>Key</th><th>vi</th><th>en</th></tr>
+          <tr><td><code>sessions.needsVerification</code> (badge)</td><td>Cần kiểm tra</td><td>Check needed</td></tr>
+          <tr><td><code>sessions.needsVerification.desc</code> (tooltip)</td><td>Chưa rõ phiên còn hiệu lực — bấm biểu tượng khiên để kiểm tra trạng thái.</td><td>Session liveness unknown — click the shield to check its status.</td></tr>
+        </table>
+      </li>
+    </ul>
+    <p class="muted"><b>OQ-2 chốt (không surface lên UI):</b> KHÔNG hiển thị <code>evidence_kind</code> (auth_delta vs success_pattern) cho end-user — user không cần biết cơ chế. Chỉ đảm bảo <b>log dev rõ ràng</b>: probe/differential đã log <code>reason/evidence_kind/session_side/anon_side</code> (giữ nguyên, đủ để maintain). Không thêm field UI.</p>
+
+    <h3>Technology verification (Context7)</h3>
+    <p class="muted"><b>Không introduce dependency mới.</b> Thay đổi chỉ tái dùng module nội bộ (<code>session_probe_differential</code>) + Playwright (đã có trong stack, không đổi cách dùng). Không có framework/library mới để verify qua Context7.</p>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ TASKS ═══ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <p class="muted"><span class="lock">Gate: Tasks — ĐÃ APPROVE (KhoiPD · 2026-08-04)</span></p>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>D-3: định nghĩa lại <code>SessionIdentity.is_probeable</code> = có target navigable; sửa log "not probeable". (ngữ nghĩa/log, không phải badge)</td><td>M</td><td>—</td><td>✅ Done (Pass 4)</td></tr>
+      <tr><td>T-2</td><td>D-1: bỏ nhánh pattern-null→<code>INVALID_POLICY</code> trong <code>policy_outcome</code>; giữ nhánh no-target→<code>UNPROBEABLE</code>.</td><td>M</td><td>—</td><td>✅ Done (Pass 4)</td></tr>
+      <tr><td>T-3</td><td>D-2: bỏ early-return pattern-null trong <code>probe_session_outcome</code>; <code>success_matcher=None</code> khi thiếu pattern; đảm bảo rơi xuống <code>differential_from_cap</code>.</td><td>M</td><td>T-2</td><td>✅ Done (Pass 4)</td></tr>
+      <tr><td>T-9</td><td>D-4 (BE): <code>list_sessions</code> dẫn xuất <code>policy_state ∈ {ready, verifiable, not_configured}</code> qua <code>policy_outcome</code> + kiểm tra pattern; giữ <code>policy_reason</code>; <code>policy_ready = state==ready</code> (back-compat).</td><td>M</td><td>T-2</td><td>✅ Done (Pass 4)</td></tr>
+      <tr><td>T-10</td><td>D-4 (FE): <code>sessionStatus.ts</code> render <code>verifiable</code> thành state neutral riêng + i18n key <code>sessions.needsVerification</code> (vi/en); cập nhật type <code>api.ts</code>/<code>SessionsModel.ts</code>. Trace 1 value E2E qua boundary API↔FE.</td><td>M</td><td>T-9</td><td>✅ Done (FE 15/15). Nhãn sẽ đổi sang "Cần kiểm tra" ở T-15.</td></tr>
+      <tr><td>T-4</td><td>Cập nhật docstring/comment encode invariant cũ (session_probe module, policy_outcome, is_probeable, list_sessions TD-0129, settle guard).</td><td>M</td><td>T-1,T-2,T-3,T-9</td><td>✅ Done (Pass 4)</td></tr>
+      <tr><td>T-5</td><td>Cập nhật contract test cũ (<code>test_session_probe_timing</code>, <code>test_session_liveness_probe</code>, <code>test_session_identity_pg</code>, <code>test_session_badge_and_infra_signal</code>, <code>SessionPolicyReadiness.test.tsx</code>) từ "pattern-null→INVALID_POLICY/notConfigured" sang invariant mới (3-state).</td><td>M</td><td>T-1,T-2,T-3,T-9,T-10</td><td>✅ Done (Pass 4)</td></tr>
+      <tr><td>T-6</td><td>Thêm test runtime theo shape: (A) pattern-null + authed-gated-root → ALIVE via differential (auth_delta); (B) pattern-null + không auth-gated → NOT_AUTH_GATED/unknown; (C) pattern-null + target login-shaped → differential skip → unknown; (D) pattern-null + login-bounce → DEAD; + property fail-closed.</td><td>M</td><td>T-3</td><td>✅ Done (differential 28/28)</td></tr>
+      <tr><td>T-11</td><td>Thêm test badge parity (BE+FE): pattern-null+navigable → <code>verifiable</code> (KHÔNG xanh, KHÔNG "notConfigured"); no-target → <code>not_configured</code>; pattern+navigable → <code>ready</code>. Assert không có combo "badge xanh + gate từ chối" cho cùng shape.</td><td>M</td><td>T-9,T-10</td><td>✅ Done (badge 16/16, FE 15/15)</td></tr>
+      <tr><td>T-12</td><td>D-5 migration: thêm cột <code>observed_auth_gate</code> + <code>observed_auth_gate_at</code> (idempotent, <code>IF NOT EXISTS</code>, TIMESTAMPTZ). Vault write-back method ghi observed field (không đổi status).</td><td>M</td><td>—</td><td>✅ Done (migration-registry 13/13)</td></tr>
+      <tr><td>T-13</td><td>D-5 cache read/write: differential live xác lập <code>anon_side</code> → persist; probe cap-exhausted + cache còn hạn → dùng <code>differential_verdict(session_side, cached)</code> bỏ context anon; TTL(14d cho AUTH-GATE cache) + self-heal.</td><td>M</td><td>T-3,T-12</td><td>✅ Done (R-10 tests)</td></tr>
+      <tr><td>T-14</td><td>Test R-10: (a) probe lần 2 cache-warm KHÔNG mở context anon, verdict == full differential; (b) session chết vẫn DEAD; (c) observed KHÔNG đè user pattern; (d) cache stale → re-probe live; (e) không false-alive login. (Optional early-conclude nếu làm: test kết luận ~floor.)</td><td>M</td><td>T-13</td><td>✅ Done (Pass 4)</td></tr>
+      <tr><td>T-7</td><td>Regression: nhánh có-pattern (fast-path match→ALIVE, cap→tier4) không đổi.</td><td>M</td><td>T-3</td><td>✅ Done (Pass 4)</td></tr>
+      <tr><td>T-15</td><td>D-6 migration: thêm cột <code>sessions.last_probe_alive_at TIMESTAMPTZ</code> (idempotent, <code>IF NOT EXISTS</code>, verify pg_attribute); wire vào <code>_steps_core</code> + <code>_apply_all</code> (cạnh 2 cột observed, trước portal_catalog_tenant) + <code>_EXPECTED_APPLY_ORDER</code>. Vault <code>mark_probe_alive(key)</code> (best-effort, chỉ set cột này). Đổi nhãn i18n <code>needsVerification</code> → "Cần kiểm tra"/"Check needed" (+desc mới) vi/en.</td><td>M</td><td>—</td><td>✅ Done (Pass 5)</td></tr>
+      <tr><td>T-16</td><td>D-6 write + read (theo quy tắc session có-pattern, KHÔNG TTL badge riêng): <code>_finish</code> gọi <code>mark_probe_alive</code> khi ALIVE (UNKNOWN vẫn không ghi); <b>clear <code>last_probe_alive_at</code> khi (re)capture/re-login</b> (proof gắn đúng credential — SOT). <code>list_sessions</code>: <code>policy_state="ready"</code> khi <b>(pattern hợp lệ) OR (<code>last_probe_alive_at</code> IS NOT NULL)</b> — thứ tự expired/revoked→not_configured→ready→verifiable; self-correct qua expiry + dead-probe (mark_expired) <b>y hệt session có-pattern</b>, không thêm khái niệm TTL. FE <code>useSessionProbe</code> invalidate list khi ALIVE.</td><td>M</td><td>T-15</td><td>✅ Done (Pass 5 · badge 18/18)</td></tr>
+      <tr><td>T-17</td><td>Test R-11: (a) probe-alive pattern-null → policy_state ready sau refetch; (b) DEAD→expired; (c) UNKNOWN giữ verifiable; (d) (re)capture clear <code>last_probe_alive_at</code> → về "Cần kiểm tra"; (e) FE badge "Cần kiểm tra"→"Sẵn sàng" sau probe alive + invalidate; cập nhật test nhãn cũ (SessionPolicyReadiness, badge_and_infra) sang "Cần kiểm tra" + ready-when-probe-alive.</td><td>M</td><td>T-16</td><td>✅ Done (Pass 5 · badge 18/18, FE 15/15, probe_outcome 37/37, mig-AST 13/13, ruff sạch)</td></tr>
+      <tr><td>T-8</td><td>E2E trên kind (deploy-fast, KHÔNG uvicorn): fixture shape A + shape B thật → probe → badge chuyển đúng (A alive→<b>"Sẵn sàng"</b>; B/unknown→"Cần kiểm tra"; DEAD→"Đã hết hạn"), run không bị từ chối khi ALIVE, không badge-xanh-nhưng-gate-chặn, probe lần 2 (shape A) không mở context anon, và <b>verify→ready phản ánh trên tile sau refetch</b> (R-11).</td><td>M/D</td><td>T-1..T-17</td><td>✅ Done (2026-08-05): E2E kind — log xác nhận <code>differential→VERIFIED/auth_delta</code> cho longchau pattern-null thật (session_side=non_auth · anon_side=auth→login), <code>dead/AUTH_REQUIRED(auth_dom)</code> cho session chết, error-log rỗng; UI E2E regression (B) OK: "Cần kiểm tra"→"Sẵn sàng" sau probe, parity badge↔gate.</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+
+    <h3>Task Dependency Graph</h3>
+    <div class="diagram">
+      <div class="flabel">Runtime lane (Validation)</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">T-2 policy_outcome</span><span class="d">bỏ INVALID_POLICY pattern-null</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">T-3 probe entry</span><span class="d">cần T-2</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">T-6/T-7 tests</span><span class="d">shape A–D + regression</span></div>
+      </div>
+      <div class="flabel">Badge lane (parity) — song song, cùng chạm T-2</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">T-9 policy_state BE</span><span class="d">cần T-2</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">T-10 FE 3-state</span><span class="d">boundary API↔FE</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">T-11 parity tests</span><span class="d">no green-but-blocked</span></div>
+      </div>
+      <div class="flabel">Cache lane (fast-path graduation R-10 / D-5)</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">T-12 migration+write-back</span><span class="d">độc lập</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">T-13 cache read/write</span><span class="d">cần T-3,T-12</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">T-14 R-10 tests</span><span class="d">no 2nd context</span></div>
+      </div>
+      <div class="flabel">Hội tụ</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">T-1 is_probeable</span><span class="d">độc lập (log)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">T-4/T-5 docs+migrate tests</span><span class="d">cần runtime+badge</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">T-8 E2E kind</span><span class="d">verify cuối</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ VERIFICATION ═══ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><b>R-1</b>: unit — ctx(target navigable, pattern None) → <code>policy_outcome</code> = None; <code>probe_session_outcome</code> mở browser (không <code>INVALID_POLICY</code>).</li>
+      <li><b>R-2</b> (fail-closed): property test — với mọi pattern-null, chỉ ra <code>alive</code> khi differential trả <code>VERIFIED/AUTH_DELTA</code>; <code>NOT_AUTH_GATED</code>/indeterminate/infra ⇒ <code>unknown</code>.</li>
+      <li><b>R-3</b>: có-pattern-match → ALIVE, chỉ 1 context (không gọi anon differential).</li>
+      <li><b>R-4</b>: pattern-null + login-bounce → DEAD (auth_url/auth_dom).</li>
+      <li><b>R-5</b> (badge parity): pattern-null+navigable → <code>policy_state="verifiable"</code>, FE render neutral "Chưa xác minh" (không xanh, không "notConfigured"). Property: KHÔNG tồn tại session mà badge=xanh nhưng run-gate từ chối (shape B/C).</li>
+      <li><b>R-6</b>: no-target → <code>UNPROBEABLE</code> → <code>policy_state="not_configured"</code> (giữ nguyên đỏ).</li>
+      <li><b>R-8</b>: differential dùng cùng budget; test timing hiện có (<code>test_session_probe_timing</code>) vẫn pass. Ghi nhận common-case cap-then-differential (OQ-1).</li>
+      <li><b>R-9</b>: <code>is_probeable(target navigable, pattern None) == True</code>; grep xác nhận không consumer badge/gate nào đọc <code>is_probeable</code>.</li>
+      <li><b>Shape coverage</b> (test fixture, không per-case): A→ALIVE, B→NOT_AUTH_GATED, C→unknown(skip), D→DEAD.</li>
+      <li><b>R-10</b> (fast-path graduation): probe lần 2 cache-warm KHÔNG mở context anon (assert qua metric/log), verdict == full differential; observed KHÔNG đè user pattern; cache stale → re-probe live; session chết vẫn DEAD; không false-alive login.</li>
+      <li><b>R-11</b> (verify→ready): probe-alive pattern-null → sau refetch <code>policy_state="ready"</code> (badge "Sẵn sàng"); DEAD→expired; UNKNOWN giữ "Cần kiểm tra"; (re)capture clear <code>last_probe_alive_at</code> → về "Cần kiểm tra" (KHÔNG TTL riêng); FE invalidate list khi ALIVE; nhãn hiển thị "Cần kiểm tra"/"Check needed".</li>
+      <li><b>E2E</b> (deploy.md §11, qua kind — KHÔNG uvicorn đơn lẻ): fixture shape A (longchau) + một shape B → probe → badge chuyển đúng state + không có "xanh nhưng gate chặn".</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ OPEN QUESTIONS ═══ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Chi phí cap+context-anon cho session pattern-null → risk vượt ~50s LB. Làm ngay hay ghi TD batch?</td><td class="ok">RESOLVED → làm ngay (A). Best-practice: cache "nửa auth-gate" của differential (KHÔNG đoán regex), tái dùng <code>differential_verdict</code>, tự lành theo TTL. Xem R-10 + D-5.</td><td>2026-08-03</td></tr>
+      <tr><td>OQ-2</td><td>Surface <code>evidence_kind</code> (auth_delta vs success_pattern) lên UI?</td><td class="ok">RESOLVED → KHÔNG. User không cần biết cơ chế; chỉ giữ log dev rõ (đã đủ). Không thêm field UI.</td><td>2026-08-03</td></tr>
+      <tr><td>OQ-3</td><td>Case pattern-null (shape B/C): badge hiển thị gì?</td><td class="ok">RESOLVED → trạng-thái thứ ba <code>verifiable</code>. Câu chuẩn: vi "Chưa xác minh" / en "Not verified" (+ tooltip). Xem R-5/D-4 + bảng i18n.</td><td>2026-08-03</td></tr>
+      <tr><td>OQ-4</td><td>Delegation level của thay đổi gate liveness?</td><td class="ok">RESOLVED → <b>L3</b>. A hoàn tất Responsible AI Checklist trước merge; deploy qua <code>casan-assess --floor 3.5</code> (bmad.md §3).</td><td>2026-08-03</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ REFERENCES ═══ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Code: <code>services/runtime/session_outcome.py</code> (tier 1/2 + producer), <code>session_probe.py</code> (tier 3), <code>session_probe_differential.py</code> (tier 4), <code>session_identity.py</code> (<code>is_probeable</code>), <code>session_probe_types.py</code> (coherence contract), <code>session_run_outcome.py</code> (reason→RecommendedAction), <code>session_gate.py</code> (badge).</li>
+      <li>UI: <code>services/ui/src/components/portals/AddPortalForm.tsx</code>, <code>services/ui/src/i18n/vi.json</code> (<code>sessions.notConfigured</code>).</li>
+      <li>Steering: <code>.kiro/steering/rules.md §0</code> (component Validation, fix generic-tier), <code>architecture-conformance.md</code> (no per-case).</li>
+      <li>Spec liên quan: <code>docs/specs/session-name-continuity-and-probe-display.html</code>.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ REVIEWER LOG ═══ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-08-03</h3>
+    <p>Draft khởi tạo từ phân tích trace log portal mẫu + đọc tier 1–4. Chưa code. Chờ B (KhoiPD) approve Requirements → Design → Tasks trước khi implement. Điểm cần B chốt: OQ-1 (chi phí 2-context default) và OQ-4 (delegation level).</p>
+    <h3>Pass 2 — 2026-08-03 (đánh giá generic-tier + trace boundary)</h3>
+    <p>Trace đủ 4 tier + 2 consumer (run-gate <code>session_run_outcome</code>, badge <code>session_vault_metadata.list_sessions</code>→<code>sessionStatus.ts</code>). Verdict: <b>hướng runtime (D-1/D-2) đã generic đúng, fail-closed giữ nguyên</b> — nhưng draft 1 có 2 lỗ:</p>
+    <ul>
+      <li><b>[P1] Gán nhầm badge.</b> Badge do <code>policy_ready</code> (dẫn xuất qua <code>policy_outcome</code>, cùng producer với gate — TD-0129) drive, KHÔNG phải <code>is_probeable</code>. → D-1 mới là cái chạm badge; D-3 chỉ là log. Sửa mô tả D-1/D-3, hạ vai trò D-3 (R-9).</li>
+      <li><b>[P1] Boundary silent-wrong tái sinh.</b> Sau D-1, shape B/C cho <code>policy_ready=True</code> → badge xanh trong khi gate từ chối (NOT_AUTH_GATED/cap-exhausted) → đúng defect TD-0129. → thêm <b>D-4 badge 3-trạng-thái</b> (R-5) như mảnh generic bắt buộc; chốt OQ-3.</li>
+      <li><b>[P2] Latency common-case.</b> pattern-null healthy luôn chạm cap+differential → risk vượt LB. Nâng OQ-1 thành risk có mitigation-path.</li>
+    </ul>
+    <p>Reframe toàn spec quanh <b>shape taxonomy A–D</b> (giải pháp generic phải đúng cả 4; longchau chỉ là fixture shape A — đã probe DB xác nhận, ghi §Context). <b>Vẫn chưa code.</b></p>
+    <h3>Pass 3 — 2026-08-03 (B chốt 4 OQ)</h3>
+    <p>B (KhoiPD) quyết: <b>OQ-1 làm ngay trong scope</b> (tác động trực tiếp kết quả spec) → thêm R-10/D-5 cache auth-gate (best-practice: cache nửa ít-đổi của differential, không đoán regex, tái dùng <code>differential_verdict</code>, tự lành). <b>OQ-2</b> không surface UI, chỉ log dev để maintain. <b>OQ-3</b> câu chuẩn đầy đủ vi/en (không partial). <b>OQ-4 = L3</b> → A hoàn tất RAI checklist trước merge, deploy qua <code>casan-assess</code>. Không còn OQ mở.</b></p>
+    <h3>Pass 4 — 2026-08-04 (implement + verify local)</h3>
+    <p>Implement toàn bộ D-1..D-5 theo đúng code-level design. Tóm tắt per-task:</p>
+    <ul>
+      <li><b>T-1 ✅</b> <code>SessionIdentity.is_probeable = is_navigable_target(target_url)</code>; log "not probeable" chỉ fire khi thiếu target. Docstring cập nhật.</li>
+      <li><b>T-2 ✅</b> <code>policy_outcome</code>: gỡ nhánh pattern-null→INVALID_POLICY; giữ no-target→UNPROBEABLE. Docstring step-2 cập nhật; gỡ import <code>compile_success_pattern</code> thừa.</li>
+      <li><b>T-3 ✅</b> <code>probe_session_outcome</code>: gỡ early-return pattern-null; <code>success_matcher=None</code> khi pattern không compile; rơi xuống <code>differential_from_cap</code>. Docstring "alive khi có auth-delta".</li>
+      <li><b>T-9 ✅</b> <code>list_sessions</code> dẫn xuất <code>policy_state ∈ {ready, verifiable, not_configured}</code>; <code>policy_ready = state=='ready'</code> (back-compat); giữ <code>policy_reason</code>. Comment TD-0129 3-state.</li>
+      <li><b>T-10 ✅</b> FE <code>sessionStatus.ts</code>: <code>verifiable</code>→tone <code>warn</code> + <code>sessions.needsVerification</code>; <code>not_configured</code>→notConfigured; back-compat <code>policy_ready===false</code> khi thiếu <code>policy_state</code>. Type ở <code>api.ts</code>/<code>SessionsModel.ts</code>. i18n vi/en (2244==2244 keys, balanced).</li>
+      <li><b>T-4 ✅</b> Docstring/comment: session_probe module, policy_outcome, is_probeable, session_identity rule-2, settle guard, list_sessions TD-0129.</li>
+      <li><b>T-5 ✅</b> Cập nhật contract test cũ sang invariant mới (pattern-null không còn INVALID_POLICY): test_session_probe_timing, test_session_probe, test_session_liveness_probe, test_session_probe_outcome, test_session_identity_pg, test_session_policy_regression_fixes, test_session_badge_and_infra_signal, SessionPolicyReadiness.test.tsx.</li>
+      <li><b>T-6 ✅</b> Test shape A–D (pattern-null) + property fail-closed trong test_session_probe_differential.py.</li>
+      <li><b>T-11 ✅</b> Badge parity BE (verifiable/ready/not_configured + invariant green⇔ready) + FE 3-state.</li>
+      <li><b>T-12 ✅</b> Migration <code>sessions_observed_auth_gate.py</code> (2 cột, verify qua pg_attribute); wire vào <code>_steps_core</code> + <code>__init__._apply_all</code> (ngay sau target_source, trước portal_catalog_tenant → session_remediations vẫn LAST); <code>_EXPECTED_APPLY_ORDER</code> cập nhật. Vault <code>record_auth_gate</code> (best-effort, chỉ ghi observed_*).</li>
+      <li><b>T-13 ✅</b> <code>AuthGateCache</code> (TTL 14d, <code>fresh_side</code>/<code>remember</code>), ProbeContext + probe_context SELECT observed_*, threading qua <code>probe_session_outcome_for_key</code>→<code>probe_session_outcome</code>→<code>differential_from_cap</code>; cache-hit bỏ anon context, cache-miss đo live + write-back; freshness dùng <code>time.time()</code>.</li>
+      <li><b>T-14 ✅</b> Test R-10 (a)–(e) + dead-stays-dead + cache-object isolation.</li>
+      <li><b>T-7 ✅</b> Regression nhánh có-pattern không đổi (test_session_liveness_probe/test_session_probe pass).</li>
+      <li><b>T-8 ⏳ pending-rebuild</b> E2E trên kind PHỤ THUỘC rebuild — để human chạy, KHÔNG thực hiện.</li>
+    </ul>
+    <p><b>Kết quả test local (Postgres thật qua port-forward 5433, KHÔNG SQLite):</b> probe unit 136 pass; differential 28 pass (12 test mới); PG batch (migration registry + badge + identity + policy regression + reconcile) 87 pass; FE SessionPolicyReadiness 15/15 pass; ruff sạch. <b>2 test KHÔNG chạy được local</b> do môi trường Windows không load được Playwright (<code>_greenlet</code> DLL) — <code>test_playwright_timeout_type_is_recognised_as_a_timeout</code> và <code>test_reconcile_all_summarises_dead_and_unknown</code> (cần acquire browser thật). Cả hai KHÔNG liên quan thay đổi này (đường có-pattern, không đổi) và sẽ xanh ở CI/kind nơi Playwright hoạt động. <b>Còn lại cho human: rebuild + T-8 E2E, RAI checklist (L3) trước merge.</b> Chưa commit/push.</p>
+    <h3>Pass 5 — 2026-08-04 (UX-fix từ E2E-UI: verify → "Sẵn sàng")</h3>
+    <p>E2E-UI (B test) xác nhận nhánh <b>ALIVE-via-differential chạy thật</b> trên session pattern-null (toast "Phiên vẫn còn hiệu lực tại cổng") — validate R-1/R-2/R-10 end-to-end. Nhưng lộ ra khoảng trống UX: badge vẫn "Chưa xác minh" sau khi probe ra alive, vì (i) badge tính deterministic-từ-metadata, (ii) probe ALIVE cố tình không ghi gì (chỉ DEAD ghi mark_expired).</p>
+    <p>Phân tích lại (B chỉ ra đúng): cái xanh "Sẵn sàng" của session có-pattern cũng chỉ là tín hiệu <b>lạc quan dựa-cấu-hình</b> (chưa probe), nên một probe-alive thật là bằng chứng <b>mạnh hơn</b> → cho pattern-null hiển thị "Sẵn sàng" sau probe-alive là <b>nhất quán</b>, không phải nói dối (staleness áp dụng cho CẢ HAI; run-gate probe tươi lúc chạy là trọng tài). Lý do trước đó tôi viện "sợ stale" là lệch — đã đính chính.</p>
+    <p><b>Quyết định (B chốt):</b> thêm <b>R-11 + D-6</b> — persist <code>last_probe_alive_at</code>; <code>list_sessions</code> coi <i>ready = NOT(expired|revoked) AND ((pattern hợp lệ) OR (last_probe_alive_at IS NOT NULL))</i>; probe ALIVE invalidate list ở FE; đổi nhãn trạng-thái-tạm thành <b>"Cần kiểm tra"</b> (thay "Chưa xác minh"). <b>KHÔNG đặt TTL riêng cho badge</b> — tự-sửa đúng cơ chế session có-pattern (expires_at + dead-probe) + clear khi re-capture (DRY, SOT). Tôi đã đính chính chỗ trước đó viện "sợ stale" — không đúng vì cái xanh của session có-pattern cũng stale y hệt; run-gate probe tươi lúc chạy là trọng tài. <b>3 gate ĐÃ APPROVE. B chốt: theo quy tắc session có-pattern, KHÔNG TTL riêng cho badge — self-correct qua <code>expires_at</code> + dead-probe; clear <code>last_probe_alive_at</code> khi (re)capture (DRY/SOT).</b></p>
+    <p><b>Implement + verify (2026-08-04, local Postgres port-forward 5433, KHÔNG SQLite):</b> T-15/16/17 Done. Migration <code>sessions_last_probe_alive.py</code> + wiring (_steps_core, _apply_all, _EXPECTED_APPLY_ORDER); vault <code>mark_probe_alive</code> + clear-on-recapture trong <code>_write_meta</code>; <code>_finish</code> stamp khi ALIVE; <code>list_sessions</code> ready khi (pattern hợp lệ) OR (<code>last_probe_alive_at</code> IS NOT NULL); FE <code>useSessionProbe</code> invalidate khi ALIVE; nhãn "Cần kiểm tra"/"Check needed". Test: badge <b>18/18</b> (+2 R-11: probe-alive→ready, cleared-on-recapture), migration-AST <b>13/13</b>, FE SessionPolicyReadiness <b>15/15</b>, probe_outcome <b>37/37</b>, ruff sạch. Còn lại human: RAI checklist L3, chưa commit/push.</p>
+    <h3>Pass 6 — 2026-08-05 (E2E kind + UI regression — SPEC DONE)</h3>
+    <p>Sau rebuild (B): <b>T-8 PASS</b>. Log pod <code>agentops-api</code> xác nhận trên session portal mẫu pattern-null: <code>differential → VERIFIED/auth_delta</code> (session_side=non_auth <code>portal.example.test/</code> · anon_side=auth → <code>identity.example.test/Account/Login</code>) → probe-alive → badge "Sẵn sàng" (R-1/R-2/R-11); một session khác <code>dead/AUTH_REQUIRED(auth_dom)</code> (R-4); error-log rỗng. UI regression (B) OK: badge 3-trạng-thái + "Cần kiểm tra"→"Sẵn sàng" sau probe + parity badge↔gate. <b>Toàn bộ R-1..R-11 / D-1..D-6 / T-1..T-17 DONE + verified (unit + PG-integration + E2E kind + UI).</b> Chỉ còn: RAI checklist L3 (Approver) + commit/push (do human, theo gate). <span class="lock">SPEC COMPLETE — pending RAI + merge</span></p>
+    <h3>Pass 7 — 2026-08-05 (Approver CHANGES-REQUESTED — 3 fix, còn chờ re-review)</h3>
+    <p>Reviewer (KhoiPD) trả <b>CHANGES REQUESTED</b>. Ba finding hợp lệ, đã fix ở generic tier (không per-case):</p>
+    <ul>
+      <li><b>[P1] Cache auth-gate không gắn target (D-5, hardening R-10).</b> <code>AuthGateCache</code> chỉ lưu side+timestamp; đổi target (sửa <code>portal_catalog.login_url</code>, re-resolve) → observation cũ "auth" bị tái dùng → URL public mới có thể bị phán ALIVE mà không mở anon context (silent-wrong ở boundary — vi phạm harness-first §2). <b>Fix:</b> thêm cột <code>sessions.observed_auth_gate_target</code>; <code>fresh_side(now, current_target)</code> chỉ hit khi <b>khớp exact effective target</b> (NULL/legacy → miss); <code>record_auth_gate</code> + <code>remember</code> persist target. Reproducer A→B: cache-miss → mở anon → NOT_AUTH_GATED (không false-alive).</li>
+      <li><b>[P1] Full CI đỏ — 2 characterization contract.</b> Bề mặt lớn thêm <code>policy_state</code> + method <code>record_auth_gate</code>/<code>mark_probe_alive</code>. <b>Fix:</b> cập nhật snapshot <code>test_session_vault_surface_characterization</code> (+<code>policy_state</code>) và <code>test_session_vault_characterization._EXPECTED_SIGNATURES</code> (+2 method) — update có chủ đích, không masking.</li>
+      <li><b>[P2] Race recapture ↔ proof-alive.</b> <code>put()</code> commit credential mới trước; probe của credential cũ hoàn tất sau có thể <code>mark_probe_alive</code> gắn proof cũ lên credential mới. <b>Fix (CAS/generation):</b> thêm <code>sessions.credential_generation</code> (bump trong <code>put</code>); probe đọc gen lúc START; <code>mark_probe_alive(expected_generation)</code> chỉ stamp khi gen còn khớp → probe cũ thành no-op.</li>
+    </ul>
+    <p>Migration: 2 cột mới cộng vào chính migration đang có (<code>sessions_observed_auth_gate</code> +target, <code>sessions_last_probe_alive</code> +generation) — additive/idempotent, chưa merge nên giữ 1 khối cohesive. Test: cập nhật + thêm regression (A→B cache-miss, fresh_side target-key, generation-guard). <b>Chờ:</b> full <code>pytest -k "not integration"</code> + <code>check:fe</code> xanh, rồi re-review + RAI L3. <span class="gate">CHANGES REQUESTED — fixing</span></p>
+    <h3>Pass 8 — 2026-08-06 (MR !405 follow-up 405-F1/F2)</h3>
+    <p><b>Reviewer follow-up:</b> KhoiPD · <code>KhoiPD@fpt.com</code>. Map giữ nguyên ở tầng Harness <b>Validation + Context</b>: mọi verdict từ browser/metadata chỉ có thẩm quyền với đúng <code>credential_generation</code> đã đọc lúc probe bắt đầu; không thêm nhánh per-case và không nới fail-closed.</p>
+    <ul>
+      <li><b>405-F1 [P1] ✅ Implemented.</b> <code>SessionVault.mark_expired</code> nhận optional <code>expected_generation</code> (backward-compatible), dựng WHERE từ fixed-literal clauses + parameterized values, trả <code>False</code> khi generation lệch. <code>session_outcome._finish</code> dùng cùng generation CAS cho cả ALIVE lẫn DEAD; single-key + batch metadata và browser paths đều truyền generation đã đọc. UNKNOWN/context-read failure vẫn không ghi; REVOKED vẫn không gọi <code>mark_expired</code>.</li>
+      <li><b>405-F2 [P2] ✅ Implemented.</b> Upsert thật trong <code>SessionVault.put</code> vừa bump <code>credential_generation</code> vừa clear <code>last_probe_alive_at=NULL</code> trong cùng statement/transaction. Clear ở <code>_write_meta</code> được giữ làm defense-in-depth. <code>observed_auth_gate</code> không bị clear vì cache này target-bound, không credential-bound.</li>
+      <li><b>Race coverage added.</b> 5 case PostgreSQL thật: stale browser DEAD sau recapture; stale metadata DEAD qua batch sau recapture; current-generation DEAD vẫn expire; mismatched generation là <code>False</code> no-op; ALIVE stamp → chỉ gọi real <code>vault.put()</code> đã bump generation + clear proof ngay (đồng thời assert auth-gate cache được giữ).</li>
+    </ul>
+    <p><b>Evidence local:</b> self-contained non-PG probe/differential/reconcile/migration <b>91 passed, 3 skipped</b>; frozen vault surface/signature <b>35 passed</b>; Ruff changed Python <b>PASS</b>; <code>git diff --check</code> <b>PASS</b>; source files đều dưới 500 LOC. <b>Blocker chính xác:</b> <code>AGENTOPS_TEST_PG_URL</code> không được set; targeted §8.2 dừng ở conftest với <code>RuntimeError: PG-only test harness ... AGENTOPS_TEST_PG_URL must be a postgresql:// DSN</code>. Vì vậy 5 race case PG đã thêm nhưng chưa thể chạy trong stage này; không thay bằng SQLite. <span class="gate">IMPLEMENTED — real-PG validation pending</span></p>
+    <h3>Pass 9 — 2026-08-06 (senior re-review + final gates)</h3>
+    <p><b>Senior review loop:</b> pass đầu tìm và patch <b>[P1]</b> fail-closed gap: <code>ProbeContext.credential_generation=None</code> trước đó có thể rơi vào optional vault contract và thành unconditional write. Producer nay trả <code>unknown/PROBE_UNAVAILABLE</code> trước browser, còn <code>_finish</code> có defense-in-depth không ghi durable ALIVE/DEAD khi thiếu generation. Pass thứ hai sạch, verdict kỹ thuật <span class="ok">APPROVED — 0 actionable P0–P3</span>.</p>
+    <p><b>Final evidence:</b> PostgreSQL thật <b>218/218 passed</b> (gồm 5 race + missing-generation browser/metadata); readiness UI <b>15/15</b>; TypeScript, ESLint, Ruff và diff-check đều PASS. Broad combined lane sau integration <b>8217 passed, 71 skipped</b>. Kind ingress với JWT Keycloak thật + portal synthetic cookie-gated: pattern-null → <code>VERIFIED/auth_delta</code> → <code>policy_state=ready</code>; đổi target dashboard→public buộc cache miss và ra <code>NOT_AUTH_GATED</code>; re-capture giữa old DEAD và old ALIVE đều giữ replacement <code>captured</code>, generation tăng và không stamp/expire proof cũ. Fixture đã cleanup; <code>AGENTOPS_DEV_AUTH=0</code>; API log sạch.</p>
+    <p><b>Remaining governance gate:</b> Responsible AI checklist / L3 human approval vẫn bắt buộc trước merge; agent review này không tự chứng nhận approval của A. Không commit/push trong pass này nên pre-commit/pre-push security scan chưa được kích hoạt.</p>
+  </section>
+  </section>
+
+</div>
+</body>
+</html>

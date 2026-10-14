@@ -1,0 +1,199 @@
+"""The ONE shared step-guard evaluator (board P1-11).
+
+Before this, two engines evaluated the SAME ``step.guard`` differently:
+
+* ``workflow.py`` (Temporal, prod) split on the FIRST matching operator and
+  evaluated a single binary comparison — so a COMPOUND guard like
+  ``"a > 0 and b < 5"`` split on ``>`` and silently produced the wrong answer
+  (no boolean composition at all).
+* ``executor.py`` (dev) token-rewrote refs then ``eval()``-ed the whole
+  expression, supporting compound booleans.
+
+A guard that controls approval AUTO-SKIP could therefore decide OPPOSITELY on
+prod vs the pre-activation trial — a real correctness/HITL hazard. This module is
+the single evaluator both engines now call, so the verdict is identical.
+
+Design: resolve every dotted-path / known-var token to its value via ``_lookup``
+(the executor's proven pre-pass — guards reference nested dict paths such as
+``approve_publish.approved`` which ``simpleeval`` would otherwise treat as
+attribute access), then evaluate the rewritten, literal-only expression with the
+audited ``expr_engine`` (``simpleeval``) which handles compound boolean logic
+safely. Pure (no I/O, registry-free) → import-safe inside the Temporal sandbox.
+
+Fail-safe: an empty guard or an evaluation error returns the caller's ``default``
+(``workflow`` passes ``False``; the dev ``executor`` passes ``True`` == "no guard
+means run"). A malformed guard is additionally rejected up-front at activate-time
+(``dag_validator`` → ``ERR_GUARD_INVALID``) so the runtime fail-safe is a backstop,
+never the primary defence.
+"""
+from __future__ import annotations
+
+import logging
+import re
+from typing import Any
+
+logger = logging.getLogger("agentops.runtime.guard")
+
+# Bind the expr evaluator at MODULE LOAD (not lazily at call time). ``guard`` is
+# imported by ``workflow.py`` under ``workflow.unsafe.imports_passed_through()``, so
+# this import runs during initial workflow load — the ONLY sandbox-safe time to import
+# ``expr_engine`` (a runtime ``from .expr_engine import ...`` inside a workflow is
+# blocked: "Cannot access os.path from inside a workflow"). ``eval_guard_tristate``
+# then calls the already-bound name, so a CONTROL-barrier guard verdict is computed
+# without any runtime import in the Temporal sandbox. Guarded so a genuinely missing
+# expr_engine never crashes ``guard`` import (fail-safe, mirrors ``eval_guard``).
+try:
+    from .expr_engine import ExprError as _ExprError
+    from .expr_engine import evaluate_bool as _evaluate_bool
+except Exception:  # noqa: BLE001 - expr_engine import must never crash guard import
+    _ExprError = None  # type: ignore[assignment,misc]
+    _evaluate_bool = None  # type: ignore[assignment]
+
+# A ``||`` fallback RUN: ``a || b`` (optionally ``a || b || c``), each operand a
+# dotted name. ``||`` is the legacy ``_lookup`` "first non-None" operator (NOT Python
+# syntax), so it must be collapsed to a single resolved value BEFORE expr_engine ever
+# sees the expression — otherwise ``None || 7`` is a SyntaxError. Used by
+# ``neutralize_fallbacks`` (the activate-time static check) too.
+_FALLBACK_RE = re.compile(
+    r"[A-Za-z_][\w.]*(?:\s*\|\|\s*[A-Za-z_][\w.]*)+"
+)
+
+# ONE combined token pass (left-to-right, non-overlapping, NOT re-scanning its own
+# output): a STRING LITERAL first (kept verbatim — a name token inside a quoted string
+# must NOT be resolved, e.g. the ``'active'`` rhs of ``status == 'active'``), then a
+# ``||`` fallback run, then a single (dotted) name matched WHOLE (``a``, ``a.b.c`` — so
+# a nested path like ``approve_publish.approved`` resolves as ONE ``_lookup``, not three
+# fragments). Ordering matters: the string and fallback alternatives are tried before
+# the bare-name one. Numeric literals (leading digit) match none of these → left intact.
+_STRING_RE = r"'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\""
+_TOKEN_RE = re.compile(
+    rf"(?P<string>{_STRING_RE})"
+    rf"|(?P<fallback>[A-Za-z_][\w.]*(?:\s*\|\|\s*[A-Za-z_][\w.]*)+)"
+    rf"|(?P<name>[A-Za-z_][\w.]*)"
+)
+
+# Boolean/null literals + simpleeval boolean keywords that must NOT be resolved as
+# names (they are evaluated by expr_engine itself).
+_KEEP = frozenset({
+    "true", "false", "null", "True", "False", "None",
+    "and", "or", "not", "in", "is",
+})
+
+
+def _lookup(path: str, vars_: dict) -> Any:
+    """Look up a dotted path in ``vars_``. Supports ``a || b`` fallback (try ``a``
+    first, then ``b``) — byte-identical to the legacy ``workflow._lookup`` so the
+    shared evaluator resolves names exactly as both engines did."""
+    if " || " in path:
+        for alt in path.split(" || "):
+            result = _lookup(alt.strip(), vars_)
+            if result is not None:
+                return result
+        return None
+    cur: Any = vars_
+    for p in path.split("."):
+        if isinstance(cur, dict):
+            cur = cur.get(p)
+        else:
+            cur = getattr(cur, p, None)
+        if cur is None:
+            return None
+    return cur
+
+
+def _rewrite(expr: str, vars_: dict) -> str:
+    """Substitute every (dotted) name token with the ``repr`` of its ``_lookup`` value,
+    leaving operators, numeric literals, STRING LITERALS and boolean/null keywords
+    intact — so the result is a literal-only expression ``expr_engine`` evaluates
+    without a names context. A name that resolves to nothing becomes ``None`` (the
+    legacy verdict for a missing lhs was falsy).
+
+    ONE simultaneous pass (``re.sub`` never re-scans its own replacements). Ordering
+    inside ``_TOKEN_RE``: a quoted string literal is kept verbatim (so a name inside
+    a string — e.g. the ``'active'`` rhs of ``status == 'active'`` — is NOT resolved);
+    a ``a || b`` fallback run is collapsed to a single ``_lookup`` ("first non-None")
+    so the ``||`` operator (not Python syntax) never reaches ``expr_engine``; a bare
+    dotted name is resolved (unless it is a boolean/null/keyword in ``_KEEP``)."""
+    def _repl(m: "re.Match[str]") -> str:
+        if m.lastgroup == "string":
+            return m.group(0)  # keep literal verbatim — do NOT resolve names inside it
+        if m.lastgroup == "fallback":
+            # Canonical ``" || "`` spacing so ``_lookup``'s split matches every operand.
+            run = " || ".join(part.strip() for part in m.group(0).split("||"))
+            return repr(_lookup(run, vars_))
+        tok = m.group(0)  # bare (dotted) name
+        if tok in _KEEP:
+            return tok
+        return repr(_lookup(tok, vars_))
+
+    return _TOKEN_RE.sub(_repl, expr)
+
+
+def neutralize_fallbacks(expr: str) -> str:
+    """Rewrite ``a || b`` fallback runs to a single placeholder name so an expression
+    that uses the legacy ``||`` operator still PARSES as Python for static validation
+    (``expr_engine.check_expr`` at activate-time). ``||`` is not Python syntax, so a
+    valid ``${a || b}``-style guard would otherwise be FALSE-rejected as a syntax
+    error. The placeholder preserves the surrounding boolean structure (operators,
+    comparisons) so genuine malformations are still caught. The placeholder must be a
+    plain (non-underscore) identifier — ``check_expr`` rejects ``_``-prefixed names."""
+    return _FALLBACK_RE.sub("fallbackvalue", expr)
+
+
+def eval_guard(expr: str | None, vars_: dict, *, default: bool) -> bool:
+    """Evaluate a step guard against ``vars_``. The single evaluator both engines use.
+
+    Empty/``None`` guard → ``default`` (the caller's "no guard" verdict). Otherwise
+    resolve names then evaluate the (compound-capable) boolean via ``expr_engine``;
+    on ANY evaluation error return ``default`` and log a structured warning (parity
+    with both engines' prior except→fallback)."""
+    if not expr or not str(expr).strip():
+        return default
+    try:
+        from .expr_engine import ExprError, evaluate_bool
+    except Exception:  # noqa: BLE001 - expr_engine import must never crash a run
+        logger.warning("guard: expr_engine unavailable; expr %r → default %s", expr, default)
+        return default
+    try:
+        rewritten = _rewrite(str(expr), vars_)
+        return bool(evaluate_bool(rewritten))
+    except ExprError as exc:
+        logger.warning("guard: invalid/unsafe expr %r → default %s (%s)", expr, default, exc)
+        return default
+    except Exception as exc:  # noqa: BLE001 - any resolution/eval error fails safe
+        logger.warning("guard: eval error for %r → default %s (%s)", expr, default, exc)
+        return default
+
+
+def eval_guard_tristate(expr: str | None, vars_: dict) -> bool | None:
+    """Evaluate a guard to a THREE-way verdict for CONTROL barriers (governance_gate
+    / approval), TD-0159:
+
+      * ``True``  — guard cleanly evaluates truthy;
+      * ``False`` — guard cleanly evaluates falsy (a legitimately-disabled control
+        still skips — e.g. ``total_flagged > 0`` on a clean run);
+      * ``None``  — guard is UNEVALUABLE (empty / invalid / eval error). A control
+        barrier treats ``None`` as fail-CLOSED (enforce the gate / require a human),
+        never as "skip", so a broken guard cannot silently disable the control.
+
+    Returns a VALUE, never raises — so it is safe to call inside the Temporal
+    workflow sandbox (an exception crossing that boundary can fail the workflow task
+    because the sandbox may re-import the exception class under a different identity).
+    Name resolution is identical to :func:`eval_guard` (same ``_rewrite`` pre-pass),
+    so the two agree on every cleanly-evaluable guard."""
+    if not expr or not str(expr).strip():
+        return None
+    if _evaluate_bool is None:  # expr_engine genuinely unavailable (should not happen)
+        logger.warning("guard(tristate): expr_engine unavailable; %r → None", expr)
+        return None
+    try:
+        return bool(_evaluate_bool(_rewrite(str(expr), vars_)))
+    except _ExprError as exc:
+        logger.warning("guard(tristate): invalid/unsafe expr %r → None (fail-closed) (%s)", expr, exc)
+        return None
+    except Exception as exc:  # noqa: BLE001 - any resolution/eval error → unevaluable
+        logger.warning("guard(tristate): eval error for %r → None (fail-closed) (%s)", expr, exc)
+        return None
+
+
+__all__ = ["eval_guard", "eval_guard_tristate", "neutralize_fallbacks"]

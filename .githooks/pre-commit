@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# .githooks/pre-commit — THE single local pre-commit gate (one source of truth).
+#
+# git is configured with `core.hooksPath = .githooks`, so git runs THIS file.
+# It scans the STAGED diff on your own machine, BEFORE the commit is created —
+# not as a server-side CI job that runs after pushing.
+#
+# Steps (fast-failing; each blocks the commit on a hard finding):
+#   A. ALWAYS  — scripts/secret-scan.sh on the staged diff (secrets + PII).
+#   B. FE      — when staged UI source (.ts/.tsx/.js/.jsx) files exist: eslint
+#                --quiet on JUST those files (errors-only, diff-scoped). The gate
+#                scopes to YOUR work, so a pre-existing lint error / token
+#                violation in an unrelated file never blocks your commit. Repo-wide
+#                FE conformance (check:tokens, proto, pwa, the --max-warnings
+#                budget) is enforced in CI via `npm run check:fe`, NOT here.
+#   C. PY      — when .py files are staged: scripts/lint-guardrails.sh --staged.
+#   D. PROTO   — when docs/prototypes/* is staged: node scripts/check-proto-drift.mjs.
+#
+# Install: git config core.hooksPath .githooks   (run `bash scripts/install-pre-commit.sh`)
+# Bypass once: git commit --no-verify  — STRONGLY discouraged; the secret scan
+#              exists precisely to stop a leaked key reaching history.
+#
+# bash 3.2 safe (macOS default GNU bash 3.2.57): no associative arrays / mapfile.
+set -u
+
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)"
+if [ -z "${REPO_ROOT:-}" ]; then
+  echo "[pre-commit] ERROR — not inside a git work-tree." >&2
+  exit 1
+fi
+cd "$REPO_ROOT"
+
+bold() { printf '\033[1m%s\033[0m\n' "$*"; }
+ok()   { printf '  \033[32m✓\033[0m %s\n' "$*"; }
+warn() { printf '  \033[33m!\033[0m %s\n' "$*"; }
+err()  { printf '  \033[31m✗\033[0m %s\n' "$*"; }
+
+FAIL=0
+
+# ── A. Secret + PII scan (ALWAYS) ────────────────────────────────────────────
+bold "[A] secret + PII scan (staged diff)"
+if [ -x scripts/secret-scan.sh ]; then
+  if bash scripts/secret-scan.sh --staged; then
+    ok "No secrets / PII in staged changes"
+  else
+    err "Secret/PII scan BLOCKED — remove or rotate the flagged value(s) above."
+    FAIL=1
+  fi
+else
+  err "scripts/secret-scan.sh missing or not executable — cannot verify staged secrets."
+  FAIL=1
+fi
+
+# ── B. FE lint (when UI source staged) — diff-scoped, errors-only ────────────
+# Lint ONLY the staged UI source files, reporting errors (not warnings). Scoping
+# to your work means a pre-existing lint error / token violation in an unrelated
+# file never blocks your commit (that whole-repo conformance is a CI concern,
+# enforced via `npm run check:fe`). Warnings stay informational locally.
+STAGED_UI_CODE="$(git diff --cached --name-only --diff-filter=ACMR | grep -E '^services/ui/(src|public)/.*\.(ts|tsx|js|jsx)$' || true)"
+if [ -n "$STAGED_UI_CODE" ]; then
+  if [ -d services/ui ] && [ -f services/ui/package.json ]; then
+    bold "[B] eslint — staged UI files (errors-only, diff-scoped)"
+    # paths are repo-relative; eslint runs from services/ui so strip the prefix.
+    REL_UI="$(printf '%s\n' "$STAGED_UI_CODE" | sed 's#^services/ui/##')"
+    if (cd services/ui && npx eslint $REL_UI --quiet); then
+      ok "eslint clean (no errors) in staged UI files"
+    else
+      err "eslint found error(s) in your staged UI files — fix them above."
+      FAIL=1
+    fi
+  else
+    warn "services/ui not present locally — FE lint skipped."
+  fi
+else
+  ok "[B] No staged UI source files — FE lint skipped."
+fi
+
+# ── C. Code-health (when guarded source is staged) ───────────────────────────
+STAGED_GUARDED="$(git diff --cached --name-only --diff-filter=ACMR | grep -E '\.(py|ts|tsx)$' || true)"
+if [ -n "$STAGED_GUARDED" ]; then
+  bold "[C] scripts/lint-guardrails.sh --staged (code-health)"
+  if [ -x scripts/lint-guardrails.sh ]; then
+    if bash scripts/lint-guardrails.sh --staged; then
+      ok "Code-health guardrails clean"
+    else
+      err "Code-health guardrails BLOCKED — fix the BLOCKED items above."
+      FAIL=1
+    fi
+  else
+    err "scripts/lint-guardrails.sh missing or not executable."
+    FAIL=1
+  fi
+else
+  ok "[C] No staged .py/.ts/.tsx files — code-health gate skipped."
+fi
+
+# ── D. Prototype drift (when prototypes touched) ─────────────────────────────
+STAGED_PROTO="$(git diff --cached --name-only --diff-filter=ACMR | grep -E '^docs/prototypes/' || true)"
+if [ -n "$STAGED_PROTO" ]; then
+  bold "[D] prototype drift (SHA-256)"
+  if node scripts/check-proto-drift.mjs; then
+    ok "Prototype baseline matches"
+  else
+    err "Prototype drift detected — run 'node scripts/check-proto-drift.mjs --baseline' (after ADR) to update."
+    FAIL=1
+  fi
+else
+  ok "[D] No prototype changes staged — drift check skipped."
+fi
+
+# ── E. Structured error contract baseline ──
+bold "[E] structured error contract baseline"
+# Interpreter resolution (TD-0066): this step used to invoke a bare `python`, which does
+# not exist on a stock macOS or a modern Linux without an activated venv — the hook then
+# exited 127 and BLOCKED every commit for a reason unrelated to the change. Prefer the
+# repo venv, fall back to python3, then to python; fail loudly if none exists.
+if [ -x .venv/bin/python ]; then
+  HOOK_PY=".venv/bin/python"
+elif [ -x .venv/Scripts/python.exe ]; then
+  # Windows venv layout (git-bash): the interpreter lives under Scripts/, not bin/.
+  # Prefer it BEFORE python3/python so the WindowsApps `python3.exe` App-execution-alias
+  # stub (prints "Python was not found" and exits non-zero) can never shadow the real venv.
+  HOOK_PY=".venv/Scripts/python.exe"
+elif command -v python3 >/dev/null 2>&1; then
+  HOOK_PY="python3"
+elif command -v python >/dev/null 2>&1; then
+  HOOK_PY="python"
+else
+  echo "  no Python interpreter found (.venv/bin/python, .venv/Scripts/python.exe, python3, python) — cannot run the error-contract gate"
+  FAIL=1
+  HOOK_PY=""
+fi
+if [ -n "$HOOK_PY" ] && "$HOOK_PY" scripts/error_contract_inventory.py --check-baseline docs/reports/error-contract-inventory.json; then
+  ok "No new raw UI error render risks"
+else
+  err "Structured error contract baseline regressed."
+  FAIL=1
+fi
+
+echo ""
+if [ "$FAIL" -ne 0 ]; then
+  bold "✗ pre-commit BLOCKED — fix the failures above."
+  echo "   (Bypass with 'git commit --no-verify' is STRONGLY discouraged: the"
+  echo "    secret scan is what stops a leaked key reaching git history.)"
+  exit 1
+fi
+bold "✓ pre-commit OK — staged changes pass the local guardrail gate."
+exit 0

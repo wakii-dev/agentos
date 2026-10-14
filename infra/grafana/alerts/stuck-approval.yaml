@@ -1,0 +1,57 @@
+# Phase 4D — Stuck Approval Alert (Mimir Ruler)
+#
+# Fires when any approval has been awaiting for > 30 minutes.
+# Source metric: `agentops_approval_pending_seconds` is exported by the API
+# service as a Gauge per (run_id, step_id, approver_role, tenant_id).
+#
+# Install (Mimir Ruler / kube-prometheus PrometheusRule):
+#   kubectl apply -f infra/grafana/alerts/stuck-approval.yaml \
+#     -n observability --dry-run=client -o yaml | kubectl apply -f -
+#
+# Render check (if wrapped by Helm chart):
+#   helm template observability infra/helm/bootstrap/ \
+#     --show-only templates/prometheus-rules/agentops-stuck-approval.yaml
+#
+# Receiver wiring is handled by the cluster Alertmanager config; SRE ops
+# wires the `team: governance` label to the on-call rotation + email list.
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: agentops-stuck-approval
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: agentops
+    app.kubernetes.io/component: agent-observability
+    prometheus: mimir
+    role: alert-rules
+spec:
+  groups:
+    - name: agentops-phase4d-governance
+      interval: 30s
+      rules:
+        - alert: AgentOpsStuckApproval
+          expr: |
+            count by (run_id, step_id, approver_role, tenant_id) (
+              agentops_approval_pending_seconds > 1800
+            ) > 0
+          for: 5m
+          labels:
+            severity: critical
+            team: governance
+            component: agent-observability
+            phase: "4d"
+          annotations:
+            summary: >-
+              Approval {{ $labels.step_id }} on run {{ $labels.run_id }}
+              has been pending > 30 minutes (role: {{ $labels.approver_role }}).
+            description: >-
+              An approval gate is blocking workflow progress. Investigate via
+              the RunDetail page and reach out to the accountable role.
+              Pending duration: {{ $value | humanize }} seconds.
+            runbook_url: >-
+              https://wiki.internal/runbook/agentops-stuck-approval
+            dashboard_url: >-
+              https://grafana.agentops.internal/d/agentops-phase4d-agents
+            run_detail_url: >-
+              https://agentops.internal/runs/{{ $labels.run_id }}

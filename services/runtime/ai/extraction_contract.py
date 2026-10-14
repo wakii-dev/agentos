@@ -1,0 +1,185 @@
+"""Deterministic contracts surrounding structured LLM field extraction."""
+from __future__ import annotations
+
+import json
+import math
+import re
+from datetime import date
+from typing import Any
+
+from services.runtime.text_utils import slugify_vi
+
+FIELD_TYPES = frozenset({"string", "number", "integer", "boolean", "date"})
+_FIELD_NAME = re.compile(r"^[^\W\s][\w]*$", re.UNICODE)
+
+
+def _error(message: str):
+    # Lazy import keeps this pure contract importable before the operations package
+    # finishes its registration side effects (operations.__init__ imports extract).
+    from services.runtime.operations.base import OperationError
+    return OperationError(message, kind="extract")
+
+
+def validate_field_config(fields: Any, *, limits: Any) -> list[dict[str, str]]:
+    if not isinstance(fields, list) or not fields:
+        raise _error("Cần cấu hình ít nhất một trường cần trích xuất.")
+    if len(fields) > int(limits.extract_max_fields):
+        raise _error(f"Số trường trích xuất vượt giới hạn ({len(fields)}/{limits.extract_max_fields}).")
+    cleaned: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for index, raw in enumerate(fields):
+        if not isinstance(raw, dict):
+            raise _error(f"Trường thứ {index + 1} không hợp lệ.")
+        # ``label`` is presentation text and may contain spaces, accents or punctuation.
+        # ``name`` is the machine JSON key.  Older callers only send ``name``; treat that
+        # value as the label and canonicalize it through the shared Vietnamese slug SoT.
+        label = str(raw.get("label") or raw.get("name") or "").strip()
+        name = slugify_vi(label, fallback=f"field_{index + 1}")
+        field_type = str(raw.get("type") or "").strip().lower()
+        instruction = str(raw.get("instruction") or "").strip()
+        if not label:
+            raise _error(f"Trường thứ {index + 1} chưa có tên hiển thị.")
+        if len(name) > int(limits.extract_max_field_name_chars) or not _FIELD_NAME.fullmatch(name):
+            raise _error(f"Tên trường {label!r} sau khi chuyển slug không hợp lệ hoặc quá dài.")
+        if name in seen:
+            raise _error(f"Tên trường bị trùng sau khi chuyển slug: {name!r}.")
+        if field_type not in FIELD_TYPES:
+            raise _error(f"Kiểu của trường {name!r} không được hỗ trợ: {field_type!r}.")
+        if len(instruction) > int(limits.extract_max_instruction_chars):
+            raise _error(f"Hướng dẫn của trường {name!r} quá dài.")
+        seen.add(name)
+        cleaned.append({"name": name, "label": label, "type": field_type, "instruction": instruction})
+    return cleaned
+
+
+def build_tool(fields: list[dict[str, str]]) -> dict[str, Any]:
+    value_properties: dict[str, Any] = {}
+    evidence_properties: dict[str, Any] = {}
+    for field in fields:
+        name, field_type = field["name"], field["type"]
+        json_type = "string" if field_type == "date" else field_type
+        value_schema: dict[str, Any] = {"type": [json_type, "null"]}
+        if field_type == "date":
+            value_schema["format"] = "date"
+        label = field.get("label") or name
+        instruction = field["instruction"]
+        value_schema["description"] = (
+            f"{label}: {instruction}" if instruction else str(label)
+        )
+        value_properties[name] = value_schema
+        evidence_properties[name] = {
+            "type": "object",
+            "required": ["source_span"],
+            "properties": {
+                "source_span": {
+                    "anyOf": [
+                        {"type": "null"},
+                        {
+                            "type": "object",
+                            "required": ["quote"],
+                            "properties": {
+                                "quote": {"type": "string"},
+                            },
+                            "additionalProperties": False,
+                        },
+                    ]
+                }
+            },
+            "additionalProperties": False,
+        }
+    names = [field["name"] for field in fields]
+    return {
+        "name": "submit_extracted_fields",
+        "description": "Trả đúng các trường đã cấu hình và bằng chứng từ tài liệu.",
+        "input_schema": {
+            "type": "object",
+            "required": ["data", "evidence"],
+            "properties": {
+                "data": {"type": "object", "required": names, "properties": value_properties, "additionalProperties": False},
+                "evidence": {"type": "object", "required": names, "properties": evidence_properties, "additionalProperties": False},
+            },
+            "additionalProperties": False,
+        },
+    }
+
+
+#: Coarse bytes→tokens divisor for the preflight guard. This is NOT a tokenizer and NOT
+#: provider/model specific — it is a deliberately conservative byte-length heuristic whose
+#: only job is a cheap fail-loud guard against oversized requests before the LLM call.
+_APPROX_BYTES_PER_TOKEN = 3
+
+
+def count_request_tokens(*, system_prompt: str, user_prompt: str, tools: list[dict[str, Any]]) -> int:
+    """Coarse byte-length preflight estimate — a cheap over-limit guard, not accounting.
+
+    Deliberately conservative (rounds up + fixed protocol overhead) so the ``preflight >
+    limit`` fail-loud check (R-11) errs toward rejecting a borderline-large request rather
+    than letting one through to a hard provider context-window error. It is NOT a tokenizer
+    and is NEVER used as billed usage — the provider-reported tokens are the real usage."""
+    serialized = json.dumps(tools, ensure_ascii=False, separators=(",", ":"))
+    payload_bytes = len((system_prompt + user_prompt + serialized).encode("utf-8"))
+    return max(1, math.ceil(payload_bytes / _APPROX_BYTES_PER_TOKEN) + 64)
+
+
+def validate_raw_result(result: Any, fields: list[dict[str, str]]) -> dict[str, Any]:
+    """Validate the raw LLM extraction envelope without publishing it.
+
+    This is the single structural source of truth shared by Phase B's public
+    wrapper and Phase C's grounding verifier.  It deliberately does not inspect
+    source text or claim correctness.
+    """
+    if not isinstance(result, dict) or set(result) != {"data", "evidence"}:
+        raise _error("AI trả kết quả extraction sai cấu trúc data/evidence.")
+    data, evidence = result.get("data"), result.get("evidence")
+    names = [field["name"] for field in fields]
+    if not isinstance(data, dict) or set(data) != set(names) or not isinstance(evidence, dict) or set(evidence) != set(names):
+        raise _error("Kết quả extraction thiếu hoặc thừa trường cấu hình.")
+    by_name = {field["name"]: field for field in fields}
+    for name in names:
+        value = data[name]
+        ev = evidence[name]
+        if not isinstance(ev, dict) or set(ev) != {"source_span"}:
+            raise _error(f"Evidence của trường {name!r} không hợp lệ.")
+        span = ev["source_span"]
+        if value is None:
+            if span is not None:
+                raise _error(f"Trường {name!r} null thì source_span cũng phải null.")
+            continue
+        _validate_value(name, value, by_name[name]["type"])
+        if not isinstance(span, dict) or set(span) != {"quote"}:
+            raise _error(f"Trường {name!r} có giá trị nhưng thiếu source_span.")
+        quote = span["quote"]
+        if not isinstance(quote, str) or not quote.strip():
+            raise _error(f"Source span của trường {name!r} không hợp lệ.")
+    return {
+        "data": {name: data[name] for name in names},
+        "evidence": {name: evidence[name] for name in names},
+    }
+
+
+def validate_result(result: Any, fields: list[dict[str, str]]) -> dict[str, Any]:
+    """Validate and publish a raw Phase-B proposal envelope.
+
+    Canonical offsets are intentionally not part of the model contract.  Phase C
+    grounds the quote and the extract operation derives display provenance later.
+    """
+    return {"content_kind": "structured_data", **validate_raw_result(result, fields)}
+
+
+def _validate_value(name: str, value: Any, field_type: str) -> None:
+    ok = False
+    if field_type == "string":
+        ok = isinstance(value, str)
+    elif field_type == "date":
+        try:
+            ok = isinstance(value, str) and date.fromisoformat(value).isoformat() == value
+        except ValueError:
+            ok = False
+    elif field_type == "boolean":
+        ok = isinstance(value, bool)
+    elif field_type == "integer":
+        ok = isinstance(value, int) and not isinstance(value, bool)
+    elif field_type == "number":
+        ok = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    if not ok:
+        raise _error(f"Giá trị trường {name!r} sai kiểu {field_type}.")

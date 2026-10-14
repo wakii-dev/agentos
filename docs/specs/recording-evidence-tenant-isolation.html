@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Download Evidence Chaining + Tenant-Isolated Artifacts · AgentOps</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg:#f5f5f7;--paper:#fff;--paper-2:#fafafb;--ink:#1d1d1f;--ink-2:#2c2c2e;--muted:#6e6e73;
+    --line:#d2d2d7;--line-soft:#e5e5ea;--accent:#007a78;
+    --ok:#166534;--ok-bg:#dcfce7;--warn:#92400e;--warn-bg:#fef3c7;--err:#991b1b;--err-bg:#fee2e2;--info:#1e40af;--info-bg:#dbeafe;
+    --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;
+    --font-mono:"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
+  }
+  @media (prefers-color-scheme: dark){:root{--bg:#111113;--paper:#1c1c1e;--paper-2:#2c2c2e;--ink:#f5f5f7;--ink-2:#e5e5e7;--muted:#98989d;--line:#3a3a3c;--line-soft:#2c2c2e;--accent:#00b3b0;--ok:#4ade80;--ok-bg:#052e16;--warn:#fbbf24;--warn-bg:#451a03;--err:#f87171;--err-bg:#450a0a;--info:#60a5fa;--info-bg:#172554;}}
+  *{box-sizing:border-box;} html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased;}
+  .wrap{max-width:1000px;margin:0 auto;padding:56px 32px 96px;}
+  .eyebrow{text-transform:uppercase;letter-spacing:.08em;font-size:12px;font-weight:600;color:var(--accent);margin-bottom:8px;}
+  h1{font-size:36px;font-weight:700;letter-spacing:-.02em;margin:0 0 16px;line-height:1.1;}
+  .lede{font-size:18px;color:var(--ink-2);max-width:840px;margin:0;}
+  .meta{display:flex;flex-wrap:wrap;gap:24px;margin-top:28px;padding-top:20px;border-top:1px solid var(--line-soft);font-size:14px;color:var(--muted);}
+  .meta strong{color:var(--ink);font-weight:600;margin-right:6px;}
+  section{margin-top:44px;} h2{font-size:24px;font-weight:700;margin:0 0 8px;} h3{font-size:17px;font-weight:600;margin:24px 0 8px;}
+  p,li{color:var(--ink-2);} ul,ol{padding-left:22px;margin:0 0 14px;}
+  code{font-family:var(--font-mono);font-size:13px;background:var(--paper-2);padding:2px 6px;border-radius:5px;border:1px solid var(--line-soft);}
+  pre{background:var(--paper-2);border:1px solid var(--line-soft);border-radius:10px;padding:14px 16px;overflow-x:auto;font-family:var(--font-mono);font-size:13px;}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px;}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line-soft);vertical-align:top;}
+  th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em;}
+  .badge{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;}
+  .b-ok{background:var(--ok-bg);color:var(--ok);} .b-warn{background:var(--warn-bg);color:var(--warn);} .b-info{background:var(--info-bg);color:var(--info);} .b-err{background:var(--err-bg);color:var(--err);}
+  .callout{background:var(--err-bg);border:1px solid color-mix(in srgb,var(--err) 30%,transparent);border-radius:12px;padding:16px 20px;margin:18px 0;}
+  .callout strong{color:var(--err);}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Spec · Runtime / Artifacts · Multi-tenant</div>
+    <h1>Download Evidence Chaining + Tenant-Isolated Artifacts</h1>
+    <p class="lede">After a browser-recording fetch downloads a file (e.g. CQT's <em>DANH SÁCH HÓA ĐƠN.xlsx</em>), two gaps remain: the file is stored as a run artifact but never surfaced as <strong>evidence the next workflow step can consume</strong> (#3), and artifact storage/access is <strong>not tenant-isolated</strong> (#2). This closes both.</p>
+    <div class="meta">
+      <span><strong>Slug</strong> recording-evidence-tenant-isolation</span>
+      <span><strong>Date</strong> 2026-05-29</span>
+      <span><strong>Status</strong> DRAFT → IMPLEMENTING</span>
+      <span><strong>Owner</strong> AI Transformation</span>
+    </div>
+  </header>
+
+  <div class="callout">
+    <strong>Security gap (#2):</strong> <code>GET /artifacts/{id}/download</code> and <code>GET /runs/{id}/artifacts</code> (and <code>/runs/{id}/source-files*</code>) enforce authentication but <strong>not tenant</strong> — any authenticated user can fetch any run's files by id. With FPTShop ↔ Long Châu hard isolation, this must be closed.
+  </div>
+
+  <section>
+    <h2>Context — what exists</h2>
+    <ul>
+      <li>Replay persists downloads via <code>_MinIOArtifactWriter.upload()</code> → bucket <code>agentops-artifacts</code>, key <code>runs/{run_id}/browser/{uuid}-{name}</code>, registered as a run artifact (<code>add_artifact</code>). Key is <strong>run-scoped, not tenant-scoped</strong>.</li>
+      <li><code>EvidenceBundle</code> returned by <code>_fetch_via_recording</code> carries <code>screenshot/dom/network</code> artifact ids + <code>action_log</code> — but <strong>not <code>result.downloads</code></strong>, so the file id never reaches the next step.</li>
+      <li>The run's tenant is server-authoritative in <code>run.inputs_json["chain"]</code>; a principal's tenant is <code>Principal.tenant_id</code> (chain claim); <code>Principal.is_admin</code> = <code>platform.admin</code>.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Requirements</h2>
+    <table>
+      <tr><th>ID</th><th>Requirement</th></tr>
+      <tr><td>D-1</td><td><code>EvidenceBundle</code> carries <code>downloads: [{filename, artifact_id, size_bytes}]</code>, populated from <code>ReplayResult.downloads</code> in <code>_fetch_via_recording</code>.</td></tr>
+      <tr><td>D-2</td><td>The <code>fetch_via_recording</code> activity result exposes these so a downstream step resolves the file via <code>GET /artifacts/{artifact_id}/download</code>. (No silent loss.)</td></tr>
+      <tr><td>T-1</td><td>New artifact S3 keys are tenant-prefixed: <code>tenants/{tenant}/runs/{run_id}/browser/{uuid}-{name}</code> when a tenant is known (writer takes <code>tenant_id=job.tenant_id</code>); falls back to the run-scoped key when unknown (back-compat, reads use the stored key so old artifacts keep working).</td></tr>
+      <tr><td>T-2</td><td>Artifact access endpoints enforce tenant: the principal's tenant must equal the run's <code>chain</code>, else <strong>403 TENANT_MISMATCH</strong>. Admins bypass; runs with no recorded chain (legacy) are allowed (cannot isolate what isn't tagged). Applies to <code>/artifacts/{id}/download</code>, <code>/runs/{id}/artifacts</code>, <code>/runs/{id}/source-files</code>, <code>/runs/{id}/source-files/{filename}</code>.</td></tr>
+      <tr><td>T-3</td><td><em>(scope-extended per senior review)</em> Same gate on the run-detail + list endpoints, which were the same isolation family: <code>GET /runs/{id}</code> (exposes artifact keys, audit, approvals) returns 403 cross-tenant; <code>GET /runs</code> filters to the principal's tenant (+ legacy), admins see all.</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Design</h2>
+    <h3>D-1/D-2 — downloads as evidence (<code>browser_worker.py</code>)</h3>
+    <p>Add <code>downloads: list[dict] = field(default_factory=list)</code> to <code>EvidenceBundle</code>. In <code>_fetch_via_recording</code>, after replay: <code>downloads = [{"filename": d["filename"], "artifact_id": d["minio_key"], "size_bytes": d["size_bytes"]} for d in result.downloads if d.get("minio_key")]</code> (<code>minio_key</code> holds the artifact id returned by <code>add_artifact</code>). Returned in <code>evidence.to_dict()</code> → orchestration reads <code>result["evidence"]["downloads"]</code> and feeds <code>artifact_id</code> to the next step.</p>
+    <h3>T-1 — tenant-prefixed keys</h3>
+    <p><code>_MinIOArtifactWriter(store, run_id, tenant_id=None)</code>; <code>upload()</code> key = <code>tenants/{tenant_id}/runs/{run_id}/browser/{uuid}-{name}</code> when <code>tenant_id</code> else the existing <code>runs/{run_id}/...</code>. Call sites pass <code>tenant_id=job.tenant_id</code>. The DB stores the full key in <code>artifacts.path</code>, so the download endpoint serves both old and new keys unchanged.</p>
+    <h3>T-2 — tenant access check (<code>routes_runs_views.py</code>)</h3>
+    <pre>def _assert_run_tenant(store, run_id, p):
+    if p.is_admin: return
+    run = store.get_run(run_id)
+    if not run: raise HTTPException(404, "run not found")
+    chain = (run.get("inputs_json") or {}).get("chain")
+    if not chain: return            # legacy/untenanted run
+    if getattr(p, "tenant_id", None) != chain:
+        raise HTTPException(403, {"error": "TENANT_MISMATCH", ...})</pre>
+    <p>Called at the top of each artifact/source-file endpoint (download_artifact resolves run via <code>get_artifact(id)["run_id"]</code> first).</p>
+  </section>
+
+  <section>
+    <h2>Tasks</h2>
+    <table>
+      <tr><th>#</th><th>Task</th><th>Status</th></tr>
+      <tr><td>95</td><td>downloads in EvidenceBundle + populate (D-1/D-2)</td><td><span class="badge b-warn">IN PROGRESS</span></td></tr>
+      <tr><td>96</td><td>tenant-prefixed keys + endpoint tenant check (T-1/T-2)</td><td><span class="badge b-warn">IN PROGRESS</span></td></tr>
+      <tr><td>97</td><td>spec · tests · security scan · deploy</td><td><span class="badge b-warn">IN PROGRESS</span></td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Verification</h2>
+    <ul>
+      <li>Unit: EvidenceBundle <code>downloads</code> populated from <code>result.downloads</code>; <code>to_dict()</code> includes it.</li>
+      <li>Unit: <code>_MinIOArtifactWriter.upload</code> with <code>tenant_id</code> → <code>put_object</code> Key starts with <code>tenants/&lt;t&gt;/runs/&lt;run&gt;/</code>; without → legacy <code>runs/&lt;run&gt;/</code>.</li>
+      <li>Unit: <code>_assert_run_tenant</code> — same tenant allow; mismatch 403; admin bypass; legacy (no chain) allow; missing run 404.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Open Questions / Out of scope</h2>
+    <ul>
+      <li><strong>Test-run persistence (#1)</strong> — <span class="badge b-ok">DONE (2026-05-29)</span> a test-run is not a real run, so its downloads now persist under a tenant+recording-scoped key <code>tenants/{tenant}/test-runs/{recording_id}/{uuid}-{name}</code> via <code>_TestRunArtifactWriter</code>, with each download carrying a <code>download_url</code> to a new prefix-validated streaming endpoint <code>GET /v1/agents/{agent}/recordings/{rec}/test-run/file?key=…</code>. Senior review hardened the <code>Content-Disposition</code> header (RFC 6266/5987) against the attacker-influenced filename.</li>
+      <li>Per-tenant bucket / object-lock policies — future; tenant-prefixed keys make this incremental.</li>
+      <li>Auto-mapping <code>downloads[].artifact_id</code> into a specific next-step input field is orchestration-template work; this spec guarantees the id is <em>available</em> in evidence.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Reviewer Log</h2>
+    <h3>Pass 1 — 2026-05-29</h3>
+    <p>Opus-4.7 senior review: fixed <strong>[P0]</strong> — the tenant gate read <code>inputs_json</code> directly, which is a JSON <em>string</em> under the SQLite test store (psycopg returns a dict) → would 500. Added <code>_run_chain()</code> that reads the parsed <code>inputs</code> key first, falling back to parsing the string. Fixed <strong>[P2]</strong> — <code>downloads</code> filtered to drop failed uploads (<code>artifact_id=None</code>). Reviewer flagged the run-detail/list leak as in-family → <strong>scope-extended to T-3</strong> (gated <code>GET /runs/{id}</code> + filtered <code>GET /runs</code>). Tests: 44 passed.</p>
+  </section>
+</div>
+</body>
+</html>

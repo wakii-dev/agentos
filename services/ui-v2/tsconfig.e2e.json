@@ -1,0 +1,24 @@
+{
+  "// doc": [
+    "Typecheck riêng cho lane E2E (Playwright chạy ở Node, không phải trong",
+    "browser bundle): tsconfig.json chính chỉ include 'src' nên e2e/ sẽ lọt",
+    "khỏi `check:ts`. Tách file để `check:e2e` bắt được type drift mà không",
+    "kéo lib Node vào bundle của app."
+  ],
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["node"],
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true
+  },
+  "include": ["e2e", "playwright.config.ts"]
+}

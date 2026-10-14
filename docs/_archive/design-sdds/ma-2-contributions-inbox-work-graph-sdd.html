@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MA-2 — Contributions + Inbox + Work Graph SDD</title>
+<style>
+:root { --bg: #fafafa; --surface: #fff; --ink: #1d1d1f; --muted: #6e6e73; --line: #e5e5ea; --accent: #0071e3; }
+@media (prefers-color-scheme: dark) { :root { --bg: #000; --surface: #1c1c1e; --ink: #f5f5f7; --muted: #86868b; --line: #38383a; --accent: #2997ff; } }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.6; padding: 3rem 1.5rem; max-width: 860px; margin: 0 auto; }
+h1 { font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 0.5rem; }
+h2 { font-size: 1.25rem; font-weight: 600; margin-top: 2.5rem; margin-bottom: 0.75rem; border-bottom: 1px solid var(--line); padding-bottom: 0.5rem; }
+h3 { font-size: 1rem; font-weight: 600; margin-top: 1.5rem; margin-bottom: 0.5rem; }
+p, li { color: var(--ink); font-size: 0.9375rem; }
+ul, ol { padding-left: 1.25rem; margin-bottom: 1rem; }
+li { margin-bottom: 0.25rem; }
+code { font-family: 'SF Mono', Menlo, monospace; font-size: 0.8125rem; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 0.125rem 0.375rem; }
+pre { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0; font-size: 0.8125rem; line-height: 1.5; }
+pre code { border: none; padding: 0; background: none; }
+table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 0.875rem; }
+th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; color: var(--muted); font-size: 0.8125rem; text-transform: uppercase; letter-spacing: 0.03em; }
+.meta { color: var(--muted); font-size: 0.8125rem; margin-bottom: 2rem; }
+.badge { display: inline-block; font-size: 0.6875rem; font-weight: 600; padding: 0.125rem 0.5rem; border-radius: 999px; background: var(--accent); color: #fff; }
+</style>
+</head>
+<body>
+
+<h1>MA-2 — Contributions + Inbox + Work Graph</h1>
+<p class="meta">Software Design Document · Sprint MA-2 · 2026-05-18 · Branch: ma-finance-multi-agent</p>
+
+<h2>Context</h2>
+<p>MA-2 wires the contribution and handoff_events persistence into the AgentRuntime invoke() contract (step 8/9), adds three new API endpoints for the Run Detail UX, and delivers UI components for the Agent Work Graph and Contribution Timeline. This builds on MA-0 (9 normalized tables) and MA-1 (13 registered agents).</p>
+
+<h2>Requirements</h2>
+<ul>
+<li>Persist <code>contributions</code> row after every agent invocation with correct role mapping</li>
+<li>Persist <code>handoff_events</code> row when result is terminal or has handoff_message</li>
+<li>Async insert (≤5ms overhead) for <code>risk_level='normal'</code>; sync durable for sensitive/risky_action</li>
+<li>DSL executor path: same contribution insert for v1 legacy steps</li>
+<li>Approval handler: insert reviewer contribution with agent_id='human_approver'</li>
+<li>GET /api/runs/{id}/contributions — ordered by decided_at ASC, display_name from snapshot</li>
+<li>GET /api/runs/{id}/agent-work — DAG nodes + edges + handoffs</li>
+<li>GET /api/inbox — superset of /api/approvals; backward-compat preserved</li>
+<li>UI: AgentWorkGraph (xyflow v12) + ContributionTimeline integrated into RunDetail</li>
+<li>12 contract tests covering all behaviors</li>
+</ul>
+
+<h2>Design Decisions</h2>
+
+<h3>Sync vs Async Insert per risk_level</h3>
+<p>For <code>risk_level='normal'</code> agents (majority of steps), contribution + handoff insert is dispatched via <code>asyncio.create_task</code> wrapping <code>asyncio.to_thread</code> (since Store uses synchronous sqlite3/psycopg connections). This ensures the invoke() hot path returns within the ≤5ms budget. For <code>risk_level in {'sensitive', 'risky_action'}</code>, the insert is <code>await</code>ed directly to guarantee durable persistence before the runtime returns control.</p>
+
+<h3>Role Enum Mapping</h3>
+<table>
+<tr><th>Condition</th><th>Role</th></tr>
+<tr><td>adapter_type == 'human_task'</td><td>reviewer</td></tr>
+<tr><td>agent_id == 'governance_finance_v1'</td><td>accountable</td></tr>
+<tr><td>All other adapters (activity, class, langgraph, external_service, composite_graph)</td><td>contributor</td></tr>
+</table>
+
+<h3>Work-Graph Schema</h3>
+<pre><code>{
+  "run_id": "run_xxx",
+  "nodes": [{ "task_id", "agent_id", "display_name", "capability", "status", "depends_on", "started_at", "finished_at", "summary" }],
+  "edges": [{ "from": "task_id", "to": "task_id", "type": "data|control" }],
+  "handoffs": [{ "from_agent_id", "to_agent_id_or_capability", "message", "status", "created_at" }]
+}</code></pre>
+<p>Nodes are sourced from <code>agent_invocations</code> (preferred) with fallback to <code>run_steps</code>. Edges are derived from sequential task ordering (MA-3b will add depends_on-based parallel edges). Handoffs read from <code>handoff_events</code> joined via invocation_id.</p>
+
+<h3>HandoffEvent Semantics (MA-2)</h3>
+<p><code>to_agent_id</code> and <code>to_capability</code> are NULL in MA-2 — the row records the agent-to-runtime handoff. MA-3a router will populate the target when it lands.</p>
+
+<h2>File Changes</h2>
+<table>
+<tr><th>File</th><th>Change</th></tr>
+<tr><td><code>services/runtime/agents/runtime.py</code></td><td>MODIFY — full contribution + handoff persistence at step 8/9; async/sync dispatch; _resolve_contribution_role helper</td></tr>
+<tr><td><code>services/runtime/executor.py</code></td><td>MODIFY — _insert_contribution + _insert_approval_contribution for DSL path</td></tr>
+<tr><td><code>services/api/app.py</code></td><td>MODIFY — 3 new endpoints: /api/runs/{id}/contributions, /api/runs/{id}/agent-work, /api/inbox</td></tr>
+<tr><td><code>services/ui/src/components/AgentWorkGraph.tsx</code></td><td>NEW — xyflow v12 DAG visualization</td></tr>
+<tr><td><code>services/ui/src/components/ContributionTimeline.tsx</code></td><td>NEW — ordered contribution table</td></tr>
+<tr><td><code>services/ui/src/pages-next/RunDetail.tsx</code></td><td>MODIFY — integrate both new components</td></tr>
+<tr><td><code>services/tests/test_ma2_contributions.py</code></td><td>NEW — 12 contract tests</td></tr>
+<tr><td><code>docs/design/ma-2-contributions-inbox-work-graph-sdd.html</code></td><td>NEW — this document</td></tr>
+</table>
+
+<h2>Verification</h2>
+<pre><code># MA-2 specific
+pytest services/tests/test_ma2_contributions.py -q
+# → 12 passed
+
+# Full regression
+pytest services/tests/ --ignore=services/tests/test_live_e2e.py \
+  --ignore=services/tests/test_browser_worker_real.py --ignore=services/tests/uat/ -q
+# → 167 passed, 2 skipped, 0 failed</code></pre>
+
+</body>
+</html>

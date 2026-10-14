@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Deep-Scan & Remediation Plan — Stability / Regression (teams·new + run + data integrity)</title>
+<style>
+  :root{
+    --bg:#fbfbfd; --surface:#ffffff; --surface-2:#f5f5f7; --ink:#1d1d1f; --ink-2:#6e6e73;
+    --line:#e3e3e6; --accent:#0071e3; --ok:#1d8a4e; --okbg:#e7f6ee; --warn:#9a6a00; --warnbg:#fff5e0;
+    --crit:#c5283d; --critbg:#fdeaed; --p0:#c5283d; --p1:#d2691e; --p2:#9a6a00; --p3:#6e6e73;
+    --code-bg:#f5f5f7; --shadow:0 1px 3px rgba(0,0,0,.06),0 8px 30px rgba(0,0,0,.05);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#000; --surface:#1c1c1e; --surface-2:#161618; --ink:#f5f5f7; --ink-2:#9a9aa0;
+      --line:#2c2c2e; --accent:#2997ff; --ok:#30d158; --okbg:#0e2a18; --warn:#ffd60a; --warnbg:#2a2206;
+      --crit:#ff453a; --critbg:#2a0e10; --p0:#ff453a; --p1:#ff9f0a; --p2:#ffd60a; --p3:#9a9aa0;
+      --code-bg:#161618; --shadow:0 1px 3px rgba(0,0,0,.5),0 8px 30px rgba(0,0,0,.4);
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.62; -webkit-font-smoothing:antialiased; font-size:17px;
+  }
+  .wrap{max-width:1040px; margin:0 auto; padding:64px 28px 120px}
+  header.hero{margin-bottom:56px}
+  .eyebrow{font-size:13px; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); font-weight:600; margin:0 0 14px}
+  h1{font-size:42px; line-height:1.1; letter-spacing:-.02em; font-weight:680; margin:0 0 18px}
+  h2{font-size:28px; letter-spacing:-.01em; font-weight:640; margin:64px 0 18px; padding-top:18px; border-top:1px solid var(--line)}
+  h3{font-size:21px; letter-spacing:-.01em; font-weight:620; margin:34px 0 12px}
+  h4{font-size:17px; font-weight:640; margin:22px 0 8px; color:var(--ink)}
+  p{margin:0 0 14px; color:var(--ink)}
+  .lede{font-size:20px; color:var(--ink-2); max-width:80ch}
+  .muted{color:var(--ink-2)}
+  a{color:var(--accent); text-decoration:none}
+  code{font-family:"SF Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.86em; background:var(--code-bg); padding:.12em .42em; border-radius:6px; border:1px solid var(--line)}
+  pre{background:var(--code-bg); border:1px solid var(--line); border-radius:12px; padding:16px 18px; overflow:auto; font-size:13.5px; line-height:1.5}
+  pre code{background:none;border:none;padding:0}
+  .card{background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:24px 26px; box-shadow:var(--shadow); margin:20px 0}
+  .grid{display:grid; gap:16px}
+  @media(min-width:720px){.grid.cols-2{grid-template-columns:1fr 1fr}.grid.cols-3{grid-template-columns:1fr 1fr 1fr}}
+  table{width:100%; border-collapse:collapse; margin:16px 0; font-size:14.5px}
+  th,td{text-align:left; padding:11px 12px; border-bottom:1px solid var(--line); vertical-align:top}
+  th{font-weight:620; color:var(--ink-2); font-size:12.5px; letter-spacing:.03em; text-transform:uppercase}
+  tbody tr:hover{background:var(--surface-2)}
+  .pill{display:inline-block; font-size:11.5px; font-weight:680; padding:3px 9px; border-radius:999px; letter-spacing:.02em; white-space:nowrap}
+  .p0{background:var(--critbg); color:var(--p0)} .p1{background:var(--warnbg); color:var(--p1)}
+  .p2{background:var(--warnbg); color:var(--p2)} .p3{background:var(--surface-2); color:var(--p3)}
+  .tag{display:inline-block;font-size:11.5px;font-weight:620;padding:3px 9px;border-radius:6px;background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line);margin:0 4px 4px 0}
+  .callout{border-left:3px solid var(--accent); background:var(--surface-2); border-radius:0 12px 12px 0; padding:14px 18px; margin:18px 0}
+  .callout.crit{border-color:var(--crit)} .callout.ok{border-color:var(--ok)} .callout.warn{border-color:var(--warn)}
+  ul,ol{margin:0 0 14px; padding-left:22px} li{margin:5px 0}
+  .kpi{display:flex; gap:14px; flex-wrap:wrap; margin:20px 0}
+  .kpi .box{flex:1; min-width:150px; background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:18px 20px; box-shadow:var(--shadow)}
+  .kpi .n{font-size:30px; font-weight:700; letter-spacing:-.02em}
+  .kpi .l{font-size:13px; color:var(--ink-2)}
+  .toc{columns:2; column-gap:34px; font-size:15px}
+  @media(max-width:640px){.toc{columns:1}}
+  .toc a{display:block; padding:3px 0; color:var(--ink)}
+  .stamp{font-size:13px; color:var(--ink-2); margin-top:8px}
+  .ws{display:flex; align-items:center; gap:10px; margin:0 0 6px}
+  .ws .badge{font-size:12px;font-weight:700;background:var(--accent);color:#fff;border-radius:8px;padding:3px 10px}
+  .check{list-style:none; padding-left:0}
+  .check li{padding-left:28px; position:relative}
+  .check li::before{content:"☐"; position:absolute; left:0; color:var(--ink-2)}
+  hr{border:none;border-top:1px solid var(--line);margin:28px 0}
+  .small{font-size:13.5px}
+  .right{text-align:right}
+  .nowrap{white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <p class="eyebrow">Deep-Scan · Remediation Plan · Plan-First (chưa code)</p>
+  <h1>Ổn định hoá AgentOps: teams·new, run, và toàn vẹn dữ liệu (ERD→ORM)</h1>
+  <p class="lede">Phân tích nguyên nhân gốc của tình trạng “bug &amp; regression liên tục”, với bằng chứng đã tái hiện được (file:line), và kế hoạch khắc phục + bổ sung regression / e2e / comprehensive UI test.</p>
+  <p class="stamp">Workspace <code>frt-aix-bo</code> · branch <code>fix/intake-readiness-parity-p2</code> (HEAD <code>1535bc5</code>, origin/ci <code>e229e07</code>) · 2026-06-17 · <strong>Re-scan v2 09:00</strong> sau MR 241–247 · Quyết định scope đã chốt → triển khai.</p>
+</header>
+
+<div class="callout">
+  <strong>TL;DR.</strong> Sự bất ổn không đến từ một bug đơn lẻ — nó đến từ <strong>3 lỗ hổng cấu trúc</strong> khiến lỗi lọt qua CI rồi nổ ở môi trường thật: (1) <strong>test chạy trên SQLite</strong> nên không thấy lỗi PostgreSQL; (2) <strong>migration vỡ trên DB trắng</strong> nên môi trường mới/DR không bootstrap được; (3) <strong>contract FE↔BE trôi liên tục</strong> (api.ts 60 lần đổi/60 ngày) làm teams·new/run âm thầm hỏng. Sửa gốc 3 cái này + đóng các P0/P1/P2 cụ thể bên dưới sẽ chặn vòng lặp regression.
+</div>
+
+<div class="kpi">
+  <div class="box"><div class="n" style="color:var(--p0)">2</div><div class="l">P0 đã tái hiện (test-fidelity, fresh-DB migrate crash)</div></div>
+  <div class="box"><div class="n" style="color:var(--p1)">1</div><div class="l">P1 đã tái hiện (orphan migration → draft crash)</div></div>
+  <div class="box"><div class="n" style="color:var(--p2)">11</div><div class="l">P2 (boundary drift, executor %s, mega-components, FK gaps)</div></div>
+  <div class="box"><div class="n">215/6</div><div class="l">focus suite: pass / skipped — 6 skip = <em>toàn bộ</em> test PG thật</div></div>
+</div>
+
+<div class="callout ok">
+  <strong>Re-scan v2 (sau MR 241–247) — 2026-06-17 09:00.</strong> Đã fetch &amp; re-verify trên HEAD mới (<code>1535bc5</code> / origin/ci <code>e229e07</code>). Các MR mới (<code>fix/intake-readiness-parity-p2</code>, <code>fix/teams-analyze-propose-flow-stability</code>) chỉ chạm intake builders + TeamCreation FE + tests.
+  <ul style="margin:10px 0 0">
+    <li><strong>ĐÃ FIX:</strong> teams <span class="pill p2">P2</span> <code>/validate</code> chết-từ-FE → đã wire <code>teamValidate</code> (<code>lib/api.ts:1114</code>, POST <code>/v1/teams/{id}/validate</code> → <code>TeamContractValidation</code>) + propose checklist UI. Gỡ khỏi scope.</li>
+    <li><strong>VẪN MỞ (re-verify trên HEAD mới):</strong> P0 test-fidelity (SQLite), <strong>D1</strong> fresh-DB migrate vẫn crash <code>UndefinedTable "workflows"</code>, <strong>D2</strong> orphan migration vẫn unwired, <strong>C4</strong> executor <code>?</code> vẫn ở <code>executor.py:168/182</code>, op-kind enum drift (agent-spec.ts/AgentIOFlow.tsx chưa có <code>llm_generate/derive_column/pivot/normalize</code>), unscoped <code>agents</code> read (<code>routes_teams.py:~407</code>), toàn bộ run-flow + data-integrity D3/D4/D5/D8.</li>
+    <li><strong>XẤU HƠN:</strong> <code>TeamCreation.tsx</code> tăng 2954 → <strong>3201 LOC</strong> (MR readiness thêm vào).</li>
+  </ul>
+</div>
+
+<div class="callout warn">
+  <strong>Quyết định scope đã chốt (user, 09:00):</strong>
+  <span class="tag">① Xoá SQLite vĩnh viễn — test PG-only</span>
+  <span class="tag">② Tách mega-component = PR sau</span>
+  <span class="tag">③ Fix <code>task_id</code> TEXT→UUID</span>
+  <span class="tag">④ schemathesis = làm luôn (in scope)</span>
+</div>
+
+<h2 id="toc">Mục lục</h2>
+<div class="toc card">
+  <a href="#method">1 · Phương pháp &amp; bằng chứng</a>
+  <a href="#root">2 · Nguyên nhân gốc (vì sao regression liên tục)</a>
+  <a href="#f-data">3 · Findings — Toàn vẹn dữ liệu (ERD→ORM)</a>
+  <a href="#f-teams">4 · Findings — teams·new</a>
+  <a href="#f-run">5 · Findings — run</a>
+  <a href="#tech">6 · Quyết định kỹ thuật (Context7-verified)</a>
+  <a href="#plan">7 · Kế hoạch khắc phục (Workstream A–E)</a>
+  <a href="#tests">8 · Chiến lược test (regression / e2e / UI)</a>
+  <a href="#phasing">9 · Phân kỳ &amp; thứ tự</a>
+  <a href="#exit">10 · Exit criteria</a>
+  <a href="#risk">11 · Rủi ro · ngoài phạm vi · câu hỏi</a>
+</div>
+
+<h2 id="method">1 · Phương pháp &amp; bằng chứng</h2>
+<p>Quét đọc-only, không sửa code. Kết hợp: phân tích git-churn 60 ngày, chạy thử test suite, chạy <em>thật</em> trên PostgreSQL của kind cluster <code>ho-agentops</code> (port-forward <code>localhost:5433</code>, DB throwaway — không đụng DB dev <code>agentops</code>), và 3 sub-agent map song song (teams·new / run / ERD→ORM) ghi ra <code>docs/_handoff/scan-*.md</code>.</p>
+
+<h4>Git churn 60 ngày (top hotspots) — trùng khớp đúng vùng user nêu</h4>
+<table>
+  <thead><tr><th>File</th><th class="right">#commits</th><th>Vùng</th></tr></thead>
+  <tbody>
+    <tr><td><code>services/api/app.py</code></td><td class="right">74</td><td>API bootstrap</td></tr>
+    <tr><td><code>services/ui/src/lib/api.ts</code></td><td class="right">60</td><td>FE↔BE contract</td></tr>
+    <tr><td><code>services/ui/src/pages-next/TeamCreation.tsx</code></td><td class="right">56</td><td>teams·new (UI)</td></tr>
+    <tr><td><code>services/runtime/migrations/__init__.py</code></td><td class="right">42</td><td>ERD / migrations</td></tr>
+    <tr><td><code>services/api/routes_teams.py</code></td><td class="right">39</td><td>teams·new (API)</td></tr>
+    <tr><td><code>services/ui/src/types/api.ts</code></td><td class="right">32</td><td>FE↔BE contract</td></tr>
+    <tr><td><code>services/api/routes_runs.py</code> · <code>RunDetail.tsx</code> · <code>RunNew.tsx</code></td><td class="right">22·19·18</td><td>run</td></tr>
+    <tr><td><code>services/runtime/store.py</code></td><td class="right">20</td><td>ORM layer</td></tr>
+  </tbody>
+</table>
+<p class="small muted">Đọc theo churn: <code>api.ts</code>+<code>types/api.ts</code> (92 commits gộp) = contract đang trôi liên tục; <code>migrations/__init__.py</code> (42) + <code>store.py</code> (20) = lớp dữ liệu liên tục bị vá. Đây là chữ ký của “regression liên tục”.</p>
+
+<h2 id="root">2 · Nguyên nhân gốc</h2>
+<div class="grid cols-3">
+  <div class="card">
+    <h4>① Test mù với lỗi thật</h4>
+    <p class="small">Toàn bộ backend test chạy trên <strong>SQLite</strong> (<code>conftest.py</code> ép <code>AGENTOPS_DB_URL=sqlite://…</code>, monkeypatch <code>SessionVault</code>). Production là PostgreSQL-only. JSONB, <code>ON CONFLICT</code>, generated columns, advisory lock, CHECK constraint, <code>%s</code> placeholder… <em>không bao giờ được test</em>. CI xanh ≠ prod chạy.</p>
+  </div>
+  <div class="card">
+    <h4>② Môi trường trôi (drift)</h4>
+    <p class="small">Migration chỉ đúng trên DB <em>đã drift sẵn</em>. DB trắng → <strong>crash</strong>. Mỗi env (ci/uat/prod/dev) có schema hơi khác → bug “chạy máy này, hỏng máy kia”. Schema SQLite cho test là một bản <em>chép tay thứ hai</em> (~15 self-heal ALTER) → drift kép.</p>
+  </div>
+  <div class="card">
+    <h4>③ Contract trôi (FE↔BE)</h4>
+    <p class="small"><code>types/api.ts</code> viết tay, lệch dần khỏi response thật của backend. Lỗi không crash — nó <em>âm thầm xuống cấp</em> (render token thô, field <code>undefined</code>, status không nhận diện). Sửa được chỗ này thì chỗ kia lại lệch.</p>
+  </div>
+</div>
+<div class="callout warn"><strong>Hệ quả:</strong> đội ngũ vá lỗi theo triệu chứng ở vùng SQLite-xanh, lỗi gốc nằm ở mặt tiếp giáp DB-thật và contract → vá xong lại tái phát ở chỗ khác. Phải đóng <em>cơ chế</em>, không chỉ đóng từng bug.</p></div>
+
+<h2 id="f-data">3 · Findings — Toàn vẹn dữ liệu (ERD→ORM)</h2>
+<p class="muted small">Đầy đủ: <code>docs/_handoff/scan-data-integrity.md</code> (68 bảng public introspect từ DB dev thật; ERD dựng từ <code>migrations/</code>; D1/D2 tái hiện trên DB throwaway).</p>
+<table>
+  <thead><tr><th>#</th><th>Sev</th><th>Vấn đề</th><th>Bằng chứng (file:line)</th></tr></thead>
+  <tbody>
+    <tr><td>A</td><td><span class="pill p0">P0</span></td><td><strong>Test-fidelity:</strong> backend test chạy SQLite; 6 test PG thật bị skip (chỉ chạy khi <code>AGENTOPS_TEST_PG_URL</code> set). Tôi set URL → 6/6 <strong>pass</strong>, chứng tỏ harness chạy được nhưng đang tắt mặc định.</td><td><code>services/tests/conftest.py</code> (_ensure_test_db_url) · <code>pg_like_adapter.py</code> · <code>test_migration_pg_integration.py</code></td></tr>
+    <tr><td>D1</td><td><span class="pill p0">P0</span></td><td><strong>Migrate vỡ trên DB trắng</strong> (đã tái hiện): Phase-4 <code>CREATE INDEX … ON workflows</code> chạy <em>trước</em> khi Phase-3 tạo bảng <code>workflows</code> → <code>UndefinedTable: relation "workflows" does not exist</code>. Chặn bootstrap env mới / DR.</td><td><code>migrate.py:54-57</code> · <code>migrations/__init__.py:367</code> (_apply_workflows_tenant_postgres) · <code>migrations/workflows_tenant.py:38</code> · bảng tạo ở <code>migrations_phase3.py:60</code></td></tr>
+    <tr><td>D2</td><td><span class="pill p1">P1</span></td><td><strong>Orphan migration</strong> (đã tái hiện): <code>workflow_drafts_extend.sql</code> không được wire vào apply chain; repo INSERT <code>owner_role/created_by/published_at</code> mà base CREATE không có → <code>UndefinedColumn: owner_role</code> trên DB mới. SQLite + DB dev drifted đều che lỗi.</td><td><code>migrations/phase4/workflow_drafts_extend.sql</code> (unwired) · <code>api/repos/workflow_drafts.py:87-90</code> · base CREATE <code>migrations/__init__.py:314</code></td></tr>
+    <tr><td>D3</td><td><span class="pill p2">P2</span></td><td><strong>Type mismatch + thiếu FK:</strong> <code>agent_invocations.task_id</code> là <code>TEXT</code> nhưng <code>tasks.id</code> là <code>UUID</code> → không join được, không thể đặt FK.</td><td><code>migrations/__init__.py:212</code> · <code>phase4/phase4b_tasks_extend.sql</code></td></tr>
+    <tr><td>D4/D5</td><td><span class="pill p2">P2</span></td><td><strong>Thiếu FK lineage/seam:</strong> <code>contributions.invocation_id</code>, <code>evidence_refs.invocation_id</code>, <code>idempotency_keys.invocation_id</code>, <code>session_agent_binding</code>, <code>team_chat_messages.session_id</code> → có thể sinh hàng mồ côi (cleanup chỉ ở tầng app).</td><td><code>migrations/audit_core_fk.py</code> · <code>migrations/team_chat_messages.py</code></td></tr>
+    <tr><td>D8</td><td><span class="pill p2">P2</span></td><td><strong>JSONB không validate ở boundary:</strong> <code>team_sessions.data</code>, <code>team_chat_messages.tool_calls</code>, <code>approvals.signatures_json</code> — blob hỏng → KeyError/None lúc runtime thay vì bị từ chối lúc ghi.</td><td><code>api/teams_session_store.py:97-126</code> · <code>store.py</code> _approval_view</td></tr>
+    <tr><td>—</td><td><span class="pill p2">P2</span></td><td><strong>Tenant-cột “trang trí”:</strong> <code>tenant_id</code> denorm trên <code>agent_invocations/contributions/handoff_events</code> được ghi nhưng <em>không bao giờ đọc</em>; idempotency-cache đọc bỏ qua tenant.</td><td><code>agents/runtime.py:297</code></td></tr>
+  </tbody>
+</table>
+<div class="callout ok"><strong>Tích cực (không cần đụng):</strong> vocab status CHECK ở DB khớp đúng với code ghi (không drift status); reads của <code>runs/approvals/audit_events/team_sessions</code> đều tenant-scope nghiêm ngặt, fail-closed.</div>
+
+<h2 id="f-teams">4 · Findings — teams·new</h2>
+<p class="muted small">Đầy đủ: <code>docs/_handoff/scan-teams-new.md</code>. FE kỷ luật tốt (1 reducer thuần, try/catch + toast khắp nơi, <em>không</em> <code>as any</code>/raw fetch). 0 P0/0 P1 — rủi ro tập trung ở drift contract (xuống cấp âm thầm) + 1 read xuyên tenant + mega-component.</p>
+<table>
+  <thead><tr><th>Sev</th><th>Vấn đề (boundary producer→consumer)</th><th>file:line (cả 2 phía)</th></tr></thead>
+  <tbody>
+    <tr><td><span class="pill p2">P2</span></td><td><strong>Read <code>agents</code> không có predicate tenant</strong> — id team-generated không prefix tenant → va chạm id xuyên tenant hydrate sai recording của tenant khác (app 2-tenant FPTShop/Long Châu).</td><td><code>routes_teams.py:408</code></td></tr>
+    <tr><td><span class="pill p2">P2</span></td><td><strong>Op-kind enum drift:</strong> BE phát <code>llm_generate</code>/<code>derive_column</code>/<code>pivot</code> nhưng FE union/switch thiếu → render token thô (“llm_generate”) trong danh sách “Thao tác”.</td><td><code>spec_generator.py:70-110</code> · <code>_intake_build_transforms.py:130,148</code> → <code>types/agent-spec.ts:6-14</code> · <code>AgentIOFlow.tsx:52</code></td></tr>
+    <tr><td><span class="pill p2">P2</span></td><td><strong><code>/validate</code> chết từ FE:</strong> BE dựng checklist contract nhưng không có method FE nào gọi → người dùng wizard cổ điển không thấy ✅/⚠️/❌ pre-flight; lỗi chỉ hiện thành toast 422 lúc Activate.</td><td><code>routes_teams.py:990</code> → (không có ở <code>lib/api.ts</code>)</td></tr>
+    <tr><td><span class="pill p2">P2</span></td><td><strong><code>/directive/approve</code> đa hình:</strong> 1 endpoint trả 3 shape (graph/spec/decompose) phân biệt chỉ ở server → FE đọc nhầm wrapper ⇒ <code>graph:undefined</code>.</td><td><code>routes_teams_directives.py:260/310</code> → <code>lib/api.ts:1042/1050</code></td></tr>
+    <tr><td><span class="pill p3">P3</span></td><td>Các lệch nhỏ: <code>clarification_needed</code> type nói dối; branch-rule <code>{condition,branches}</code> map thiếu action; soft-warn cột bỏ sót <code>conditions[]</code>.</td><td><code>routes_teams_directives.py:119</code> · <code>job_analyzer.py:114</code> · <code>opChainHelpers.ts</code></td></tr>
+    <tr><td><span class="pill p2">P2</span></td><td><strong>Mega-component:</strong> <code>TeamCreation.tsx</code> = <strong>2954 LOC</strong> / 56 commits / 98 hook calls — gấp ~10× guardrail 300 LOC; tâm chấn regression.</td><td><code>pages-next/TeamCreation.tsx</code></td></tr>
+  </tbody>
+</table>
+
+<h2 id="f-run">5 · Findings — run</h2>
+<p class="muted small">Đầy đủ: <code>docs/_handoff/scan-run-flow.md</code>. Đã được hardening nhiều (terminal-state guard, dual-engine parity, fail-loud refs, tenant gates). 0 P0/0 P1.</p>
+<table>
+  <thead><tr><th>Sev</th><th>Vấn đề</th><th>file:line</th></tr></thead>
+  <tbody>
+    <tr><td><span class="pill p2">P2</span></td><td><strong>Executor dùng <code>?</code> placeholder trên psycopg</strong> (đã verify): <code>UPDATE runs SET workspace=? WHERE run_id=?</code> — psycopg cần <code>%s</code> → crash trên Postgres, bị SQLite TestStore che; run kẹt “running”. Đúng anti-pattern “SQLite che lỗi prod”.</td><td><code>executor.py:168</code> &amp; <code>:182</code></td></tr>
+    <tr><td><span class="pill p2">P2</span></td><td><strong>SSE <code>step.*</code>/<code>approval.*</code> bị bỏ:</strong> backend publish mọi event lên topic run, nhưng FE chỉ invalidate khi <code>agent.transitioned</code>‖<code>run.*</code> → liveness per-node chỉ dựa poll 5s (comment “live SSE” nói quá).</td><td><code>store.py:772</code> → <code>useAgentWork.ts:40</code></td></tr>
+    <tr><td><span class="pill p2">P2</span></td><td><strong>Mega-components:</strong> <code>RunNew.tsx</code> 852 LOC, <code>RunDetail.tsx</code> 603 LOC — vượt guardrail 500.</td><td><code>pages-next/RunNew.tsx</code> · <code>RunDetail.tsx</code></td></tr>
+    <tr><td><span class="pill p3">P3</span></td><td><strong>Status <code>completed</code> ma:</strong> có trong FE union + 2 STATUS_MAP + TERMINAL_RUN_STATUSES nhưng backend không bao giờ phát.</td><td><code>types/api.ts:17</code> vs <code>status_checks.py:64</code></td></tr>
+    <tr><td><span class="pill p3">P3</span></td><td><strong>Lỗi per-node rớt</strong> trên definition path; <strong>node cancelled kẹt “running”</strong> (cancel không finish run_steps); <strong><code>initiator</code> object luôn null</strong> (typed object nhưng hardcode None).</td><td><code>_runs_helpers.py:555</code> · <code>routes_runs.py:393</code> · <code>routes_runs_views.py:238</code></td></tr>
+  </tbody>
+</table>
+
+<h2 id="tech">6 · Quyết định kỹ thuật (Context7-verified)</h2>
+<table>
+  <thead><tr><th>Quyết định</th><th>Lựa chọn</th><th>Lý do · trạng thái verify</th></tr></thead>
+  <tbody>
+    <tr><td>Test DB (PG-only)</td><td><strong>psycopg + kind PG; xoá SQLite</strong> (throwaway-DB fixture mặc định)</td><td><span class="tag">No new dep</span> Tái dùng pattern đã chứng minh ở <code>test_migration_pg_integration.py</code>. Tuân <code>infrastructure.md</code> (PG-only). Tôi đã chạy thật: 6/6 PG test pass. Xoá <code>pg_like_adapter.py</code> + <code>TestStore</code> SQLite.</td></tr>
+    <tr><td>Diệt drift FE↔BE</td><td><strong>openapi-typescript</strong> (v7, <code>openapi-ts.dev</code>)</td><td><span class="tag">Context7 ✓</span> Sinh <code>types/api.ts</code> từ <code>/openapi.json</code> (backend đã expose — <code>app.py:289</code> FastAPI mặc định). CLI: <code>npx openapi-typescript &lt;schema&gt; -o &lt;out.d.ts&gt;</code>. Zero-runtime. Biến contract thành single-source-of-truth + CI drift-check.</td></tr>
+    <tr><td>E2E UI</td><td><strong>Playwright ^1.49</strong> (đang có)</td><td><span class="tag">Existing</span> Tái dùng harness <code>e2e/comprehensive</code> (04-run-new, 06-run-detail, 09-team-creation-real, 05-runs-list) + <code>usecases/*</code> + auth states.</td></tr>
+    <tr><td>UI unit/component</td><td><strong>Vitest ^2.1.9 + Testing Library + jest-axe</strong> (đang có)</td><td><span class="tag">Existing</span> Test reducer/mappers/boundary + a11y.</td></tr>
+    <tr><td>API contract fuzz <strong>(in scope)</strong></td><td><strong>schemathesis</strong></td><td><span class="tag">Context7 ✓</span> Property-based test app FastAPI từ <code>/openapi.json</code> — bắt lỗi shape/edge/status tự động. Chạy trên harness PG-only mới. Đã chốt làm luôn (decision ④).</td></tr>
+  </tbody>
+</table>
+<p class="small muted">Ghi chú phiên bản: Playwright <code>^1.49</code>, Vitest <code>^2.1.9</code>, zod <code>^4.4.3</code> đang hơi sau bản mới nhất; <strong>không</strong> nâng cấp trong phạm vi này (out of scope) — dùng đúng bản đang có để tránh nhiễu.</p>
+
+<h2 id="plan">7 · Kế hoạch khắc phục</h2>
+
+<div class="card">
+  <div class="ws"><span class="badge">A</span><h3 style="margin:0">Xoá SQLite vĩnh viễn — harness PostgreSQL-only (keystone)</h3></div>
+  <p>Biến “CI xanh” thành “CI xanh = prod chạy”, và tuân <code>infrastructure.md</code> (PG-only, không SQLite kể cả test). Đây là đòn bẩy cao nhất. Làm <strong>phân kỳ, suite luôn xanh từng bước</strong> — không big-bang.</p>
+  <ul>
+    <li><strong>A1.</strong> Fixture nền: <code>pg_store</code>/<code>pg_conn</code> tạo DB throwaway trên kind PG, chạy <em>migrate chain thật</em>, yield <code>Store(pg_url)</code>, drop sau test (đúng pattern <code>test_migration_pg_integration.py</code>). Session-scoped template DB + per-test truncate để nhanh.</li>
+    <li><strong>A2.</strong> Đảo mặc định trong <code>conftest.py</code>: bỏ ép <code>AGENTOPS_DB_URL=sqlite</code> → trỏ test vào PG throwaway; bỏ monkeypatch <code>SessionVault</code> in-memory → dùng <code>SessionVault</code> PG thật.</li>
+    <li><strong>A3.</strong> <strong>Xoá vĩnh viễn</strong>: <code>services/tests/pg_like_adapter.py</code>, nhánh <code>TestStore</code>/<code>_SQLITE_SCHEMA</code> trong <code>test_store_fixture.py</code>, và mọi nhánh <code>sqlite</code> trong <code>store.Store()</code> factory + runtime. Grep <code>sqlite</code> = 0 ngoài tài liệu lịch sử.</li>
+    <li><strong>A4.</strong> Sweep 371 test: chuyển sang <code>pg_store</code>; test thuần-unit (không DB) giữ nguyên. Chạy theo nhóm, sửa lỗi PG lộ ra (đây chính là regression đang bị ẩn).</li>
+    <li><strong>A5.</strong> CI: job backend chạy PG (kind/service container), set <code>AGENTOPS_TEST_PG_URL</code>; <code>Makefile</code> <code>test</code> = PG; <code>README</code> cập nhật. Gỡ <code>sqlite:</code>, <code>*.db</code>, <code>tmp/*.sqlite</code> rác khỏi repo + <code>.gitignore</code>.</li>
+  </ul>
+  <p class="small muted"><strong>Acceptance:</strong> <code>grep -ri sqlite services/</code> = 0 (trừ doc); toàn suite chạy trên PG; D1/D2/C4 có test PG <em>fail trước, pass sau</em> fix. Phòng rủi ro: làm sau khi fixture PG xanh, từng nhóm test, suite không bao giờ đỏ qua đêm.</p>
+</div>
+
+<div class="card">
+  <div class="ws"><span class="badge">B</span><h3 style="margin:0">Data Integrity — đóng P0/P1 + FK (mỗi fix kèm regression test PG)</h3></div>
+  <ul>
+    <li><strong>B1 [P0].</strong> Sửa thứ tự migrate: tạo <code>workflows</code> (Phase-3 core) <em>trước</em> các migration Phase-4 tham chiếu nó (<code>workflows_tenant</code>, <code>runs_workflow_fk</code>, <code>workflow_session_link</code>). Đảm bảo idempotent + chạy được trên DB trắng <em>và</em> DB đã drift. Regression: “fresh-DB migrate” PG.</li>
+    <li><strong>B2 [P1].</strong> Wire <code>workflow_drafts_extend.sql</code> vào apply chain (hoặc gộp 3 cột vào base CREATE). Regression: tạo draft trên DB mới-migrate PG.</li>
+    <li><strong>B3 [P2].</strong> Thêm FK còn thiếu (D4/D5) + sửa type mismatch <code>agent_invocations.task_id</code>→UUID (D3) <em>hoặc</em> ghi ADR nếu giữ TEXT có chủ đích. Backfill-safe, <code>NOT VALID</code>→<code>VALIDATE</code> theo pattern <code>status_checks</code>.</li>
+    <li><strong>B4 [P2].</strong> Validate JSONB ở boundary (D8): pydantic/zod-tại-ghi cho <code>team_sessions.data</code>, <code>signatures_json</code> — từ chối blob hỏng thay vì KeyError runtime.</li>
+    <li><strong>B5 [P2].</strong> Tenant-cột “trang trí”: hoặc enforce ở read (idempotency-cache <code>agents/runtime.py:297</code> + contributions/handoff), hoặc gỡ quảng cáo “isolation”. Quyết định + ADR.</li>
+  </ul>
+  <p class="small muted"><strong>Acceptance:</strong> fresh-DB migrate PG xanh + idempotent; draft-create PG xanh; FK tồn tại (introspect); JSONB hỏng bị từ chối có test.</p>
+</div>
+
+<div class="card">
+  <div class="ws"><span class="badge">C</span><h3 style="margin:0">Boundary Contract — diệt drift tại gốc</h3></div>
+  <ul>
+    <li><strong>C1.</strong> Sinh types từ OpenAPI: <code>npx openapi-typescript /openapi.json -o src/types/api.gen.ts</code>; <code>types/api.ts</code> re-export từ generated. CI check: gen lại &amp; <code>git diff --exit-code</code> ⇒ contract trôi thì đỏ build.</li>
+    <li><strong>C2 [P2].</strong> Fix các mismatch cụ thể: op-kind enum (thêm <code>llm_generate/derive_column/pivot</code> + case <code>describeOp</code>); <code>/directive/approve</code> trả field <code>kind</code> để FE discriminate; wire <code>teamValidate</code> hiển thị <code>blocking[]</code> pre-flight.</li>
+    <li><strong>C3 [P2].</strong> Run: bỏ status <code>completed</code> ma; fix <code>initiator</code> shape; đọc per-node <code>error</code> từ fallback run_steps; finish run_steps khi cancel; (tuỳ chọn) FE invalidate trên <code>step.*</code>.</li>
+    <li><strong>C4 [P2].</strong> Fix <code>executor.py:168/182</code> <code>?</code>→<code>%s</code> (hoặc qua <code>store._exec</code>). Regression: <code>Executor.start</code> trên PG.</li>
+    <li><strong>C5 [P2].</strong> Thêm predicate tenant cho read <code>agents</code> ở <code>routes_teams.py:408</code> (hoặc chứng minh id global-unique + tenant-owned).</li>
+  </ul>
+  <p class="small muted"><strong>Acceptance:</strong> CI contract-drift check bật &amp; xanh; mỗi mismatch có test (component/contract) trace 1 giá trị qua boundary.</p>
+</div>
+
+<div class="card">
+  <div class="ws"><span class="badge">D</span><h3 style="margin:0">Tests — regression + e2e + comprehensive UI</h3></div>
+  <p>Xem ma trận chi tiết ở §8. Tóm tắt deliverable:</p>
+  <ul>
+    <li><strong>D1.</strong> Regression backend (pytest, real-PG lane): fresh-DB migrate, draft-create, executor-start, teams round-trip (analyze→propose→activate), run lifecycle status transitions, tenant-scope.</li>
+    <li><strong>D2.</strong> E2E (Playwright, harness sẵn có): teams·new full wizard; run new→detail→cancel; render status đầy đủ.</li>
+    <li><strong>D3.</strong> UI component (Vitest+RTL): <code>draftReducer</code>, boundary mappers, RunDetail STATUS_MAP coverage, error/empty states; a11y (jest-axe) cho TeamCreation/RunNew/RunDetail.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <div class="ws"><span class="badge">E</span><h3 style="margin:0">Structural — tách mega-component (phân kỳ sau)</h3></div>
+  <p>Tách <code>TeamCreation.tsx</code> (2954) → panels per-phase + hooks; <code>RunNew.tsx</code> (852) / <code>RunDetail.tsx</code> (603) → sub-components, về dưới guardrail 300/500. Reducer thuần đã làm việc này an toàn. <em>Phụ thuộc C1 (types) để tách không vỡ contract.</em> Có thể tách thành PR riêng sau khi A–D xanh.</p>
+</div>
+
+<h2 id="tests">8 · Chiến lược test (ma trận)</h2>
+<table>
+  <thead><tr><th>Tầng</th><th>Công cụ</th><th>Ca test chính</th><th>Bắt được finding</th></tr></thead>
+  <tbody>
+    <tr><td>Migration / ERD (real-PG)</td><td>pytest <code>@pytest.mark.pg</code></td><td>fresh-DB apply + idempotent; draft-create; FK tồn tại; CHECK reject; JSONB reject</td><td>A,D1,D2,D3,D4,D8</td></tr>
+    <tr><td>Store / ORM (real-PG)</td><td>pytest <code>@pytest.mark.pg</code></td><td>create_run/step round-trip; <code>%s</code> placeholder; <code>RETURNING</code> multi-col; tenant-scope reads</td><td>A,C4,tenant</td></tr>
+    <tr><td>Route round-trip (real-PG)</td><td>pytest + TestClient</td><td>teams analyze→propose→activate; run start→get→cancel; 403 xuyên tenant</td><td>teams·new, run, C5</td></tr>
+    <tr><td>Contract (FE↔BE)</td><td>openapi-typescript drift-check + (tuỳ chọn) schemathesis</td><td>generated types == committed; op-kind enum; <code>/directive/approve</code> kind; status vocab</td><td>C1,C2,C3</td></tr>
+    <tr><td>UI component</td><td>Vitest + Testing Library</td><td>draftReducer invariants; boundary mappers; RunDetail status coverage; error/empty/loading</td><td>teams·new, run P3</td></tr>
+    <tr><td>E2E</td><td>Playwright (harness sẵn)</td><td>teams·new wizard end-to-end; run new→detail→cancel; render mọi status</td><td>full-flow regression</td></tr>
+    <tr><td>A11y</td><td>jest-axe</td><td>TeamCreation / RunNew / RunDetail không vi phạm a11y</td><td>frontend.md P1</td></tr>
+  </tbody>
+</table>
+
+<h2 id="phasing">9 · Phân kỳ &amp; thứ tự</h2>
+<table>
+  <thead><tr><th>Phase</th><th>Nội dung</th><th>Gate ra</th></tr></thead>
+  <tbody>
+    <tr><td><strong>0 · Keystone</strong></td><td>Workstream A (real-PG lane) + viết test PG <em>fail</em> tái hiện D1/D2/C4</td><td>Lane PG chạy; D1/D2/C4 đỏ đúng như mô tả</td></tr>
+    <tr><td><strong>1 · P0/P1</strong></td><td>B1 (migrate order), B2 (orphan migration), C4 (executor %s)</td><td>fresh-DB migrate xanh + idempotent; draft-create xanh; executor-start PG xanh</td></tr>
+    <tr><td><strong>2 · Contract P2</strong></td><td>C1 (openapi-typescript + CI drift), C2/C3 (mismatch teams/run), C5 (tenant read)</td><td>drift-check xanh; mismatch có test; 403 xuyên tenant</td></tr>
+    <tr><td><strong>3 · Integrity P2</strong></td><td>B3 (FK + type), B4 (JSONB validate), B5 (tenant col decision + ADR)</td><td>FK introspect; JSONB reject test; ADR merged</td></tr>
+    <tr><td><strong>4 · Tests</strong></td><td>D1/D2/D3 đầy đủ regression + e2e + UI + a11y</td><td>toàn bộ lane xanh; coverage vùng teams·new/run tăng</td></tr>
+    <tr><td><strong>5 · Structural</strong></td><td>Workstream E tách mega-component (PR riêng)</td><td>file &lt; guardrail; e2e vẫn xanh</td></tr>
+  </tbody>
+</table>
+<p class="small muted">Triển khai theo <code>PROMPT_TEMPLATE.md</code>: mỗi stage có sub-agent DAG + SDD song song (<code>docs/design/deepscan-stability.html</code>) + scope-completeness check; stage cuối có senior review (loop) + security scan trước commit. Autonomous sau khi approve.</p>
+
+<h2 id="exit">10 · Exit criteria</h2>
+<ul class="check">
+  <li>Real-PG test lane tồn tại, chạy trong CI, gate merge (Workstream A).</li>
+  <li>Fresh-DB migrate PG xanh + idempotent (D1); draft-create PG xanh (D2).</li>
+  <li><code>executor.py</code> chạy được trên Postgres, có regression test PG (C4).</li>
+  <li>openapi-typescript drift-check bật &amp; xanh; các mismatch P2 teams/run đã đóng + có test (C1/C2/C3).</li>
+  <li>FK lineage thêm / type mismatch giải quyết (hoặc ADR); JSONB validate ở boundary (B3/B4).</li>
+  <li>Tenant: read <code>agents</code> teams scope tenant; quyết định tenant-col denorm + ADR (C5/B5).</li>
+  <li>Regression + e2e (teams·new, run) + comprehensive UI + a11y xanh (Workstream D).</li>
+  <li>SDD đầy đủ tại <code>docs/design/</code>; senior review APPROVED (0 P0–P1); security scan CLEAN.</li>
+  <li>(Phân kỳ) mega-component về dưới guardrail (Workstream E).</li>
+</ul>
+
+<h2 id="risk">11 · Rủi ro · Ngoài phạm vi · Câu hỏi</h2>
+<h4>Rủi ro &amp; giảm thiểu</h4>
+<ul>
+  <li><strong>Sửa thứ tự migrate có thể ảnh hưởng DB đã drift.</strong> → Test trên cả DB trắng <em>và</em> snapshot schema giống dev; giữ idempotent; không xoá/migrate <code>agentops</code> dev (chỉ throwaway DB). PROD migrate là Helm pre-upgrade gate, fail-loud.</li>
+  <li><strong>openapi-typescript đổi shape <code>types/api.ts</code> hàng loạt.</strong> → Generated file riêng (<code>api.gen.ts</code>), <code>api.ts</code> re-export; đổi từng phần; CI diff-check để kiểm soát.</li>
+  <li><strong>Real-PG lane làm CI chậm hơn.</strong> → Chỉ subset <code>-m pg</code> data-touching; SQLite vẫn là lane nhanh cho phần còn lại.</li>
+</ul>
+<h4>Ngoài phạm vi (đợt này)</h4>
+<p class="small">Nâng cấp Playwright/Vitest/zod; gỡ bỏ hoàn toàn SQLite TestStore (chuyển dần, không big-bang); SSE multi-replica bus (ADR-0005, vấn đề kiến trúc riêng); refactor <code>workflow.py</code> (110KB) ngoài vùng run lifecycle.</p>
+<h4>Quyết định scope (đã chốt với user — 2026-06-17 09:00)</h4>
+<ol>
+  <li><strong>SQLite:</strong> <strong>xoá vĩnh viễn</strong> — test PG-only (không giữ lane song song). → Workstream A viết lại như trên.</li>
+  <li><strong>Tách mega-component (E):</strong> <strong>PR sau</strong> (đóng vòng regression A–D trước). Lưu ý <code>TeamCreation.tsx</code> nay 3201 LOC.</li>
+  <li><strong><code>task_id</code> TEXT→UUID:</strong> <strong>fix</strong> (migration cẩn trọng + backfill, B3).</li>
+  <li><strong>schemathesis:</strong> <strong>làm luôn</strong> (in scope, Workstream D / §8).</li>
+</ol>
+
+<hr/>
+<p class="small muted">Nguồn chi tiết: <code>docs/_handoff/scan-teams-new.md</code> · <code>docs/_handoff/scan-run-flow.md</code> · <code>docs/_handoff/scan-data-integrity.md</code>. Mọi finding P0/P1 đã tái hiện trên DB throwaway; DB dev <code>agentops</code> không bị thay đổi. Tài liệu này chờ <strong>approve</strong> — chưa có thay đổi code nào được thực hiện.</p>
+
+</div>
+</body>
+</html>

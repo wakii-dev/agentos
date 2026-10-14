@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Phase 4A → Postgres Migration Plan (D14 Work-Package)</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg:#f5f5f7; --paper:#fff; --paper-2:#fafafb;
+      --ink:#1d1d1f; --ink-2:#2c2c2e; --muted:#6e6e73;
+      --line:#d2d2d7; --line-soft:#e5e5ea;
+      --accent:#007a78; --soft:#eaf6f5;
+      --shadow:rgba(0,0,0,.05);
+      --st-done:#166534;  --st-done-bg:#dcfce7;
+      --st-active:#92400e; --st-active-bg:#fef3c7;
+      --st-planned:#475569; --st-planned-bg:#e2e8f0;
+      --st-blocked:#991b1b; --st-blocked-bg:#fee2e2;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg:#111113; --paper:#1c1c1e; --paper-2:#18181a;
+        --ink:#f5f5f7; --ink-2:#e5e5e7; --muted:#a1a1a6;
+        --line:#3a3a3c; --line-soft:#2c2c2e; --shadow:rgba(0,0,0,.45);
+        --soft:#0d2421;
+        --st-done-bg:#122a1a;   --st-done:#86efac;
+        --st-active-bg:#3a2913; --st-active:#fcd34d;
+        --st-planned-bg:#2c2c2e; --st-planned:#cbd5e1;
+        --st-blocked-bg:#3a1414; --st-blocked:#fca5a5;
+      }
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); line-height:1.58;
+      font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Segoe UI",sans-serif; }
+    main { max-width:1080px; margin:0 auto; padding:44px 24px 72px; }
+    header, section { background:var(--paper); border:1px solid var(--line); border-radius:18px;
+      padding:28px 30px; margin-bottom:18px; box-shadow:0 18px 60px var(--shadow); }
+    h1 { margin:0 0 12px; font-size:clamp(30px,5vw,44px); line-height:1.1; letter-spacing:-.01em; }
+    h2 { margin:0 0 14px; font-size:22px; }
+    h3 { margin:20px 0 8px; font-size:16px; }
+    p { margin:0 0 12px; }
+    ul, ol { margin:8px 0 12px; padding-left:22px; }
+    li { margin:6px 0; }
+    code { font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
+      background:rgba(127,127,127,.12); padding:1px 5px; border-radius:5px; font-size:.92em; }
+    pre { background:#0f172a; color:#e2e8f0; padding:14px 16px; border-radius:10px;
+      font-size:12.5px; overflow-x:auto; font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; line-height:1.5; }
+    .muted { color:var(--muted); }
+    .eyebrow { color:var(--accent); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
+    .pill { display:inline-block; border:1px solid var(--line); border-radius:999px;
+      padding:5px 11px; margin:4px 4px 0 0; font-size:12px; color:var(--muted); }
+    table { width:100%; border-collapse:collapse; font-size:13.5px; margin-top:12px; }
+    th, td { border:1px solid var(--line); padding:9px 11px; text-align:left; vertical-align:top; }
+    th { background:var(--paper-2); color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.04em; }
+    .st { display:inline-block; padding:2px 9px; border-radius:999px; font-size:11.5px; font-weight:600; white-space:nowrap; }
+    .st-done    { background:var(--st-done-bg);    color:var(--st-done); }
+    .st-active  { background:var(--st-active-bg);  color:var(--st-active); }
+    .st-planned { background:var(--st-planned-bg); color:var(--st-planned); }
+    .st-blocked { background:var(--st-blocked-bg); color:var(--st-blocked); }
+    .callout { border-left:4px solid var(--accent); background:var(--soft);
+      border-radius:0 14px 14px 0; padding:14px 16px; margin:12px 0; }
+    .callout.warn { border-color:var(--st-active); background:var(--st-active-bg); color:var(--st-active); }
+    .toc { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+    .toc a { display:inline-flex; padding:6px 12px; border:1px solid var(--line);
+      border-radius:999px; color:var(--ink-2); text-decoration:none; font-size:13px; }
+    .toc a:hover { border-color:var(--accent); color:var(--accent); }
+    @media (max-width:760px) { main { padding:24px 14px 48px; } header, section { padding:20px; border-radius:14px; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow">D14 Work-Package · Plan First</p>
+    <h1>Phase 4A → Postgres Migration Plan</h1>
+    <p class="muted"><strong>Author:</strong> Senior PM + platform architect reviewer · <strong>Date:</strong> 2026-05-18 18:35 +07 · <strong>Owner (to ratify):</strong> Platform Arch + SRE · <strong>Hard gate before:</strong> Phase 4B kickoff.</p>
+    <div>
+      <span class="pill">Status: PROPOSED</span>
+      <span class="pill">Estimated effort: 4–6 working days · 1 BE</span>
+      <span class="pill">D14 reference: <code>docs/_review/d14-phase4a-postgres-decision.md</code></span>
+    </div>
+    <div class="toc">
+      <a href="#scope">Scope</a>
+      <a href="#current-state">Current state</a>
+      <a href="#target-state">Target state</a>
+      <a href="#workpackages">Work packages</a>
+      <a href="#acceptance">Acceptance gate</a>
+      <a href="#timeline">Timeline</a>
+      <a href="#risks">Risks</a>
+    </div>
+  </header>
+
+  <section id="scope">
+    <h2>1. Scope &amp; non-goals</h2>
+    <h3>In scope (this plan)</h3>
+    <ul>
+      <li>Migrate Phase 4A persistence layer (registry, capabilities, contributions, policy decisions, idempotency, evidence refs) from direct <code>sqlite3</code> usage to a database-agnostic interface that supports both SQLite (local-dev/test) and PostgreSQL (production / staging).</li>
+      <li>Author Postgres-aware migration scripts (DDL with <code>CREATE INDEX</code>, FKs, CHECKs, <code>updated_at</code> triggers) and a runner that is idempotent and re-applyable.</li>
+      <li>Stand up a Postgres-backed contract test suite that runs in CI against a real Postgres service and proves: registry persistence, display-name uniqueness, contribution append-only ordering, policy decision insert/query, idempotency key collision behaviour, retry/cache idempotence, FK integrity.</li>
+      <li>Wire the Helm path: production / staging deployments must use <code>AGENTOPS_DB_URL=postgresql://…</code> from secret manager; render gate must reject SQLite paths in non-dev manifests.</li>
+      <li>Update documentation (Phase 4A SDD, env-and-secrets-matrix, production-readiness-checklist, pm-action-board, master-timeline).</li>
+    </ul>
+    <h3>Non-goals (defer to follow-up plans)</h3>
+    <ul>
+      <li>Phase 4B–D implementation. This plan is the gate, not the next sprint.</li>
+      <li>Schema redesign of Phase 4A entities. We migrate the existing logical schema to Postgres; we do not redesign tables. Architecture Board's 7 D10 conditions are addressed in <strong>WP6</strong> as "evaluate and decide which to backport"; only those that block Postgres correctness (CREATE INDEX, FK, CHECK, updated_at trigger) are mandatory in this plan.</li>
+      <li>Multi-region / read-replica setup for Phase 4A — production starts single-writer.</li>
+      <li>Data migration of existing SQLite Phase 4A data to Postgres — there is no live SQLite production data; all current SQLite usage is local-dev/test.</li>
+    </ul>
+  </section>
+
+  <section id="current-state">
+    <h2>2. Current state (verified 2026-05-18)</h2>
+    <h3>2.1 Code</h3>
+    <ul>
+      <li><code>services/runtime/agents/registry.py</code> — uses <code>sqlite3</code> directly (<code>import sqlite3</code>; <code>isinstance(row, sqlite3.Row)</code> checks).</li>
+      <li><code>services/runtime/agents/idempotency.py</code> — uses <code>sqlite3</code> directly.</li>
+      <li><code>services/runtime/agents/runtime.py</code> — imports <code>sqlite3 as _sq</code> for cursor handling at line ~358.</li>
+      <li><code>services/runtime/migrations.py</code> — has <code>apply_sqlite(conn)</code> only; no Postgres apply path.</li>
+      <li><code>services/runtime/migrations/phase4_agent_tables.sql</code> — DDL stubs; mixes Postgres-isms (<code>SERIAL</code>) with SQLite-compatible defaults; comments include "INDEX: …" as text not actual <code>CREATE INDEX</code> statements; no FK declarations on <code>agent_capabilities.agent_id</code>, no <code>updated_at</code> trigger.</li>
+    </ul>
+    <h3>2.2 Cluster Postgres (already running)</h3>
+    <p>Local kind cluster <code>kind-ho-agentops</code> already runs <code>postgres-postgresql</code> in namespace <code>ho-agentops-infra</code>. The <code>agentops</code> database has Phase 4A tables materialised by the live API on startup:</p>
+    <pre>List of relations
+ Schema |        Name        | Type  |  Owner
+--------+--------------------+-------+----------
+ public | agent_capabilities | table | agentops
+ public | agent_invocations  | table | agentops
+ public | agents             | table | agentops
+ public | approvals          | table | agentops
+ public | artifacts          | table | agentops
+ public | audit_events       | table | agentops
+ public | capabilities       | table | agentops
+ public | contributions      | table | agentops
+ public | evidence_refs      | table | agentops
+ public | handoff_events     | table | agentops
+ public | idempotency_keys   | table | agentops
+ public | policy_decisions   | table | agentops
+ public | run_steps          | table | agentops
+ public | runs               | table | agentops
+ public | sessions           | table | agentops</pre>
+    <p class="muted">Schema for <code>agents</code> includes <code>display_name</code>, <code>kind</code>, <code>owner_role</code>, <code>version</code>, <code>status</code>, <code>risk_level</code>, <code>created_at</code>, <code>updated_at</code>, with a partial unique index on <code>lower(display_name)</code> when <code>display_name &lt;&gt; ''</code>. <code>agent_capabilities.agent_id</code> already has a FK to <code>agents.agent_id</code>. <strong>This means a working Postgres schema already exists; the gap is the SQLite-specific code path inside the Phase 4A modules and the absence of a Postgres-aware contract test suite.</strong></p>
+    <h3>2.3 Helm wiring</h3>
+    <ul>
+      <li><code>infra/helm/agentops-api/values.yaml</code> sets <code>AGENTOPS_DB_URL=postgresql://agentops:agentops@postgres-postgresql.ho-agentops-infra.svc.cluster.local:5432/agentops</code> (dev defaults).</li>
+      <li><code>scripts/deploy/render-helm.sh</code> overrides <code>AGENTOPS_DB_URL</code> with <code>__SET_BY_SECRET_MANAGER__</code> placeholder for production render — confirmed by render gate 2026-05-18.</li>
+      <li>Worker chart mirrors the same DB URL.</li>
+    </ul>
+  </section>
+
+  <section id="target-state">
+    <h2>3. Target state</h2>
+    <ol>
+      <li>A single <code>services/runtime/agents/db.py</code> abstraction returns a connection from <code>AGENTOPS_DB_URL</code>; SQLite paths (file URLs or absent env) yield <code>sqlite3</code>; <code>postgresql://</code> URLs yield <code>psycopg[binary]</code> v3 connections. Both expose the same row-dict interface used by the rest of Phase 4A.</li>
+      <li>All <code>sqlite3</code> imports in <code>registry.py</code>, <code>idempotency.py</code>, <code>runtime.py</code> moved behind the abstraction. No module performs dialect-specific SQL except behind a "<code>if self.dialect == 'postgres'</code>" branch.</li>
+      <li><code>services/runtime/migrations.py</code> exposes <code>apply(conn, dialect)</code> with <code>apply_sqlite</code> and <code>apply_postgres</code> branches. Phase 4A DDL is split into per-dialect SQL files in <code>services/runtime/migrations/phase4/</code> with explicit <code>CREATE INDEX</code>, FK, CHECK, and trigger definitions for the Postgres path.</li>
+      <li>A new contract test module <code>services/tests/contract/test_phase4_postgres.py</code> runs against a real Postgres (Docker service in CI, or the local kind cluster's Postgres for dev) and covers ACR1–ACR8 (see §5).</li>
+      <li>Helm production render path uses <code>AGENTOPS_DB_URL=postgresql://…</code> from secret manager. Render gate already enforces no SQLite paths leak — extend its grep guard if necessary.</li>
+      <li>Phase 4A SDD updated with the dialect abstraction; D10 condition checklist annotated with "addressed by this plan" or "deferred to dedicated follow-up".</li>
+    </ol>
+  </section>
+
+  <section id="workpackages">
+    <h2>4. Work packages</h2>
+    <table>
+      <thead>
+        <tr><th>WP</th><th>Title</th><th>Output</th><th>Effort</th><th>Owner</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>WP1</td>
+          <td>DB connection abstraction</td>
+          <td><code>services/runtime/agents/db.py</code> with <code>connect(url)</code> dispatching to <code>sqlite3</code> / <code>psycopg</code>; row → dict adapter; transaction helpers; unit tests for both dialects.</td>
+          <td>0.5 day</td>
+          <td>1 BE</td>
+        </tr>
+        <tr>
+          <td>WP2</td>
+          <td>Refactor Phase 4A modules to use abstraction</td>
+          <td><code>registry.py</code>, <code>idempotency.py</code>, <code>runtime.py</code> use <code>db.connect(...)</code> instead of <code>sqlite3</code>. All existing SQLite-only tests still pass. No behaviour change for SQLite path.</td>
+          <td>1 day</td>
+          <td>1 BE</td>
+        </tr>
+        <tr>
+          <td>WP3</td>
+          <td>Postgres DDL + migration runner</td>
+          <td><code>services/runtime/migrations/phase4/postgres.sql</code> with explicit <code>CREATE INDEX</code> on <code>agents.kind</code>, <code>agents.status</code>, <code>contributions.agent_id</code>, <code>contributions.run_id</code>, <code>idempotency_keys.expires_at</code>; FK declarations; <code>updated_at</code> trigger function + per-table trigger; CHECK constraint on <code>agents.status IN (...)</code>. <code>apply_postgres(conn)</code> in <code>migrations.py</code> applies idempotently. SQLite DDL split into <code>phase4/sqlite.sql</code>.</td>
+          <td>1 day</td>
+          <td>1 BE</td>
+        </tr>
+        <tr>
+          <td>WP4</td>
+          <td>Postgres contract test suite</td>
+          <td><code>services/tests/contract/test_phase4_postgres.py</code> — pytest module gated on <code>AGENTOPS_TEST_DB_URL</code> env. Covers ACR1–ACR8 (§5). Local dev: point <code>AGENTOPS_TEST_DB_URL</code> at the kind-cluster Postgres via port-forward; CI: bring up Postgres service container.</td>
+          <td>1 day</td>
+          <td>1 BE</td>
+        </tr>
+        <tr>
+          <td>WP5</td>
+          <td>CI wiring + render gate update</td>
+          <td><code>.gitlab-ci.yml</code> extended with a new <code>test</code> stage (or equivalent) that brings up <code>postgres:16</code> as a service container and runs <code>pytest services/tests/contract/test_phase4_postgres.py</code>. The job is configured as a required pipeline check on Phase 4B branches via project settings (or <code>rules:</code> guard). Render gate grep in <code>scripts/deploy/render-helm.sh</code> extended to fail if rendered prod manifests contain <code>sqlite</code> in <code>AGENTOPS_DB_URL</code>.</td>
+          <td>0.5 day</td>
+          <td>1 BE + SRE pair</td>
+        </tr>
+        <tr>
+          <td>WP6</td>
+          <td>D10 condition reconciliation</td>
+          <td>Re-read the 7 Arch Board D10 conditions; categorise each: (a) covered by this plan — link to WP and acceptance row; (b) defer to a follow-up — add to <code>pm-action-board</code> with owner; (c) overruled by ma-finance shipping — mark with rationale in <code>docs/_review/d14-phase4a-postgres-decision.md</code>.</td>
+          <td>0.5 day</td>
+          <td>Platform Arch</td>
+        </tr>
+        <tr>
+          <td>WP7</td>
+          <td>Documentation</td>
+          <td>Update Phase 4A SDD, env-and-secrets-matrix, production-readiness-checklist (§4 Schema DB row), pm-action-board item 14, master-timeline §5 action 9.</td>
+          <td>0.5 day</td>
+          <td>Platform Arch + PM</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="acceptance">
+    <h2>5. Acceptance gate (ACR1–ACR8)</h2>
+    <p class="muted">All eight acceptance contract tests must pass against a real Postgres before Phase 4B can start.</p>
+    <table>
+      <thead><tr><th>#</th><th>Test</th><th>Pass condition</th></tr></thead>
+      <tbody>
+        <tr><td>ACR1</td><td>Schema bootstrap</td><td><code>apply_postgres(conn)</code> on a fresh Postgres creates all 9 Phase 4A tables, indexes, FKs, CHECKs, and <code>updated_at</code> triggers. Re-running is idempotent.</td></tr>
+        <tr><td>ACR2</td><td>Agent registry persistence</td><td>Insert / read / update / soft-delete cycle for an agent works; <code>updated_at</code> trigger fires; <code>created_at</code> immutable.</td></tr>
+        <tr><td>ACR3</td><td>Display-name uniqueness</td><td>Inserting two agents with the same <code>display_name</code> (case-insensitive) fails with the unique constraint violation; empty <code>display_name</code> is allowed multiply (partial unique index).</td></tr>
+        <tr><td>ACR4</td><td>Contributions append-only ordering</td><td>Concurrent inserts (10 threads × 100 rows) preserve total order via <code>created_at</code> + sequence; readback returns rows in insertion order grouped by <code>agent_id</code>.</td></tr>
+        <tr><td>ACR5</td><td>Policy decision insert/query</td><td>Policy decisions can be inserted with FK to a non-existent agent only when <code>agent_id</code> column is nullable / NOT FK-bound (per current schema); query by <code>(run_id, step_id)</code> returns rows in expected shape.</td></tr>
+        <tr><td>ACR6</td><td>Idempotency key collision</td><td>Inserting two rows with the same idempotency key within TTL fails with PK violation; expired keys can be re-used after <code>expires_at</code>; index on <code>expires_at</code> supports cheap GC sweep.</td></tr>
+        <tr><td>ACR7</td><td>Retry/cache idempotence</td><td>Re-invoking the same agent capability with the same idempotency key returns the cached <code>contribution</code> id without inserting a duplicate; first-write wins under concurrency (race test).</td></tr>
+        <tr><td>ACR8</td><td>FK integrity</td><td>Inserting <code>agent_capabilities</code> with non-existent <code>agent_id</code> fails with FK violation. Deleting an agent with capabilities is blocked unless cascade rule is explicit.</td></tr>
+      </tbody>
+    </table>
+    <div class="callout warn">
+      <strong>Hard gate:</strong> ACR1–ACR8 must all PASS in CI before any Phase 4B PR is merged. The CI job is a required check on Phase 4B branches.
+    </div>
+  </section>
+
+  <section id="timeline">
+    <h2>6. Timeline (working days)</h2>
+    <table>
+      <thead><tr><th>Day</th><th>Work</th><th>Exit criteria for the day</th></tr></thead>
+      <tbody>
+        <tr><td>D+0</td><td>This plan ratified by Platform Arch + SRE</td><td>Plan signed; WP owners assigned</td></tr>
+        <tr><td>D+1</td><td>WP1 + start WP2</td><td>DB abstraction landed with unit tests pass on both dialects</td></tr>
+        <tr><td>D+2</td><td>Finish WP2 + WP3</td><td>SQLite tests still green; Postgres DDL applies cleanly to a fresh DB</td></tr>
+        <tr><td>D+3</td><td>WP4</td><td>ACR1–ACR4 PASS against local kind Postgres via port-forward</td></tr>
+        <tr><td>D+4</td><td>Finish WP4 (ACR5–ACR8) + WP5</td><td>All 8 contract tests PASS in CI; render gate rejects SQLite in prod manifests</td></tr>
+        <tr><td>D+5</td><td>WP6 + WP7</td><td>D10 conditions reconciled; docs updated; pm-action-board item 14 closed</td></tr>
+        <tr><td>D+6</td><td>Buffer / reviewer loop</td><td>Senior reviewer pass with 0 [P0]–[P2] findings</td></tr>
+      </tbody>
+    </table>
+    <p class="muted">Total: 4–6 working days × 1 BE. Phase 4B kickoff possible on D+7 if all gates green.</p>
+  </section>
+
+  <section id="risks">
+    <h2>7. Risks</h2>
+    <table>
+      <thead><tr><th>#</th><th>Risk</th><th>Mitigation</th></tr></thead>
+      <tbody>
+        <tr><td>R1</td><td>SQLite-Postgres semantic drift in queries (e.g. <code>RETURNING</code>, parameter style, autocommit, <code>UPSERT</code>)</td><td>WP1 abstraction normalises parameter style to qmark and provides a small <code>upsert(conn, table, keys, values)</code> helper. Each dialect-specific query is unit-tested on both backends.</td></tr>
+        <tr><td>R2</td><td>Existing Phase 4A tests rely on in-memory SQLite specifics (e.g. shared cache, file-less DB)</td><td>WP2 keeps the SQLite path 1:1; the Postgres path is additive. Contract tests are a separate module so existing tests are not modified.</td></tr>
+        <tr><td>R3</td><td>D10 conditions overlap with WP scope and require schema redesign</td><td>WP6 explicitly defers redesign-class conditions to a dedicated follow-up plan; only correctness-class conditions (CREATE INDEX, FK, CHECK, updated_at trigger) are mandatory here.</td></tr>
+        <tr><td>R4</td><td>CI Postgres service container slow → developer iteration loop suffers</td><td>Provide <code>scripts/dev/contract-pg.sh</code> that port-forwards to local kind Postgres so devs can run contract tests locally without spinning a fresh container.</td></tr>
+        <tr><td>R5</td><td>Concurrency tests (ACR4, ACR7) flaky on shared CI runners</td><td>Use <code>pytest-rerunfailures</code> with max 2 retries on the two race tests; investigate any retry as a real bug.</td></tr>
+        <tr><td>R6</td><td>Phase 4B impatience pushes to skip the gate</td><td>The CI required-check on Phase 4B branches enforces the gate at the merge level. PM action board item 14 stays open until ACR1–ACR8 green in CI on <code>main</code>.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="signoff">
+    <h2>8. Sign-off</h2>
+    <ul>
+      <li><strong>Platform Arch:</strong> ratifies plan, owns WP6 + WP7. ____________ (sign + date)</li>
+      <li><strong>SRE:</strong> ratifies CI Postgres service container choice and render-gate extension. ____________ (sign + date)</li>
+      <li><strong>Technical Architect:</strong> approves acceptance gate ACR1–ACR8 as sufficient evidence for Phase 4B kickoff. ____________ (sign + date)</li>
+      <li><strong>PM:</strong> tracks via pm-action-board item 14 until contract tests green on <code>main</code>. ____________ (sign + date)</li>
+    </ul>
+  </section>
+
+</main>
+</body>
+</html>

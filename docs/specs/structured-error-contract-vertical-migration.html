@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Structured Error Contract — Vertical Migration</title>
+<style>
+  :root { --bg:#f5f5f7; --surface:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#d9d9de; --blue:#0066cc; --green:#18794e; --amber:#9a6700; --red:#c4264a; --code:#f0f0f3; --shadow:0 1px 2px rgba(0,0,0,.04); }
+  @media (prefers-color-scheme:dark) { :root { --bg:#000; --surface:#1c1c1e; --ink:#f5f5f7; --muted:#a1a1a6; --line:#38383a; --blue:#2997ff; --green:#30d158; --amber:#ffd60a; --red:#ff453a; --code:#2c2c2e; --shadow:none; } }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:44px 20px 72px; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif; line-height:1.58; }
+  main { max-width:980px; margin:0 auto; }
+  h1 { margin:0; font-size:34px; line-height:1.15; letter-spacing:0; }
+  h2 { margin:42px 0 14px; padding-bottom:8px; border-bottom:1px solid var(--line); font-size:23px; letter-spacing:0; }
+  h3 { margin:26px 0 8px; font-size:18px; letter-spacing:0; }
+  h4 { margin:20px 0 6px; font-size:15px; }
+  p { margin:8px 0 12px; }
+  .sub { margin:8px 0 28px; color:var(--muted); font-size:14px; }
+  .card { margin:0 0 18px; padding:24px 28px; border:1px solid var(--line); border-radius:8px; background:var(--surface); box-shadow:var(--shadow); }
+  .callout { padding:14px 16px; border-left:3px solid var(--blue); background:var(--code); }
+  .warn { border-left-color:var(--amber); }
+  .danger { border-left-color:var(--red); }
+  .muted { color:var(--muted); }
+  .gate,.tag { display:inline-block; padding:2px 8px; border:1px solid var(--line); border-radius:999px; font-size:12px; font-weight:650; vertical-align:middle; }
+  .gate { color:var(--amber); }
+  .p0 { color:var(--red); } .p1 { color:var(--amber); } .p2 { color:var(--blue); } .ok { color:var(--green); }
+  code,pre { font-family:"SF Mono",ui-monospace,Consolas,monospace; }
+  code { padding:1px 5px; border-radius:4px; background:var(--code); font-size:13px; }
+  pre { overflow:auto; padding:16px; border:1px solid var(--line); border-radius:8px; background:var(--code); font-size:12.5px; line-height:1.5; }
+  table { width:100%; margin:12px 0; border-collapse:collapse; font-size:13.5px; }
+  th,td { padding:9px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  th { color:var(--muted); font-size:12px; font-weight:650; text-transform:uppercase; }
+  ul,ol { padding-left:22px; } li { margin:5px 0; }
+  .diagram { margin:16px 0; padding:18px; border:1px solid var(--line); border-radius:8px; overflow-x:auto; background:var(--bg); }
+  .flow { display:grid; grid-template-columns:repeat(6,minmax(120px,1fr)); gap:22px; min-width:880px; }
+  .node { position:relative; min-height:92px; padding:12px; border:1px solid var(--line); border-radius:7px; background:var(--surface); }
+  .node:not(:last-child)::after { content:"\2192"; position:absolute; right:-18px; top:33px; color:var(--muted); font-size:19px; }
+  .node strong { display:block; margin-bottom:4px; font-size:13px; }
+  .node span { display:block; color:var(--muted); font-size:12px; }
+  .node.blue { border-color:var(--blue); } .node.green { border-color:var(--green); }
+  .layers { display:grid; gap:8px; }
+  .layer { display:grid; grid-template-columns:160px 1fr; gap:16px; padding:12px 14px; border:1px solid var(--line); border-radius:7px; background:var(--surface); }
+  .layer strong { font-size:13px; } .layer span { color:var(--muted); font-size:13px; }
+  @media(max-width:680px) { body{padding:28px 14px 56px}.card{padding:18px}h1{font-size:28px}.layer{grid-template-columns:1fr;gap:3px} }
+</style>
+</head>
+<body>
+<main>
+  <h1>Structured Error Contract</h1>
+  <p class="sub">Migration theo chiều dọc để user biết <strong>lỗi gì · ở đâu · cần sửa gì</strong> · Slug <code>structured-error-contract-vertical-migration</code> · B/Owner: KhoiPD · M: Codex · Ngày 2026-07-17 · Delegation: L3 Harness, human approval bắt buộc trước merge</p>
+
+  <h2>1. Changelog</h2>
+  <section class="card">
+    <table><tr><th>Ngày</th><th>Thay đổi</th><th>Approval gate</th></tr><tr><td>2026-07-17</td><td>Initial spec từ repo-wide audit. Chọn RFC 9457-compatible problem details, extension cho location/resolution và migration theo vertical slice.</td><td><span class="gate">Out-of-band</span></td></tr><tr><td>2026-07-17</td><td>Clarification pass: bỏ executable UI action/navigation/focus; message phải nêu phase, agent, step, nhiệm vụ, lỗi và cách xử lý. Thêm human acceptance gate bắt buộc sau từng slice.</td><td><span class="gate">Out-of-band</span></td></tr><tr><td>2026-07-17</td><td>Ownership clarification: M không được deploy. M chạy mọi test có thể và bàn giao evidence; B độc quyền deploy, thông báo môi trường sẵn sàng và trực tiếp acceptance UI.</td><td><span class="gate">Out-of-band</span></td></tr><tr><td>2026-07-17</td><td>Resolved OQ-01..06: Hybrid localization; relative problem URI; revalidate on resume; auth option B; production soak giữ một release hoặc 14 ngày; domain owner sở hữu registry.</td><td><span class="gate">Out-of-band</span></td></tr><tr><td>2026-07-19</td><td>Slice 0 implemented: reproducible backend/frontend inventory, JSON+HTML reports, frozen contract/taxonomy/registry/team matrix and baseline tests.</td><td><span class="gate">GATE S0 out-of-band</span></td></tr></table>
+    <table><tr><td>2026-07-19</td><td>Gate audit clarified migration unit: <code>@canonical_errors</code> marks migrated error branches/codes; sibling legacy branches remain compatible under R-12 until their vertical slice.</td><td><span class="gate">GATE S1 audit</span></td></tr></table>
+    <table><tr><td>2026-07-19</td><td>Added R-16: every slice must pass all applicable <code>.kiro/steering</code> gates, including explicit DRY review, before commit readiness is reported.</td><td><span class="gate">Steering clarification</span></td></tr></table>
+    <table><tr><td>2026-07-19</td><td>Gate S1 UI correction: manual acceptance found the original <code>ScheduleSection</code> proof was reachable only from retired Builder routes. The proof was moved to the active TeamCreation schedule editor; natural-language <code>INVALID_SCHEDULE</code> now uses the shared canonical contract and persistent presenter.</td><td><span class="gate">GATE S1 re-acceptance pending</span></td></tr></table>
+    <p class="muted">Approval state không lưu trong HTML; các nhãn trên chỉ mô tả gate cần thực hiện qua portal/prompt theo steering.</p>
+  </section>
+
+  <h2>2. Context</h2>
+  <section class="card">
+    <h3>2.1 Hiện trạng đã xác minh</h3>
+    <ul>
+      <li><code>services/api</code> có khoảng 467 vị trí ném <code>HTTPException</code>, với nhiều shape: string, <code>{error,message}</code>, <code>{error,fields}</code>, <code>{error,validation_errors}</code> và <code>str(exc)</code>.</li>
+      <li><code>services/ui/src/lib/api-errors.ts</code> đã có <code>ApiError</code> và <code>formatApiError</code>, nhưng formatter chỉ map một nhóm code nhỏ, trả về một chuỗi và không biểu diễn đủ location, nhiệm vụ của step và hướng dẫn xử lý.</li>
+      <li>Khoảng 83 file frontend có error handler nhưng chỉ khoảng 17 file dùng formatter chung. Nhiều màn render <code>e.message</code> hoặc <code>String(e)</code>; <code>ApiError.message</code> hiện chứa status và raw body.</li>
+      <li>Wizard tạo đội có xử lý tốt hơn bằng nhiều extractor riêng, nhưng logic vẫn phân tán và fallback thường không nói rõ bước/field cần sửa.</li>
+    </ul>
+    <h3>2.2 Problem statement</h3>
+    <p>Hệ thống có primitive bắt lỗi nhưng chưa có <strong>error model thống nhất qua boundary</strong>. User có thể nhận raw JSON, thông báo quá chung, thông báo lệch ngữ cảnh hoặc thông báo không kèm hành động sửa. Root cause thuộc Harness components <strong>Validation, Context, Governance và AgentOps</strong>; tạo đội là reference flow, không phải case để hardcode.</p>
+    <div class="callout danger"><strong>Invariant:</strong> mọi expected error tại user-facing boundary phải fail-loud và trả lời được ba câu: <em>lỗi gì, ở đâu, cần sửa gì</em>. Unexpected error phải an toàn, có trace để support, không lộ implementation detail.</div>
+    <h3>2.3 Outcome và baseline</h3>
+    <table>
+      <tr><th>Outcome</th><th>Baseline</th><th>Target cuối chương trình</th></tr>
+      <tr><td>API errors thuộc surface đã migrate có canonical contract</td><td>Không thống nhất</td><td>100%</td></tr>
+      <tr><td>UI handler render raw <code>ApiError.message</code>/<code>String(e)</code></td><td>Nhiều call site đã xác định</td><td>0 trong production UI</td></tr>
+      <tr><td>Expected errors có location + task context + resolution text</td><td>Không đo được</td><td>&ge;95% trong domain đã migrate</td></tr>
+      <tr><td>Unexpected errors có trace ID tương quan log/response</td><td>Không có contract chung</td><td>100%</td></tr>
+      <tr><td>Tạo đội: message nêu đúng phase, agent, step, nhiệm vụ của step, lỗi và cách xử lý</td><td>Không đồng nhất</td><td>100% error code trong acceptance matrix</td></tr>
+    </table>
+    <h3>2.4 Non-goals</h3>
+    <ul>
+      <li>Không dịch toàn bộ exception kỹ thuật thành message chi tiết cho user; lỗi ngoài dự kiến vẫn được che nội dung.</li>
+      <li>Không sửa business logic gây lỗi, không đổi workflow DAG và không tạo editor riêng cho lỗi.</li>
+      <li>Không migration 467 throw site trong một MR; migration chỉ được công nhận khi một vertical slice đi đủ backend → client → presenter → surface → telemetry → tests.</li>
+      <li>Không thêm dependency nếu FastAPI/Pydantic/React Intl/TanStack Query hiện tại đáp ứng.</li>
+    </ul>
+  </section>
+
+  <h2>3. Requirements <span class="gate">Approval gate: out-of-band</span></h2>
+  <section class="card">
+    <h3>R-01 — Canonical problem contract <span class="tag p0">P0</span></h3>
+    <p>Mọi expected-error branch đã được đánh dấu migrate trong slice MUST trả <code>application/problem+json</code> tương thích RFC 9457 với <code>type</code>, <code>title</code>, <code>status</code>, <code>detail</code>, <code>instance</code>; extension bắt buộc gồm <code>code</code>, <code>category</code>, <code>retryable</code>, <code>trace_id</code>. Marker <code>@canonical_errors</code> khai báo các code đã migrate trên route, không tuyên bố toàn bộ lỗi khác của route đã canonical. Expected error MUST có <code>location</code>, <code>context</code> và <code>resolution</code> đủ để dựng message rõ ràng.</p>
+    <h3>R-02 — Stable taxonomy và registry <span class="tag p0">P0</span></h3>
+    <p><code>code</code> là machine contract ổn định, uppercase snake case, không sinh từ exception text. <code>category</code> thuộc enum: <code>validation</code>, <code>workflow_contract</code>, <code>permission</code>, <code>configuration</code>, <code>dependency</code>, <code>conflict</code>, <code>system</code>. Mỗi code được đăng ký một lần với HTTP status, default title, retry policy và data classification.</p>
+    <h3>R-03 — Precise location and task context <span class="tag p1">P1</span></h3>
+    <p><code>location</code> MUST dùng identifier máy đọc được, không dùng câu văn để frontend parse: <code>scope</code>, và tùy scope có <code>phase</code>, <code>resource_id</code>, <code>agent_id</code>, <code>operation_id</code>, <code>field</code>, <code>json_pointer</code>. <code>context</code> MUST cung cấp nhãn an toàn cho user gồm <code>phase_label</code>, <code>agent_name</code>, <code>step_name</code> và <code>step_task</code> khi các giá trị đó tồn tại. Không gửi identifier hoặc context thuộc tenant khác.</p>
+    <h3>R-04 — Resolution guidance bằng text <span class="tag p1">P1</span></h3>
+    <p>Expected error MUST có <code>resolution.detail</code> giải thích bằng text user cần kiểm tra hoặc sửa gì để giải quyết lỗi. Trong scope này, resolution KHÔNG phải executable UI action: không điều hướng phase, không mở agent/operation, không focus field, không chứa route hoặc UI target.</p>
+    <h3>R-05 — Central backend boundary <span class="tag p0">P0</span></h3>
+    <p>Pydantic models, typed domain exception và FastAPI exception handlers là canonical path duy nhất cho slice mới. Route không tự dựng problem dictionary. Request validation, legacy <code>HTTPException</code>, domain error và unexpected exception đều được normalize tại boundary; unknown exception được log đầy đủ rồi trả safe system problem.</p>
+    <h3>R-06 — Central typed client normalization <span class="tag p0">P0</span></h3>
+    <p><code>api.ts::call</code> MUST parse canonical problem một lần thành <code>AppError</code>. Compatibility adapter MUST hiểu các legacy shape đang có, nhưng đánh dấu <code>source="legacy"</code> và không render raw body. <code>Error.message</code> không được chứa raw response.</p>
+    <h3>R-07 — Shared error presenter và surfaces <span class="tag p1">P1</span></h3>
+    <p>Presenter chung tạo <code>ErrorPresentation</code> gồm title, description, location text, step task text, resolution text, severity, field errors, retryability và trace ID. Toast chỉ dùng cho lỗi ngắn; lỗi user phải sửa tồn tại dưới dạng inline/step banner/page state để có đủ chỗ đọc toàn bộ message. Không tạo presenter per-page.</p>
+    <h3>R-08 — Team creation reference slice <span class="tag p0">P0</span></h3>
+    <p>Toàn bộ <code>analyze → propose → edit agent spec/op → trial → activate</code> MUST dùng contract chung. Message lỗi phải nêu phase, agent, step, nhiệm vụ của step, lỗi cụ thể và cách xử lý khi các thông tin đó áp dụng. Không triển khai điều hướng/focus tự động và không fork state hay editor.</p>
+    <h3>R-09 — Security and localization <span class="tag p0">P0</span></h3>
+    <p>Response không chứa stack trace, SQL, secret, internal host/path hoặc raw third-party response. Server detail là safe fallback; frontend ưu tiên i18n theo <code>code</code>, rồi safe detail, rồi generic category message. VI/EN phải cân bằng. <code>trace_id</code> opaque.</p>
+    <h3>R-10 — Retry semantics <span class="tag p1">P1</span></h3>
+    <p>Chỉ dependency/system error an toàn mới có <code>retryable=true</code>. Mutation không auto-retry nếu có side effect trừ khi endpoint idempotent; query retry được quyết định bằng category/status và backoff hiện có. Nếu có <code>Retry-After</code>, client phải tôn trọng.</p>
+    <h3>R-11 — Observability and measurable migration <span class="tag p1">P1</span></h3>
+    <p>Server ghi metric theo code/category/status/route, không label bằng detail hoặc resource ID. Client telemetry ghi surface/source và trace ID theo policy. Dashboard/report đo canonical coverage, legacy fallback, generic fallback, retry success và tỷ lệ user xử lý lỗi thành công ở lần thử tiếp theo.</p>
+    <h3>R-12 — Compatibility and no flag day <span class="tag p1">P1</span></h3>
+    <p>Endpoint chưa migrate vẫn hoạt động qua legacy normalizer. Mỗi slice có inventory, contract tests và exit gate; chỉ xóa legacy branch khi inventory toàn repo về 0 và có một release soak không có regression.</p>
+    <h3>R-13 — Enforcement <span class="tag p1">P1</span></h3>
+    <p>CI/lint MUST ngăn production UI mới render <code>ApiError.message</code>, <code>String(error)</code> hoặc raw response; backend test MUST ngăn endpoint đã đánh dấu canonical trả legacy shape. Exception registry kiểm tra duplicate code và thiếu metadata.</p>
+    <h3>R-14 — Accessibility <span class="tag p1">P1</span></h3>
+    <p>Inline error liên kết input bằng <code>aria-describedby</code>/<code>aria-invalid</code>; banner dùng live-region phù hợp và toàn bộ phase/agent/step/task/error/resolution text phải đọc được bằng screen reader. Background query error không được giật focus.</p>
+    <h3>R-15 — Human acceptance gate giữa từng slice <span class="tag p0">P0</span></h3>
+    <p>Sau mỗi slice, M MUST chạy hết các test có thể trong workspace, cung cấp kết quả và hướng dẫn deploy/test; M MUST NOT chạy bất kỳ lệnh deploy nào. B là người duy nhất deploy, thông báo khi môi trường đã sẵn sàng và trực tiếp test UI. Khi B báo bug/phản hồi, M fix và retest; B deploy lại. Chỉ được bắt đầu slice kế tiếp khi B xác nhận acceptance và cho phép rõ ràng; test tự động pass không thay thế gate này.</p>
+    <h3>R-16 — Steering conformance sau mỗi slice <span class="tag p0">P0</span></h3>
+    <p>Trước khi đề nghị commit hoặc tuyên bố một slice đạt gate, M MUST đọc lại và tuân thủ toàn bộ rule áp dụng trong <code>.kiro/steering</code>, không chỉ test của feature. Tối thiểu phải có: harness/architecture conformance, scope completeness, boundary-shape review, technology freshness, infrastructure/frontend rules theo diff, code-health inline checks, tech-debt capture, senior review loop, diff check và staged secret/PII pre-commit scan. Mọi finding P0–P2 phải được sửa hoặc xử lý đúng policy; finding ngoài scope phải vào ledger. Kết quả phải ghi trong Reviewer Log của spec. Deploy/E2E qua ingress vẫn do B sở hữu theo R-15.</p>
+    <p><strong>DRY gate bắt buộc:</strong> trước và sau mỗi slice, M MUST tìm logic/model/parser/presenter/registry/guard tương tự trong repo; pattern lặp từ hai nơi phải dùng shared generic module hoặc canonical path. Không tạo parser, presenter, error dictionary, telemetry mapping hay validation per-page/per-route nếu shared foundation đã tồn tại. Reviewer phải ghi rõ DRY verdict và evidence tìm kiếm trong Reviewer Log.</p>
+  </section>
+
+  <h2>4. Design <span class="gate">Approval gate: out-of-band</span></h2>
+  <section class="card">
+    <h3>4.1 Boundary architecture</h3>
+    <div class="diagram"><div class="flow">
+      <div class="node"><strong>Domain/runtime</strong><span>Ném typed domain error, không biết HTTP/UI</span></div>
+      <div class="node blue"><strong>API boundary</strong><span>Registry + handlers + RFC 9457 problem</span></div>
+      <div class="node"><strong>Typed client</strong><span>Canonical parser + legacy adapter → AppError</span></div>
+      <div class="node blue"><strong>Presenter</strong><span>i18n + policy → ErrorPresentation</span></div>
+      <div class="node green"><strong>UI surface</strong><span>Inline, banner, page, toast + resolution text</span></div>
+      <div class="node"><strong>Telemetry</strong><span>code/category/route/surface/trace; no PII</span></div>
+    </div></div>
+    <p>Boundary chịu trách nhiệm chuyển lỗi, không route/page nào parse <code>detail</code> thủ công. Runtime giữ độc lập transport; presenter chỉ dựng message text và không điều khiển navigation/UI state.</p>
+
+    <h3>4.2 Canonical schema</h3>
+<pre><code>{
+  "type": "/problems/column-not-found",
+  "title": "Không tìm thấy cột dữ liệu",
+  "status": 422,
+  "detail": "Cột 'Mã hóa đơn' không tồn tại trong nguồn Cổng thuế.",
+  "instance": "/problem-instances/01J...",
+  "code": "COLUMN_NOT_FOUND",
+  "category": "validation",
+  "location": {
+    "scope": "agent_operation",
+    "phase": "propose",
+    "agent_id": "agent-...",
+    "operation_id": "op-...",
+    "field": "params.key",
+    "json_pointer": "/params/key"
+  },
+  "context": {
+    "phase_label": "Đề xuất",
+    "agent_name": "Agent Đối chiếu giao dịch",
+    "step_name": "Ghép dữ liệu",
+    "step_task": "Ghép dữ liệu ngân hàng với dữ liệu kế toán theo mã giao dịch."
+  },
+  "resolution": {
+    "detail": "Kiểm tra file ngân hàng và chọn một cột khóa tồn tại trong cả hai nguồn dữ liệu."
+  },
+  "retryable": false,
+  "trace_id": "opaque-trace-id"
+}</code></pre>
+    <p><code>title</code> ổn định theo problem type; <code>detail</code> mô tả occurrence cụ thể và chỉ chứa nội dung đã phân loại safe. <code>context</code> cung cấp tên/nhiệm vụ để presenter dựng message đủ nghĩa mà không phải truy vấn hoặc suy đoán thêm. Multi-field validation dùng extension <code>errors[]</code> với <code>code/detail/pointer/location/context/resolution</code>, phù hợp pattern RFC 9457.</p>
+    <p><strong>Quyết định localization:</strong> dùng Hybrid. Backend luôn trả <code>code</code> ổn định và <code>detail</code>/<code>resolution.detail</code> an toàn làm fallback; frontend ưu tiên i18n VI/EN theo <code>code</code>. <code>type</code> dùng relative URI dạng <code>/problems/{slug}</code>.</p>
+
+    <h3>4.3 Backend modules</h3>
+    <div class="layers">
+      <div class="layer"><strong><code>error_models.py</code></strong><span>Pydantic <code>ProblemDetail</code>, <code>ErrorLocation</code>, <code>ErrorResolution</code>, enums và validation invariant.</span></div>
+      <div class="layer"><strong><code>error_registry.py</code></strong><span>Registry code → type/title/status/category/retry policy/safe-detail policy. Duplicate code fail test/startup.</span></div>
+      <div class="layer"><strong><code>errors.py</code></strong><span><code>AppException</code> và subclasses generic theo category; call site truyền structured context, không dựng response.</span></div>
+      <div class="layer"><strong><code>error_handlers.py</code></strong><span>Handlers cho AppException, RequestValidationError, HTTPException legacy và Exception. Sinh trace/instance, metrics, headers, content type.</span></div>
+    </div>
+    <p>Tên module là generic-tier. Không tạo <code>team_creation_errors.py</code> hay factory theo use case. Existing structured validators có adapter nhỏ tại boundary; không nhân đôi validation logic.</p>
+
+    <h3>4.4 Frontend model and presenter</h3>
+<pre><code>type AppError = {
+  status: number
+  code: string
+  category: ErrorCategory
+  title?: string
+  detail?: string
+  location?: ErrorLocation
+  resolution?: ErrorResolution
+  retryable: boolean
+  traceId?: string
+  source: 'canonical' | 'legacy' | 'network'
+}
+
+type ErrorPresentation = {
+  title: string
+  description: string
+  locationText?: string
+  stepTaskText?: string
+  resolution?: string
+  severity: 'info' | 'warning' | 'error'
+  fieldErrors: FieldErrorPresentation[]
+  retryable: boolean
+  traceId?: string
+}</code></pre>
+    <p><code>normalizeApiError</code> là parser duy nhất. <code>presentError(appError,intl,context)</code> là presenter duy nhất. Output là message text có cấu trúc hiển thị; không có action resolver, route target hoặc callback điều khiển UI.</p>
+
+    <h3>4.5 Surface selection policy</h3>
+    <table>
+      <tr><th>Tình huống</th><th>Surface</th><th>Hành vi</th></tr>
+      <tr><td>Một field sai</td><td>Inline field + summary nếu form dài</td><td>Nêu field, lỗi và cách sửa; giữ message tới khi revalidate</td></tr>
+      <tr><td>Một operation/step chưa hoàn chỉnh</td><td>Persistent step banner</td><td>Nêu phase, agent, step, nhiệm vụ, lỗi và cách xử lý; không chỉ toast</td></tr>
+      <tr><td>Load page thất bại</td><td>Page <code>ErrorState</code></td><td>Nêu lỗi/cách xử lý; retry thủ công chỉ khi safe</td></tr>
+      <tr><td>Mutation ngắn thất bại, không có nơi sửa</td><td>Toast</td><td>Title + safe description; retry nếu idempotent</td></tr>
+      <tr><td>Permission/configuration</td><td>Inline/page banner</td><td>Open settings hoặc contact admin theo quyền</td></tr>
+      <tr><td>Unexpected system error</td><td>Page/banner tùy blast radius</td><td>Generic safe copy + trace ID + optional retry</td></tr>
+    </table>
+
+    <h3>4.6 Team creation reference behavior</h3>
+    <div class="diagram"><div class="flow">
+      <div class="node"><strong>Analyze</strong><span>Requirement/source context + resolution text</span></div>
+      <div class="node"><strong>Propose</strong><span>Agent/graph contract location</span></div>
+      <div class="node blue"><strong>Edit spec/op</strong><span>Inline field via shared editor</span></div>
+      <div class="node"><strong>Trial</strong><span>Persistent readiness summary; go-to-error</span></div>
+      <div class="node green"><strong>Activate</strong><span>Same validation source; no click→surprise</span></div>
+      <div class="node"><strong>Resolved</strong><span>Revalidate; remove stale error</span></div>
+    </div></div>
+    <ul>
+      <li><code>DraftState</code> tiếp tục là durable SoT. Error presentation có thể là derived/transient state; spec này không thêm navigation/action state.</li>
+      <li>Nếu user tự sửa operation, việc sửa vẫn đi qua <code>OpChainEditorCore</code> + container và <code>agentOpAdapter</code>. Message chỉ hướng dẫn bằng text nơi cần kiểm tra/sửa.</li>
+      <li>Trial và activate tiêu thụ cùng contract issue source. Một code có cùng nghĩa/location/resolution ở cả hai bước.</li>
+      <li>Nếu context agent/op đã stale, presenter degrade về phase-level message và yêu cầu refresh/revalidate; không hiển thị sai tên/nhiệm vụ.</li>
+    </ul>
+
+    <h3>4.7 Compatibility strategy</h3>
+    <ol>
+      <li>Canonical parser nhận <code>application/problem+json</code> hoặc body đúng schema.</li>
+      <li>Legacy adapter unwrap <code>detail</code>, lấy known <code>error/message/fields/errors/validation_errors</code>, map qua registry tương thích và gắn <code>source=legacy</code>.</li>
+      <li>String/HTML/parse failure trở thành safe <code>UNKNOWN_API_ERROR</code>; raw chỉ giữ trong telemetry server-side theo redaction policy, không giữ trong UI error message.</li>
+      <li>Metric <code>api_error_contract_total{source=canonical|legacy|unknown}</code> quyết định thứ tự migration và removal gate.</li>
+    </ol>
+    <p><strong>Resume policy:</strong> không persist message presentation đã render. Khi resume draft, hệ thống validate lại từ state hiện tại và dựng message mới. Chỉ persist domain issue tối thiểu nếu cần cho durable/asynchronous validation.</p>
+    <p><strong>Auth policy:</strong> foundation chỉ normalize response nhưng giữ nguyên redirect/login/session-expiry behavior hiện tại. Permission/configuration errors migrate dần; auth UI behavior được kiểm tra riêng ở Slice 3.</p>
+    <p><strong>Legacy removal policy:</strong> đây là chương trình hướng production. Giữ compatibility adapter qua tối thiểu một production release hoặc 14 ngày soak có traffic đại diện; chỉ xóa khi inventory bằng 0, tests/acceptance pass và production metric không còn legacy/unknown payload.</p>
+
+    <h3>4.7.1 Registry governance</h3>
+    <p><strong>Domain owner</strong> là owner và approver của error registry trong domain của mình: quyết định code, category, safe user text, location/context và resolution guidance. CI bắt buộc kiểm tra uniqueness, metadata completeness, schema và tests nhưng không thay quyền phê duyệt của domain owner. Thay đổi cross-domain phải có approval của từng domain owner bị ảnh hưởng.</p>
+
+    <h3>4.8 Observability and security</h3>
+    <ul>
+      <li>Dùng active OTel trace ID nếu có; nếu không có, sinh opaque instance ID. Response và log cùng identifier.</li>
+      <li>Metric labels chỉ gồm code/category/status/route template/source; cấm detail, URL thực, tenant/resource ID để tránh cardinality/PII.</li>
+      <li>Unexpected exception log stack server-side; response luôn <code>INTERNAL_ERROR</code> với safe copy.</li>
+      <li>Legacy <code>str(exc)</code> không được mặc định xem là safe. Registry/call site phải truyền safe detail riêng hoặc generic fallback.</li>
+    </ul>
+
+    <h3>4.9 Technology validation</h3>
+    <table>
+      <tr><th>Quyết định</th><th>Xác minh</th><th>Kết luận</th></tr>
+      <tr><td>Error representation</td><td>RFC 9457, Standards Track, thay RFC 7807; định nghĩa <code>application/problem+json</code>, extension members và security considerations.</td><td>Dùng RFC fields + domain extensions; detail giúp client sửa lỗi, không dùng làm debugging payload.</td></tr>
+      <tr><td>FastAPI boundary</td><td>FastAPI official docs hỗ trợ custom handlers cho <code>HTTPException</code> và <code>RequestValidationError</code>.</td><td>Dùng app-level handler thay vì route tự serialize.</td></tr>
+      <tr><td>Retry</td><td>TanStack Query latest docs: query mặc định retry và cho phép policy function; mutation retry phải khai báo.</td><td>Policy dựa trên typed <code>retryable</code>; không retry mutation side-effect mặc định.</td></tr>
+      <tr><td>Localization</td><td>FormatJS official docs hỗ trợ imperative <code>intl.formatMessage</code>.</td><td>Presenter dùng React Intl hiện có; không thêm i18n library.</td></tr>
+    </table>
+    <p>Không thêm dependency mới. Version thực tế tiếp tục theo lock/package hiện tại; implementation phải ghi phiên bản resolved vào Reviewer Log trước code theo steering.</p>
+
+    <h3>4.10 Boundary shape checklist</h3>
+    <table>
+      <tr><th>Producer → Consumer</th><th>Field cần so</th><th>Contract test</th></tr>
+      <tr><td>Domain error → API handler</td><td>code/context/safe detail/cause</td><td>Unknown cause không leak; registered code giữ metadata</td></tr>
+      <tr><td>API handler → HTTP client</td><td>status header/body, content type, Retry-After, trace</td><td>Golden JSON + header assertions</td></tr>
+      <tr><td>HTTP client → AppError</td><td>canonical + every legacy family</td><td>Table-driven parser tests</td></tr>
+      <tr><td>AppError → presenter</td><td>i18n/detail/location/context/resolution/fallback</td><td>VI/EN matrix; raw never rendered</td></tr>
+      <tr><td>Presenter → team surface</td><td>phase/agent/step/task/error/resolution text</td><td>One E2E trace per location scope</td></tr>
+      <tr><td>Server/client → telemetry</td><td>trace ID, code, route, source</td><td>Correlation test; no sensitive labels</td></tr>
+    </table>
+  </section>
+
+  <h2>5. Tasks — Vertical Migration DAG <span class="gate">Approval gate: out-of-band</span></h2>
+  <section class="card">
+    <div class="callout"><strong>Quy tắc thực thi:</strong> mỗi slice phải đi đủ backend → typed client → presenter → UI → telemetry → automated tests. M chạy hết test có thể nhưng KHÔNG ĐƯỢC DEPLOY. M bàn giao evidence và hướng dẫn; B deploy, sau đó tự test UI hoặc báo môi trường đã deploy để M chạy các kiểm tra E2E được B yêu cầu. Mọi bug/phản hồi phải được M fix/retest và B deploy lại. Chỉ bắt đầu slice tiếp theo khi B xác nhận acceptance rõ ràng.</div>
+
+    <h3>Slice 0 — Inventory, baseline và contract freeze</h3>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Req</th><th>Depends</th><th>Exit gate</th></tr>
+      <tr><td>T-001</td><td>Script inventory mọi <code>HTTPException</code>/response lỗi theo route, status, body shape, code và owning surface; xuất report machine-readable + HTML summary.</td><td>R-11,R-12</td><td>—</td><td>100% API route files được phân loại; unknown bucket có owner.</td></tr>
+      <tr><td>T-002</td><td>Inventory frontend handler: <code>formatApiError</code>, <code>e.message</code>, <code>String(e)</code>, local extractor, toast/inline/page.</td><td>R-12,R-13</td><td>—</td><td>Danh sách call site và migration wave được freeze.</td></tr>
+      <tr><td>T-003</td><td>Freeze schema, taxonomy, error registry seed và team-creation acceptance matrix. Review security classification.</td><td>R-01..R-04,R-09</td><td>T-001,T-002</td><td>Contract fixtures VI/EN + approval Requirements/Design/Tasks.</td></tr>
+      <tr><td>T-004</td><td>Baseline metrics/tests cho raw, generic, legacy, canonical và current team flow.</td><td>R-11</td><td>T-001,T-002</td><td>Baseline lưu trong Verification, không cần production data.</td></tr>
+    </table>
+    <p><span class="gate">GATE S0 — Human acceptance bắt buộc</span> B review inventory, baseline và contract freeze. Không bắt đầu Slice 1 trước khi B cho phép.</p>
+
+    <h3>Slice 1 — Shared foundation (một thin vertical proof)</h3>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Req</th><th>Depends</th><th>Exit gate</th></tr>
+      <tr><td>T-101</td><td>BE: Pydantic problem models, registry, <code>AppException</code>, exception handlers, trace/metrics/redaction.</td><td>R-01,R-02,R-05,R-09,R-11</td><td>T-003</td><td>Contract/security/unit tests pass.</td></tr>
+      <tr><td>T-102</td><td>FE typed API: <code>AppError</code>, canonical parser, legacy adapter; remove raw body khỏi public message.</td><td>R-06,R-09,R-12</td><td>T-003</td><td>All legacy shape fixtures parse; malformed body safe.</td></tr>
+      <tr><td>T-103</td><td>FE: shared presenter, surface components, message text structure, accessibility primitives và VI/EN keys.</td><td>R-04,R-07,R-14</td><td>T-102</td><td>Presenter/surface a11y tests pass.</td></tr>
+      <tr><td>T-104</td><td>Proof slice qua một low-risk expected-error branch + owning form, đủ metrics và E2E. Các branch chưa đánh dấu trên cùng route tiếp tục qua legacy adapter theo R-12.</td><td>R-01..R-07,R-11</td><td>T-101..T-103</td><td>User thấy what/where/fix; trace correlates; no raw.</td></tr>
+      <tr><td>T-105</td><td>CI guardrail: forbidden frontend render patterns, registry validation và canonical-route marker test.</td><td>R-13</td><td>T-101,T-102</td><td>Negative fixtures làm gate fail đúng.</td></tr>
+    </table>
+    <p><span class="gate">GATE S1 — Human acceptance bắt buộc</span> M bàn giao test evidence; B deploy proof slice và test UI message. M fix/retest, B redeploy đến khi B chấp nhận; không bắt đầu Slice 2 trước khi có phép.</p>
+
+    <h3>Slice 2 — Team creation reference implementation</h3>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Req</th><th>Depends</th><th>Exit gate</th></tr>
+      <tr><td>T-201</td><td>Lập error matrix cho analyze/propose/spec/op/graph/trial/activate: code, category, status, location, phase/agent/step/task context, error detail, resolution text và retry.</td><td>R-02..R-04,R-08</td><td>Slice 1 + GATE S1</td><td>Không còn expected error thiếu owner hoặc thiếu what/where/fix text.</td></tr>
+      <tr><td>T-202</td><td>BE analyze + propose: thay expected legacy throws bằng registered domain errors; map AI unavailable/dependency/configuration rõ ràng.</td><td>R-05,R-08..R-10</td><td>T-201</td><td>Analyze/propose contract tests + SSE failure shape pass.</td></tr>
+      <tr><td>T-203</td><td>BE agent spec/op/graph: chuẩn hóa INVALID_SPEC, GRAPH_INVALID, field errors và location tới agent/op/field.</td><td>R-03,R-05,R-08</td><td>T-201</td><td>Every validator issue round-trips exact location.</td></tr>
+      <tr><td>T-204</td><td>BE trial + activate: dùng cùng contract issue source; chuẩn hóa unresolved/readiness/sample/dependency errors và resolution text.</td><td>R-05,R-08</td><td>T-201</td><td>Same underlying issue yields same code/location/context/resolution in trial/activate.</td></tr>
+      <tr><td>T-205</td><td>FE TeamCreation/Intake/spec containers dùng presenter; persistent summary và inline errors hiển thị phase, agent, step, nhiệm vụ, lỗi, cách xử lý; loại bỏ local raw/fallback parsing đã được thay.</td><td>R-06..R-10,R-14</td><td>T-202..T-204</td><td>Không còn raw handler; reference flow không có executable navigation action.</td></tr>
+      <tr><td>T-206</td><td>FE message composition: xử lý context đầy đủ/thiếu/stale, multi-error grouping và text hierarchy trên desktop/mobile; không thay đổi <code>DraftState</code> hoặc shared editor wiring.</td><td>R-03,R-04,R-08,R-14</td><td>T-205</td><td>Message E2E luôn trả lời what/where/fix khi dữ liệu áp dụng.</td></tr>
+      <tr><td>T-207</td><td>Team creation integration tests: validation, config, dependency, conflict, system, multi-error, retry, resume/hydrate, stale context và VI/EN.</td><td>R-08..R-14</td><td>T-205,T-206</td><td>Acceptance matrix 100%; existing wizard tests green.</td></tr>
+      <tr><td>T-208</td><td>M bàn giao test evidence + hướng dẫn deploy/test. Sau khi B tự deploy và báo môi trường sẵn sàng, M chỉ chạy E2E qua kind ingress nếu B yêu cầu; M không chạy deploy-fast.</td><td>R-11,R-14,R-15</td><td>T-207</td><td>B sign off reference slice; CASAN outcome recorded.</td></tr>
+    </table>
+    <p><span class="gate">GATE S2 — Human acceptance bắt buộc</span> M bàn giao evidence; B deploy reference flow và test từng error scenario trên UI. M fix/retest, B redeploy mọi bug/phản hồi; chỉ bắt đầu Slice 3 khi B xác nhận.</p>
+
+    <h3>Slice 3 — Runtime operations: Runs, Run Detail, Sessions, Schedule</h3>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Req</th><th>Depends</th><th>Exit gate</th></tr>
+      <tr><td>T-301</td><td>Inventory/freeze domain matrix cho start/cancel/rerun/session/schedule; phân biệt idempotent retry và conflict.</td><td>R-02,R-10,R-12</td><td>Slice 2 + GATE S2</td><td>Matrix approved.</td></tr>
+      <tr><td>T-302</td><td>Migrate backend endpoints + runtime failure envelope; preserve run failure domain payload khi đó là resource representation.</td><td>R-01..R-05,R-09</td><td>T-301</td><td>Contract tests pass; no semantics regression.</td></tr>
+      <tr><td>T-303</td><td>Migrate RunNew, RunDetail, Sessions, ScheduleSection handlers/surfaces; remove direct <code>e.message/String(e)</code>.</td><td>R-06,R-07,R-13,R-14</td><td>T-302</td><td>0 forbidden handler in slice.</td></tr>
+      <tr><td>T-304</td><td>Cluster E2E: start/cancel/rerun/conflict/dependency outage/session expiry/schedule validation.</td><td>R-09..R-12</td><td>T-303</td><td>Slice coverage/telemetry targets met.</td></tr>
+    </table>
+    <p><span class="gate">GATE S3 — Human acceptance bắt buộc</span> B deploy và test UI Runs/Run Detail/Sessions/Schedule. M fix/retest, B redeploy trước khi cho phép sang Slice 4.</p>
+
+    <h3>Slice 4 — Authoring/catalog: Templates, Builder, Agent Catalog, Proposals</h3>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Req</th><th>Depends</th><th>Exit gate</th></tr>
+      <tr><td>T-401</td><td>Domain matrix + backend migration cho template/builder/agent/proposal validation, duplicate/conflict và permissions.</td><td>R-01..R-05</td><td>Slice 3 + GATE S3</td><td>Contract tests cover every registered code.</td></tr>
+      <tr><td>T-402</td><td>Migrate Templates, Builder hooks, AgentCatalog, AgentTypeProposals; map field errors vào owning forms.</td><td>R-06,R-07,R-14</td><td>T-401</td><td>No raw/generic where structured context exists.</td></tr>
+      <tr><td>T-403</td><td>E2E create/edit/validate/publish/duplicate/permission và telemetry.</td><td>R-09..R-13</td><td>T-402</td><td>Slice exit report clean.</td></tr>
+    </table>
+    <p><span class="gate">GATE S4 — Human acceptance bắt buộc</span> B deploy và test UI authoring/catalog. M fix/retest, B redeploy trước khi cho phép sang Slice 5.</p>
+
+    <h3>Slice 5 — Administration and integrations</h3>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Req</th><th>Depends</th><th>Exit gate</th></tr>
+      <tr><td>T-501</td><td>Migrate admin users/tenants/RBAC/domains/settings và external dependency errors; security review message/data classification.</td><td>R-01..R-05,R-09</td><td>Slice 4 + GATE S4</td><td>No secret/internal detail; permission/config resolution text accurate.</td></tr>
+      <tr><td>T-502</td><td>Migrate frontend admin/settings/integration surfaces với resolution text phù hợp role.</td><td>R-06,R-07,R-14</td><td>T-501</td><td>Message không hướng dẫn user thực hiện việc họ không có quyền.</td></tr>
+      <tr><td>T-503</td><td>E2E Keycloak/integration unavailable, permission, self-lockout/conflict và validation.</td><td>R-09..R-13</td><td>T-502</td><td>Slice exit report clean.</td></tr>
+    </table>
+    <p><span class="gate">GATE S5 — Human acceptance bắt buộc</span> B deploy và test UI administration/integrations. M fix/retest, B redeploy trước khi cho phép sang Slice 6.</p>
+
+    <h3>Slice 6 — Repo closeout and legacy retirement</h3>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Req</th><th>Depends</th><th>Exit gate</th></tr>
+      <tr><td>T-601</td><td>Rerun inventories; migrate residual endpoints/UI handlers theo owning domain, không blanket rewrite.</td><td>R-12,R-13</td><td>Slice 5 + GATE S5</td><td>Canonical coverage 100%; forbidden production UI patterns 0.</td></tr>
+      <tr><td>T-602</td><td>Soak one release; review unknown/legacy/generic metrics, support traces, retry và resolution success.</td><td>R-11,R-12</td><td>T-601</td><td>Legacy/unknown = 0 hoặc documented exception approved.</td></tr>
+      <tr><td>T-603</td><td>Remove legacy adapter branches/extractors/message maps không còn dùng; giữ compatibility only nếu có external consumer đã document.</td><td>R-12,R-13</td><td>T-602</td><td>Full test + cluster E2E + review loop clean.</td></tr>
+      <tr><td>T-604</td><td>Cập nhật architecture/conventions/runbook/error registry docs và CASAN assessment; final scope-completeness audit.</td><td>R-11,R-13</td><td>T-603</td><td>All requirements có evidence; human L3 approval trước merge.</td></tr>
+    </table>
+    <p><span class="gate">GATE S6 — Final human acceptance bắt buộc</span> B deploy, test regression UI toàn hệ thống và review closeout evidence. Chỉ khi B chấp nhận mới được coi chương trình hoàn tất hoặc merge L3.</p>
+  </section>
+
+  <h2>6. Verification</h2>
+  <section class="card">
+    <h3>6.1 Test pyramid</h3>
+    <table>
+      <tr><th>Tầng</th><th>Phạm vi bắt buộc</th></tr>
+      <tr><td>Schema/unit BE</td><td>Pydantic invariants, registry uniqueness, status consistency, safe detail, trace/instance, Retry-After, validation arrays.</td></tr>
+      <tr><td>Contract BE</td><td>Mỗi registered code có golden <code>application/problem+json</code>; canonical route không trả legacy body.</td></tr>
+      <tr><td>Parser/unit FE</td><td>Canonical, every legacy family, text/html/malformed/network; raw body never enters presentation.</td></tr>
+      <tr><td>Presenter/a11y FE</td><td>VI/EN, fallback order, phase/agent/step/task/error/resolution composition, field association và live region.</td></tr>
+      <tr><td>Integration</td><td>Trace một value field-by-field qua BE → HTTP → AppError → presenter → message hiển thị trên UI.</td></tr>
+      <tr><td>E2E</td><td>Chỉ chạy qua local kind ingress sau khi B xác nhận đã deploy và yêu cầu M kiểm tra; M không chạy <code>deploy-fast.sh</code>. Không dùng standalone uvicorn/port-forward làm E2E evidence.</td></tr>
+      <tr><td>Security</td><td>Fixtures chứa stack/SQL/secret/internal host phải bị redact; cross-tenant location/context rejected.</td></tr>
+    </table>
+
+    <h3>6.2 Team creation acceptance matrix tối thiểu</h3>
+    <table>
+      <tr><th>Case</th><th>Lỗi gì</th><th>Ở đâu và nhiệm vụ gì</th><th>Hướng dẫn xử lý bằng text</th></tr>
+      <tr><td>Missing source/column</td><td>Validation/workflow contract</td><td>Phase + agent + operation/field + nhiệm vụ step</td><td>Kiểm tra nguồn và chọn cột hợp lệ đang tồn tại</td></tr>
+      <tr><td>Invalid agent spec</td><td>Spec validation</td><td>Phase + agent + field + nhiệm vụ agent/step</td><td>Giải thích field nào cần sửa và giá trị hợp lệ</td></tr>
+      <tr><td>Invalid graph</td><td>Workflow contract</td><td>Orchestrate + edge/node nếu có</td><td>Open graph state and explain valid correction</td></tr>
+      <tr><td>AI unavailable</td><td>Configuration/dependency</td><td>Analyze/propose</td><td>Retry hoặc contact admin/open settings</td></tr>
+      <tr><td>Trial not ready</td><td>Workflow contract</td><td>Exact upstream phase/agent/step/task issue(s)</td><td>Nêu lần lượt nội dung user cần kiểm tra/sửa</td></tr>
+      <tr><td>Activate blocked</td><td>Same issue source as trial</td><td>Same location/code</td><td>Same correction, no click surprise</td></tr>
+      <tr><td>Unexpected exception</td><td>System error</td><td>Phase/thao tác đang thực hiện nếu an toàn</td><td>Thử lại nếu được phép + cung cấp trace ID</td></tr>
+      <tr><td>Stale operation context</td><td>Conflict/stale state</td><td>Phase-level fallback</td><td>Refresh/revalidate; không hiển thị sai agent/step</td></tr>
+    </table>
+
+    <h3>6.3 Slice exit checklist</h3>
+    <ol>
+      <li>Inventory rows của slice đều có canonical code/owner/status.</li>
+      <li>Backend, client parser, presenter, surface, telemetry và tests đều tồn tại; không có stub.</li>
+      <li>Boundary shape review đọc cả producer và consumer, trace ít nhất một value E2E.</li>
+      <li>Không còn raw handler trong slice; generic fallback chỉ cho unexpected/unknown.</li>
+      <li>VI/EN balanced, accessibility tests pass.</li>
+      <li>M hoàn tất test khả dụng và bàn giao evidence; B xác nhận đã deploy. E2E qua kind/screenshots chỉ do M chạy sau khi B yêu cầu, xác minh message đủ phase/agent/step/task/error/resolution và không overlap.</li>
+      <li>Metrics chứng minh canonical coverage của slice = 100%.</li>
+      <li>Review loop không còn P0–P3 actionable finding; tech debt ngoài scope đã vào ledger.</li>
+      <li>B đã trực tiếp test UI; bug/phản hồi đã được M fix/retest và B redeploy; B xác nhận cho phép chuyển slice.</li>
+    </ol>
+
+    <h3>6.4 Definition of done toàn chương trình</h3>
+    <ul>
+      <li>100% user-facing API errors dùng canonical contract hoặc external compatibility exception đã document.</li>
+      <li>0 production UI call site render raw error/message/body.</li>
+      <li>Expected error có location/context/resolution text đạt target; unexpected error có trace ID và safe response.</li>
+      <li>Legacy adapter được xóa sau soak hoặc phạm vi giữ lại được B/A approve rõ ràng.</li>
+      <li>CASAN assessment không giảm; outcome metrics và operational runbook được bàn giao.</li>
+    </ul>
+
+    <h3>6.5 Slice 0 baseline evidence — 2026-07-19</h3>
+    <table>
+      <tr><th>Evidence</th><th>Kết quả</th></tr>
+      <tr><td>Backend inventory coverage</td><td>111/111 Python files classified; 0 parse errors; 402 <code>HTTPException</code> calls; 9 protocol-level error returns.</td></tr>
+      <tr><td>Backend legacy shapes</td><td>209 object, 150 string, 36 formatted string, 7 dynamic; 197 coded object errors; 0 RFC 9457 canonical problems.</td></tr>
+      <tr><td>Frontend baseline</td><td>290 findings; 47 raw-render risks (<code>error.message</code>/<code>String(error)</code>); 39 shared formatter uses.</td></tr>
+      <tr><td>Ownership</td><td>Mọi finding thuộc một bucket có owner: team creation, runtime operations, authoring/catalog, identity/access, admin, settings/integrations hoặc platform; 91 calls thuộc team creation.</td></tr>
+      <tr><td>Frozen contract</td><td>7 categories, 7 registry seeds, 8 team-creation acceptance scenarios; text-only resolution và security denylist.</td></tr>
+      <tr><td>Determinism</td><td>Historical S0 tree generate JSON SHA-256 <code>EB6D991E3C3129A464BEAD6E7D8EE533A722A99CFE270156C0C632CEF020959B</code>.</td></tr>
+      <tr><td>Focused tests</td><td><code>18 passed</code> sau gate audit; parser HTTP/protocol/canonical, route/shape/code/owner, FE negative patterns, registry invariants và team matrix.</td></tr>
+      <tr><td>Static check</td><td>Ruff: <code>All checks passed!</code></td></tr>
+    </table>
+    <p>Artifacts: <code>scripts/error_contract_inventory.py</code>, <code>docs/reports/error-contract-inventory.json</code>, <code>docs/reports/error-contract-inventory.html</code>, <code>docs/specs/structured-error-contract-v1.json</code>, <code>services/tests/test_error_contract_inventory.py</code>.</p>
+  </section>
+
+  <h2>7. Resolved Decisions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Quyết định của B</th><th>Hệ quả triển khai</th></tr>
+      <tr><td>OQ-01</td><td><strong>Hybrid</strong></td><td>Backend trả code + safe fallback text; frontend ưu tiên i18n theo code.</td></tr>
+      <tr><td>OQ-02</td><td><strong>Relative URI</strong></td><td><code>type=/problems/{slug}</code>; chưa phụ thuộc public documentation domain.</td></tr>
+      <tr><td>OQ-03</td><td><strong>Theo khuyến nghị</strong></td><td>Không persist rendered message; revalidate khi resume; chỉ giữ domain issue tối thiểu khi cần.</td></tr>
+      <tr><td>OQ-04</td><td><strong>Phương án B</strong></td><td>Normalize contract nhưng giữ redirect/login/session-expiry behavior; migrate auth UI dần ở Slice 3.</td></tr>
+      <tr><td>OQ-05</td><td><strong>Giữ production soak hiện tại</strong></td><td>Compatibility adapter tồn tại tối thiểu một production release hoặc 14 ngày traffic đại diện trước removal.</td></tr>
+      <tr><td>OQ-06</td><td><strong>Domain owner</strong></td><td>Domain owner sở hữu/approve registry; CI enforce cấu trúc, uniqueness và tests.</td></tr>
+    </table>
+    <p class="ok">Không còn open question từ initial spec.</p>
+  </section>
+
+  <h2>8. References</h2>
+  <section class="card">
+    <ul>
+      <li><a href="https://www.rfc-editor.org/rfc/rfc9457.html">RFC 9457 — Problem Details for HTTP APIs</a> (obsoletes RFC 7807).</li>
+      <li><a href="https://fastapi.tiangolo.com/tutorial/handling-errors/">FastAPI — Handling Errors</a>.</li>
+      <li><a href="https://tanstack.com/query/latest/docs/framework/react/guides/query-retries">TanStack Query — Query Retries</a>.</li>
+      <li><a href="https://formatjs.github.io/docs/react-intl/api/">FormatJS / React Intl imperative API</a>.</li>
+      <li><code>.kiro/steering/rules.md §0</code>, <code>architecture-conformance.md</code>, <code>teams-wizard-architecture.md</code>, <code>frontend.md</code>, <code>working-model.md</code>, <code>review-quality.md</code>, <code>security-precommit.md</code>.</li>
+      <li><code>services/ui/src/lib/api-errors.ts</code>, <code>services/ui/src/lib/api.ts</code>, <code>services/ui/src/pages-next/TeamCreation.tsx</code>, <code>services/ui/src/pages-next/teamCreation/draftReducer.ts</code>.</li>
+      <li><code>services/api/app.py</code>, <code>services/api/routes_intake.py</code>, <code>services/api/routes_teams_*.py</code>.</li>
+    </ul>
+  </section>
+
+  <h2>9. Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-07-17 — Initial authoring</h3>
+    <ul>
+      <li>Mapped issue vào Harness Validation + Context + Governance + AgentOps; không tạo fix riêng cho team creation.</li>
+      <li>Grounded contract trên RFC 9457 và framework patterns chính thức; không thêm dependency.</li>
+      <li>Đã mô tả vertical slices với independent exit gates và reference flow tạo đội đầy đủ.</li>
+      <li>Chưa có approval Requirements/Design/Tasks; chưa implementation.</li>
+      <li>Template <code>docs/specs/_template.html</code> được steering tham chiếu nhưng không tồn tại trong workspace; spec dùng section order bắt buộc và style nhất quán với spec hiện hành.</li>
+    </ul>
+    <h3>Pass 1 — 2026-07-17 — Human clarification</h3>
+    <ul>
+      <li>Loại bỏ toàn bộ executable UI action, router target, auto-open và focus behavior khỏi requirements, schema, design, tasks và verification.</li>
+      <li>Chuẩn message tạo đội thành sáu phần khi áp dụng: phase, agent, step, nhiệm vụ của step, lỗi cụ thể và hướng dẫn xử lý bằng text.</li>
+      <li>Thêm <code>context.phase_label/agent_name/step_name/step_task</code> và giữ <code>resolution.detail</code> là text-only.</li>
+      <li>Thêm R-15 và GATE S0–S6: mỗi slice phải dừng cho B deploy/test UI, M fix/retest, B redeploy và chỉ đi tiếp khi B cho phép.</li>
+    </ul>
+    <h3>Pass 2 — 2026-07-17 — Deploy ownership clarification</h3>
+    <ul>
+      <li>M bị cấm deploy ở mọi slice; chỉ chạy các test có thể và bàn giao evidence/hướng dẫn.</li>
+      <li>B là người duy nhất deploy/redeploy và quyết định tự test UI hoặc báo môi trường sẵn sàng để M chạy E2E được yêu cầu.</li>
+      <li>Human acceptance gate vẫn bắt buộc trước khi sang slice tiếp theo.</li>
+      <li>Approval state được quản lý out-of-band theo steering; chưa implementation tại thời điểm pass này.</li>
+    </ul>
+    <h3>Pass 3 — 2026-07-17 — Open questions resolved</h3>
+    <ul>
+      <li>Ghi nhận quyết định B cho OQ-01..06 và chuyển section Open Questions thành Resolved Decisions.</li>
+      <li>Design đã khóa Hybrid localization, relative URI, resume revalidation, auth option B, production soak và domain-owner governance.</li>
+      <li>Không còn open question; Requirements/Design/Tasks vẫn cần approval gate riêng trước implementation.</li>
+    </ul>
+    <h3>Pass 4 — 2026-07-19 — Slice 0 implementation</h3>
+    <ul>
+      <li>T-001/T-002: added reproducible AST/regex inventory with machine-readable JSON and reviewable HTML output.</li>
+      <li>T-003: froze contract v1, taxonomy, registry seed, security policy and team-creation acceptance matrix.</li>
+      <li>T-004: captured backend/frontend baseline, deterministic artifact hash, focused tests and Ruff evidence in §6.5.</li>
+      <li>No runtime/API/UI behavior changed. No deploy command was run. Work stops at GATE S0.</li>
+    </ul>
+    <h3>Pass 5 — 2026-07-19 — Gate S0/S1 senior review</h3>
+    <ul>
+      <li>Scope: S0 inventory bổ sung protocol-error bucket, uncoded/team-flow metrics và historical HTML/JSON artifacts; S1 hoàn tất T-101..T-105 ngoại trừ deploy/UI acceptance do B sở hữu.</li>
+      <li>Boundary: backend RFC 9457 → <code>ApiError</code> → presenter → persistent schedule banner được so khớp field-by-field và test qua owning component; Hybrid VI/EN bao phủ title/detail/context/resolution.</li>
+      <li>Security: malformed canonical body và legacy raw detail degrade an toàn; metric/telemetry code có cardinality giới hạn; unmatched route không dùng resource path; staged secret/PII scan sạch.</li>
+      <li>Technology freshness: không thêm dependency; API sử dụng vẫn hiện hành theo official docs. Pydantic 2.13.4, prometheus-client 0.25.0 và OTel JS 1.9.1 đang current; FastAPI 0.115.2, react-intl 7.1.14, Vitest 2.1.9 cùng một số minor OTel/TanStack đã cũ và được ghi TD-0042 để nâng theo batch có migration/E2E.</li>
+      <li>Known non-blocking debt: <code>routes_workflows.py</code> vượt route-file budget, đã có TD-0041; staged guard cho phép incremental edit với warning. Full FE lint còn warning ngoài diff; diff-scoped ESLint sạch.</li>
+      <li>DRY verdict: APPROVED. Contract models, registry, exception conversion, normalizer, presenter, message component, telemetry và baseline guard đều có một shared canonical implementation; create/update cron dùng chung <code>_invalid_schedule_error</code>; repo search không thấy foundation tương đương cần tái sử dụng thay vì các module này.</li>
+      <li>Gate S1 còn chờ B deploy và test UI. Không có lệnh deploy nào được chạy.</li>
+    </ul>
+    <h3>Pass 6 - 2026-07-19 - Gate S1 active-surface correction</h3>
+    <ul>
+      <li>Manual acceptance finding: the original owning component lived behind retired <code>/builder</code> routes, so component tests passed while the proof was unreachable to a production user.</li>
+      <li>Vertical correction: the active TeamCreation schedule editor now receives canonical <code>INVALID_SCHEDULE</code>, renders shared <code>ErrorMessage</code>, persists what/where/fix text and trace ID, and links the schedule field using <code>aria-invalid</code>/<code>aria-describedby</code>.</li>
+      <li>Business behavior remains unchanged: the existing natural-language parser, HTTP 422 decision, valid update flow, schedule persistence and manual mode are preserved.</li>
+      <li>DRY verdict: APPROVED. The correction reuses the registry, <code>AppException</code>, global handlers, normalizer, presenter and message component; no TeamCreation-specific parser or presenter was introduced.</li>
+      <li>Verification: backend foundation 11 passed; owning route regression 1 passed; frontend parser/presenter/editor 13 passed; TypeScript, targeted ESLint, Ruff, token guard, production build, baseline guard and staged pre-commit passed.</li>
+      <li>Infrastructure note: combined schedule-mode PG tests expose a pre-existing fixture isolation failure where a later test cannot find relation <code>workflows</code>; each relevant test passes independently. Gate S1 still requires B to deploy and repeat manual UI acceptance.</li>
+    </ul>
+    <h3>Pass 7 - 2026-07-19 - Gate S1 trace and Temporal false-success correction</h3>
+    <ul>
+      <li>Trace correlation: the shared canonical handler logs stable code, status, normalized route and trace ID without detail or user input; response trace IDs are now searchable by support.</li>
+      <li>Temporal SDK boundary: initial pause state moved into shared <code>ScheduleState(paused=...)</code>; <code>Client.create_schedule()</code> is no longer called with the unsupported <code>paused</code> keyword.</li>
+      <li>Fail-loud invariant: enabling automatic execution now returns canonical retryable <code>DEPENDENCY_UNAVAILABLE</code> when Temporal reconciliation fails, before database state is changed or UI success is reported. Disabling remains best-effort.</li>
+      <li>DRY verdict: APPROVED. Schedule construction and initial state remain centralized in <code>build_scheduled_run_schedule</code>; trace logging remains centralized in the global canonical error handler.</li>
+      <li>Verification: Ruff and SDK signature check passed; backend contract/timezone suite 26 passed; Temporal creation persistence and invalid-schedule route regressions each passed independently. Deployment and UI/runtime re-acceptance remain B-owned.</li>
+    </ul>
+    <h3>Pass 8 — 2026-07-19 — Slice 2 implementation (T-201 through T-207)</h3>
+    <ul>
+      <li><strong>T-201 — Error matrix:</strong> full matrix documented in <code>docs/reports/structured-error-contract-slice-2-matrix.md</code> covering analyze/propose/spec/op/graph/trial/activate with code, category, location, context, resolution, retry for every expected error.</li>
+      <li><strong>T-202 — BE analyze + propose:</strong> <code>routes_teams.py create_from_requirement</code> migrated — missing name/input (<code>VALIDATION_ERROR</code> with field pointer), <code>UNSUPPORTED_FILE_FORMAT</code> (400), <code>FILE_TOO_LARGE</code> (413), <code>EMPTY_DOCUMENT</code> (422), <code>LLM_UNAVAILABLE</code> (503 retryable), <code>DEPENDENCY_UNAVAILABLE</code>. <code>routes_teams_propose.py</code> migrated — analysis-missing and compose-refusal with <code>ValidationIssue[]</code> from composer issues. Async SSE path deferred to TD-0044.</li>
+      <li><strong>T-203 — BE agent spec/op/graph:</strong> shared <code>spec_validation_problem</code> adapter in <code>errors.py</code> — single conversion point for all spec outcomes. All spec routes (GET, PATCH spec, PATCH fetch-source, POST fetch-secret) fully migrated. <code>routes_teams_directives.py approve_directive</code> graph-invalid 422 migrated. <code>routes_teams_specs.py</code> <code>HTTPException</code> removed entirely.</li>
+      <li><strong>T-204 — BE trial + activate shared issue source:</strong> trial <code>not_ready</code> HTTP 200 preserved; body now includes <code>canonical_issues[]</code>. Activate publish-gate <code>HTTPException(409)</code> migrated to <code>WORKFLOW_CONTRACT_INVALID</code> with three reason variants. All activate branches canonical. Validator code normalization applied to all <code>ValidationIssue</code> construction sites (uppercase/replace) to prevent Pydantic pattern-mismatch 500.</li>
+      <li><strong>T-205 + T-206 — FE TeamCreation:</strong> <code>handleAnalyze</code> sync failures → <code>setPhaseError</code> persistent banner; <code>handleAnalyze</code> success paths clear <code>phaseError</code>. <code>goBack</code>, <code>goNextGated</code>, <code>handlePillClick</code> call <code>setPhaseError(null)</code> on navigate. <code>runTrial not_ready</code> → synthetic canonical <code>ApiError</code> from <code>canonical_issues[]</code> → <code>setPhaseError</code>. <code>handleSaveSchedule</code> try/catch added. Activate field render <code>=== 'required'</code> guard. <code>runModeError</code> migrated from hardcoded <code>string[]</code> to <code>ErrorMessage</code>. <code>contractBlocksActivate</code> banner migrated from hardcoded <code>&lt;div&gt;</code> to <code>ErrorMessage</code>. Publish gate client-side block sets <code>phaseError</code> canonical. Activate catch extracts <code>location.field</code> for single-field codes. <code>AgentSpecForm</code> renders <code>ErrorMessage</code> for canonical 422 (resolution + trace). 4 new i18n keys added (EN + VI balanced). <code>ErrorMessage</code> gains <code>aria-live="assertive"</code> + <code>aria-atomic</code>.</li>
+      <li><strong>Registry:</strong> 4 new codes — <code>UNSUPPORTED_FILE_FORMAT</code>, <code>FILE_TOO_LARGE</code>, <code>EMPTY_DOCUMENT</code>, <code>LLM_UNAVAILABLE</code>.</li>
+      <li><strong>DRY verdict: APPROVED.</strong> <code>spec_validation_problem</code> shared adapter; <code>workflow_problem</code> generic factory; no team-creation-specific error module; <code>ErrorMessage</code> + <code>presentApiError</code> the only presenter path; i18n Hybrid OQ-01 honored throughout.</li>
+      <li><strong>T-207 — Tests:</strong> <code>test_error_contract_slice2.py</code> 17 backend contract tests (no PG required); <code>TeamCreationErrors.test.tsx</code> 7 FE integration tests; <code>ScheduleEditor.test.tsx</code> assertion updated for canonical Hybrid behavior. Combined 51 targeted tests passing. Ruff, TypeScript, token guard, baseline guard all pass.</li>
+      <li><strong>TD-0044:</strong> async SSE analyze failure path deferred (no canonical shape, no trace ID via SSE event).</li>
+    </ul>
+    <h3>Pass 9 — 2026-07-19 — Gate S2 UI acceptance (B-owned)</h3>
+    <ul>
+      <li>Owner deployed API + UI and ran manual acceptance against 13 test cases (TC-S2-01 through TC-S2-13).</li>
+      <li>TC-S2-01: client guard prevents empty-name submit — accepted (pre-existing UX, no fix needed).</li>
+      <li>TC-S2-02: <code>UNSUPPORTED_FILE_FORMAT</code> banner with trace ID and format list — PASS.</li>
+      <li>TC-S2-03: <code>FILE_TOO_LARGE</code> banner — PASS.</li>
+      <li>TC-S2-04: <code>EMPTY_DOCUMENT</code> banner — PASS.</li>
+      <li>TC-S2-05: banner cleared on analyze success (fast and slow path) — PASS after fix (initial deploy had stale banner; corrected by clearing <code>phaseError</code> on success).</li>
+      <li>TC-S2-06/08: backend canonical bodies confirmed via DevTools — PASS.</li>
+      <li>TC-S2-07: client guard prevents invalid-spec save — accepted (pre-existing UX).</li>
+      <li>TC-S2-09: spec edit 500 fixed (validator code normalization); canonical <code>VALIDATION_ERROR</code> with <code>errors[]</code> and resolution text via <code>ErrorMessage</code> in <code>AgentSpecForm</code> — PASS.</li>
+      <li>TC-S2-10: run-mode graph-invalid renders <code>ErrorMessage</code> (no longer hardcoded box); persists until user corrects — accepted (no auto-clear needed for this surface).</li>
+      <li>TC-S2-11: activate field errors render canonical detail text (not i18n key suffix) — accepted; client guard behavior unchanged.</li>
+      <li>TC-S2-12: contract-gate blocking banner migrated from hardcoded <code>&lt;div&gt;</code> to <code>ErrorMessage</code> with <code>errors[]</code> per-issue detail and resolution — PASS (session ts_72868ae972b5).</li>
+      <li>TC-S2-13: <code>INVALID_SCHEDULE</code> trace correlation confirmed (session ts_70d264995c1a, trace 19b727f2..., log line matched) — PASS (Slice 1 regression).</li>
+      <li>Gate S2 accepted by owner. Slice 3 may begin after this commit.</li>
+    </ul>
+    <h3>Pass 10 — 2026-07-19 — Slice 3 implementation (T-301 through T-303)</h3>
+    <ul>
+      <li><strong>T-301 — Domain matrix:</strong> 7 new codes registered — <code>SESSION_EXPIRED</code> (409), <code>SESSION_REQUIRED</code> (409), <code>RUN_NOT_RUNNABLE</code> (422), <code>INVALID_DATE_RANGE</code> (422), <code>CANCEL_INVALID_STATE</code> (409), <code>INVALID_TIMEZONE</code> (422), <code>SCHEDULE_CONFLICT</code> (409). All non-retryable user-correctable errors.</li>
+      <li><strong>T-302 — BE runs migration:</strong> <code>routes_runs.py</code> — <code>NOT_RUNNABLE</code> → <code>RUN_NOT_RUNNABLE</code>; <code>INVALID_DATE_RANGE</code>; <code>SESSION_EXPIRED</code> with session list in detail; <code>SESSION_REQUIRED</code>; <code>CANCEL_INVALID_STATE</code>; Temporal unavailable (start + cancel) → reuse <code>DEPENDENCY_UNAVAILABLE</code> via <code>workflow_problem</code>.</li>
+      <li><strong>T-302 — BE schedule migration:</strong> <code>routes_workflows.py</code> — <code>SCHEDULE_CONFLICT</code> (create duplicate); <code>INVALID_TIMEZONE</code> (preview); <code>INVALID_SCHEDULE</code> (preview cron); Temporal unavailable (create/update/delete) reuse <code>_schedule_engine_unavailable_error()</code> factory. <code>@canonical_errors</code> markers updated.</li>
+      <li><strong>T-303 — FE migration:</strong> <code>RunNew.tsx</code> — <code>startRunMutation.onError</code> sets <code>runError</code> → persistent <code>ErrorMessage</code> banner + secondary toast. <code>RunDetail.tsx</code> — <code>cancelMutation.onError</code> sets <code>actionError</code> → persistent banner. <code>Sessions.tsx</code> — <code>String(e)</code> → <code>formatApiError</code>. 7 new i18n keys (EN=VI=2099).</li>
+      <li><strong>T-304 (cluster E2E):</strong> deferred to owner deploy + Gate S3 acceptance.</li>
+      <li><strong>DRY verdict: APPROVED.</strong> Temporal unavailable pattern reuses existing <code>_schedule_engine_unavailable_error</code> factory and <code>workflow_problem</code> generic tier; no per-route error modules introduced.</li>
+      <li><strong>Tests:</strong> <code>test_error_contract_slice3.py</code> 11 backend contract tests (no PG); combined 27 backend tests pass; 14 FE tests pass. Ruff, TypeScript, i18n balanced, pre-commit pass.</li>
+      <li>Deployment and Gate S3 UI acceptance remain owner-controlled per R-15.</li>
+    </ul>
+    <h3>Pass 11 — 2026-07-19 — Slice 4 implementation (T-401 through T-402)</h3>
+    <ul>
+      <li><strong>T-401 — Domain matrix + registry:</strong> 15 new codes — <code>AGENT_NOT_FOUND</code> (404), <code>AGENT_NAME_INVALID</code> (400), <code>AGENT_ARCHETYPE_UNKNOWN</code> (400), <code>AGENT_CONFIG_INVALID</code> (400), <code>AGENT_DUPLICATE</code> (409), <code>DRAFT_NOT_FOUND</code> (404), <code>DRAFT_ALREADY_PUBLISHED</code> (409), <code>DRAFT_DSL_INVALID</code> (422), <code>PROPOSAL_NOT_FOUND</code> (404), <code>PROPOSAL_INVALID</code> (409), <code>PROPOSAL_NOT_PENDING</code> (409), <code>PROPOSAL_NOT_OWNER</code> (403, permission), <code>WORKFLOW_NOT_FOUND</code> (404), <code>WORKFLOW_DUPLICATE</code> (409). All user-correctable, non-retryable.</li>
+      <li><strong>T-402 — BE migration:</strong> <code>routes_agents.py</code> — all CRUD migrated (create/update/delete/config-update): name validation, archetype unknown, config invalid, duplicate, not-found. <code>routes_agent_type_proposals.py</code> — propose/edit/withdraw/approve/reject migrated; <code>_load_or_404</code> + <code>_require_owner</code> raise canonical errors; unused <code>HTTPException</code> import removed. <code>routes_builder.py</code> — <code>_validate_dsl_or_422</code> replaced with <code>workflow_problem(DRAFT_DSL_INVALID, errors=[...])</code>; all draft CRUD + publish migrated; unused <code>HTTPException</code> import removed.</li>
+      <li><strong>T-402 — FE migration:</strong> <code>Templates.tsx</code> clone/delete <code>e.message</code> → <code>formatApiError</code>. <code>AgentCatalog.tsx</code> delete/update/create <code>e.message</code> → <code>formatApiError</code>. <code>AgentTypeProposals.tsx</code> approve/reject/withdraw/edit <code>e.message</code> → <code>formatApiError</code>. 15 new i18n keys added (EN=VI=2113).</li>
+      <li><strong>T-403 (E2E):</strong> deferred to owner deploy + Gate S4 acceptance.</li>
+      <li><strong>DRY verdict: APPROVED.</strong> <code>workflow_problem</code> generic factory used throughout; no per-domain error modules; <code>_load_or_404</code> helper centralizes proposal not-found; all routes use shared canonical path.</li>
+      <li><strong>Tests:</strong> <code>test_error_contract_slice4.py</code> 13 backend contract tests (no PG); all previous 40 tests still pass. Ruff, TypeScript, i18n balanced, pre-commit pass.</li>
+      <li>Deployment and Gate S4 UI acceptance remain owner-controlled per R-15.</li>
+    </ul>
+    <h3>Pass 12 — 2026-07-19 — Slice 5 implementation (T-501 through T-502)</h3>
+    <ul>
+      <li><strong>T-501 — Domain matrix + registry:</strong> 17 new codes — <code>KEYCLOAK_UNAVAILABLE</code> (503, retryable), <code>USER_NOT_FOUND</code> (404), <code>USER_EXISTS</code> (409), <code>INVALID_EMAIL</code> (422), <code>INVALID_USERNAME</code> (422), <code>INVALID_ROLE</code> (422), <code>INVALID_CHAIN</code> (422), <code>SELF_LOCKOUT</code> (409), <code>SELF_DISABLE</code> (409), <code>TENANT_EXISTS</code> (409), <code>TENANT_NOT_FOUND</code> (404), <code>DOMAIN_EXISTS</code> (409), <code>DOMAIN_NOT_FOUND</code> (404), <code>PERMISSION_NOT_FOUND</code> (404), <code>UNKNOWN_FLAG</code> (400), <code>UNKNOWN_ANALYZER_MODE</code> (400), <code>POLICY_INVALID</code> (422).</li>
+      <li><strong>T-501 — BE migration:</strong> <code>routes_admin_users.py</code> — Keycloak unavailable factory, all validation (username/email/chain/roles), USER_EXISTS, SELF_LOCKOUT, SELF_DISABLE canonical. <code>routes_tenants.py</code> — TENANT_EXISTS, TENANT_NOT_FOUND canonical; HTTPException removed. <code>routes_rbac.py</code> — PERMISSION_NOT_FOUND, VALIDATION_ERROR canonical; HTTPException removed. <code>routes_domains.py</code> — DOMAIN_EXISTS, DOMAIN_NOT_FOUND, VALIDATION_ERROR for all domain/NIST/redaction/tenant-domain routes canonical. <code>routes_admin_flags.py</code> — UNKNOWN_FLAG canonical. <code>routes_admin_analyzer.py</code> — UNKNOWN_ANALYZER_MODE canonical. <code>routes_admin_policies.py</code> — POLICY_INVALID with <code>errors[]</code> canonical; HTTPException removed. Security review: no secret/stack/SQL in any detail field; Keycloak error never logs secret value.</li>
+      <li><strong>T-502 — FE migration:</strong> 7 admin pages (Users, Tenants, Settings, RBAC, Domains, Policies, Departments) — all <code>() => toast.error(i18n_key)</code> patterns replaced with <code>(e: Error) => toast.error(formatApiError(e, intl, fallback_key))</code> so canonical structured detail is surfaced when available. 18 new i18n keys (EN=VI=2130).</li>
+      <li><strong>T-503 (E2E):</strong> deferred to owner deploy + Gate S5 acceptance.</li>
+      <li><strong>DRY verdict: APPROVED.</strong> <code>workflow_problem</code> generic factory reused; no per-admin error modules; Keycloak unavailable pattern shared across create/set-roles/set-enabled.</li>
+      <li><strong>Tests:</strong> <code>test_error_contract_slice5.py</code> 15 backend contract tests (no PG). Ruff, TypeScript, i18n balanced, pre-commit pass.</li>
+      <li>Deployment and Gate S5 UI acceptance remain owner-controlled per R-15.</li>
+    </ul>
+    <h3>Pass 13 — 2026-07-19 — Final quality review (Slice 6 §6 DoD audit) + in-scope contract-hole fixes</h3>
+    <ul>
+      <li><strong>Method:</strong> read the foundation (error_models/registry/errors/error_handlers + api-errors.ts/api.ts) and dispatched three parallel senior reviewers across Slices 2–5 (backend routes + FE surfaces + tests + R-13 guard). Verified every finding directly against source before acting.</li>
+      <li><strong>Verdict: NOT DONE.</strong> The program does not yet meet §6.4 DoD — canonical coverage is not 100% (raw HTTPException remain in claimed-migrated areas), several registered codes are unused, Gates S3–S5 UI acceptance are still owner-owned, and Slice 6 closeout/soak has not run.</li>
+      <li><strong>Fixed in this pass (in-scope contract holes, all reuse existing registered codes — no new code minted, no business logic changed):</strong>
+        <ul>
+          <li>[P2→fixed] Shared <code>safe_issue_code()</code> sanitizer in <code>errors.py</code> replacing the insufficient <code>.upper().replace()</code> at 3 sites (<code>spec_validation_problem</code>, <code>routes_teams_propose</code>, <code>routes_teams_activate</code>). A validator code with a dot/slash/leading-digit/space previously raised a Pydantic error → 500 where a 422 was intended. Verified in isolation: <code>col.missing→COL_MISSING</code>, <code>404→INVALID_FIELD</code>, all pass the <code>ValidationIssue.code</code> regex.</li>
+          <li>[P1→fixed] <code>routes_teams.py</code> analyze upload: two raw <code>HTTPException</code> (<code>INVALID_FILENAME</code>, <code>PARSE_FAILED</code>) in the claimed-migrated <code>create_from_requirement</code> flow → canonical <code>VALIDATION_ERROR</code> with recruit-phase location/context/resolution.</li>
+          <li>[P1→fixed] <code>routes_admin_users.list_users</code>: raw <code>HTTPException(503, KEYCLOAK_ADMIN_ERROR)</code> (unregistered) → shared <code>KEYCLOAK_UNAVAILABLE</code> pattern + <code>@canonical_errors</code> marker; unused <code>HTTPException</code> import dropped.</li>
+          <li>[P2→fixed] Duplicated <code>_normalize_tenant</code> in <code>routes_admin_flags</code> + <code>routes_admin_analyzer</code> (both raw <code>HTTPException</code> under a decorator claiming <code>VALIDATION_ERROR</code>) → one shared <code>_admin_helpers.normalize_tenant_slug_or_problem()</code> (DRY).</li>
+          <li>[P2→fixed] FE <code>formatApiError</code> swallowed canonical 5xx (KEYCLOAK/DEPENDENCY/INTERNAL carry code at top-level, not <code>body.error</code>) into the generic server-error toast; now prefers the ApiError code + localized detail first. Added <code>DEPENDENCY_UNAVAILABLE</code>/<code>INTERNAL_ERROR</code> to <code>ERROR_CODE_TO_I18N</code> + VI/EN keys (i18n balanced 2131/2131).</li>
+          <li>[P2→fixed] Raw <code>String(e)</code>/<code>(error as Error).message</code> renders replaced with <code>formatApiError</code>/<code>presentApiError</code> in <code>Sessions.tsx</code> and 9 admin surfaces (Users, Tenants, Settings, Rbac, Policies, Domains, Departments, NistEditor, RedactionEditor). All 10 files: no diagnostics.</li>
+        </ul>
+      </li>
+      <li><strong>Deferred to ledger (require B decision or a batch):</strong> TD-0045 (routes_departments backend unmigrated — registry decision), TD-0046 (routes_workflows CRUD raw + unused codes — scope-timing decision), TD-0047 (slice tests exercise synthetic endpoints, not real routers — why holes slipped), TD-0048 (R-13 guard regex misses cast form), TD-0049 (AgentSpecForm field a11y), TD-0050 (admin_users 500-vs-503 non-httpx Keycloak).</li>
+      <li><strong>Verification done (M-side, no deploy):</strong> Ruff clean on all 8 changed backend files; <code>py_compile</code> clean; <code>safe_issue_code</code> unit-checked against the schema regex; TypeScript diagnostics clean on api-errors.ts + all 10 FE files; i18n en==vi. Full PG-backed contract suite + cluster E2E remain B-owned per R-15 (kind cluster not available to M).</li>
+      <li><strong>DRY verdict:</strong> APPROVED for the fixes applied — sanitizer, tenant-normalize, and Keycloak-unavailable all routed through one shared implementation; no per-route error module introduced.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

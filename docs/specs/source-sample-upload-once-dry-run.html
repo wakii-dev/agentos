@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Upload sample một lần cho mỗi source và tái sử dụng khi chạy thử</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  h4 { font-size: 14px; margin: 18px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .bad-text { color: var(--err); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .note { border-left: 4px solid var(--accent); }
+  .warn { border-left: 4px solid var(--warn); }
+  .danger { border-left: 4px solid var(--err); }
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 150px; flex: 1; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 130px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+  @media (max-width: 760px) {
+    body { padding: 28px 12px; } section.card { padding: 18px; }
+    .flow { flex-direction: column; gap: 8px; } .farrow { transform: rotate(90deg); }
+    table { display: block; overflow-x: auto; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Upload sample một lần cho mỗi source</h1>
+  <div class="sub">Spec slug <code>source-sample-upload-once-dry-run</code> · Owner <code>dieppnn@fpt.com</code> · Born 2026-09-30 · Harness components <code>Context · Validation · Orchestration · AgentOps</code></div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-09-30</td><td>Initial draft từ code trace của source uploader, sample-column persistence, join inference, intake dry-run và publish gate. <span class="gate">Approval gates: Requirements / Design / Tasks — ngoài tài liệu</span></td></tr>
+      <tr><td>2026-09-30</td><td>Reviewer Pass 1: trace sâu 3 đường binding (dry-run stem · trial slot-alias · fetch stand-in) + hợp đồng danh tính <code>_intake_build_parts</code> + shape hiện tại của <code>source_samples</code>. Bổ sung R-19/R-20/R-21, mục Design "Unified source-identity resolver", bảng authority theo <em>mode × phase</em>, guardrail stand-in portal, backward-compat <code>source_samples</code> và heal-precedence.</td></tr>
+      <tr><td>2026-09-30</td><td>B (DiepPNN) chốt 4 Open Questions: OQ-01 bắt upload lại (chưa có flow durable nào) · OQ-02 retention theo lifecycle session · OQ-03 giữ multipart tạm + telemetry (ledger <code>TD-0220</code>, Deferred) · OQ-04 auto chỉ khi contract rõ, còn lại fail-loud.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <h3>Vấn đề người dùng</h3>
+    <p>Ở bước cấu hình, user đã phải tải dữ liệu mẫu cho từng source để hệ thống nhận diện cột, sheet và tham số của operation. Khi bấm chạy thử, UI lại yêu cầu tải chính các file đó thêm một lần trong <code>DryRunPanel</code>. Hành vi này xảy ra cả với một source lẫn nhiều source và làm hai thao tác có cùng ý nghĩa bị tách thành hai nguồn dữ liệu khác nhau.</p>
+    <div class="diagram"><div class="flow">
+      <div class="fnode bad"><span class="t">Upload tại source</span><span class="d">Nhận cột + giữ tối đa vài row mẫu; bytes gốc bị bỏ</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">Cấu hình op-chain</span><span class="d">Picker dùng metadata đã persist</span></div><span class="farrow">→</span>
+      <div class="fnode bad"><span class="t">Upload lại ở footer</span><span class="d">Dry-run cần bytes thật; join suggestion cũng mượn File[] này</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">Chạy thử</span><span class="d">Binding còn dựa một phần vào filename stem</span></div>
+    </div></div>
+
+    <h3>Evidence từ code hiện tại</h3>
+    <table>
+      <tr><th>Boundary</th><th>Hiện trạng</th><th>Hệ quả</th></tr>
+      <tr><td><code>POST /intake/sample-columns</code></td><td>Đọc file, detect cột/sheet và persist <code>filename</code>, <code>columns</code>, <code>row_sample</code>; không giữ bytes hay object key.</td><td>Không thể tái dựng một dry-run trung thực sau upload đầu tiên.</td></tr>
+      <tr><td><code>DryRunPanel</code></td><td>Giữ <code>File[]</code> trong local React state và gửi multipart <code>files</code> khi chạy.</td><td>Reload/resume mất file; user phải chọn lại.</td></tr>
+      <tr><td><code>JoinSuggest</code></td><td>Lấy cùng <code>File[]</code> từ uploader dry-run để gọi <code>/intake/infer-join</code>.</td><td>Chỉ xóa uploader footer sẽ làm hỏng gợi ý join/reconcile.</td></tr>
+      <tr><td><code>build_sample_fixtures</code></td><td>Map frame theo filename stem, normalized substring và single-file fallback.</td><td>Multi-source có nguy cơ bind mơ hồ; source identity không phải authority cuối.</td></tr>
+      <tr><td><code>dry_run_gate_signature</code></td><td>Chỉ ký runnable op-chain.</td><td>Thay sample nhưng giữ nguyên chain có thể để lại verdict/publish gate xanh cũ.</td></tr>
+    </table>
+    <p class="danger"><strong>Không chấp nhận:</strong> chỉ giữ <code>File</code> trong browser rồi tự gửi lại khi bấm nút. Cách này chỉ che lần chọn file thứ hai trong cùng tab, nhưng không durable qua reload/resume và vẫn tạo hai source of truth giữa client với session.</p>
+
+    <h3>BMAD và delegation</h3>
+    <p><strong>B</strong>: user/Builder chốt UX và policy. <strong>M</strong>: AI Maker phân tích, implement và verify sau khi ba section được approve. <strong>A</strong>: human reviewer approve vì đây là thay đổi Harness L3, tác động publish gate. <strong>D</strong>: AgentOps Engineer deploy/soak theo runbook. Không commit, push hoặc tạo MR trong task này.</p>
+  </section>
+
+  <h2>Requirements <span class="gate">Gate: approve ngoài tài liệu trước Design/implementation</span></h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-01</td><td>Một lần upload cho mỗi source.</td><td>User chọn sample tại đúng source một lần; cùng sample được dùng cho picker, join inference và dry-run. Footer không còn nút “Thêm tệp mẫu” cho input source.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-02</td><td>Durable qua reload/resume.</td><td>Sample bytes nằm trong MinIO/S3; session persist locator + metadata. Đóng/mở lại wizard vẫn thấy sample và chạy thử được mà không re-upload.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-03</td><td>Bind chính xác theo source identity.</td><td>Mỗi artifact được map bằng canonical <code>source_name</code>/<code>input_name</code>; không dùng vị trí upload hoặc substring filename làm authority cho session mới.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-04</td><td>Single-source và multi-source cùng một contract.</td><td>Một source tạo một source-sample set; N source tạo N set độc lập. Fan-in join/reconcile nhận đúng dữ liệu từng vế, không cross-assign.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-05</td><td>Fail-loud khi thiếu hoặc hỏng sample.</td><td>Nút disabled và nêu source thiếu khi có thể biết ở FE; backend vẫn validate authority và trả lỗi keyed theo source nếu artifact thiếu, stale, unreadable hoặc cross-tenant.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-06</td><td>Thay/xóa sample làm invalid verdict.</td><td>Upload, replace, delete, chọn sheet hoặc đổi URL sample đều tăng revision và invalidate <code>trial_results</code>, <code>trial_status</code> cùng intake dry-run gate liên quan.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-07</td><td>Gate signature chứa dữ liệu đã verify.</td><td>Signature gồm op-chain + source/sample fingerprint + sheet choice; nếu có golden expected thì gồm checksum/cấu hình compare. Không reuse green verdict khi bất kỳ thành phần nào đổi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-08</td><td>Giữ canonical endpoints.</td><td>Mở rộng <code>/intake/sample-columns</code>, <code>/intake/infer-join</code>, <code>/intake/dry-run</code> và upload binding hiện có; không tạo endpoint hay editor per-use-case.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-09</td><td>Backward-compatible API transition.</td><td><code>/intake/dry-run</code> vẫn nhận multipart <code>files</code> cho client cũ/test trong giai đoạn chuyển tiếp; request mới không gửi <code>files</code> và resolve persisted samples. Không trộn hai nguồn trong cùng run.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-10</td><td>Join suggestion dùng samples đã persist.</td><td><code>JoinSuggest</code> gọi endpoint hiện có bằng source refs; không cần giữ <code>File[]</code> ở container/footer và không upload bytes lần hai.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td>Golden expected vẫn là input khác loại.</td><td>File “kết quả mong muốn” tiếp tục là optional verify artifact; UI phân biệt rõ nó với source sample. Loại bỏ source re-upload không xóa golden comparison.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td>Hỗ trợ source modes hiện có.</td><td>Tabular upload dùng persisted artifact; document upload dùng durable upload binding; URL/source sample dùng value đã lưu. Dry-run không tự ý fetch live ngoài policy hiện có.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-13</td><td>Security và tenant isolation.</td><td>Object key tenant/session scoped, filename sanitized, size/type gate giữ nguyên, không trả object key/signed URL cho UI, backend kiểm tra owner/tenant trước read/delete.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-14</td><td>Resource bounds và observability.</td><td>Giữ count/per-file/zip/time/row caps; object read bounded; có latency/error counters cho object-store write/read/delete và structured audit không chứa data cells.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-15</td><td>Lifecycle và cleanup.</td><td>Replace/delete bỏ manifest trước rồi cleanup object best-effort có retry/metric; session purge dọn source-sample objects. DB failure sau upload không để orphan im lặng.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-16</td><td>Không hồi quy multi-file, ZIP, sheet và report template.</td><td>Toàn bộ file-set của source được giữ theo order ổn định; sheet đã chọn và raw template bytes tiếp tục được dùng đúng. Ambiguity fail-loud thay vì đoán.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-17</td><td>Giữ một workflow và shared edit surface.</td><td>Không thêm sidecar durable state trong <code>DryRunPanel</code>; readiness/manifest đi qua workflow state/persist-hydrate hiện có; source uploader vẫn nằm trong shared op-chain surface.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-18</td><td>Race-safe completion.</td><td>Dry-run capture sample revision trước chạy; nếu source hoặc chain đổi trong lúc chạy, completion bị đánh dấu stale và không được ghi green gate.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-19</td><td>Một đường binding duy nhất cho dry-run và trial.</td><td>Cả dry-run lẫn Mode-A/B trial resolve sample qua CÙNG một resolver, key bằng danh tính source canonical (<code>slugify(source_name)</code> + hậu tố mode do <code>_intake_build_parts</code> phát ra). Loại bỏ filename-stem matching (dry-run) và slot-alias tự dựng riêng (trial) như hai đường độc lập; hai lane không được cho verdict khác nhau trên cùng team/sample.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-20</td><td>Portal/fetch: authority theo phase, stand-in không được giả làm data thật.</td><td>Với nguồn portal/fetch, dry-run dùng file mẫu ĐỨNG-THAY (durable, để test logic + lấy cột chuẩn khi chưa có recording), còn trial lấy data thật từ recording replay. File đứng-thay chỉ phục vụ dry-run và TUYỆT ĐỐI không được dùng làm nguồn data cho trial thật (chống silent-wrong). Bind key vẫn là danh tính source ở mọi phase.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-21</td><td>Backward-compatible cho <code>source_samples</code> đang tồn tại.</td><td>Key <code>intake_spec.source_samples</code> hiện đã chứa entry URL <code>{input_name, value, format}</code> (writer <code>_intake_test_inputs</code>, chỉ restore đọc). Manifest mới là discriminated union theo <code>kind</code>; entry URL cũ được normalize và GIỮ <code>input_name</code>. Không đổi shape im lặng khiến restore/consumer hiện tại vỡ.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design <span class="gate">Gate: approve ngoài tài liệu trước implementation</span></h2>
+  <section class="card">
+    <h3>Target architecture</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">Source uploader</span><span class="d">Một user action; send bytes một lần</span></div><span class="farrow">→</span>
+        <div class="fnode good"><span class="t">SourceSample service</span><span class="d">Validate · MinIO write · checksum · metadata</span></div><span class="farrow">→</span>
+        <div class="fnode"><span class="t">Session manifest</span><span class="d">Source identity · revision · artifact refs</span></div><span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Resolver</span><span class="d">Exact source → input binding; bounded reads</span></div><span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Infer join / Dry-run</span><span class="d">Same persisted samples; no second picker</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Changed canonical component</span><span class="l-ok">New shared generic module</span><span class="l-err">Removed duplicate interaction</span></div>
+    </div>
+
+    <div class="layers">
+      <div class="layer"><div class="label">UI</div><div class="nodes">
+        <div class="node"><span class="t">IntakeSourceUploader</span><span class="d">Upload/delete/replace tại source; emit manifest update.</span></div>
+        <div class="node"><span class="t">SourceSampleSummary</span><span class="d">Tên source, file, sheet, ready/missing; presentational.</span></div>
+        <div class="node"><span class="t">DryRunPanel</span><span class="d">Nút chạy + golden optional; không sở hữu source File[].</span></div>
+      </div></div>
+      <div class="layer"><div class="label">API</div><div class="nodes">
+        <div class="node"><span class="t">SourceSample service</span><span class="d">Writer duy nhất cho manifest/revision/invalidation.</span></div>
+        <div class="node"><span class="t">PersistedSampleResolver</span><span class="d">Resolve refs theo tenant/session/source contract.</span></div>
+        <div class="node"><span class="t">Canonical routes</span><span class="d">sample-columns · infer-join · dry-run · uploads.</span></div>
+      </div></div>
+      <div class="layer"><div class="label">Runtime</div><div class="nodes">
+        <div class="node"><span class="t">Existing readers</span><span class="d">CSV/Excel/ZIP/sheet parsing, caps, interpreter.</span></div>
+        <div class="node"><span class="t">Trial transitions</span><span class="d">Invalidate + compare-and-set stale completion.</span></div>
+        <div class="node"><span class="t">MinIO</span><span class="d">Durable bytes; no pod-local source of truth.</span></div>
+      </div></div>
+    </div>
+
+    <h3>Canonical persisted model</h3>
+    <p><code>intake_spec.source_samples</code> trở thành manifest canonical theo source. Shape cũ của URL được normalize thành discriminated union khi đọc. <code>sample_columns</code> vẫn là cache/projection phục vụ picker và readiness, nhưng không còn là authority cho sự tồn tại của bytes. Một shared writer cập nhật manifest + projection trong cùng session update; route/component không tự ghi hai shape.</p>
+    <pre><code>{
+  "source_sample_revision": 7,
+  "source_samples": {
+    "Sao kê ngân hàng": {
+      "kind": "upload",
+      "content_kind": "table",
+      "revision": 3,
+      "files": [{
+        "sample_id": "ss_opaque_id",
+        "filename": "bank.xlsx",
+        "object_key": "tenants/.../team-sessions/.../source-samples/...",
+        "sha256": "hex",
+        "size_bytes": 183240,
+        "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "sheet_used": "Data"
+      }]
+    },
+    "Tài liệu quy định": {
+      "kind": "url",
+      "content_kind": "document",
+      "revision": 1,
+      "value": "https://example.invalid/document",
+      "format": "uri"
+    }
+  }
+}</code></pre>
+    <ul>
+      <li><code>object_key</code> chỉ tồn tại server-side; restore response project ra metadata an toàn (<code>sample_id</code>, filename, size, checksum/status, sheet), không expose locator.</li>
+      <li><code>sample_id</code> và object key là opaque/collision-resistant; không dùng filename làm identity.</li>
+      <li><code>source_sample_revision</code> tăng monotonic với mọi mutation ảnh hưởng trial input.</li>
+      <li>Legacy session chỉ có <code>sample_columns.row_sample</code> không thể backfill bytes: hiển thị “cần tải lại một lần” và không giả vờ trial-ready.</li>
+    </ul>
+
+    <h3>Upload/write transaction</h3>
+    <ol>
+      <li>Validate tenant/session/source, basename, extension, size và content mode trước object write.</li>
+      <li>Đọc bounded một lần; cùng bytes được dùng cho checksum, MinIO write và column/sheet detection.</li>
+      <li>Object-store configured nhưng write lỗi ⇒ trả <code>OBJECT_STORE_UNAVAILABLE</code>, không fallback local path.</li>
+      <li>Sau detect thành công, shared writer persist manifest + <code>sample_columns</code> projection + revision và gọi canonical trial invalidation.</li>
+      <li>Nếu DB update lỗi sau object write, cleanup object best-effort và emit orphan-cleanup metric/log.</li>
+      <li>Replace/delete commit manifest trước; object cũ được cleanup sau commit để không tạo durable reference trỏ vào object đã mất.</li>
+    </ol>
+    <p>Tabular flow mở rộng <code>POST /intake/sample-columns</code>; document flow tiếp tục dùng upload binding hiện có nhưng route phải delegate về cùng shared writer. Không để <code>routes_uploads.py</code> và intake route tự xây manifest khác nhau.</p>
+
+    <h3>Dry-run request và resolution</h3>
+    <pre><code>POST /v1/teams/{session_id}/intake/dry-run
+Content-Type: multipart/form-data
+
+files: omitted                         # new UI
+expected: optional golden artifact     # vẫn là input riêng
+golden_keys: optional
+golden_tolerance: optional</code></pre>
+    <ol>
+      <li><code>onBeforeRun</code> persist đúng working intake/op-chain như hiện tại.</li>
+      <li>Route capture definition signature + <code>source_sample_revision</code>.</li>
+      <li>Nếu request có legacy <code>files</code>, dùng legacy multipart lane. Nếu không, resolver đọc manifest; tuyệt đối không merge hai lane.</li>
+      <li>Resolver map mỗi source contract sang canonical workflow input; đọc object theo tenant/session, verify size/checksum và giữ source provenance.</li>
+      <li>Existing CSV/Excel/ZIP/sheet readers + chained interpreter chạy không đổi semantics.</li>
+      <li>Trước persist result/gate, compare revision + chain signature. Mismatch ⇒ response <code>trial_stale=true</code>, không ghi green.</li>
+    </ol>
+
+    <h3>Exact binding thay filename heuristic</h3>
+    <p>Đối với persisted lane, resolver tạo source-keyed descriptors thay vì <code>dict[filename_stem, frame]</code>. Mapping source → workflow input phải lấy từ intake/source contract và deterministic builder provenance. Filename stem matching chỉ được giữ trong legacy multipart lane để backward compatibility; không được làm fallback cho manifest mới. Thiếu mapping hoặc nhiều candidate không phân giải được ⇒ lỗi keyed theo source/input.</p>
+
+    <h3>Unified source-identity resolver (Pass 1)</h3>
+    <p>Trace xác nhận hôm nay tồn tại <strong>ba</strong> đường "gán sample → agent", mỗi đường key một kiểu — đây là gốc của rủi ro "dry-run xanh nhưng trial bind sai":</p>
+    <table>
+      <tr><th>Đường</th><th>Vị trí code</th><th>Key hiện tại</th><th>Vấn đề</th></tr>
+      <tr><td>Trial upload (thật)</td><td><code>_teams_trial_fixtures._slot_frames_and_index</code></td><td>alias index → khớp <code>slugify(source)_upload</code></td><td>Đúng chuẩn (canonical, fail-loud khi ≥2 nguồn) nhưng chỉ có <code>row_sample</code> 5 dòng vì bytes đã mất.</td></tr>
+      <tr><td>Dry-run upload</td><td><code>_intake_dry_run.build_sample_fixtures._match_frame</code></td><td>substring tên file (stem)</td><td>Heuristic — bind nhầm được; không dùng danh tính source.</td></tr>
+      <tr><td>Dry-run portal/fetch</td><td><code>_intake_dry_run_exec._seed_source_standins</code></td><td>stem↔output, hoặc auto-bind "1 sample lẻ → 1 fetch-output lẻ"</td><td>Heuristic stand-in; hợp lệ CHO dry-run nhưng phải chặn không rò sang trial.</td></tr>
+    </table>
+    <p><strong>Nguồn chân lý về danh tính</strong> đã có sẵn: builder deterministic <code>services/runtime/ai/_intake_build_parts.py</code> là nơi DUY NHẤT biến tên source → tên input workflow (<code>build_ingest_agent</code> → <code>slugify(name)_upload</code>; <code>build_api_agent</code> document → <code>slugify(name)_url</code>; fetch → sinh một <em>output table</em>, không có input upload). Resolver mới PHẢI tái dùng chính <code>slugify</code> + provenance này (đúng cách <code>_slot_aliases</code> đã làm), KHÔNG tự chế identity mới.</p>
+    <p><strong>Tách hai câu hỏi</strong> để mô hình không lẫn lộn:</p>
+    <ul>
+      <li><strong>Bind key — "gán vào source nào?"</strong> Luôn là danh tính source canonical. Cố định ở MỌI phase (dry-run và trial dùng chung một resolver) → hết cảnh thử một đằng, thật một nẻo (R-19).</li>
+      <li><strong>Data authority — "lấy data ở đâu?"</strong> Tùy <em>mode × phase</em> (bảng dưới).</li>
+    </ul>
+
+    <h3>Data authority theo mode × phase</h3>
+    <table>
+      <tr><th>Mode source</th><th>Dry-run (chạy test)</th><th>Trial (chạy thật)</th></tr>
+      <tr><td>Upload tay (tabular)</td><td>Bytes durable từ MinIO</td><td><strong>Cùng</strong> bytes đó</td></tr>
+      <tr><td>URL / API document</td><td>Value URL đã lưu</td><td>Value URL đã lưu</td></tr>
+      <tr><td>Portal / fetch (recording-backed)</td><td>File mẫu <strong>đứng-thay</strong> (durable) để test logic + lấy cột; hoặc recording cache nếu đã dạy</td><td><strong>Recording replay</strong> — data thật (<code>resolve_trial_fetch_inputs</code>)</td></tr>
+    </table>
+    <p class="danger"><strong>Guardrail stand-in (bắt buộc):</strong> file mẫu đứng-thay của nguồn portal CHỈ dùng cho dry-run. Nó KHÔNG được chui vào Mode-B trial thật để đóng vai data thật — nếu lọt vào, trial chạy trên data giả nhưng vẫn báo xanh = silent-wrong (vi phạm <code>harness-first</code>). Resolver phải đánh dấu artifact stand-in (ví dụ <code>content_kind: "fetch_standin"</code>) để lane trial bỏ qua nó và chỉ replay recording. "Upload một lần" vẫn thỏa: portal chỉ upload một stand-in cho dry-run, trial không cần upload gì.</p>
+
+    <h3>Backward-compat của <code>source_samples</code></h3>
+    <p>Trace toàn repo: hôm nay <code>intake_spec.source_samples</code> CHỈ chứa entry URL do <code>_intake_test_inputs.py</code> ghi (<code>purpose="source_sample"</code>), shape <code>{input_name: slugify(source)_url, value, format}</code>, key theo <code>source_name</code>. Consumer runtime hiện KHÔNG có — chỉ restore (<code>_intake_routes_read</code>, <code>routes_intake</code>) đọc lại; bind URL thật ở trial đi qua key KHÁC là <code>test_inputs</code> (<code>routes_teams_trial.resolve_trial_fetch_inputs</code>). Vì vậy:</p>
+    <ul>
+      <li>Repurpose <code>source_samples</code> thành manifest là <strong>rủi ro thấp ở phía đọc</strong> (chỉ restore dùng), nhưng writer/reader mới phải <strong>normalize entry URL cũ vào union theo <code>kind</code></strong> và GIỮ <code>input_name</code> để không phá đường restore hiện có (R-21).</li>
+      <li>Bổ sung <code>kind: "upload" | "url" | "fetch_standin"</code> làm discriminator; entry cũ thiếu <code>kind</code> coi như <code>"url"</code> (suy ra từ <code>value/format</code>).</li>
+    </ul>
+
+    <h3>Heal precedence (bỏ hai-nguồn-sự-thật)</h3>
+    <p>Cơ chế vá tạm hiện có — <code>heal_missing_row_samples</code> (channel <code>healed_row_samples</code>, spec <code>trial-sample-grounding</code> T-2b) và auto-bind 1-file trong <code>_intake_dry_run_exec</code> — sinh ra vì bytes bị vứt. Khi đã có manifest durable, precedence phải rõ: <strong>durable manifest &gt; heal</strong>. Heal chỉ được fire khi session KHÔNG có manifest (legacy metadata-only). Cấm chạy cả hai cùng lúc (tránh dry-run/ trial lấy nhầm data cũ). Ghi <code>TD-NNNN</code> để retire heal khi session legacy hết vòng đời.</p>
+
+    <h3>Join inference</h3>
+    <p><code>JoinSuggest</code> không còn nhận <code>File[]</code>. Với join/reconcile có hai explicit source refs, component gửi hai source names/IDs tới <code>/intake/infer-join</code>; backend dùng cùng <code>PersistedSampleResolver</code> đọc artifacts. Endpoint vẫn giữ multipart left/right cho client cũ trong transition. Nếu mỗi vế có nhiều file và contract không xác định selection/aggregation, trả <code>AMBIGUOUS_SOURCE_SAMPLE</code> thay vì chọn file đầu hoặc file cuối.</p>
+
+    <h3>UI behavior</h3>
+    <ul>
+      <li>Mỗi source uploader hiển thị file đã lưu, cột/sheet, nút replace/delete và trạng thái ready/error.</li>
+      <li>Footer hiển thị summary read-only của tất cả source contracts và một nút <strong>Chạy thử với dữ liệu mẫu</strong>.</li>
+      <li>Nút disabled khi upload source bắt buộc thiếu sample; lý do hiển thị cạnh đúng source. Backend vẫn là authority.</li>
+      <li><code>DryRunPanel</code> bỏ local <code>samples: File[]</code>, file input, sample list và <code>onSamplesChange</code>. Golden panel được giữ.</li>
+      <li>Mutation response cập nhật workflow state qua callback/reducer/query cache hiện có; không thêm durable <code>useState</code> sidecar trong footer.</li>
+      <li>Mọi control có accessible name; status dùng text/ARIA, không dựa màu.</li>
+    </ul>
+
+    <h3>Invalidation và gate fingerprint</h3>
+    <p>Fingerprint mới là stable hash của runnable definition cộng sorted source inputs:</p>
+    <pre><code>sha256({
+  definition_signature,
+  sources: [{source_name, revision, files: [{sha256, sheet_used}]}],
+  golden: expected ? {sha256, keys, tolerance} : null
+})</code></pre>
+    <p>Không hash object key vì key là locator, không phải nội dung. Writer source sample phải reuse canonical trial transition/invalidation semantics; không ghi trực tiếp một nửa của <code>trial_status</code>/<code>trial_results</code>. Gate restore/activate chỉ honor verdict khi fingerprint khớp đầy đủ.</p>
+
+    <h3>Boundary contracts</h3>
+    <table>
+      <tr><th>Producer</th><th>Consumer</th><th>Shape/invariant</th></tr>
+      <tr><td>Source upload routes</td><td>SourceSample service</td><td>Validated bytes + canonical source identity; một writer.</td></tr>
+      <tr><td>SourceSample service</td><td>Session store</td><td>Manifest + sample-column projection + revision + invalidation atomically ở session boundary.</td></tr>
+      <tr><td><code>GET /intake</code></td><td>Intake controller/UI</td><td>Safe sample metadata/readiness, không object key.</td></tr>
+      <tr><td>Dry-run route</td><td>PersistedSampleResolver</td><td>Tenant/session/source contracts + captured revision.</td></tr>
+      <tr><td>Resolver</td><td>Existing readers/interpreter</td><td>Source-keyed descriptors, bounded bytes, exact input binding.</td></tr>
+      <tr><td>Dry-run completion</td><td>Trial gate</td><td>CAS on revision/signature; stale completion cannot turn gate green.</td></tr>
+      <tr><td>Source contracts</td><td>JoinSuggest</td><td>Two explicit source identities, not browser File objects.</td></tr>
+      <tr><td>PersistedSampleResolver</td><td>Dry-run fixtures + Mode-A/B trial fixtures</td><td>MỘT resolver key theo danh tính canonical nuôi CẢ hai lane; không còn filename-stem (dry-run) hay slot-alias tự dựng (trial) như hai đường tách rời (R-19).</td></tr>
+      <tr><td>Portal stand-in artifact</td><td>Dry-run lane ONLY</td><td>Đánh dấu <code>fetch_standin</code>; trial lane bỏ qua và replay recording. Stand-in không bao giờ là data authority của trial (R-20).</td></tr>
+      <tr><td>Durable manifest</td><td>Heal path</td><td>Precedence <code>manifest &gt; heal</code>; heal chỉ fire khi không có manifest (legacy). Không hai-nguồn-sự-thật.</td></tr>
+    </table>
+
+    <h3>Error model</h3>
+    <table>
+      <tr><th>Error</th><th>HTTP/behavior</th><th>User resolution</th></tr>
+      <tr><td><code>MISSING_SOURCE_SAMPLE</code></td><td>422, keyed by source</td><td>Upload sample tại source được nêu.</td></tr>
+      <tr><td><code>SOURCE_SAMPLE_NOT_DURABLE</code></td><td>409 cho legacy metadata-only slot</td><td>Tải lại source đúng một lần để tạo artifact.</td></tr>
+      <tr><td><code>SOURCE_SAMPLE_NOT_FOUND</code></td><td>409/410, no trial dispatch</td><td>Replace sample; không dùng row_sample giả.</td></tr>
+      <tr><td><code>SOURCE_SAMPLE_FORBIDDEN</code></td><td>404/403 theo auth convention, audit</td><td>Không leak cross-tenant existence.</td></tr>
+      <tr><td><code>AMBIGUOUS_SOURCE_SAMPLE</code></td><td>422, fail-loud</td><td>Chọn file/source mapping rõ ràng.</td></tr>
+      <tr><td><code>OBJECT_STORE_UNAVAILABLE</code></td><td>502, retryable</td><td>Retry; không fallback pod-local.</td></tr>
+      <tr><td><code>TRIAL_STALE</code></td><td>200 result marked stale hoặc conflict theo contract hiện có; no green persist</td><td>Chạy lại trên revision mới.</td></tr>
+    </table>
+
+    <h3>File-size/ratchet design</h3>
+    <p>Observed trước implementation: <code>routes_intake.py</code> 438 LOC (route ceiling 400), <code>_intake_dry_run.py</code> 603 LOC (source ceiling 500), <code>DryRunPanel.tsx</code> 283 LOC (React component ceiling 300), <code>_intake_routes_read.py</code> 328 LOC. Vì vậy:</p>
+    <ul>
+      <li>Extract dry-run route khỏi <code>routes_intake.py</code> sang sub-router cohesive trước khi đổi contract; không tăng file 438 LOC.</li>
+      <li>Không nhét resolver vào <code>_intake_dry_run.py</code>; tạo bounded shared modules và chỉ để orchestration call mỏng.</li>
+      <li>Extract source sample summary/golden panel nếu cần; <code>DryRunPanel.tsx</code> sau thay đổi phải nhỏ hơn hiện tại và dưới 300 LOC.</li>
+      <li>Mọi route file ≤400 LOC, React component ≤300 LOC, source file ≤500 LOC sau thay đổi.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Technology</th><th>Repo constraint/version</th><th>Latest checked</th><th>Decision</th></tr>
+      <tr><td>FastAPI</td><td><code>&gt;=0.110</code></td><td>PyPI 0.141.1 (2026-07-29)</td><td>Reuse <code>UploadFile</code>/<code>File</code>; make files optional for transition. Không thêm dependency/API experimental.</td></tr>
+      <tr><td>boto3 / S3-compatible MinIO</td><td><code>&gt;=1.35</code></td><td>PyPI 1.43.97 (2026-09-17)</td><td>Reuse shared S3 client; no direct client instantiation in route. Object keys opaque và tenant-scoped.</td></tr>
+      <tr><td>React</td><td>19.2.6</td><td>Official React 19.3 release available</td><td>Không cần API 19.3; giữ component/state pattern hiện có, stable source keys.</td></tr>
+      <tr><td>TypeScript</td><td><code>^5.8.0</code></td><td>Official TS 5.8 docs checked for repo line</td><td>Discriminated unions/readonly collections; không cast <code>any</code>.</td></tr>
+      <tr><td>Context7</td><td>N/A</td><td>Không có tool Context7 trong session</td><td>Fallback có ghi nhận: kiểm tra PyPI/official docs; không đề xuất library mới. Re-verify qua Context7 trước implementation nếu tool khả dụng.</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks <span class="gate">Gate: approve ngoài tài liệu trước implementation</span></h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Maps</th><th>Depends</th><th>Owner</th><th>Status</th></tr>
+      <tr><td>T-01</td><td>Extract route/module vượt ceiling: dry-run sub-router và shared source-sample/object-store gateways; giữ public paths không đổi.</td><td>R-08, R-13, R-14</td><td>—</td><td>M</td><td>⬜</td></tr>
+      <tr><td>T-02</td><td>Định nghĩa/validate normalized <code>SourceSampleManifest</code>, legacy URL normalization, safe restore projection và sample revision/fingerprint helpers.</td><td>R-02–R-04, R-07, R-12</td><td>T-01</td><td>M</td><td>⬜</td></tr>
+      <tr><td>T-03</td><td>Nâng upload writers: tabular sample-columns và document upload binding lưu MinIO + manifest từ cùng bytes; replace/delete/cleanup và metrics.</td><td>R-01, R-02, R-06, R-13–R-16</td><td>T-02</td><td>M</td><td>⬜</td></tr>
+      <tr><td>T-04</td><td>Tạo persisted sample resolver/binder theo source identity (tái dùng <code>slugify</code>/<code>_intake_build_parts</code>); <strong>hợp nhất cả dry-run (thay <code>build_sample_fixtures</code> stem-match) LẪN trial (<code>_teams_trial_fixtures</code> slot-alias) về cùng resolver</strong>; authority theo mode×phase với guardrail portal stand-in; heal precedence <code>manifest &gt; heal</code>; preserve caps, ZIP, sheet, templates; legacy filename binding chỉ ở multipart lane.</td><td>R-03–R-05, R-09, R-12, R-14, R-16, R-19, R-20, R-21</td><td>T-02, T-03</td><td>M</td><td>⬜</td></tr>
+      <tr><td>T-05</td><td>Mở rộng <code>/intake/dry-run</code>: optional files, persisted default, exact provenance, stale CAS và fingerprint-aware gate persistence.</td><td>R-04–R-09, R-11, R-18</td><td>T-04</td><td>M</td><td>⬜</td></tr>
+      <tr><td>T-06</td><td>Mở rộng <code>/intake/infer-join</code> nhận source refs và dùng resolver; giữ legacy multipart contract.</td><td>R-03, R-04, R-09, R-10</td><td>T-04</td><td>M</td><td>⬜</td></tr>
+      <tr><td>T-07</td><td>Refactor UI: source uploader nhận manifest response; summary/readiness ở footer; DryRunPanel bỏ source File[]/uploader nhưng giữ golden; JoinSuggest dùng source refs.</td><td>R-01, R-04, R-05, R-10–R-12, R-17</td><td>T-03, T-05, T-06</td><td>M</td><td>⬜</td></tr>
+      <tr><td>T-08</td><td>Backend unit/integration tests với Postgres + MinIO thật cho persistence, tenant isolation, exact binding, invalidation, legacy, races, cleanup và limits.</td><td>All backend</td><td>T-03–T-06</td><td>M</td><td>⬜</td></tr>
+      <tr><td>T-09</td><td>Frontend tests cho one/multi-source, reload, missing/replace/delete, a11y, join suggest và golden separation; TypeScript/eslint/i18n/LOC gates.</td><td>All UI</td><td>T-07</td><td>M</td><td>⬜</td></tr>
+      <tr><td>T-10</td><td>Redeploy API+UI qua kind; E2E ingress single-source, two-source fan-in, reload/resume, stale race và activate gate.</td><td>All</td><td>T-08, T-09</td><td>M/D</td><td>⬜</td></tr>
+      <tr><td>T-11</td><td>Senior review loop: scope completeness, boundary shape, tech freshness, security scan và CASAN outcome; patch tới 0 actionable findings.</td><td>All</td><td>T-10</td><td>M/A</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. Implementation chỉ bắt đầu sau approval out-of-band cho Requirements, Design và Tasks.</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <table>
+      <tr><th>Case</th><th>Evidence/expected result</th></tr>
+      <tr><td>Một upload source</td><td>Upload một lần; picker có cột; footer không có file picker; click run dùng đúng checksum artifact và pass.</td></tr>
+      <tr><td>Hai source fan-in</td><td>Hai uploader tại đúng source; join inference và dry-run nhận đúng vế trái/phải theo source ID; không positional/cross-assign.</td></tr>
+      <tr><td>Reload/resume</td><td>Re-open session trên API replica khác vẫn hiện manifest và chạy được từ MinIO; browser không giữ File object.</td></tr>
+      <tr><td>Replace sample</td><td>Revision tăng; old green verdict/gate bị clear; run đang chạy kết thúc stale; run mới dùng artifact mới.</td></tr>
+      <tr><td>Delete sample</td><td>Manifest biến mất, button disabled, backend trả missing-source nếu gọi trực tiếp; object cleanup quan sát được.</td></tr>
+      <tr><td>Legacy metadata-only session</td><td>Không chạy bằng 5 row cache; UI yêu cầu re-upload một lần; không silent synthesis.</td></tr>
+      <tr><td>Legacy multipart client</td><td>Vẫn chạy bằng request files; không đọc/merge persisted artifacts trong cùng request.</td></tr>
+      <tr><td>Golden expected</td><td>Vẫn upload riêng và diff; source files không phải upload lại; fingerprint đổi khi expected/config đổi.</td></tr>
+      <tr><td>Workbook sheet</td><td>Sheet chọn ở source được dry-run đọc đúng; replace/choose sheet invalidates verdict.</td></tr>
+      <tr><td>ZIP/multi-file source</td><td>Giữ caps/order/expansion hiện có; ambiguous mapping fail-loud với source cụ thể.</td></tr>
+      <tr><td>Document/URL/mixed workflow</td><td>Dùng durable binding/value đã lưu; không tự ý live-fetch; upload source khác vẫn được resolve đúng.</td></tr>
+      <tr><td>Cross-tenant locator</td><td>Không đọc được, không leak existence/object key; audit có actor/session/source, không có cell values.</td></tr>
+      <tr><td>MinIO unavailable</td><td>Upload trả retryable 502; không persist local/pod path; không tạo trial-ready giả.</td></tr>
+      <tr><td>Object missing/checksum mismatch</td><td>Fail-loud trước interpreter; prior green bị invalid; metric/error code đúng.</td></tr>
+      <tr><td>Race chain edit</td><td>Chain/source sửa trong lúc dry-run khiến completion stale và không publish green.</td></tr>
+      <tr><td>Resource bounds</td><td>Oversize/count/zip-bomb gates giữ nguyên; object reads bounded; không re-buffer toàn bộ request multipart ngoài giới hạn.</td></tr>
+    </table>
+    <h3>Quality gates</h3>
+    <ul>
+      <li>Focused backend tests + relevant full intake/trial suites chạy trên PostgreSQL; object-store integration dùng MinIO thật.</li>
+      <li>Focused Vitest, <code>tsc --noEmit</code>, diff-scoped ESLint, semantic-token and EN/VI balance pass.</li>
+      <li>All changed route files ≤400 LOC, React components ≤300 LOC, source files ≤500 LOC.</li>
+      <li>Redeploy trước E2E; test qua <code>https://agentops.test/api/...</code>, không standalone uvicorn/port-forward E2E.</li>
+      <li>CASAN outcome: số lần user chọn source file giảm từ 2 xuống 1; zero filename-heuristic binding ở persisted lane; reload success 100%; stale-green regression tests pass.</li>
+      <li>L3 change cần human Responsible AI/approval gate trước merge; task này không commit/push/MR.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Quyết định (B · DiepPNN · 2026-09-30)</th><th>Ghi chú</th></tr>
+      <tr><td>OQ-01</td><td>Legacy session chỉ còn columns/row_sample nhưng không có bytes xử lý thế nào?</td><td>✅ <strong>Bắt user upload lại.</strong> Hiện CHƯA có flow durable nào tồn tại nên không có gánh nặng back-compat cho session durable cũ; không dùng row_sample để cấp publish-green, không silent-synthesis.</td><td>Đã chốt — không block</td></tr>
+      <tr><td>OQ-02</td><td>Retention của source sample artifacts?</td><td>✅ <strong>Theo lifecycle của team-creation session/draft.</strong> Replace/delete cleanup sớm; session purge cleanup toàn prefix. Nối vào canonical cleanup hiện có, hoặc bổ sung job generic nếu chưa có (không per-case).</td><td>Đã chốt</td></tr>
+      <tr><td>OQ-03</td><td>Giữ multipart <code>files</code> bao lâu?</td><td>✅ <strong>Giữ một release window có telemetry;</strong> UI mới không dùng. Xóa bằng đợt API-deprecation riêng. Ghi nợ ledger: <code>TD-0220</code> (Deferred).</td><td>Đã chốt — không block phase đầu</td></tr>
+      <tr><td>OQ-04</td><td>Source có nhiều file nhưng operation cần một file?</td><td>✅ <strong>Auto CHỈ khi contract xác định rõ</strong> (pattern tên/sheet/file role); còn lại <code>AMBIGUOUS_SOURCE_SAMPLE</code> fail-loud, cấm first/last-wins.</td><td>Đã chốt — ranh giới "auto được" xác định lúc implement theo contract hiện có</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>.kiro/steering/rules.md §0</code>, <code>architecture-conformance.md</code>, <code>teams-wizard-architecture.md</code>, <code>frontend.md</code>, <code>infrastructure.md</code>, <code>deploy.md</code>.</li>
+      <li><code>docs/specs/multi-source-sample-uploaders.html</code> — per-source uploader projection và direct fan-in.</li>
+      <li><code>docs/specs/trial-sample-grounding.html</code> — trial không được chạy trên dữ liệu bịa.</li>
+      <li><code>docs/specs/teams-intake-durable-upload-source.html</code> — durable source precedent.</li>
+      <li><code>services/ui/src/pages-next/teamCreation/DryRunPanel.tsx</code>, <code>IntakeSourceUploader.tsx</code>, <code>IntakeOpChainContainer.tsx</code>, <code>OpChainPickers.tsx</code>.</li>
+      <li><code>services/api/_intake_routes_read.py</code>, <code>routes_intake.py</code>, <code>_intake_dry_run.py</code>, <code>_intake_definition.py</code>, <code>routes_uploads.py</code>.</li>
+      <li><code>services/api/_teams_trial_transitions.py</code>, <code>services/runtime/specs/artifact_data.py</code>, <code>services/infra/s3_client.py</code>.</li>
+      <li><a href="https://pypi.org/project/fastapi/">FastAPI release metadata</a>, <a href="https://pypi.org/project/boto3/">boto3 release metadata</a>, <a href="https://react.dev/learn/rendering-lists">React list identity guidance</a>, <a href="https://www.typescriptlang.org/docs/handbook/release-notes/typescript-5-8.html">TypeScript 5.8 documentation</a>.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-09-30 · analysis draft</h3>
+    <p>Trace từ UI tới API/runtime xác nhận duplicate upload không chỉ là presentation: source upload hiện bỏ bytes; dry-run và join inference dùng local <code>File[]</code> riêng. Design chọn generic SourceSample service + persisted resolver, không thêm endpoint/editor per-case. Phát hiện thêm gate signature hiện chỉ chứa op-chain; đã đưa source/golden fingerprint + stale CAS vào R-06/R-07/R-18.</p>
+    <p><strong>Scope guard:</strong> chưa implement. Working tree đang có thay đổi khác cho multi-source uploader; spec này chỉ thêm tài liệu và coi capability đó là dependency, không sửa/ghi đè code hiện có.</p>
+    <p><strong>Architecture verdict:</strong> conform nếu implementation giữ một shared op-chain surface, server-side durable manifest, exact source binding và canonical trial invalidation. Giải pháp browser-only File cache hoặc dùng <code>row_sample</code> để giả lập full dry-run là BLOCK.</p>
+
+    <h3>Pass 1 — 2026-09-30 · code trace review</h3>
+    <p><strong>Trace grounding (khớp code):</strong> LOC claims chính xác (<code>routes_intake.py</code> 438, <code>_intake_dry_run.py</code> 603, <code>DryRunPanel.tsx</code> 283, <code>_intake_routes_read.py</code> 328). "Bytes bị bỏ" xác nhận bằng comment trong sample-columns route. Gate signature chỉ ký op-chain — xác nhận bằng <code>test_dry_run_gate_signature_is_chain_sensitive</code>. <code>DryRunPanel</code> giữ <code>samples: File[]</code> local + multipart; <code>JoinSuggest</code> nhận prop <code>samples</code>.</p>
+    <p><strong>Finding [P1] #1 — ba đường binding lệch nhau:</strong> trial (<code>_teams_trial_fixtures</code>, canonical slot-alias, fail-loud) vs dry-run upload (<code>build_sample_fixtures</code>, filename-stem) vs dry-run fetch (<code>_seed_source_standins</code>, heuristic). → R-19 + mục Design "Unified source-identity resolver": một resolver key theo danh tính canonical (<code>_intake_build_parts.slugify</code>) nuôi cả hai lane.</p>
+    <p><strong>Finding [P1] #2 — <code>source_samples</code> đã tồn tại:</strong> hôm nay chỉ chứa URL sample (<code>_intake_test_inputs</code>), consumer runtime = chỉ restore; bind URL thật đi qua <code>test_inputs</code>. → R-21 + mục "Backward-compat của source_samples" (normalize union theo <code>kind</code>, giữ <code>input_name</code>).</p>
+    <p><strong>Refinement từ B (đúng, đã tiếp thu):</strong> nguồn portal — dry-run dùng file mẫu ĐỨNG-THAY (test logic + lấy cột), trial mới replay recording lấy data thật. → R-20 + bảng "Data authority theo mode × phase" + guardrail: stand-in không bao giờ đóng vai data thật ở trial (chống silent-wrong).</p>
+    <p><strong>Findings phụ:</strong> [P2] heal precedence <code>manifest &gt; heal</code>; [P2] gỡ <code>onSampleColumns</code>/<code>matchSampleColumns</code> cho source khỏi <code>DryRunPanel</code> (giữ golden); [P3] ghi <code>TD-NNNN</code> + telemetry cho legacy multipart lane; [P3] reuse hàm gateway trong <code>services/infra/s3_client.py</code>, không new client trong route.</p>
+    <p><strong>Verdict:</strong> hướng conform generic tier (một resolver, danh tính canonical, authority theo phase, fail-loud, reuse canonical path). Chưa implement — chờ approve Requirements/Design/Tasks out-of-band. Không commit/push/MR.</p>
+  </section>
+</div>
+</body>
+</html>

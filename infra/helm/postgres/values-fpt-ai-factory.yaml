@@ -1,0 +1,20 @@
+# FPT AI Factory self-hosted Postgres + pgvector. Namespace: agentops-infra · release: postgres-ha
+# NOTE: this deploys standalone (chart default architecture). The "ha" in the
+# release/service name is a naming convention only — it does NOT enable Bitnami
+# replication. Do NOT add `architecture: replication` here without also fixing
+# the app's AGENTOPS_DB_URL: in replication mode the R/W service becomes
+# `<fullname>-primary` (postgres-ha-primary.agentops-infra…), which would no
+# longer match the current `postgres-ha.agentops-infra…` host.
+fullnameOverride: postgres-ha   # standalone → postgres-ha.agentops-infra.svc.cluster.local
+image:
+  registry: registry.internal.fpt-ai-factory
+  repository: agentops/postgresql-pgvector
+primary:
+  persistence:
+    size: 100Gi
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      memory: 2Gi

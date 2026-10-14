@@ -1,0 +1,115 @@
+# SLO burn-rate alerts — spec docs/specs/enterprise-scale-25k.html R-1..R-6, R-14 / T-8.
+#
+# Multi-window, multi-burn-rate (Google SRE Workbook pattern): each SLO has a
+# FAST-burn page (short 5m AND long 1h windows must both breach a 14.4× budget-burn
+# — ~2% of the 30-day budget in 1h) and a SLOW-burn ticket (30m AND 6h at 6× burn).
+# Requiring BOTH a long and a short window suppresses flapping while still catching
+# a true fast burn quickly.
+#
+# NOTE on `and on()`: each recorded SLI is a label-less aggregate, so the two sides
+# of the `and` differ only by __name__ and would NOT match under default vector
+# matching — `and on()` matches on the empty label set, the correct idiom here.
+#
+# Error budgets (1 - SLO target):
+#   availability (R-3) 99.9%  → budget 0.001  → fast 0.0144 / slow 0.006
+#   TTFT         (R-1) 99% ≤2s → budget 0.01   → fast 0.144  / slow 0.06
+#   full answer  (R-2) 95% ≤8s → budget 0.05   → fast 0.72   / slow 0.30
+#
+# Alertmanager has NO receivers in this stack (task scope) — alerts are evaluated by
+# Prometheus and visible in the Prometheus /alerts UI + Grafana Alerting. Routing /
+# paging integration is a later, deliberate step.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: agentops-kb-slo-alerts
+  namespace: ho-agentops
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/part-of: agentops
+    role: slo
+spec:
+  groups:
+    - name: agentops-kb-slo.availability
+      rules:
+        - alert: KbAvailabilityFastBurn
+          expr: |
+            (slo:kb_availability:bad_ratio_rate1h > 0.0144)
+            and on()
+            (slo:kb_availability:bad_ratio_rate5m > 0.0144)
+          for: 2m
+          labels: {severity: critical, slo: availability, service: agentops-kb}
+          annotations:
+            summary: "KB availability error budget burning FAST (R-3)"
+            description: "Error ratio >1.44% over 1h and 5m (14.4× the 99.9% budget). ~2% of the 30-day budget will burn in 1h."
+        - alert: KbAvailabilitySlowBurn
+          expr: |
+            (slo:kb_availability:bad_ratio_rate6h > 0.006)
+            and on()
+            (slo:kb_availability:bad_ratio_rate30m > 0.006)
+          for: 15m
+          labels: {severity: warning, slo: availability, service: agentops-kb}
+          annotations:
+            summary: "KB availability error budget burning (R-3)"
+            description: "Error ratio >0.6% over 6h and 30m (6× the 99.9% budget)."
+    - name: agentops-kb-slo.ttft
+      rules:
+        - alert: KbTTFTFastBurn
+          expr: |
+            (slo:kb_ttft:bad_ratio_rate1h > 0.144)
+            and on()
+            (slo:kb_ttft:bad_ratio_rate5m > 0.144)
+          for: 2m
+          labels: {severity: critical, slo: ttft, service: agentops-kb}
+          annotations:
+            summary: "KB TTFT (time-to-first-frame) SLO burning FAST (R-1)"
+            description: ">14.4% of turns slower than 2.0s to first frame over 1h and 5m (14.4× the 99% budget)."
+        - alert: KbTTFTSlowBurn
+          expr: |
+            (slo:kb_ttft:bad_ratio_rate6h > 0.06)
+            and on()
+            (slo:kb_ttft:bad_ratio_rate30m > 0.06)
+          for: 15m
+          labels: {severity: warning, slo: ttft, service: agentops-kb}
+          annotations:
+            summary: "KB TTFT SLO burning (R-1)"
+            description: ">6% of turns slower than 2.0s to first frame over 6h and 30m (6× the 99% budget)."
+    - name: agentops-kb-slo.full
+      rules:
+        - alert: KbFullLatencyFastBurn
+          expr: |
+            (slo:kb_full:bad_ratio_rate1h > 0.72)
+            and on()
+            (slo:kb_full:bad_ratio_rate5m > 0.72)
+          for: 2m
+          labels: {severity: critical, slo: full_answer, service: agentops-kb}
+          annotations:
+            summary: "KB full-answer latency SLO burning FAST (R-2)"
+            description: ">72% of turns slower than 8.0s over 1h and 5m (14.4× the 95% budget)."
+        - alert: KbFullLatencySlowBurn
+          expr: |
+            (slo:kb_full:bad_ratio_rate6h > 0.30)
+            and on()
+            (slo:kb_full:bad_ratio_rate30m > 0.30)
+          for: 15m
+          labels: {severity: warning, slo: full_answer, service: agentops-kb}
+          annotations:
+            summary: "KB full-answer latency SLO burning (R-2)"
+            description: ">30% of turns slower than 8.0s over 6h and 30m (6× the 95% budget)."
+    - name: agentops-kb-slo.error-and-backpressure
+      rules:
+        # R-4: raw error rate < 0.5% at target peak (direct threshold, sustained).
+        - alert: KbErrorRateHigh
+          expr: slo:kb_availability:bad_ratio_rate5m > 0.005
+          for: 10m
+          labels: {severity: warning, slo: error_rate, service: agentops-kb}
+          annotations:
+            summary: "KB error rate above 0.5% (R-4)"
+            description: "5m error ratio is {{ $value | humanizePercentage }} (threshold 0.5%)."
+        # R-6: backpressure "busy" budget < 1% of turns.
+        - alert: KbBackpressureBusyHigh
+          expr: slo:kb_backpressure:busy_ratio_rate5m > 0.01
+          for: 10m
+          labels: {severity: warning, slo: backpressure, service: agentops-kb}
+          annotations:
+            summary: "KB backpressure 'busy' rejections above 1% of turns (R-6)"
+            description: "LLM admission/semaphore is rejecting {{ $value | humanizePercentage }} of turns (threshold 1%). Expect more 'Em đang bận' replies — add capacity or raise the concurrency ceiling."

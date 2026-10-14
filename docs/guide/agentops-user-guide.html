@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AgentOps — Hướng dẫn sử dụng nền tảng</title>
+<style>
+  :root {
+    --bg:#fbfbfd; --fg:#1d1d1f; --muted:#6e6e73; --line:#e3e3e6; --line-soft:#eee;
+    --card:#fff; --accent:#0071e3; --ok:#1d8a4e; --warn:#b25000; --err:#d70015;
+    --chip:#f2f2f4; --code:#f5f5f7; --nav:#ffffffcc;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#000; --fg:#f5f5f7; --muted:#98989d; --line:#2a2a2d; --line-soft:#1f1f22;
+      --card:#1c1c1e; --chip:#2a2a2d; --code:#1c1c1e; --accent:#2997ff; --nav:#000000cc; }
+  }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+    font:16px/1.62 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+    -webkit-font-smoothing:antialiased; }
+  a { color:var(--accent); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+
+  .layout { display:grid; grid-template-columns:280px 1fr; gap:0; max-width:1280px; margin:0 auto; }
+  /* Sticky TOC */
+  nav.toc {
+    position:sticky; top:0; align-self:start; height:100vh; overflow-y:auto;
+    padding:36px 20px 60px 28px; border-right:1px solid var(--line);
+    background:var(--nav); backdrop-filter:blur(14px); font-size:13.5px;
+  }
+  nav.toc .brand { font-weight:700; font-size:16px; letter-spacing:-.01em; margin-bottom:4px; }
+  nav.toc .ver { color:var(--muted); font-size:11.5px; margin-bottom:18px; }
+  nav.toc ol { list-style:none; padding:0; margin:0; counter-reset:sec; }
+  nav.toc > ol > li { counter-increment:sec; margin:2px 0; }
+  nav.toc > ol > li > a::before { content:counter(sec) ". "; color:var(--muted); }
+  nav.toc a { display:block; padding:5px 8px; border-radius:7px; color:var(--fg); }
+  nav.toc a:hover { background:var(--chip); text-decoration:none; }
+  nav.toc ul { list-style:none; padding:0 0 4px 16px; margin:0; }
+  nav.toc ul a { color:var(--muted); font-size:12.5px; padding:3px 8px; }
+
+  main.wrap { padding:48px 40px 140px; max-width:920px; min-width:0; }
+  h1 { font-size:40px; line-height:1.08; letter-spacing:-.02em; margin:0 0 8px; }
+  h2 { font-size:27px; letter-spacing:-.01em; margin:64px 0 14px; padding-top:18px; border-top:1px solid var(--line); scroll-margin-top:24px; counter-increment:h2; }
+  h2::before { content:counter(h2) ". "; color:var(--muted); font-weight:600; }
+  body { counter-reset:h2; }
+  h3 { font-size:19px; margin:34px 0 10px; scroll-margin-top:24px; }
+  h4 { font-size:15.5px; margin:20px 0 6px; }
+  p,li { color:var(--fg); }
+  .sub { color:var(--muted); font-size:18px; margin:0 0 6px; }
+  .meta { color:var(--muted); font-size:13px; margin:16px 0 0; }
+  .lead { font-size:17px; }
+
+  code { font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:13px; background:var(--code);
+    padding:1px 6px; border-radius:5px; }
+  pre { background:var(--code); border:1px solid var(--line); border-radius:12px; padding:14px 16px;
+    overflow:auto; font:12.5px/1.55 "SF Mono",ui-monospace,Menlo,monospace; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px 22px; margin:14px 0; }
+  table { width:100%; border-collapse:collapse; margin:14px 0; font-size:13.5px; }
+  th,td { text-align:left; padding:9px 11px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:11.5px; text-transform:uppercase; letter-spacing:.04em; }
+  td code { font-size:12px; }
+  .matrix th, .matrix td { font-size:12px; padding:7px 8px; }
+  .matrix td.y { color:var(--ok); font-weight:700; text-align:center; }
+  .matrix td.n { color:var(--muted); text-align:center; }
+
+  .chip { display:inline-block; background:var(--chip); color:var(--fg); border-radius:20px;
+    padding:3px 11px; font-size:12px; margin:2px 4px 2px 0; }
+  .role { display:inline-block; border-radius:6px; padding:2px 8px; font-size:11.5px; font-weight:600;
+    font-family:"SF Mono",ui-monospace,Menlo,monospace; background:var(--chip); margin:1px 3px 1px 0; }
+  .role.admin { background:#0071e322; color:var(--accent); }
+  .role.legal { background:#8a4fcf22; color:#8a4fcf; }
+  .step { counter-reset:none; }
+  .steps { counter-reset:step; list-style:none; padding-left:0; }
+  .steps > li { counter-increment:step; position:relative; padding:6px 0 6px 38px; }
+  .steps > li::before { content:counter(step); position:absolute; left:0; top:5px; width:24px; height:24px;
+    border-radius:50%; background:var(--accent); color:#fff; font-size:12px; font-weight:700;
+    display:grid; place-items:center; }
+  .who { background:var(--chip); border-left:3px solid var(--accent); border-radius:0 10px 10px 0;
+    padding:8px 14px; margin:10px 0; font-size:13.5px; }
+  .who b { font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
+  blockquote { margin:12px 0; padding:10px 16px; border-left:3px solid var(--accent); background:var(--chip);
+    border-radius:0 10px 10px 0; }
+  .note { border-left-color:var(--warn); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin:16px 0; }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; text-align:center; }
+  .stat b { display:block; font-size:26px; letter-spacing:-.02em; }
+  .stat span { color:var(--muted); font-size:12.5px; }
+  .pill { font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:20px; color:#fff; white-space:nowrap; }
+  .pill.admin { background:var(--accent); }
+  .pill.new { background:var(--ok); }
+  hr { border:0; border-top:1px solid var(--line); margin:28px 0; }
+  .tag { font-size:11.5px; color:var(--muted); }
+  ul,ol { padding-left:22px; }
+  .kbd { font-size:11px; border:1px solid var(--line); border-radius:5px; padding:1px 6px; background:var(--card); }
+
+  @media (max-width:900px) {
+    .layout { grid-template-columns:1fr; }
+    nav.toc { position:static; height:auto; border-right:0; border-bottom:1px solid var(--line); }
+    main.wrap { padding:32px 22px 100px; }
+    h1 { font-size:32px; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+
+<!-- ───────────────────────── TABLE OF CONTENTS ───────────────────────── -->
+<nav class="toc" aria-label="Mục lục">
+  <div class="brand">AgentOps</div>
+  <div class="ver">Hướng dẫn sử dụng · v1.0 · Cập nhật 2026-06-07</div>
+  <ol>
+    <li><a href="#s1">Tổng quan</a></li>
+    <li><a href="#s2">Bắt đầu</a>
+      <ul><li><a href="#s2-login">Đăng nhập</a></li><li><a href="#s2-roles">Vai trò &amp; những gì bạn thấy</a></li><li><a href="#s2-tenant">Chuyển tenant</a></li></ul></li>
+    <li><a href="#s3">Tạo team (teams/new)</a>
+      <ul><li><a href="#s3-flow">5 phase</a></li><li><a href="#s3-domain">Chọn / override domain</a></li></ul></li>
+    <li><a href="#s4">Templates / Công việc</a></li>
+    <li><a href="#s5">Chạy &amp; theo dõi</a>
+      <ul><li><a href="#s5-runs">Runs</a></li><li><a href="#s5-detail">Run detail</a></li><li><a href="#s5-approvals">Phê duyệt</a></li><li><a href="#s5-inbox">Hộp thư công việc</a></li></ul></li>
+    <li><a href="#s6">Agents</a></li>
+    <li><a href="#s7">Quản trị (Admin)</a>
+      <ul><li><a href="#s7-tenants">Tenants</a></li><li><a href="#s7-domains">Domains &amp; governance</a></li><li><a href="#s7-depts">Departments</a></li><li><a href="#s7-rbac">RBAC matrix</a></li><li><a href="#s7-flags">Feature flags</a></li><li><a href="#s7-agents">Agents</a></li><li><a href="#s7-users">Users / Runners / Policies</a></li></ul></li>
+    <li><a href="#s8">RBAC &amp; multi-tenant</a>
+      <ul><li><a href="#s8-roles">Danh mục vai trò</a></li><li><a href="#s8-matrix">Ma trận quyền</a></li><li><a href="#s8-tenant">Cô lập tenant</a></li></ul></li>
+    <li><a href="#s9">Onboarding phòng ban / domain mới</a></li>
+    <li><a href="#s10">Settings</a></li>
+    <li><a href="#s11">Vận hành &amp; tham chiếu</a></li>
+  </ol>
+</nav>
+
+<!-- ───────────────────────── BODY ───────────────────────── -->
+<main class="wrap">
+
+<h1>AgentOps — Hướng dẫn sử dụng nền tảng</h1>
+<p class="sub">Nền tảng vận hành đội ngũ AI agent cho Tài chính/Thuế và các domain mở rộng.</p>
+<p class="meta">Hướng dẫn người dùng + quản trị (User + Admin Guide) · Phiên bản 1.0 · Cập nhật <strong>2026-06-07</strong> · Đối tượng: nhân viên nghiệp vụ, trưởng nhóm, người duyệt, kiểm toán &amp; quản trị viên nền tảng (<code>platform.admin</code>).</p>
+
+<div class="grid" style="margin-top:26px">
+  <div class="stat"><b>5</b><span>phase tạo team</span></div>
+  <div class="stat"><b>13</b><span>vai trò (role)</span></div>
+  <div class="stat"><b>28</b><span>permission</span></div>
+  <div class="stat"><b>8</b><span>trang quản trị</span></div>
+  <div class="stat"><b>2</b><span>tenant (chuỗi)</span></div>
+</div>
+
+<blockquote class="lead">Tài liệu này hướng theo <em>tác vụ</em>: "để làm X, vào Y, bấm Z". Mỗi tính năng đều có ô <strong>Ai dùng được</strong> liệt kê các vai trò có quyền. Tên route, vai trò, trang quản trị và khóa permission trong tài liệu khớp đúng với code của nền tảng.</blockquote>
+
+<!-- ════════════════════ 1. TỔNG QUAN ════════════════════ -->
+<h2 id="s1">Tổng quan</h2>
+<p class="lead">AgentOps là nền tảng <strong>AgentOps cho doanh nghiệp</strong> của FPT Retail: nơi bạn lập ra các <em>đội ngũ AI agent</em>, để chúng thực thi các quy trình nghiệp vụ lặp lại (đối soát, kê khai thuế, rà soát hợp đồng…), có con người giám sát và phê duyệt ở những điểm quan trọng. Domain khởi đầu (MVP) là <strong>Tài chính / Thuế</strong>; kiến trúc "core ngang + domain-pack dọc" cho phép mở rộng sang HR, Mua sắm, Pháp chế… mà không phải viết lại lõi.</p>
+
+<h3>Các khái niệm cốt lõi (mental model)</h3>
+<table>
+  <tr><th>Khái niệm</th><th>Là gì</th></tr>
+  <tr><td><strong>Agent</strong></td><td>Một "nhân sự AI" có danh tính (persona, ví dụ <em>An Quang</em>), một archetype (kiểu năng lực) và một sứ mệnh (mission). Agent thực thi các bước trong workflow.</td></tr>
+  <tr><td><strong>Team</strong></td><td>Một nhóm agent được tuyển và sắp xếp (graph điều phối) để giải quyết một yêu cầu nghiệp vụ. Tạo team ở <code>/teams/new</code> qua 5 phase. Khi <em>activate</em>, team trở thành một <strong>workflow</strong> chạy được.</td></tr>
+  <tr><td><strong>Workflow / Template</strong></td><td>Một quy trình đã kích hoạt, có thể chạy lại nhiều lần. Hiển thị ở trang <strong>Công việc</strong> (<code>/templates</code>). "Active workflow" = workflow đang bật, sẵn sàng chạy.</td></tr>
+  <tr><td><strong>Run</strong></td><td>Một lần thực thi của workflow. Theo dõi ở <code>/runs</code> và <code>/runs/:id</code> (đóng góp của từng agent, đồ thị công việc, xuất audit).</td></tr>
+  <tr><td><strong>Domain</strong></td><td>Lĩnh vực nghiệp vụ (finance, tax, hr, legal…). Mỗi domain mang theo hồ sơ tuân thủ <strong>NIST</strong> và chính sách <strong>redaction</strong> (che PII) riêng.</td></tr>
+  <tr><td><strong>Tenant / Chain (chuỗi)</strong></td><td>Pháp nhân độc lập: <code>fptshop</code> hoặc <code>long_chau</code>. Là <strong>biên cô lập cứng</strong> — dữ liệu của tenant này không bao giờ rò sang tenant khác. Tenant lấy từ <em>claim <code>chain</code></em> trong token đăng nhập, không phải từ lựa chọn trên UI.</td></tr>
+  <tr><td><strong>Role / Permission</strong></td><td>Vai trò (ví dụ <code>finance.tax_lead</code>) quyết định bạn thấy &amp; làm được gì. Mỗi hành động được gác bởi một <em>permission</em> (28 permission); một permission ánh xạ tới một tập vai trò (ma trận RBAC).</td></tr>
+</table>
+
+<h3>Team vs Workflow — phân biệt nhanh</h3>
+<p><strong>Team</strong> là giai đoạn <em>thiết kế</em> (tuyển agent, dạy việc, chạy thử). <strong>Workflow</strong> là kết quả <em>vận hành</em> sau khi bạn <em>activate</em> team. Bạn xây team một lần, rồi chạy workflow nhiều lần.</p>
+
+<!-- ════════════════════ 2. BẮT ĐẦU ════════════════════ -->
+<h2 id="s2">Bắt đầu</h2>
+
+<h3 id="s2-login">Đăng nhập</h3>
+<p>AgentOps dùng <strong>Keycloak / OIDC</strong> làm hệ thống định danh. Truy cập URL nền tảng → trang <code>/login</code> → nhập tài khoản công ty.</p>
+<ul class="steps">
+  <li>Mở nền tảng. Nếu chưa đăng nhập, mọi route đều chuyển về <code>/login</code>.</li>
+  <li>Nhập username &amp; mật khẩu (do quản trị Keycloak cấp). Hệ thống đổi lấy một token (RS256) từ Keycloak.</li>
+  <li>Đăng nhập thành công → vào <code>/dashboard</code>. Token mang theo các <em>roles</em>, <em>groups</em> và <em>chain</em> (tenant) của bạn.</li>
+</ul>
+<blockquote class="note">Phiên đăng nhập hết hạn theo TTL token của Keycloak (mặc định ~8 giờ). Khi token hết hạn, các thao tác trả về 401 và bạn được đưa về trang đăng nhập — chỉ cần đăng nhập lại.</blockquote>
+
+<h3 id="s2-roles">Vai trò của bạn quyết định bạn thấy gì</h3>
+<p>Thanh điều hướng bên trái có 3 nhóm. Nhóm <strong>Quản trị (Admin)</strong> <span class="pill admin">platform.admin</span> chỉ hiện nếu token của bạn có vai trò <code>platform.admin</code>. Nếu bạn <em>không thấy menu Admin</em>, đó là vì bạn chưa có vai trò này (xem §11 — Troubleshooting).</p>
+<table>
+  <tr><th>Nhóm nav</th><th>Mục</th><th>Ai thấy</th></tr>
+  <tr><td>Chính</td><td>Trang chủ, Công việc, Lần chạy, Giá trị (Value), Bottlenecks, Mục tiêu (Goals), Phê duyệt, Audit, Sessions</td><td>Mọi người dùng đã đăng nhập (nội dung trong mỗi trang vẫn lọc theo quyền)</td></tr>
+  <tr><td>Nâng cao</td><td>Teams, Đề xuất agent-type, Settings</td><td>Mọi người dùng (thao tác bị gác theo permission)</td></tr>
+  <tr><td>Quản trị</td><td>Users, Runners, Policies, Departments, Tenants, Domains, RBAC, Settings (cờ)</td><td>Chỉ <span class="role admin">platform.admin</span></td></tr>
+</table>
+
+<h3 id="s2-tenant">Chuyển tenant (chuỗi)</h3>
+<p>Góc trên bên phải có nút chọn tenant (FPT Shop / Long Châu). Đây là bộ chọn <em>ngữ cảnh hiển thị</em> cho phần frontend; biên bảo mật thật sự vẫn là <em>chain claim</em> trong token. Khi đổi tenant, một hộp xác nhận hiện ra để tránh nhầm lẫn ngữ cảnh.</p>
+<blockquote>FE gửi chain qua input, nhưng API <strong>luôn</strong> lấy tenant từ claim đã xác thực trong token. Bạn không thể "đổi sang" tenant mà danh tính của bạn không thuộc về — API sẽ từ chối các truy vấn vượt biên.</blockquote>
+
+<!-- ════════════════════ 3. TẠO TEAM ════════════════════ -->
+<h2 id="s3">Tạo team — luồng 5 phase (<code>/teams/new</code>)</h2>
+<div class="who"><b>Ai dùng được</b> · Người tạo &amp; vận hành team: <span class="role">finance.tax_lead</span> <span class="role">finance.operator</span> <span class="role admin">platform.admin</span> (và các builder cho phần dạy việc). Mỗi phase có giới hạn tốc độ theo tenant (xem §11).</div>
+
+<p>Vào <strong>Teams → Tạo team mới</strong> (hoặc trực tiếp <code>/teams/new</code>). Quá trình là một máy trạng thái (FSM) 5 phase; tiến độ được <em>lưu phía server</em> nên bạn có thể đóng tab và quay lại tiếp tục từ phase đang dở (bản nháp hiện ở trang <code>/teams</code>).</p>
+
+<h3 id="s3-flow">5 phase</h3>
+<table>
+  <tr><th>#</th><th>Phase (mã)</th><th>Bạn làm gì</th></tr>
+  <tr><td>1</td><td><code>recruit</code> — Tải lên &amp; phân tích</td><td>Tải tài liệu yêu cầu (mô tả quy trình bạn muốn tự động hóa) hoặc nhập mô tả. Hệ thống <strong>analyze</strong> để hiểu mục tiêu, domain và các bước.</td></tr>
+  <tr><td>2</td><td><code>propose</code> — Đề xuất agent</td><td>Nền tảng đề xuất danh sách agent (persona + archetype + mission) phù hợp. Bạn xem, chỉnh, thêm/bớt agent.</td></tr>
+  <tr><td>3</td><td><code>orchestrate</code> — Directive / Phê duyệt graph</td><td>Sắp xếp đồ thị điều phối (ai làm trước/sau, nhóm chạy song song). Dùng <em>directive</em> (chỉ thị ngôn ngữ tự nhiên) để engine sinh/sửa graph, rồi <strong>duyệt</strong> graph.</td></tr>
+  <tr><td>4</td><td><code>trial</code> — Chạy thử</td><td>Chạy thử team trên dữ liệu mẫu để kiểm tra kết quả từng agent trước khi đưa vào vận hành. Kết quả thử được lưu server-side.</td></tr>
+  <tr><td>5</td><td><code>activate</code> — Kích hoạt</td><td>Điền form vận hành (lịch chạy, phạm vi phòng ban, thông báo, supervisor) rồi <strong>activate</strong>. Team trở thành một workflow chạy được, xuất hiện ở trang <strong>Công việc</strong>.</td></tr>
+</table>
+
+<h4>Tệp Excel nhiều sheet</h4>
+<p>Nguồn là tệp Excel nhiều sheet thì hệ thống <strong>không tự lấy sheet đầu</strong>: tên sheet bạn nêu được đối chiếu với sheet thật của tệp mẫu (không phân biệt hoa thường/dấu); không nêu mà tệp có nhiều sheet thì mục <strong>Cần bạn xác nhận</strong> hỏi bạn chọn (một hoặc nhiều sheet, sheet ẩn không hiện); tệp 1 sheet thì dùng luôn và hiện <em>Đã dùng sheet “…”</em>. Sheet đổi tên theo kỳ có thể bật <em>Tên đổi theo kỳ</em>; sheet cấu hình không còn thì lần chạy dừng và liệt kê sheet hiện có. Chọn nhiều sheet của một tệp tạo nhiều nguồn <code>Tên nguồn · Tên sheet</code> nhưng vẫn tải tệp một lần; trong khung tải tệp mẫu, mục <strong>Sheet dữ liệu</strong> là danh sách ô tick (hiện <em>Đã dùng N sheet: …</em>, luôn còn ít nhất một sheet). Dòng tiêu đề hai tầng (thứ ở dòng 1, ngày ở dòng 2, không cần gộp ô) được nhận đủ, tên cột thành <code>T3 01/09/2026</code>; <em>Chuẩn hoá ngày</em> chỉ nhận ô có đúng một ngày đầy đủ, không đoán ngày từ nhãn như <code>T3</code>. Cột đầu ra có thể lấy từ cột khác (<code>Mã nhân viên</code> ← <code>Inside Thuốc</code>), là giá trị cố định, hoặc là <code>STT</code> đánh trên các dòng được xuất. Đầu ra Excel có thể <strong>ghi vào sheet có sẵn</strong> (ví dụ <code>Biểu mẫu</code>) trên bản sao của tệp đầu vào — tệp gốc không đổi, không hỗ trợ .xlsm, hình ảnh/biểu đồ không được giữ (có cảnh báo).</p>
+
+<h4>Form khi activate (phase 5)</h4>
+<table>
+  <tr><th>Trường</th><th>Ý nghĩa</th></tr>
+  <tr><td><strong>Lịch chạy (schedule)</strong></td><td>Lịch tự động chạy workflow (để trống = chạy thủ công khi cần).</td></tr>
+  <tr><td><strong>Phạm vi phòng ban (department scope)</strong></td><td>Multiselect trên danh mục phòng ban (Department SoT từ DB). Quyết định workflow gắn với phòng ban nào (tab nào ở trang Công việc).</td></tr>
+  <tr><td><strong>Thông báo (notify on)</strong></td><td>Sự kiện cần báo (ví dụ khi cần phê duyệt, khi chạy lỗi).</td></tr>
+  <tr><td><strong>Supervisor</strong></td><td>Người giám sát/chịu trách nhiệm cho workflow.</td></tr>
+</table>
+
+<h3 id="s3-domain">Chọn / override domain</h3>
+<p>Sau phase phân tích, hệ thống <strong>tự phát hiện domain</strong> (ví dụ một tài liệu hợp đồng → <code>legal</code>) dựa trên từ khóa (DB-backed). Nếu phát hiện sai hoặc bạn muốn ép domain khác, dùng <strong>bộ chọn override domain</strong>: danh sách domain lấy từ Domain SoT (<code>GET /domains</code>). Lựa chọn được lưu server-side để bước activate ưu tiên domain bạn chọn.</p>
+<blockquote>Domain quyết định <em>chính sách che PII (redaction)</em> và <em>hồ sơ NIST</em> áp cho run — nên chọn đúng domain rất quan trọng về tuân thủ.</blockquote>
+
+<!-- ════════════════════ 4. TEMPLATES ════════════════════ -->
+<h2 id="s4">Templates / Công việc (<code>/templates</code>)</h2>
+<div class="who"><b>Ai dùng được</b> · Mọi người dùng xem được; chạy/clone tùy theo workflow &amp; quyền của bạn. Sửa/publish template thuộc nhóm builder: <span class="role">workflow.publish</span> <span class="role">builder.finance</span> <span class="role">builder.tax</span> <span class="role admin">platform.admin</span>.</div>
+
+<p>Trang <strong>Công việc</strong> là nơi liệt kê các <em>workflow đang hoạt động</em> (template). Bạn có thể:</p>
+<ul>
+  <li><strong>Duyệt theo phòng ban</strong> — các tab phòng ban (Tài chính, HR, Mua sắm…) lấy từ Department SoT; một phòng ban mới được seed sẽ tự xuất hiện (không cần deploy FE).</li>
+  <li><strong>Chạy (Run)</strong> — bấm chạy một workflow → mở <code>/templates/:id/run</code> để nhập đầu vào và khởi chạy một run.</li>
+  <li><strong>Clone</strong> — nhân bản một workflow làm điểm xuất phát cho biến thể mới.</li>
+  <li><strong>Xoá (Delete)</strong> — xoá một workflow sẽ <em>lưu trữ (archive)</em> nó và <em>huỷ lịch chạy tự động</em>. Nếu workflow này được sinh ra từ một team (đã activate), team nguồn bên <strong>Đội nhóm AI</strong> sẽ tự động chuyển sang trạng thái <strong>Đã huỷ kích hoạt</strong>. Cả hai màn hình được làm mới ngay, không cần tải lại thủ công.</li>
+</ul>
+<blockquote class="note"><strong>Xoá đồng bộ giữa hai màn hình.</strong> Việc xoá được "hội tụ" (converge) giữa <strong>Đội nhóm AI</strong> (<code>/teams</code>) và <strong>Công việc</strong> (<code>/workflows</code>): xoá team đã kích hoạt sẽ lưu trữ workflow + huỷ lịch; xoá workflow sẽ chuyển team nguồn sang <em>Đã huỷ kích hoạt</em>. Bạn sẽ không còn gặp cảnh workflow "mồ côi" vẫn chạy, hay lỗi khi xoá từ một bên sau khi đã xoá bên kia.</blockquote>
+<blockquote class="note"><strong>"Team mới không hiện ở Công việc"?</strong> Sau khi activate, cache danh sách workflow được làm mới (invalidate) — tải lại trang nếu chưa thấy ngay. Đây là vấn đề đã được xử lý; nếu vẫn không thấy, kiểm tra workflow có thuộc đúng tenant/phòng ban của bạn không.</blockquote>
+
+<!-- ════════════════════ 5. CHẠY & THEO DÕI ════════════════════ -->
+<h2 id="s5">Chạy &amp; theo dõi</h2>
+
+<h3 id="s5-runs">Danh sách lần chạy (<code>/runs</code>)</h3>
+<div class="who"><b>Ai dùng được (đọc)</b> · <span class="role">finance.tax_lead</span> <span class="role">finance.operator</span> <span class="role">finance.approver</span> <span class="role">finance.auditor</span> <span class="role admin">platform.admin</span> — đây là nhóm <em>finance read</em> chuẩn (permission <code>sse.run</code>).</div>
+<p>Liệt kê mọi lần chạy với trạng thái (đang chạy / chờ duyệt / hoàn tất / lỗi). Bấm vào một run để mở chi tiết. Sự kiện run cập nhật trực tiếp qua SSE.</p>
+
+<h3 id="s5-detail">Chi tiết lần chạy (<code>/runs/:id</code>)</h3>
+<p>Trang chi tiết cho thấy run được nhiều agent thực hiện như thế nào:</p>
+<ul>
+  <li><strong>Đóng góp (contributions)</strong> — từng agent đã làm gì, đầu vào/đầu ra.</li>
+  <li><strong>Đồ thị công việc (Agent Work Graph)</strong> — luồng bàn giao (handoff) giữa các agent.</li>
+  <li><strong>Xuất audit</strong> — tải bản ghi audit của run (<code>/runs/:id/audit</code>), phục vụ kiểm toán &amp; tuân thủ.</li>
+</ul>
+
+<h3 id="s5-approvals">Luồng phê duyệt (<code>/approvals</code>)</h3>
+<div class="who"><b>Ai dùng được</b> · Stream phê duyệt (<code>sse.approvals</code>): <span class="role">finance.approver</span> <span class="role">finance.tax_lead</span> <span class="role admin">platform.admin</span>.</div>
+<p>Khi một run chạm điểm cần con người quyết định, nó tạo một <em>yêu cầu phê duyệt</em>. Trang Phê duyệt liệt kê các yêu cầu đang chờ; số chờ duyệt hiện ở badge cạnh menu và ở chuông thông báo (làm mới mỗi 30s). Mở một mục → xem ngữ cảnh → <strong>Duyệt</strong> hoặc <strong>Từ chối</strong>. Run tiếp tục theo quyết định của bạn.</p>
+
+<h3 id="s5-inbox">Hộp thư công việc — Tasks (<code>/tasks</code>)</h3>
+<div class="who"><b>Ai dùng được (đọc)</b> · nhóm finance read. <b>Ghi/claim/hoàn tất</b> (<code>inbox.write</code>): <span class="role">finance.tax_lead</span> <span class="role">finance.operator</span> <span class="role">finance.approver</span> <span class="role admin">platform.admin</span> — <em>không</em> gồm auditor.</div>
+<p>Hộp thư là nơi các công việc cần con người (do agent giao) được nhận và hoàn tất. Bạn có thể <strong>claim</strong> (nhận việc), thực hiện, rồi <strong>hoàn tất</strong>. Kiểm toán viên (<code>finance.auditor</code>) chỉ xem, không thao tác.</p>
+
+<!-- ════════════════════ 6. AGENTS ════════════════════ -->
+<h2 id="s6">Agents</h2>
+<div class="who"><b>Ai dùng được</b> · Xem roster: mọi người dùng (<code>/agents</code>). Đề xuất agent-type (<code>agent_type.propose</code>): <span class="role">builder.finance</span> <span class="role">builder.tax</span> <span class="role">finance.tax_lead</span> <span class="role">finance.operator</span> <span class="role admin">platform.admin</span>. Duyệt agent-type (<code>agent_type.review</code>): <span class="role">finance.approver</span> <span class="role admin">platform.admin</span>.</div>
+
+<h3>Roster agent (<code>/agents</code>)</h3>
+<p>Danh mục các agent &amp; persona hiện có (ví dụ các tên kiểu <em>"An …"</em>). Mỗi agent có một <strong>archetype</strong> (kiểu năng lực) định nghĩa khả năng nền.</p>
+
+<h3>Đề xuất &amp; duyệt agent-type (<code>/agent-type-proposals</code>)</h3>
+<p>Khi cần một <em>kiểu agent</em> mới chưa có, người được phép <strong>đề xuất agent-type</strong>; người duyệt (approver/admin) xem xét và <strong>chấp nhận/từ chối</strong>. Agent-type đã duyệt mới được dùng để tuyển vào team ở phase <code>propose</code>.</p>
+<p class="tag">Danh sách đề xuất hiển thị cho hợp của nhóm đề xuất ∪ nhóm duyệt (permission <code>agent_type.list</code>).</p>
+
+<!-- ════════════════════ 7. QUẢN TRỊ ════════════════════ -->
+<h2 id="s7">Quản trị (Admin) <span class="pill admin">platform.admin</span></h2>
+<p>Toàn bộ trang dưới <code>/admin/*</code> chỉ truy cập được với vai trò <code>platform.admin</code> (gác bởi <em>AdminGuard</em> ở FE và <code>require_permission(...)</code> ở API). Mỗi trang sửa một phần của "single source of truth" trong Postgres; <strong>chỉnh sửa có hiệu lực ngay</strong> (cache được làm mới tức thì, không cần redeploy).</p>
+
+<h3 id="s7-tenants">Tenants (<code>/admin/tenants</code>)</h3>
+<p><b>Làm gì:</b> quản lý <em>sổ đăng ký tenant</em> (chuỗi) — tạo/sửa metadata tenant (slug, tên hiển thị, branding). API: <code>GET/POST/PUT /admin/tenants</code> (permission <code>tenants.admin</code>).</p>
+<p><b>Cách dùng:</b> mở trang → "Thêm tenant" → nhập slug (<code>fptshop</code>/<code>long_chau</code>/…) + tên → lưu. Sửa: bấm vào dòng tenant.</p>
+<blockquote>Sổ đăng ký tenant <strong>không</strong> phải biên bảo mật — biên bảo mật là <em>chain claim</em> trong token Keycloak. Đăng ký tenant ở đây chỉ giúp UI &amp; cấu hình nhận diện chuỗi.</blockquote>
+
+<h3 id="s7-domains">Domains &amp; governance (<code>/admin/domains</code>)</h3>
+<p><b>Làm gì:</b> quản lý domain và phần tuân thủ/PII gắn với từng domain. Permission <code>domains.admin</code>. Trang gồm:</p>
+<table>
+  <tr><th>Khu vực</th><th>Chức năng</th><th>API</th></tr>
+  <tr><td>Danh sách domain</td><td>Tạo/sửa domain (slug, tên, vertical, từ khóa phát hiện)</td><td><code>GET/POST/PUT /admin/domains</code></td></tr>
+  <tr><td>NIST profile</td><td>Xem/sửa hồ sơ kiểm soát NIST của domain (có version + audit)</td><td><code>GET/PUT /admin/domains/{slug}/nist</code></td></tr>
+  <tr><td>Redaction</td><td>Xem/sửa chính sách che PII của domain (theo feature, có version + audit)</td><td><code>GET/PUT /admin/domains/{slug}/redaction</code></td></tr>
+  <tr><td>Ma trận Tenant × Domain</td><td>Bật/tắt domain cho từng tenant (binding)</td><td><code>GET/PUT /admin/tenant-domains</code></td></tr>
+</table>
+<p><b>Cách dùng:</b> chọn một domain → bấm <em>NIST</em> hoặc <em>Redaction</em> để mở drawer chỉnh sửa. Phần cuối trang là ma trận tenant×domain để quyết định tenant nào được dùng domain nào.</p>
+
+<h3 id="s7-depts">Departments (<code>/admin/departments</code>)</h3>
+<p><b>Làm gì:</b> quản lý danh mục phòng ban (Department SoT) — quyết định các tab ở trang Công việc và phạm vi <em>department scope</em> khi activate team. Permission <code>departments.admin</code>. API <code>GET/POST/PUT /admin/departments</code> (slug, tên, icon, thứ tự hiển thị).</p>
+<p><b>Cách dùng:</b> "Thêm phòng ban" → nhập slug/tên/icon (tên icon lucide) → lưu. Phòng ban mới tự hiện ở trang Công việc nhờ icon-fallback (không cần deploy FE).</p>
+
+<h3 id="s7-rbac">RBAC matrix (<code>/admin/rbac</code>)</h3>
+<p><b>Làm gì:</b> ánh xạ <em>permission → tập vai trò</em>. Đây là cách duy nhất để thay đổi ai làm được gì <strong>không cần redeploy</strong>. Permission <code>rbac.admin</code>.</p>
+<table>
+  <tr><th>Thao tác</th><th>API</th></tr>
+  <tr><td>Xem danh sách vai trò hợp lệ</td><td><code>GET /admin/roles</code></td></tr>
+  <tr><td>Xem ma trận permission → roles</td><td><code>GET /admin/rbac-permissions</code></td></tr>
+  <tr><td>Xem một permission</td><td><code>GET /admin/rbac-permissions/{key}</code></td></tr>
+  <tr><td>Sửa tập vai trò của một permission</td><td><code>PUT /admin/rbac-permissions/{key}</code></td></tr>
+</table>
+<p><b>Cách dùng:</b> chọn một permission → thêm/bớt vai trò → lưu. Hiệu lực ngay ở lần gọi API kế tiếp.</p>
+<blockquote class="note"><strong>Bảo vệ tự khóa:</strong> với các permission lớp-admin (<em>admin-floor</em>), hệ thống <em>không cho phép</em> bỏ <code>platform.admin</code> — để admin không bao giờ tự khóa mình ra ngoài. Vai trò chỉ có thể được <em>chọn từ tập cố định trong code</em> (<code>VALID_ROLES</code>): ma trận không thể "phát minh" vai trò mới. Nếu DB lỗi, gác quyền tự rơi về mặc định trong code (fail-safe DENY — không bao giờ rộng hơn).</blockquote>
+
+<h3 id="s7-flags">Feature flags (<code>/admin/settings</code>)</h3>
+<p><b>Làm gì:</b> bật/tắt cờ tính năng theo từng tenant (tenant config). Permission <code>admin_flags.manage</code>. API <code>GET/PUT /admin/tenant-flags</code>.</p>
+<p><b>Cách dùng:</b> chọn tenant → bật/tắt cờ → lưu. Thay đổi áp ngay cho tenant đó.</p>
+
+<h3 id="s7-agents">Agents (<code>/admin/...</code> — quản trị roster)</h3>
+<p><b>Làm gì:</b> quản trị roster agent ở cấp nền tảng (tạo/sửa agent, gán archetype, owner_role…). Permission <code>agents.admin</code>. API <code>GET/POST/PUT /admin/agents</code>.</p>
+
+<h3 id="s7-users">Users · Runners · Policies (<code>/admin/users</code>, <code>/admin/runners</code>, <code>/admin/policies</code>)</h3>
+<ul>
+  <li><strong>Users</strong> — xem/quản lý người dùng (định danh do Keycloak quản; xem §9 &amp; §11 cho cấp quyền thật).</li>
+  <li><strong>Runners</strong> — quản lý các runner/executor thực thi run.</li>
+  <li><strong>Policies</strong> — đọc &amp; quyết định policy (permission <code>policy.read</code>: tax_lead, approver, auditor, admin — <em>không</em> gồm operator).</li>
+</ul>
+
+<!-- ════════════════════ 8. RBAC & MULTI-TENANT ════════════════════ -->
+<h2 id="s8">RBAC &amp; multi-tenant</h2>
+
+<h3 id="s8-roles">Danh mục vai trò (role catalog)</h3>
+<p>Đây là tập vai trò <em>hợp lệ duy nhất</em> (<code>VALID_ROLES</code> trong code) — Keycloak realm phải mang đúng danh sách này. Hiện có <strong>13 vai trò</strong>; khi onboard pack <code>legal</code> sẽ thêm 4 vai trò <code>legal.*</code> (thành 17 — xem §9).</p>
+<table>
+  <tr><th>Vai trò</th><th>Mục đích (một dòng)</th></tr>
+  <tr><td><span class="role admin">platform.admin</span></td><td>Quản trị viên nền tảng — toàn quyền admin, là "sàn" không thể gỡ của các quyền lớp-admin.</td></tr>
+  <tr><td><span class="role">finance.tax_lead</span></td><td>Trưởng nhóm Tài chính/Thuế — sở hữu, tạo team, sửa ROI/mục tiêu, duyệt việc.</td></tr>
+  <tr><td><span class="role">finance.operator</span></td><td>Nhân viên vận hành Tài chính — chạy/vận hành workflow, làm việc trong hộp thư.</td></tr>
+  <tr><td><span class="role">finance.approver</span></td><td>Người phê duyệt Tài chính — duyệt run, duyệt agent-type &amp; domain-pack.</td></tr>
+  <tr><td><span class="role">finance.auditor</span></td><td>Kiểm toán Tài chính — chỉ đọc (metrics, policy, hộp thư); không ghi.</td></tr>
+  <tr><td><span class="role">workflow.publish</span></td><td>Quyền publish workflow (cross-cutting) — publish/dry-run draft.</td></tr>
+  <tr><td><span class="role">builder.finance</span></td><td>Builder cho phòng Tài chính — sửa &amp; publish template Tài chính.</td></tr>
+  <tr><td><span class="role">builder.tax</span></td><td>Builder cho mảng Thuế — sửa &amp; publish template Thuế.</td></tr>
+  <tr><td><span class="role">hr.lead</span></td><td>Trưởng nhóm HR (vai trò domain HR, có trong realm).</td></tr>
+  <tr><td><span class="role">hr.operator</span></td><td>Nhân viên vận hành HR.</td></tr>
+  <tr><td><span class="role">hr.approver</span></td><td>Người phê duyệt HR.</td></tr>
+  <tr><td><span class="role">hr.auditor</span></td><td>Kiểm toán HR.</td></tr>
+  <tr><td><span class="role">finance.bank_ops</span></td><td>Vận hành ngân hàng/đối soát (owner_role của persona đối soát ngân hàng).</td></tr>
+</table>
+<p class="tag">Sắp tới (pack legal): <span class="role legal">legal.lead</span> <span class="role legal">legal.operator</span> <span class="role legal">legal.approver</span> <span class="role legal">legal.auditor</span> — xem §9.</p>
+
+<h3 id="s8-matrix">Ma trận quyền (28 permission → roles)</h3>
+<p>Bảng dưới là <em>mặc định trong code</em> (seed của ma trận DB; admin có thể override qua <code>/admin/rbac</code>). Mỗi ô đánh dấu vai trò nào có permission tương ứng. Viết tắt cột: <strong>TL</strong>=tax_lead, <strong>OP</strong>=operator, <strong>AP</strong>=approver, <strong>AU</strong>=auditor, <strong>WP</strong>=workflow.publish, <strong>BF</strong>=builder.finance, <strong>BT</strong>=builder.tax, <strong>ADM</strong>=platform.admin.</p>
+<table class="matrix">
+  <tr><th>Permission</th><th>Nhãn</th><th>TL</th><th>OP</th><th>AP</th><th>AU</th><th>WP</th><th>BF</th><th>BT</th><th>ADM</th></tr>
+  <tr><td><code>metrics.read</code></td><td>Đọc value-metrics</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+  <tr><td><code>metrics.write</code></td><td>Sửa ROI assumptions</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+  <tr><td><code>diagnosis.read</code></td><td>Đọc chẩn đoán bottleneck</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+  <tr><td><code>diagnosis.write</code></td><td>Refresh snapshot chẩn đoán</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+  <tr><td><code>goals.read</code></td><td>Đọc mục tiêu</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+  <tr><td><code>goals.write</code></td><td>Sửa mục tiêu</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+  <tr><td><code>inbox.read</code></td><td>Đọc hộp thư công việc</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+  <tr><td><code>inbox.write</code></td><td>Tạo/sửa/claim/hoàn tất việc</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+  <tr><td><code>mcp.invoke</code></td><td>Gọi MCP (catalog + rpc)</td><td class="y">✓</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
+  <tr><td><code>builder.publish</code></td><td>Publish/dry-run draft</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
+  <tr><td><code>builder_v3.assist</code></td><td>Trợ lý builder v3</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
+  <tr><td><code>agent_type.propose</code></td><td>Đề xuất agent-type</td><td class="y">✓</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
+  <tr><td><code>agent_type.review</code></td><td>Duyệt/từ chối agent-type</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+  <tr><td><code>agent_type.list</code></td><td>Liệt kê đề xuất agent-type</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td></tr>
+  <tr><td><code>domain_pack.review</code></td><td>Duyệt domain-pack</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+  <tr><td><code>cross_domain.run</code></td><td>Khởi chạy run cross-domain</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+  <tr><td><code>policy.read</code></td><td>Đọc policy + quyết định policy</td><td class="y">✓</td><td class="n">·</td><td class="y">✓</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+  <tr><td><code>sse.run</code></td><td>SSE: sự kiện run</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+  <tr><td><code>sse.approvals</code></td><td>SSE: luồng phê duyệt</td><td class="y">✓</td><td class="n">·</td><td class="y">✓</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+  <tr><td><code>admin_flags.manage</code> <span class="pill admin">admin</span></td><td>Quản lý feature flags</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+  <tr><td><code>tenants.admin</code> <span class="pill admin">admin</span></td><td>Quản trị tenant</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+  <tr><td><code>domains.admin</code> <span class="pill admin">admin</span></td><td>Quản trị domain/governance</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+  <tr><td><code>agents.admin</code> <span class="pill admin">admin</span></td><td>Quản trị agent roster</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+  <tr><td><code>rbac.admin</code> <span class="pill admin">admin</span></td><td>Quản trị ma trận RBAC</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+  <tr><td><code>departments.admin</code> <span class="pill admin">admin</span></td><td>Quản trị phòng ban</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+  <tr><td><code>tools.admin</code> <span class="pill admin">admin</span></td><td>Quản trị metadata công cụ</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+  <tr><td><code>archetypes.admin</code> <span class="pill admin">admin</span></td><td>Quản trị metadata archetype</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+  <tr><td><code>capabilities.admin</code> <span class="pill admin">admin</span></td><td>Quản trị catalog capability</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="n">·</td><td class="y">✓</td></tr>
+</table>
+<p class="tag">Nguồn: <code>services/api/permissions.py</code> (đăng ký permission + mặc định) và <code>services/api/auth.py</code> (<code>VALID_ROLES</code>). Các vai trò domain (hr.*, finance.bank_ops, legal.*) không xuất hiện trong mặc định finance ở trên; chúng nhận quyền qua <em>permission_grants</em> của domain-pack hoặc qua override ở <code>/admin/rbac</code> (xem §9).</p>
+
+<h3 id="s8-tenant">Cô lập tenant (chain) hoạt động thế nào</h3>
+<ul>
+  <li>Mỗi danh tính mang một <strong>chain claim</strong> (<code>fptshop</code> / <code>long_chau</code>) trong token Keycloak. API lấy tenant <em>chỉ</em> từ claim này (<code>tenant_of()</code> — fail-closed: token không có chain → 403 <code>NO_TENANT</code>).</li>
+  <li>Bộ chọn tenant trên UI là <em>ngữ cảnh hiển thị</em>, không phải biên bảo mật — bạn không thể vượt sang tenant không thuộc về mình.</li>
+  <li>Token <em>service</em> (runtime agent) phân biệt với token <em>human</em>; chỉ đọc session gắn với agent của nó (binding agent↔session), không theo tenant.</li>
+</ul>
+<h4>Cấp quyền cho một người dùng</h4>
+<ul class="steps">
+  <li>Trong Keycloak: gán người dùng vào <strong>group</strong> tương ứng vai trò (ví dụ group <code>finance.operator</code>).</li>
+  <li>Đặt thuộc tính <strong>chain</strong> của người dùng = tenant của họ (<code>fptshop</code> hoặc <code>long_chau</code>).</li>
+  <li>Vai trò &amp; chain sẽ vào token ở lần đăng nhập kế tiếp; menu và quyền cập nhật theo đó.</li>
+</ul>
+
+<!-- ════════════════════ 9. ONBOARDING ════════════════════ -->
+<h2 id="s9">Onboarding một phòng ban / domain mới</h2>
+<div class="who"><b>Ai làm</b> · <span class="role admin">platform.admin</span> cho phần DB &amp; ma trận; kỹ sư nền tảng cho phần code-half (commit + deploy). Tham chiếu: <code>docs/specs/domain-pack-onboarding.html</code>.</div>
+
+<p>Nền tảng theo mô hình <strong>core ngang + domain-pack dọc</strong>. Onboard một vertical mới = một <em>domain pack</em> khai báo (DB-driven nơi có thể) + một <em>code-half</em> mỏng (nơi bắt buộc phải nằm trong code vì lý do bảo mật). <strong>Legal</strong> là ví dụ tham chiếu được làm trọn vẹn.</p>
+
+<h3>Hai nửa của một domain pack</h3>
+<table>
+  <tr><th>Nửa</th><th>Gồm gì</th><th>Làm thế nào</th></tr>
+  <tr><td><strong>DB (tự động, idempotent)</strong></td><td>domain (+từ khóa), NIST profile, redaction, department, binding tenant×domain, cấp quyền RBAC (role→permission)</td><td>Pack JSON → loader → các store SoT sẵn có. Seed-only: <em>không bao giờ ghi đè</em> chỉnh sửa của admin.</td></tr>
+  <tr><td><strong>Code (scaffold + người commit)</strong></td><td>danh tính vai trò (<code>VALID_ROLES</code>), role/group trong Keycloak realm, enum <code>domain_detected</code> của LLM</td><td>Phải nằm trong code theo mô hình bảo mật (vai trò ở code). CLI in sẵn snippet + checklist.</td></tr>
+</table>
+
+<h3>Cách A — Nửa DB qua pack JSON (khuyến nghị, lặp lại được)</h3>
+<p>Tạo <code>infra/domain_packs/&lt;slug&gt;.json</code> mô tả khai báo domain. Ví dụ (rút gọn từ pack <code>legal</code>):</p>
+<pre>{
+  "slug": "legal", "name": "Pháp chế / Legal", "vertical": "legal",
+  "keywords": ["hợp đồng","contract","điều khoản","clause","pháp lý","NDA"],
+  "owner_role": "legal.lead", "default_approver_role": "legal.approver",
+  "nist": { "profile": "...", "controls": [...] },
+  "redaction": [ { "feature": "contract_review", "rules": {...} } ],
+  "department": { "slug": "legal", "name": "Pháp chế", "display_order": 60 },
+  "tenants": ["fptshop","long_chau"],
+  "roles": ["legal.lead","legal.operator","legal.approver","legal.auditor"],
+  "permission_grants": {
+    "inbox.read":  ["legal.lead","legal.operator","legal.approver","legal.auditor"],
+    "inbox.write": ["legal.lead","legal.operator","legal.approver"],
+    "sse.run":     ["legal.lead","legal.operator","legal.approver","legal.auditor"],
+    "builder.publish":   ["legal.lead"],
+    "agent_type.review": ["legal.approver"],
+    "domain_pack.review":["legal.approver"]
+  }
+}</pre>
+<ul>
+  <li><strong>Áp pack:</strong> packs tự áp khi boot (fail-safe: pack lỗi chỉ log &amp; bỏ qua, không làm hỏng boot), <em>hoặc</em> chạy CLI: <code>python scripts/onboard_domain_pack.py &lt;slug&gt;</code> (áp vào DB + in checklist code-half).</li>
+  <li><code>permission_grants</code> <em>thêm</em> các vai trò của pack vào những permission generic đã có trong ma trận DB (additive, idempotent, admin override được) — không tạo permission mới, không đụng mặc định finance.</li>
+</ul>
+
+<h3>Cách B — Nửa DB qua admin UI (thủ công)</h3>
+<ul>
+  <li><strong>Domains</strong> (<code>/admin/domains</code>): tạo domain + từ khóa → mở NIST &amp; Redaction để cấu hình tuân thủ/PII → bật domain cho tenant ở ma trận tenant×domain.</li>
+  <li><strong>Departments</strong> (<code>/admin/departments</code>): tạo phòng ban tương ứng.</li>
+  <li><strong>RBAC</strong> (<code>/admin/rbac</code>): cấp các permission generic (inbox.read/write, sse.run, builder.publish…) cho các vai trò mới.</li>
+</ul>
+
+<h3>Nửa Code — checklist (cần commit + deploy)</h3>
+<ol>
+  <li><strong>Thêm vai trò vào <code>VALID_ROLES</code></strong> (<code>services/api/auth.py</code>): <code>legal.lead/operator/approver/auditor</code>. Loader <em>từ chối</em> cấp quyền cho vai trò chưa có trong <code>VALID_ROLES</code> (fail-safe — DB không bao giờ tham chiếu vai trò lạ).</li>
+  <li><strong>Keycloak realm</strong>: thêm role + group tương ứng vào realm-export + prod template (test drift phải xanh: realm == <code>VALID_ROLES</code>).</li>
+  <li><strong>Enum LLM</strong>: thêm <code>legal</code> vào <code>domain_detected</code> để tự phát hiện domain.</li>
+  <li><strong>Deploy</strong>: phần code (1–3) cần deploy API + cập nhật realm Keycloak. Phần DB (pack/UI) có hiệu lực ngay, không cần deploy.</li>
+</ol>
+<blockquote class="note"><b>Cần deploy?</b> — Nửa DB (domain, NIST, redaction, dept, binding, RBAC grant): <strong>không</strong>. Nửa Code (VALID_ROLES, realm roles/groups, enum): <strong>có</strong> (deploy API + provision realm).</blockquote>
+<h4>Bất biến bảo mật được giữ nguyên</h4>
+<ul>
+  <li>Danh tính vai trò ở code; loader không "phát minh" vai trò trong DB.</li>
+  <li>Permission lớp-admin (admin-floor) không bao giờ bị pack đụng tới.</li>
+  <li>Biên tenant (chain) không đổi — pack chỉ khai báo tenant nào được domain, không làm yếu cô lập.</li>
+  <li>NIST/redaction seed-only — không hạ cấp chính sách admin đã siết.</li>
+</ul>
+
+<!-- ════════════════════ 10. SETTINGS ════════════════════ -->
+<h2 id="s10">Settings (<code>/settings</code>)</h2>
+<div class="who"><b>Ai dùng được</b> · Mọi người dùng (thiết lập cá nhân, lưu cục bộ + đồng bộ kênh thông báo qua API).</div>
+<p>Trang thiết lập cá nhân:</p>
+<table>
+  <tr><th>Nhóm</th><th>Tùy chọn</th></tr>
+  <tr><td><strong>Ngôn ngữ &amp; khu vực</strong></td><td>Ngôn ngữ giao diện (Tiếng Việt / English).</td></tr>
+  <tr><td><strong>Giao diện (Appearance)</strong></td><td>Theme: <code>auto</code> (theo hệ điều hành) / <code>light</code> / <code>dark</code>; mật độ hiển thị (compact / normal / loose); giảm chuyển động (reduce motion).</td></tr>
+  <tr><td><strong>Thông báo</strong></td><td>Kênh nhận thông báo: trong ứng dụng (in-app) &amp; email (đồng bộ qua API <code>updateNotificationChannels</code>).</td></tr>
+</table>
+<p>Đổi theme nhanh còn có nút mặt trời/mặt trăng trên thanh trên cùng. Cấu hình cấp tenant (feature flags) nằm ở <strong>Admin → Settings</strong> (<code>/admin/settings</code>, xem §7.5) — đó là trang khác, chỉ cho admin.</p>
+
+<!-- ════════════════════ 11. VẬN HÀNH & THAM CHIẾU ════════════════════ -->
+<h2 id="s11">Vận hành &amp; tham chiếu</h2>
+
+<h3>Observability</h3>
+<ul>
+  <li>Mỗi service expose <code>/metrics</code> (Prometheus) — độ trễ + bộ đếm lỗi cho mọi lệnh gọi API ngoài.</li>
+  <li>Sự kiện run &amp; phê duyệt phát trực tiếp qua SSE; badge "chờ duyệt" làm mới mỗi 30 giây.</li>
+</ul>
+
+<h3>Caching — chỉnh sửa admin có hiệu lực ngay</h3>
+<p>Các catalog SoT (domain, department, RBAC, tenant flag…) có cache nhiều lớp nhưng <strong>được làm mới (invalidate) tức thì xuyên replica</strong> khi admin lưu — bạn không phải đợi hay redeploy. Nếu DB tạm lỗi, gác quyền rơi về mặc định trong code (fail-safe DENY).</p>
+
+<h3>Giới hạn tốc độ (rate limit) — theo tenant</h3>
+<table>
+  <tr><th>Hành động</th><th>Giới hạn</th></tr>
+  <tr><td>Tạo session team (<code>/teams</code>)</td><td><strong>20 / giờ / tenant</strong></td></tr>
+  <tr><td>Tải tài liệu (uploads)</td><td>50 / ngày / tenant</td></tr>
+  <tr><td>Directive (mỗi session)</td><td>100 / ngày / session</td></tr>
+</table>
+<p class="tag">Rate limit dùng Redis (fallback in-memory nếu Redis lỗi). Vượt giới hạn → API trả lỗi tạm thời, thử lại sau.</p>
+
+<h3>Data residency / tenant</h3>
+<p>Dữ liệu được phân vùng theo tenant (chain). Hai pháp nhân <code>fptshop</code> và <code>long_chau</code> độc lập, cô lập cứng ở tầng ứng dụng (xem §8.3).</p>
+
+<h3>Profile triển khai</h3>
+<p>Nền tảng chạy được trên nhiều profile môi trường: <strong>local/kind</strong>, <strong>on-prem</strong>, <strong>fpt-cloud</strong>, <strong>fpt-ai-factory / hyperscaler</strong>. Hạ tầng cục bộ dùng Helm trên Kubernetes (Postgres / Keycloak / Temporal / MinIO).</p>
+
+<h3>Provision Keycloak (admin)</h3>
+<p>Tạo người dùng/role/group và đặt thuộc tính <code>chain</code> trong Keycloak realm. Tham chiếu: <code>docs/specs/keycloak-realm-rbac-bootstrap.html</code> và <code>infra/keycloak/README.md</code>. <code>VALID_ROLES</code> trong code phải là <em>superset</em> của role trong realm export (nguồn sự thật RBAC ở prod).</p>
+
+<h3 id="s-sessions">Phiên truy cập cổng (Sessions)</h3>
+<p>Trang <code>/sessions</code> quản lý các phiên đăng nhập vào cổng bên ngoài (CQT, BI, E-Invoice…). Agent dùng phiên này khi chạy tự động — nếu phiên chết, lượt chạy bị chặn ngay tại bước khởi chạy.</p>
+
+<h4>Trạng thái phiên và hành động</h4>
+<table>
+  <tr><th>Trạng thái (badge)</th><th>Ý nghĩa</th><th>Hành động</th></tr>
+  <tr><td><span style="color:var(--ok)">●</span> Ready (xanh)</td><td>Còn hạn, cổng chấp nhận</td><td>Nút <strong>"Đăng nhập lại"</strong> hiện mờ (dự phòng — bấm để làm mới bất kỳ lúc nào)</td></tr>
+  <tr><td><span style="color:var(--warn)">●</span> Sắp hết hạn (vàng)</td><td>Còn ≤ 2 ngày</td><td>Nút <strong>"Đăng nhập lại"</strong> hiện nổi — nên đăng nhập lại sớm</td></tr>
+  <tr><td><span style="color:var(--warn)">●</span> Chưa rõ hạn (vàng)</td><td>Cổng không cung cấp thời gian hết hạn</td><td>Nút <strong>"Đăng nhập lại"</strong> hiện nổi — nên đăng nhập lại để xác minh</td></tr>
+  <tr><td><span style="color:var(--err)">●</span> Hết hạn (đỏ)</td><td>Đã quá hạn hoặc cổng đã huỷ phiên</td><td>Nút <strong>"Đăng nhập lại"</strong> hiện nổi + nút <strong>Xoá</strong> (dọn dẹp)</td></tr>
+</table>
+<blockquote class="note">Nút "Đăng nhập lại" luôn có trên mọi phiên chưa bị thu hồi — kể cả phiên đang Ready. Đây là escape hatch cho trường hợp cổng huỷ phiên sớm mà hệ thống chưa kịp phát hiện.</blockquote>
+
+<h4>Khi lượt chạy bị chặn vì phiên không sẵn sàng</h4>
+<p>Nếu bạn bấm <strong>Chạy</strong> mà hệ thống phát hiện phiên đăng nhập chưa sẵn sàng, một <strong>banner chi tiết</strong> sẽ hiện liệt kê từng phiên lỗi kèm lý do cụ thể và nút xử lý:</p>
+<table>
+  <tr><th>Lý do</th><th>Nút hiện</th><th>Bạn cần làm</th></tr>
+  <tr><td>Phiên đã hết hạn</td><td>🔗 Đăng nhập lại</td><td>Bấm → chuyển sang trang Sessions, đăng nhập lại phiên tương ứng</td></tr>
+  <tr><td>Chưa rõ trạng thái</td><td>🔗 Đăng nhập lại</td><td>Bấm → chuyển sang trang Sessions, đăng nhập lại để xác minh</td></tr>
+  <tr><td>Phiên chưa đăng nhập</td><td>🔗 Đăng nhập lại</td><td>Bấm → chuyển sang trang Sessions, hoàn tất đăng nhập</td></tr>
+  <tr><td>Phiên đã bị thu hồi</td><td>🔗 Gắn phiên khác</td><td>Bấm → chuyển sang trang Sessions, tạo/chọn phiên mới để gắn</td></tr>
+  <tr><td>Không tìm thấy phiên</td><td>🔗 Gắn phiên khác</td><td>Bấm → chuyển sang trang Sessions, tạo/chọn phiên mới để gắn</td></tr>
+</table>
+<p>Sau khi xử lý hết các dòng (mỗi dòng bấm xong sẽ mờ đi), nút <strong>"Chạy lại"</strong> sẽ sáng lên — bấm để thử chạy lại luồng.</p>
+
+<h3>FAQ / Troubleshooting</h3>
+<table>
+  <tr><th>Triệu chứng</th><th>Nguyên nhân &amp; cách xử lý</th></tr>
+  <tr><td>"Tôi không thấy menu Admin"</td><td>Token của bạn chưa có vai trò <code>platform.admin</code>. Nhờ admin gán group <code>platform.admin</code> trong Keycloak, rồi đăng nhập lại.</td></tr>
+  <tr><td>"Team mới không hiện ở Công việc"</td><td>Cache đã được làm mới khi activate — tải lại trang. Kiểm tra workflow đúng tenant/phòng ban của bạn.</td></tr>
+  <tr><td>403 <code>NO_TENANT</code></td><td>Danh tính của bạn thiếu claim <code>chain</code>. Admin đặt thuộc tính <code>chain</code> cho user trong Keycloak.</td></tr>
+  <tr><td>403 "requires one of roles…"</td><td>Bạn thiếu vai trò cho permission đó. Đối chiếu §8.2; nhờ admin cấp vai trò hoặc override permission ở <code>/admin/rbac</code>.</td></tr>
+  <tr><td>"Bị chặn khi tạo nhiều team"</td><td>Đụng rate limit 20 session/giờ/tenant — đợi rồi thử lại.</td></tr>
+  <tr><td>Bị đưa về <code>/login</code> giữa chừng</td><td>Token hết hạn (TTL Keycloak). Đăng nhập lại.</td></tr>
+  <tr><td>"Phiên đăng nhập chưa sẵn sàng" khi chạy workflow</td><td>Một hoặc nhiều phiên cổng đã hết hạn/thu hồi/mất. Xem banner chi tiết trên trang Chạy — bấm nút action từng dòng (Đăng nhập lại / Gắn phiên khác), xử xong hết → "Chạy lại" sáng lên.</td></tr>
+  <tr><td>Phiên cổng Ready nhưng chạy vẫn lỗi "session expired"</td><td>Cổng có thể huỷ phiên sớm mà hệ thống chưa phát hiện. Bấm "Đăng nhập lại" trên phiên đó (nút mờ bên cạnh badge Ready) để làm mới, rồi chạy lại.</td></tr>
+  <tr><td>Domain phát hiện sai khi tạo team</td><td>Dùng bộ chọn override domain ở phase phân tích (§3.2) để ép đúng domain.</td></tr>
+</table>
+
+<hr/>
+<p class="meta">AgentOps User Guide · v1.1 · 2026-07-24 · Tài liệu này khớp với code nền tảng tại thời điểm cập nhật (route, vai trò, permission, trang quản trị). Khi nền tảng thay đổi, cập nhật lại tài liệu này.</p>
+
+</main>
+</div>
+</body>
+</html>

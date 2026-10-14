@@ -1,0 +1,95 @@
+"""Centralized S3/MinIO client gateway.
+
+All S3 client instantiation goes through here to avoid duplicated config.
+boto3 is imported lazily to keep module loadable inside Temporal sandbox.
+
+Network operations are wrapped in a thin metering proxy so every S3 call emits
+a latency observation + an ok/error counter (code-health: "every external API
+call MUST have a latency metric + error counter"). boto3's own retries stay
+intact — the proxy only times/counts the call the SDK ultimately makes.
+"""
+from __future__ import annotations
+
+import time
+
+from services.api.config import settings
+
+# S3 operations that hit the network — only these are metered. Everything else
+# (meta, exceptions, get_paginator, generate_presigned_url which is local, …)
+# passes through untouched so we never alter client behaviour.
+_METERED_OPS = frozenset({
+    "put_object", "get_object", "head_object", "delete_object", "delete_objects",
+    "list_objects", "list_objects_v2", "copy_object", "create_bucket", "head_bucket",
+    "upload_fileobj", "download_fileobj", "upload_file", "download_file",
+})
+
+
+class _MeteredS3Client:
+    """Transparent wrapper: meters network ops, passes everything else through."""
+
+    def __init__(self, client):
+        object.__setattr__(self, "_client", client)
+
+    def __getattr__(self, name):
+        attr = getattr(self._client, name)
+        if name not in _METERED_OPS or not callable(attr):
+            return attr
+
+        def wrapped(*args, **kwargs):
+            from services.infra.metrics import EXTERNAL_CALLS, EXTERNAL_LATENCY
+            t0 = time.perf_counter()
+            try:
+                result = attr(*args, **kwargs)
+                EXTERNAL_LATENCY.labels("s3", name).observe(time.perf_counter() - t0)
+                EXTERNAL_CALLS.labels("s3", name, "ok").inc()
+                return result
+            except Exception:
+                EXTERNAL_LATENCY.labels("s3", name).observe(time.perf_counter() - t0)
+                EXTERNAL_CALLS.labels("s3", name, "error").inc()
+                raise
+
+        return wrapped
+
+
+def get_s3_client():
+    """S3 client using internal endpoint (pod-to-pod or localhost)."""
+    import boto3
+    from botocore.config import Config
+    client = boto3.client(
+        "s3",
+        endpoint_url=settings.s3_endpoint,
+        aws_access_key_id=settings.s3_access_key,
+        aws_secret_access_key=settings.s3_secret_key,
+        region_name="us-east-1",
+        # boto3>=1.36 defaults to flexible (streaming CRC/SHA256) checksums that
+        # S3-compatible stores (FPT cloud S3, MinIO) reject — PutObject fails with
+        # XAmzContentSHA256Mismatch. "when_required" restores the pre-1.36 behaviour
+        # (checksum only when the operation itself requires it), keeping us portable
+        # across non-AWS object stores. (Env override: AWS_REQUEST_CHECKSUM_CALCULATION.)
+        config=Config(
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+        ),
+    )
+    return _MeteredS3Client(client)
+
+
+def get_s3_presign_client():
+    """S3 client using external URL for browser-accessible presigned URLs."""
+    import boto3
+    from botocore.config import Config
+    client = boto3.client(
+        "s3",
+        endpoint_url=settings.s3_external_url or settings.s3_endpoint,
+        aws_access_key_id=settings.s3_access_key,
+        aws_secret_access_key=settings.s3_secret_key,
+        region_name="us-east-1",
+        # Same non-AWS-store checksum portability as get_s3_client (see note there).
+        config=Config(
+            signature_version="s3v4",
+            s3={"addressing_style": "path"},
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+        ),
+    )
+    return _MeteredS3Client(client)

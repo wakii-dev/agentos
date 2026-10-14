@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Data Architecture Review — AgentOps</title>
+<style>
+  :root {
+    --bg:#fbfbfd; --fg:#1d1d1f; --muted:#6e6e73; --line:#e3e3e6; --card:#fff;
+    --accent:#0071e3; --p0:#d70015; --p1:#c93400; --p2:#b25000; --p3:#6e6e73;
+    --ok:#1d8a4e; --chip:#f2f2f4; --code:#f5f5f7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#000; --fg:#f5f5f7; --muted:#98989d; --line:#2a2a2d; --card:#1c1c1e;
+            --chip:#2a2a2d; --code:#1c1c1e; --accent:#2997ff; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+    font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+    -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:1080px; margin:0 auto; padding:64px 28px 120px; }
+  h1 { font-size:42px; line-height:1.1; letter-spacing:-.02em; margin:0 0 6px; }
+  h2 { font-size:28px; letter-spacing:-.01em; margin:64px 0 16px; padding-top:16px; border-top:1px solid var(--line); }
+  h3 { font-size:20px; margin:36px 0 10px; }
+  h4 { font-size:16px; margin:22px 0 6px; }
+  p,li { color:var(--fg); }
+  .sub { color:var(--muted); font-size:18px; margin:0 0 8px; }
+  .meta { color:var(--muted); font-size:13px; margin:20px 0 0; }
+  code { font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:13px; background:var(--code);
+    padding:1px 6px; border-radius:5px; }
+  pre { background:var(--code); border:1px solid var(--line); border-radius:12px; padding:14px 16px;
+    overflow:auto; font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:12.5px; line-height:1.5; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px 22px; margin:14px 0; }
+  table { width:100%; border-collapse:collapse; margin:14px 0; font-size:14px; }
+  th,td { text-align:left; padding:9px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .sev { font-weight:700; font-size:11px; padding:2px 8px; border-radius:20px; color:#fff; white-space:nowrap; }
+  .s0{background:var(--p0)} .s1{background:var(--p1)} .s2{background:var(--p2)} .s3{background:var(--p3)}
+  .ok{color:var(--ok); font-weight:600}
+  .chip { display:inline-block; background:var(--chip); color:var(--fg); border-radius:20px;
+    padding:3px 11px; font-size:12.5px; margin:3px 4px 3px 0; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:16px 0; }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; text-align:center; }
+  .stat b { display:block; font-size:30px; letter-spacing:-.02em; }
+  .stat span { color:var(--muted); font-size:13px; }
+  .tag { font-size:11px; color:var(--muted); }
+  ul { padding-left:22px; }
+  .lead { font-size:17px; }
+  blockquote { margin:12px 0; padding:10px 16px; border-left:3px solid var(--accent); background:var(--chip);
+    border-radius:0 10px 10px 0; color:var(--fg); }
+  .anchor { color:var(--accent); text-decoration:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Data Architecture Review</h1>
+  <p class="sub">AgentOps — Postgres ERD · Data-access layer · Caching layers</p>
+  <p class="meta">Role: Senior Data Architect · Scope: full schema (58 tables) + store layer + cache layers ·
+     Method: live schema dump (PostgreSQL 16.4) + code audit (3 parallel deep-dives) · Date: 2026-06-07 ·
+     Live cluster <code>ho-agentops</code></p>
+
+  <div class="grid" style="margin-top:28px">
+    <div class="stat"><b>58</b><span>tables</span></div>
+    <div class="stat"><b>99</b><span>indexes</span></div>
+    <div class="stat"><b>16</b><span>foreign keys</span></div>
+    <div class="stat"><b>23</b><span>tenant-scoped tables</span></div>
+    <div class="stat"><b style="color:var(--p0)">2</b><span>P0 leaks (verified)</span></div>
+  </div>
+
+  <h2>Executive summary</h2>
+  <p class="lead">The data platform is functionally solid — every table has a primary key, booleans/timestamps
+  are correctly typed, the SoT seed-then-load registries are consistent, and the caching layer is
+  security-conscious (fail-closed security namespaces, working cross-replica L1 busting). But it carries
+  one systemic weakness: <strong>tenant isolation is enforced in application code, not in the schema</strong>.
+  <code>tenants.slug</code> has zero inbound foreign keys, the operational core (<code>runs</code>,
+  <code>agent_invocations</code>, <code>contributions</code>, <code>handoff_events</code>) has almost no
+  referential integrity, and several user-facing reads forget the tenant gate. Two of those are <span class="sev s0">P0</span>
+  live cross-tenant data leaks — the <em>same defect class</em> as the <code>workflows</code> leak fixed in MR&nbsp;!42.</p>
+
+  <blockquote><strong>Headline:</strong> isolation rests on per-handler discipline. One missing
+  <code>WHERE tenant_id = …</code> equals a cross-tenant breach. We found two. The structural fix is to make
+  tenant a schema invariant (columns + FKs + a reusable access dependency), not a convention.</blockquote>
+
+  <h3>The three highest risks</h3>
+  <ol>
+    <li><strong>Tenant isolation is not a schema invariant.</strong> 36 tables lack <code>tenant_id</code>; of
+      those, <code>tasks</code>, <code>objectives</code>, <code>bottleneck_snapshots</code> have <em>no</em>
+      tenant boundary at all, and the audit chain reaches tenant only via unenforced joins.</li>
+    <li><strong>The operational core has no referential integrity.</strong> <code>runs.workflow_id</code>,
+      <code>agent_invocations.*</code>, <code>contributions.*</code>, <code>handoff_events.*</code> are
+      unenforced — directly explaining the broken Agent Work Graph and an unreliable compliance audit chain.</li>
+    <li><strong>No connection pool + a process-wide lock</strong> on the hottest store → will not scale past
+      low concurrency and risks Postgres connection exhaustion.</li>
+  </ol>
+
+  <h2>1 · ERD — domain clusters</h2>
+  <p class="tag">Notation: <code>→FK</code> enforced foreign key · <code>⇢</code> relationship present in data but NOT enforced.</p>
+
+  <div class="card">
+  <h4>Identity / Tenant <span class="tag">— hub with zero inbound FKs</span></h4>
+  <p><code>tenants</code> [PK slug] · <code>departments</code> · <code>portal_catalog</code> (global registries).
+  <code>tenant_config</code>, <code>tenant_domains</code> <span class="sev s2" style="padding:1px 7px">→FK domain</span>,
+  <code>tenant_cost_ledger</code>, <code>onboarding_sessions</code> all <code>⇢ tenants.slug</code> (none enforced).
+  ~22 tables carry <code>tenant_id</code> yet none reference <code>tenants.slug</code>.</p>
+
+  <h4>Workflow / Run <span class="tag">— operational core</span></h4>
+  <p><code>workflows</code> [PK id] (CHECK status) · <code>workflow_versions</code> →FK · <code>workflow_schedules</code> →FK ·
+  <code>workflow_drafts</code> (no link to workflows) · <code>runs</code> <code>⇢ workflow_id</code> (NOT enforced — the central
+  fact table has no FK to its workflow) · <code>run_steps</code>/<code>approvals</code>/<code>artifacts</code> →FK runs.</p>
+
+  <h4>Agent / Capability</h4>
+  <p><code>agents</code> [PK agent_id] · <code>agent_archetypes</code>/<code>capabilities</code>/<code>tool_catalog</code> (global) ·
+  <code>agent_capabilities</code> →FK both · <code>agent_recordings</code> →FK agent (CASCADE) + self ·
+  <code>tasks</code> [PK uuid] →FK agent/self but <strong>no tenant_id</strong> · <code>agent_invocations</code>
+  <code>⇢ agent/run/task</code> (none enforced) · <code>sessions</code> (encrypted), <code>session_agent_binding</code> (no FKs).</p>
+
+  <h4>Governance / RBAC / Domain</h4>
+  <p><code>domains</code>/<code>nist_profiles</code>/<code>rbac_permissions</code>/<code>domain_redaction_policies</code> (global config,
+  CHECK-constrained) + 3 consistent <code>_history</code> tables (versioned, indexed). <code>policy_decisions</code>,
+  <code>evidence_refs</code>, <code>contributions</code>, <code>handoff_events</code> <code>⇢ invocation_id</code> (none enforced).</p>
+
+  <h4>Marketplace <span class="ok">— best-modeled cluster (the template)</span></h4>
+  <p><code>marketplace_listing</code> [PK uuid] + <code>install</code>/<code>review</code>/<code>revenue_ledger</code> all
+  →FK listing + UNIQUE(tenant,listing) + CHECKs. This is how the rest of the schema should look.</p>
+
+  <h4>Memory · Objectives · Audit · Notification</h4>
+  <p><code>agent_memory</code>/<code>episodic</code>/<code>semantic</code>/<code>procedural</code> (tenant+agent indexed; TTL via <code>expires_at</code>;
+  <code>semantic.embedding</code> stored as <code>text</code>, not pgvector) · <code>objectives</code>→<code>objective_points</code> →FK
+  (keyed by free-text <code>workspace</code>, not tenant) · <code>ai_invocations</code>/<code>audit_events</code>/<code>ai_team_audit_events</code>
+  (append-only, unbounded growth) · notification_* config.</p>
+  </div>
+
+  <h2>2 · Findings — consolidated</h2>
+  <p>Tagged <span class="sev s0">P0</span> critical · <span class="sev s1">P1</span> high ·
+     <span class="sev s2">P2</span> medium · <span class="sev s3">P3</span> low. Every item is evidence-cited.</p>
+
+  <h3>Tenant isolation &amp; security</h3>
+  <table>
+    <tr><th>Sev</th><th>Finding</th><th>Location</th><th>Fix</th></tr>
+    <tr><td><span class="sev s0">P0</span></td>
+      <td><strong>Cross-tenant leak on run-detail reads.</strong> contributions / agent-work / audit-export gate only on
+      <code>require_role</code>, never <code>_assert_run_tenant</code> (sibling file endpoints all do). Tenant A reads tenant B's
+      contributions, agent-work graph (display names, handoff messages, evidence URIs), full audit chain by run_id.</td>
+      <td><code>routes_runs_views.py:35, 60, 306</code></td>
+      <td>Add <code>_assert_run_tenant(store, run_id, p)</code> as first line; switch <code>_p</code>→<code>p</code>.</td></tr>
+    <tr><td><span class="sev s0">P0</span></td>
+      <td><strong>Agent inbox lists/reads across all tenants.</strong> <code>tasks</code> has no <code>tenant_id</code>;
+      <code>list_tasks</code>/<code>get_task</code> have no tenant predicate; routes gate only on <code>inbox.read</code>. Any such user
+      sees every tenant's task titles/descriptions/payloads.</td>
+      <td><code>routes_inbox.py:100,114</code> · <code>repos/tasks.py:145,153</code></td>
+      <td>Add <code>tasks.tenant_id</code> (col+index), stamp on create, filter on list/get; interim: derive via <code>run_id</code>→run.</td></tr>
+    <tr><td><span class="sev s1">P1</span></td>
+      <td><code>runs.tenant_id</code> is a dead column — never populated; isolation rides on <code>inputs_json["chain"]</code> + Python
+      filter applied <em>after</em> <code>LIMIT 100</code> → a busy tenant can miss its newest runs.</td>
+      <td><code>store.py:103,137</code></td>
+      <td>Populate <code>runs.tenant_id</code> in <code>create_run</code>; filter in SQL before LIMIT.</td></tr>
+    <tr><td><span class="sev s1">P1</span></td>
+      <td><code>tasks</code>, <code>objectives</code>, <code>bottleneck_snapshots</code> have no tenant boundary at the schema level
+      (objectives keyed by free-text <code>workspace</code>). Hard-isolation (FPTShop vs Long Châu) rests entirely on app code.</td>
+      <td>schema · <code>analytics/goals_store.py</code></td>
+      <td>Add <code>tenant_id NOT NULL</code> + index; retire <code>workspace</code>-as-tenant proxy.</td></tr>
+    <tr><td><span class="sev s2">P2</span></td>
+      <td><code>agent_invocations</code>/<code>contributions</code>/<code>handoff_events</code>/<code>policy_decisions</code> reach tenant only via
+      unenforced joins — compliance/audit tables not reliably scopable.</td>
+      <td>schema</td>
+      <td>Denormalize <code>tenant_id</code> onto these high-read audit tables.</td></tr>
+    <tr><td><span class="sev s2">P2</span></td>
+      <td>Audit export uses a <code>LIKE '%{run_id[:8]}%'</code> fallback — can pull another run's policy decisions sharing the prefix.</td>
+      <td><code>routes_runs_views.py:325</code></td>
+      <td>Remove LIKE fallback; rely on the <code>invocation_id→run_id</code> join.</td></tr>
+  </table>
+
+  <h3>Referential integrity (16 FKs / 58 tables)</h3>
+  <table>
+    <tr><th>Sev</th><th>Finding</th><th>Fix (DDL)</th></tr>
+    <tr><td><span class="sev s1">P1</span></td>
+      <td><code>runs.workflow_id</code> has no FK to <code>workflows.id</code> — central fact table doesn't enforce its parent
+      (~669 archived workflows = live orphan risk).</td>
+      <td><code>ALTER TABLE runs ADD CONSTRAINT … FK(workflow_id)→workflows(id) ON DELETE RESTRICT</code> (validate orphans first).</td></tr>
+    <tr><td><span class="sev s2">P2</span></td>
+      <td><code>agent_invocations</code> (the governance join-hub for policy_decisions/evidence/handoff/contributions) — no FKs on
+      run_id/agent_id/task_id. Orphans silently break the whole audit chain &amp; Agent Work Graph.</td>
+      <td>FKs → runs(SET NULL), agents(RESTRICT); fix <code>task_id</code> type (text vs uuid mismatch).</td></tr>
+    <tr><td><span class="sev s2">P2</span></td>
+      <td><code>contributions</code> (RACI accountability ledger) — 0 of 5 relationships enforced; <code>policy_decisions.invocation_id</code>
+      (NOT NULL) unenforced; <code>handoff_events</code> graph fully unenforced.</td>
+      <td>FKs with <code>ON DELETE SET NULL</code> (preserve audit rows).</td></tr>
+    <tr><td><span class="sev s2">P2</span></td>
+      <td><strong>Inconsistent ON DELETE policy</strong> — 15/16 FKs are NO ACTION, 1 CASCADE. Deleting a run errors (children block it);
+      where children are unenforced, deletes silently orphan.</td>
+      <td>Adopt explicit policy: CASCADE for owned children, SET NULL for audit refs, RESTRICT for config; document it.</td></tr>
+    <tr><td><span class="sev s3">P3</span></td>
+      <td>Implied-only links: <code>tenant_config/tenant_domains/tenant_cost_ledger.tenant_id→tenants.slug</code>,
+      <code>ai_invocations.run_id</code>, <code>audit_events.run_id</code>, <code>agents.type_id→agent_archetypes</code>,
+      <code>session_agent_binding</code> (both cols).</td>
+      <td>Add FKs (SET NULL for logs, RESTRICT for config).</td></tr>
+  </table>
+
+  <h3>Schema quality — indexing, modeling, lifecycle</h3>
+  <table>
+    <tr><th>Sev</th><th>Finding</th><th>Fix</th></tr>
+    <tr><td><span class="sev s2">P2</span></td>
+      <td>No partitioning/TTL on unbounded-growth tables: <code>audit_events</code>, <code>ai_invocations</code>,
+      <code>ai_team_audit_events</code>, <code>policy_decisions</code>, <code>agent_invocations</code>, <code>agent_recordings</code>,
+      <code>contributions</code>, <code>handoff_events</code>. <code>evidence_refs.retention_class='audit_7y'</code> is declared but unenforced.</td>
+      <td>Declarative monthly range partitioning by <code>created_at</code> + retention job dropping old partitions.</td></tr>
+    <tr><td><span class="sev s2">P2</span></td>
+      <td><code>agent_semantic.embedding</code> is <code>text</code> — defeats in-DB similarity search.</td>
+      <td>Install pgvector → <code>vector(dim)</code> + HNSW index.</td></tr>
+    <tr><td><span class="sev s2">P2</span></td>
+      <td>Duplicate indexes on <code>contributions</code> (agent &amp; agent_id; run &amp; run_id) — pure write amplification.
+      Missing index on <code>marketplace_revenue_ledger.tenant_id</code> &amp; <code>tenant_domains.domain_id</code>.</td>
+      <td>Drop the 2 dup indexes; add the 2 missing.</td></tr>
+    <tr><td><span class="sev s2">P2</span></td>
+      <td>No status CHECK on the run/approval core: <code>runs.status</code>, <code>run_steps.status</code>, <code>approvals.status</code>,
+      <code>agents.status</code>, <code>ai_invocations.status</code> (workflows/marketplace/tasks already have them).</td>
+      <td>Add CHECK constraints to prevent typo'd states.</td></tr>
+    <tr><td><span class="sev s3">P3</span></td>
+      <td>Domain stored as free <code>text</code> across 8 tables (workflows/objectives/bottleneck/business_outcomes/departments/
+      agent_invocations/handoff from-to) — none FK'd to <code>domains.slug</code>; drift risk. <code>tenant_domains</code> is the relational truth.</td>
+      <td>FK→domains.slug where these are real refs (accept denormalization for audit snapshots only).</td></tr>
+    <tr><td><span class="sev s3">P3</span></td>
+      <td>Key strategy mixed (text natural / uuid / bigserial) — fine, except <code>agent_invocations.task_id</code> is <code>text</code>
+      while <code>tasks.id</code> is <code>uuid</code> → not joinable/FK-able.</td>
+      <td>Standardize task references to uuid.</td></tr>
+  </table>
+
+  <h3>Data-access layer</h3>
+  <table>
+    <tr><th>Sev</th><th>Finding</th><th>Location</th></tr>
+    <tr><td><span class="sev s1">P1</span></td>
+      <td>No connection pool — every store call/route opens a fresh <code>psycopg.connect()</code> (~17 sites); the runs/workflows
+      store also takes a process-wide <code>RLock</code>, serializing all DB I/O. Connection exhaustion + latency under concurrency.</td>
+      <td><code>_store_base.py:53</code>, <code>store.py:76</code>, +15</td></tr>
+    <tr><td><span class="sev s1">P1</span></td>
+      <td>Registry stores fail <em>open</em> to ephemeral in-memory when <code>AGENTOPS_DB_URL</code> is unset (<code>get_db_url(default="")</code>).
+      A prod config slip silently serves seed data with no persistence — violates fail-safe config rule. <code>PgStore</code> correctly raises;
+      registries don't.</td>
+      <td><code>config.py:257</code>, <code>_store_base.py:63</code></td></tr>
+    <tr><td><span class="sev s2">P2</span></td>
+      <td>N+1 at agent-registry boot — one fresh connection per agent to load capabilities.</td>
+      <td><code>agents/registry.py:210-224</code></td></tr>
+    <tr><td><span class="sev s2">P2</span></td>
+      <td><code>teams_session_store.py</code> re-implements <code>_store_base</code> scaffolding (DRY) and lives under <code>api/</code> not <code>runtime/</code>.</td>
+      <td><code>teams_session_store.py:16,85,181</code></td></tr>
+    <tr><td><span class="sev s3">P3</span></td>
+      <td>Pervasive <code>SELECT *</code> in API read paths; <code>migrations/__init__.py</code> 570 LOC loading sub-migrations by file path each boot.</td>
+      <td>store.py, routes_runs_views.py, repos/*</td></tr>
+  </table>
+  <p class="tag ok">Positives (do not regress): <code>activate_workflow</code> is properly transactional (single <code>_conn()</code>, 3 INSERTs, one commit);
+  <code>routes_workflows.py</code> is rigorously tenant-scoped (the MR !42 pattern); SoT seed-then-load is consistent and the load
+  abort-on-bad-row bug is fixed; all SQL is parameterized; no <code>os.getenv</code> outside config.</p>
+
+  <h3>Caching layers</h3>
+  <p class="tag">L1 in-proc + L2 Redis (sot_cache) · rate-limiters · LLM prompt cache · session vault · react-query (FE).
+  <span class="ok">No P0/P1 coherence or fail-open-security defects found.</span></p>
+  <table>
+    <tr><th>Sev</th><th>Finding</th><th>Location</th></tr>
+    <tr><td><span class="sev s2">P2</span></td>
+      <td>L1 in-proc cache is unbounded — no max-size/eviction; expired entries reaped only lazily on re-read. Tenant-scoped namespaces
+      (<code>rate_limit</code>, <code>tenant_domains</code>) grow with tenant count → slow memory growth on every api pod.</td>
+      <td><code>sot_cache.py:76</code></td></tr>
+    <tr><td><span class="sev s2">P2</span></td>
+      <td>Dangling <code>invalidate("tenant_config")</code> — no <code>cached_get("tenant_config")</code> reader exists; feature-flag reads hit
+      Postgres on every <code>strict_output_schema</code> call (activate hot path).</td>
+      <td><code>tenant_config_store.py:111</code>, <code>config_flags.py:354</code></td></tr>
+    <tr><td><span class="sev s3">P3</span></td>
+      <td>react-query keys not tenant-namespaced (<code>['workflows']</code>, <code>['agents']</code>). Safe today (JWT tenant is immutable per
+      session; switcher only changes branding) but fragile if the auth model ever swaps tokens on switch.</td>
+      <td><code>queryClient.ts</code>, <code>tenant.tsx:155</code></td></tr>
+  </table>
+  <p class="tag ok">Cache strengths: security namespaces (rbac/redaction/nist) fail-closed; a raising loader is never cached (can't poison
+  with a permissive value); cross-replica L1 busting via Redis <code>INCR sotver:&lt;ns&gt;</code> works; tenant-specific caches include
+  tenant in the key. The MR !42 activate→<code>['workflows']</code> invalidation is present and tested.</p>
+
+  <h2>3 · Remediation roadmap <span class="tag">— execution status</span></h2>
+  <p class="tag">Executed 2026-06-07, each phase branch→senior-review→§6-scan→MR→merge→deploy→live-verify.</p>
+  <div class="card">
+    <h4><span class="ok">✓ DONE</span> Phase 0 — STOP THE BLEED (P0) <span class="tag">MR !46</span></h4>
+    <p>Tenant-gated the 3 run-detail reads (contributions/agent-work/audit) + 2 run mutations (cancel/rerun, found in review) + tenant-scoped
+    <code>tasks</code>/inbox (tenant_id column + all 7 endpoints). Tests prove A≠B. Verified live.</p>
+    <h4><span class="ok">✓ DONE</span> Phase 1 — Isolation as a schema invariant (P1) <span class="tag">MR !47</span></h4>
+    <p><code>runs.tenant_id</code> populated + SQL filter before LIMIT (backfilled 9/9 live); <code>require_run_access</code> dependency;
+    <code>policy_decisions</code> tenant-scoped (closed the GET /policies/decisions leak); <code>objectives</code>/<code>bottleneck_snapshots</code> tenant_id;
+    <code>runs.workflow_id</code> FK added live (0 orphans).</p>
+    <h4><span class="ok">✓ DONE</span> Phase 2 — Referential integrity &amp; pooling (P1–P2) <span class="tag">MR !48 (2a) · !49 (2b)</span></h4>
+    <p>2a: tenant_id denormalized onto <code>agent_invocations</code>/<code>contributions</code>/<code>handoff_events</code> (+3 FKs added live, policy FK skipped on 5 legacy orphans);
+    fail-closed DSN. 2b: psycopg3 connection pool with bulletproof auto-fallback + kill-switch, RLock removed (pooled write commit verified live).</p>
+    <h4><span class="ok">✓ DONE</span> Phase 3a — Schema hygiene &amp; cache (P2–P3) <span class="tag">MR !50</span></h4>
+    <p>Dropped duplicate <code>contributions</code> indexes + added the 2 missing; 5 status CHECKs added &amp; VALIDATED live (incl. reconciling a too-narrow
+    <code>chk_agents_status</code>); L1 cache LRU-bounded; <code>tenant_config</code> now cached (dangling invalidate made live).</p>
+    <h4><span class="sev s3" style="background:var(--muted)">DEFERRED</span> Phase 3b — infra / maintenance-window items</h4>
+    <p>Genuinely blocked or maintenance-window-grade, intentionally not rushed on live data:</p>
+    <ul>
+      <li><strong>pgvector</strong> <span class="ok">— ✓ DONE (local kind), prod pending registry push.</span> Built a Bitnami-base + pgvector v0.8.2
+      image (<code>infra/postgres/pgvector.Dockerfile</code>), enabled the <code>vector</code> extension, and the knowledge-layer migration now
+      runs (KB tables + HNSW <code>vector_cosine_ops</code>). Spec + execution log: <code>docs/specs/pgvector-image-enablement.html</code>. Remaining:
+      push the image to the FRT registry + per-env rollout (on-prem/fpt-cloud) + enable the managed extension on RDS/CloudSQL.
+      (<code>agent_semantic.embedding</code> stays <code>text</code> until that table is migrated to <code>vector</code> separately — the KB layer is the active vector store.)</li>
+      <li><strong>Partitioning + retention on append-only tables</strong> (audit_events, ai_invocations, policy_decisions, agent_invocations, agent_recordings,
+      contributions, handoff_events) — converting populated tables to declarative partitioning requires table recreation + data migration = a planned
+      maintenance window (or online-migration tooling). Pair with a retention policy honoring <code>evidence_refs.retention_class</code>.</li>
+      <li><strong>domain-slug FKs</strong> (8 tables with free-text <code>domain</code>) — existing values don't all match <code>domains.slug</code>; needs a data-normalization
+      pass first, else the conditional FK simply skips. Low value (P3).</li>
+      <li><strong>task_id type unification</strong> (<code>agent_invocations.task_id</code> text vs <code>tasks.id</code> uuid) — a live column-type change; low value (P3), best bundled
+      with the partitioning maintenance window.</li>
+    </ul>
+  </div>
+
+  <h2>4 · References</h2>
+  <ul>
+    <li>Live schema dump: <code>/tmp/agentops_schema.sql</code> (PostgreSQL 16.4, 58 tables)</li>
+    <li>Related: workflows tenant-scoping <code>docs/specs/…</code> (MR !42); config→SoT program; <code>sot-keep-code-boundary.html</code></li>
+    <li>Tenant model: boundary = Keycloak JWT <code>chain</code> claim via <code>tenant_of(p)</code> — registries are config, not the boundary</li>
+  </ul>
+
+  <p class="meta">Generated by a senior-data-architect review (3 parallel deep-dives + live-DB ground truth). All P0 findings
+  independently verified against source before inclusion.</p>
+
+</div>
+</body>
+</html>

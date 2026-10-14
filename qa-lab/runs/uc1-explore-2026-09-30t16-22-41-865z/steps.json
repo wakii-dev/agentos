@@ -1,0 +1,33 @@
+{
+  "steps": [],
+  "findings": [
+    {
+      "kind": "expectation",
+      "severity": "P3",
+      "step": 0,
+      "message": "Explorer: LLM không trả quyết định hợp lệ — LLM trả JSON sai schema: prev_note: Invalid input: expected string, received null"
+    },
+    {
+      "kind": "data-mismatch",
+      "severity": "P1",
+      "step": 0,
+      "message": "EXP-goal Người dùng ảo đạt mục tiêu: Tìm đội \"Usecase 1 — Retail price intelligence\", chạy nó, chờ tới khi chạy xong,…: mong đợi done, thực tế error: LLM trả JSON sai schema: prev_note: Invalid input: expected string, received null"
+    }
+  ],
+  "checks": [
+    {
+      "id": "EXP-goal",
+      "group": "requirement",
+      "title": "Người dùng ảo đạt mục tiêu: Tìm đội \"Usecase 1 — Retail price intelligence\", chạy nó, chờ tới khi chạy xong,…",
+      "pass": false,
+      "expected": "done",
+      "actual": "error: LLM trả JSON sai schema: prev_note: Invalid input: expected string, received null",
+      "step": 0
+    }
+  ],
+  "explore": {
+    "outcome": "error",
+    "summary": "LLM trả JSON sai schema: prev_note: Invalid input: expected string, received null",
+    "steps": 0
+  }
+}

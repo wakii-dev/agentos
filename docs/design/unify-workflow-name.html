@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SDD — Unify Workflow Name + Rename /templates → Quy trình (Workflows)</title>
+<style>
+  :root{--bg:#f5f5f7;--surface:#fff;--surface-2:#fbfbfd;--ink:#1d1d1f;--ink-soft:#6e6e73;--line:#e3e3e8;--line-soft:#ececf1;--accent:#0071e3;--ok-bg:#e8f7ee;--ok-ink:#1d7a43;--warn-bg:#fff6e5;--warn-ink:#9a6a00;--err-bg:#fdecec;--err-ink:#c4291c;--code-bg:#f3f3f6;--chip:#eef1f6;--radius:14px;--shadow:0 1px 3px rgba(0,0,0,.06),0 8px 30px rgba(0,0,0,.04);}
+  @media (prefers-color-scheme:dark){:root{--bg:#0b0b0d;--surface:#161618;--surface-2:#1c1c1f;--ink:#f5f5f7;--ink-soft:#9b9ba1;--line:#2a2a2e;--line-soft:#242428;--accent:#2997ff;--ok-bg:#11281a;--ok-ink:#4cd27e;--warn-bg:#2a2208;--warn-ink:#e7b53d;--err-bg:#2a1413;--err-ink:#ff6b5e;--code-bg:#1f1f23;--chip:#232329;--shadow:0 1px 3px rgba(0,0,0,.4),0 8px 30px rgba(0,0,0,.3);}}
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.6;font-size:16px;letter-spacing:-.003em;}
+  .wrap{max-width:920px;margin:0 auto;padding:56px 24px 120px;}
+  .eyebrow{color:var(--accent);font-weight:600;font-size:13px;letter-spacing:.04em;text-transform:uppercase;}
+  h1{font-size:32px;line-height:1.18;font-weight:680;margin:8px 0 14px;letter-spacing:-.02em;}
+  h2{font-size:22px;font-weight:650;margin:46px 0 12px;letter-spacing:-.015em;}
+  h3{font-size:16.5px;font-weight:640;margin:24px 0 8px;}
+  p{margin:10px 0;}
+  .muted{color:var(--ink-soft);}
+  .meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;}
+  .chip{background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13px;color:var(--ink-soft);}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:20px 22px;margin:16px 0;box-shadow:var(--shadow);}
+  ul,ol{margin:8px 0;padding-left:22px;}li{margin:5px 0;}
+  code{background:var(--code-bg);border-radius:6px;padding:1.5px 6px;font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-size:13.5px;}
+  pre{background:var(--code-bg);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow-x:auto;font-size:13px;}
+  pre code{background:none;padding:0;}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14.5px;}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line-soft);vertical-align:top;}
+  th{font-weight:620;color:var(--ink-soft);font-size:12.5px;text-transform:uppercase;letter-spacing:.03em;}
+  tr:last-child td{border-bottom:none;}
+  .tag{display:inline-block;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:600;}
+  .ok{background:var(--ok-bg);color:var(--ok-ink);}.warn{background:var(--warn-bg);color:var(--warn-ink);}.err{background:var(--err-bg);color:var(--err-ink);}
+  .callout{border-left:3px solid var(--accent);background:var(--surface-2);border-radius:0 12px 12px 0;padding:14px 18px;margin:16px 0;}
+  .callout.err{border-left-color:var(--err-ink);}
+  hr{border:none;border-top:1px solid var(--line);margin:38px 0;}
+  .check{list-style:none;padding-left:0;}.check li{padding-left:26px;position:relative;}.check li::before{content:"✓";position:absolute;left:0;color:var(--ok-ink);font-weight:700;}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="eyebrow">Software Design Document · frt-aix-bo</div>
+<h1>Unify Workflow Name + Rename “/templates” → “Quy trình / Workflows”</h1>
+<p class="muted">Một tên duy nhất từ lúc dựng team → publish → Runs/History; dọn tên route “templates” đã hết nghĩa. Build trên <code>origin/ci</code> (giữ nguyên fix bảo mật <code>initiator</code>/<code>list_all</code>).</p>
+<div class="meta">
+  <span class="chip">Branch: ux/unify-workflow-name</span>
+  <span class="chip">Base: origin/ci @ 6da44f27</span>
+  <span class="chip">Plan: docs/plans/unify-workflow-name-and-rename-workflows.html</span>
+  <span class="chip">Ngày: 2026-06-30</span>
+</div>
+
+<h2>1. Context</h2>
+<div class="card">
+  <p>Workflow hiển thị tên khác nhau mỗi trang (Runs = <code>workflow_id</code> thô; Teams = tên session; Templates = <code>workflows.name</code>) vì một flow tạo team bắt user gõ tên 2 lần (“Tên team” @ recruit → <code>DraftState.name</code>; “Tên workflow” @ activate → <code>workflows.name</code> qua <code>workflowName</code> useState riêng). Đồng thời route <code>/templates</code> không còn nghĩa “template” (đây là workflow đã activate để chạy).</p>
+</div>
+
+<h2>2. Requirements (từ plan, đã chốt với B)</h2>
+<ul>
+  <li>R1 — Một nguồn tên = <code>DraftState.name</code>; cả 2 ô input cùng bind, luôn đồng bộ.</li>
+  <li>R2 — Bỏ AI-suggest tên workflow.</li>
+  <li>R3 — Không sync ngược DB (workflows.name ghi 1 lần lúc activate).</li>
+  <li>R4 — Hydrate ưu tiên <code>name</code>; drop <code>workflow_name</code> khỏi <code>form_draft</code>.</li>
+  <li>R5 — Nhãn “Quy trình” (VI) / “Workflows” (EN); EN↔VI khớp nghĩa.</li>
+  <li>R6 — FE route <code>/templates</code>→<code>/workflows</code> (+ redirect bookmark cũ); BE prefix <code>/templates/*</code> giữ nguyên (follow-up).</li>
+  <li>R7 — Runs/History hiển thị tên (qua JOIN) + thời gian chạy; giữ <code>initiator</code>/<code>list_all</code> security fixes của ci.</li>
+</ul>
+
+<h2>3. Design decisions</h2>
+<table>
+  <thead><tr><th>Quyết định</th><th>Cách làm</th></tr></thead>
+  <tbody>
+    <tr><td>Unify name (R1)</td><td>Ô activate <code>tc-workflow-name</code> đổi từ <code>workflowName</code> useState sang <code>value={name}</code> + <code>dispatch(SET_NAME)</code> — hai khung nhìn của một reducer value (tuân thủ <code>teams-wizard-architecture.md</code> INV-1: DraftState là single writer). Bỏ hẳn <code>workflowName</code> state.</td></tr>
+    <tr><td>Read-path name (R7)</td><td><code>store.list_runs</code> LEFT JOIN <code>workflows</code> → <code>w.name AS workflow_name</code> (LEFT giữ orphan run). Mọi cột WHERE qualify <code>r.</code> để tránh ambiguous (cả 2 bảng có <code>tenant_id</code>).</td></tr>
+    <tr><td>Draft enrich (R7)</td><td><code>list_drafts</code>: enrich team <code>activated</code> bằng <code>workflows.name</code> qua method mới <code>store.workflow_names_by_session(ids)</code> — 1 query batched, giữ nguyên nhánh admin <code>list_all</code> + non-admin <code>list_by_owner</code>.</td></tr>
+    <tr><td>Route rename (R6)</td><td><code>App.tsx</code>: <code>/workflows</code> là route thật, <code>/templates</code>→<code>&lt;Navigate replace&gt;</code>; <code>/workflows/:id/run</code> thật, <code>/templates/:id/run</code>→<code>RedirectToWorkflowRun</code> (wrapper <code>useParams</code> forward <code>:id</code>).</td></tr>
+  </tbody>
+</table>
+
+<div class="callout">
+  <strong>Context7 (W1).</strong> <code>react-router-dom ^6.22.0</code>, React <code>^19.2.6</code>. Verified <code>/websites/reactrouter_6_30_3</code>: <code>&lt;Navigate to=… replace /&gt;</code> là pattern redirect v6 (kế thừa v5 <code>&lt;Redirect&gt;</code>); app dùng component <code>&lt;Routes&gt;</code> nên không cần data-router <code>redirect()</code>. Tiền lệ in-repo: <code>/builder</code>→<code>/teams</code>.
+</div>
+
+<h2>4. File changes</h2>
+<table>
+  <thead><tr><th>File</th><th>Change</th></tr></thead>
+  <tbody>
+    <tr><td><code>services/runtime/store.py</code></td><td><code>list_runs</code> JOIN + qualify <code>r.*</code> (giữ <code>r.initiator</code>); new <code>workflow_names_by_session(ids)</code> (<code>?</code>→<code>%s</code>, <code>ANY(?)</code>, <code>status&lt;&gt;'archived'</code>).</td></tr>
+    <tr><td><code>services/api/routes_teams_drafts.py</code></td><td><code>list_drafts</code> enrich activated via <strong>runs store</strong> (<code>app.get_store()</code>), giữ admin branch.</td></tr>
+    <tr><td><code>services/ui/src/pages-next/TeamCreation.tsx</code></td><td>Bỏ <code>workflowName</code> state + AI-suggest memo/UI; activate input bind <code>name</code>+<code>SET_NAME</code>; validate/submit/hydrate/autosave/summary dùng <code>name</code>; drop <code>workflow_name</code> khỏi form_draft.</td></tr>
+    <tr><td><code>services/ui/src/App.tsx</code></td><td><code>useParams</code> import; <code>RedirectToWorkflowRun</code>; route rename + 2 redirect.</td></tr>
+    <tr><td><code>services/ui/src/pages-next/Runs.tsx</code></td><td>Cell: <code>workflow_name ?? workflow_id ?? '—'</code> (đảo ưu tiên).</td></tr>
+    <tr><td>i18n <code>vi.json</code></td><td>nav/title → “Quy trình”; subtitle. EN giữ “Workflows”.</td></tr>
+    <tr><td>nav/link refs</td><td><code>AppShell</code>, <code>CommandPalette</code>(+label), <code>Dashboard</code>, <code>BuilderEntry</code>, <code>Runs</code>, <code>Templates</code>, <code>RunDetail</code>, <code>RunNew</code> → <code>/workflows</code>.</td></tr>
+    <tr><td>tests (8 file)</td><td>FE-routing refs <code>/templates</code>→<code>/workflows</code>; CommandPalette label “Quy trình”. <code>api.test.ts</code> BE-prefix tests UNCHANGED.</td></tr>
+  </tbody>
+</table>
+
+<h2>5. Autonomous decisions (ghi log)</h2>
+<ul>
+  <li>Dùng <code>git worktree</code> off <code>origin/ci</code> thay vì switch branch — main working tree có browser-worker WIP chưa commit, không được đụng (“đừng overwrite mất code”).</li>
+  <li>Runs/History: <code>started_at</code> column đã tồn tại sẵn (Runs.tsx:185) → chỉ cần đảo ưu tiên tên, không thêm cột.</li>
+  <li>Giữ comment lịch sử “<code>/templates</code>” trong code (không phải link) — không ảnh hưởng hành vi.</li>
+</ul>
+
+<h2>6. Boundary shape (§5.3) — bug caught</h2>
+<div class="callout err">
+  <strong>[P1] Wrong-store boundary bug (caught by pytest, fixed).</strong> <code>list_drafts</code> dùng <code>_get_store()</code> = <code>TeamsSessionStore</code>, nhưng <code>workflow_names_by_session</code> sống ở <strong>runtime <code>PgStore</code></strong> (sở hữu bảng <code>workflows</code>). Gọi nhầm store → <code>AttributeError</code> → HTTP 500 (kể cả list rỗng, vì attribute lookup fail trước guard). Fix: resolve runs store qua <code>from .app import get_store</code> inline. Sau fix: 54/54 isolation+drafts pass; E2E <code>/api/v1/teams</code> 200.
+</div>
+<table>
+  <thead><tr><th>Producer → Consumer</th><th>Field</th><th>Verdict</th></tr></thead>
+  <tbody>
+    <tr><td><code>store.list_runs</code> → <code>routes_runs</code> → <code>Runs.tsx</code></td><td><code>workflow_name?</code></td><td><span class="tag ok">OK</span> E2E: <code>/api/runs</code> trả <code>workflow_name="KhangVD4 test check doanh thu"</code>; <code>RunRow.workflow_name?: string</code> khớp; nullable→fallback id.</td></tr>
+    <tr><td>FE activate → <code>routes_teams_activate</code> → <code>workflows.name</code></td><td><code>workflow_name</code></td><td><span class="tag ok">OK</span> body vẫn gửi <code>workflow_name</code> (= <code>name</code>); contract API không đổi.</td></tr>
+    <tr><td><code>list_drafts</code> enrich → Teams</td><td><code>name</code></td><td><span class="tag ok">OK</span> activated→workflows.name; draft→session.name.</td></tr>
+    <tr><td>Router redirect</td><td><code>:id</code></td><td><span class="tag ok">OK</span> forward qua <code>useParams</code>; vitest routing pass.</td></tr>
+  </tbody>
+</table>
+
+<h2>7. Verification</h2>
+<ul class="check">
+  <li>FE: <code>vitest run</code> — 116 files / 1300 tests pass.</li>
+  <li><code>tsc --noEmit</code>: 0 lỗi trong file đã sửa (3 lỗi còn lại ở <code>api.test.ts</code>/<code>BuilderToolbar</code>/<code>useCatalogHooks</code> = pre-existing ci debt, không đụng).</li>
+  <li>BE (kind PG): tenant_isolation + workflow_drafts + phase1 = 54 pass; rbac_matrix + artifact_tenant = 52 pass.</li>
+  <li>E2E kind (deploy-fast api+ui): healthz 200, / 200, /workflows 200, /api/runs có <code>workflow_name</code> (JOIN, no ambiguous), /api/v1/teams 200 enrich no 500.</li>
+  <li>Security: <code>AGENTOPS_DEV_AUTH=1</code> bật tạm để E2E rồi <strong>REVERT</strong> (env gone, /api/runs về 401).</li>
+  <li><code>initiator</code> + <code>list_all</code> security fixes của ci: giữ nguyên (verified SQL + tests).</li>
+</ul>
+
+<hr/>
+<p class="muted">SDD này viết song song với code (W2). Senior review + security scan chạy trước commit (W4/W5).</p>
+</div>
+</body>
+</html>

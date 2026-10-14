@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RunDetail Multi-Agent UX — Plan · HO AgentOps</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f7;
+    --paper: #ffffff;
+    --paper-2: #fafafb;
+    --ink: #1d1d1f;
+    --ink-2: #2c2c2e;
+    --muted: #6e6e73;
+    --line: #d2d2d7;
+    --line-soft: #e5e5ea;
+    --accent: #007a78;
+    --accent-soft: #eaf6f5;
+    --ok: #166534;
+    --ok-bg: #dcfce7;
+    --warn: #92400e;
+    --warn-bg: #fef3c7;
+    --err: #991b1b;
+    --err-bg: #fee2e2;
+    --info: #1e40af;
+    --info-bg: #dbeafe;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111113; --paper: #1c1c1e; --paper-2: #2c2c2e;
+      --ink: #f5f5f7; --ink-2: #e5e5e7; --muted: #98989d;
+      --line: #3a3a3c; --line-soft: #2c2c2e;
+      --accent: #00b3b0; --accent-soft: #0d2e2d;
+      --ok: #4ade80; --ok-bg: #052e16;
+      --warn: #fbbf24; --warn-bg: #451a03;
+      --err: #f87171; --err-bg: #450a0a;
+      --info: #60a5fa; --info-bg: #172554;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 56px 32px 96px; }
+  header.doc-head { margin-bottom: 48px; }
+  .eyebrow { text-transform: uppercase; letter-spacing: 0.08em; font-size: 12px; font-weight: 600; color: var(--accent); margin-bottom: 8px; }
+  h1 { font-size: 42px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 16px; line-height: 1.1; }
+  .lede { font-size: 18px; color: var(--ink-2); max-width: 780px; margin: 0; }
+  .meta { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line-soft); font-size: 14px; color: var(--muted); }
+  .meta strong { color: var(--ink); font-weight: 600; margin-right: 6px; }
+  section { margin-top: 56px; }
+  h2 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 8px; display: flex; align-items: baseline; gap: 12px; }
+  h2 .num { color: var(--muted); font-weight: 500; font-size: 20px; }
+  h3 { font-size: 18px; font-weight: 600; margin: 28px 0 10px; }
+  h4 { font-size: 14px; font-weight: 600; margin: 18px 0 6px; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
+  p { margin: 0 0 12px; color: var(--ink-2); }
+  ul, ol { padding-left: 22px; margin: 0 0 14px; }
+  li { margin: 5px 0; color: var(--ink-2); }
+  code { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line-soft); color: var(--ink); }
+  pre { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 16px 18px; border-radius: 10px; border: 1px solid var(--line-soft); overflow-x: auto; line-height: 1.5; }
+  pre code { background: transparent; border: none; padding: 0; font-size: 13px; }
+  .card { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 14px; padding: 22px 26px; margin: 14px 0; }
+  .card.accent { border-left: 3px solid var(--accent); }
+  .card.warn { border-left: 3px solid var(--warn); background: var(--warn-bg); }
+  .card.warn p, .card.warn li, .card.warn strong { color: var(--warn); }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; background: var(--paper); border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  th { background: var(--paper-2); font-weight: 600; font-size: 12px; color: var(--ink); text-transform: uppercase; letter-spacing: 0.04em; }
+  tr:last-child td { border-bottom: none; }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.in { background: var(--info-bg); color: var(--info); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.err { background: var(--err-bg); color: var(--err); }
+  .pill.out { background: var(--paper-2); color: var(--muted); border: 1px solid var(--line-soft); }
+  hr { border: none; border-top: 1px solid var(--line-soft); margin: 32px 0; }
+  .check { color: var(--ok); font-weight: 700; }
+  .cross { color: var(--err); font-weight: 700; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .grid-2 { grid-template-columns: 1fr; } }
+  .ascii { font-family: var(--font-mono); font-size: 12px; background: var(--paper-2); padding: 14px; border-radius: 10px; border: 1px solid var(--line-soft); white-space: pre; overflow-x: auto; line-height: 1.4; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="doc-head">
+  <div class="eyebrow">Plan · UX · RunDetail</div>
+  <h1>RunDetail — Multi-Agent DAG &amp; Realtime Visibility</h1>
+  <p class="lede">Tái thiết kế trang <code>/runs/:id</code> để show rõ từng agent (An Quang, An Lan, An Tin…), pipeline parallel/sequential dưới dạng DAG group theo phase, side panel chi tiết, live SSE updates, rerun-just-this-agent, và trust signals để accountant duyệt nhanh + chính xác.</p>
+  <div class="meta">
+    <span><strong>Date:</strong> 2026-05-21</span>
+    <span><strong>Owner:</strong> FE + BE (multi-stream)</span>
+    <span><strong>Scope:</strong> RunDetail.tsx · AgentWorkGraph + new components · BE prefix fix · SSE channel</span>
+    <span><strong>Risk:</strong> Medium</span>
+    <span><strong>Status:</strong> Shipped 2026-05-21 — folded into ui-parity-pass-1 Phase A, commit 0ff724d</span>
+  </div>
+</header>
+
+<section>
+  <h2><span class="num">1.</span> Context &amp; Problem</h2>
+  <p>Hiện tại <code>/runs/:id</code> KHÔNG thể hiện được giá trị cốt lõi của AgentOps — đó là <strong>workflow gồm nhiều agent có tên riêng, chạy song song / tuần tự, transparent với người dùng</strong>. PO confirm 2026-05-21:</p>
+  <blockquote class="card">"Mỗi run workflow đã chia ra rất clear nhiều Agent cùng thực hiện song song hoặc tuần tự, mỗi Agent đều có tên riêng — nhưng UI hiện tại chưa thể hiện được. Agent Work Graph đang lỗi; nếu chạy được cũng chỉ hiển thị 'Workflow' chung chung cho tất cả step, không biết ai làm gì, kết quả thế nào."</blockquote>
+
+  <h3>1.1 Evidence từ live audit (Playwright vs prototypes)</h3>
+  <ul>
+    <li>Title runtime "Chi tiết lượt chạy" (generic) thay vì workflow display name.</li>
+    <li>Timeline runtime flat 1 dòng <code>resubmit_approval (approval) 2026-05-19 21:34:43</code> — prototype giàu thông tin 8 bước.</li>
+    <li>Tab "Multi-agent" cố gắng load <code>AgentWorkGraph.tsx</code> nhưng broken (TS errors trong <code>HandoffFeed.tsx</code>: <code>AgentWorkResponse</code> thiếu <code>edges</code>, <code>handoffs</code>).</li>
+    <li><strong>BE 404 blocker:</strong> endpoint <code>/api/runs/:id/agent-work</code>, <code>/api/runs/:id/contributions</code>, <code>/api/agents</code> đăng ký decorator với prefix <code>/api/</code> nhưng ingress nginx đã strip <code>/api/</code> rồi → BE expect path không match → 404. Data có sẵn trong DB (201 invocations total, 10 cho run <code>run_f5793a3ec8c24f17</code>).</li>
+  </ul>
+
+  <h3>1.2 Agent registry (đã có, cần expose)</h3>
+  <p>Trong <code>services/runtime/agents/bootstrap_finance.py</code>, 13 finance agents + 1 human đã được đăng ký với display names <strong>"An Quang / An Lan / An Phong / An Tin / An Thu / An Cao / An Linh / An Tri / An Minh / An Hoa / An Vinh / An Trung / An Long"</strong> + "Người duyệt". Có <code>capability</code> mapping với DSL steps.</p>
+</section>
+
+<section>
+  <h2><span class="num">2.</span> Product Requirements (PRD)</h2>
+
+  <h3>2.1 Persona</h3>
+  <ul>
+    <li><strong>Primary:</strong> Kế toán viên (finance.operator / finance.tax_lead). Hằng ngày chạy đối soát thuế, cần xem run đang chạy gì, ai làm, kết quả thế nào.</li>
+    <li><strong>Secondary:</strong> Approver (finance.approver). Mở 1 run đã chờ duyệt, cần trust signals để approve/reject nhanh.</li>
+    <li><strong>Tertiary:</strong> Auditor (finance.auditor) — xem read-only, cần thấy full history + audit trail.</li>
+  </ul>
+
+  <h3>2.2 PO interview decisions (2026-05-21)</h3>
+  <table>
+    <thead><tr><th>Q</th><th>Decision</th></tr></thead>
+    <tbody>
+      <tr><td>Vocab</td><td><strong>"Agent"</strong> (giữ English term)</td></tr>
+      <tr><td>Naming</td><td><strong>Vietnamese personal names</strong> từ registry — An Quang / An Lan / An Tin / … / Người duyệt</td></tr>
+      <tr><td>Visual pattern</td><td><strong>DAG node + edge</strong> (sơ đồ khối, không phải timeline / swim-lane / checklist)</td></tr>
+      <tr><td>Layout density</td><td><strong>Group theo phase, collapsible</strong> — gộp agents cùng phase vào 1 frame, click để gập/mở</td></tr>
+      <tr><td>Drill-down</td><td><strong>Side panel bên phải</strong> trượt vào (50/50 split), giữ DAG context, navigate giữa agents không đóng panel</td></tr>
+      <tr><td>Live progress</td><td><strong>Realtime SSE</strong> — mỗi agent status update push ngay</td></tr>
+      <tr><td>Failure action</td><td><strong>Rerun chỉ agent fail</strong> (giữ kết quả các agent khác đã xong)</td></tr>
+      <tr><td>Trust signals (approval)</td><td><strong>Cả 4:</strong> số liệu summary · agent đã verify + thời gian · input vs output diff · lịch sử rerun + team</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.3 Phase mapping (auto từ DSL <code>depends_on</code>)</h3>
+  <p>Với workflow <code>finance.tax_reconciliation.v2</code>:</p>
+  <table>
+    <thead><tr><th>Phase</th><th>Label (vi)</th><th>Agents</th><th>Mode</th></tr></thead>
+    <tbody>
+      <tr><td>P1</td><td>Lấy dữ liệu</td><td>An Quang (CQT) · An Lan (E-Invoice) · An Phong (BI)</td><td>3 song song</td></tr>
+      <tr><td>P2</td><td>Chuẩn hoá</td><td>An Tin (gom) → An Thu (CQT) · An Cao (BI)</td><td>tuần tự rồi 2 song song</td></tr>
+      <tr><td>P3</td><td>Đối soát</td><td>An Minh (detect) → An Hoa (reconcile)</td><td>tuần tự</td></tr>
+      <tr><td>P4</td><td>Báo cáo &amp; Duyệt</td><td>An Vinh (report) → An Trung (governance) → Người duyệt</td><td>tuần tự</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.4 Acceptance criteria (exit)</h3>
+  <ol>
+    <li>Vào <code>/runs/:id</code> → title hiện workflow display name + status pill, không phải "Chi tiết lượt chạy" generic.</li>
+    <li>DAG canvas hiển thị tất cả 13 agent của workflow, group theo 4 phase, mỗi agent box show: tên ("An Hoa"), capability label vi ("Đối soát BI vs CQT"), kind icon, status pill.</li>
+    <li>Edges nối đúng theo DSL <code>depends_on</code>: 3 fetch agents → coordinate → 2 transform agents → detect → reconcile → report → governance → approval.</li>
+    <li>Phase header có button "Gập/Mở" — click gập, agents trong phase ẩn, edges xuyên phase vẫn nối qua phase header.</li>
+    <li>Click 1 agent box → side panel bên phải mở: header (icon + tên + capability + status + thời gian start/end), tabs (Tổng quan / Input / Output / Log).</li>
+    <li>Run đang chạy: SSE connection mở, mỗi agent transition (pending → running → succeeded/failed) update status pill + box border màu trong &lt; 1s.</li>
+    <li>Agent fail → box highlight đỏ, side panel có button "Chạy lại agent này" (rerun chỉ agent đó). Confirmation modal trước khi POST.</li>
+    <li>Approval phase active → banner inline trong DAG approval node + 4 trust-signal cards trên đỉnh trang: (a) Số liệu tóm tắt (b) Agents đã verify (c) Input→Output diff (d) Lịch sử rerun.</li>
+    <li>Header actions: Workflow name + breadcrumb "← Tất cả lượt chạy" + status pill + nút "Chạy lại toàn bộ" + "Hủy" (theo permission).</li>
+    <li>BE endpoints <code>/runs/:id/agent-work</code>, <code>/runs/:id/contributions</code>, <code>/agents</code>, <code>/internal/agent-invocations/*</code> trả 200 (sau prefix fix). FE consume thành công.</li>
+    <li>Component test + a11y test pass; full suite không regress.</li>
+  </ol>
+</section>
+
+<section>
+  <h2><span class="num">3.</span> Non-Goals</h2>
+  <ul>
+    <li>Edit workflow DSL trên trang RunDetail (đã có Builder).</li>
+    <li>Drag-rearrange nodes trên DAG canvas — layout auto-fixed (dagre).</li>
+    <li>Zoom/pan nâng cao — default fitView; user có thể scroll wheel zoom là đủ v1.</li>
+    <li>Replay timeline (scrub time slider) — v2 nếu cần.</li>
+    <li>Multi-tenant brand customization của DAG colors — dùng tokens chuẩn.</li>
+    <li>Mobile-first DAG view — laptop 1440px là target chính; mobile fallback hiện list view (out of v1).</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="num">4.</span> Design Decisions Batched</h2>
+  <table>
+    <thead><tr><th>ID</th><th>Decision</th><th>Choice</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>D1</td><td>DAG library</td><td><strong>@xyflow/react v12.10</strong> + <strong>dagre 0.8</strong></td><td>Đã install sẵn; v12 = mới nhất stable; dagre cho auto-layout</td></tr>
+      <tr><td>D2</td><td>Layout direction</td><td><strong>Top-down (TB)</strong> trong từng phase, phase xếp dọc</td><td>Phù hợp scroll dọc laptop 1440px; phases có thể đóng → giảm chiều cao</td></tr>
+      <tr><td>D3</td><td>Phase grouping</td><td><strong>Custom phase container</strong> (không dùng xyflow group/parentId)</td><td>xyflow parent node có giới hạn về collapsible; tự render frame + render only visible nodes đơn giản hơn</td></tr>
+      <tr><td>D4</td><td>Edge style</td><td><strong>SmoothStep</strong> (default), animated khi agent đang running</td><td>Match prototype aesthetic; animation = visual feedback</td></tr>
+      <tr><td>D5</td><td>Side panel width</td><td><strong>480px fixed</strong> trên ≥1280px viewport; full overlay trên &lt;1280px</td><td>DAG cần ≥760px để đọc rõ; bóc 480 từ 1440 còn 960 cho DAG</td></tr>
+      <tr><td>D6</td><td>Side panel keyboard</td><td><strong>Esc đóng</strong>, focus trap inside panel</td><td>A11y WCAG AA</td></tr>
+      <tr><td>D7</td><td>SSE channel</td><td><strong>Tái dùng</strong> <code>/runs/:id/events</code> nếu đã có, hoặc thêm endpoint mới <code>/runs/:id/agent-events</code></td><td>Sẽ check trong stream BE. Event types: <code>agent.transitioned</code>, <code>run.transitioned</code></td></tr>
+      <tr><td>D8</td><td>Rerun UX</td><td><strong>1 confirmation modal</strong> với context (agent name, lý do fail, input snapshot), KHÔNG 1-click</td><td>Risk-bearing action; modal giảm sai sót</td></tr>
+      <tr><td>D9</td><td>Polling fallback</td><td><strong>Có</strong> — nếu SSE drop, fallback poll <code>/runs/:id/agent-work</code> mỗi 5s</td><td>Robust on flaky network</td></tr>
+      <tr><td>D10</td><td>Trust signals position</td><td><strong>Sticky banner</strong> trên đỉnh khi run ở status <code>awaiting_approval</code>; ẩn khi other statuses</td><td>Approver-focused; không gây noise cho running runs</td></tr>
+      <tr><td>D11</td><td>Old "Tổng quan / Multi-agent" tabs</td><td><strong>Bỏ tabs</strong> — DAG là default view; "Files" + "Audit" tách thành sections phía dưới</td><td>Single canonical view; giảm cognitive load</td></tr>
+      <tr><td>D12</td><td>Empty/loading state</td><td><strong>Skeleton DAG</strong> với 4 phase placeholders, không spinner toàn trang</td><td>Cho user mental model về structure ngay cả khi loading</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2><span class="num">5.</span> Architecture Overview</h2>
+
+  <div class="ascii">┌─────────────────────────────────────────────────────────────────────┐
+│  RunDetail.tsx (page)                                                │
+│  ┌──────────────────────────────────────────────────────────────┐    │
+│  │  RunHeaderCard      ← workflow name · breadcrumb · actions    │   │
+│  ├──────────────────────────────────────────────────────────────┤    │
+│  │  TrustSignalsBanner (sticky, only when awaiting_approval)     │   │
+│  ├──────────────────────────────────────────────────────────────┤    │
+│  │                                                                │   │
+│  │  AgentWorkDAG.tsx                  AgentDetailPanel.tsx        │   │
+│  │  ┌────────────────────────┐   ┌─────────────────────────┐      │   │
+│  │  │ ▼ P1: Lấy dữ liệu      │   │ 🌐 An Hoa               │      │   │
+│  │  │   [An Quang] [An Lan]  │   │ Đối soát BI vs CQT      │      │   │
+│  │  │   [An Phong]           │   │ Status: Đang chạy       │      │   │
+│  │  │ ▼ P2: Chuẩn hoá        │   │ ── Tổng quan ──         │      │   │
+│  │  │   [An Tin]             │   │ ── Input ──             │      │   │
+│  │  │   [An Thu] [An Cao]    │   │ ── Output ──            │      │   │
+│  │  │ ▶ P3: Đối soát (gập)   │   │ ── Log ──               │      │   │
+│  │  │ ▼ P4: Báo cáo & Duyệt  │   │ [Chạy lại agent này]    │      │   │
+│  │  │   [An Vinh]            │   └─────────────────────────┘      │   │
+│  │  │   [An Trung]           │                                    │   │
+│  │  │   [Người duyệt]        │                                    │   │
+│  │  └────────────────────────┘                                    │   │
+│  │                                                                │   │
+│  ├──────────────────────────────────────────────────────────────┤    │
+│  │  Files section (outputs + sources)                            │   │
+│  ├──────────────────────────────────────────────────────────────┤    │
+│  │  AuditTimeline (compact, link to full)                        │   │
+│  └──────────────────────────────────────────────────────────────┘    │
+└─────────────────────────────────────────────────────────────────────┘
+
+Data flow:
+  GET /runs/:id              → run header + status
+  GET /runs/:id/agent-work   → { phases, nodes, edges, trust_signals }
+  SSE /runs/:id/events       → push updates → invalidate query
+  POST /runs/:id/rerun-agent → rerun single agent (new BE endpoint)</div>
+</section>
+
+<section>
+  <h2><span class="num">6.</span> Backend Changes</h2>
+
+  <h3>6.1 [P0] Path prefix fix — 5 routes</h3>
+  <p>File: <code>services/api/app.py</code>. Đổi decorator để khớp với convention (ingress đã strip <code>/api/</code>):</p>
+  <table>
+    <thead><tr><th>Current</th><th>Fixed</th></tr></thead>
+    <tbody>
+      <tr><td><code>@app.get("/api/runs/{run_id}/agent-work")</code></td><td><code>@app.get("/runs/{run_id}/agent-work")</code></td></tr>
+      <tr><td><code>@app.get("/api/runs/{run_id}/contributions")</code></td><td><code>@app.get("/runs/{run_id}/contributions")</code></td></tr>
+      <tr><td><code>@app.get("/api/agents")</code></td><td><code>@app.get("/agents")</code></td></tr>
+      <tr><td><code>@app.get("/api/agents/{agent_id}")</code></td><td><code>@app.get("/agents/{agent_id}")</code></td></tr>
+      <tr><td><code>@app.post("/api/internal/agent-invocations/{invocation_id}/progress")</code></td><td><code>@app.post("/internal/agent-invocations/{invocation_id}/progress")</code></td></tr>
+      <tr><td><code>@app.post("/api/internal/agent-invocations/{invocation_id}/finish")</code></td><td><code>@app.post("/internal/agent-invocations/{invocation_id}/finish")</code></td></tr>
+    </tbody>
+  </table>
+  <p>Add integration test: <code>services/tests/test_agent_work_routes.py</code> — assert each endpoint returns 200 (or 404 for missing run, not "Not Found" generic from path mismatch).</p>
+
+  <h3>6.2 [P1] Augment <code>/runs/:id/agent-work</code> response</h3>
+  <p>Current response schema (từ code): <code>{ nodes, edges, handoffs }</code> dạng flat. Cần augment:</p>
+  <pre><code>{
+  "run_id": "run_xxx",
+  "workflow": { "id": "finance.tax_reconciliation.v2", "display_name": "Đối soát thuế CQT vs BI", "version": "2.0.0" },
+  "status": "awaiting_approval",
+  "started_at": "...", "finished_at": null,
+  "initiator": { "username": "finance.lead", "display_name": "Finance Lead" },
+  "phases": [
+    {
+      "id": "p1",
+      "label_key": "run.phase.fetch_sources",
+      "label_vi": "Lấy dữ liệu",
+      "agent_ids": ["automation_cqt_browser", "automation_einvoice_browser", "automation_bi_browser"]
+    },
+    { "id": "p2", "label_vi": "Chuẩn hoá", "agent_ids": [...] },
+    { "id": "p3", "label_vi": "Đối soát", "agent_ids": [...] },
+    { "id": "p4", "label_vi": "Báo cáo & Duyệt", "agent_ids": [...] }
+  ],
+  "nodes": [
+    {
+      "task_id": "fetch_cqt_sources",
+      "agent_id": "automation_cqt_browser",
+      "display_name": "An Quang",
+      "kind": "AUTOMATION_BROWSER",
+      "capability": "fetch.cqt",
+      "capability_label_vi": "Đọc tờ khai CQT",
+      "status": "succeeded",
+      "started_at": "...", "finished_at": "...",
+      "duration_ms": 12450,
+      "summary": "Đã đọc 3 tờ khai từ 3 entity (HNI/HCM/DAG)",
+      "input_ref": { "type": "session", "ref": "sess_xxx" },
+      "output_ref": { "type": "artifact", "ref": "art_xxx", "filename": "cqt_hcm_T05.xlsx" },
+      "rerun_count": 0,
+      "error": null
+    }
+    // ...10 more nodes
+  ],
+  "edges": [
+    { "from": "fetch_cqt_sources", "to": "resolve_inputs" },
+    // ...
+  ],
+  "trust_signals": {
+    "summary": { "input_rows": 1500, "output_rows": 1497, "errors": 3, "amount_at_risk": 12450000 },
+    "verified_by": [
+      { "agent_id": "reconcile_bi_cqt_v1", "display_name": "An Hoa", "duration_ms": 12450, "verdict": "diff_found" }
+    ],
+    "rerun_history": [
+      { "rerun_count": 0, "last_actor": null, "last_at": null }
+    ]
+  }
+}</code></pre>
+
+  <h3>6.3 [P1] Rerun single agent endpoint</h3>
+  <p>New: <code>POST /runs/:id/agents/:agent_id/rerun</code></p>
+  <ul>
+    <li>Body: <code>{ reason?: string }</code></li>
+    <li>Permission: <code>finance.tax_lead</code> hoặc <code>platform.admin</code></li>
+    <li>Logic: signal Temporal workflow để rerun specific activity, increment <code>rerun_count</code>, log audit event <code>agent.reran</code></li>
+    <li>Response: <code>{ invocation_id, status: "queued" }</code></li>
+    <li>Hidden behind feature flag <code>FF_RERUN_AGENT</code> nếu Temporal chưa support clean — fallback show toast "Tính năng đang chuẩn bị".</li>
+  </ul>
+
+  <h3>6.4 [P1] SSE channel for agent events</h3>
+  <p>Check trong stream: nếu <code>/runs/:id/events</code> đã có thì add event types <code>agent.transitioned</code>; nếu chưa thì tạo mới. Event shape:</p>
+  <pre><code>event: agent.transitioned
+data: {
+  "run_id": "run_xxx",
+  "task_id": "reconcile",
+  "agent_id": "reconcile_bi_cqt_v1",
+  "display_name": "An Hoa",
+  "from_status": "running",
+  "to_status": "succeeded",
+  "at": "2026-05-21T10:30:00Z",
+  "duration_ms": 12450,
+  "summary": "..."
+}</code></pre>
+</section>
+
+<section>
+  <h2><span class="num">7.</span> Frontend Changes</h2>
+
+  <h3>7.1 New components</h3>
+  <table>
+    <thead><tr><th>File</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td><code>src/components/RunDetail/AgentWorkDAG.tsx</code></td><td>Root DAG canvas. @xyflow/react + dagre layout. Phase headers as custom nodes hoặc HTML overlay. Edges smoothstep, animated khi running.</td></tr>
+      <tr><td><code>src/components/RunDetail/AgentNode.tsx</code></td><td>Custom xyflow node. Header (kind icon + display_name), status pill, capability label vi, duration ms khi finished. Border màu theo status (running=accent pulse, succeeded=ok, failed=err, pending=line).</td></tr>
+      <tr><td><code>src/components/RunDetail/PhaseHeader.tsx</code></td><td>Phase title bar: chevron expand/collapse + label vi + count "{succeeded}/{total} agents" + overall phase status.</td></tr>
+      <tr><td><code>src/components/RunDetail/AgentDetailPanel.tsx</code></td><td>Right slide-in panel. Tabs: Tổng quan / Input / Output / Log. Bottom: action buttons (Rerun, Mở artifact, Copy invocation_id).</td></tr>
+      <tr><td><code>src/components/RunDetail/TrustSignalsBanner.tsx</code></td><td>Sticky banner khi awaiting_approval — 4 cards.</td></tr>
+      <tr><td><code>src/components/RunDetail/RunHeaderCard.tsx</code></td><td>Workflow display name + breadcrumb + status pill + actions (Chạy lại / Hủy).</td></tr>
+      <tr><td><code>src/components/RunDetail/RerunAgentModal.tsx</code></td><td>Confirmation modal cho rerun. Show agent name, lý do fail, input snapshot. Require user click "Xác nhận chạy lại".</td></tr>
+      <tr><td><code>src/hooks/useAgentWork.ts</code></td><td>TanStack Query + SSE subscription. Returns <code>{ data, isLoading, error, refetch }</code>. SSE invalidates queryKey trên mỗi event.</td></tr>
+      <tr><td><code>src/lib/agentKindIcon.tsx</code></td><td>Map <code>AgentKind</code> → lucide icon (Globe for AUTOMATION_BROWSER, Settings for WORKFLOW_RUNTIME, Wrench for DATA_TRANSFORM, Brain for AI_REASONING, Shield for GOVERNANCE_POLICY, Plug for API_SERVICE, User for HUMAN).</td></tr>
+    </tbody>
+  </table>
+
+  <h3>7.2 Modified files</h3>
+  <table>
+    <thead><tr><th>File</th><th>Change</th></tr></thead>
+    <tbody>
+      <tr><td><code>src/pages-next/RunDetail.tsx</code></td><td>Rewrite layout per §5 architecture. Remove old "Tổng quan / Multi-agent" tabs. Compose 6 new components.</td></tr>
+      <tr><td><code>src/lib/api.js</code></td><td>Add typed methods: <code>getAgentWork(runId)</code> (already exists but path was wrong via ingress — BE fix unblocks), <code>rerunAgent(runId, agentId, reason)</code>, <code>cancelRun(runId)</code> (already exists), <code>rerunWholeRun(runId, reason)</code>.</td></tr>
+      <tr><td><code>src/lib/sse.ts</code></td><td>Subscribe to <code>agent.transitioned</code> event type; dispatch to TanStack Query cache via <code>queryClient.setQueryData</code>.</td></tr>
+      <tr><td><code>src/components/HandoffFeed.tsx</code></td><td>Fix TS errors: <code>AgentWorkResponse</code> type cần thêm <code>edges</code>, <code>handoffs</code>, <code>phases</code>, <code>trust_signals</code>. (Pre-existing errors blocking type-check.)</td></tr>
+      <tr><td><code>src/i18n/vi.json</code> + <code>en.json</code></td><td>~25 keys mới: <code>run.phase.fetch_sources</code>, <code>run.phase.normalize</code>, <code>run.phase.reconcile</code>, <code>run.phase.report_approve</code>, <code>agent.status.pending</code>, <code>agent.status.running</code>, <code>agent.status.succeeded</code>, <code>agent.status.failed</code>, <code>agent.action.rerun</code>, <code>agent.detail.input</code>, <code>agent.detail.output</code>, <code>agent.detail.log</code>, <code>run.trust.summary</code>, <code>run.trust.verified_by</code>, <code>run.trust.diff</code>, <code>run.trust.rerun_history</code>, etc.</td></tr>
+      <tr><td><code>src/types/agent-work.ts</code> (new)</td><td>TS types matching BE response shape (Workflow, Phase, AgentNode, AgentEdge, TrustSignals).</td></tr>
+      <tr><td><code>docs/prototypes/run-detail.html</code></td><td>Update prototype để match new DAG design (post-implementation; protected by <code>check:proto</code> SHA baseline — sẽ cần rebaseline).</td></tr>
+    </tbody>
+  </table>
+
+  <h3>7.3 Capability → Vietnamese label mapping</h3>
+  <p>File: <code>src/lib/capabilityLabels.ts</code></p>
+  <pre><code>export const CAPABILITY_LABEL_VI: Record&lt;string, string&gt; = {
+  'fetch.cqt': 'Đọc tờ khai CQT',
+  'fetch.einvoice': 'Đọc hoá đơn điện tử',
+  'fetch.bi': 'Đọc dữ liệu BI',
+  'workflow.coordinate': 'Điều phối luồng',
+  'transform.cqt': 'Chuẩn hoá tờ khai CQT',
+  'transform.bi': 'Chuẩn hoá BI',
+  'map.columns': 'Ánh xạ cột dữ liệu',
+  'detect.tax_anomalies': 'Phát hiện bất thường thuế',
+  'reconcile.bi_cqt': 'Đối soát BI vs CQT',
+  'report.tax_excel': 'Sinh báo cáo Excel',
+  'policy.evaluate': 'Đánh giá chính sách',
+  'resubmit.einvoice': 'Gửi lại hoá đơn',
+  'approve.tax_resubmit': 'Duyệt gửi lại',
+};</code></pre>
+</section>
+
+<section>
+  <h2><span class="num">8.</span> File Changes Summary</h2>
+  <table>
+    <thead><tr><th>Layer</th><th>File</th><th>Type</th></tr></thead>
+    <tbody>
+      <tr><td>BE</td><td><code>services/api/app.py</code></td><td><span class="pill in">EDIT</span> 6 decorators</td></tr>
+      <tr><td>BE</td><td><code>services/api/app.py</code></td><td><span class="pill in">EDIT</span> augment <code>get_run_agent_work</code> response (phases, trust_signals, capability labels)</td></tr>
+      <tr><td>BE</td><td><code>services/api/app.py</code></td><td><span class="pill ok">NEW</span> <code>POST /runs/:id/agents/:aid/rerun</code></td></tr>
+      <tr><td>BE</td><td><code>services/api/app.py</code></td><td><span class="pill in">EDIT</span> SSE event emit on agent transition</td></tr>
+      <tr><td>BE</td><td><code>services/tests/test_agent_work_routes.py</code></td><td><span class="pill ok">NEW</span> integration tests</td></tr>
+      <tr><td>FE</td><td>8 new components in <code>src/components/RunDetail/</code></td><td><span class="pill ok">NEW</span></td></tr>
+      <tr><td>FE</td><td><code>src/hooks/useAgentWork.ts</code></td><td><span class="pill ok">NEW</span></td></tr>
+      <tr><td>FE</td><td><code>src/lib/agentKindIcon.tsx</code>, <code>capabilityLabels.ts</code></td><td><span class="pill ok">NEW</span></td></tr>
+      <tr><td>FE</td><td><code>src/types/agent-work.ts</code></td><td><span class="pill ok">NEW</span></td></tr>
+      <tr><td>FE</td><td><code>src/pages-next/RunDetail.tsx</code></td><td><span class="pill in">REWRITE</span></td></tr>
+      <tr><td>FE</td><td><code>src/lib/api.js</code></td><td><span class="pill in">EDIT</span> + add rerunAgent, rerunWholeRun</td></tr>
+      <tr><td>FE</td><td><code>src/lib/sse.ts</code></td><td><span class="pill in">EDIT</span> handle agent.transitioned</td></tr>
+      <tr><td>FE</td><td><code>src/components/HandoffFeed.tsx</code></td><td><span class="pill in">FIX</span> TS errors</td></tr>
+      <tr><td>FE</td><td><code>src/i18n/vi.json</code> + <code>en.json</code></td><td><span class="pill in">EDIT</span> ~25 keys</td></tr>
+      <tr><td>FE</td><td><code>src/__tests__/RunDetail.next.test.tsx</code></td><td><span class="pill ok">NEW</span></td></tr>
+      <tr><td>FE</td><td><code>src/__tests__/AgentWorkDAG.test.tsx</code></td><td><span class="pill ok">NEW</span></td></tr>
+      <tr><td>FE</td><td><code>src/__tests__/AgentDetailPanel.test.tsx</code></td><td><span class="pill ok">NEW</span></td></tr>
+      <tr><td>FE</td><td><code>src/__tests__/useAgentWork.test.ts</code></td><td><span class="pill ok">NEW</span></td></tr>
+      <tr><td>DOC</td><td><code>docs/design/run-detail-multi-agent-ux-sdd.html</code></td><td><span class="pill ok">NEW</span> (written song song với code)</td></tr>
+      <tr><td>DOC</td><td><code>docs/prototypes/run-detail.html</code></td><td><span class="pill in">UPDATE</span> + rebaseline SHA</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2><span class="num">9.</span> Pseudo-code Highlights</h2>
+
+  <h3>9.1 <code>AgentWorkDAG.tsx</code></h3>
+  <pre><code>import { ReactFlow, Background, Controls } from '@xyflow/react';
+import dagre from 'dagre';
+import '@xyflow/react/dist/style.css';
+
+const nodeTypes = { agent: AgentNode };
+
+function layout(nodes, edges, collapsedPhases) {
+  const g = new dagre.graphlib.Graph();
+  g.setGraph({ rankdir: 'TB', nodesep: 40, ranksep: 70 });
+  const visibleNodes = nodes.filter(n =&gt; !collapsedPhases.has(n.data.phaseId));
+  visibleNodes.forEach(n =&gt; g.setNode(n.id, { width: 240, height: 110 }));
+  edges.forEach(e =&gt; g.setEdge(e.source, e.target));
+  dagre.layout(g);
+  return visibleNodes.map(n =&gt; ({ ...n, position: { x: g.node(n.id).x, y: g.node(n.id).y } }));
+}
+
+export function AgentWorkDAG({ data, onSelectAgent }) {
+  const [collapsed, setCollapsed] = useState&lt;Set&lt;string&gt;&gt;(new Set());
+  const positioned = useMemo(() =&gt; layout(toRFNodes(data), toRFEdges(data), collapsed), [data, collapsed]);
+  return (
+    &lt;div className="h-[640px] relative"&gt;
+      &lt;ReactFlow
+        nodes={positioned}
+        edges={toRFEdges(data)}
+        nodeTypes={nodeTypes}
+        fitView
+        nodesDraggable={false}
+        nodesConnectable={false}
+        onNodeClick={(_, n) =&gt; onSelectAgent(n.id)}
+      &gt;
+        &lt;Background variant="dots" gap={20} /&gt;
+        &lt;Controls showInteractive={false} /&gt;
+      &lt;/ReactFlow&gt;
+      {/* Phase headers overlay — absolute positioned at phase y-band */}
+      {data.phases.map(p =&gt; (
+        &lt;PhaseHeader
+          key={p.id} phase={p}
+          collapsed={collapsed.has(p.id)}
+          onToggle={() =&gt; setCollapsed(prev =&gt; toggleSet(prev, p.id))}
+        /&gt;
+      ))}
+    &lt;/div&gt;
+  );
+}</code></pre>
+
+  <h3>9.2 <code>useAgentWork.ts</code></h3>
+  <pre><code>export function useAgentWork(runId: string) {
+  const qc = useQueryClient();
+  const query = useQuery({
+    queryKey: ['agent-work', runId],
+    queryFn: () =&gt; api.getAgentWork(runId),
+    refetchInterval: (q) =&gt; isTerminal(q.state.data?.status) ? false : 5000, // polling fallback
+  });
+  useEffect(() =&gt; {
+    if (!query.data || isTerminal(query.data.status)) return;
+    const sse = subscribeRunEvents(runId, (evt) =&gt; {
+      if (evt.type === 'agent.transitioned' || evt.type === 'run.transitioned') {
+        qc.invalidateQueries({ queryKey: ['agent-work', runId] });
+      }
+    });
+    return () =&gt; sse.close();
+  }, [runId, query.data?.status, qc]);
+  return query;
+}</code></pre>
+</section>
+
+<section>
+  <h2><span class="num">10.</span> Sub-agent DAG (after approval)</h2>
+  <ol>
+    <li><strong>Tech validation (Context7)</strong> — verify @xyflow/react v12 + dagre + react-intl + TanStack Query SSE patterns; record versions trong SDD.</li>
+    <li><strong>Stream BE</strong> — fix 6 prefix routes · augment response · rerun-agent endpoint · SSE event emit · integration tests.</li>
+    <li><strong>Stream FE-A · DAG core (parallel với BE + FE-B)</strong> — AgentWorkDAG · AgentNode · PhaseHeader · dagre layout · useAgentWork hook + tests.</li>
+    <li><strong>Stream FE-B · Panel + Header (parallel)</strong> — AgentDetailPanel · RunHeaderCard · TrustSignalsBanner · RerunAgentModal + tests.</li>
+    <li><strong>Stream FE-C · Wiring (depends BE)</strong> — RunDetail.tsx rewrite · api.js methods · sse.ts integration · i18n keys · HandoffFeed.tsx type fix.</li>
+    <li><strong>Consolidate</strong> — full <code>check:fe</code> + <code>pytest services</code> + manual smoke E2E (Playwright script chạy lại run audit). Rebaseline prototype SHA.</li>
+    <li><strong>Senior review (Opus 4.7)</strong> — review loop, scope check, tech freshness, patch [P0–P2].</li>
+  </ol>
+</section>
+
+<section>
+  <h2><span class="num">11.</span> Verification &amp; Exit Criteria</h2>
+  <ol>
+    <li>BE: <code>pytest services -k "agent_work or rerun_agent"</code> green; <code>curl /api/runs/:id/agent-work</code> returns 200 với phases + nodes + edges.</li>
+    <li>FE: <code>npm run check:fe</code> clean (lint + tokens + proto).</li>
+    <li>FE: <code>npm test</code> 100+ tests pass (84 baseline + new ~20).</li>
+    <li>Type-check 0 new errors (HandoffFeed pre-existing also fixed).</li>
+    <li>Manual smoke: mở <code>/runs/run_f5793a3ec8c24f17</code> trên agentops.test → thấy 4 phase, 11 agent boxes có tên Vietnamese, edges đúng theo DSL; click 1 agent → side panel mở; click phase header → gập/mở; status pill awaiting_approval → banner trust signals hiện.</li>
+    <li>SSE smoke: trigger 1 run mới qua API → DAG tự update khi mỗi agent transition (test với <code>npm run dev</code> hoặc browser).</li>
+    <li>A11y: jest-axe pass; Esc đóng panel; Tab cycle trong panel.</li>
+    <li>Playwright re-audit script (`/tmp/ui-audit.mjs`) — runtime screenshot so với updated prototype, visual parity ≥ 90%.</li>
+  </ol>
+</section>
+
+<section>
+  <h2><span class="num">12.</span> Risks &amp; Mitigations</h2>
+  <table>
+    <thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+    <tbody>
+      <tr><td>SSE channel chưa tồn tại cho agent events</td><td>Stream BE check trước; nếu chưa có, thêm endpoint <code>/runs/:id/events</code> (Server-Sent). Có polling fallback nên không block FE.</td></tr>
+      <tr><td>Temporal không support rerun single activity sạch</td><td>Feature flag <code>FF_RERUN_AGENT</code>; show toast "Tính năng đang chuẩn bị" khi flag off. UI vẫn hoàn chỉnh, action chỉ disabled.</td></tr>
+      <tr><td>Old runs trong DB không có <code>agent_invocations</code> rows</td><td>Fallback: nếu nodes rỗng, derive từ <code>run_steps</code> + workflow DSL. Existing BE code đã có pattern này.</td></tr>
+      <tr><td>Dagre layout có thể overlap với large graphs</td><td>Test với 13 nodes (max hiện tại) — đủ chỗ. Nếu workflow tương lai &gt; 20 nodes, raise <code>ranksep</code> hoặc switch sang ELK.</td></tr>
+      <tr><td>@xyflow/react bundle size (~80KB gzipped)</td><td>Lazy-load AgentWorkDAG via <code>React.lazy</code>; chỉ load khi visit <code>/runs/:id</code>. Đã có precedent với CommandPalette.</td></tr>
+      <tr><td>Prototype SHA baseline conflict</td><td>Rebaseline trong consolidate step; document deviation log nếu cần.</td></tr>
+      <tr><td>Multi-agent feature flag rollout</td><td>Behind <code>VITE_AGENTOPS_UI_NEXT</code> đã có; toggle trong staging trước prod.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2><span class="num">13.</span> Test Plan</h2>
+
+  <h3>13.1 Unit + component (Vitest)</h3>
+  <ul>
+    <li><code>useAgentWork.test.ts</code> — initial fetch, SSE invalidation, polling fallback when SSE drops.</li>
+    <li><code>AgentWorkDAG.test.tsx</code> — render với fixture (4 phase, 11 agents), assert 11 nodes + correct edges; toggle phase 1 → 3 nodes ẩn.</li>
+    <li><code>AgentNode.test.tsx</code> — render mỗi status (pending/running/succeeded/failed) → correct pill + border; kind icon match.</li>
+    <li><code>AgentDetailPanel.test.tsx</code> — Tab switch; rerun button click → modal open; Esc close panel; focus trap.</li>
+    <li><code>TrustSignalsBanner.test.tsx</code> — render 4 cards với fixture; hide khi status ≠ awaiting_approval.</li>
+    <li><code>RerunAgentModal.test.tsx</code> — show context fail; require explicit confirm; cancel close modal.</li>
+  </ul>
+
+  <h3>13.2 Integration (BE pytest)</h3>
+  <ul>
+    <li><code>test_agent_work_routes.py</code> — assert each of 6 fixed routes returns 200; old <code>/api/...</code> path returns 404 (sanity check ingress strips).</li>
+    <li><code>test_rerun_agent.py</code> — POST rerun → invocation created; permission denied for non-tax_lead.</li>
+  </ul>
+
+  <h3>13.3 E2E smoke (Playwright)</h3>
+  <ul>
+    <li>Login → /runs/:id → assert title = workflow display name (vi).</li>
+    <li>Assert DAG container rendered với data-testid="agent-work-dag".</li>
+    <li>Click 1 agent → assert panel visible với agent name.</li>
+    <li>Visual regression: screenshot full page, so với baseline trong <code>e2e/screenshots/</code>.</li>
+  </ul>
+
+  <h3>13.4 A11y</h3>
+  <ul>
+    <li>jest-axe trên RunDetail wrapper, no WCAG AA violations.</li>
+    <li>Manual: keyboard-only navigation từ DAG → panel → action button → close.</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="num">14.</span> Estimated Effort</h2>
+  <ul>
+    <li>BE prefix fix + augment response + rerun endpoint + SSE: ~3 tiếng (1 stream).</li>
+    <li>FE-A DAG core: ~5 tiếng.</li>
+    <li>FE-B Panel/Header/Banner/Modal: ~4 tiếng.</li>
+    <li>FE-C Wiring + types + i18n + RunDetail rewrite + HandoffFeed fix: ~3 tiếng.</li>
+    <li>Consolidate + Playwright re-audit + prototype rebaseline: ~2 tiếng.</li>
+    <li>Senior review + patch loop: ~2 tiếng.</li>
+    <li><strong>Total parallelized: ~8-10 tiếng (1 ngày làm việc).</strong></li>
+    <li><strong>Sequential nếu 1 person: ~16-18 tiếng.</strong></li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="num">15.</span> Decisions to Confirm (Batched §10 — review trước khi DAG chạy)</h2>
+  <p>Mặc định mình sẽ implement theo §4 nếu không có feedback. Nếu muốn đổi:</p>
+  <table>
+    <thead><tr><th>Section</th><th>Default</th><th>Alternative</th></tr></thead>
+    <tbody>
+      <tr><td>D1 DAG lib</td><td>@xyflow/react v12 + dagre</td><td>Pure SVG custom (ít deps hơn nhưng ~3x effort)</td></tr>
+      <tr><td>D5 Panel width</td><td>480px fixed</td><td>resizable 360-600px</td></tr>
+      <tr><td>D8 Rerun confirmation</td><td>Modal bắt buộc</td><td>1-click với undo timer 5s</td></tr>
+      <tr><td>D11 Bỏ tabs</td><td>Single canonical view</td><td>Giữ tabs Tổng quan / DAG cho người chưa quen</td></tr>
+      <tr><td>Capability label vi</td><td>Hardcoded trong FE</td><td>Lấy từ BE registry (cần extend AgentSpec)</td></tr>
+      <tr><td>Phase definition source</td><td>Hardcoded trong FE per workflow_id</td><td>BE infer từ depends_on graph; require BE work</td></tr>
+      <tr><td>Rerun feature flag</td><td>FF_RERUN_AGENT off mặc định, show "đang chuẩn bị"</td><td>On mặc định, fail hard nếu Temporal chưa support</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<hr />
+
+<section>
+  <h2><span class="num">16.</span> Approval &amp; Handoff</h2>
+  <div class="card accent">
+    <p><strong>Approval:</strong> nếu OK với §4 defaults và scope §3, reply "approve" hoặc "ok" để mình bắt đầu DAG. Nếu muốn đổi decision nào (đặc biệt D8 rerun confirmation, D11 bỏ tabs, hoặc rerun feature flag) — chỉ chỗ cần đổi.</p>
+    <p><strong>Handoff:</strong> Summary cho session mới được lưu ở <code>docs/_handoff/run-detail-multi-agent-handoff-2026-05-21.md</code>. Session mới chỉ cần đọc handoff doc + plan này là đủ context để chạy DAG.</p>
+  </div>
+</section>
+
+</div>
+</body>
+</html>

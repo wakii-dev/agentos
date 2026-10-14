@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Deviations &amp; Tech-Debt Register — SoT for remediation</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  h4 { font-size: 14px; margin: 16px 0 6px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .p0 { background: rgba(196,38,74,.12); color: var(--err); }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.14); color: var(--muted); }
+  .disp { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+  .d-patch { background: rgba(29,138,78,.12); color: var(--ok); }
+  .d-doc { background: rgba(0,113,227,.10); color: var(--accent); }
+  .d-wip { background: rgba(178,80,0,.12); color: var(--warn); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .area-tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 5px; background: var(--code-bg); color: var(--muted); white-space: nowrap; }
+  td.file code { font-size: 12px; word-break: break-all; }
+  .num { font-variant-numeric: tabular-nums; }
+  .legend td { border: none; padding: 4px 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Deviations &amp; Tech-Debt Register</h1>
+  <div class="sub">Single source of truth for the remediation phase · Synthesised from <code>docs/architecture/_discovery-map.json</code> (6 areas: backend · data · integrations · api · fe · tests-docs) · Every row verified against the cited code · Born 2026-06-15</div>
+
+  <!-- HOW TO READ -->
+  <h2>How to read this register</h2>
+  <section class="card">
+    <p>Every deviation discovered across all 6 discovery areas is listed below as one row, <strong>grouped by severity</strong> (P0 → P3). Each row was re-confirmed by reading the cited code; <code>file:line</code> anchors are added where load-bearing. The <strong>Disposition</strong> column is the contract the remediation phase works from:</p>
+    <table class="legend">
+      <tr><td><span class="disp d-patch">PATCH (safe)</span></td><td>Small, locally-verifiable fix — add a DB index, rename a colliding route, drop a dead unused param, swap a manual <code>is_admin</code> for <code>require_permission</code>. Apply + test in-place.</td></tr>
+      <tr><td><span class="disp d-doc">DOCUMENTED</span></td><td>Architecture-drift or a large refactor whose fix would change a public contract / cross many files. Do NOT band-aid — record the decision (SDD/ADR), schedule the refactor.</td></tr>
+      <tr><td><span class="disp d-wip">WIP — keep</span></td><td>Unrouted-but-intended feature (marketplace, onboarding, diagnostic). <strong>NOT dead code</strong> — backend is wired, only the FE route is gated off. Keep; do not delete.</td></tr>
+    </table>
+    <p class="muted">Type vocabulary (from discovery): <code>arch-drift</code> · <code>duplication</code> · <code>inconsistency</code> · <code>dead-code</code> · <code>missing-index</code> · <code>no-inheritance</code> · <code>wrong-erd</code> · <code>coverage-gap</code> · <code>other</code>. Coverage gaps (missing tests/docs) are tracked separately in the discovery map and Task2; this register is for code/schema/arch deviations.</p>
+  </section>
+
+  <!-- SUMMARY -->
+  <h2>§ Summary</h2>
+  <section class="card">
+    <p>Total deviations: <strong>45</strong> rows across 6 areas. None are P0 (no security holes / data loss / crash in the deviation set — the prior board-gating P0s were already closed). Breakdown:</p>
+    <h4>By severity</h4>
+    <table>
+      <tr><th>Severity</th><th>Count</th><th>Meaning</th></tr>
+      <tr><td><span class="pill p0">P0</span></td><td class="num">0</td><td>Critical — security/data-loss/crash. None outstanding.</td></tr>
+      <tr><td><span class="pill p1">P1</span></td><td class="num">5</td><td>High — wrong behaviour / config split-brain / missing tests on public endpoints / no ERD.</td></tr>
+      <tr><td><span class="pill p2">P2</span></td><td class="num">23</td><td>Medium — code smell, route collision, inconsistency, WIP-unrouted features.</td></tr>
+      <tr><td><span class="pill p3">P3</span></td><td class="num">17</td><td>Low — naming, implicit semantics, minor duplication.</td></tr>
+    </table>
+    <h4>By disposition</h4>
+    <table>
+      <tr><th>Disposition</th><th>Count</th><th>Notes</th></tr>
+      <tr><td><span class="disp d-patch">PATCH (safe)</span></td><td class="num">17</td><td>Locally-verifiable. Includes the missing index, /health rename, dead stub-file delete, manual-admin→permission swap, retired Builder-page delete.</td></tr>
+      <tr><td><span class="disp d-doc">DOCUMENTED</span></td><td class="num">25</td><td>Arch-drift / cross-cutting refactors (dual-executor, error-shape, pagination, ERD, Keycloak URL split, route contract tests).</td></tr>
+      <tr><td><span class="disp d-wip">WIP — keep</span></td><td class="num">3</td><td>marketplace · onboarding · diagnostic. Backend wired, FE-route gated off. Do NOT delete.</td></tr>
+    </table>
+    <h4>By area (primary tag)</h4>
+    <table>
+      <tr><th>Area</th><th>P1</th><th>P2</th><th>P3</th><th>Total</th></tr>
+      <tr><td><span class="area-tag">backend</span></td><td class="num">2</td><td class="num">1</td><td class="num">5</td><td class="num">8</td></tr>
+      <tr><td><span class="area-tag">data</span></td><td class="num">0</td><td class="num">3</td><td class="num">3</td><td class="num">6</td></tr>
+      <tr><td><span class="area-tag">integrations</span></td><td class="num">1</td><td class="num">4</td><td class="num">4</td><td class="num">9</td></tr>
+      <tr><td><span class="area-tag">api</span></td><td class="num">0</td><td class="num">7</td><td class="num">2</td><td class="num">9</td></tr>
+      <tr><td><span class="area-tag">fe</span></td><td class="num">0</td><td class="num">4</td><td class="num">3</td><td class="num">7</td></tr>
+      <tr><td><span class="area-tag">tests-docs</span></td><td class="num">2</td><td class="num">4</td><td class="num">0</td><td class="num">6</td></tr>
+    </table>
+    <p class="muted">Notes: (1) Rows carrying a multi-area tag (e.g. D-T8 <code>data · tests-docs</code>, D-F2/F3/F4 <code>fe · api</code>, D-I7 <code>integrations · fe</code>, D-B4/B8 <code>backend · data</code>, D-D3/D4/D5 stay <code>data</code>) are counted once here under their primary (left-most) tag, so the area table sums to 45. (2) D-A1 and D-A6 are the same <code>/health</code> collision seen from both sides — one rename resolves both; they're listed twice for traceability but count as one PATCH effort.</p>
+  </section>
+
+  <!-- VERIFICATION NOTES -->
+  <h2>§ Verification corrections (read before remediating)</h2>
+  <section class="card">
+    <p>Reading the cited code surfaced two discovery-map claims that are <strong>wrong or stale</strong> — corrected here so remediation does not chase a non-bug:</p>
+    <ul>
+      <li><strong>worker <code>all_activities(name_filter=…)</code> is NOT dead.</strong> Discovery tagged the optional <code>name_filter</code> param as an unused dead parameter (D-B5). In fact <code>worker.py:484</code> and <code>:508</code> pass real predicates (<code>lambda n: n in _FETCH_ACTIVITIES</code> / <code>_PRICE_CRAWLER_ACTIVITIES</code>) to register dedicated fetch / price-crawler task-queue workers. The param is live. Row D-B5 is re-classified <span class="disp d-doc">DOCUMENTED</span> (Hazard-4 queue-split is real, just under-documented), not a delete.</li>
+      <li><strong><code>live_fetch.py</code> does NOT import the vault.</strong> Discovery (D-I2) suspected the R-03 docstring contradicted a direct <code>session_vault</code> import. Verified: <code>live_fetch.py</code> imports only <code>runtime_session_client.fetch_session</code> (line 70) — the docstring is accurate, no boundary violation. The deviation is reduced to a P3 doc-clarity nit.</li>
+    </ul>
+  </section>
+
+  <!-- P1 -->
+  <h2><span class="pill p1">P1</span> — High (5)</h2>
+  <section class="card">
+    <table>
+      <tr><th style="width:48px">ID</th><th style="width:54px">Sev</th><th style="width:90px">Type</th><th style="width:88px">Area</th><th style="width:200px">File</th><th>Detail (verified)</th><th style="width:128px">Disposition</th></tr>
+
+      <tr>
+        <td>D-B3</td><td><span class="pill p1">P1</span></td><td>arch-drift</td><td><span class="area-tag">backend</span></td>
+        <td class="file"><code>services/runtime/activities/live_fetch.py</code> · <code>services/api/routes_runs.py</code></td>
+        <td>Session→agent binding (<code>_bind_run_sessions</code> / <code>_session_agent_map</code>) is injected on the Executor manual-run path at run-start, but the Temporal scheduled-run path resolves bindings via <code>create_scheduled_run</code> separately. Two binding-injection sites with no shared owner ⇒ a scheduled run can dispatch a fetch agent whose session map was assembled by a different code path. Risk: silent binding-miss on scheduled runs.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">unify in spec_workflow / single binding fn; cross-path refactor</div></td>
+      </tr>
+
+      <tr>
+        <td>D-I8</td><td><span class="pill p1">P1</span></td><td>inconsistency</td><td><span class="area-tag">integrations</span></td>
+        <td class="file"><code>services/runtime/keycloak_client.py:38,122</code> · <code>services/api/auth.py:247,310,320</code></td>
+        <td>Keycloak base URL is resolved two ways: runtime mints tokens against <code>get_keycloak_internal_url()</code> (cluster-internal, e.g. <code>http://kc/realms/ho-agentops</code>) while API validates JWTs against <code>settings.keycloak_jwks_url</code> + <code>settings.keycloak_issuer</code> (external/public). If the two disagree on host, the <code>iss</code> claim in a minted token won't match the validator's expected issuer ⇒ valid tokens rejected. Confirmed both code paths exist and diverge.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">document issuer-canonicalisation contract; align iss across internal/external</div></td>
+      </tr>
+
+      <tr>
+        <td>D-T2</td><td><span class="pill p1">P1</span></td><td>inconsistency</td><td><span class="area-tag">tests-docs</span></td>
+        <td class="file"><code>services/api</code> (20+ <code>routes_*.py</code>)</td>
+        <td>20+ public route modules ship with no unit/integration contract test: <code>routes_tasks</code>, <code>routes_mcp</code>, <code>routes_metrics</code>, <code>routes_portal_catalog</code>, <code>routes_sessions</code>, <code>routes_org_chart</code>, <code>routes_admin_flags</code>, <code>routes_domain_pack_review</code>, … Public endpoints without contract tests are a regression-risk surface.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">Task2 — generate route contract tests; tracked in coverage backlog</div></td>
+      </tr>
+
+      <tr>
+        <td>D-T8</td><td><span class="pill p1">P1</span></td><td>wrong-erd</td><td><span class="area-tag">data · tests-docs</span></td>
+        <td class="file"><code>services/runtime/migrations/</code></td>
+        <td>No ERD exists for the 35-table core schema (runs, run_steps, approvals, agents, agent_capabilities, sessions, contributions, tasks, agent_memory, …). Schema evolution lives only in migration files; no visual map of relationships, FK constraints, or tenant-isolation boundaries. Onboarding + safe-refactor blocker.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">Task1 data/ERD doc deliverable (#15)</div></td>
+      </tr>
+
+      <tr>
+        <td>D-B0</td><td><span class="pill p1">P1</span></td><td>arch-drift</td><td><span class="area-tag">backend</span></td>
+        <td class="file"><code>services/runtime/executor_governance.py</code> · <code>services/runtime/workflow.py</code></td>
+        <td>Dual-executor pattern (in-process <code>Executor</code> vs Temporal <code>RunWorkflow</code>) has no SDD answering "new feature → which file?". Approval + governance logic is mirrored in both paths (<code>handle_approval</code>/<code>handle_governance_gate</code> vs <code>record_approval_step</code>/<code>record_governed_approval_step</code>); parity is maintained by hand. Confirmed both implementations are live and parallel.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">write dual-executor SDD; long-term collapse to one path</div></td>
+      </tr>
+    </table>
+  </section>
+
+  <!-- P2 -->
+  <h2><span class="pill p2">P2</span> — Medium (23)</h2>
+  <section class="card">
+    <table>
+      <tr><th style="width:48px">ID</th><th style="width:54px">Sev</th><th style="width:90px">Type</th><th style="width:88px">Area</th><th style="width:200px">File</th><th>Detail (verified)</th><th style="width:128px">Disposition</th></tr>
+
+      <tr>
+        <td>D-D1</td><td><span class="pill p2">P2</span></td><td>missing-index</td><td><span class="area-tag">data</span></td>
+        <td class="file"><code>migrations/phase4/postgres.sql:29-34</code></td>
+        <td><strong>Verified.</strong> <code>agent_capabilities</code> declares <code>agent_id REFERENCES agents(agent_id)</code> and <code>capability_name REFERENCES capabilities(name)</code> but neither FK column is indexed (PK is the composite — leading-col only covers <code>agent_id</code> for some queries, <code>capability_name</code> joins do a seq-scan). The needed indexes are only mentioned as <em>commented-out</em> lines in the dead stub <code>phase4_agent_tables.sql:33-34</code>.</td>
+        <td><span class="disp d-patch">PATCH (safe)</span><div class="muted" style="font-size:11px">add idx_agent_capabilities_name (+agent if needed) in a migration</div></td>
+      </tr>
+
+      <tr>
+        <td>D-D2</td><td><span class="pill p2">P2</span></td><td>inconsistency</td><td><span class="area-tag">data</span></td>
+        <td class="file"><code>migrations/phase4/postgres.sql:36-50</code> · <code>migrations/audit_core_fk.py:119-135</code></td>
+        <td><code>agent_invocations.agent_id</code> has no FK to <code>agents</code> in the base table (verified — only a plain <code>TEXT NOT NULL</code> column). <code>audit_core_fk.py::_add_fk_conditional</code> adds an <code>ON DELETE RESTRICT</code> FK only after an orphan-check, so on a dirty/legacy cluster the constraint silently doesn't land ⇒ agent rows can be deleted out from under invocations.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">orphan-reconcile then enforce FK unconditionally; needs data cleanup</div></td>
+      </tr>
+
+      <tr>
+        <td>D-D6</td><td><span class="pill p2">P2</span></td><td>wrong-erd</td><td><span class="area-tag">data</span></td>
+        <td class="file"><code>migrations/approvals_pending_unique.py</code></td>
+        <td><strong>Verified intentional.</strong> Partial <code>UNIQUE(run_id, step_id) WHERE status='pending'</code> enforces one pending approval per step (idempotency key for <code>ON CONFLICT</code>). The file's own docstring (lines 20-31) explains why partial (terminal duplicates are valid). The "tightness" is documented + deliberate; the deviation is only that the assumption isn't echoed in an ERD.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">capture invariant in the ERD (D-T8); code is correct as-is</div></td>
+      </tr>
+
+      <tr>
+        <td>D-B1</td><td><span class="pill p2">P2</span></td><td>duplication</td><td><span class="area-tag">backend</span></td>
+        <td class="file"><code>services/runtime/executor_governance.py</code></td>
+        <td>Approval + governance-gate evaluation duplicated between Executor (<code>handle_approval</code> + <code>handle_governance_gate</code>) and Temporal (<code>record_approval_step</code> + <code>record_governed_approval_step</code>). Shared core (<code>governance_policy_store.evaluate</code>) is reused, but the orchestration wrappers are parallel. Maintenance friction; not a correctness bug today.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">subsumed by D-B0 dual-executor SDD</div></td>
+      </tr>
+
+      <tr>
+        <td>D-B6</td><td><span class="pill p2">P2</span></td><td>arch-drift</td><td><span class="area-tag">backend</span></td>
+        <td class="file"><code>services/api</code> (auth gating)</td>
+        <td>No middleware enforces "authenticated by default" — auth is opt-in per endpoint via <code>require_permission</code>/<code>require_role</code> Depends. A new route that forgets the dependency is silently public. <code>/health</code>, <code>/healthz</code>, <code>/auth/login</code> are the intended exempt set. Defence-in-depth gap (current coverage is 226/229 gated per discovery).</td>
+        <td><span class="disp d-patch">PATCH (safe)</span><div class="muted" style="font-size:11px">add a deny-by-default auth middleware + explicit public allowlist</div></td>
+      </tr>
+
+      <tr>
+        <td>D-I1</td><td><span class="pill p2">P2</span></td><td>inconsistency</td><td><span class="area-tag">integrations</span></td>
+        <td class="file"><code>services/api/routes_sessions.py:36-44</code> · <code>services/runtime/session_vault.py</code></td>
+        <td><strong>Verified.</strong> <code>routes_sessions.py</code> wraps <code>SessionVault()</code> in a module-level singleton (<code>_vault_instance</code> / <code>_get_vault()</code>); <code>runtime</code> callers construct <code>SessionVault()</code> ad-hoc with no singleton. Two instances in one process = two Fernet-key loads + no shared in-memory state. Harmless if key env is shared, but inconsistent lifecycle.</td>
+        <td><span class="disp d-patch">PATCH (safe)</span><div class="muted" style="font-size:11px">expose one get_vault() factory; route runtime through it</div></td>
+      </tr>
+
+      <tr>
+        <td>D-I3</td><td><span class="pill p2">P2</span></td><td>duplication</td><td><span class="area-tag">integrations</span></td>
+        <td class="file"><code>services/api/auth.py</code> (VALID_ROLES) · <code>infra/keycloak/realm-export.json</code></td>
+        <td><code>VALID_ROLES</code> is the code half of the role SoT, mirrored in the realm export. <code>test_rbac_matrix.py</code> asserts <code>realm == VALID_ROLES</code> but there's no enforcement that a new role is added to BOTH; drift is caught only if that test runs. Two-place SoT.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">generate realm roles from VALID_ROLES (codegen) — one source</div></td>
+      </tr>
+
+      <tr>
+        <td>D-I4</td><td><span class="pill p2">P2</span></td><td>inconsistency</td><td><span class="area-tag">integrations</span></td>
+        <td class="file"><code>services/ui/src/pages-next/Sessions.tsx</code></td>
+        <td>Portal list is fetched live (<code>api.portalCatalog</code>) but a hardcoded <code>FALLBACK_SYSTEMS</code> with <code>entities=['HNI','HCM','DAG']</code> for CQT (empty for BI/E-Invoice) shadows it. If the DB catalog adds a portal or changes entities, the fallback diverges silently.</td>
+        <td><span class="disp d-patch">PATCH (safe)</span><div class="muted" style="font-size:11px">show an honest empty/error state instead of a stale hardcoded fallback</div></td>
+      </tr>
+
+      <tr>
+        <td>D-I7</td><td><span class="pill p2">P2</span></td><td>no-inheritance</td><td><span class="area-tag">integrations · fe</span></td>
+        <td class="file"><code>services/ui/src/lib/api.ts</code></td>
+        <td><strong>Verified 1437 LOC.</strong> Monolithic API client: 100+ endpoints share one <code>call()</code> gateway + BASE URL, no per-domain modules. Over the 500-LOC guardrail; harder to navigate/test. Single gateway is fine — the file size + lack of split is the smell.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">split into domain client modules sharing call(); large FE refactor</div></td>
+      </tr>
+
+      <tr>
+        <td>D-I9</td><td><span class="pill p2">P2</span></td><td>arch-drift</td><td><span class="area-tag">integrations</span></td>
+        <td class="file"><code>services/runtime/browser_worker.py</code></td>
+        <td><code>BrowserWorker.store</code> is optional; when <code>None</code> the MinIO uploader silently returns <code>artifact_id=None</code> (best-effort). Mode (<code>AGENTOPS_BROWSER_MODE=mock|real</code>) is wired at construction with no runtime assertion that a real run has a store ⇒ a real recording can complete with its evidence silently un-persisted.</td>
+        <td><span class="disp d-patch">PATCH (safe)</span><div class="muted" style="font-size:11px">assert store present when mode==real; fail-loud on missing artifact sink</div></td>
+      </tr>
+
+      <tr>
+        <td>D-A1</td><td><span class="pill p2">P2</span></td><td>inconsistency</td><td><span class="area-tag">api</span></td>
+        <td class="file"><code>services/api/app.py:339</code> · <code>services/api/routes_notification.py:108</code></td>
+        <td><strong>Verified collision.</strong> <code>GET /health</code> is defined twice — <code>app.py:339</code> (generic service health) and <code>routes_notification.py:108</code> (FPTChat circuit-breaker state). Which one answers depends on <code>include_router</code> order; semantically different payloads on the same path.</td>
+        <td><span class="disp d-patch">PATCH (safe)</span><div class="muted" style="font-size:11px">rename notification's to GET /health/fptchat</div></td>
+      </tr>
+
+      <tr>
+        <td>D-A6</td><td><span class="pill p2">P2</span></td><td>duplication</td><td><span class="area-tag">api</span></td>
+        <td class="file"><code>services/api/routes_notification.py:108</code></td>
+        <td>Same collision as D-A1 from the notification side: its <code>/health</code> only checks the FPTChat breaker and is redundant with the generic check. (Same fix as D-A1 — one rename resolves both rows.)</td>
+        <td><span class="disp d-patch">PATCH (safe)</span><div class="muted" style="font-size:11px">merged with D-A1</div></td>
+      </tr>
+
+      <tr>
+        <td>D-A2</td><td><span class="pill p2">P2</span></td><td>inconsistency</td><td><span class="area-tag">api</span></td>
+        <td class="file"><code>services/api</code> (error shapes)</td>
+        <td>Error responses vary: plain strings (<code>"Listing not found"</code>), structured dicts (<code>{'error':'NOT_FOUND','message':…}</code>), and bare <code>detail</code> fields. No central error model ⇒ clients must special-case per endpoint.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">define one error envelope + exception handler; touches every router</div></td>
+      </tr>
+
+      <tr>
+        <td>D-A3</td><td><span class="pill p2">P2</span></td><td>inconsistency</td><td><span class="area-tag">api</span></td>
+        <td class="file"><code>services/api</code> (auth-gate style)</td>
+        <td>Gate style is mixed: <code>Depends(require_permission(...))</code> vs <code>Depends(current_principal)</code> + inline check (<code>routes_marketplace.py:118-119</code>) vs <code>_p: Principal = Depends(...)</code> underscore-only. Cosmetic + audit-friction; the inline ones bypass the DB-overridable matrix (see D-A4).</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">convention doc + lint rule; align over time</div></td>
+      </tr>
+
+      <tr>
+        <td>D-A4</td><td><span class="pill p2">P2</span></td><td>arch-drift</td><td><span class="area-tag">api</span></td>
+        <td class="file"><code>services/api/routes_marketplace.py:118,128</code></td>
+        <td><strong>Verified.</strong> <code>verify_listing</code> + <code>revoke_verification</code> guard with manual <code>if not p.is_admin: raise 403</code> instead of <code>require_permission(...)</code>. This bypasses the DB-overridable RBAC matrix (config-sot P4) ⇒ admins can't be granted/revoked this capability via the matrix.</td>
+        <td><span class="disp d-patch">PATCH (safe)</span><div class="muted" style="font-size:11px">swap to require_permission('marketplace.verify') + add key to matrix</div></td>
+      </tr>
+
+      <tr>
+        <td>D-A7</td><td><span class="pill p2">P2</span></td><td>inconsistency</td><td><span class="area-tag">api</span></td>
+        <td class="file"><code>services/api</code> (pagination)</td>
+        <td>Pagination is non-uniform: <code>routes_runs</code> has none, <code>app.py</code> uses <code>page</code>+<code>page_size</code> (<code>Query(1, ge=1)</code>), <code>routes_marketplace</code> uses <code>limit</code>+<code>offset</code>. No shared pagination schema or response envelope.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">standard PageParams dependency + Page[T] response; multi-router change</div></td>
+      </tr>
+
+      <tr>
+        <td>D-A9</td><td><span class="pill p2">P2</span></td><td>inconsistency</td><td><span class="area-tag">api</span></td>
+        <td class="file"><code>services/api/app.py:451</code> · <code>routes_diagnosis.py:79</code> · <code>routes_runs.py:145</code></td>
+        <td>Tenant gate applied unevenly: most endpoints call <code>tenant_of(p)</code> fail-closed at function start, but admin-bypass branches (<code>app.py:451</code>, <code>routes_diagnosis.py:79</code>) skip it when <code>p.is_admin</code>. The bypass is intended + logged, but the pattern isn't centralised ⇒ easy to mis-copy a bypass into a non-admin path.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">extract a tenant_scope(p, scope) helper that encodes the admin rule once</div></td>
+      </tr>
+
+      <tr>
+        <td>D-F1</td><td><span class="pill p2">P2</span></td><td>dead-code</td><td><span class="area-tag">fe</span></td>
+        <td class="file"><code>services/ui/src/pages-next/Builder.tsx</code> · <code>BuilderEntry.tsx</code></td>
+        <td><strong>Verified retired.</strong> Visual node-graph builder (157 + 131 LOC). <code>App.tsx:96-97</code> redirects <code>/builder</code> and <code>/builder/:templateId</code> → <code>/teams</code>; the page components are no longer imported (only the recording-studio sub-routes survive, <code>App.tsx:98-100</code>). Genuinely dead — superseded by the AI-native <code>/teams</code> flow.</td>
+        <td><span class="disp d-patch">PATCH (safe)</span><div class="muted" style="font-size:11px">delete Builder.tsx + BuilderEntry.tsx (redirects already in place)</div></td>
+      </tr>
+
+      <tr>
+        <td>D-F2</td><td><span class="pill p2">P2</span></td><td>dead-code</td><td><span class="area-tag">fe · api</span></td>
+        <td class="file"><code>services/ui/src/pages-next/diagnostic/Diagnostic.tsx</code></td>
+        <td>Diagnostic assessment wizard exists + calls live APIs (<code>api.diagnosticQuestions</code>, <code>api.submitDiagnostic</code>; backend <code>routes_diagnostic.py</code> is wired) but has no route in <code>App.tsx</code> ⇒ unreachable from the UI. <strong>Intended feature, FE-route gated off — NOT dead.</strong></td>
+        <td><span class="disp d-wip">WIP — keep</span><div class="muted" style="font-size:11px">backend wired; add route when CASAN-diagnostic ships. Do NOT delete</div></td>
+      </tr>
+
+      <tr>
+        <td>D-F3</td><td><span class="pill p2">P2</span></td><td>dead-code</td><td><span class="area-tag">fe · api</span></td>
+        <td class="file"><code>services/ui/src/pages-next/onboarding/OnboardingWizard.tsx</code></td>
+        <td>Domain-pack onboarding wizard + <code>OnboardingReviewQueue.tsx</code> exist but are unrouted. Backend (<code>routes_onboarding.py</code>, <code>routes_domain_pack_review.py</code>) is fully wired (per MEMORY: one-command pack onboarding shipped). <strong>Intended — keep.</strong></td>
+        <td><span class="disp d-wip">WIP — keep</span><div class="muted" style="font-size:11px">backend live; route the wizard when admin-onboarding UX lands</div></td>
+      </tr>
+
+      <tr>
+        <td>D-F4</td><td><span class="pill p2">P2</span></td><td>dead-code</td><td><span class="area-tag">fe · api</span></td>
+        <td class="file"><code>services/ui/src/pages-next/marketplace/</code> (4 cmpts)</td>
+        <td><code>Marketplace.tsx</code> · <code>ListingDetail.tsx</code> · <code>MyInstalls.tsx</code> · <code>PublisherPortal.tsx</code> exist + have a unit test but are unrouted. Backend <code>routes_marketplace.py</code> is live. <strong>Intended feature (per MEMORY: marketplace not-yet-routed) — keep, do NOT mark dead.</strong></td>
+        <td><span class="disp d-wip">WIP — keep</span><div class="muted" style="font-size:11px">route when marketplace ships; fix D-A4 admin gate first</div></td>
+      </tr>
+
+      <tr>
+        <td>D-T1</td><td><span class="pill p2">P2</span></td><td>dead-code</td><td><span class="area-tag">tests-docs</span></td>
+        <td class="file"><code>docs/_archive</code></td>
+        <td>281 archived docs (188 MD + 93 HTML) under <code>_archive/</code> (<code>_handoff</code>, <code>_overnight</code>, <code>_review</code>, <code>design-sdds</code>, <code>plans-old</code>). Segregated but un-pruned ⇒ search noise / current-vs-stale confusion.</td>
+        <td><span class="disp d-patch">PATCH (safe)</span><div class="muted" style="font-size:11px">prune or add a README pointer; docs-only, low-risk</div></td>
+      </tr>
+
+      <tr>
+        <td>D-T7</td><td><span class="pill p2">P2</span></td><td>duplication</td><td><span class="area-tag">tests-docs</span></td>
+        <td class="file"><code>docs/specs/teams-new-*.html</code></td>
+        <td>Teams redesign spread across 5 specs (<code>teams-new-state-single-source-of-truth</code>, <code>-api-fetch-source</code>, <code>-intake-mapping-layer</code>, <code>-ux-batch-2026-06-09</code>, <code>-ux-functional-fixes</code>). No master index ⇒ hard to see the current teams contract. (An architecture doc <code>teams-new-architecture-and-implementation.html</code> partly addresses this per MEMORY.)</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">add a teams-redesign index linking the 5 specs</div></td>
+      </tr>
+    </table>
+  </section>
+
+  <!-- P3 -->
+  <h2><span class="pill p3">P3</span> — Low (17)</h2>
+  <section class="card">
+    <table>
+      <tr><th style="width:48px">ID</th><th style="width:54px">Sev</th><th style="width:90px">Type</th><th style="width:88px">Area</th><th style="width:200px">File</th><th>Detail (verified)</th><th style="width:128px">Disposition</th></tr>
+
+      <tr>
+        <td>D-B2</td><td><span class="pill p3">P3</span></td><td>arch-drift</td><td><span class="area-tag">backend</span></td>
+        <td class="file"><code>services/runtime/activities/</code> · <code>worker.py</code></td>
+        <td>Activity dispatch boundary differs by mode: activities register via <code>@register</code>, but Temporal wraps each inside <code>AgentRuntime.invoke</code> (11-step contract) while the Executor calls some more directly. Under-documented split in how the same activity is invoked.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">note in dual-executor SDD (D-B0)</div></td>
+      </tr>
+
+      <tr>
+        <td>D-B4</td><td><span class="pill p3">P3</span></td><td>wrong-erd</td><td><span class="area-tag">backend · data</span></td>
+        <td class="file"><code>services/runtime/store.py</code></td>
+        <td><code>approvals.signal_pending</code> semantics are implicit: a row is <code>signal_pending=true</code> when <code>decide_approval</code> committed in DB but the Temporal signal failed transiently; <code>_signal_reconciler_loop</code> re-delivers. The meaning isn't documented at the column ⇒ relies on tribal knowledge.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">document column in ERD (D-T8); code is correct</div></td>
+      </tr>
+
+      <tr>
+        <td>D-B5</td><td><span class="pill p3">P3</span></td><td>arch-drift</td><td><span class="area-tag">backend</span></td>
+        <td class="file"><code>services/runtime/worker.py:120,484,508</code></td>
+        <td><strong>Discovery claim CORRECTED.</strong> <code>all_activities(name_filter)</code> is NOT dead — verified used at <code>:484</code> (fetch queue) and <code>:508</code> (price-crawler queue) to register dedicated task-queue workers (Hazard-4 split). Re-classified from dead-code to under-documented design.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">document the queue-split design; do NOT remove the param</div></td>
+      </tr>
+
+      <tr>
+        <td>D-B7</td><td><span class="pill p3">P3</span></td><td>inconsistency</td><td><span class="area-tag">backend</span></td>
+        <td class="file"><code>services/api/app.py</code> (signal delivery)</td>
+        <td>Approval signal delivery has two paths: fresh-terminal-decision → <code>_deliver_approval_signal</code> → <code>_signal_workflow_approve</code> (SignalWithStart) vs already-terminal re-delivery via the decide-endpoint idempotency gate. Two entry points for the same effect; correct but harder to reason about.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">note both paths converge on store decide truth</div></td>
+      </tr>
+
+      <tr>
+        <td>D-B8</td><td><span class="pill p3">P3</span></td><td>no-inheritance</td><td><span class="area-tag">backend · data</span></td>
+        <td class="file"><code>services/runtime/*_store.py</code></td>
+        <td><code>Store</code> + 19 domain stores (<code>rbac_permissions_store</code>, <code>governance_policy_store</code>, <code>tenant_domains_store</code>, …) each re-implement <code>_conn()</code>/<code>_exec()</code>/<code>_fetchone()</code> with no shared base. DRY smell; risks per-store divergence in connection handling.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">extract a BaseStore mixin; cross-cutting, schedule carefully</div></td>
+      </tr>
+
+      <tr>
+        <td>D-D3</td><td><span class="pill p3">P3</span></td><td>arch-drift</td><td><span class="area-tag">data</span></td>
+        <td class="file"><code>migrations/__init__.py</code> · <code>phase4/postgres.sql:8-19</code></td>
+        <td><code>agents</code> is global config (no <code>tenant_id</code>) yet referenced by tenant-scoped <code>agent_invocations</code>, <code>contributions</code>, <code>tasks</code>, <code>agent_memory</code>. Architecturally correct (agents are platform-global) but the tenant-boundary intent is undocumented ⇒ looks like an isolation gap.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">state "agents = global config" invariant in the ERD (D-T8)</div></td>
+      </tr>
+
+      <tr>
+        <td>D-D4</td><td><span class="pill p3">P3</span></td><td>dead-code</td><td><span class="area-tag">data</span></td>
+        <td class="file"><code>migrations/phase4_agent_tables.sql</code></td>
+        <td><strong>Verified dead.</strong> Stub (header "DDL stubs … TBD", dated 2026-05-17) with old shapes (<code>agents.family</code>, SERIAL PKs, no <code>archetype</code>) and commented-out indexes. <code>grep</code> confirms it's NOT imported by <code>migrations/__init__.py</code> or any migration module ⇒ never applied.</td>
+        <td><span class="disp d-patch">PATCH (safe)</span><div class="muted" style="font-size:11px">delete the file (after harvesting the index hints into D-D1)</div></td>
+      </tr>
+
+      <tr>
+        <td>D-D5</td><td><span class="pill p3">P3</span></td><td>inconsistency</td><td><span class="area-tag">data</span></td>
+        <td class="file"><code>migrations/policy_decisions_tenant.py</code> · <code>audit_core_tenant.py</code></td>
+        <td><code>policy_decisions.tenant_id</code> is backfilled via a two-hop join (<code>policy_decisions → agent_invocations → runs</code>) but the migration doesn't state the join path; <code>audit_core_tenant.py</code> must backfill <code>agent_invocations.tenant_id</code> FIRST or the second hop nulls out. Ordering dependency is implicit.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">comment the backfill ordering + join path in the migration</div></td>
+      </tr>
+
+      <tr>
+        <td>D-I2</td><td><span class="pill p3">P3</span></td><td>arch-drift</td><td><span class="area-tag">integrations</span></td>
+        <td class="file"><code>services/runtime/activities/live_fetch.py:54-70</code></td>
+        <td><strong>Discovery claim CORRECTED.</strong> Docstring "runtime no longer reads the vault directly" is ACCURATE — verified the module imports only <code>runtime_session_client.fetch_session</code> (line 70), never <code>session_vault</code>. No boundary violation; reduced to a doc-clarity nit (the suspected contradiction doesn't exist).</td>
+        <td><span class="disp d-patch">PATCH (safe)</span><div class="muted" style="font-size:11px">no code change; close the finding (docstring already correct)</div></td>
+      </tr>
+
+      <tr>
+        <td>D-I5</td><td><span class="pill p3">P3</span></td><td>duplication</td><td><span class="area-tag">integrations</span></td>
+        <td class="file"><code>routes_sessions.py</code> (<code>_jwt_ttl_seconds</code>) · <code>activities/live_fetch.py</code></td>
+        <td>JWT TTL extraction from captured cookies is implemented twice (parse <code>exp</code>, compute remaining). Logic not shared. Minor DRY.</td>
+        <td><span class="disp d-patch">PATCH (safe)</span><div class="muted" style="font-size:11px">extract a shared jwt_ttl helper</div></td>
+      </tr>
+
+      <tr>
+        <td>D-I6</td><td><span class="pill p3">P3</span></td><td>arch-drift</td><td><span class="area-tag">integrations</span></td>
+        <td class="file"><code>price_crawler/factory.py</code> · <code>social_connector/factory.py</code></td>
+        <td>Both use the factory + feature-flag + deferred-import pattern, but diverge on misconfig: <code>price_crawler</code> WARNs on empty allowlist (degrades), <code>social_connector</code> RAISES <code>SocialNotConfiguredError</code> (fail-closed). Inconsistent fail mode for analogous connectors.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">decide one fail policy per connector class; document rationale</div></td>
+      </tr>
+
+      <tr>
+        <td>D-A5</td><td><span class="pill p3">P3</span></td><td>inconsistency</td><td><span class="area-tag">api</span></td>
+        <td class="file"><code>services/api</code> (status codes)</td>
+        <td>Creation endpoints inconsistently set <code>status_code=201</code> (e.g. <code>routes_admin_users.py:42</code>, <code>routes_marketplace.py:60</code>) vs omitting it (defaults to 200, e.g. <code>routes_onboarding.py</code>). Cosmetic REST-contract drift.</td>
+        <td><span class="disp d-patch">PATCH (safe)</span><div class="muted" style="font-size:11px">set 201 on all create endpoints; small per-route edits</div></td>
+      </tr>
+
+      <tr>
+        <td>D-A8</td><td><span class="pill p3">P3</span></td><td>inconsistency</td><td><span class="area-tag">api</span></td>
+        <td class="file"><code>services/api</code> (query validation)</td>
+        <td>Query-param bounds inconsistent: some routes validate (<code>app.py</code> audit <code>Query(..., ge=1, le=200)</code>), others have unbounded or differing caps (<code>marketplace</code> limit le=100). No central bound policy.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">folds into the pagination standard (D-A7)</div></td>
+      </tr>
+
+      <tr>
+        <td>D-F5</td><td><span class="pill p3">P3</span></td><td>inconsistency</td><td><span class="area-tag">fe</span></td>
+        <td class="file"><code>services/ui/src/pages-next/</code> (+ <code>/admin</code>)</td>
+        <td>Page-export naming is mixed: most carry a <code>V2</code> suffix (<code>DashboardV2</code>, <code>RunsV2</code>, <code>UsersV2</code>, …) but several don't (<code>Teams</code>, <code>AgentOrg</code>, <code>TeamCreation</code>, <code>Approvals</code>, <code>AdminDomains</code>, <code>AdminRbac</code>). Signals an incomplete rename; no functional impact.</td>
+        <td><span class="disp d-patch">PATCH (safe)</span><div class="muted" style="font-size:11px">drop the V2 suffix everywhere (only one version exists now)</div></td>
+      </tr>
+
+      <tr>
+        <td>D-F6</td><td><span class="pill p3">P3</span></td><td>arch-drift</td><td><span class="area-tag">fe</span></td>
+        <td class="file"><code>services/ui/src/components/neon-flow/</code></td>
+        <td>Legacy <code>@xyflow/react</code> DAG lib (<code>neon-flow/</code>) coexists with the newer <code>NeonOrchestrationDiagram</code>. Both are actively used (TeamCreation, RunDetail) — not dead — but the folder has unusual <code>drwx------</code> perms and the two-lib overlap is undocumented.</td>
+        <td><span class="disp d-doc">DOCUMENTED</span><div class="muted" style="font-size:11px">note which lib owns which view; normalise folder perms</div></td>
+      </tr>
+
+      <tr>
+        <td>D-F7</td><td><span class="pill p3">P3</span></td><td>other</td><td><span class="area-tag">fe</span></td>
+        <td class="file"><code>services/ui/src/pages-next/RunNew.tsx:108</code></td>
+        <td>Stray code comment referencing "recording's runtime param (from_Date/to_Date, BUG #2)" with no tracker link or follow-up. Either a real latent bug or a stale note.</td>
+        <td><span class="disp d-patch">PATCH (safe)</span><div class="muted" style="font-size:11px">resolve or remove the comment; verify from_Date/to_Date mapping</div></td>
+      </tr>
+
+      <tr>
+        <td>D-T5</td><td><span class="pill p3">P3</span></td><td>inconsistency</td><td><span class="area-tag">tests-docs</span></td>
+        <td class="file"><code>services/ui/src/__tests__</code> · <code>services/tests</code></td>
+        <td>Test naming/organisation mixed (<code>.test.ts</code> vs <code>.test.tsx</code>; golden fixtures vs golden functions vs seed-activatable split across parallel dirs). No documented taxonomy in <code>conventions/</code>.</td>
+        <td><span class="disp d-patch">PATCH (safe)</span><div class="muted" style="font-size:11px">add a test-taxonomy note to conventions; rename gradually</div></td>
+      </tr>
+    </table>
+  </section>
+
+  <!-- REMEDIATION ORDER -->
+  <h2>§ Suggested remediation order</h2>
+  <section class="card">
+    <p>For the remediation phase (Task #16). Do the cheap, locally-verifiable PATCH rows first — they reduce noise before the bigger DOCUMENTED refactors:</p>
+    <ol>
+      <li><strong>PATCH batch 1 (schema/route, isolated):</strong> D-D1 (add index) · D-D4 (delete dead stub) · D-A1+D-A6 (rename <code>/health</code> → <code>/health/fptchat</code>) · D-A4 (marketplace manual-admin → <code>require_permission</code>) · D-I9 (browser-worker fail-loud on missing store).</li>
+      <li><strong>PATCH batch 2 (FE/cleanup):</strong> D-F1 (delete retired Builder pages) · D-I4 (drop Sessions hardcoded fallback) · D-F7 (resolve RunNew BUG comment) · D-T1 (prune <code>_archive</code>) · D-I5/D-A5/D-F5 (small DRY/cosmetic).</li>
+      <li><strong>WIP — do nothing destructive:</strong> D-F2/D-F3/D-F4 (diagnostic · onboarding · marketplace) + D-I2 (already correct). Leave the unrouted-but-wired features intact.</li>
+      <li><strong>DOCUMENTED (Task1 docs / scheduled refactor):</strong> D-T8 ERD (#15) → unblocks D-D2/D-D3/D-D5/D-D6/D-B4 · D-B0 dual-executor SDD → unblocks D-B1/D-B2/D-B5/D-B7 · D-I8 Keycloak issuer alignment · D-A2/D-A7/D-A8 API-contract standard · D-I3 role-SoT codegen · D-T2 route contract tests (#18).</li>
+    </ol>
+    <p class="muted">Rule honoured: PATCH = locally-verifiable safe fix; DOCUMENTED = arch-drift/large refactor (record decision, schedule); WIP — keep = unrouted-but-intended (never mark dead). No P0 outstanding — prior board-gating criticals were already closed (see MEMORY: gating-remediation-complete).</p>
+  </section>
+
+  <!-- REFERENCES -->
+  <h2>§ References</h2>
+  <section class="card">
+    <ul>
+      <li>Source: <code>docs/architecture/_discovery-map.json</code> (6 areas → 45 register rows; multi-area deviations counted once under their primary tag).</li>
+      <li>Style shell copied from <code>docs/specs/teams-new-api-fetch-source.html</code> (Apple-2026, light/dark, SF stack, no external deps).</li>
+      <li>Companion docs (this phase): Task1 architecture + SDDs (#14), data/ERD + API inventory (#15), Task2 FE coverage (#17) + e2e generation (#18).</li>
+      <li>Verified code anchors in-row: <code>app.py:339</code>, <code>routes_notification.py:108</code>, <code>routes_marketplace.py:118,128</code>, <code>phase4/postgres.sql:29-34</code>, <code>phase4_agent_tables.sql</code> (not-imported), <code>worker.py:120,484,508</code>, <code>live_fetch.py:54-70</code>, <code>routes_sessions.py:36-44</code>, <code>App.tsx:96-100</code>, <code>api.ts</code> (1437 LOC).</li>
+    </ul>
+  </section>
+</div>
+</body>
+</html>

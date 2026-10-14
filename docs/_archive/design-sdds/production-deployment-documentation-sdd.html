@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Production Deployment Documentation SDD</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f5f5f7; --panel:#ffffffd9; --text:#1d1d1f; --muted:#6e6e73; --line:#0000001a; --accent:#0a84ff; --code:#f2f2f7; --ok:#1f8f4d; --warn:#b86700; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#101012; --panel:#1c1c1ee0; --text:#f5f5f7; --muted:#a1a1a6; --line:#ffffff24; --accent:#64a8ff; --code:#2a2a2d; --ok:#63d68a; --warn:#ffd083; } }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Segoe UI",sans-serif; line-height:1.56; }
+    main { width:min(1080px, calc(100% - 40px)); margin:0 auto; padding:54px 0 72px; }
+    header, section { border:1px solid var(--line); border-radius:8px; background:var(--panel); }
+    header { padding:36px; margin-bottom:22px; }
+    section { padding:28px; margin-top:18px; }
+    h1 { margin:0 0 12px; font-size:clamp(2rem,5vw,3.8rem); line-height:1.04; letter-spacing:0; }
+    h2 { margin:0 0 14px; font-size:1.35rem; letter-spacing:0; }
+    h3 { margin:20px 0 8px; font-size:1rem; letter-spacing:0; }
+    p { margin:0 0 12px; }
+    ul, ol { margin:0; padding-left:1.25rem; }
+    li { margin:.4rem 0; }
+    table { width:100%; border-collapse:collapse; margin-top:12px; background:var(--panel); }
+    th, td { padding:11px 12px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+    th { color:var(--muted); font-size:.78rem; text-transform:uppercase; }
+    code { padding:.15rem .36rem; border-radius:6px; background:var(--code); font-family:"SF Mono",Menlo,Consolas,monospace; }
+    .eyebrow { color:var(--accent); font-weight:700; font-size:.82rem; letter-spacing:.08em; text-transform:uppercase; }
+    .muted { color:var(--muted); }
+    .pill { display:inline-block; margin:4px 8px 4px 0; padding:6px 10px; border:1px solid var(--line); border-radius:999px; color:var(--muted); }
+    .ok { color:var(--ok); font-weight:700; }
+    .warn { color:var(--warn); font-weight:700; }
+    @media (max-width:760px) { main { width:min(100% - 24px,1080px); padding-top:24px; } header, section { padding:20px; } table { display:block; overflow-x:auto; white-space:nowrap; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Software Design Document · 2026-05-17</div>
+    <h1>Production Deployment Documentation</h1>
+    <p class="muted">Design record cho bộ tài liệu và script triển khai production HO AgentOps. Scope chỉ gồm <code>docs/deployment/*</code>, file SDD này, và <code>scripts/deploy/*</code>.</p>
+    <span class="pill">Approved plan: <code>docs/plans/production-deployment-documentation-plan.html</code></span>
+    <span class="pill">Subagent: Codex implementation</span>
+  </header>
+
+  <section>
+    <h2>Context</h2>
+    <p>User yêu cầu viết đầy đủ tài liệu để DevOps triển khai hệ thống lên production bằng tiếng Việt, bao gồm tất cả service/component, precondition, middleware, integrations, hướng dẫn từng bước, scripts, checklist, healthcheck, và mỗi bước có gate xác nhận an toàn trước khi tiếp tục.</p>
+    <p>Plan đã duyệt xác định hệ thống gồm FastAPI API, React UI, Temporal worker, browser worker, PostgreSQL, Temporal, Keycloak, S3/MinIO, OpenTelemetry, ingress, và live integrations CQT/BI/E-Invoice.</p>
+  </section>
+
+  <section>
+    <h2>Requirements</h2>
+    <ul>
+      <li>Tạo runbook production tiếng Việt có inventory, assumptions/placeholders, preconditions, middleware readiness, integrations, deployment order, G0-G10 gates, commands, expected output, pass/fail action, rollback, handoff.</li>
+      <li>Tạo production readiness checklist bao phủ infra, security, secrets, data, auth, observability, performance, backup/restore, rollback, compliance, owner/signoff.</li>
+      <li>Tạo env/secrets matrix từ repo, theo component, source, validation command, redacted sample, rotation owner, notes.</li>
+      <li>Tạo healthcheck/smoke catalog cho API/UI/worker/browser worker/Temporal/Postgres/Keycloak/S3/OTel/ingress/live portal egress/business workflow.</li>
+      <li>Tạo scripts bash an toàn: <code>preflight.sh</code>, <code>render-helm.sh</code>, <code>deploy-prod.sh</code>, <code>smoke-prod.sh</code>, <code>rollback-prod.sh</code>.</li>
+      <li>Không sửa production source code, Helm charts, hoặc file ngoài owned paths.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Design Decisions</h2>
+    <table>
+      <thead><tr><th>Decision</th><th>Rationale</th></tr></thead>
+      <tbody>
+        <tr><td>Giữ scripts env-driven</td><td>Tránh embed secrets và cho phép DevOps dùng secret manager/CI/CD hiện hữu.</td></tr>
+        <tr><td>Dùng G0-G10 gate model xuyên suốt</td><td>Tài liệu, scripts, checklist, smoke tests có cùng ngôn ngữ vận hành và điểm dừng an toàn.</td></tr>
+        <tr><td>Render Helm bằng override thay vì sửa chart</td><td>Yêu cầu không sửa Helm charts; scripts override image/tag/env và scan dev defaults.</td></tr>
+        <tr><td>Ghi rõ production gaps</td><td>Một số rủi ro nằm ngoài docs scope: JWT issuer/audience strict verify, CORS, chart hardening, worker health endpoints, OTel backend.</td></tr>
+        <tr><td>Smoke script có mức basic và business</td><td>Basic smoke có thể chạy mọi lần; business smoke cần credentials/sample được phê duyệt.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>File Changes</h2>
+    <ul>
+      <li><code>docs/deployment/production-deployment-runbook.md</code> - runbook triển khai production end-to-end.</li>
+      <li><code>docs/deployment/production-readiness-checklist.md</code> - checklist ký duyệt readiness.</li>
+      <li><code>docs/deployment/env-and-secrets-matrix.md</code> - matrix env/config/secrets phát hiện từ repo.</li>
+      <li><code>docs/deployment/healthcheck-and-smoke-tests.md</code> - catalog healthcheck/smoke tests.</li>
+      <li><code>scripts/deploy/preflight.sh</code> - G0-G3 access/config/middleware preflight.</li>
+      <li><code>scripts/deploy/render-helm.sh</code> - G4 render manifests với production overrides.</li>
+      <li><code>scripts/deploy/deploy-prod.sh</code> - G5 deploy theo thứ tự API, worker/browser, UI.</li>
+      <li><code>scripts/deploy/smoke-prod.sh</code> - G6-G8 smoke checks.</li>
+      <li><code>scripts/deploy/rollback-prod.sh</code> - G9 Helm rollback.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Subagent Contribution</h2>
+    <h3>Codex implementation subagent</h3>
+    <ul>
+      <li>Re-read approved plan before editing.</li>
+      <li>Inspected repo env/config/Helm/app surfaces using <code>rg</code>, chart values, API endpoints, auth/config/session vault/runtime files.</li>
+      <li>Created production documentation in Vietnamese and bash deploy helpers under owned paths only.</li>
+      <li>Performed senior Technical Architect self-review focused on security gates, rollback, idempotency, and known production gaps.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Verification</h2>
+    <p><span class="ok">Completed.</span> Verification ran against docs/scripts only; no production source, Helm chart, or cluster state was modified.</p>
+    <ul>
+      <li><code>bash -n scripts/deploy/*.sh</code> - PASS, all deploy scripts parse successfully.</li>
+      <li><code>ls -l scripts/deploy/*.sh</code> - PASS, all five scripts are executable.</li>
+      <li><code>scripts/deploy/* --help</code> - PASS, help/usage path works for all scripts.</li>
+      <li><code>for f in docs/deployment/*.md; do ...; done</code> - PASS, every deployment markdown file has a top-level heading and gate/pass/fail language.</li>
+      <li><code>rg -n "G0|G1|...|G10" docs/deployment docs/design/production-deployment-documentation-sdd.html</code> - PASS, gate model appears across runbook/checklists/SDD.</li>
+      <li><code>scripts/deploy/render-helm.sh --output "$tmpdir"</code> with fake immutable production-looking values - PASS, rendered API/UI/worker manifests and unsafe default scan passed.</li>
+    </ul>
+    <h3>Technical Architect Review</h3>
+    <ul>
+      <li>Reviewed correctness, security posture, cross-platform shell constraints, rollback flow, secret handling, and alignment with the approved plan.</li>
+      <li>Issue found and patched: <code>deploy-prod.sh</code> originally passed S3 secrets through Helm <code>--set</code>, which can expose secrets in process arguments. Patched to use short-lived <code>0600</code> temp values files with cleanup trap.</li>
+      <li>Additional Technical Architect patch: <code>AGENTOPS_DB_URL</code> contains a database password, so <code>render-helm.sh</code> now renders a placeholder and <code>deploy-prod.sh</code> injects the real value through the temporary Secret values file. Default render output now goes to <code>/tmp</code> unless the operator provides <code>--output</code> or <code>MANIFEST_DIR</code>.</li>
+      <li>Residual risks intentionally documented: strict Keycloak issuer/audience verification, CORS hardening, chart production hardening, worker health endpoints, OTel production exporter, and production-specific values not present in repo.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

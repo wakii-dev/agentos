@@ -1,0 +1,898 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Multi-Agent Conversion Plan — Finance Tax Reconciliation FPTShop</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg:#f5f5f7; --paper:#fff; --paper-2:#fafafb;
+      --ink:#1d1d1f; --ink-2:#2c2c2e; --muted:#6e6e73;
+      --line:#d2d2d7; --line-soft:#e5e5ea;
+      --accent:#007a78; --soft:#eaf6f5;
+      --shadow:rgba(0,0,0,.05);
+      --st-done:#166534;  --st-done-bg:#dcfce7;
+      --st-active:#92400e; --st-active-bg:#fef3c7;
+      --st-planned:#475569; --st-planned-bg:#e2e8f0;
+      --st-blocked:#991b1b; --st-blocked-bg:#fee2e2;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg:#111113; --paper:#1c1c1e; --paper-2:#18181a;
+        --ink:#f5f5f7; --ink-2:#e5e5e7; --muted:#a1a1a6;
+        --line:#3a3a3c; --line-soft:#2c2c2e; --shadow:rgba(0,0,0,.45);
+        --soft:#0d2421;
+        --st-done-bg:#122a1a;   --st-done:#86efac;
+        --st-active-bg:#3a2913; --st-active:#fcd34d;
+        --st-planned-bg:#2c2c2e; --st-planned:#cbd5e1;
+        --st-blocked-bg:#3a1414; --st-blocked:#fca5a5;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); line-height:1.6;
+      font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Segoe UI",sans-serif; }
+    main { max-width:1180px; margin:0 auto; padding:48px 24px 80px; }
+    header, section { background:var(--paper); border:1px solid var(--line); border-radius:18px;
+      padding:30px 32px; margin-bottom:20px; box-shadow:0 18px 60px var(--shadow); }
+    h1 { margin:0 0 14px; font-size:clamp(32px,5vw,52px); line-height:1.1; letter-spacing:-.01em; }
+    h2 { margin:0 0 14px; font-size:24px; }
+    h3 { margin:22px 0 10px; font-size:17px; }
+    p { margin:0 0 12px; }
+    ul, ol { margin:8px 0 0; padding-left:22px; }
+    li { margin:6px 0; }
+    code { font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
+      background:rgba(127,127,127,.12); padding:1px 5px; border-radius:5px; font-size:.92em; }
+    pre { background:#0f172a; color:#e2e8f0; padding:14px 16px; border-radius:10px;
+      font-size:12.5px; overflow-x:auto; line-height:1.5; }
+    pre code { background:none; padding:0; }
+    .muted { color:var(--muted); }
+    .eyebrow { color:var(--accent); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
+    .pill { display:inline-block; border:1px solid var(--line); border-radius:999px;
+      padding:5px 11px; margin:4px 4px 0 0; font-size:12px; color:var(--muted); }
+    table { width:100%; border-collapse:collapse; font-size:13.5px; margin-top:12px; }
+    th, td { border:1px solid var(--line); padding:9px 11px; text-align:left; vertical-align:top; }
+    th { background:var(--paper-2); color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.04em; }
+    .st { display:inline-block; padding:2px 9px; border-radius:999px; font-size:11.5px; font-weight:600; white-space:nowrap; }
+    .st-done    { background:var(--st-done-bg);    color:var(--st-done); }
+    .st-active  { background:var(--st-active-bg);  color:var(--st-active); }
+    .st-planned { background:var(--st-planned-bg); color:var(--st-planned); }
+    .st-blocked { background:var(--st-blocked-bg); color:var(--st-blocked); }
+    .callout { border-left:4px solid var(--accent); background:var(--soft);
+      border-radius:0 14px 14px 0; padding:14px 16px; margin:12px 0; }
+    .callout.warn { border-color:#a45b00; background:#fef3c7; color:#92400e; }
+    .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+    .toc { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+    .toc a { display:inline-flex; padding:6px 12px; border:1px solid var(--line);
+      border-radius:999px; color:var(--ink-2); text-decoration:none; font-size:13px; }
+    .toc a:hover { border-color:var(--accent); color:var(--accent); }
+    @media (max-width:760px) {
+      main { padding:28px 14px 56px; }
+      header, section { padding:22px; border-radius:14px; }
+      table { display:block; overflow-x:auto; white-space:nowrap; }
+      .grid-2 { grid-template-columns:1fr; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow">Plan · Multi-Agent Conversion</p>
+    <h1>Convert Finance Tax Reconciliation FPTShop sang Multi-Agent</h1>
+    <p class="muted">Áp dụng ADR <code>HO_AgentOps_Multi_Agent_Workflow_ADR.html</code> vào use-case live đang chạy. Tham chiếu Phase 4A–D SDDs. Mục tiêu: <strong>backward-compat 100%</strong> + thêm layer agent thật bên trên DSL hiện có.</p>
+    <div>
+      <span class="pill">Date: 2026-05-18</span>
+      <span class="pill">Owner: Platform Architect</span>
+      <span class="pill">Sub-sprints: MA-0 → MA-4 (6.5–7.5 weeks)</span>
+      <span class="pill">Workflow: <code>finance.tax_reconciliation</code></span>
+      <span class="pill">Status: ROUND 4 NAMES INCORPORATED — MA-1 ships An Trung + An Long</span>
+    </div>
+    <div class="toc">
+      <a href="#why">1. Why</a>
+      <a href="#current">2. Current state</a>
+      <a href="#mapping">3. Step → Agent mapping</a>
+      <a href="#strategy">4. Strategy</a>
+      <a href="#identity">4A. Agent identity</a>
+      <a href="#runtime-ux">4B. Runtime UX</a>
+      <a href="#handoff">4C. Agent handoff</a>
+      <a href="#agent-onboarding">4D. Agent onboarding</a>
+      <a href="#runtime-contract">4E. Runtime contract</a>
+      <a href="#sub-sprints">5. Sub-sprints MA-0..MA-4</a>
+      <a href="#dsl">6. DSL changes</a>
+      <a href="#contracts">7. Contracts</a>
+      <a href="#verification">8. Verification</a>
+      <a href="#risks">9. Risks</a>
+      <a href="#exit">10. Exit criteria</a>
+      <a href="#decisions">11. Decisions</a>
+    </div>
+  </header>
+
+  <!-- ============================================================ -->
+  <section id="why">
+    <h2>1. Why this conversion</h2>
+    <p>Workflow <code>finance.tax_reconciliation.v1</code> là use-case <strong>duy nhất đang chạy live e2e với portal thật</strong> (Sprint 2 Live, 95% done). Nó là baseline tốt nhất để chứng minh multi-agent model trong ADR hoạt động được trên production traffic mà không phá flow hiện tại.</p>
+    <p>Phase 4A–D SDDs đã viết xong (overnight 2026-05-17). Nhưng chúng định nghĩa <em>infrastructure</em> agent (registry, contributions, router, governance). Plan này định nghĩa <strong>cách lắp infrastructure đó vào 1 use-case cụ thể</strong>, end-to-end. Nó vừa là proof-of-concept vừa là blueprint cho các domain sau (Long Châu, Bank Reconciliation, multi-domain).</p>
+    <p>ADR §Migration Path §7 đã xác nhận direction này:</p>
+    <pre><code>Sprint A: Add SDD addendum and ADR. ✅ DONE
+Sprint B: Extend approvals into a generalized Work Inbox. → MA-2
+Sprint C: Add AI mapping assistant as a supporting agent. → MA-3
+Sprint D: Introduce policy agent for browser/session/e-invoice live action gates. → MA-4
+Later: Migrate workflow DSL from activity-centric to task-centric.</code></pre>
+    <p>Plan này là sự cụ thể hoá của "Sprint A → Later" cho 1 use-case Finance, không thay thế Phase 4A–D mà là <strong>chạy song song</strong>: Phase 4 build infrastructure cho toàn platform, MA-1..MA-4 dùng infrastructure đó cho Finance để có evidence.</p>
+    <div class="callout warn">
+      <strong>Hard prerequisite cho MA-1:</strong> Phase 4A code (DB persistence, migration runner, AgentRegistry CRUD with display_name + risk_level) phải hoàn thành. Hiện trạng overnight 2026-05-17 chỉ có scaffold + DDL stubs (commit <code>e2c6ac9</code>) — registry singleton in-memory, <code>load_from_db()</code>/<code>save_to_db()</code> còn <code>NotImplementedError</code>. <strong>Quyết định:</strong> Phase 4A code nằm trong scope MA-0 (chung với AgentRuntime contract scaffold), không tách thành sprint riêng. MA-0 mở rộng từ 0.5–1 tuần lên 1.5–2 tuần để cover phần này.
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="current">
+    <h2>2. Current state — flow hiện tại</h2>
+    <p>Workflow template: <code>templates/finance.tax_reconciliation.v1.json</code>, 11 step, activity-centric. Code locus:</p>
+    <table>
+      <thead><tr><th>Layer</th><th>Files hiện tại</th><th>Vai trò ADR taxonomy</th></tr></thead>
+      <tbody>
+        <tr><td>API + Auth</td><td><code>services/api/app.py</code>, <code>auth.py</code></td><td>Workflow Runtime entry + Human authentication</td></tr>
+        <tr><td>Workflow runtime</td><td><code>services/runtime/{executor,worker,workflow}.py</code></td><td>Workflow Runtime kind (coordinate, persist, wait/signal)</td></tr>
+        <tr><td>Live fetch</td><td><code>services/runtime/activities/live_fetch.py</code></td><td>Automation/Browser kind (CQT/BI/E-invoice browser ops)</td></tr>
+        <tr><td>Browser worker</td><td><code>services/runtime/browser_worker.py</code>, <code>browser_session.py</code></td><td>Automation/Browser implementation</td></tr>
+        <tr><td>Tax transforms</td><td><code>services/runtime/activities/tax.py</code></td><td>Data/Transform kind</td></tr>
+        <tr><td>Tax domain</td><td><code>services/domain/tax_reconciliation/</code></td><td>API/Service kind (E-invoice resubmit) + Data/Transform (chains, detectors, reports)</td></tr>
+        <tr><td>AI mapping</td><td><code>services/runtime/agents/mapping_agent.py</code></td><td>AI Reasoning kind (recommend column mapping; Anthropic + LangGraph)</td></tr>
+        <tr><td>Policy</td><td><code>services/runtime/policy.py</code>, <code>session_vault.py</code>, RBAC trong <code>auth.py</code></td><td>Governance/Policy kind (currently middleware, not agent participant)</td></tr>
+        <tr><td>Approval</td><td>Approval steps trong DSL + UI Approvals.jsx</td><td>Human kind (currently special pause, not formal task)</td></tr>
+      </tbody>
+    </table>
+    <p class="muted">Tất cả 7 AgentKind đã có code locus. Vấn đề: chúng <strong>không tự nhận biết</strong> mình là agent kind nào, không có agent_id, không record contribution, không qua router/policy gate.</p>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="mapping">
+    <h2>3. Step → Agent mapping</h2>
+    <p>11 step hiện có + 2 step ngầm (preview mapping, governance gate) → 13 agent_id thật trong registry:</p>
+    <table>
+      <thead>
+        <tr><th>#</th><th>Step DSL hiện tại</th><th>Activity</th><th>AgentKind</th><th>agent_id mới</th><th>Capability</th><th>Owner role</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>1</td><td><code>fetch_cqt_sources</code></td><td><code>fetch_cqt_sources</code></td><td>AUTOMATION_BROWSER</td><td><code>automation_cqt_browser</code></td><td><code>fetch.cqt</code></td><td>finance.operator</td></tr>
+        <tr><td>2</td><td><code>fetch_einvoice_sources</code></td><td><code>fetch_einvoice_sources</code></td><td>AUTOMATION_BROWSER</td><td><code>automation_einvoice_browser</code></td><td><code>fetch.einvoice</code></td><td>finance.operator</td></tr>
+        <tr><td>3</td><td><code>fetch_bi_source</code></td><td><code>fetch_bi_source</code></td><td>AUTOMATION_BROWSER</td><td><code>automation_bi_browser</code></td><td><code>fetch.bi</code></td><td>finance.operator</td></tr>
+        <tr><td>4</td><td><code>resolve_inputs</code></td><td><code>resolve_tax_inputs</code></td><td>WORKFLOW_RUNTIME</td><td><code>workflow_runtime_default</code></td><td><code>workflow.coordinate</code></td><td>platform.admin</td></tr>
+        <tr><td>5</td><td><code>transform_cqt</code></td><td><code>transform_cqt</code></td><td>DATA_TRANSFORM</td><td><code>transform_cqt_v1</code></td><td><code>transform.cqt</code></td><td>finance.tax_lead</td></tr>
+        <tr><td>6</td><td><code>transform_bi</code></td><td><code>transform_bi</code></td><td>DATA_TRANSFORM</td><td><code>transform_bi_v1</code></td><td><code>transform.bi</code></td><td>finance.tax_lead</td></tr>
+        <tr><td>7</td><td><em>(implicit, preview)</em></td><td><code>MappingAgent.suggest</code></td><td>AI_REASONING</td><td><code>ai_mapping_agent</code></td><td><code>map.columns</code></td><td>finance.tax_lead</td></tr>
+        <tr><td>8</td><td><code>detect</code></td><td><code>detect_anomalies</code></td><td>DATA_TRANSFORM</td><td><code>detect_anomalies_v1</code></td><td><code>detect.tax_anomalies</code></td><td>finance.tax_lead</td></tr>
+        <tr><td>9</td><td><code>reconcile</code></td><td><code>reconcile_bi_cqt</code></td><td>DATA_TRANSFORM</td><td><code>reconcile_bi_cqt_v1</code></td><td><code>reconcile.bi_cqt</code></td><td>finance.tax_lead</td></tr>
+        <tr><td>10</td><td><code>report</code></td><td><code>write_reports</code></td><td>DATA_TRANSFORM</td><td><code>report_writer_v1</code></td><td><code>report.tax_excel</code></td><td>finance.tax_lead</td></tr>
+        <tr><td>11</td><td><em>(NEW gate)</em></td><td><code>GovernanceAgent.evaluate</code></td><td>GOVERNANCE_POLICY</td><td><code>governance_finance_v1</code></td><td><code>policy.evaluate</code></td><td>platform.admin</td></tr>
+        <tr><td>12</td><td><code>resubmit_approval</code></td><td><em>(approval gate)</em></td><td>HUMAN</td><td><code>human_approver</code></td><td><code>approve.tax_resubmit</code></td><td>finance.approver</td></tr>
+        <tr><td>13</td><td><code>resubmit_invoices</code> (on_approve)</td><td><code>resubmit_invoices</code></td><td>API_SERVICE</td><td><code>api_einvoice_resubmit</code></td><td><code>resubmit.einvoice</code></td><td>finance.tax_lead</td></tr>
+      </tbody>
+    </table>
+    <h3>Capability namespace convention</h3>
+    <p><code>&lt;verb&gt;.&lt;noun&gt;</code> hoặc <code>&lt;domain&gt;.&lt;noun&gt;</code>. Ví dụ: <code>fetch.cqt</code>, <code>transform.bi</code>, <code>approve.tax_resubmit</code>, <code>policy.evaluate</code>. Các use-case khác (Long Châu, Bank) sẽ thêm capability mới (<code>fetch.bank_statement</code>, <code>reconcile.bank_erp</code>) trên cùng convention.</p>
+    <div class="callout">
+      <strong>Senior review update 2026-05-18 (Round 3):</strong> dot namespace là canonical capability format cho toàn system. Các alias cũ như <code>map_columns</code>, <code>policy_check</code>, <code>approve</code> phải được migrate hoặc map tạm trong registry, nhưng DSL mới chỉ dùng <code>map.columns</code>, <code>policy.evaluate</code>, <code>approve.tax_resubmit</code>. <strong>Display names finalized</strong>: 13 tên không dấu, có nghĩa — xem §4A bảng. Các tên cũ trong drafts trước (An Bao, An Tue, An Long, An Dao, An Lam, An Khang, An Minh ở vị trí khác, An Chi) đã đổi để đảm bảo unambiguous khi viết không dấu.
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="strategy">
+    <h2>4. Strategy — backward-compat first</h2>
+    <h3>Nguyên tắc</h3>
+    <ol>
+      <li><strong>Không sửa <code>finance.tax_reconciliation.v1.json</code>.</strong> Production runs cũ phải pass acceptance tests AC1-AC6 không thay đổi.</li>
+      <li><strong>Tạo <code>finance.tax_reconciliation.v2.json</code> opt-in.</strong> v2 = v1 + thêm field <code>capability</code> trên mỗi step + 1 step <code>governance_gate</code> mới trước resubmit + (MA-3b) field <code>depends_on</code> để parallel DAG.</li>
+      <li><strong>AgentRuntime là single boundary cho mọi invocation.</strong> Adapter (activity/class/langgraph/human/external/composite) không tự audit/policy/idempotency — runtime owns. Composite_graph adapter dispatch via Temporal child workflow; parent invocation status mirrors child run terminal status.</li>
+      <li><strong>Contribution + handoff recording bật mặc định</strong> cho cả v1 và v2. Insert async cho normal step (&lt; 5ms p99); sync durable cho risky action.</li>
+      <li><strong>GovernanceAgent (An Trung) evaluate trên action risky</strong> (resubmit, live_fetch). Resubmit hóa đơn thiếu lên e-invoice luôn cần Người duyệt (Human, role <code>finance.tax_lead</code>) review + approve trước khi An Long submit; không auto-submit theo threshold.</li>
+      <li><strong>Risky action fail-closed:</strong> nếu pre-action audit / policy decision / idempotency key per-entity / Human approval không persist durable → status='blocked', An Long không gọi external. Compensation: Người duyệt + Platform Eng manual review.</li>
+      <li><strong>v1 sunset có roadmap</strong>: sau khi v2 chạy stable 1 sprint + UAT pass, v1 deprecated nhưng không xoá (giữ cho replay/audit cũ).</li>
+      <li><strong>Deadcode cleanup sau v2 stable</strong>: khi v2 chạy OK và UAT pass, tạo cleanup task để remove/deprecate deadcode quanh v1 runtime paths, nhưng vẫn giữ template/artifacts cần cho replay/audit.</li>
+    </ol>
+
+    <h3>Phasing</h3>
+    <p>6 sub-sprint, bắt đầu bằng MA-0 (mở rộng để cover Phase 4A code + AgentRuntime baseline, 1.5–2 tuần). MA-3 chia thành MA-3a (router sequential) + MA-3b (parallel DAG) để giảm rủi ro workflow.py refactor:</p>
+    <table>
+      <thead><tr><th>Sub-sprint</th><th>Tuần</th><th>Layer thêm vào</th><th>Visible diff cho user</th></tr></thead>
+      <tbody>
+        <tr><td>MA-0 Platform contract + Phase 4A code</td><td>1.5–2</td><td>AgentRuntime + 9 normalized tables + schema registry + idempotency + retry semantics + cross-process correlation + observability standard. Worker.py rewrite. Phase 4A DB persistence complete.</td><td>Không đổi UX — đây là baseline foundation.</td></tr>
+        <tr><td>MA-1 Registry binding</td><td>1</td><td>13 agent_id + display_name + risk_level seed; find_by_activity fallback cho v1; audit timeline thêm Agent column.</td><td>Audit log có cột "Agent" với display_name (An Quang, An Hoa, ...).</td></tr>
+        <tr><td>MA-2 Contributions + Inbox + Work Graph</td><td>1</td><td>Bảng <code>contributions</code> + <code>handoff_events</code> auto-record; Inbox endpoint; Run Detail thêm Agent Work Graph (DAG via @xyflow/react v12).</td><td>Run Detail page hiện DAG đầy đủ + "Ai đã làm gì" timeline.</td></tr>
+        <tr><td>MA-3a Router + v2 sequential</td><td>1</td><td>v2 template opt-in; AgentRouter dispatch <code>map.columns</code>; v2 chạy sequential (chưa parallel).</td><td>Preview page có badge "AI agent: An Linh"; UI báo "AI không khả dụng" khi fallback An Tri.</td></tr>
+        <tr><td>MA-3b Parallel DAG</td><td>1.5</td><td>workflow.py refactor sang DAG scheduler; CQT/e-invoice/BI fetch chạy song song; transform_cqt + transform_bi parallel.</td><td>Run wall-time giảm rõ rệt; Work Graph hiện 3 node "running" cùng lúc.</td></tr>
+        <tr><td>MA-4 GovernanceAgent + Resubmit</td><td>1</td><td>Step <code>governance_gate</code> + Human review mandatory cho resubmit; fail-closed rule applied; audit drilldown UI.</td><td>Approval card hiện "Policy: finance_resubmit_v1 — Allow"; resubmit chỉ chạy sau Người duyệt approve.</td></tr>
+      </tbody>
+    </table>
+    <div class="callout">
+      <strong>Quan trọng:</strong> MA-0 là architecture foundation, không phải design-only gate. Đây là baseline cho 5+ năm phát triển multi-agent — bao gồm code thật. Nếu MA-3b hoặc MA-4 phải pause, MA-0+MA-1+MA-2+MA-3a vẫn ship được standalone — đã đủ giá trị (audit "ai đã làm gì" + DAG visualization + capability dispatch).
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="identity">
+    <h2>4A. Agent identity &amp; naming model</h2>
+    <p>Multi-agent system cần có danh tính giao tiếp được với Human, nhưng audit và routing vẫn phải dùng ID kỹ thuật ổn định. Vì vậy mỗi agent có 2 lớp danh tính:</p>
+    <ul>
+      <li><code>agent_id</code>: stable, machine-readable, không đổi sau khi đã xuất hiện trong audit. Ví dụ <code>reconcile_bi_cqt_v1</code>.</li>
+      <li><code>display_name</code>: tên giao tiếp với Human và agent khác. Bắt buộc:
+        <ol>
+          <li>Tiếng Việt <strong>không dấu</strong> (ASCII-safe — không cần field ascii riêng).</li>
+          <li>Có nghĩa rõ khi viết không dấu — không dùng từ ambiguous như <em>Bao</em>, <em>Dao</em>, <em>Quan</em>; không dùng từ chỉ có nghĩa khi có dấu (ví dụ <em>Tue</em> phải có dấu mới thành <em>Tuệ</em> = trí tuệ).</li>
+          <li>Bắt đầu bằng tiền tố <strong>An</strong>; unique trong toàn registry.</li>
+        </ol>
+      </li>
+    </ul>
+    <p>Quy ước này giúp phân biệt System Agent với Human trong notification, inbox, audit timeline và conversation UI. Human role không dùng prefix <code>An</code>; dùng tên Việt rõ vai trò (ví dụ <em>Người duyệt</em>).</p>
+
+    <h3>Schema additions</h3>
+    <pre><code>AgentSpec {
+  agent_id: string              // stable technical id, immutable after first audit row
+  display_name: string          // "An Quang" — ASCII-safe Vietnamese, unique
+  family: AgentFamily
+  kind: AgentKind
+  capabilities: Capability[]
+  owner_role: string
+  version: string               // semver, e.g. "1.0.0"
+  status: "active" | "paused" | "retired"
+}</code></pre>
+    <p>DB migration Phase 4A cần thêm <code>display_name VARCHAR(128) NOT NULL</code> với unique index (case-insensitive collation). Audit envelope luôn snapshot <code>display_name_at_decision</code> tại invocation start; rename trong registry KHÔNG affect audit rows đã ghi.</p>
+
+    <h3>Finance Tax FPTShop initial names (production set)</h3>
+    <table>
+      <thead><tr><th>agent_id</th><th>display_name</th><th>Nghĩa (không dấu)</th><th>Vai trò giao tiếp</th></tr></thead>
+      <tbody>
+        <tr><td><code>automation_cqt_browser</code></td><td>An Quang</td><td>quang = ánh sáng</td><td>Lấy dữ liệu CQT từ portal thuế.</td></tr>
+        <tr><td><code>automation_einvoice_browser</code></td><td>An Lan</td><td>lan = hoa lan / thanh nhã</td><td>Lấy dữ liệu hóa đơn điện tử lỗi.</td></tr>
+        <tr><td><code>automation_bi_browser</code></td><td>An Phong</td><td>phong = phong phú / gió</td><td>Lấy dữ liệu BI bán hàng.</td></tr>
+        <tr><td><code>workflow_runtime_default</code></td><td>An Tin</td><td>tin = tin cậy</td><td>Điều phối workflow, dependency và retry.</td></tr>
+        <tr><td><code>transform_cqt_v1</code></td><td>An Thu</td><td>thu = thu thập / mùa thu</td><td>Chuẩn hóa dữ liệu CQT.</td></tr>
+        <tr><td><code>transform_bi_v1</code></td><td>An Cao</td><td>cao = cao thượng / cao cả</td><td>Chuẩn hóa dữ liệu BI.</td></tr>
+        <tr><td><code>ai_mapping_agent</code></td><td>An Linh</td><td>linh = nhanh nhạy / linh hoạt</td><td>Gợi ý mapping cột bằng AI, recommend-only.</td></tr>
+        <tr><td><code>heuristic_mapping_agent</code></td><td>An Tri</td><td>tri = tri thức</td><td>Mapping dự phòng khi AI unavailable.</td></tr>
+        <tr><td><code>detect_anomalies_v1</code></td><td>An Minh</td><td>minh = sáng suốt</td><td>Phát hiện gap, lỗi logic và hóa đơn chưa phát hành.</td></tr>
+        <tr><td><code>reconcile_bi_cqt_v1</code></td><td>An Hoa</td><td>hoa = hài hòa</td><td>Đối soát BI-CQT.</td></tr>
+        <tr><td><code>report_writer_v1</code></td><td>An Vinh</td><td>vinh = vinh dự</td><td>Xuất báo cáo Excel.</td></tr>
+        <tr><td><code>governance_finance_v1</code></td><td>An Trung</td><td>trung = trung thành / trung tâm</td><td>Kiểm tra chính sách và accountability.</td></tr>
+        <tr><td><code>api_einvoice_resubmit</code></td><td>An Long</td><td>long = con rồng / long lanh</td><td>Gửi lại hóa đơn sang e-invoice/CQT sau approval.</td></tr>
+        <tr><td><code>human_approver</code></td><td>Người duyệt</td><td>(Human role)</td><td>Không dùng prefix An. Có thể resolve runtime sang tên người duyệt thực tế.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Notification language</h3>
+    <pre><code>Chào anh/chị, em là An Hoa, System Agent phụ trách đối soát thuế.
+Em đã đối soát xong kỳ 01/05/2026 - 15/05/2026.
+Kết quả có 37 case không hợp lệ cần review.
+Em đã bàn giao hồ sơ cho An Trung kiểm tra chính sách trước khi gửi anh/chị duyệt.</code></pre>
+    <p>Message phải luôn nêu <code>display_name</code>, agent family/kind khi cần, việc vừa hoàn thành, số liệu chính, next owner và action Human cần làm.</p>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="runtime-ux">
+    <h2>4B. Runtime UX — workflow đang chạy</h2>
+    <p>Khi user chạy workflow, UI không chỉ hiện step list tuyến tính mà phải hiện <strong>work graph</strong>: mỗi công việc đang do agent nào handle, trạng thái hiện tại, dependency, evidence và next handoff.</p>
+
+    <h3>Run Detail layout additions</h3>
+    <ul>
+      <li><strong>Agent Work Graph:</strong> DAG graph first-class hiển thị node theo step/task. Component reuse <code>@xyflow/react</code> 12.10.2 đã install bởi Sprint 14 Builder (overnight track 9, commit <code>04fcc5f</code>) — không cần dep mới. Node có agent avatar initials, <code>display_name</code>, capability, status và thời gian.</li>
+      <li><strong>Active Work Panel:</strong> danh sách các agent đang chạy song song. Ví dụ An Quang lấy CQT, An Lan lấy e-invoice, An Phong lấy BI cùng lúc vì không block nhau.</li>
+      <li><strong>Dependency chips:</strong> mỗi task hiện <code>waiting_for</code>. Ví dụ An Thu chờ An Quang; An Cao chờ An Phong; An Hoa chờ An Thu + An Cao + An Minh.</li>
+      <li><strong>Handoff feed:</strong> log giao tiếp agent-to-agent và agent-to-human theo ngôn ngữ tự nhiên ngắn gọn, kèm structured event để audit.</li>
+      <li><strong>Evidence drawer:</strong> click vào task để xem artifact/evidence_uri, input/output summary, retry history, policy decision nếu có.</li>
+      <li><strong>Human call-to-action:</strong> khi cần duyệt, card hiển thị agent gửi yêu cầu, summary, policy status, số case cần review và nút approve/reject.</li>
+    </ul>
+
+    <h3>Status model</h3>
+    <table>
+      <thead><tr><th>Status</th><th>Ý nghĩa UX</th><th>Ví dụ copy</th></tr></thead>
+      <tbody>
+        <tr><td><code>queued</code></td><td>Đã có trong DAG nhưng dependency chưa sẵn sàng.</td><td>An Hoa đang chờ dữ liệu từ An Thu và An Cao.</td></tr>
+        <tr><td><code>ready</code></td><td>Dependency đã xong, scheduler có thể dispatch.</td><td>An Vinh đã sẵn sàng xuất báo cáo.</td></tr>
+        <tr><td><code>running</code></td><td>Agent đang xử lý.</td><td>An Phong đang tải dữ liệu BI.</td></tr>
+        <tr><td><code>waiting</code></td><td>Agent chờ external system hoặc Human.</td><td>An Trung đang chờ Người duyệt review.</td></tr>
+        <tr><td><code>succeeded</code></td><td>Agent hoàn thành và đã ghi contribution.</td><td>An Hoa đã đối soát xong.</td></tr>
+        <tr><td><code>failed</code></td><td>Agent lỗi sau retry hoặc lỗi không retry được.</td><td>An Quang không lấy được CQT do session hết hạn.</td></tr>
+        <tr><td><code>skipped</code></td><td>Guard false hoặc policy deny/branch không chạy.</td><td>An Long không gửi lại hóa đơn vì policy deny.</td></tr>
+        <tr><td><code>blocked</code></td><td>Pre-action audit/policy/idempotency không persist được; task không được dispatch (fail-closed).</td><td>An Long bị block vì pre-action audit chưa ghi durable.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Runtime API shape</h3>
+    <pre><code>GET /api/runs/{id}/agent-work
+{
+  "run_id": "run_abc",
+  "nodes": [
+    {
+      "task_id": "fetch_bi_source",
+      "agent_id": "automation_bi_browser",
+      "display_name": "An Phong",
+      "capability": "fetch.bi",
+      "status": "running",
+      "depends_on": [],
+      "started_at": "...",
+      "finished_at": null,
+      "summary": "Dang tai du lieu BI"
+    }
+  ],
+  "edges": [
+    { "from": "fetch_bi_source", "to": "transform_bi", "type": "data" }
+  ],
+  "handoffs": []
+}</code></pre>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="handoff">
+    <h2>4C. Agent handoff &amp; parallel execution</h2>
+    <p>Agent không gọi nhau tự do trực tiếp. Mọi giao tiếp agent-to-agent đi qua Workflow Runtime (<code>An Tin</code>) để giữ determinism, audit, retry và policy gate. Agent phát ra <code>TaskContribution</code> + <code>HandoffEvent</code>; runtime dựa vào DAG dependency để dispatch task tiếp theo.</p>
+
+    <h3>Handoff contract</h3>
+    <pre><code>HandoffEvent {
+  run_id: string
+  from_agent_id: string
+  to_agent_id?: string
+  to_capability?: string
+  task_id: string
+  next_task_id?: string
+  status: "ready" | "blocked" | "needs_human" | "completed"
+  message: string
+  evidence_uri?: string
+  output_refs: string[]
+  created_at: datetime
+}</code></pre>
+
+    <h3>Execution DAG for FPTShop tax</h3>
+    <pre><code>Parallel group A (no deps):
+  An Quang fetch.cqt       ┐
+  An Lan   fetch.einvoice  ├─&gt; An Tin resolve_inputs
+  An Phong fetch.bi        ┘
+
+Parallel group B (after resolve_inputs):
+  An Thu  transform.cqt  ┐
+  An Cao  transform.bi   ┘
+
+Sequential / dependent:
+  An Minh detect.tax_anomalies
+  An Hoa  reconcile.bi_cqt
+  An Vinh report.tax_excel
+  An Trung  policy.evaluate (governance gate)
+  Người duyệt approve.tax_resubmit (HUMAN)
+  An Long resubmit.einvoice (fail-closed)</code></pre>
+    <p>Runtime chỉ chạy song song các node có <code>depends_on=[]</code> hoặc toàn bộ dependency đã <code>succeeded</code>. Nếu một node trong parallel group fail, downstream dependent nodes chuyển <code>blocked</code>; các node độc lập còn lại có thể tiếp tục để giữ evidence.</p>
+
+    <h3>Example handoff messages</h3>
+    <pre><code>An Quang → An Tin:
+Em da lay xong du lieu CQT cho 3 phap nhan, co 2 file evidence. Anh/chi co the xem trong artifact CQT.
+
+An Phong → An Cao:
+Em da tai xong file BI va ban giao cho An Cao chuan hoa du lieu.
+
+An Hoa → An Trung:
+Em da doi soat xong BI-CQT. Co 37 case khong hop le, can An Trung kiem tra policy truoc khi gui Nguoi duyet.
+
+An Trung → Nguoi duyet:
+Chao anh/chi, em la An Trung, System Agent kiem tra chinh sach.
+Policy finance_resubmit_v1 yeu cau review 37 case truoc khi gui lai hoa don. Nho anh/chi vao phe duyet.</code></pre>
+
+    <h3>Implementation notes</h3>
+    <ul>
+      <li>MA-1 thêm <code>display_name</code> vào registry và audit event payload (snapshot at write-time).</li>
+      <li>MA-2 thêm bảng <code>handoff_events</code> normalized (xem §4E data entities); audit không dồn vào generic JSON payload.</li>
+      <li>MA-3 v2 template thêm <code>depends_on</code> optional trên step để runtime biết nhóm parallel và unblock downstream.</li>
+      <li>MA-4 policy/gate handoff phải durable trước khi gửi Human notification hoặc chạy action risky.</li>
+    </ul>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="agent-onboarding">
+    <h2>4D. Agent onboarding (link)</h2>
+    <p>Agent onboarding playbook là tài liệu platform riêng, single source of truth: <a href="../agents/onboarding-playbook.html"><code>docs/agents/onboarding-playbook.html</code></a>. Mọi thay đổi về agent architecture, handler adapter, audit contract, naming convention hoặc workflow-builder behavior phải update playbook đó cùng ADR/SDD liên quan trước khi code thay đổi được merge.</p>
+    <p><strong>Tóm tắt cho plan này:</strong></p>
+    <ul>
+      <li><strong>6 agent implementation types:</strong> activity, class, langgraph, human_task, external_service, composite_graph.</li>
+      <li><strong>Manifest-first:</strong> agent declared trong <code>agent.yaml</code> với agent_id, display_name, kind, family, capabilities, handler.type/ref, schema refs và risk_level.</li>
+      <li><strong>Mandatory audit envelope:</strong> mọi invocation đi qua AgentRuntime; không adapter nào tự audit ad hoc. Xem §4E.</li>
+      <li><strong>Risky action fail-closed:</strong> nếu pre-action audit/policy/idempotency không persist được, action không chạy. Xem §4E.</li>
+      <li><strong>Documentation governance:</strong> agent type mới / capability convention mới / audit field mới / workflow-builder behavior mới đều phải update playbook trước khi merge code.</li>
+    </ul>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="runtime-contract">
+    <h2>4E. AgentRuntime, data &amp; middleware contract</h2>
+    <p>Architecture Board Round 1 yêu cầu formalize platform contract trước implementation. Section này fold P0/P1 board findings vào plan chính: mọi agent production chạy qua <code>AgentRuntime</code>, mọi input/output qua schema boundary, mọi risky action fail-closed nếu audit/policy/idempotency không durable. AgentRuntime <strong>thay thế</strong> wrapper hiện có trong <code>services/runtime/worker.py:all_activities()</code> — không thêm layer thứ hai.</p>
+
+    <h3>AgentRuntime interface (Pydantic 2.5+)</h3>
+    <pre><code>from typing import Literal, Protocol
+from pydantic import BaseModel, ConfigDict, Field
+
+class AgentContext(BaseModel):
+    """Per-invocation context. Constructed by AgentRuntime, immutable after start."""
+    model_config = ConfigDict(frozen=True)
+
+    run_id: str
+    task_id: str
+    workflow_id: str
+    capability: str
+    requested_agent_id: str | None = None
+    actor: str | None = None
+    roles: list[str] = []
+    correlation_id: str                  # propagated to browser worker, OTel trace
+    invocation_id: str                   # stable across Temporal retry attempts
+    attempt: int = 1                     # Temporal activity attempt number
+    policy_context: dict = {}            # variables consumed by PolicyEngine.evaluate
+    schema_refs: dict[str, str] = {}     # input/output schema refs from manifest
+
+class AgentResult(BaseModel):
+    """Returned by every adapter. Runtime persists, validates, and decides next dispatch
+    purely from DAG `depends_on` — adapter does NOT trigger downstream agents directly."""
+    status: Literal["succeeded", "failed", "skipped", "waiting", "blocked"]
+    outputs: dict = {}
+    evidence_refs: list[str] = []
+    handoff_message: str | None = None   # natural-language for handoff feed
+    error_code: str | None = None
+    error_detail: str | None = None
+    output_hash: str | None = None       # SHA-256 of canonical outputs JSON
+
+class AgentHandler(Protocol):
+    async def execute(self, ctx: AgentContext, inputs: dict) -> AgentResult: ...
+
+class AgentRuntime:
+    async def invoke(self, agent: AgentSpec, ctx: AgentContext, inputs: dict) -> AgentResult:
+        """Single invocation boundary. Pseudo-code:
+
+        1. resolve_invocation(ctx.invocation_id):
+             - existing succeeded row + matching input_hash → idempotent return cached output
+             - existing running row + same attempt → resume
+             - else create new row status='queued'
+        2. validate input against schema_refs.input
+        3. if agent.risk_level in {'sensitive','risky_action'}:
+             policy_decision = await policy_engine.evaluate(agent, ctx, inputs)
+             persist policy_decision row durable BEFORE executing
+             if policy_decision.effect == 'deny': return blocked AgentResult
+        4. if agent.risk_level == 'risky_action':
+             persist pre-action audit row durable
+             ensure idempotency keys (per business entity, see below)
+             if any of [audit, policy_decision, idempotency] not durable: return blocked
+        5. update invocation row status='running', persist
+        6. result = await adapter.execute(ctx, inputs)   # via Adapter Registry
+        7. validate result.outputs against schema_refs.output
+        8. compute result.output_hash
+        9. persist contributions row + handoff_event (if next task ready)
+       10. persist post-action audit row + invocation row status=result.status
+       11. return result
+        """
+        ...</code></pre>
+
+    <h3>Idempotency key — per business entity, not per step</h3>
+    <pre><code># Step-level (only for steps with single side-effect):
+key = f"{run_id}:{task_id}:{action}"
+
+# Business-entity nested side-effects (e.g. resubmit hóa đơn — 1 step submits N invoices):
+key_per_entity = f"{run_id}:{task_id}:{action}:{entity_type}:{entity_id}"
+
+# Example: resubmit_invoices step processes 37 invoices →
+# 37 idempotency keys, one per invoice_id. Retry of the step
+# re-tries only the keys without a matching success row.
+</code></pre>
+    <p>Adapter cho external side effect (An Long e-invoice resubmit) phải iterate per-entity, check key trước mỗi gọi external, và <strong>không bao giờ</strong> assume "step retried = full reprocess". Idempotency keys persist trong table <code>idempotency_keys</code> (xem data entities).</p>
+
+    <h3>Retry semantics — invocation_id stable, output_hash idempotent</h3>
+    <ul>
+      <li><code>invocation_id</code> được sinh ở Temporal workflow level (deterministic from <code>run_id + task_id + attempt-counter</code>) → stable across Temporal activity retry attempts.</li>
+      <li>Khi Temporal retry activity, AgentRuntime nhận lại cùng <code>invocation_id</code> + <code>attempt += 1</code>.</li>
+      <li>Nếu invocation_id row đã có <code>status='succeeded'</code> + matching <code>input_hash</code> → AgentRuntime return cached <code>AgentResult</code> (no re-execute, no duplicate side effect).</li>
+      <li>Nếu row có <code>status='running'</code> + same attempt → adapter resume (cho composite/long-running).</li>
+      <li>Nếu row có <code>status='failed'</code> + retry → fresh execute với <code>attempt += 1</code>; idempotency keys vẫn được honor để tránh duplicate side effect.</li>
+    </ul>
+
+    <h3>Schema registry strategy (MA-0 deliverable, Platform Architect owns)</h3>
+    <p>Production agents bắt buộc có versioned input/output schemas. Format quyết định:</p>
+    <ul>
+      <li><strong>Format:</strong> Pydantic 2.5+ <code>BaseModel</code> classes trong <code>services/runtime/schemas/&lt;domain&gt;/&lt;name&gt;_v&lt;n&gt;.py</code>. Pydantic generates JSON Schema cho UI/builder catalog auto.</li>
+      <li><strong>Ref format:</strong> <code>&lt;domain&gt;.&lt;name&gt;.&lt;direction&gt;.v&lt;n&gt;</code>, e.g. <code>tax.reconcile_bi_cqt.input.v1</code>.</li>
+      <li><strong>Resolution:</strong> module-level dict <code>SCHEMA_REGISTRY: dict[str, type[BaseModel]]</code> populated bởi import-side-effect (decorator <code>@schema(ref="...")</code>).</li>
+      <li><strong>Versioning:</strong> additive changes → bump minor in BaseModel docstring; breaking → new <code>_v&lt;n+1&gt;.py</code> file. Old version giữ cho replay.</li>
+      <li><strong>Validation cost budget:</strong> &lt; 1ms cho input + 1ms cho output trên típ payload &lt; 100KB. Benchmarked in MA-0 contract tests.</li>
+    </ul>
+
+    <h3>Adapter registry — 6 implementation types</h3>
+    <pre><code>ADAPTER_REGISTRY: dict[str, type[AgentHandler]] = {
+    "activity":          ActivityAdapter,         # wraps Temporal @activity.defn from services/runtime/activities/
+    "class":             ClassAdapter,            # imports class.path, calls .execute()
+    "langgraph":         LangGraphAdapter,        # invokes compiled graph
+    "human_task":        HumanTaskAdapter,        # creates inbox row, returns waiting; resumed by approval signal
+    "external_service":  ExternalServiceAdapter,  # HTTP/WS to browser worker / external API; correlation_id propagated
+    "composite_graph":   CompositeGraphAdapter,   # starts Temporal child workflow; parent invocation status mirrors child
+}</code></pre>
+    <p>Composite graph adapter dispatches via <code>client.start_workflow(child_workflow_id, ...)</code>; parent <code>invocation</code> row status mirrors child run terminal status. Retry policy + timeout inherited từ parent unless agent manifest overrides.</p>
+
+    <h3>Cross-process correlation (browser worker)</h3>
+    <p>Automation agents (An Quang, An Lan, An Phong) execute trong browser-worker pod ngoài API/runtime pod. Correlation:</p>
+    <ul>
+      <li>API/runtime pod: AgentRuntime tạo invocation row <code>status='running'</code>, sinh <code>correlation_id</code> (UUID), gửi qua WebSocket header tới browser worker.</li>
+      <li>Browser worker: nhận correlation_id, gắn vào mọi log/OTel span; ghi audit qua callback HTTP về API pod (<code>POST /api/internal/agent-invocations/{id}/progress</code>) thay vì tự ghi DB.</li>
+      <li>Khi browser worker hoàn tất hoặc fail: gọi <code>POST /api/internal/agent-invocations/{id}/finish</code> với output + evidence_refs; AgentRuntime trên API pod finalize invocation row + contributions.</li>
+      <li>Network failure: timeout từ AgentRuntime side → invocation status='failed' + error_code='browser_worker_timeout'; Temporal retry sẽ tạo invocation_id mới.</li>
+    </ul>
+
+    <h3>Middleware chain</h3>
+    <table>
+      <thead><tr><th>Order</th><th>Middleware</th><th>Required behavior</th><th>Priority</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Correlation</td><td>Attach <code>correlation_id</code>, run_id, task_id, invocation_id, attempt to logs/audit/metrics. Propagate to browser worker via WebSocket header.</td><td>P0</td></tr>
+        <tr><td>2</td><td>Idempotent resolve</td><td>Resolve invocation_id row: cached success → return; running → resume; failed → fresh execute with attempt+=1.</td><td>P0</td></tr>
+        <tr><td>3</td><td>Schema validation (input)</td><td>Validate inputs before handler using <code>schema_refs.input</code>.</td><td>P0</td></tr>
+        <tr><td>4</td><td>Policy gate</td><td>For risk_level ∈ {sensitive, risky_action}, evaluate policy before execution; persist <code>policy_decisions</code> row durable.</td><td>P0</td></tr>
+        <tr><td>5</td><td>Pre-action audit</td><td>Risky actions must persist intent (audit row + idempotency keys per entity) before handler starts.</td><td>P0</td></tr>
+        <tr><td>6</td><td>Adapter invocation</td><td>Run via Adapter Registry (6 types).</td><td>P0</td></tr>
+        <tr><td>7</td><td>Schema validation (output)</td><td>Validate outputs after handler using <code>schema_refs.output</code>; compute output_hash.</td><td>P0</td></tr>
+        <tr><td>8</td><td>Contribution/handoff</td><td>Persist <code>contributions</code> row + <code>handoff_events</code> row after result; runtime decides next dispatch via DAG <code>depends_on</code> only.</td><td>P0</td></tr>
+        <tr><td>9</td><td>Post-action audit</td><td>Persist outcome, evidence refs, output hash and error state into invocation row + audit_events.</td><td>P0</td></tr>
+        <tr><td>10</td><td>Notification</td><td>Send agent-to-human message only after durable audit/handoff exists. Renders display_name_at_decision.</td><td>P1</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Required data entities</h3>
+    <table>
+      <thead><tr><th>Entity</th><th>Purpose</th><th>Phase</th></tr></thead>
+      <tbody>
+        <tr><td><code>agents</code></td><td>Stable agent identity, display name, kind, family, owner, status, version, risk_level default.</td><td>MA-0/MA-1</td></tr>
+        <tr><td><code>capabilities</code></td><td>Catalog of draggable skills with schema refs and risk level.</td><td>MA-0</td></tr>
+        <tr><td><code>agent_capabilities</code></td><td>Many-to-many binding/ranking between agents and capabilities.</td><td>MA-0/MA-1</td></tr>
+        <tr><td><code>agent_invocations</code></td><td>Every agent execution attempt: invocation_id, run_id, task_id, agent_id, capability, attempt, status, input_hash, output_hash, started_at, finished_at, correlation_id, error_code.</td><td>MA-0/MA-2</td></tr>
+        <tr><td><code>contributions</code></td><td>Business-level contributor/reviewer/accountable records, FK invocation_id.</td><td>MA-2</td></tr>
+        <tr><td><code>handoff_events</code></td><td>Agent-to-agent or agent-to-human communication, FK invocation_id.</td><td>MA-2</td></tr>
+        <tr><td><code>policy_decisions</code></td><td>Policy effect, reason, accountable_role, policy_name, policy_version, input_hash, decision_hash, FK invocation_id.</td><td>MA-0/MA-4</td></tr>
+        <tr><td><code>idempotency_keys</code></td><td>Per-business-entity keys: key (PK), invocation_id, entity_type, entity_id, status (pending/succeeded/failed), result_hash. Prevents duplicate external side effects.</td><td>MA-0/MA-4</td></tr>
+        <tr><td><code>evidence_refs</code></td><td>Artifact URI, content_hash, mime_type, producer_invocation_id, retention_class.</td><td>MA-2/MA-4</td></tr>
+        <tr><td><code>audit_events</code></td><td>Append-only export/event stream referencing normalized entities by FK rather than free-form JSON.</td><td>MA-0+</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Fail-closed risky action rule</h3>
+    <div class="callout danger">
+      <strong>Board P0 incorporated:</strong> risky actions (resubmit hóa đơn, portal submit, ERP update, delete, payout, permission changes) chỉ chạy khi <strong>tất cả</strong> các pre-condition sau đã persist durable: (1) policy decision với effect ∈ {allow, escalate}, (2) human approval khi policy yêu cầu, (3) pre-action audit row, (4) idempotency key per business entity. Nếu bất kỳ điều kiện nào fail-to-persist → AgentRuntime set status='blocked', không gọi adapter, downstream side-effect tasks không chạy. Compensation/manual recovery: Người duyệt + Platform Eng review blocked invocation, manually mark resolved.
+    </div>
+
+    <h3>Compatibility rule</h3>
+    <p>Workflow templates store durable intent as <code>capability</code> và optional pinned/candidate agents as <code>candidate_agents</code>. Router may select a newer compatible agent only if input/output schema_refs are forward-compatible (subset của old fields hoặc additive) và policy allows. Audit always records actual <code>agent_id</code>, <code>display_name_at_decision</code> and <code>agent_version</code> tại invocation start (immutable snapshot).</p>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="sub-sprints">
+    <h2>5. Sub-sprints chi tiết</h2>
+
+    <h3>MA-0 — Platform Contract Hardening + Phase 4A code (1.5–2 tuần)</h3>
+    <p><strong>Goal:</strong> ship production-ready foundation cho mọi MA tiếp theo: AgentRuntime contract code, normalized data entities migrations, schema registry, idempotency, retry semantics, fail-closed risky-action rule, cross-process correlation, observability standard. Đây là khoản đầu tư baseline cho 5+ năm phát triển multi-agent.</p>
+    <ul>
+      <li><strong>Phase 4A code complete</strong> (was scaffold-only in overnight): implement <code>AgentRegistry.save_to_db()</code> + <code>load_from_db()</code> + <code>find_by_capability()</code> + <code>find_by_activity()</code> + <code>is_available()</code>; migration runner (extend <code>services/runtime/migrations.py</code>, no Alembic). Register/lookup throughput &lt; 1ms p99 trên 100 agents.</li>
+      <li><strong>AgentRuntime + AgentContext + AgentResult + AgentHandler</strong> theo §4E. <code>services/runtime/agents/runtime.py</code> mới. Pydantic 2.5+. Frozen contexts. Adapter Registry với 6 types.</li>
+      <li><strong>AgentRuntime replaces worker.py wrapper</strong>: rewrite <code>services/runtime/worker.py:all_activities()</code> để mỗi activity wrapper invoke qua <code>AgentRuntime.invoke(agent, ctx, inputs)</code> thay vì inline <code>_make()</code>. Backward-compat: nếu workflow_step không có <code>capability</code>, derive agent qua <code>registry.find_by_activity(name)</code> → fallback <code>workflow_runtime_default</code>.</li>
+      <li><strong>Migration tables</strong> (DDL + applied trên dev SQLite + prod Postgres):
+        <ul>
+          <li><code>agents</code> (extend Phase 4A overnight DDL: thêm <code>display_name VARCHAR(128) UNIQUE NOT NULL</code>, <code>risk_level VARCHAR(16) NOT NULL DEFAULT 'normal'</code>)</li>
+          <li><code>capabilities</code> + <code>agent_capabilities</code> (nếu chưa có từ Phase 4A overnight; verify schema)</li>
+          <li><code>agent_invocations</code> (PK invocation_id, FK agent_id, run_id, task_id, attempt, status, input_hash, output_hash, correlation_id, timestamps)</li>
+          <li><code>policy_decisions</code> (PK id, FK invocation_id, policy_name, version, effect, reason, accountable_role, decision_hash)</li>
+          <li><code>idempotency_keys</code> (PK key, FK invocation_id, entity_type, entity_id, status, result_hash)</li>
+          <li><code>handoff_events</code> (PK id, FK invocation_id, from_agent_id, to_agent_id, to_capability, message, output_refs JSON, status)</li>
+          <li><code>evidence_refs</code> (PK id, FK invocation_id producer, uri, content_hash, mime_type, retention_class)</li>
+          <li><code>contributions</code> (theo Phase 4B, FK invocation_id thay vì chỉ run_id+step_id)</li>
+        </ul>
+      </li>
+      <li><strong>Schema registry</strong>: <code>services/runtime/schemas/__init__.py</code> với <code>SCHEMA_REGISTRY: dict[str, type[BaseModel]]</code> + decorator <code>@schema(ref="...")</code>. Seed 4 schemas đầu tiên: <code>tax.transform_cqt.input.v1</code>, <code>tax.transform_cqt.output.v1</code>, <code>tax.reconcile_bi_cqt.input.v1</code>, <code>tax.reconcile_bi_cqt.output.v1</code> để verify pattern.</li>
+      <li><strong>Idempotency key library</strong>: <code>services/runtime/agents/idempotency.py</code> với <code>compute_key(run_id, task_id, action, entity_type, entity_id)</code>, <code>register_pending(key, invocation_id)</code>, <code>mark_succeeded(key, result_hash)</code>, <code>check_existing(key) → status</code>.</li>
+      <li><strong>Retry semantics</strong>: deterministic <code>invocation_id = sha256(f"{run_id}:{task_id}:{attempt}").hexdigest()[:32]</code> sinh từ Temporal workflow, propagated tới activity. AgentRuntime resolve cached success → return without re-execute.</li>
+      <li><strong>Cross-process correlation cho browser worker</strong>: thêm 2 internal API endpoints <code>POST /api/internal/agent-invocations/{id}/progress</code> và <code>POST /api/internal/agent-invocations/{id}/finish</code>; sửa <code>services/runtime/browser_worker.py</code> propagate <code>correlation_id</code> qua WebSocket header và callback HTTP. OTel trace span carries correlation_id across.</li>
+      <li><strong>Observability standard (P1 from board)</strong>: define correlation_id propagation rules, structured logging keys (run_id, task_id, invocation_id, agent_id, capability, correlation_id), OTel span naming convention (<code>agent.invoke</code>, <code>agent.adapter.&lt;type&gt;</code>, <code>agent.policy.evaluate</code>, <code>agent.handoff</code>). Owner SRE; document trong <code>docs/devops/observability-standard.md</code>.</li>
+      <li><strong>Workflow-builder catalog API contract (P1 from board)</strong>: stub endpoints <code>GET /api/agents</code>, <code>GET /api/capabilities</code> trả AgentSpec + Capability với schema_refs (resolved JSON Schema). Đầy đủ implementation defer to Sprint 14 builder code work, owner FE Tech Lead. MA-0 deliverable: API contract spec + 501 stub.</li>
+      <li><strong>Tests:</strong> <code>services/tests/test_ma0_*.py</code> — 25 tests covering: AgentRuntime lifecycle, idempotent resolve (cached succeed, running resume, failed retry), schema validation pass/fail, policy gate persists before execute, fail-closed risky action với 4 missing pre-conditions, cross-process correlation header propagation, retry với same invocation_id returns cached, idempotency keys per-entity, adapter registry resolves 6 types.</li>
+    </ul>
+    <p><strong>Files touched:</strong> ~25 files, ~1,800 LoC. <strong>Risk:</strong> medium — đây là baseline lớn. <strong>Mitigation:</strong> tests-first; backward-compat guarantee qua <code>find_by_activity</code> fallback; v1 template KHÔNG thay đổi behavior.</p>
+
+    <h3>MA-1 — Registry Binding (1 tuần)</h3>
+    <p><strong>Goal:</strong> 13 agent_id thật trong AgentRegistry với capabilities + display_name + risk_level đầy đủ; mọi step ghi <code>agent_id</code> vào audit log thông qua AgentRuntime (đã built ở MA-0); bind v1 template qua <code>find_by_activity</code> fallback để backward-compat hoàn hảo.</p>
+    <ul>
+      <li>Thêm <code>services/runtime/agents/bootstrap_finance.py</code>: hàm <code>register_finance_agents(registry)</code> được gọi trong <code>worker.py</code> startup. Idempotent. Register 13 AgentSpec theo §4A bảng + §3 mapping. Mỗi agent có <code>display_name</code>, <code>capabilities=[Capability(name="...", description="...")]</code>, <code>risk_level</code> ('normal' cho transform/detect/report; 'sensitive' cho fetch và governance; 'risky_action' cho api_einvoice_resubmit).</li>
+      <li>Naming validation rule: registry register-time check <code>display_name</code> matches regex <code>^An [A-Z][a-z]+( [A-Z][a-z]+)?$</code> hoặc whitelisted Human role pattern. Reject ambiguous như "An Bao", "An Tue". Test cover.</li>
+      <li>v1 backward-compat: <code>worker.py</code> AgentRuntime middleware (built ở MA-0) lookup <code>registry.find_by_activity(activity_name)</code> cho v1 template steps không có <code>capability</code> field. Fallback final: <code>workflow_runtime_default</code> nếu không match.</li>
+      <li>Sửa audit envelope render: thêm <code>display_name_at_decision</code> snapshot khi AgentRuntime tạo invocation row (immutable thereafter).</li>
+      <li>UI <code>RunDetail.jsx</code> + <code>pages-next/RunDetail.tsx</code>: audit timeline thêm cột Agent (display_name + agent kind chip, nhỏ, dưới step name). Component reuse từ Sprint 13 shadcn Badge (overnight track 8).</li>
+      <li>Tests: <code>services/tests/test_ma1_registry_binding.py</code> — 8 tests: 13 agents registered, mỗi capability mapping đúng (per §3), display_name validation rejects "An Bao"/"An Tue"/"An Dao", audit row has agent_id + display_name_at_decision sau 1 run smoke, find_by_activity fallback works cho v1, find_by_capability works cho v2 capability stubs, risk_level đúng cho từng agent, immutability of display_name_at_decision (rename agent → audit row unchanged).</li>
+    </ul>
+    <p><strong>Files touched:</strong> ~6 files, ~300 LoC. <strong>Risk:</strong> low (additive, MA-0 đã handle phần khó).</p>
+
+    <h3>MA-2 — Contribution Recording + Inbox API (1 tuần)</h3>
+    <p><strong>Goal:</strong> mỗi step run = 1 row contributions; UI Run Detail hiện chain "Ai đã làm gì"; <code>/api/inbox</code> endpoint thay thế /api/approvals (backward-compat).</p>
+    <ul>
+      <li>Migration: tạo bảng <code>contributions</code> theo DDL trong Phase 4B SDD §Design Decisions. Dùng existing migration mechanism trong <code>services/runtime/migrations.py</code> (không add Alembic mới — keep simple).</li>
+      <li>Sửa <code>services/runtime/executor.py</code> + <code>worker.py</code>: sau khi step kết thúc (succeeded hoặc failed), insert <code>agent_invocations</code> + 1 row contribution với <code>(run_id, step_id, invocation_id, agent_id, role="contributor", action=step_id, evidence_uri=artifact_path or None, decided_at=now)</code>. Normal steps có thể async; risky actions phải durable.</li>
+      <li>Approval handler: khi human decide approval → thêm row contribution role="reviewer" với <code>agent_id="human_approver"</code>, <code>evidence_uri=approval comment</code>.</li>
+      <li>Ghi <code>agent.handoff</code> event sau mỗi contribution thành công: from_agent, to_capability/to_agent, status, message, evidence_uri, output_refs. Risky action handoff phải durable trước khi workflow tiếp tục.</li>
+      <li>API endpoint mới <code>/api/runs/{id}/contributions</code> trả về danh sách ordered theo decided_at.</li>
+      <li>API endpoint mới <code>/api/runs/{id}/agent-work</code>: trả work graph nodes/edges + active agents + handoff feed cho Run Detail.</li>
+      <li>API endpoint mới <code>/api/inbox</code>: superset của <code>/api/approvals</code>. Hiện tại return cùng data, schema mở rộng để thêm task type khác về sau.</li>
+      <li>UI Run Detail: section "Agent Work Graph" + "Contribution Timeline" mới — node/timeline per task với agent badge, role badge, dependency chips, status và evidence link.</li>
+      <li>Tests: <code>services/tests/test_ma2_contributions.py</code> — 12 tests: insert auto cho mọi step type, role mapping (contributor cho activity, reviewer cho approval), inbox endpoint, contributions endpoint, backward-compat /api/approvals, async insert không block step latency >5ms (TBD: Platform Eng confirm budget).</li>
+    </ul>
+    <p><strong>Files touched:</strong> ~10 files, ~600 LoC. <strong>Risk:</strong> medium (sửa executor — phải test backward-compat kỹ).</p>
+
+    <h3>MA-3a — AgentRouter + v2 Template (Sequential) (1 tuần)</h3>
+    <p><strong>Goal:</strong> <code>finance.tax_reconciliation.v2.json</code> opt-in dispatch qua AgentRouter; MappingAgent gọi qua capability <code>map.columns</code> (không hardcode). v2 chạy sequential như v1, KHÔNG parallel — parallel DAG là MA-3b.</p>
+    <ul>
+      <li>Implement <code>services/runtime/agents/router.py</code> theo Phase 4C SDD §Design Decisions. <code>resolve(capability) → list[AgentSpec]</code>, <code>select(capability, context) → AgentSpec | None</code>, ranking dùng <code>agent_capabilities.priority</code> column từ MA-0 migration; tie-break: prefer non-AI cho deterministic; AI cho recommend.</li>
+      <li>Sửa <code>services/runtime/dsl.py</code>: <code>StepConfig</code> thêm field optional <code>capability: str | None</code> và <code>candidate_agents: list[str] | None</code>. Validation: nếu có capability thì step type phải support routing; capability format match <code>&lt;verb&gt;.&lt;noun&gt;</code> regex.</li>
+      <li>Route mọi v2 agent execution qua <code>AgentRuntime.invoke()</code> (đã built MA-0). Workflow.py không gọi adapter trực tiếp; pass capability + ctx vào AgentRuntime.</li>
+      <li>Tạo <code>templates/finance.tax_reconciliation.v2.json</code>: copy v1 + thêm <code>"capability"</code> field vào mỗi step (xem §6) + 1 step mới <code>governance_gate</code> (sẽ wire ở MA-4, ở MA-3a chỉ ghi capability="policy.evaluate" và để no-op AgentResult.skipped).</li>
+      <li>API endpoint <code>POST /uploads/preview</code>: trong xử lý mapping, gọi <code>router.select("map.columns", ctx)</code> thay vì import trực tiếp <code>MappingAgent</code>. Verify An Linh (MappingAgent) vẫn được chọn.</li>
+      <li>Health check: <code>AgentRegistry.is_available(agent_id)</code> theo Phase 4C SDD; cho An Linh, check Anthropic API reachable (timeout 2s).</li>
+      <li>Fallback chain: nếu An Linh unavailable, router trả An Tri (heuristic_mapping_agent, kind=DATA_TRANSFORM, capability=<code>map.columns</code>, ranking thấp hơn AI). UI báo "AI không khả dụng — đang dùng heuristic"; gửi FPTChat notification cho team IT AMS qua existing notification infrastructure (TBD: confirm IT AMS FPTChat channel ID + webhook).</li>
+      <li>Tests: <code>services/tests/test_ma3a_router.py</code> — 12 tests: routing happy path, fallback khi agent unavailable + UI message + FPTChat notification triggered, capability mismatch raises, v1 backward-compat (không capability → find_by_activity fallback), v2 template parse OK, v2 sequential dry-run produces same outputs as v1 trên sample_data (diff zero), preview endpoint uses router not direct import, candidate_agents hint honored when present.</li>
+    </ul>
+    <p><strong>Files touched:</strong> ~10 files, ~600 LoC. <strong>Risk:</strong> medium (DSL extension — phải test cả v1 + v2 paths).</p>
+
+    <h3>MA-3b — Parallel DAG Execution (1.5 tuần)</h3>
+    <p><strong>Goal:</strong> v2 template chạy parallel DAG (CQT/e-invoice/BI fetch song song; transform_cqt/transform_bi song song); workflow.py refactor để dispatch theo dependency graph thay vì sequential JSON order.</p>
+    <ul>
+      <li>Sửa <code>services/runtime/dsl.py</code>: thêm field optional <code>depends_on: list[str]</code> trên step DSL v2. Default = step trước trong JSON order (preserve v1 behavior).</li>
+      <li>Refactor <code>services/runtime/workflow.py</code>: build DAG từ steps[] + depends_on. Implement scheduler:
+        <ul>
+          <li>Topological sort với cycle detection (raise ValidationError nếu có cycle)</li>
+          <li>Maintain <code>ready_set</code> = steps có all dependencies succeeded</li>
+          <li>Dispatch ready_set đồng thời via <code>asyncio.gather</code> qua Temporal child activities</li>
+          <li>On step succeeded: unblock downstream; on step failed: downstream → blocked</li>
+          <li>Independent branches tiếp tục khi 1 branch fail (giữ evidence)</li>
+        </ul>
+      </li>
+      <li>Temporal integration: mỗi step trở thành 1 activity invocation; parent workflow coordinate ready_set qua <code>workflow.execute_activity</code> + <code>asyncio.wait</code> với <code>FIRST_COMPLETED</code> để feed ready_set.</li>
+      <li>Backward-compat: v1 template không có <code>depends_on</code> → DAG = linear chain (mỗi step depends trên step trước). Run như cũ.</li>
+      <li>Update v2 template: thêm <code>depends_on</code> cho các step (xem §6 v2 skeleton).</li>
+      <li>Tests: <code>services/tests/test_ma3b_dag.py</code> — 10 tests: linear DAG (v1) chạy sequential, parallel DAG (v2) — 3 fetch nodes start cùng lúc (verify timestamp diff &lt; 100ms), transform_cqt + transform_bi parallel sau resolve_inputs, blocked propagation khi 1 fetch fail, cycle detection raises ValidationError, independent branch tiếp tục khi sibling fail, total wall time v2 với parallel &lt; sum(individual times) cho fetch group.</li>
+    </ul>
+    <p><strong>Files touched:</strong> ~6 files, ~700 LoC. <strong>Risk:</strong> medium-high (workflow.py refactor lớn). <strong>Mitigation:</strong> v1 template chạy unchanged trong test suite throughout MA-3b development.</p>
+
+    <h3>MA-4 — GovernanceAgent Gate trước Resubmit (1 tuần)</h3>
+    <p><strong>Goal:</strong> Step <code>governance_gate</code> evaluate policy <code>finance_resubmit_v1</code> trước <code>resubmit_approval</code>; deny → workflow dừng với audit; allow/escalate → tạo Human review cho <code>finance.tax_lead</code>; audit drilldown UI hiện accountability chain.</p>
+    <ul>
+      <li>Implement <code>services/runtime/agents/governance_agent.py</code> + <code>policy_engine.py</code> theo Phase 4C+4D SDDs. <code>evaluate(action, context) → PolicyDecision</code>.</li>
+      <li>Tạo <code>policies/finance_resubmit_v1.json</code>: resubmit hóa đơn thiếu lên e-invoice là risky action và luôn yêu cầu Human <code>finance.tax_lead</code> review + approve trước khi submit; không có auto-submit theo threshold.</li>
+      <li>Sửa <code>finance.tax_reconciliation.v2.json</code>: step <code>governance_gate</code> trước <code>resubmit_approval</code>, capability=<code>policy.evaluate</code>, on_deny: skip resubmit + write audit; on_allow/on_escalate: create Human review task cho <code>finance.tax_lead</code>.</li>
+      <li>Sửa workflow runtime: handle PolicyDecision.effect: allow/escalate → create/continue approval task; deny → mark step skipped + record contribution role=accountable.</li>
+      <li>Enforce fail-closed before <code>resubmit_invoices</code>: require persisted pre-action audit, <code>policy_decision_id</code>, <code>finance.tax_lead</code> approval_id and idempotency key before An Long can execute external side effect.</li>
+      <li>Contribution recording cho governance: role="reviewer", agent_id="governance_finance_v1", evidence_uri=policy.json path + version.</li>
+      <li>API endpoint <code>GET /api/runs/{id}/audit</code> mới: trả accountability chain JSON theo Phase 4D SDD §Audit Export Shape.</li>
+      <li>UI: Run Detail audit drilldown — expandable panel per step với contributor + reviewer + accountable. Approval card hiện thêm dòng "Policy decision: Allow (finance_resubmit_v1 v1)".</li>
+      <li>Notification UX: khi governance cần Human, message phải ghi rõ agent gửi yêu cầu (<code>An Trung</code>), policy, số case, evidence link và action cần làm.</li>
+      <li>Tests: <code>services/tests/test_ma4_governance.py</code> — 8 tests: allow path, deny path (resubmit skipped), escalate path, policy version recorded, audit endpoint format đúng, accountability chain đầy đủ 3 role cho action risky, backward-compat v1 không có governance_gate vẫn chạy như cũ.</li>
+    </ul>
+    <p><strong>Files touched:</strong> ~10 files, ~700 LoC. <strong>Risk:</strong> medium (policy logic + UI mới — UAT cần Finance lead xác nhận mandatory review flow).</p>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="dsl">
+    <h2>6. DSL changes (additive, backward-compatible)</h2>
+    <p>v1 template <strong>không sửa</strong>. v2 template thêm 2 thứ:</p>
+    <h3>1. Field <code>capability</code> trên mỗi step</h3>
+    <pre><code>{
+  "id": "transform_cqt",
+  "type": "transform",
+  "title": "Transform CQT files",
+  "activity": "transform_cqt",
+  "capability": "transform.cqt",      <span class="muted">// NEW — optional</span>
+  "candidate_agents": ["transform_cqt_v1"],  <span class="muted">// NEW — optional, hint cho router</span>
+  "depends_on": ["resolve_inputs"],   <span class="muted">// NEW — optional, DAG dependency</span>
+  "inputs": {...},
+  "outputs": [...]
+}</code></pre>
+    <p>Executor logic:</p>
+    <pre><code>if step.capability:
+    agent = router.select(step.capability, ctx)
+    if agent is None:
+        raise AgentUnavailableError(...)
+    ctx["agent_id"] = agent.agent_id
+    result = await dispatch_to_agent(agent, ctx, step.inputs)
+    await record_handoff_if_next_task_ready(agent, step, result)
+else:
+    # Legacy path — v1 template
+    result = await ACTIVITY_REGISTRY[step.activity](ctx, **step.inputs)</code></pre>
+
+    <h3>2. Step type mới <code>governance_gate</code></h3>
+    <pre><code>{
+  "id": "governance_gate_resubmit",
+  "type": "governance_gate",          <span class="muted">// NEW step type</span>
+  "title": "Policy check before resubmit",
+  "capability": "policy.evaluate",
+  "policy": "finance_resubmit_v1",
+  "action": "resubmit_invoices",
+  "context": {
+    "total_flagged": "${logic_result.total_flagged}",
+    "chain": "${chain}"
+  },
+  "on_allow": "create_human_review",
+  "required_human_role": "finance.tax_lead",
+  "on_deny": {
+    "activity": "noop",
+    "audit": "policy denied resubmit"
+  },
+  "on_escalate": "create_human_review" <span class="muted">// flow into finance.tax_lead review</span>
+}</code></pre>
+
+    <h3>v2 template skeleton (excerpt — full file: <code>templates/finance.tax_reconciliation.v2.json</code>)</h3>
+    <pre><code>{
+  "id": "finance.tax_reconciliation.v2",
+  "name": "Finance Tax Reconciliation (Multi-Agent)",
+  "version": "2.0.0",
+  "domain": "finance",
+  "based_on": "finance.tax_reconciliation.v1",
+  "steps": [
+    { "id": "fetch_cqt_sources", "type": "action", "capability": "fetch.cqt", ... },
+    { "id": "fetch_einvoice_sources", "type": "action", "capability": "fetch.einvoice", ... },
+    { "id": "fetch_bi_source", "type": "action", "capability": "fetch.bi", ... },
+    { "id": "resolve_inputs", "type": "action", "capability": "workflow.coordinate",
+      "depends_on": ["fetch_cqt_sources", "fetch_einvoice_sources", "fetch_bi_source"], ... },
+    { "id": "transform_cqt", "type": "transform", "capability": "transform.cqt",
+      "depends_on": ["resolve_inputs"], ... },
+    { "id": "transform_bi", "type": "transform", "capability": "transform.bi",
+      "depends_on": ["resolve_inputs"], ... },
+    { "id": "detect", "type": "rules", "capability": "detect.tax_anomalies",
+      "depends_on": ["transform_cqt", "transform_bi"], ... },
+    { "id": "reconcile", "type": "reconcile", "capability": "reconcile.bi_cqt",
+      "depends_on": ["detect"], ... },
+    { "id": "report", "type": "report", "capability": "report.tax_excel",
+      "depends_on": ["reconcile"], ... },
+    { "id": "governance_gate_resubmit", "type": "governance_gate", "capability": "policy.evaluate",
+      "policy": "finance_resubmit_v1", "action": "resubmit_invoices", "depends_on": ["report"], ... },
+    { "id": "resubmit_approval", "type": "approval", "capability": "approve.tax_resubmit",
+      "depends_on": ["governance_gate_resubmit"], ... },
+    <span class="muted">// resubmit_invoices is on_approve action, capability "resubmit.einvoice"</span>
+  ]
+}</code></pre>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="contracts">
+    <h2>7. Contracts (interfaces)</h2>
+    <p>Tất cả contract đã được Phase 4 SDDs định nghĩa; plan này chỉ ràng buộc cách Finance use-case dùng chúng:</p>
+    <table>
+      <thead><tr><th>Contract</th><th>Source</th><th>Cách Finance use-case dùng</th></tr></thead>
+      <tbody>
+        <tr><td><code>AgentSpec</code></td><td>Phase 4A SDD</td><td>13 instances trong <code>bootstrap_finance.py</code></td></tr>
+        <tr><td><code>AgentRegistry</code></td><td>Phase 4A SDD</td><td>register/lookup/find_by_capability used by router</td></tr>
+        <tr><td><code>Contribution</code> table</td><td>Phase 4B SDD</td><td>Auto-insert mỗi step + on approval decide</td></tr>
+        <tr><td><code>AgentRouter</code></td><td>Phase 4C SDD</td><td>Dispatch khi step có capability field (v2)</td></tr>
+        <tr><td><code>PolicyEngine</code></td><td>Phase 4C SDD</td><td>governance_gate step type gọi engine.evaluate</td></tr>
+        <tr><td><code>GovernanceAgent</code></td><td>Phase 4D SDD</td><td>Self-registers as <code>governance_finance_v1</code></td></tr>
+	<tr><td><code>PolicyDecision</code></td><td>Phase 4D SDD</td><td>Dùng làm return type cho governance_gate; effect ∈ {allow, deny, escalate}</td></tr>
+        <tr><td>Audit export</td><td>Phase 4D SDD</td><td><code>GET /api/runs/{id}/audit</code> implements Audit Export Shape</td></tr>
+        <tr><td><code>AgentWorkGraph</code></td><td>This plan §4B</td><td>Run Detail dùng để hiển thị DAG, active agents, dependency và handoff feed</td></tr>
+        <tr><td><code>HandoffEvent</code></td><td>This plan §4C</td><td>Agent-to-agent/agent-to-human communication event, persisted as audit/contribution evidence</td></tr>
+        <tr><td><code>AgentRuntime</code></td><td>This plan §4E</td><td>Single invocation boundary for schema validation, policy, idempotency, adapter execution, audit and handoff</td></tr>
+        <tr><td><code>AgentInvocation</code></td><td>This plan §4E</td><td>Normalized execution attempt record for every agent run</td></tr>
+        <tr><td><code>PolicyDecision</code> table</td><td>This plan §4E + Phase 4D</td><td>Durable governance decision required before risky side effects</td></tr>
+      </tbody>
+    </table>
+    <h3>API endpoints mới</h3>
+    <pre><code>GET  /api/runs/{id}/contributions    → list[Contribution]   (MA-2)
+GET  /api/inbox                       → list[InboxItem]       (MA-2, superset of /api/approvals)
+GET  /api/runs/{id}/audit             → AuditExport           (MA-4)
+GET  /api/runs/{id}/agent-work        → AgentWorkGraph        (MA-2/MA-3)
+GET  /api/runs/{id}/agent-invocations → list[AgentInvocation] (MA-2)
+GET  /api/runs/{id}/policy-decisions  → list[PolicyDecision]  (MA-4)
+GET  /api/agents                      → list[AgentSpec]       (MA-1, optional)
+GET  /api/agents/{agent_id}           → AgentSpec             (MA-1, optional)</code></pre>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="verification">
+    <h2>8. Verification plan</h2>
+    <h3>Per-sub-sprint gates</h3>
+    <ul>
+      <li><strong>MA-0:</strong> AgentRuntime contract code shipped + 25 contract tests pass; 9 normalized tables migrated cả SQLite dev và Postgres prod; schema registry resolves 4 seeded refs; idempotency keys per-entity tested; retry semantics tested (cached success returns without re-execute); fail-closed risky action tested với 4 missing pre-condition scenarios; cross-process correlation propagated tới browser worker callback verified; observability standard documented + correlation_id present trong logs; workflow-builder catalog API stub deployed (501 NotImplementedError với contract); Phase 4A code 100% (AgentRegistry CRUD < 1ms p99 trên 100 agents).</li>
+      <li><strong>MA-1:</strong> <code>pytest services/tests/test_ma1_*.py</code> green; <code>python -c "from services.runtime.agents.registry import agent_registry; print(len(agent_registry.list_all()))"</code> = 13; smoke run của v1 template ghi audit có agent_id + display_name_at_decision (snapshot immutable); display_name validation rejects "An Bao"/"An Tue"/"An Dao".</li>
+      <li><strong>MA-2:</strong> contributions + agent_invocations + handoff_events populated sau 1 e2e run; <code>SELECT count(*) FROM contributions WHERE run_id=?</code> ≥ 11; <code>/api/inbox</code> trả schema mới + <code>/api/approvals</code> vẫn chạy; <code>/api/runs/{id}/agent-work</code> trả nodes + edges + handoffs đúng schema; UI Work Graph render với @xyflow/react.</li>
+      <li><strong>MA-3a:</strong> v2 template chạy e2e sequential trên sample_data và outputs Excel reports diff zero so với v1 (use <code>diff -r</code> on workspace artifacts); <code>pytest services/tests/test_ma3a_router.py</code> green; AC1-AC6 acceptance tests vẫn pass cả 2 template; An Linh fallback sang An Tri khi Anthropic unavailable + UI banner + FPTChat notification triggered.</li>
+      <li><strong>MA-3b:</strong> v2 parallel DAG chạy với 3 fetch nodes start cùng lúc (timestamp diff &lt; 100ms); transform_cqt + transform_bi parallel sau resolve_inputs; v2 wall-time &lt; v1 wall-time trên cùng dataset (target ≥ 30% improvement với 3 entities); cycle detection raises ValidationError; blocked propagation correct khi 1 fetch fail; v1 template không depends_on chạy linear unchanged.</li>
+      <li><strong>MA-4:</strong> v2 e2e run với <code>logic_result.total_flagged > 0</code> → policy allow/escalate → tạo Human review cho <code>finance.tax_lead</code>; chỉ sau Người duyệt approval mới cho An Long resubmit. Fail-closed paths tested: thiếu policy/audit/idempotency/approval thì resubmit không chạy (status='blocked'); idempotency key per-invoice prevents duplicate submission khi retry. <code>GET /api/runs/{id}/audit</code> trả 11+ step với accountability chain đầy đủ.</li>
+    </ul>
+    <h3>Regression suite</h3>
+    <p>Sau mỗi sub-sprint, chạy: <code>pytest services/tests/ --ignore=services/tests/test_live_e2e.py --ignore=services/tests/test_browser_worker_real.py --ignore=services/tests/uat/ -q</code>. Hiện baseline = 93 passed (sau overnight). Mỗi MA phải duy trì ≥ 93 passed + thêm tests mới của riêng nó.</p>
+    <h3>Live E2E demo</h3>
+    <p>Sau MA-4 hoàn thành, chạy 1 live run với BI + CQT thật (sau khi BI session re-login per PM Action #2), v2 template; capture evidence vào <code>docs/_review/multi-agent-conversion-evidence.md</code>: trước/sau audit log diff, contribution count, policy decision, accountability chain export.</p>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="risks">
+    <h2>9. Risks & mitigations</h2>
+    <table>
+      <thead><tr><th>#</th><th>Risk</th><th>P</th><th>I</th><th>Mitigation</th></tr></thead>
+      <tbody>
+        <tr><td>R1</td><td>Phase 4A–D code chưa sẵn sàng → MA-1 không có infrastructure để bind</td><td>High</td><td>High</td><td>Phase 4A code (registry + DDL) đã 50% sẵn sau overnight; MA-1 chỉ cần extend bootstrap. MA-2 cần Phase 4B code + migration — implement song song trong sprint MA-2 nếu Phase 4B chưa có.</td></tr>
+        <tr><td>R2</td><td>Performance regression từ contribution insert async</td><td>Medium</td><td>Medium</td><td>Benchmark trước/sau MA-2; nếu &gt; 5ms overhead → batch insert ở step boundary thay vì async per-step. Tests có timing assertion.</td></tr>
+        <tr><td>R3</td><td>v2 template breaking change cho run đang chạy</td><td>Low</td><td>High</td><td>v2 opt-in 100%. v1 file unchanged. Default UI vẫn point v1. v2 chỉ chạy khi user chọn explicit.</td></tr>
+        <tr><td>R4</td><td>GovernanceAgent policy sai → false approval/escalation cho resubmit</td><td>Medium</td><td>Medium</td><td>Resubmit không auto-submit theo threshold; policy luôn yêu cầu Human <code>finance.tax_lead</code> review + approve trước khi An Long submit lên e-invoice.</td></tr>
+        <tr><td>R5</td><td>AgentRouter dispatch thay đổi MappingAgent invocation pattern → AC3 column mapping UI break</td><td>Low</td><td>High</td><td>MA-3 includes integration test cho AC3 happy path. MappingAgent self vẫn unchanged; chỉ caller thay từ direct import → router.select.</td></tr>
+        <tr><td>R6</td><td>Migration của <code>contributions</code> + <code>audit_events.agent_id</code> bị block bởi pre-existing psycopg test failures</td><td>Medium</td><td>Low</td><td>Migration runner độc lập với test infra. Tests dùng SQLite default trong dev.</td></tr>
+        <tr><td>R7</td><td>13 agent_id seed conflict với schema khác (Long Châu, Bank) khi multi-domain landed</td><td>Low</td><td>Low</td><td>Naming convention: <code>&lt;domain&gt;_&lt;capability&gt;_&lt;version&gt;</code>. Finance dùng prefix không lock <code>fetch.cqt</code> chỉ Finance — capability share được cross-domain.</td></tr>
+        <tr><td>R8</td><td>Agent display name gây nhầm lẫn với Human hoặc đổi tên làm mất audit trace</td><td>Medium</td><td>Medium</td><td>Tách <code>agent_id</code> stable khỏi <code>display_name</code>; System Agent bắt buộc prefix <code>An</code>; audit lưu snapshot tên tại thời điểm decision.</td></tr>
+        <tr><td>R9</td><td>Parallel execution làm tăng độ phức tạp dependency, lỗi một nhánh block sai toàn workflow</td><td>Medium</td><td>High</td><td>DAG explicit bằng <code>depends_on</code>; chỉ unblock downstream khi all required dependencies succeeded; node độc lập tiếp tục chạy để giữ evidence.</td></tr>
+        <tr><td>R10</td><td>AgentRuntime contract quá lỏng khiến mỗi adapter tự xử audit/policy khác nhau</td><td>Medium</td><td>High</td><td>MA-0 contract tests bắt buộc; adapters chỉ được trả <code>AgentResult</code>, không tự bypass runtime audit.</td></tr>
+        <tr><td>R11</td><td>Risky action bị retry/replay gây duplicate external side effect</td><td>Medium</td><td>High</td><td>Idempotency key bắt buộc; pre-action policy/audit persisted trước side effect; retry chỉ dùng same key.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="exit">
+    <h2>10. Exit criteria (toàn plan)</h2>
+    <div class="callout">
+      <strong>DONE = mọi item dưới đây ✅:</strong>
+      <ul>
+        <li>13 agent_id + display_name production set (xem §4A bảng) registered trong <code>AgentRegistry</code> với capabilities, risk_level, version đầy đủ; tên không dấu, có nghĩa rõ, validation reject ambiguous</li>
+        <li>MA-0 platform foundation production-ready: AgentRuntime + 9 normalized tables + schema registry + idempotency per-entity + retry semantics + cross-process correlation + observability standard + workflow-builder catalog API contract — code shipped, không còn stub</li>
+        <li><code>finance.tax_reconciliation.v2.json</code> file tồn tại + valid + parse được + e2e pass</li>
+        <li>v2 template parallel DAG: fetch CQT/e-invoice/BI chạy song song; transform_cqt + transform_bi parallel sau resolve_inputs</li>
+        <li>v1 template chạy e2e không lỗi, AC1-AC6 acceptance tests vẫn pass (zero regression)</li>
+        <li>v2 template e2e trên sample_data, output Excel reports diff zero so với v1</li>
+        <li>v2 wall-time &lt; v1 wall-time (target ≥ 30% improvement với 3 entities CQT)</li>
+        <li><code>contributions</code> table populated mỗi run; ≥ 11 rows mỗi v2 run thành công, FK tới <code>agent_invocations</code></li>
+        <li><code>agent_invocations</code> populated mỗi execution attempt; queued/running/succeeded/failed/skipped/blocked states trace được theo invocation_id; retry với same invocation_id returns cached output without re-execute</li>
+        <li><code>policy_decisions</code> persisted trước mọi risky action; <code>idempotency_keys</code> per-invoice prevents duplicate submission</li>
+        <li>Resubmit fail-closed: 4 missing pre-condition scenarios test pass (no policy / no audit / no idempotency / no approval → status=blocked)</li>
+        <li><code>AgentRouter.select("map.columns", ...)</code> trả An Linh hoặc fallback An Tri với UI banner + FPTChat notification</li>
+        <li>GovernanceAgent + Human review path: mọi resubmit invoice thiếu phải có <code>finance.tax_lead</code> approval trước khi An Long submit</li>
+        <li><code>GET /api/runs/{id}/audit</code> trả accountability chain JSON đầy đủ 3 role per risky step</li>
+        <li>UI Run Detail hiện Agent Work Graph (DAG via @xyflow/react v12 reuse từ Sprint 14) + contribution timeline + audit drilldown + handoff feed</li>
+        <li>Display name <code>An &lt;...&gt;</code> snapshot tại invocation start; rename agent → audit row unchanged (immutability test pass)</li>
+        <li>Cross-process correlation: browser worker propagates correlation_id; OTel span chain visible trong Grafana</li>
+        <li>Standalone Agent Onboarding Playbook <code>docs/agents/onboarding-playbook.html</code> aligned với plan §4A names + §4E contracts</li>
+        <li>Test count: MA-0 25 + MA-1 8 + MA-2 12 + MA-3a 12 + MA-3b 10 + MA-4 8 = <strong>75 tests mới</strong> pass; regression suite ≥ 93 + 75 = <strong>168 passed</strong></li>
+        <li>Evidence document <code>docs/_review/multi-agent-conversion-evidence.md</code> với trước/sau diff per sub-sprint</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============================================================ -->
+  <section id="decisions">
+    <h2>11. Decisions from PM/PO</h2>
+    <table>
+      <thead><tr><th>#</th><th>Decision</th><th>Impact</th><th>Sub-sprint</th></tr></thead>
+      <tbody>
+        <tr><td>D1</td><td>Resubmit là submit lại hóa đơn thiếu lên e-invoice. Không auto-submit theo threshold; luôn cần Human <code>finance.tax_lead</code> review + approve trước khi submit.</td><td>Replace threshold-based auto-allow with mandatory human review.</td><td>MA-4</td></tr>
+        <tr><td>D2</td><td>Accountable role cho <code>resubmit_invoices</code> là <code>finance.tax_lead</code>.</td><td>Audit/accountability chain records finance.tax_lead as accountable.</td><td>MA-4</td></tr>
+        <tr><td>D3</td><td>Contribution insert overhead budget: 5ms acceptable.</td><td>MA-2 performance target remains &lt;=5ms overhead per normal step; risky actions prioritize durability.</td><td>MA-2</td></tr>
+        <tr><td>D4</td><td>Khi MappingAgent unavailable, UI phải báo "AI không khả dụng"; đồng thời notify qua FPTChat cho team IT AMS.</td><td>Add user-visible fallback state + FPTChat notification integration requirement.</td><td>MA-3</td></tr>
+        <tr><td>D5</td><td>Audit export trước mắt JSON là đủ.</td><td>No PDF/Excel signed export in this plan; keep JSON audit export as primary artifact.</td><td>MA-4</td></tr>
+        <tr><td>D6</td><td>Sub-sprints chạy tuần tự.</td><td>MA-0 → MA-1 → MA-2 → MA-3a → MA-3b → MA-4; tổng 6.5–7.5 tuần. Tránh parallel để giảm rủi ro merge conflict trên workflow.py + executor.py + worker.py.</td><td>All</td></tr>
+        <tr><td>D7</td><td>Khi v2 chạy OK thì clean deadcode; v1 deprecated only for replay/audit until cleanup window.</td><td>Add post-UAT cleanup/deadcode task after v2 stable.</td><td>Post MA-4</td></tr>
+        <tr><td>D8</td><td>13 tên agent finalized: An Quang, An Lan, An Phong, An Tin, An Thu, An Cao, An Linh, An Tri, An Minh, An Hoa, An Vinh, An Trung, An Long + Người duyệt (Human). Tất cả tên có nghĩa rõ khi viết không dấu — không dùng các tên ambiguous (An Bao/An Dao/An Quan) hay tên cần dấu mới có nghĩa (An Tue/An Bao/An Khanh).</td><td>Validation register-time bắt buộc; reject tên ambiguous.</td><td>MA-1</td></tr>
+        <tr><td>D9</td><td>Run Detail phải làm DAG graph từ đầu, không chỉ grouped timeline.</td><td>MA-2 UI scope includes first-class DAG graph + active agents panel.</td><td>MA-2</td></tr>
+        <tr><td>D10</td><td>Agent Onboarding Playbook tách thành tài liệu riêng <code>docs/agents/onboarding-playbook.html</code>.</td><td>Standalone playbook created; plan keeps summary/reference.</td><td>MA-0/MA-1</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ============================================================ -->
+  <section>
+    <h2>12. References</h2>
+    <ul>
+      <li>ADR: <code>docs/adr/HO_AgentOps_Multi_Agent_Workflow_ADR.html</code></li>
+      <li>Architecture Board review: <code>docs/plans/architecture-board-agent-platform-review.html</code></li>
+      <li>Architecture Board review round 2: <code>docs/plans/architecture-board-agent-platform-review-round-2.html</code></li>
+      <li>Agent onboarding playbook: <code>docs/agents/onboarding-playbook.html</code></li>
+      <li>Phase 4 plan: <code>docs/plans/sprint-phase4-first-class-agent-domain-model-plan.html</code></li>
+      <li>Phase 4A SDD: <code>docs/design/phase-4a-agent-registry-sdd.html</code></li>
+      <li>Phase 4B SDD: <code>docs/design/phase-4b-task-contribution-tables-sdd.html</code></li>
+      <li>Phase 4C SDD: <code>docs/design/phase-4c-agent-policy-engine-sdd.html</code></li>
+      <li>Phase 4D SDD: <code>docs/design/phase-4d-agent-observability-sdd.html</code></li>
+      <li>v1 template: <code>templates/finance.tax_reconciliation.v1.json</code></li>
+      <li>Current activities: <code>services/runtime/activities/{tax,live_fetch}.py</code></li>
+      <li>Current AI agent: <code>services/runtime/agents/mapping_agent.py</code></li>
+      <li>Sprint 11 multi-domain SDD: <code>docs/design/sprint-11-multi-domain-and-cross-domain-orchestrator-sdd.html</code> (uses cùng infrastructure từ Phase 4)</li>
+      <li>Master timeline: <code>docs/plans/master-timeline-and-critical-path.html</code></li>
+      <li>PM action board: <code>docs/plans/pm-action-board.html</code></li>
+    </ul>
+  </section>
+
+</main>
+</body>
+</html>

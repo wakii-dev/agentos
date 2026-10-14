@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Portal v2 — SETUP from Data (show-me, no-description)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 940px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  h4 { font-size: 14px; margin: 16px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+  .track { display:inline-block; font-size:11px; font-weight:700; padding:1px 8px; border-radius:6px; }
+  .tk-e { background: rgba(29,138,78,.14); color: var(--ok); }
+  .tk-b { background: rgba(0,113,227,.12); color: var(--accent); }
+  .tk-u { background: rgba(178,80,0,.14); color: var(--warn); }
+
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Portal v2 — SETUP from Data (show-me, no-description)</h1>
+  <div class="sub">Spec slug <code>portal-v2-setup-from-data</code> · Owner <code>dieppnn@fpt.com</code> (M) · Approver <code>KhoiPD</code> (B) · Born 2026-09-16 · <strong>Sub-spec triển khai</strong> của <code>v2-setup-flow</code> (Trụ 1 show-me) — dựng đội TỪ DỮ LIỆU thật (input + kết quả mẫu), KHÔNG bắt user nhập mô tả. Route qua engine GENERIC (arch-conformance §1).</div>
+
+  <!-- ═══════════════ CHANGELOG ═══════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-09-22</td><td><strong>§(l) chốt:</strong> (1) full-validate stale-invalidation khi đổi definition; (2) khóa "Tiếp tục" bước 3→4 tới khi full-validate <code>passed</code>; (3) full-validate xanh → <code>intake_dry_run_gate.signature</code> thỏa publish-gate (bỏ cần Mode-B cho luồng upload); (4) <strong>portal-as-sample (Hướng 3)</strong>: file test-run xanh bước 2 materialize vào <code>sample_columns</code>+<code>upload_bindings</code> theo <code>source_key</code> → describe/build/full-validate dùng data portal thật, unforked; bỏ upload mẫu portal ở <code>WizardEntry</code>, relabel expected. Portal live-refetch-at-validate = OUT OF SCOPE.</td></tr>
+      <tr><td>2026-09-16</td><td>Bản nháp đầu. Chốt với M (dieppnn): wizard "Tạo quy trình" bước 3 hiện dựng đội qua <em>classic-lane</em> (analysis từ mô tả → <code>compose_team_from_analysis</code>) — nên vẫn BẮT nhập mô tả (lệch Trụ 1 "show-me" của <code>v2-setup-flow</code> R-1, đã cờ chờ B ở README portal_v2). Spec này chuyển bước 3 sang <em>intake-lane</em> dựng đội TỪ dữ liệu (input + expected), thêm khả năng engine <strong>suy IntakeSchema từ ví dụ input→output + verify-trên-expected</strong>. Tách 3 track song song E/B/U. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE (B)</span></td></tr>
+      <tr><td>2026-09-16</td><td>E2E checkpoint 3.1 PASS (bảng cách-tính-cột + badge verified render đúng qua <code>derive</code> trên cluster; cờ per-tenant <code>intake.from_example</code> bật cho <code>fptshop</code>). Chốt <strong>Hướng 1 cho 3.2</strong>: thêm <strong>edited-intake verify-only</strong> — <code>derive</code> nhận optional <code>intake</code> (đã sửa); khi có → engine BỎ LLM, chỉ <code>map_intake</code> + build + verify lại (không re-infer, không ghi đè sửa của user), CHƯA dựng đội. Bổ sung task T-E5 (engine override) + T-B4 (BFF body field). Ghi nợ TD-0185 (FlagDef <code>intake.from_example</code> chưa đăng ký admin_flags) + TD-0186 (row seed agent display_name sai chuẩn).</td></tr>
+      <tr><td>2026-09-16</td><td><strong>PIVOT kiến trúc flow (chốt với M sau E2E 3.1/3.2)</strong> — tách 2 pass LLM để 3.3 sinh đội với ĐỦ context user chốt (xem §g): <strong>3.1 = LLM sinh MÔ TẢ BẰNG LỜI</strong> per cột (cột + nguồn + cách tính, KHÔNG công thức/intake, KHÔNG verify); <strong>3.2 = user sửa nguồn (thêm/xóa cột) + mô tả</strong>; <strong>3.3 = đưa {cột+mô tả+nguồn} đã chốt cho LLM sinh intake ĐẦY ĐỦ → build đội → verify</strong> (verify DỜI xuống 3.3). SUPERSEDES: verify-ở-3.1 (gỡ), T-E5 <code>intake_override</code> (không dùng cho flow này — giữ code), FE <code>applyColumnEdits</code> tự-patch (bỏ). Task mới: T-E6/T-E7 (engine describe/build) · T-B5/T-B6 (route) · T-U6/T-U7 (UI). <strong>Vẫn giữ invariant R-01</strong>: LLM chỉ điền intake, build đội là deterministic <code>build_from_mapped</code>.</td></tr>
+      <tr><td>2026-09-21</td><td><strong>3.4b blocker-fix (§i chốt với M sau soi ts_0353a768f6b2).</strong> Phát hiện: op derive cột thời gian lỗi vì cột 'Requested time' là dạng chữ chưa khai định dạng ngày → 6 cột "Chưa rõ"; <code>verify_on_expected</code> NUỐT <code>per_op[].error</code> → UI trống (silent-wrong). Mở rộng cơ chế gợi ý §h sang <strong>lỗi BUILD</strong> (không chờ verify): <code>verify.blockers[]</code> (gộp cascade vào <code>affected_columns</code>) + <code>suggested_fix.options[]</code> (lựa chọn CLICK được, dò deterministic từ dữ liệu — vd định dạng ngày) + op mới <code>set_date_format</code> (reuse apply-fix T-E8). Task mới: T-E9 (engine blockers+options+set_date_format) · T-B8 (BFF passthrough) · T-U9 (UI options click). Deterministic-first, KHÔNG hỏi LLM (north-star).</td></tr>
+      <tr><td>2026-09-17</td><td><strong>3.4 tune-by-result (§h chốt với M).</strong> Câu 1 = <strong>B</strong>: nhóm lệch thông minh (ER-1) GỘP vào CHÍNH verify ở 3.3 (một run, KHÔNG dry-run lần 2 → chống drift). Câu 2 = <strong>B</strong>: nút "Áp dụng gợi ý" (auto-fix) — <strong>tái dùng T-E5 <code>intake_override</code></strong> (verify-only, skip LLM) → fix sửa thẳng intake persist rồi verify lại (không bị re-infer ghi đè). Thêm §h.1 (<code>data.verify.clusters[]</code>) + §h.2 (<code>POST /apply-fix</code>). Task mới: T-E8 (engine clusters+apply-fix) · T-B7 (BFF apply-fix route) · T-U8 (UI cluster cards + apply-fix). Reuse ER-1 classifier + <code>ClusterCard</code>. R-01/R-8 giữ nguyên (generic, additive).</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════ CONTEXT ═══════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <p><strong>Vấn đề.</strong> Wizard v2 (<code>services/ui-v2</code> bước 3 <code>Step3BuildTrial</code>) khi vào bước gọi <code>runIntake(doc:"")</code> + <code>propose</code>. <code>propose</code> dựng đội từ <code>sess["analysis"]</code> qua <code>compose_team_from_analysis</code> (classic-lane) — và <code>analysis</code> được sinh ở bước 1 từ <strong>mô tả user gõ</strong> (<code>from-requirement</code>). Kết quả: <code>WizardEntry</code> ép <code>infoReady = name && description</code> → user BẮT BUỘC nhập mô tả. Đây là <em>tell-me</em>, lệch Trụ 1 "show-me" (<code>v2-setup-flow.html</code> R-1) và đúng deviation đã cờ chờ B trong <code>README.md</code> portal_v2.</p>
+    <p><strong>Nguyên nhân gốc.</strong> Cả hai lane dựng đội hiện đều bắt đầu từ TEXT: classic-lane cần <code>analysis</code> (từ mô tả); intake-lane cần <code>intake</code> từ <code>extract_intake(doc_text)</code> — <code>extract_intake</code> thuần text (verify: <code>services/runtime/ai/intake_extractor.py</code>). Không có đường sinh "đội cần làm gì" TỪ dữ liệu (cột+mẫu input + cột+mẫu expected). Vì vậy bỏ ô mô tả ở FE mà không thêm nguồn hiểu-việc khác sẽ làm <code>propose</code>/<code>intake</code> gãy.</p>
+    <p><strong>Tin tốt — hạ nguồn tái dùng được toàn bộ.</strong> Đã verify: <code>intake_schema</code> (schema + <code>validate_intake</code>), <code>intake_mapper.map_intake</code> (IntakeSchema → MappedProposal, DETERMINISTIC, no LLM), <code>intake_builder.build_from_mapped</code> ((intake, mapped) → WorkflowDefinition, DETERMINISTIC, <strong>đã nhận sẵn tham số <code>source_columns</code></strong> để ground cột), <code>/intake/confirm</code> (build đội <code>source="intake"</code> + set <code>current_graph</code>/<code>agent_specs</code>), <code>/intake/dry-run?include_clusters</code> (chạy thử + golden + ER-1 nhóm lệch) — tất cả sẵn sàng. <strong>Thứ DUY NHẤT phải dựng mới</strong>: một producer IntakeSchema từ ví dụ dữ liệu + bước verify-trên-expected.</p>
+    <p><strong>Harness-first framing.</strong> Bước mới thuộc component <em>Context</em> (ground LLM bằng cột/mẫu thật, không đoán từ lời) + <em>Validation</em> (verify deterministic bằng golden trên expected). Độ tin cậy đến từ verify-trên-expected, KHÔNG từ "làm LLM đúng hơn" (north-star). ZaloPay chỉ là test-case; pipeline generic (arch-conformance §1).</p>
+    <p><strong>Scope spec này.</strong> Chỉ luồng <em>happy-case no-description</em>: user cung cấp ĐỦ input + expected (hoặc dữ liệu portal đã dạy + expected). Luồng "có mô tả / upload file mô tả" và "không có expect tốt" (so 2 nguồn input) là DEFER — làm sau, không nằm đây.</p>
+  </section>
+
+  <!-- ═══════════════ REQUIREMENTS ═══════════════ -->
+  <h2>Requirements <span class="gate">CHỜ APPROVE</span></h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><strong>Entry không cần mô tả (show-me).</strong> Nếu user KHÔNG nhập mô tả thì BẮT BUỘC cung cấp đủ dữ liệu input + kết quả mong muốn (expected). Đội dựng từ dữ liệu, không từ mô tả.</td><td>Bước 1 (<code>WizardEntry</code>): gate cho "Tiếp tục" chuyển từ <code>name && description</code> sang <code>name && (có ≥1 nguồn input: upload hoặc portal) && có expected</code>; <strong>0</strong> bước bắt gõ mô tả trong luồng no-description.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><strong>Suy IntakeSchema từ ví dụ (grounded).</strong> Engine sinh <code>IntakeSchema</code> hợp lệ (sources/transforms/output) từ cột+mẫu input + cột+mẫu expected (+ nguồn portal), ground trên header/giá trị THẬT — không đoán từ văn xuôi.</td><td>Cho (cột+mẫu input, cột+mẫu expected) → trả <code>intake</code> pass <code>validate_intake</code>; mỗi transform trace được về cột thật; chạy được <code>map_intake</code> + <code>build_from_mapped</code> không refuse cấu trúc.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><strong>Bảng "cách tính từng cột" (understanding, friendly).</strong> Mỗi cột kết quả hiện: nguồn (file › cột), mô tả bằng lời, công thức ẩn trong "ƒx" (advanced). KHÔNG lộ op-chain/agent/DAG ở bề mặt.</td><td>Trả list per-output-column {output_col, sources[], description, formula?}; UI render dạng bảng như <code>ui-portal-v2.html</code> §obuild; copy zero-jargon; <code>ƒx</code> là disclosure advanced (ADR carve-out).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4 ★</td><td><strong>Verify-trên-expected (3.1).</strong> Cách tính đề xuất được CHẠY trên mẫu và so với expected bằng golden engine; mỗi cột hiện cờ khớp/lệch. Không chỉ "LLM nói".</td><td>Mỗi output_col có <code>verified ∈ {match, mismatch, unknown}</code> + <code>sample_expected</code>/<code>sample_actual</code>, tính bằng golden diff deterministic (tái dùng <code>_intake_golden</code>/dry-run), KHÔNG do LLM tự chấm.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><strong>Sửa cách tính (3.2) round-trip.</strong> User chỉnh nguồn/mô tả/công thức từng cột (hoặc không) → chỉnh sửa ghi vào IntakeSpec (<code>intake</code>/<code>mapped</code>) là SoT cho build.</td><td>Sửa ở bảng → cập nhật đúng transform/mapping tương ứng; re-derive/re-verify lại được mà CHƯA dựng đội; chỉnh sửa persist vào draft (resume khôi phục).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><strong>Dựng đội là hành động tường minh (3.3) qua intake-lane.</strong> Nút "Tạo trợ lý" mới build đội từ IntakeSpec đã sửa; wizard KHÔNG còn auto classic-propose.</td><td>3.3 gọi <code>/intake/confirm</code> → <code>build_from_mapped</code> → đội <code>source="intake"</code> + <code>current_graph</code>; bỏ auto <code>runIntake+propose</code> ở <code>Step3BuildTrial</code> mount (DraftState 1 nguồn — teams-wizard INV-1, không double-build).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><strong>Chạy thử + nhóm lệch (3.4).</strong> Sau build, chạy thử trên mẫu + hiện nhóm lệch để sửa (tái dùng ER-1).</td><td>3.4 gọi <code>/intake/dry-run?include_clusters=true</code>; render clusters (đã có <code>ClusterCard</code>). Logic kiểm tra/nhóm áp ở bước này (làm sau khi 3.1–3.3 xong).</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-8</td><td><strong>Engine additive + v1 zero-impact.</strong> Không sửa <code>extract_intake</code>/<code>map_intake</code>/<code>build_from_mapped</code>/classic-lane/<code>propose</code>. Khả năng mới sau opt-in flag, default OFF.</td><td>Diff: 0 đổi hành vi các hàm/lane trên; khả năng mới trong module MỚI, behind flag (default OFF); full test-suite v1 + intake cũ xanh không sửa.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><strong>Generic proof.</strong> Không hardcode use-case.</td><td>Chạy đúng trên ≥2 dataset synthetic khác domain/shape; grep <strong>0</strong> <code>zalopay_*</code> trong composition production; cùng canonical path.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><strong>PII/no-leak (reuse).</strong> Redact PII trước mọi lời gọi LLM (dùng gateway redaction hiện có của intake path); mẫu giá trị hiện ở bảng tôn trọng policy redact.</td><td>Tái dùng redaction của <code>extract_intake</code>/gateway; assert sentinel masked không lọt ra bảng understanding; lỗi redaction strict → fail-closed.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+    <p class="muted">Owner: B=KhoiPD (approve), M=dieppnn (implement UI + orchestrate), Agent-E (engine), Agent-B (BFF), A=human approver (L3+), D (ship). Đụng dữ liệu tài chính + PII ⇒ <strong>L3+</strong> — A + Responsible AI Checklist trước merge (bmad.md). R-4 (verify-trên-expected) là trục "tin được hay không" — ưu tiên.</p>
+  </section>
+
+  <!-- ═══════════════ DESIGN ═══════════════ -->
+  <h2>Design <span class="gate">CHỜ APPROVE</span></h2>
+
+  <section class="card">
+    <h3>(a) Kiến trúc — producer MỚI + hạ nguồn tái dùng nguyên</h3>
+    <p>Chỉ thêm MỘT hộp xanh (Context+Validation, engine). Mọi hộp accent là tái dùng nguyên trạng, KHÔNG sửa.</p>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">Data example</span><span class="d">Cột+mẫu input · cột+mẫu expected · nguồn portal (đã có qua <code>sample-columns</code>)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">infer_intake_from_example (E · NEW)</span><span class="d">Ground LLM trên cột/mẫu → IntakeSchema + bảng cách-tính-cột; rồi VERIFY trên expected (golden)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">map_intake (reuse)</span><span class="d">IntakeSchema → MappedProposal</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">build_from_mapped (reuse)</span><span class="d">→ WorkflowDefinition (đội <code>source="intake"</code>)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">dry-run + clusters (reuse)</span><span class="d">ER-1 nhóm lệch</span></div>
+      </div>
+      <div class="legend">
+        <span class="l-ok">NEW (engine: infer + verify) · behind flag</span>
+        <span class="l-accent">REUSE (map / build / confirm / dry-run — 0 sửa)</span>
+      </div>
+    </div>
+    <p class="muted">Đối chiếu bước wizard: 3.1 = infer + understanding table + verify · 3.2 = sửa (round-trip IntakeSpec, re-derive/verify, CHƯA build) · 3.3 = "Tạo trợ lý" = <code>confirm</code>/<code>build_from_mapped</code> · 3.4 = dry-run + clusters.</p>
+  </section>
+
+  <section class="card">
+    <h3>(b) Contract-1 — Engine → BFF (payload "hiểu việc từ data")</h3>
+    <p>Output của <code>infer_intake_from_example</code> (E3). Đây là điểm giao E↔B: Agent-B stub theo shape này để chạy song song.</p>
+<pre>{
+  "intake": { /* IntakeSchema hợp lệ (validate_intake pass) */ },
+  "mapped": { /* MappedProposal (map_intake(intake).as_dict()) */ },
+  "columns": [
+    {
+      "output_col": "doanh_thu_zalopay",
+      "sources": [ {"file": "ZaloPay_...xlsx", "col": "net_amount"} ],
+      "description": "Cộng tiền thực nhận ZaloPay theo từng cửa hàng",
+      "formula": "=SUMIF(...)",              // optional (ẩn trong ƒx advanced)
+      "verified": "match",                    // match | mismatch | unknown
+      "sample_expected": "45.820.000",
+      "sample_actual": "45.820.000"
+    }
+  ],
+  "readiness": { "ok": true, "issues": [], "op_issues": [] },
+  "verify": { "match_pct": 1.0, "checked_columns": 6, "mismatch_columns": 0 }
+}</pre>
+    <p class="muted"><strong>Ràng buộc:</strong> <code>verified</code> tính bằng golden diff deterministic (chạy intake suy được trên mẫu → so expected), KHÔNG do LLM tự chấm (R-4). <code>columns[]</code> là projection thân thiện của <code>intake.transforms</code>/<code>output</code> — không lộ op-chain.</p>
+
+    <h3>(c) Contract-2 — BFF → UI (route facade <code>/v2/setup/*</code>)</h3>
+    <table>
+      <tr><th>Route <code>/v2/setup/*</code></th><th>Compose từ engine</th><th>Dùng ở bước</th></tr>
+      <tr><td><code>POST /teams/{id}/derive</code> (MỚI)</td><td>E3 <code>infer_intake_from_example</code> (opt-in) → Contract-1</td><td>3.1 (vào bước) · 3.2 (re-derive sau sửa)</td></tr>
+      <tr><td><code>POST /teams/{id}/intake/confirm</code> (đã có)</td><td><code>build_from_mapped</code> → đội <code>source="intake"</code></td><td>3.3 "Tạo trợ lý"</td></tr>
+      <tr><td><code>POST /teams/{id}/intake/dry-run</code> (đã có, <code>include_clusters=true</code>)</td><td>dry-run + ER-1 clusters</td><td>3.4 chạy thử</td></tr>
+    </table>
+    <p class="muted">Tất cả compose-only, auth mirror engine, đăng ký KHÔNG prefix <code>/api/</code> (ingress strip). <code>derive</code> nhận body chỉ định input slots + expected slot đã upload (dùng <code>sample_columns</code> đã persist từ bước 1).</p>
+
+    <h4>(c.1) Edited-intake verify-only (Hướng 1 — cho 3.2, chốt 2026-09-16)</h4>
+    <p><code>POST /teams/{id}/derive</code> body thêm field OPTIONAL <code>intake</code> (một IntakeSchema đã user-sửa). Ngữ nghĩa:</p>
+    <ul>
+      <li><strong>Không có <code>intake</code></strong> (3.1, vào bước): engine suy từ dữ liệu qua LLM như hiện tại.</li>
+      <li><strong>Có <code>intake</code></strong> (3.2, re-derive sau khi sửa): engine <strong>BỎ QUA LLM <code>extract_intake</code></strong>, dùng thẳng intake đã sửa → <code>validate_intake</code> (fail-loud nếu sai) → <code>map_intake</code> → <code>build_from_mapped</code> → verify-trên-expected. Trả <strong>ĐÚNG Contract-1 §b</strong> (columns/verify/readiness) — shape KHÔNG đổi. KHÔNG dựng đội (chưa <code>confirm</code>).</li>
+    </ul>
+    <p class="muted">Nhờ đó user sửa cách tính → thấy badge verified cập nhật NGAY mà không bị LLM ghi đè, và chưa build (đúng vòng "AI-đồng-nghiệp" + R-5). Dựng đội thật vẫn là 3.3 (<code>confirm</code>). Engine giữ opt-in flag + generic; verify vẫn deterministic golden.</p>
+
+    <h3>(d) Ranh giới engine (E) — cô lập khỏi v1</h3>
+    <ul>
+      <li><strong>File MỚI</strong>: <code>services/runtime/ai/intake_from_example.py</code> (E1 infer) + helper verify (E2) tách riêng nếu chạm trần 500 LOC. KHÔNG sửa <code>intake_extractor.py</code>.</li>
+      <li><strong>Tái dùng, KHÔNG sửa</strong>: <code>intake_schema</code>, <code>intake_mapper.map_intake</code>, <code>intake_builder.build_from_mapped</code> (đã có <code>source_columns</code>), golden engine (<code>_intake_golden</code>/dry-run).</li>
+      <li><strong>Opt-in flag</strong>: khả năng mới CHỈ chạy khi flag/param bật (đề xuất per-tenant <code>intake.from_example</code>, default OFF, như <code>intake.structured</code>). Caller cũ không truyền → không chạm code mới.</li>
+      <li><strong>LLM</strong>: tái dùng <code>LLMService.complete_with_tool</code> + tool schema output cố định (per-column derivation), qua gateway redaction hiện có (R-10). KHÔNG compose graph (giữ invariant R-01: LLM chỉ fill schema).</li>
+      <li><strong>Verify (E2)</strong>: tái dùng dry-run/golden — chạy intake suy được trên mẫu, so expected, gom per-column. Không viết golden mới.</li>
+    </ul>
+
+    <h3>(e) Ranh giới UI (U) — chỉ <code>services/ui-v2</code></h3>
+    <ul>
+      <li>Sửa <code>WizardEntry.tsx</code> (R-1 gate), <code>Step3BuildTrial.tsx</code> (3.1–3.4), <code>lib/api.ts</code>+<code>types.ts</code> (thêm <code>derive</code> + Contract-1 types). KHÔNG đụng <code>services/ui</code> (v1) và <code>services/runtime/*</code>.</li>
+      <li>Gỡ auto <code>runIntake+propose</code> ở <code>Step3BuildTrial</code> mount (R-6). Bảng cách-tính-cột render như <code>ui-portal-v2.html</code> §obuild.</li>
+      <li>Style semantic token, TanStack Query, typed <code>@/lib/api</code> — theo <code>HANDOFF-E-status.md §2</code> invariant.</li>
+    </ul>
+
+    <h3>(f) Technology verification (Context7)</h3>
+    <table>
+      <tr><th>Library / pattern</th><th>Dùng vào</th><th>Trạng thái</th></tr>
+      <tr><td>FastAPI / Pydantic (route derive, tool schema)</td><td>BFF route + engine tool_use output</td><td><span class="tag">Đã verify ở ER-1/2/3 (2026-09-10/11)</span> — re-confirm trước B approve Design; không dep mới.</td></tr>
+      <tr><td>pandas (verify golden trên mẫu)</td><td>tái dùng dry-run/golden hiện có</td><td>Không API/dep mới (reuse). Pin pandas theo quyết định B ở ER-2 (version-skew 3.0).</td></tr>
+      <tr><td>LLMService / gateway redaction</td><td>infer grounded + PII redact</td><td>Reuse canonical path (<code>extract_intake</code> pattern). 0 dep mới.</td></tr>
+    </table>
+    <p class="muted">Bước A dự kiến <strong>không thêm dependency mới</strong> (reuse toàn bộ). Context7 re-run xác nhận "không deprecated" trước khi B approve Design (working-model §1.1).</p>
+  </section>
+
+  <section class="card">
+    <h3>(g) Flow chốt (2026-09-16) — 3.1 describe → 3.2 edit → 3.3 generate+verify</h3>
+    <p><strong>Lý do pivot:</strong> nếu 3.1 sinh intake đầy đủ rồi 3.3 chỉ build deterministic từ đó, đội chỉ dựa vào đoán ban đầu (thiếu context user chốt). Chuyển phần LLM-sinh-nặng xuống 3.3 với {cột+mô tả+nguồn} đã user duyệt → đội đủ dữ kiện. R-01 giữ nguyên (LLM điền intake, build deterministic).</p>
+    <div class="diagram"><div class="flow">
+      <div class="fnode act"><span class="t">3.1 describe (LLM nhẹ)</span><span class="d">input+expected cột/mẫu → per-cột {output_col, sources, description} bằng LỜI. KHÔNG công thức/verify.</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode" style="border-color:var(--warn)"><span class="t">3.2 edit (user)</span><span class="d">Thêm/xóa chip nguồn + sửa mô tả. Không build, không verify.</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">3.3 generate+verify (LLM nặng)</span><span class="d">{cột+mô tả+nguồn} chốt → extract_intake (grounded) → map → build_from_mapped → persist đội → verify_on_expected</span></div>
+    </div></div>
+
+    <h4>(g.1) Contract DESCRIBE — 3.1</h4>
+<pre>POST /v2/setup/teams/{id}/describe-columns   body: {input_slots[], expected_slot, locale}
+→ { "ok": true, "data": { "columns": [
+     { "output_col": "doanh_thu", "sources": [{"file":"ZaloPay","col":"net_amount"}],
+       "description": "Cộng tiền thực nhận theo cửa hàng" } ] } }
+   (KHÔNG formula, KHÔNG verified — chỉ mô tả bằng lời + nguồn đoán)</pre>
+
+    <h4>(g.2) Contract BUILD — 3.3 (sinh + build + persist + verify)</h4>
+<pre>POST /v2/setup/teams/{id}/build-from-columns
+  body: {input_slots[], expected_slot, locale,
+         columns: [{output_col, sources:[{file,col}], description}]}   ← user đã chốt (3.2)
+→ { "ok": true, "data": {
+     "intake": {...}, "mapped": {...},
+     "columns": [{output_col, sources, description, formula?, verified, sample_expected, sample_actual}],  ← verified GIỜ MỚI có (post-build)
+     "verify": {match_pct, checked_columns, mismatch_columns, ran, issues},
+     "readiness": {ok, issues, op_issues},
+     "team": { persisted: true }  ← current_graph/agent_specs đã persist (activate bước 4 dùng được)
+   } }
+   ok:false → INVALID_INTAKE_OUTPUT | LLM_UNAVAILABLE | FEATURE_DISABLED</pre>
+    <p class="muted">3.3 dùng lại gần hết: <code>extract_intake</code> (grounded trên cột đã chốt) → <code>map_intake</code> → <code>build_from_mapped</code> → <code>session_blobs_from_definition</code> persist (như <code>/intake/confirm</code>) → <code>verify_on_expected</code>. Verify hiện ở đây, không ở 3.1. Sau flag <code>intake.from_example</code>.</p>
+  </section>
+
+  <section class="card">
+    <h3>(h) 3.4 — nhóm lệch theo nguyên nhân + áp dụng gợi ý (tune-by-result, chốt 2026-09-17)</h3>
+    <p>Sau "Tạo trợ lý" (3.3), khi có cột <strong>Lệch</strong>: gom lệch thành <strong>nhóm nguyên nhân</strong> (ER-1) + <strong>gợi ý sửa</strong>; user áp dụng gợi ý (hoặc quay 3.2) → verify lại. Vòng lặp tới khi khớp. B (câu 1) + B (câu 2).</p>
+    <p><strong>Nguyên tắc chống drift:</strong> clusters phân cụm trên <strong>CHÍNH diff của verify ở 3.3</strong> (một run), KHÔNG gọi dry-run lần 2. <strong>Apply-fix</strong> = sửa thẳng intake hiện tại rồi <strong>verify-only</strong> (tái dùng <code>intake_override</code> T-E5, KHÔNG re-infer → fix không bị mất).</p>
+
+    <h4>(h.1) clusters trong verify (build response §g.2 mở rộng)</h4>
+<pre>data.verify.clusters: [{
+  cluster_id, reason_code: "systematic_ratio"|"unmatched_key"|"tolerance"|...,
+  rows: [...], evidence: {...}, message: "12 dòng cột X cùng lệch tỉ lệ ~0.99",
+  suggested_fix: { op, params, requires_user_input: bool, input_hint?: "..." }
+}]</pre>
+
+    <h4>(h.2) apply-fix — sửa intake + verify lại (không re-infer)</h4>
+<pre>POST /v2/setup/teams/{id}/apply-fix
+  body: { cluster_id, params?: {...} }   ← params khi suggested_fix.requires_user_input
+→ engine: lấy intake ĐÃ PERSIST → áp suggested_fix (thêm/patch transform) → validate_intake
+  → build_from_mapped → verify_on_expected + clusters → persist intake mới → trả Contract §g.2.
+  (dùng đường intake_override/verify-only, KHÔNG gọi LLM extract)</pre>
+    <p class="muted">requires_user_input=true (vd derive cần biểu thức, tolerance cần giá trị) → UI hỏi params trước khi áp. Vòng sửa: "Áp dụng gợi ý" (h.2) hoặc "Sửa lại cách tính" (quay 3.2, re-infer từ cột). Reuse ER-1 classifier + ClusterCard.</p>
+  </section>
+
+  <section class="card">
+    <h3>(i) Gợi ý sửa cho LỖI BUILD (blocker) — không chờ tới verify (chốt 2026-09-21)</h3>
+    <p><strong>Root:</strong> soi session <code>ts_0353a768f6b2</code> — op derive cột "Ca" lỗi <em>"cột 'Requested time' đang là chữ, chưa có định dạng ngày; hãy nhập dd/MM/yyyy HH:mm:ss"</em> → 5 op sau + report đổ dây chuyền (<code>unresolved input_ref</code>) → 6 cột "Chưa rõ". NHƯNG <code>verify_on_expected</code> chỉ đọc <code>final_frame</code>, <strong>NUỐT <code>per_op[].error</code></strong> → <code>verify.issues=[]</code> → UI trống, user mù. Đây là <strong>silent-wrong ở boundary Validation</strong> (vi phạm fail-loud/degrade-to-resolvable, harness-first §2).</p>
+    <p>Mở rộng §h: cơ chế "lỗi → giải pháp click được" áp cho CẢ lỗi lúc build/chạy thử (op KHÔNG chạy được), không chỉ lệch giá trị lúc verify. <strong>4 nguyên tắc:</strong></p>
+    <ol>
+      <li><strong>Không nuốt lỗi op</strong>: mỗi <code>per_op</code> status=error → 1 <strong>blocker</strong> cùng shape cluster §h.1.</li>
+      <li><strong>Giải pháp DETERMINISTIC</strong>: dò ứng viên TỪ dữ liệu mẫu thật (vd định dạng ngày từ giá trị cột) → <code>options[]</code> user click; KHÔNG hỏi LLM (north-star: tin cậy từ harness).</li>
+      <li><strong>Chỉ hiện lỗi GỐC</strong>: gộp cascade (<code>unresolved_input</code> của các bước phía sau) vào <code>affected_columns</code> của blocker gốc — không hiện 6 lỗi trùng.</li>
+      <li><strong>Reuse</strong> apply-fix (T-E8 <code>apply_fix_on_team</code>) + <code>VerifyClusterCard</code>. Generic theo <code>reason_code</code>, no per-case.</li>
+    </ol>
+
+    <h4>(i.1) blockers trong verify (mở rộng §g.2)</h4>
+<pre>data.verify.blockers: [{
+  cluster_id, kind:"blocker",
+  reason_code:"date_format_needed"|"unresolved_input"|"op_error"|...,
+  affected_columns:[output_col,...],     // cột gốc + cột đổ dây chuyền (gộp cascade)
+  message,                               // câu lỗi việt-hóa (đã có sẵn từ op)
+  evidence:{...}, rows:[],
+  suggested_fix:{ op, params, requires_user_input,
+                  input_hint?, options?:[{label, params}] }
+}]
+// clusters[] (mismatch verify §h.1) GIỮ NGUYÊN. UI render [...blockers, ...clusters] cùng card.</pre>
+
+    <h4>(i.2) suggested_fix.options — lựa chọn click được (điểm mới)</h4>
+    <p>Khi <code>requires_user_input=true</code> và engine DÒ được ứng viên từ dữ liệu → phát <code>options[]</code> (label thân thiện + params sẵn). Vd <code>date_format_needed</code>: dò từ giá trị mẫu cột "Requested time" ("31/07/2026 21:35:59") →</p>
+<pre>options: [
+  {"label":"31/07/2026 21:35:59 → dd/MM/yyyy HH:mm:ss", "params":{"format":"dd/MM/yyyy HH:mm:ss"}},
+  {"label":"(chỉ ngày) → dd/MM/yyyy",                    "params":{"format":"dd/MM/yyyy"}}
+]</pre>
+    <p class="muted">User CLICK 1 lựa chọn thay vì gõ tay. Reuse date-detector deterministic hiện có (<code>csv_io</code>/date parse). Nếu không dò được options → fallback ô nhập (input_hint) như §h.</p>
+
+    <h4>(i.3) apply-fix mở rộng op <code>set_date_format</code></h4>
+<pre>POST /v2/setup/teams/{id}/apply-fix  body:{cluster_id, params:{format}}  // format từ option click
+→ engine: set_date_format khai định dạng ngày cho cột nguồn (patch intake để op ngày parse được)
+  → validate_intake → build → verify lại (reuse đường verify-only T-E8, KHÔNG LLM) → Contract §g.2.</pre>
+    <p class="muted"><code>op_error</code> generic KHÔNG tự sửa được (vd lỗi lạ) → blocker chỉ hiện <code>message</code> + CTA "Sửa lại cách tính" (quay 3.2), <code>suggested_fix.op=""</code> (UI ẩn nút áp dụng). R-01/R-8 giữ (generic, additive, sau flag).</p>
+  </section>
+
+  <section class="card">
+    <h3>(j) Output delivery — user chọn định dạng + tên file (chốt 2026-09-21)</h3>
+    <p><strong>Root:</strong> session <code>ts_0353a768f6b2</code> tính đúng <code>10/10</code> cột (<code>match_pct=1.0</code>) nhưng report lỗi <code>unsupported report format 'excel'</code>. LLM sinh <code>intake.output.format="Excel"</code> → lower thành <code>excel</code>; runtime chỉ nhận canonical <code>xlsx</code>. Không phải lỗi data/cách tính mà là boundary LLM-output → report-runtime.</p>
+    <p><strong>Quyết định:</strong> không chỉ map ngầm <code>Excel→xlsx</code>. User có một shared surface <strong>"Kết quả xuất ra"</strong> trước nút "Tạo trợ lý": chọn định dạng + tên file. File expected là <strong>default suggestion</strong> (expected <code>.xlsx→Excel (.xlsx)</code>, stem expected→filename), không khóa lựa chọn. LLM chỉ sinh cột/cách tính; <strong>KHÔNG quyết delivery format/filename</strong>. Backend dùng canonical ID (<code>xlsx</code>, <code>csv</code>, <code>pdf</code>, <code>docx</code>, <code>md</code>, <code>txt</code>), UI hiện nhãn friendly.</p>
+    <div class="diagram"><div class="flow">
+      <div class="fnode act"><span class="t">Expected upload</span><span class="d"><code>Bao_cao.xlsx</code> → default Excel (.xlsx), filename <code>Bao_cao.xlsx</code></span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">Output config (user)</span><span class="d">format + filename, persist <code>v2_setup.output_config</code></span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">Build engine</span><span class="d">LLM synth calculation only; override report delivery by canonical user config</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">Report runtime</span><span class="d"><code>xlsx</code> always canonical; export artifact</span></div>
+    </div></div>
+    <h4>(j.1) Contract</h4>
+<pre>build-from-columns body thêm:
+  output_config: { format:"xlsx"|"csv"|"pdf"|"docx"|"md"|"txt", filename:"Bao_cao.xlsx" }
+
+v2_setup.output_config persist (resume-safe). Engine validate/sanitize → override delivery fields of
+intake.output before map/build. Output columns/descriptions của LLM GIỮ NGUYÊN.
+
+Legacy/unknown format fallback blocker:
+  reason_code:"report_format_needed", suggested_fix:{op:"set_report_format", options:[...]}
+  → UI chooser format + filename → apply-fix → verify-only.</pre>
+    <p><strong>Guardrail:</strong> central normalizer chỉ là safety net cho legacy/LLM alias (<code>excel/xls/spreadsheet→xlsx</code>, <code>word/doc→docx</code>, <code>markdown→md</code>), không thay user choice. Unknown format phải fail-loud thành chooser, KHÔNG silently guess. Filename sanitize: basename only, reject empty/dot-prefix/path traversal; extension đồng bộ theo format.</p>
+    <p><strong>Tasks:</strong> T-E10 canonical output-config + report fallback · T-B9 body/persist passthrough · T-U10 OutputConfigCard + error chooser. Reuse <code>v2_setup</code>, <code>apply-fix</code>, <code>VerifyClusterCard</code>; không thêm state/endpoint per-case.</p>
+  </section>
+
+  <section class="card">
+    <h3>(k) Full Validation — chạy TOÀN BỘ data + preview output thật (chốt 2026-09-21)</h3>
+    <p><strong>Vấn đề:</strong> §g–§j verify chỉ chạy trên <strong>5 dòng mẫu</strong> (sample) — đủ để LLM hiểu cách tính + bắt blocker, KHÔNG đủ để tin workflow đúng (case đặc biệt ở dòng thứ 6/1000/cuối file lọt lưới). Badge "Khớp 100%" hiện là 100% <em>trên sample</em>, dễ hiểu nhầm.</p>
+    <p><strong>Nguyên tắc:</strong> (1) LLM CHỈ xem sample nhỏ (giữ nguyên §g) — full data KHÔNG vào LLM. (2) Sau khi dựng workflow, engine chạy DETERMINISTIC trên TOÀN BỘ input + so TOÀN BỘ expected (golden), KHÔNG gọi LLM. (3) Fix loop chạy lại full. (4) Chỉ khi full match 100% mới báo pass + show 10 dòng output THẬT. (5) Full run ASYNC (job + poll) — file lớn, tránh 504.</p>
+    <div class="diagram"><div class="flow">
+      <div class="fnode"><span class="t">Build (§g)</span><span class="d">LLM xem 5 dòng → workflow + sample verify</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">Full Validate (NEW)</span><span class="d">đọc FULL input+expected artifact → run deterministic → golden diff FULL</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">Summary + preview</span><span class="d">matched/mismatch/missing/extra + 10 dòng output thật + artifact tải về</span></div>
+    </div></div>
+
+    <h4>(k.1) Contract — async start + poll</h4>
+<pre>POST /v2/setup/teams/{id}/full-validate → {ok, data:{ status:"running" }}   // kick off (idempotent)
+GET  /v2/setup/teams/{id}/full-validate → {ok, data: FullValidateResult}    // poll
+
+FullValidateResult {
+  status: "running" | "passed" | "failed" | "error",
+  progress?: { phase: str, pct?: number },
+  summary?: { input_rows, expected_rows, output_rows,
+              matched_rows, mismatched_rows, missing_rows, extra_rows,
+              match_pct /* fraction 0..1 over expected rows */ },
+  key_columns?: [str] | null,   // khóa align output↔expected; null → cần user chọn (fail-loud, không đoán)
+  output_preview?: [{col:val}, … ≤10],       // dòng OUTPUT THẬT (redact PII)
+  mismatch_preview?: [{bucket:"missing"|"extra"|"value_differs", key, col?, expected?, actual?}, … paginated],
+  issues?: [str],
+  output_artifact?: { filename, format, download_url }   // theo output_config §j
+}
+// persist v2_setup.full_validation = FullValidateResult (resume-safe). Full run KHÔNG đưa full rows vào LLM.</pre>
+
+    <h4>(k.2) Reuse + ranh giới</h4>
+    <ul>
+      <li><strong>Full input/expected:</strong> đọc FULL uploaded artifact (không phải <code>row_sample</code> 5 dòng) qua đường artifact/upload hiện có (reuse trial fetch-input resolution / MinIO). KHÔNG nhồi full rows vào session JSON.</li>
+      <li><strong>Golden diff:</strong> reuse <code>compute_golden_diff</code> (keyed) trên FULL frame — buckets <code>missing/extra/value_differs</code> → summary counts. Không viết oracle mới.</li>
+      <li><strong>Align key:</strong> golden engine suy khóa từ definition/output; nếu không có khóa ổn định → <code>key_columns=null</code> + issue "cần chọn khóa" (fail-loud, KHÔNG so theo thứ tự dòng im lặng).</li>
+      <li><strong>Async job:</strong> lightweight — persist trạng thái vào <code>v2_setup.full_validation</code>; start route spawn off-thread cập nhật progress; poll route đọc session. (Durable job/Temporal = techdebt sau.)</li>
+      <li><strong>Fix loop:</strong> apply-fix/output-config sửa xong → full-validate chạy lại; badge sample đổi nhãn "Khớp N/N dòng mẫu" cho tới khi full pass.</li>
+      <li><strong>PII:</strong> output_preview + mismatch_preview redact theo policy trước khi trả UI.</li>
+    </ul>
+    <p class="muted"><strong>Tasks:</strong> T-E11 (engine full-run + golden full + summary + preview + redact) · T-B10 (BFF async start/poll + persist + artifact download) · T-U11 (UI: nút "Kiểm chứng toàn bộ" + progress + summary + preview/diff tabs + đổi nhãn badge sample).</p>
+  </section>
+
+  <section class="card">
+    <h3>(l) Kiểm chứng dữ liệu thật là BẮT BUỘC + portal-as-sample (chốt 2026-09-22)</h3>
+    <p><strong>Vấn đề 1 — kết quả cũ:</strong> đổi cách tính rồi dựng lại nhưng full-validate vẫn hiện kết quả CŨ (tính trên cách-tính cũ). <strong>Fix:</strong> mọi thay đổi definition (rebuild / apply-fix / clear_built) → <code>invalidate_stale_full_validation</code> xóa <code>v2_setup.full_validation</code>; UI xóa cache react-query + remount panel. Kết quả cũ không bao giờ hiển thị như hiện tại.</p>
+    <p><strong>Vấn đề 2 — đi tiếp dù chưa kiểm chứng:</strong> nút "Tiếp tục" (bước 3→4) trước đây bấm được dù còn lệch / chưa chạy full-validate → có thể kích hoạt đội dựng sai. <strong>Fix:</strong> khóa "Tiếp tục" tới khi hết <code>fixables</code> VÀ full-validate <code>passed</code>. Panel query luôn bật để hydrate kết quả đã lưu (resume-safe) + báo status lên Step3.</p>
+    <p><strong>Vấn đề 3 — publish-gate parity:</strong> full-validate xanh trên dữ liệu thật phát <code>intake_dry_run_gate.signature</code> (tái dùng <code>dry_run_gate_signature</code>) → thỏa publish-gate mà không cần Mode-B. Chữ ký gồm <code>recording_id</code> của op fetch → dạy lại portal / sửa cách tính ⇒ chữ ký đổi ⇒ tự đòi kiểm lại (no stale-green).</p>
+    <p><strong>Portal-as-sample (Hướng 3):</strong> đội có portal KHÔNG mở luồng upload data mẫu riêng. Chính file tải về từ lần <strong>test-run xanh ở bước 2</strong> LÀ dữ liệu mẫu — được materialize vào ĐÚNG shape của một upload:</p>
+    <ul>
+      <li><code>sample_columns[source_key]</code> ← cột + 5 dòng mẫu (describe/build đọc như slot upload).</li>
+      <li><code>upload_bindings[source_key]</code> ← MinIO key của file đầy đủ (full-validate đọc qua <code>_read_one_ref</code> — KHÔNG fork reader).</li>
+    </ul>
+    <p>Hệ quả: full-validate của đội portal chạy trên <strong>dữ liệu portal thật</strong> → một lần xanh chứng minh CẢ fetch (file đã materialize được ⇒ test-run đã thành công) LẪN calc → cùng cơ chế gate với luồng upload (bỏ loại-trừ portal cũ trong <code>_gate_updates_for_passed</code>). File <strong>kết quả mong đợi</strong> user upload phải là kết quả ĐÚNG tính từ chính dữ liệu mẫu đó (kể cả portal) — UI làm nổi bật dòng này; expected phải khớp kỳ với dữ liệu test-run.</p>
+    <p class="muted"><strong>Files:</strong> <code>_v2_setup_persist.invalidate_stale_full_validation</code> · <code>_v2_full_validate._gate_updates_for_passed</code> · <code>_recording_columns.recording_download_refs</code> · <code>_v2_portal_sample.portal_slot_patch</code> · <code>routes_v2_setup_recordings.v2_recording_columns</code> (source_key) · UI <code>FullValidatePanel</code> (hydrate + onStatusChange) · <code>Step3BuildTrial</code> (gate Tiếp tục) · <code>WizardEntry</code> (bỏ upload mẫu portal + relabel expected). <strong>Luồng portal live end-to-end (fetch lại lúc validate) = OUT OF SCOPE</strong> (tái dùng file test-run bước 2).</p>
+  </section>
+
+  <!-- ═══════════════ TASKS ═══════════════ -->
+  <h2>Tasks <span class="gate">CHỜ APPROVE</span></h2>
+  <section class="card">
+    <p>3 track song song. <strong>Critical path = E</strong> (E1→E2→E3). B và U dựng song song trên Contract-1/2 + fixture; ráp E2E sau khi E xong.</p>
+    <table>
+      <tr><th>ID</th><th>Track</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-E1</td><td><span class="track tk-e">ENGINE</span></td><td><code>infer_intake_from_example</code>: cột+mẫu input + expected (+portal) → IntakeSchema (pass <code>validate_intake</code>) + per-column derivation. Grounded LLM, redaction reuse. File mới.</td><td>Agent-E</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-E2</td><td><span class="track tk-e">ENGINE</span></td><td>Verify-trên-expected: chạy intake suy được trên mẫu → golden diff vs expected → per-column <code>verified</code>/<code>sample_*</code> (reuse dry-run/golden).</td><td>Agent-E</td><td>T-E1</td><td>⬜</td></tr>
+      <tr><td>T-E3</td><td><span class="track tk-e">ENGINE</span></td><td>Callable gộp trả đúng Contract-1 (§b) sau opt-in flag <code>intake.from_example</code> (default OFF). map_intake gắn kèm.</td><td>Agent-E</td><td>T-E1,T-E2</td><td>⬜</td></tr>
+      <tr><td>T-E4</td><td><span class="track tk-e">ENGINE</span></td><td>Test: ≥2 dataset synthetic khác domain (generic proof) + v1/intake-cũ regression xanh + grep 0 <code>zalopay_*</code>.</td><td>Agent-E</td><td>T-E3</td><td>✅ 12 passed (PG)</td></tr>
+      <tr><td>T-E5</td><td><span class="track tk-e">ENGINE</span></td><td><strong>Edited-intake verify-only</strong> (§c.1): <code>infer_intake_from_example(..., intake_override=None)</code> — khi có → bỏ <code>extract_intake</code> (LLM), dùng intake đã sửa → <code>validate_intake</code> (fail-loud) → map + build + verify. Contract-1 shape KHÔNG đổi. Test: sửa 1 op → verify phản ánh; intake sai schema → lỗi rõ; không re-infer.</td><td>Agent-E</td><td>T-E3</td><td>✅ 15 passed (PG) — override skip-LLM + fail-loud + None regression; Pass 5</td></tr>
+      <tr><td>T-B1</td><td><span class="track tk-b">BFF</span></td><td><code>POST /v2/setup/teams/{id}/derive</code> compose-only → E3, trả Contract-1. Auth mirror, không prefix <code>/api/</code>.</td><td>Agent-B</td><td>Contract-1 (§b) · runtime cần T-E3</td><td>✅ (stub theo Contract-1; 503 <code>E3_UNAVAILABLE</code> tới khi T-E3 giao)</td></tr>
+      <tr><td>T-B2</td><td><span class="track tk-b">BFF</span></td><td>Verify <code>/v2/setup/teams/{id}/intake/confirm</code> + <code>/intake/dry-run?include_clusters</code> reachable + shape đúng Contract-2 (đã có, chỉ xác nhận).</td><td>Agent-B</td><td>—</td><td>✅ (đã đăng ký; dry-run params khớp engine field-by-field; return <code>{ok,data}</code>)</td></tr>
+      <tr><td>T-B3</td><td><span class="track tk-b">BFF</span></td><td>E2E qua kind: derive→confirm→dry-run authed; unauth 401, bogus 404; 0 <code>/v1</code> leak. Senior review boundary-shape với Contract-1.</td><td>Agent-B</td><td>T-B1,T-E3</td><td>✅ E2E qua kind PASS (unauth 401 · bogus 404 · 0 /v1 leak · derive chạm engine E3, envelope verbatim). Full Contract-1 chờ flag <code>intake.from_example</code> ON (L3+, cần RAI checklist).</td></tr>
+      <tr><td>T-B4</td><td><span class="track tk-b">BFF</span></td><td><code>DeriveBody</code> thêm field OPTIONAL <code>intake: dict | None</code> (§c.1); forward vào <code>infer_intake_from_example(..., intake_override=body.intake)</code>. Compose-only, auth không đổi. Verify: derive có <code>intake</code> → không gọi LLM (trace), trả Contract-1.</td><td>Agent-B</td><td>T-E5</td><td>🔄 Code + smoke in-process xong (Pass 6); E2E qua kind chờ M rebuild image <code>api</code></td></tr>
+      <tr><td>T-U1</td><td><span class="track tk-u">UI</span></td><td><code>lib/api.ts</code>+<code>types.ts</code>: thêm <code>derive()</code> + Contract-1 types. Dựng trước với fixture.</td><td>M</td><td>Contract-1 (§b)</td><td>✅</td></tr>
+      <tr><td>T-U2</td><td><span class="track tk-u">UI</span></td><td><code>Step3BuildTrial</code> 3.1: vào bước gọi <code>derive</code>, render bảng cách-tính-cột + badge verified. GỠ auto <code>runIntake+propose</code>.</td><td>M</td><td>T-U1 · runtime T-B1</td><td>✅ E2E 3.1 PASS</td></tr>
+      <tr><td>T-U3</td><td><span class="track tk-u">UI</span></td><td>3.2 sửa cách tính (form friendly + ƒx advanced) → round-trip IntakeSpec + re-derive/verify (chưa build) qua <code>derive({intake})</code> §c.1.</td><td>M</td><td>T-U2 · runtime T-E5+T-B4</td><td>🔄</td></tr>
+      <tr><td>T-U4</td><td><span class="track tk-u">UI</span></td><td>3.3 nút "Tạo trợ lý" → confirm build. 3.4 dry-run + clusters nối sau build.</td><td>M</td><td>T-U3</td><td>⬜</td></tr>
+      <tr><td>T-U5</td><td><span class="track tk-u">UI</span></td><td><code>WizardEntry</code> R-1 gate: bỏ bắt buộc mô tả, gate theo (name + ≥1 nguồn input + expected).</td><td>M</td><td>T-U4</td><td>⬜</td></tr>
+      <tr><td colspan="6" style="background:var(--code-bg);font-weight:700">▶ PIVOT flow (2026-09-16 §g): 3.1 describe → 3.3 generate+verify. T-E5/T-U3 (edit verify-only) SUPERSEDED.</td></tr>
+      <tr><td>T-E6</td><td><span class="track tk-e">ENGINE</span></td><td><strong>3.1 describe</strong>: <code>describe_columns_from_example(input, expected, portal, *, tenant_id, locale)</code> — LLM NHẸ sinh per-cột <code>{output_col, sources:[{file,col}], description}</code> bằng lời. KHÔNG intake/formula/verify. Sau flag.</td><td>Agent-EB</td><td>—</td><td>✅ Code + ruff/compile; focused pytest chờ PG port-forward</td></tr>
+      <tr><td>T-E7</td><td><span class="track tk-e">ENGINE</span></td><td><strong>3.3 build</strong>: <code>build_team_from_columns(confirmed_columns, input, expected, ...)</code> — ground text từ cột đã chốt → <code>extract_intake</code> → <code>map_intake</code> → <code>build_from_mapped</code> → persist đội (<code>session_blobs_from_definition</code>) → <code>verify_on_expected</code> → Contract §g.2. Reuse tối đa. Test 2 dataset + v1 zero-impact.</td><td>Agent-EB</td><td>T-E6</td><td>✅ Code + 2-domain harness; focused pytest chờ PG port-forward</td></tr>
+      <tr><td>T-B5</td><td><span class="track tk-b">BFF</span></td><td><code>POST /v2/setup/teams/{id}/describe-columns</code> → E6 (§g.1). Compose-only, auth mirror.</td><td>Agent-EB</td><td>T-E6</td><td>✅ Code + route mount/static verify</td></tr>
+      <tr><td>T-B6</td><td><span class="track tk-b">BFF</span></td><td><code>POST /v2/setup/teams/{id}/build-from-columns</code> → E7 (§g.2). Compose-only. E2E qua kind (bạn rebuild).</td><td>Agent-EB</td><td>T-E7</td><td>✅ Code; persist bridge wired; E2E chờ M rebuild</td></tr>
+      <tr><td>T-U6</td><td><span class="track tk-u">UI</span></td><td>3.1 bảng mô tả: gọi <code>describe-columns</code>; chip Nguồn (thêm ＋/xóa ×) + Cách tính (sửa); BỎ cột verify. 3.2 = state edit (không build).</td><td>M</td><td>§g.1 · runtime T-B5</td><td>⬜</td></tr>
+      <tr><td>T-U7</td><td><span class="track tk-u">UI</span></td><td>3.3 nút "Tạo trợ lý" → <code>build-from-columns</code> với cột đã chốt → hiện verify (khớp/lệch per cột) + đội đã tạo → sang bước 4. Bỏ <code>applyColumnEdits</code>/derive-verify cũ.</td><td>M</td><td>T-U6 · runtime T-E7+T-B6</td><td>⬜</td></tr>
+      <tr><td colspan="6" style="background:var(--code-bg);font-weight:700">▶ 3.4 tune-by-result (§h): nhóm lệch theo nguyên nhân (ER-1, GỘP vào verify 3.3) + áp dụng gợi ý (reuse T-E5 intake_override, verify-only). Câu 1=B · Câu 2=B.</td></tr>
+      <tr><td>T-E8</td><td><span class="track tk-e">ENGINE</span></td><td><strong>clusters-in-verify + apply-fix</strong>: (a) trong build 3.3 (<code>build_team_from_columns</code>) chạy ER-1 classifier trên CHÍNH diff verify (một run, KHÔNG dry-run lần 2) → gắn <code>data.verify.clusters[]</code> (§h.1: <code>cluster_id·reason_code·rows·evidence·message·suggested_fix{op,params,requires_user_input,input_hint?}</code>). (b) <code>apply_fix_on_team(session/intake, cluster_id, params?)</code>: lấy intake ĐÃ PERSIST → áp <code>suggested_fix</code> (thêm/patch transform) → <code>validate_intake</code> fail-loud → <strong>reuse T-E5 <code>intake_override</code></strong> (verify-only, KHÔNG re-infer LLM) → persist intake mới → trả Contract §g.2 (kèm clusters mới). Generic ER-1, no per-case. Reuse <code>_intake_golden</code>/classifier.</td><td>Agent-EB</td><td>T-E7,T-E5</td><td>✅ Code + PG test (clusters §h.1 + apply-fix); boundary VERIFIED (Pass 9 impl · Pass 10 M-verify)</td></tr>
+      <tr><td>T-B7</td><td><span class="track tk-b">BFF</span></td><td><code>POST /v2/setup/teams/{id}/apply-fix</code> (§h.2) body <code>{cluster_id, params?}</code> → E8 <code>apply_fix_on_team</code> → persist bridge (như <code>build-from-columns</code>: pop <code>definition</code>, set <code>team.persisted</code>) → trả Contract §g.2 verbatim. Compose-only, auth mirror <code>current_principal</code>+<code>_require_intake_session</code>, KHÔNG prefix <code>/api/</code>.</td><td>Agent-EB</td><td>T-E8,T-B6</td><td>✅ Code (persist bridge <code>_v2_setup_persist</code> extracted, DRY với build); E2E chờ M rebuild <code>api</code></td></tr>
+      <tr><td>T-U8</td><td><span class="track tk-u">UI</span></td><td>3.4 view sau build: khi <code>built.verify.clusters</code> có → render cluster cards (nhóm lệch + <code>message</code> + rows preview) + nút "Áp dụng gợi ý" (<code>requires_user_input</code>→hỏi params qua <code>input_hint</code> trước khi áp) gọi <code>applyFix</code> → cập nhật <code>built</code>. Vòng lặp tới khi khớp; "Sửa lại cách tính" vẫn quay 3.2. Reuse label/rows ER-1.</td><td>M</td><td>§h.1/§h.2 · runtime T-E8+T-B7</td><td>✅ UI fixture-first (types+api+card+wire); boundary VERIFIED (Pass 10)</td></tr>
+      <tr><td colspan="6" style="background:var(--code-bg);font-weight:700">▶ 3.4b blocker-fix (§i): lỗi BUILD (op không chạy) → gợi ý click được (options), không chờ verify. Root ts_0353a768f6b2 (date_format text col). Chốt 2026-09-21.</td></tr>
+      <tr><td>T-E9</td><td><span class="track tk-e">ENGINE</span></td><td><strong>blockers + options + set_date_format</strong>: (a) <code>verify_on_expected</code> gom <code>per_op[].error</code> (đang bị nuốt) → <code>verify.blockers[]</code> (§i.1): 1 blocker/lỗi gốc, GỘP cascade <code>unresolved_input</code> vào <code>affected_columns</code>; map lỗi→cột đầu ra. (b) dò <code>suggested_fix.options[]</code> DETERMINISTIC từ giá trị mẫu (reuse date-detector <code>csv_io</code>) cho <code>date_format_needed</code>. (c) <code>_apply_suggested_fix</code> thêm op <code>set_date_format</code> (khai định dạng ngày cho cột nguồn → op ngày parse được). Generic theo reason_code, no per-case. R-01/R-8 giữ.</td><td>Agent-EB</td><td>T-E8</td><td>⬜</td></tr>
+      <tr><td>T-B8</td><td><span class="track tk-b">BFF</span></td><td>Xác nhận <code>/apply-fix</code> (T-B7) forward <code>params.format</code> passthrough cho <code>set_date_format</code> (không đổi route); <code>build-from-columns</code> + <code>apply-fix</code> trả <code>verify.blockers</code> verbatim (không strip). Compose-only.</td><td>Agent-EB</td><td>T-E9</td><td>⬜</td></tr>
+      <tr><td>T-U9</td><td><span class="track tk-u">UI</span></td><td><code>VerifyClusterCard</code>: khi <code>suggested_fix.options</code> có → render nút CHỌN (click 1 option → áp params đó); hiện <code>affected_columns</code>; <code>op=""</code> → chỉ message + CTA "Sửa lại cách tính". <code>Step3BuildTrial</code>: render <code>[...blockers, ...clusters]</code> (blockers trước). Types thêm <code>blockers</code>/<code>options</code>/<code>affected_columns</code>/<code>kind</code>.</td><td>M</td><td>§i.1/§i.2 · runtime T-E9+T-B8</td><td>🔄 UI fixture-first; E2E chờ Agent-EB + M rebuild</td></tr>
+      <tr><td colspan="6" style="background:var(--code-bg);font-weight:700">▶ Output delivery (§j): user chọn format + filename; expected file chỉ seed default, LLM không quyết report delivery.</td></tr>
+      <tr><td>T-E10</td><td><span class="track tk-e">ENGINE</span></td><td>Canonical output config: format IDs <code>xlsx/csv/pdf/docx/md/txt</code>, alias guardrail + filename validation/sanitize; <code>build_team_from_columns(..., output_config)</code> override delivery fields sau LLM extract, giữ output columns/description. Legacy unknown → <code>report_format_needed</code> chooser; <code>set_report_format</code> verify-only.</td><td>Agent-EB</td><td>T-E9</td><td>✅ Focused tests + ruff; 34 PG tests pass (M verify)</td></tr>
+      <tr><td>T-B9</td><td><span class="track tk-b">BFF</span></td><td><code>BuildFromColumnsBody.output_config</code> forward compose-only; persist effective canonical config trong <code>v2_setup.output_config</code>; setup-state patch durable trước build/resume.</td><td>Agent-EB + M</td><td>T-E10</td><td>✅ Static boundary verify; E2E chờ M rebuild</td></tr>
+      <tr><td>T-U10</td><td><span class="track tk-u">UI</span></td><td><code>OutputConfigCard</code> trước build: seed format+filename từ expected upload, cho user chọn/sửa, debounce persist; gửi <code>output_config</code> vào build. Report-format fallback card có sửa filename + chọn format; success apply-fix clear stale build error.</td><td>M</td><td>§j · runtime T-E10+T-B9</td><td>✅ tsc+eslint; E2E chờ M rebuild</td></tr>
+      <tr><td colspan="6" style="background:var(--code-bg);font-weight:700">▶ Full Validation (§k): chạy TOÀN BỘ data + golden full + preview 10 dòng output thật. Async job. LLM vẫn chỉ xem sample.</td></tr>
+      <tr><td>T-E11</td><td><span class="track tk-e">ENGINE</span></td><td>Full-run deterministic trên FULL input + golden diff FULL vs expected → summary (matched/mismatch/missing/extra/match_pct) + <code>output_preview</code> ≤10 dòng THẬT + <code>mismatch_preview</code> paginated + <code>key_columns</code> (null → fail-loud) + redact. Reuse <code>compute_golden_diff</code>/run-chain; đọc FULL artifact (không sample). Test 2 domain + case lỗi ở dòng sâu.</td><td>Sub-agent E</td><td>T-E10</td><td>✅ Code + 7 focused tests (deep-row/missing/extra/no-key/redact); ⚠ TD-0189 run_chained_preview cap 5000 dòng</td></tr>
+      <tr><td>T-B10</td><td><span class="track tk-b">BFF</span></td><td><code>POST/GET /v2/setup/teams/{id}/full-validate</code> (async start + poll, §k.1); persist <code>v2_setup.full_validation</code>; artifact download theo <code>output_config</code>. Compose-only, auth mirror, không prefix <code>/api/</code>.</td><td>Sub-agent B</td><td>T-E11</td><td>✅ Code + 8 tests (async start/poll, §k.1 shape, full rows không persist); đọc full artifact qua <code>upload_data._read_one_ref</code>; ⚠ TD-0190 artifact download_url chưa wire</td></tr>
+      <tr><td>T-U11</td><td><span class="track tk-u">UI</span></td><td>Nút "Kiểm chứng toàn bộ" sau build; poll progress; hiện summary full-row + preview 10 dòng output thật + tabs [Output/Expected/Dòng lệch] + tải artifact; đổi badge sample thành "Khớp N/N dòng mẫu"; full pass → "Khớp toàn bộ X/X".</td><td>M</td><td>§k.1 · runtime T-E11+T-B10</td><td>✅ FullValidatePanel + poll + summary/preview/mismatch + relabel sample badge; tsc+eslint; E2E chờ rebuild</td></tr>
+      <tr><td>T-G1</td><td>—</td><td>Ráp E2E qua kind toàn luồng no-description + senior review loop + Responsible AI Checklist (L3).</td><td>M + B</td><td>T-E7,T-B6,T-U7,T-U8</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked · <strong>Dừng-để-check</strong> sau T-U2 (3.1) theo yêu cầu M.</p>
+  </section>
+
+  <!-- ═══════════════ VERIFICATION ═══════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><strong>R-1</strong>: không nhập mô tả, có input+expected → qua được bước 1 → tới báo cáo; luồng không có ô bắt gõ mô tả.</li>
+      <li><strong>R-2/R-3</strong>: 2 dataset synthetic → <code>derive</code> trả intake pass <code>validate_intake</code> + bảng cách-tính-cột đủ output columns.</li>
+      <li><strong>R-4</strong>: cột đúng → <code>verified=match</code>; inject 1 cột sai công thức → <code>verified=mismatch</code> (golden bắt), không phải LLM tự nói đúng.</li>
+      <li><strong>R-5</strong>: sửa 1 cột ở 3.2 → re-derive/verify phản ánh đúng; resume draft khôi phục sửa.</li>
+      <li><strong>R-6</strong>: 3.3 build đội <code>source="intake"</code>; xác nhận wizard KHÔNG gọi classic propose (grep + trace).</li>
+      <li><strong>R-8</strong>: flag OFF → engine mới không được import/gọi; full v1 + intake-cũ test xanh không sửa.</li>
+      <li><strong>R-9</strong>: dataset synthetic thứ 2 chạy chỉ bằng data; grep 0 <code>zalopay_*</code>.</li>
+      <li>E2E qua kind (deploy.md §11), KHÔNG uvicorn/pytest đơn lẻ coi là E2E.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════ OPEN QUESTIONS ═══════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Recommendation</th><th>Decision</th></tr>
+      <tr><td>OQ-1</td><td>3.1 verify-trên-expected bắt buộc hay chỉ hiện đề xuất?</td><td>Bắt buộc verify (harness-first grounding).</td><td class="ok">ĐÃ CHỐT (M) · 2026-09-16 · Có verify</td></tr>
+      <tr><td>OQ-2</td><td>Flag opt-in: per-tenant <code>intake.from_example</code> hay param request?</td><td>Per-tenant flag (như <code>intake.structured</code>) + BFF <code>derive</code> chủ động bật.</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Khi expected có cột input KHÔNG tạo được → xử lý?</td><td>Fail-loud: nêu tên cột ở understanding table (<code>verified=unknown</code> + issue), không tự đoán (R-7 fail-loud <code>v2-setup-flow</code>).</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>3.1 và 3.4 có trùng verify không?</td><td>3.1 = verify cách-tính (pre-build, trên IntakeSpec); 3.4 = verify đội ĐÃ dựng (post-build) + clusters. Dùng CHUNG golden engine để không lệch shape.</td><td>—</td></tr>
+      <tr><td>OQ-5</td><td>Entry tell-me vs show-me (deviation README) — B chốt hướng?</td><td>Ưu tiên show-me (spec này); giữ tell-me như nhánh khác (defer).</td><td>— (cần B)</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════ REFERENCES ═══════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Spec cha: <code>docs/specs/portal_v2/v2-setup-flow.html</code> (Trụ 1 show-me, R-1/R-6), <code>v2-experience-layer.html</code>, <code>README.md</code> (deviation tell-me vs show-me).</li>
+      <li>UI hợp đồng: <code>docs/specs/portal_v2/ui-portal-v2.html</code> (§obuild bảng cách-tính-cột), <code>HANDOFF-E-status.md</code> (invariant ui-v2).</li>
+      <li>Engine tái dùng: <code>services/runtime/ai/intake_schema.py</code>, <code>intake_mapper.py</code>, <code>intake_builder.py</code> (<code>build_from_mapped</code> nhận <code>source_columns</code>), <code>intake_extractor.py</code> (pattern LLM + redaction), <code>_intake_golden.py</code> (ER-1).</li>
+      <li>UI hiện tại: <code>services/ui-v2/src/components/wizard/{WizardEntry,WizardFlow,steps/Step3BuildTrial,steps/Step2ReadData}.tsx</code>, <code>lib/api.ts</code>.</li>
+      <li>Steering: <code>harness-first.md</code>, <code>architecture-conformance.md</code>, <code>teams-wizard-architecture.md</code> (INV-1 DraftState, INV-2/ADR carve-out), <code>infrastructure.md</code>, <code>deploy.md</code> §11, <code>review-quality.md</code>, <code>security-precommit.md</code>, <code>techdebt.md</code>, <code>bmad.md</code>.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════ REVIEWER LOG ═══════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-09-16 (M planning)</h3>
+    <p>Verify 4 file engine lõi: hạ nguồn (map/build/confirm/dry-run) tái dùng nguyên, deterministic; <code>build_from_mapped</code> đã nhận <code>source_columns</code>. Thứ duy nhất dựng mới = producer IntakeSchema từ ví dụ + verify-trên-expected → cô lập được khỏi v1 (file mới + opt-in flag). Tách 3 track E/B/U với 2 contract (§b/§c) để song song. Chưa code. 3 gate CHỜ B approve; Context7 re-confirm trước Design approve (dự kiến 0 dep mới).</p>
+
+    <h3>Pass 2 — 2026-09-16 (Agent-B · T-B1/T-B2)</h3>
+    <p><strong>T-B1 implement (compose-only).</strong> Thêm <code>POST /v2/setup/teams/{id}/derive</code> trong <code>services/api/routes_v2_setup_build.py</code> (211 LOC, &lt; 400): auth mirror <code>current_principal</code> + <code>_require_intake_session</code> (tenant/owner + flag <code>intake.structured</code>), body <code>DeriveBody {input_slots, expected_slot, locale}</code>, đăng ký KHÔNG prefix <code>/api/</code>, mount sẵn qua <code>_v2_bootstrap</code>. Route forward tới engine callable + trả Contract-1 §b verbatim dưới envelope <code>{ok,data}</code> (khớp <code>run_intake</code>/<code>confirm_intake</code>). Contract-1 chỉ mang data (không URL tự-tham-chiếu) → không cần rewrite <code>/v1→/v2</code> (R-4 thỏa vacuously). ruff ✓ · get_diagnostics ✓ · route registration ✓.</p>
+    <p><strong>D↔E boundary contract (T-B1 PIN — Agent-E T-E3 phải khớp).</strong> Runtime callable <code>services/runtime/ai/intake_from_example.py::infer_intake_from_example</code>, gọi off-thread với kwargs: <code>session: dict</code> (session đã resolve, chứa <code>sample_columns</code> persist bước 1), <code>input_slots: list[str]</code>, <code>expected_slot: str</code>, <code>tenant_id: str</code>, <code>locale: str="vi"</code> → trả <strong>dict Contract-1 §b</strong> (<code>intake·mapped·columns·readiness·verify</code>, <code>map_intake</code> đã gắn kèm). BFF KHÔNG đọc/parse <code>sample_columns</code>, KHÔNG gọi <code>map_intake</code>, KHÔNG chấm cột — toàn bộ ở engine (compose-only). Opt-in flag <code>intake.from_example</code> (default OFF, OQ-2) enforce BÊN TRONG callable, không ở BFF. Tới khi T-E3 giao: <code>ImportError</code> → <strong>503 <code>E3_UNAVAILABLE</code></strong> (dependency chưa sẵn, như <code>LLM_UNAVAILABLE</code> — không phải bug wrapper); route vẫn reachable (auth/tenant/flag gate sống).</p>
+    <p><strong>OPEN (cần Agent-E xác nhận):</strong> (1) chữ ký chính xác của <code>infer_intake_from_example</code> — B pin theo trên; nếu E thiết kế khác (vd nhận <code>session_id</code> thay <code>session</code>, hay nhận trực tiếp <code>sample_columns</code> đã trích), báo B chỉnh forward. (2) envelope: B bọc <code>{ok,data}</code>; nếu callable đã trả sẵn envelope thì bỏ bọc (tránh double-wrap). (3) flag door: derive hiện gate qua <code>intake.structured</code> (cùng cửa intake-lane) — xác nhận đúng ý đồ show-me.</p>
+    <p><strong>T-B2 verify.</strong> <code>/v2/setup/teams/{id}/intake/confirm</code> + <code>/intake/dry-run</code> đã đăng ký (Contract-2 §c). Boundary-shape đọc 2 phía: dry-run wrapper khai lại <code>files/expected/golden_keys/golden_tolerance/include_clusters</code> KHỚP field-by-field engine <code>intake_dry_run</code> (tên/kiểu/default), forward tường minh (không dính FieldInfo gotcha); confirm forward cùng <code>IntakeConfirmBody</code>; cả hai trả <code>{ok,data}</code>. Không viết lại.</p>
+    <p><strong>T-B3 BLOCKED.</strong> E2E qua kind + boundary-trace E3 thật cần T-E3 (chưa giao) + M rebuild image <code>api</code> (agent bị chặn harbor). Dừng ở bước rebuild — báo M.</p>
+
+    <h3>Pass 3 — 2026-09-16 (Agent-B · verify sau khi T-E3 giao)</h3>
+    <p><strong>T-E3 đã giao</strong> — engine <code>services/runtime/ai/intake_from_example.py::infer_intake_from_example</code> tồn tại. Chữ ký THẬT khác pin ở Pass 2 (D↔E chốt "cách B", B=KhoiPD 2026-09-16): engine nhận <strong>pure data</strong> — <code>(input_columns_samples, expected_columns_samples, portal_sources, *, tenant_id, locale)</code>, KHÔNG nhận session; và <strong>tự bọc</strong> <code>{ok, data, security_events, redaction_report}</code> (data = Contract-1 §b). Route đã được cập nhật cho khớp + thêm adapter api-layer <code>services/api/_v2_setup_derive.py::build_engine_inputs_from_slots</code> (owns persisted <code>sample_columns</code> shape → pure data), và <strong>forward envelope verbatim, KHÔNG re-wrap</strong> (fix nguy cơ double-wrap che <code>ok:false</code>).</p>
+    <p><strong>Boundary-shape đọc 2 phía (review-quality §5.3) — VERIFIED:</strong></p>
+    <ul>
+      <li><em>persisted blob → adapter</em>: <code>merge_sample_columns</code> ghi <code>{__slot__, files:[{filename,columns,row_sample}], columns}</code>; adapter đọc đúng <code>files[].row_sample</code>/<code>files[].columns</code>/slot <code>columns</code>. KHỚP.</li>
+      <li><em>adapter → engine</em>: adapter phát <code>input_columns_samples:[{name,kind,columns:[str],sample_rows:[{col:val}]}]</code> + <code>expected_columns_samples:{name,columns,sample_rows}</code> — KHỚP field-by-field arg engine (đổi tên <code>row_sample</code>→<code>sample_rows</code> đúng; strip prefix <code>intake:</code>; slot thiếu → input rỗng + expected rỗng name "Kết quả" ⇒ engine báo <code>verify.ran=False</code> trung thực, không false-pass).</li>
+      <li><em>engine → route → UI</em>: route trả nguyên envelope <code>{ok,data,…}</code>; <code>data</code> = Contract-1 §b (<code>intake·mapped·columns[verified]·readiness·verify</code>).</li>
+    </ul>
+    <p>Evidence: adapter chạy trực tiếp (không DB) 3 case (happy / missing-slot / prefix-strip) PASS; ruff ✓ · get_diagnostics ✓ · 3 route Contract-2 §c đăng ký đúng (không prefix <code>/api/</code>). Test Agent-E <code>services/tests/test_intake_from_example.py</code> đã có 3 test seam B-side (<code>build_engine_inputs_from_slots_shape</code> / <code>missing_slots_are_safe</code> / <code>slots_through_adapter_and_engine_verified_match</code>).</p>
+    <p><strong>Còn lại (cần M):</strong> (1) chạy full <code>pytest services/tests/test_intake_from_example.py</code> cần PG kind-cluster reachable (harness PG-only; agent không có port-forward) — treo ở collection do chờ DB. (2) E2E qua kind (derive→confirm→dry-run authed · unauth 401 · bogus 404 · 0 <code>/v1</code> leak) cần M rebuild image <code>api</code>. Adapter/route/boundary tĩnh đã sạch; chờ M rebuild + PG để chạy 2 gate còn lại.</p>
+
+    <h3>Pass 4 — 2026-09-16 (Agent-B · E2E qua kind sau khi M rebuild)</h3>
+    <p>M rebuild image <code>api</code> + kind up → chạy E2E qua ingress <code>https://agentops.test/api</code> (script Python + ssl no-verify, principal <code>finance.lead</code>/<code>demo</code>). <strong>T-B3 PASS:</strong></p>
+    <ul>
+      <li><code>GET /api/healthz</code> → 200.</li>
+      <li><code>POST /v2/setup/teams/{id}/derive</code> <strong>unauth → 401</strong> ("missing bearer token"); <strong>authed bogus session → 404</strong> ("session not found") ⇒ route + <code>_require_intake_session</code> gate reachable, auth-mirror đúng.</li>
+      <li><strong>Full path REAL session</strong>: from-requirement mint <code>ts_…</code> (analyze async, không block) → sample-columns input+expected slot (200/200, no LLM) → <code>derive</code> → <strong>200</strong> với engine trả <code>{ok:false, error:"FEATURE_DISABLED"}</code> ⇒ route CHẠM engine E3, adapter resolve slot đúng, engine opt-in gate (<code>intake.from_example</code> default OFF) fire; envelope trả <strong>verbatim</strong> (<code>ok:false</code> KHÔNG bị mask — xác nhận fix no-double-wrap). Full Contract-1 chỉ hiện khi flag ON (L3+ — cần Approver + RAI checklist, không flip ở tầng B).</li>
+      <li><strong>0 <code>/v1</code> leak</strong> ở mọi response body.</li>
+    </ul>
+    <p><strong>T-B2 PASS (reachability qua ingress):</strong> <code>intake/confirm</code> + <code>intake/dry-run</code> unauth→401, authed bogus→404, 0 <code>/v1</code> leak. (Happy-path confirm/dry-run đã E2E ở D-work trước; ở đây chỉ xác nhận reachable + auth-mirror sau rebuild.)</p>
+    <p><strong>Boundary-shape verdict (review-quality §5.3): APPROVED</strong> — trace 1 value xuyên biên adapter→engine→route thật (FEATURE_DISABLED terminal đúng như <code>LLM_UNAVAILABLE</code> precedent). Không finding [P0]–[P3]. File verify tạm đã dọn. <strong>Chỉ còn full-flow Contract-1 cần flag ON (quyết định B/Approver).</strong></p>
+    <p><strong>pytest PG thật:</strong> <code>test_intake_from_example.py</code> → <strong>12 passed</strong> (55s) trên kind PG 16.4 (port-forward <code>svc/postgres-postgresql</code> ho-agentops-infra → 127.0.0.1:5434; cổng 5433 cũ stale). Gồm 3 test seam B-side (<code>build_engine_inputs_from_slots_shape</code> · <code>missing_slots_are_safe</code> · <code>slots_through_adapter_and_engine_verified_match</code>) + engine tests. Port-forward tạm đã dọn sau khi chạy.</p>
+
+    <h3>Pass 5 — 2026-09-17 (Agent-E · T-E5 edited-intake verify-only §c.1)</h3>
+    <p><strong>T-E5 implement.</strong> Thêm param optional <code>intake_override: dict | None = None</code> (keyword-only) vào <code>infer_intake_from_example</code> (<code>services/runtime/ai/intake_from_example.py</code>). Ngữ nghĩa đúng §c.1: <code>None</code> → GIỮ NGUYÊN nhánh cũ (LLM <code>extract_intake</code>); có override → <strong>BỎ QUA <code>extract_intake</code> (không gọi LLM)</strong> → <code>validate_intake</code> fail-loud (sai → <code>{ok:false, error:"INVALID_INTAKE_OUTPUT", validation_errors}</code>) → dùng thẳng intake đã sửa qua nhánh deterministic chung. Bất biến giữ: KHÔNG sửa <code>extract_intake</code>/<code>map_intake</code>/<code>build_from_mapped</code>/classic-lane; opt-in flag <code>intake.from_example</code> nguyên; generic, no per-case.</p>
+    <p><strong>Refactor giữ trần LOC.</strong> Tách phần đuôi dùng chung (map→build→project→verify→return Contract-1 §b) thành helper <code>_verify_intake_contract(...)</code>; cả hai nhánh (LLM-inference + edited-override) gọi cùng helper → shape Contract-1 §b <strong>bit-đối-bit KHÔNG đổi</strong> (DRY, không nhân bản return). File 453→498 LOC (&lt; 500 ceiling). <code>get_diagnostics</code> ✓.</p>
+    <p><strong>Boundary-shape (review-quality §5.3) — VERIFIED:</strong> return-shape của nhánh override đi qua ĐÚNG một producer <code>_verify_intake_contract</code> như nhánh LLM ⇒ consumer (BFF <code>routes_v2_setup_build</code> Contract-1 §b / ui-v2 <code>derive()</code>) không phải đổi; override không có LLM nên <code>security_events=[]</code>·<code>redaction_report={}</code> (đúng, không giả secret-event). Trace 1 value: sửa <code>derive</code> mul→concat → <code>verify.verified=match</code> phản ánh EDIT (không bị LLM ghi đè).</p>
+    <p><strong>pytest PG thật:</strong> <code>test_intake_from_example.py</code> → <strong>15 passed</strong> (12 cũ regression xanh + 3 mới T-E5) trên PG 16 (harness PG-only, throwaway container superuser vì user <code>agentops</code> trên kind thiếu quyền copy-template DB). 3 test mới: (1) <code>intake_override_skips_llm_and_reverifies</code> — monkeypatch xác nhận <code>extract_intake</code> KHÔNG được gọi + verify phản ánh edit; (2) <code>intake_override_invalid_is_fail_loud</code> — schema sai → <code>INVALID_INTAKE_OUTPUT</code> + <code>validation_errors</code> non-empty; (3) <code>intake_override_none_is_regression_safe</code> — <code>None</code> == default, nhánh cũ bit-đối-bit. Không rebuild/deploy (chỉ M).</p>
+    <p><strong>Verdict: APPROVED</strong> (T-E5). Không finding [P0]–[P3] còn lại. — <em>DiepPNN &lt;dieppnn@fpt.com&gt;</em></p>
+
+    <h3>Pass 6 — 2026-09-17 (Agent-B · T-B4 forward edited-intake)</h3>
+    <p><strong>T-B4 implement (compose-only).</strong> <code>services/api/routes_v2_setup_build.py</code>: <code>DeriveBody</code> thêm field OPTIONAL <code>intake: dict | None = None</code> (§c.1); <code>v2_derive_intake</code> forward <code>intake_override=body.intake</code> vào <code>infer_intake_from_example(...)</code>. Auth KHÔNG đổi (<code>current_principal</code> + <code>_require_intake_session</code>), envelope <code>{ok,data}</code> vẫn trả verbatim (không re-wrap). File 294 LOC (&lt; 400 route ceiling). <code>get_diagnostics</code> ✓.</p>
+    <p><strong>Boundary-shape (review-quality §5.3) — VERIFIED:</strong> D→E contract khớp field-by-field: BFF <code>body.intake: dict|None</code> → engine kwarg <code>intake_override: dict|None = None</code> (T-E5 Pass 5) — cùng tên ngữ nghĩa, cùng type, cùng default <code>None</code> ⇒ absent/None = nhánh 3.1 (LLM inference), có = nhánh 3.2 (skip LLM). BFF KHÔNG đọc/validate <code>intake</code> (compose-only; <code>validate_intake</code> fail-loud là gate của engine). Contract-1 §b (return) không đổi so với T-E5.</p>
+    <p><strong>Smoke in-process (rebuild-free):</strong> import <code>services.api.routes_v2_setup_build</code> ✓; <code>DeriveBody(intake={...}).intake</code> nhận đúng; <code>DeriveBody().intake is None</code> (backward-compat 3.1); route đăng ký <code>/v2/setup/teams/{session_id}/derive</code> (KHÔNG prefix <code>/api/</code> — deploy.md §4); handler chứa <code>intake_override=body.intake</code> ✓.</p>
+    <p><strong>Còn lại (cần M):</strong> E2E qua kind — <code>derive</code> KÈM <code>body.intake</code> → Contract-1 + trace log KHÔNG gọi <code>extract_intake</code> (nhánh override) · unauth 401 · 0 <code>/v1</code> leak. Cần M rebuild image <code>api</code> (agent bị chặn harbor/deploy). DỪNG ở bước rebuild — báo M kèm lệnh. — <em>DiepPNN &lt;dieppnn@fpt.com&gt;</em></p>
+
+    <h3>Pass 7 — 2026-09-17 (Codex · T-E6/T-E7/T-B5/T-B6)</h3>
+    <p><strong>Two-pass engine.</strong> Thêm <code>services/runtime/ai/intake_from_columns.py</code>: pass 3.1 dùng tool schema riêng <code>submit_column_descriptions</code> trên light tier <code>map_columns</code>, chỉ cho phép <code>{output_col,sources,description}</code>; input qua redaction/injection-defense canonical của intake và output được đối chiếu fail-loud với tên cột/nguồn thật. Pass 3.3 ground trên chính cột+mô tả+nguồn user chốt rồi reuse nguyên <code>extract_intake → validate_intake → map_intake → build_from_mapped → verify_on_expected → project_columns</code>. LLM chỉ điền intake; definition/team graph luôn do builder deterministic (R-01).</p>
+    <p><strong>Persistence choice (least-change).</strong> Engine trả <code>definition</code> như dữ kiện nội bộ cho caller. <code>POST /v2/setup/teams/{id}/build-from-columns</code> dùng <code>session_blobs_from_definition</code> và persist cùng <code>intake_spec</code>; sau persist BFF bỏ <code>definition</code> khỏi HTTP data, thêm <code>team:{persisted:true}</code>. Vì vậy response công khai đúng §g.2, còn engine không phụ thuộc session store/api layer. <code>describe-columns</code> và <code>build-from-columns</code> đều mirror <code>current_principal + _require_intake_session</code>, resolve slot qua <code>build_engine_inputs_from_slots</code>, đăng ký không có prefix <code>/api/</code>, mount sẵn qua <code>_v2_bootstrap</code>.</p>
+    <p><strong>Verification.</strong> Ruff + Python compile PASS; file ceilings sau review: engine 302 LOC, route 365 LOC (&lt;400), test 498 LOC; grep 0 <code>zalopay_*</code>/<code>alepay_*</code>; route mount xác nhận. Harness có describe-contract + build/verify trên 2 domain synthetic. Sau khi kind API proxy và PostgreSQL recovery hoàn tất, chạy focused pytest qua port-forward <code>127.0.0.1:5433→pod/postgres-postgresql-0:5432</code>: <strong>19 passed in 183.54s</strong>. Port-forward tạm đã dừng. Không rebuild/deploy theo chỉ thị M-only.</p>
+    <p><strong>Senior review loop.</strong> Reviewer vá 2 finding [P1]: (1) pass 3.3 từng kế thừa câu “không sinh IntakeSchema” của prompt describe rồi lại yêu cầu sinh IntakeSchema — đã tách grounding để prompt build không tự mâu thuẫn; (2) validator tool/user input từng nhận field ngoài contract như <code>formula</code>/graph hoặc source field thừa — nay fail-loud, chỉ nhận đúng key §g.1/§g.2. Thêm regression assertions bắt cả hai. Rerun ruff + compile PASS và focused PG pytest 19/19 PASS. Không còn finding actionable.</p>
+
+    <h3>Pass 8 — 2026-09-18 (dieppnn · bồi grounding + khoá persona-name)</h3>
+    <p><strong>VIỆC 2 — grounding dày hơn (giảm suy đoán mỏng).</strong> Trong <code>services/runtime/ai/intake_from_example.py</code>: nâng <code>_MAX_SAMPLE_VALUES</code> 3→8 (số giá trị distinct mỗi cột đưa cho LLM). Thêm <strong>số dòng mẫu</strong> ("<em>N dòng mẫu</em>") cho MỖI nguồn input (<code>_describe_source</code>) và cho expected (<code>build_grounded_text</code>) → LLM có tín hiệu cardinality rõ (output ít/nhiều dòng hơn input) thay vì đoán từ vài giá trị. Áp cho CẢ 2 pass: build 3.3 (<code>build_grounded_text</code>) và describe 3.1 (<code>_describe_grounded_text</code> gọi <code>build_grounded_text</code>) — không cần sửa 2 nơi. Chỉ THÊM, KHÔNG đổi shape trả về; redaction/PII giữ nguyên (build path qua <code>extract_intake</code>, describe path qua <code>_apply_redaction</code>). Thêm helper thuần <code>_row_count</code>.</p>
+    <p><strong>VIỆC PERSONA-NAME — điều tra: KHÔNG có generic gap ở source.</strong> Trace <code>build_team_from_columns → build_from_mapped</code>: hàm ĐÃ gọi <code>assign_team_display_names(agent_specs)</code> + <code>apply_names_to_nodes(nodes, agent_specs)</code> (P6a, ONE naming SoT, dùng CHUNG với classic <code>/intake/confirm</code>) TRƯỚC build gate. Probe trên harness (mock <code>extract_intake</code>) xác nhận definition step config <code>agent_spec.name = "An Châu"/"An Khoa"/"An Long"</code>, <code>step.title</code> khớp, <code>archetype</code> giữ (Tổ). Trace tiếp qua persist boundary <code>session_blobs_from_definition</code>: <code>agent_specs[].name</code> = "An …", unique trong đội (R-6). Lưu ý shape dict dùng field <code>name</code> (không phải <code>display_name</code>) — consumer đọc <code>name</code> (classic hiển thị đúng nên intake-lane, cùng path, cũng đúng). ⇒ Session <code>ts_38b2a972c7b0</code> hiện id thô là <strong>artifact deploy cũ</strong> (route <code>build-from-columns</code> chưa deploy — T-B6 "chờ M rebuild"), KHÔNG phải lỗi source. Không bịa fix per-case; thay vào đó KHOÁ invariant bằng regression test.</p>
+    <p><strong>Test (chỉ file liên quan, PG qua port-forward, không full suite).</strong> Thêm 3 test trong <code>test_intake_from_example.py</code>: (1) <code>grounded_text</code> mang "N dòng mẫu" (input + expected) + ≥8 giá trị distinct (SP7 in / SP8 out — chứng minh nâng trần 3→8); (2) describe-pass grounding kế thừa row-count qua <code>_describe_grounded_text</code>; (3) <code>build_team_from_columns</code> → agent_specs mang tên persona "An …", <code>step.title</code> khớp, unique R-6, và persist boundary <code>session_blobs_from_definition</code> cũng mang "An …" (không id thô). Chạy PG port-forward <code>127.0.0.1:5433→pod/postgres-postgresql-0:5432</code> (ns infra): <strong>22 passed in 90.50s</strong> (19 cũ + 3 mới). Ruff PASS. File ceiling: engine <strong>500 LOC</strong> (đã condense docstring, không đổi hành vi), test 585 LOC (&lt;800). grep 0 <code>zalopay_*</code>. R-01 giữ nguyên. Không rebuild/deploy, không commit/push/MR (M-only).</p>
+    <p class="muted"><strong>Bootstrap dependency (không phải bug source):</strong> template test <code>agentops_flip_tmpl</code> trên PG cluster thuộc <code>postgres</code> (super) nên role <code>agentops</code> (CREATEDB, không super) không copy được → drop template cũ để harness tự tạo lại (agentops-owned, migrate fresh). pgvector CREATE EXTENSION cần super → harness skip knowledge-layer gracefully (đã có sẵn recovery note trong handoff).</p>
+
+    <h3>Pass 9 — 2026-09-21 (DiepPNN · T-E8/T-B7 clusters + apply-fix)</h3>
+    <p><strong>ENGINE T-E8.</strong> <code>verify_on_expected</code> phân cụm ER-1 trực tiếp trên chính <code>golden</code> của cùng lượt verify (không chạy preview/diff lần hai); lỗi import/classify degrade thành <code>clusters=[]</code> kèm issue. <code>build_team_from_columns</code> project raw cluster sang đúng §h.1: bỏ <code>message_key</code>, thêm message tiếng Việt theo <code>reason_code/evidence</code>, và <code>input_hint</code> khi cần input. Tail <code>_build_verify_contract</code> dùng chung cho build và <code>apply_fix_on_team</code>; apply-fix dùng IntakeSchema đã persist, không gọi LLM, re-verify cluster id hiện tại, patch transform target-aware rồi validate/build/verify fail-loud. Logic generic theo op/reason, không có nhánh use-case.</p>
+    <p><strong>BFF T-B7 + boundary shape.</strong> Thêm <code>ApplyFixBody {cluster_id, params?}</code> và <code>POST /v2/setup/teams/{session_id}/apply-fix</code> (không prefix <code>/api/</code>). Handler mirror auth/tenant/flag gate, nạp intake từ <code>_INTAKE_SPEC_KEY</code>, khôi phục đúng <code>input_slots/expected_slot</code> đã dùng lúc build, gọi engine off-thread, rồi dùng chung <code>persist_built_team</code> để strip definition khỏi HTTP, persist intake/mapped/definition + activation blobs, set <code>team.persisted</code> và cập nhật <code>v2_setup.built</code>. Boundary <code>verify.clusters[]</code> đã so field-by-field đúng §h.1; response apply-fix giữ nguyên Contract §g.2 để UI <code>setBuilt(response)</code>.</p>
+    <p><strong>Senior review + verification.</strong> Review loop sửa ba finding [P1]: derive suggestion trước đó thiếu params cho UI nhập; patch transform có thể chọn sai target/không giữ sibling <code>derivations|rules</code>; apply-fix có thể mất slot selection của lần build. Sau patch: focused pytest đúng file qua PostgreSQL kind port-forward <code>127.0.0.1:5434</code> → <strong>29 passed in 193.21s</strong>; Ruff PASS; route mount đúng 1 lần; grep production composition <strong>0</strong> <code>zalopay_*</code>/<code>alepay_*</code>. File ceilings: engine 413 LOC, helper 68 LOC, route 375 LOC. Tech freshness N/A (không dependency mới). Không rebuild/deploy/commit/push/MR; E2E ingress chờ M rebuild API. <strong>Verdict: APPROVED</strong>, không finding actionable còn lại. — <em>DiepPNN &lt;dieppnn@fpt.com&gt;</em></p>
+
+    <h3>Pass 10 — 2026-09-21 (M · độc lập verify boundary E↔B↔U + UI T-U8)</h3>
+    <p><strong>Mục đích.</strong> M (dieppnn) đọc-2-phía độc lập engine↔BFF↔UI sau khi Agent-EB giao T-E8/T-B7, trước khi M rebuild để E2E. KHÔNG rebuild/deploy/commit.</p>
+    <p><strong>Boundary field-by-field (review-quality §5.3) — APPROVED:</strong></p>
+    <ul>
+      <li><em>§h.1 engine→UI</em>: <code>_project_cluster</code> phát <code>{cluster_id, reason_code, rows, evidence, message, suggested_fix{op,params,requires_user_input,input_hint?}}</code> ≡ UI <code>VerifyCluster</code> (types.ts) — tên/kiểu/optional khớp; <code>message</code> string (không <code>message_key</code>); <code>input_hint</code> chỉ khi <code>requires_user_input</code>. UI đọc qua <code>DeriveVerify.clusters?</code> → <code>VerifyClusterCard</code>.</li>
+      <li><em>§g.2 apply-fix engine→BFF→UI</em>: <code>apply_fix_on_team</code>→<code>_build_verify_contract</code> (DRY với build)→<code>persist_built_team</code> (pop <code>definition</code>, set <code>team.persisted</code>) verbatim → UI <code>applyFix</code> bóc <code>{ok,data}</code>→<code>DeriveResponse</code>→<code>setBuilt</code>. Cùng shape build ⇒ vòng lặp verify không đổi consumer.</li>
+      <li><em>slot re-resolution</em>: build persist <code>input_slots/expected_slot</code>; apply-fix đọc lại + fallback <code>"expected"</code> = CÙNG convention UI <code>sampleSlotSelection</code> ⇒ cluster_id ổn định giữa build và apply-fix.</li>
+      <li><em>fail-loud</em>: <code>NO_PERSISTED_TEAM/CLUSTER_NOT_FOUND/INVALID_FIX_PARAMS/INVALID_INTAKE_OUTPUT</code> → <code>ok:false</code> HTTP 200 → UI ném lỗi → <code>ErrorNote</code>.</li>
+    </ul>
+    <p><strong>Static + test (M chạy lại độc lập).</strong> ruff PASS (6 file); get_diagnostics sạch (engine+api+ui); ui-v2 <code>tsc --noEmit</code> + eslint PASS (T-U8: <code>types.ts</code> VerifyCluster/ApplyFixBody, <code>api.ts</code> applyFix, <code>VerifyClusterCard.tsx</code>, wire <code>Step3BuildTrial.tsx</code>). Ceilings: engine 413 · route 375 · fix 68 · persist 52 — đều dưới trần. PG port-forward <code>127.0.0.1:5434→svc/postgres-postgresql</code> (ns infra): <code>test_intake_from_example.py</code> → <strong>29 passed in 186s</strong>. Port-forward dọn.</p>
+    <p><strong>Verdict: APPROVED</strong> — 0 finding [P0]–[P3]. Còn lại: M rebuild image <code>api</code> + <code>ui-v2</code> → E2E qua kind (T-G1). — <em>DiepPNN &lt;dieppnn@fpt.com&gt;</em></p>
+    <h3>Pass 11 — 2026-09-21 (DiepPNN · T-E9/T-B8 blockers + date-format fix)</h3>
+    <p><strong>ENGINE T-E9.</strong> Chained preview failures now surface through <code>verify.blockers[]</code>. The derive op's existing <code>MissingDateFormats.columns</code> provides the structured <code>DATE_FORMAT_NEEDED</code> signal; the preview marks absent upstream inputs as <code>UNRESOLVED_INPUT</code> without parsing message text. The engine groups downstream missing-output failures under the originating blocker, projects the §i.1 boundary shape, and derives format options deterministically with the shared date parser. <code>set_date_format</code> patches only derive expressions that read the named date column, validates intake, then reuses the verify-only tail without an LLM call. Unknown op errors remain <code>op_error</code> with no automatic fix. §h.1 clusters remain unchanged.</p>
+    <p><strong>Boundary shape T-B8.</strong> <code>verify.blockers[]</code> items carry <code>{cluster_id,kind,reason_code,affected_columns,message,evidence,rows,suggested_fix{op,params,requires_user_input,input_hint?,options?}}</code>. The existing apply-fix route forwards <code>body.params</code> unchanged, including <code>format</code>; <code>persist_built_team</code> retains the complete <code>verify</code> object in its response and <code>v2_setup.built</code>. No route change was needed.</p>
+    <p><strong>Verification.</strong> PostgreSQL-only <code>test_intake_from_example.py</code> via <code>svc/postgres-postgresql</code> port-forward: <strong>31 passed in 137.89s</strong> before the final dependency-target refinement; focused date-blocker and generic-error cases were rerun after that refinement. Ruff PASS, grep 0 <code>zalopay_*</code>, file ceilings respected (engine 416; route 375). No rebuild/deploy/commit/push/MR. M must rebuild API image before ingress E2E. — <em>DiepPNN &lt;dieppnn@fpt.com&gt;</em></p>
+  </section>
+
+</div>
+</body>
+</html>

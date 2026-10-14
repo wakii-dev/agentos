@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HO AgentOps - Sprint 08 Long Châu AF Reconciliation Suite Plan</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f5f5f7; --paper:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --soft:#eef7f5; --accent:#007a78; --ok:#087443; --warn:#a45b00; --danger:#b42318; --shadow:rgba(0,0,0,.05); --code:#f2f2f7; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#111113; --paper:#1c1c1e; --ink:#f5f5f7; --muted:#a1a1a6; --line:#3a3a3c; --soft:#10211f; --shadow:rgba(0,0,0,.35); --code:#2c2c2e; } }
+    * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Segoe UI",sans-serif; line-height:1.58; }
+    main { max-width:1180px; margin:0 auto; padding:48px 24px 80px; } header, section { background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:30px; margin-bottom:20px; box-shadow:0 18px 60px var(--shadow); }
+    h1 { margin:0 0 12px; font-size:clamp(34px,6vw,56px); line-height:1.1; letter-spacing:0; } h2 { margin:0 0 14px; font-size:25px; letter-spacing:0; } h3 { margin:22px 0 8px; font-size:17px; letter-spacing:0; }
+    p { margin:0 0 12px; } ul,ol { margin:10px 0 0; padding-left:22px; } li { margin:7px 0; } code { font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; background:var(--code); border-radius:6px; padding:1px 5px; }
+    table { width:100%; border-collapse:collapse; margin-top:12px; font-size:14px; } th,td { border:1px solid var(--line); padding:10px 12px; text-align:left; vertical-align:top; } th { background:color-mix(in srgb,var(--paper),var(--bg) 55%); }
+    .eyebrow { color:var(--accent); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; } .muted { color:var(--muted); } .pill { display:inline-flex; border:1px solid var(--line); border-radius:999px; padding:6px 10px; margin:6px 6px 0 0; color:var(--muted); font-size:13px; }
+    .tag { display:inline-block; border-radius:999px; padding:2px 8px; font-size:12px; font-weight:700; border:1px solid var(--line); white-space:nowrap; } .ok { color:var(--ok); } .partial { color:var(--warn); } .gap { color:var(--danger); } .planned { color:var(--accent); }
+    .callout { border-left:4px solid var(--accent); background:var(--soft); border-radius:0 14px 14px 0; padding:14px 16px; margin-top:12px; }
+    @media (max-width:760px) { main { padding:28px 14px 56px; } header,section { padding:22px; border-radius:16px; } table { display:block; overflow-x:auto; white-space:nowrap; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Sprint 08 Plan</div>
+    <h1>Long Châu AF Reconciliation Suite</h1>
+    <p class="muted">Plan intake cho 5 requirement mới từ AF Long Châu. Sprint này ưu tiên chuẩn hóa requirement, xây P0 upload-first workflows và chỉ mở automation login/export sau khi BU xác nhận dữ liệu mẫu, rule và owner xử lý lỗi.</p>
+    <div>
+      <span class="pill">Date: 17/05/2026</span>
+      <span class="pill">Status: proposed, awaiting BU clarification + approval</span>
+      <span class="pill">Scope: AF Long Châu</span>
+      <span class="pill">Implementation gate: approved plan/design</span>
+    </div>
+  </header>
+
+  <section>
+    <h2>1. Source Requirements Reviewed</h2>
+    <table>
+      <thead><tr><th>Document</th><th>Use Case</th><th>Inputs</th><th>Target Outputs</th><th>Readiness</th></tr></thead>
+      <tbody>
+        <tr><td><code>F-NhungMTH5-AI_Ready_DoiSoatThue.docx</code></td><td>Đối soát thuế Long Châu giữa CQT và báo cáo bán hàng nội bộ.</td><td>Report sales CSV, CQT HDDT/MTT XLSX.</td><td>Mismatch rows between sales report and tax export.</td><td><span class="tag partial">Partial</span> closest to existing tax workflow, but Long Châu-specific schema/rules still need confirmation.</td></tr>
+        <tr><td><code>F-TranBTH-AI_Ready_DoiSoatViDienTu.docx</code></td><td>Đối soát ví điện tử giữa Report và Bravo account 1131004001.</td><td>Report fund CSV, Bravo account XLSX.</td><td><code>ket_qua_doi_chieu_Vi.xlsx</code>.</td><td><span class="tag gap">Gap</span> clear high-level flow, missing output schema and edge-case classification.</td></tr>
+        <tr><td><code>F-Vantt19-AI_Ready_DoiSoatDoanhThuGiaVon.docx</code></td><td>Đối soát doanh thu / giá vốn giữa sales report và Bravo accounts 3387/511/512/521/531/532/632.</td><td>Sales report CSV, Bravo revenue and COGS XLSX.</td><td><code>ket_qua_doi_chieu_Excel.xlsx</code>.</td><td><span class="tag gap">Gap</span> needs account list finalization, sign rules and expected output sheets.</td></tr>
+        <tr><td><code>AI_Ready_DoiSoatCOD-(XANHSM).docx</code></td><td>Đối soát COD GSM between supplier mail file, monthly summary, Bravo and RSA status.</td><td>Outlook/SharePoint ZIP/XLSX, monthly GSM workbook, Bravo 1131003001 XLSX, RSA lookup.</td><td><code>1131003_GSM_0105.xlsx</code>, monthly difference workbook.</td><td><span class="tag gap">Gap</span> many manual/data-collection steps; needs source ownership, SharePoint paths and RSA status truth table.</td></tr>
+        <tr><td><code>NhungHC-BRV-BCQ.docx</code></td><td>Đối soát tiền mặt between Report BCQ and Bravo account 111000000.</td><td>Report fund CSV chunks, Bravo XLSX chunks.</td><td><code>CL_GOM.xlsx</code>, <code>CL_Thu.xlsx</code>, <code>CL_Chi.xlsx</code> per source doc; final filenames still require BU confirmation.</td><td><span class="tag partial">Best candidate</span> strongest schema/rules among new docs, but has typo/column/date ambiguities.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>2. Plan Decision</h2>
+    <div class="callout">
+      <p><strong>Recommended direction:</strong> build Sprint 08 as a Long Châu AF reconciliation suite using the existing AgentOps runtime, upload/preview, approval, audit and artifact model. Start with P0 upload-first workflows. Do not start live Report/Bravo/RSA/Outlook automation until P0 file-based behavior is accepted by BU with sample data.</p>
+    </div>
+    <table>
+      <thead><tr><th>Decision</th><th>Reason</th></tr></thead>
+      <tbody>
+        <tr><td>P0 is upload-first.</td><td>Requirements describe business logic better than system automation details. Upload-first lets BU verify matching logic and output files before browser/login risk enters the system.</td></tr>
+        <tr><td>Use one shared AF reconciliation engine plus per-workflow configs.</td><td>All five flows repeat the same pattern: collect, normalize, validate, group, reconcile, report, escalate.</td></tr>
+        <tr><td>Keep Tax Long Châu as a specialized workflow, not a generic tax replacement.</td><td>Existing <code>finance.tax_reconciliation.v1</code> is CQT/BI oriented and includes e-invoice guardrails; Long Châu requirement needs confirmed report schema and chain rules.</td></tr>
+        <tr><td>Require BU sample packs before implementation.</td><td>Without golden inputs/outputs, formulas such as COD GNL columns, Ví điện tử filters and revenue/COGS signs can be implemented incorrectly while still passing synthetic tests.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>3. Sprint Split</h2>
+    <table>
+      <thead><tr><th>Slice</th><th>Scope</th><th>Deliverables</th><th>Exit Criteria</th></tr></thead>
+      <tbody>
+        <tr><td>08A Requirement Hardening</td><td>Convert BU docs into structured requirement specs and question log.</td><td>Requirement matrix, concern list, sample-file checklist, workflow IDs, input/output schema drafts.</td><td>BU confirms open questions or marks them deferred; at least one golden sample per workflow exists.</td></tr>
+        <tr><td>08B Shared Engine</td><td>Generic file-based reconciliation primitives.</td><td>Source schema registry, filter/group/join/reconcile/report primitives, validation/match-rate checks, reusable Excel writer.</td><td>Unit tests cover empty data, schema drift, duplicate MAP, numeric/date parsing and mismatch thresholds.</td></tr>
+        <tr><td>08C P0 Workflows</td><td>Upload-first workflow templates for the five Long Châu AF use cases.</td><td>Templates, activities, preview/mapping support for multi-source workflows, artifact outputs.</td><td>Each workflow runs from uploaded sample files and produces accepted Excel output.</td></tr>
+        <tr><td>08D UI and Approval</td><td>Operator-friendly run forms and escalation.</td><td>Workflow selection, multi-file upload groups, preview by source, validation warnings, run detail report links, human escalation tasks.</td><td>BU can run P0 without developer intervention.</td></tr>
+        <tr><td>08E Automation Connectors</td><td>Report/Bravo/Outlook/SharePoint/RSA automation after P0 acceptance.</td><td>Connector contracts, login/session strategy, evidence capture and fallback-to-human behavior.</td><td>At least one source connector passes a smoke test with audit/evidence; others remain upload fallback.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>4. BU Questions Before Build</h2>
+    <h3>Common questions</h3>
+    <ol>
+      <li>For each workflow, can BU provide one clean sample pack and one sample pack with known mismatches, including expected output files?</li>
+      <li>Should all differences be reported when <code>CL != 0</code>, or are rounding/tolerance rules allowed by workflow?</li>
+      <li>Which outputs are official: exact filename, sheet names, column order, data types and formatting?</li>
+      <li>Which steps are required in P0: upload files only, or must the agent download from Report/Bravo/CQT/RSA/Mail immediately?</li>
+      <li>Who owns each mismatch type after report generation: operator, AF lead, IT/data team, or store/user support?</li>
+      <li>Should Long Châu split by segment: Nhà thuốc, Vaccine, Xét nghiệm, or one chain with segment-specific rules?</li>
+    </ol>
+    <h3>Workflow-specific questions</h3>
+    <table>
+      <thead><tr><th>Use Case</th><th>Questions / Concerns</th></tr></thead>
+      <tbody>
+        <tr><td>Tax</td><td>Confirm Report URL and actual export columns; confirm Long Châu invoice symbols; clarify mismatch categories: Thuế có BCBH không có, BCBH có Thuế không có, amount mismatch, hand-issued invoice; provide expected action for each category.</td></tr>
+        <tr><td>Ví điện tử</td><td>Confirm whether title should be e-wallet rather than e-invoice; confirm filters for Ví điện tử, Chuyển khoản + Acc Zalopay, Thu-only transactions; clarify handling for date mismatch, missing receipt and Vaccine grouped orders.</td></tr>
+        <tr><td>Doanh thu / Giá vốn</td><td>Confirm complete account lists; clarify revenue vs deferred revenue for vaccine/lab order types 8 and 10; define sign handling for returns; define final output sheets and columns.</td></tr>
+        <tr><td>COD GSM</td><td>Confirm Outlook sender/subject rule, SharePoint destination, ZIP contents, monthly workbook ownership, GNL column naming, COD formula column references and RSA status truth table.</td></tr>
+        <tr><td>Tiền mặt BRV-BCQ</td><td>Confirm <code>\N</code> vs <code>/N</code>; fix validation references that mention CQT; clarify whether comparison date is accounting date only; confirm whether official file names are <code>CL_GOM</code>, <code>CL_Thu</code>, <code>CL_Chi</code> or the later “Lech” naming used by operators; confirm <code>CL_Chi</code> output column typo currently shown as <code>CL_Thu</code>.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>5. System Coverage Assessment</h2>
+    <table>
+      <thead><tr><th>Capability</th><th>Current System</th><th>Needed for Sprint 08</th></tr></thead>
+      <tbody>
+        <tr><td>Workflow DSL/runtime</td><td><span class="tag ok">Reusable</span> templates, executor, approvals and artifacts exist.</td><td>Add multi-source workflow templates beyond CQT/BI.</td></tr>
+        <tr><td>Upload and preview</td><td><span class="tag partial">Partial</span> built around tax CQT/BI target columns.</td><td>Generalize preview to workflow-defined source schemas.</td></tr>
+        <tr><td>Transform/reconcile logic</td><td><span class="tag partial">Partial</span> tax-specific transformers/reconciler exist.</td><td>Add generic AF reconciliation primitives and per-workflow rules.</td></tr>
+        <tr><td>Report generation</td><td><span class="tag ok">Reusable</span> multi-sheet Excel artifacts exist.</td><td>Add configured report schemas for CL_GOM, CL_Thu, CL_Chi, wallet, COD, revenue/COGS and tax outputs.</td></tr>
+        <tr><td>Validation</td><td><span class="tag partial">Partial</span> schema checks and tests exist for tax.</td><td>Add validation checklist engine: required columns, nulls, duplicate MAP, match-rate, numeric/date type checks.</td></tr>
+        <tr><td>Connectors</td><td><span class="tag gap">Gap</span> external portal automation is mostly tax/e-invoice oriented.</td><td>Add Report, Bravo, Outlook/SharePoint and RSA connector contracts after P0 acceptance.</td></tr>
+        <tr><td>Human escalation</td><td><span class="tag partial">Partial</span> approval tasks exist for risky actions.</td><td>Add mismatch ownership/escalation tasks for non-destructive review workflows.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>6. Implementation Files To Touch After Approval</h2>
+    <ul>
+      <li><code>templates/</code>: add five Long Châu workflow templates with source schemas and output artifacts.</li>
+      <li><code>services/runtime/activities/</code>: add generic AF reconciliation activities, leaving tax-specific activity behavior stable.</li>
+      <li><code>services/runtime/preview.py</code>: make preview schema-driven by workflow/source instead of hard-coded CQT/BI targets.</li>
+      <li><code>services/ui/src/pages/RunNew.jsx</code> and related API client code: support multiple source groups and validation preview.</li>
+      <li><code>services/tests/</code>: add golden-file tests for each P0 workflow and regression tests for the existing tax flow.</li>
+      <li><code>docs/requirements/af/long-chau/</code>: keep source docs unchanged; add derived structured spec only after BU confirmation.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>7. Verification Plan</h2>
+    <ul>
+      <li>Requirement verification: each BU doc maps to a workflow ID, source schema, business rules, output schema and open-question status.</li>
+      <li>P0 unit verification: filters, group-by, date parsing, amount parsing, duplicate detection and mismatch calculations are covered with small dataframe fixtures.</li>
+      <li>P0 end-to-end verification: every workflow runs from uploaded sample files and produces expected Excel artifacts.</li>
+      <li>Regression verification: existing <code>finance.tax_reconciliation.v1</code> tests continue to pass.</li>
+      <li>Manual UAT: AF Long Châu compares generated outputs against golden expected workbooks before P1 automation begins.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>Implementation Progress (overnight 2026-05-17)</h2>
+    <div class="callout">
+      <strong>Intake + Scaffold Complete.</strong> All 5 BU .docx specs parsed, normalized, and scaffolded as chain modules + workflow templates. Business logic stubs raise <code>NotImplementedError</code> pending BU confirmation.
+    </div>
+    <h3>Deliverables</h3>
+    <table>
+      <thead><tr><th>Item</th><th>Status</th><th>Artifact</th></tr></thead>
+      <tbody>
+        <tr><td>Normalized intake document</td><td><span class="tag ok">✅ Done</span></td><td><a href="../_overnight/long-chau-intake-normalized.md">long-chau-intake-normalized.md</a></td></tr>
+        <tr><td>Chain scaffold: longchau_tax</td><td><span class="tag ok">✅ Done</span></td><td><code>services/domain/longchau_tax/</code></td></tr>
+        <tr><td>Chain scaffold: longchau_ewallet</td><td><span class="tag ok">✅ Done</span></td><td><code>services/domain/longchau_ewallet/</code></td></tr>
+        <tr><td>Chain scaffold: longchau_revenue_cogs</td><td><span class="tag ok">✅ Done</span></td><td><code>services/domain/longchau_revenue_cogs/</code></td></tr>
+        <tr><td>Chain scaffold: longchau_cod_gsm</td><td><span class="tag ok">✅ Done</span></td><td><code>services/domain/longchau_cod_gsm/</code></td></tr>
+        <tr><td>Chain scaffold: longchau_cash</td><td><span class="tag ok">✅ Done</span></td><td><code>services/domain/longchau_cash/</code></td></tr>
+        <tr><td>Workflow templates (5)</td><td><span class="tag ok">✅ Done</span></td><td><code>templates/longchau.*.v1.json</code></td></tr>
+        <tr><td>Business logic implementation</td><td><span class="tag partial">⏳ Blocked</span></td><td>Awaiting BU confirmation on rules</td></tr>
+        <tr><td>Golden-file tests</td><td><span class="tag partial">⏳ Blocked</span></td><td>Awaiting sample data from BU</td></tr>
+      </tbody>
+    </table>
+    <h3>Next Steps</h3>
+    <ol>
+      <li>BU reviews <a href="../_overnight/long-chau-intake-normalized.md">normalized intake</a> and confirms/corrects business rules</li>
+      <li>BU provides sample input files for each workflow</li>
+      <li>Implement transform/reconcile/report logic per confirmed rules</li>
+      <li>Add golden-file tests with BU-provided expected outputs</li>
+      <li>Wire workflow template activities to runtime executor</li>
+    </ol>
+  </section>
+</main>
+</body>
+</html>

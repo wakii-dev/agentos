@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SDD — Per-source Fetch Configuration (Backend)</title>
+<style>
+  :root {
+    --bg: #fbfbfd; --surface: #ffffff; --ink: #1d1d1f; --ink-soft: #6e6e73;
+    --line: #e5e5ea; --accent: #0071e3; --ok: #1a7f37; --warn: #9a6700; --code-bg: #f5f5f7;
+    --shadow: 0 1px 3px rgba(0,0,0,.06), 0 8px 24px rgba(0,0,0,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --surface: #1c1c1e; --ink: #f5f5f7; --ink-soft: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ffd60a; --code-bg: #1c1c1e;
+      --shadow: 0 1px 3px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.4);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink); line-height: 1.6;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 64px 24px 120px; }
+  header h1 { font-size: 40px; line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 8px; font-weight: 700; }
+  header p.sub { color: var(--ink-soft); font-size: 19px; margin: 0 0 8px; }
+  .pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 4px 11px; border-radius: 980px;
+          background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); margin-right: 6px; }
+  section { background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+            padding: 28px 32px; margin: 24px 0; box-shadow: var(--shadow); }
+  h2 { font-size: 26px; letter-spacing: -0.01em; margin: 4px 0 16px; font-weight: 650; }
+  h3 { font-size: 18px; margin: 22px 0 8px; font-weight: 650; }
+  p, li { font-size: 16px; color: var(--ink); }
+  ul { padding-left: 22px; } li { margin: 5px 0; }
+  code { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; font-size: 13.5px;
+         background: var(--code-bg); padding: 2px 6px; border-radius: 6px; }
+  pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px;
+        overflow-x: auto; font-size: 13px; }
+  pre code { background: none; padding: 0; }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 15px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--ink-soft); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  .ok { color: var(--ok); font-weight: 600; } .warn { color: var(--warn); font-weight: 600; }
+  .tag { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: var(--code-bg); color: var(--ink-soft); }
+  .note { border-left: 3px solid var(--accent); padding: 8px 16px; margin: 14px 0; background: color-mix(in srgb, var(--accent) 6%, transparent); border-radius: 0 10px 10px 0; }
+  .muted { color: var(--ink-soft); font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <span class="pill">Backend</span><span class="pill">teams/new</span><span class="pill">Stage 1</span>
+  <h1>Per-source Fetch Configuration</h1>
+  <p class="sub">A generic live-capability registry (model A — capability picker), a generic live resolver, and <code>apply_fetch_config</code> opened to recording / upload / live (api unchanged).</p>
+  <p class="muted">Living design doc · backend section · 2026-06-28 · the FE work (Stage 2) consumes the contracts in <code>docs/_handoff/fetch-source-be.md</code>.</p>
+</header>
+
+<section>
+  <h2>Context</h2>
+  <p>A fetch agent's data <strong>source</strong> is a fixed enum — <code>recording | live | upload | api</code> — picked from a dropdown rather than steered through LLM chat. Before this change, only <code>source=api</code> accepted configuration (url/method/auth via <code>apply_fetch_config</code>); <code>recording</code> had its own teach flow, <code>upload</code> was plain, and <code>live</code> carried no config at all (just <code>{source:"live"}</code>).</p>
+  <p>This change adds the <strong>LIVE “model A” capability picker</strong> — the user chooses a registered backend capability (a competitor-price crawl, a tax-portal export) + fills its declared parameters — and opens per-source config for <code>recording</code> and <code>upload</code>, while keeping <code>api</code> behaviour byte-identical. It follows the established <code>resolve_*_fetch_data</code> resolver pattern (price / api / recording) and the <code>canonical_fetch_params</code> single-rewrite discipline. Production-like PostgreSQL only; no new dependencies.</p>
+</section>
+
+<section>
+  <h2>Design Decisions</h2>
+
+  <h3>1. Generic live-capability registry (model A)</h3>
+  <p>A new declarative module <code>services/runtime/specs/live_capabilities.py</code> is the SINGLE source of truth for live sources. Each <code>LiveCapability</code> is pure DATA: <code>access_method</code>, <code>label</code>, <code>description</code>, a <code>params</code> form (each <code>{name,type,label,required,placeholder}</code>, with nested <code>item_fields</code> for an <code>array</code> param), <code>needs_session</code>/<code>session_role</code>, plus declarative resolution metadata. It drives three consumers with no drift: the FE dropdown (<code>GET …/fetch/live-capabilities</code>), the canonicalizer, and the generic resolver.</p>
+  <div class="note"><strong>Architecture-conformance §1:</strong> price/tax are <em>registered capabilities (data)</em>, never hardcoded composer/resolver branches. Adding a live source = one registry entry (+ a records-returning activity if generically resolvable). The resolver contains <em>zero</em> per-usecase <code>if/else</code> — it dispatches purely off the registry.</p>
+
+  <h3>2. Double-resolution avoidance (the critical guard)</h3>
+  <p>Price already has a battle-tested <strong>dedicated</strong> resolver (<code>resolve_price_fetch_data</code> — target resolution, ToS allowlist, fail-closed), wired in <code>workflow.py</code>. Re-implementing that nuance in the generic resolver would be a regression risk, so I chose the task's explicitly-endorsed <em>“generic resolver skips access_methods owned by a specific resolver”</em> option:</p>
+  <ul>
+    <li><code>fetch_competitor_prices</code> is registered with <code>generic_resolvable=False</code> + <code>dedicated_resolver="resolve_price_fetch_data"</code> → the generic resolver SKIPS it.</li>
+    <li><strong>Two independent guards (defence in depth):</strong> (a) the explicit <code>generic_resolvable=False</code> skip; (b) <code>resolve_live_fetch_data</code> is wired <em>after</em> <code>resolve_price_fetch_data</code> in <code>workflow.py</code>, and every resolver honours <code>if op_id in fetch_data: continue</code> — so even if a future flag flipped, the price op (already threaded) would still not be re-resolved.</li>
+  </ul>
+  <p>The generic resolver remains genuinely functional (not dead code): it actively threads any <em>generically-resolvable</em> live op, provides the unknown-<code>access_method</code> fail-loud guard for every live op, and is the extensibility path for future record-returning live sources. It is exercised in tests via a synthetic registered capability + a fake records-returning activity.</p>
+
+  <h3>3. Tax-capability feasibility verdict — registered, resolver deferred (honest + bounded)</h3>
+  <p>The tax portals (<code>fetch_cqt_sources</code>, <code>fetch_bi_source</code>, <code>fetch_einvoice_sources</code> in <code>live_fetch.py</code>) are registered so the FE picker can offer them, flagged <code>needs_session=True</code> with a <code>session_role</code>. But their <strong>generic resolver wiring is a documented FOLLOW-UP</strong>, for two concrete reasons:</p>
+  <ul>
+    <li><strong>Run-start session orchestration:</strong> they read a bound login session via <code>_resolve_session_agent_map</code> (the <code>_session_agent_map</code> injected at run start) + per-portal session keys (<code>cqt_session_key</code>/<code>bi_session_key</code>/…). The <code>source=='live'</code> fetch-op shape carries no such binding.</li>
+    <li><strong>Output contract mismatch:</strong> they return <em>file paths</em> (<code>cqt_files</code>/<code>bi_file</code>/<code>einvoice_results</code>), consumed downstream by <code>resolve_tax_inputs</code> + file parsers — NOT a single row table. The <code>resolve_*_fetch_data</code> pattern threads exactly one DataFrame into <code>fetch_data[op_id]</code>. Forcing tax into it would be a fragile path.</li>
+  </ul>
+  <p>So a live tax op is <strong>skipped</strong> by the generic resolver and fail-closes (<code>FetchNotAvailable</code>) downstream until its resolver is wired — no fabricated data, no fragile shortcut.</p>
+
+  <h3>4. <code>canonical_fetch_params</code> — clean rewrite per source</h3>
+  <p><code>live</code> now carries a <em>registered</em> <code>access_method</code> + its declared <code>params</code> (filtered to known names; unknown access_method dropped → a bare <code>{source:"live"}</code> the user must still configure). <code>recording</code> additionally carries validated <code>dynamic_params</code>/<code>session_phase_end</code>; <code>upload</code> carries <code>name</code>/<code>expected</code>. Switching source still clears all stale source-defining keys (no leftover <code>url</code>/<code>recording_id</code>/<code>access_method</code>).</p>
+
+  <h3>5. <code>apply_fetch_config</code> opened — fail-loud, secrets untouched</h3>
+  <p>It now dispatches by the op's source. Each branch validates and re-canonicalizes:</p>
+  <table>
+    <tr><th>Source</th><th>Validation</th><th>On bad input</th></tr>
+    <tr><td><code>api</code></td><td>unchanged — whitelist keys, deep-merge auth, strip raw-secret keys</td><td>(identical to before)</td></tr>
+    <tr><td><code>live</code></td><td><code>validate_live_config</code> — access_method ∈ registry, params type/required-checked</td><td class="warn">FetchConfigError → 422</td></tr>
+    <tr><td><code>recording</code></td><td>jsonschema vs <code>FETCH_RECORDED_CONFIG_SCHEMA</code></td><td class="warn">FetchConfigError → 422</td></tr>
+    <tr><td><code>upload</code></td><td>name (non-empty str) / expected (list[str])</td><td class="warn">FetchConfigError → 422</td></tr>
+  </table>
+  <p><code>FetchConfigError ⊂ ValueError</code>, so an <em>op-not-found</em> stays a plain <code>ValueError</code> → 404, while bad config → 422 (the route catches FetchConfigError first). A raw secret VALUE is never persisted — only <code>auth.secret_ref</code> (the vault path) — preserving the api scrub.</p>
+  <div class="note"><strong>Boundary fix:</strong> the old fetch-secret guard abused <code>apply_fetch_config(spec, op_id, {})</code> to assert “source=api”. Since that function now accepts every source, I added the explicit <code>require_api_fetch_op(spec, op_id)</code> helper and pointed the fetch-secret route at it — the “secret only on an api op” invariant is preserved.</p>
+
+  <h3>6. Schema (additive)</h3>
+  <p><code>access_method</code> + <code>params</code> were already allowed on <code>params_fetch</code>, so I did NOT add a <code>required: access_method</code> conditional for live (that would break the “switch to live, then configure” flow — a bare live op must stay valid). I added four optional fields so <code>apply_fetch_config</code> output validates: <code>name</code>, <code>expected</code> (upload), <code>dynamic_params</code>, <code>session_phase_end</code> (recording). All additive — api/recording/live/upload all stay valid.</p>
+</section>
+
+<section>
+  <h2>Autonomous Decisions</h2>
+  <ul>
+    <li><strong>Skip-not-route for price double-resolve:</strong> chose the lower-regression “skip” option over routing price through the generic resolver, to avoid disturbing the well-tested dedicated price path. (Reviewer may revisit.)</li>
+    <li><strong>GET path <code>/v1/teams/fetch/live-capabilities</code> (2-segment):</strong> avoids any collision with the sibling <code>GET /v1/teams/{session_id}</code> route (registration-order-independent).</li>
+    <li><strong>Updated obsolete test</strong> <code>test_raises_when_op_not_api</code> → a positive test: the deliverable deliberately removes the api-only gate, so the old “raises for non-api” contract no longer holds.</li>
+    <li><strong><code>expected</code> is FE/validation metadata</strong> — stored + round-tripped, not yet enforced by the runtime upload op (documented in the schema description).</li>
+  </ul>
+</section>
+
+<section>
+  <h2>File Changes</h2>
+  <table>
+    <tr><th>File</th><th>Change</th></tr>
+    <tr><td><code>services/runtime/specs/live_capabilities.py</code> <span class="tag">new</span></td><td>Generic registry: <code>LiveParam</code>/<code>LiveCapability</code>, <code>LIVE_CAPABILITIES</code> (price + 3 tax), lookups, <code>list_live_capabilities</code>, <code>validate_live_config</code>/<code>filter_live_params</code>, <code>FetchConfigError</code>.</td></tr>
+    <tr><td><code>services/runtime/specs/fetch_sources.py</code></td><td><code>canonical_fetch_params</code> live/recording/upload extensions; <code>apply_fetch_config</code> source-dispatch (api identical); <code>require_api_fetch_op</code>; re-export <code>FetchConfigError</code>.</td></tr>
+    <tr><td><code>services/runtime/activities/live_resolver.py</code> <span class="tag">new</span></td><td><code>resolve_live_fetch_data</code> — registry-driven dispatch, double-resolve + fail-closed guards.</td></tr>
+    <tr><td><code>services/runtime/workflow.py</code></td><td>Wire <code>resolve_live_fetch_data</code> after the api/price resolvers in <code>run_agent_spec</code>.</td></tr>
+    <tr><td><code>services/runtime/specs/schemas/operation_kinds.schema.json</code></td><td><code>params_fetch</code>: + <code>name</code>, <code>expected</code>, <code>dynamic_params</code>, <code>session_phase_end</code> (additive).</td></tr>
+    <tr><td><code>services/api/routes_teams_specs.py</code></td><td>Remove api-only config gate; map <code>FetchConfigError</code>→422; <code>require_api_fetch_op</code> for fetch-secret; new <code>GET /fetch/live-capabilities</code>.</td></tr>
+    <tr><td colspan="2" class="muted">Tests: <code>test_live_capabilities.py</code> (new), <code>test_live_resolver.py</code> (new), <code>test_api_fetch_routes.py</code> (+GET +opened-config), <code>test_api_fetch.py</code> (obsolete gate test updated).</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <ul>
+    <li><span class="ok">PASS</span> Targeted scope <code>pytest services -k "fetch or live or source" -n0</code> → <strong>470 passed, 14 skipped</strong> (pre-existing skips), 0 failed.</li>
+    <li><span class="ok">PASS</span> Focused: <code>test_live_capabilities.py</code>, <code>test_live_resolver.py</code>, <code>test_fetch_sources.py</code>, <code>test_api_fetch.py</code>, <code>test_api_fetch_routes.py</code>, <code>test_price_crawler.py</code> → 169 passed.</li>
+    <li><span class="ok">PASS</span> Schema sanity: full agent-spec validation for live / recording / upload / api / bare-live all <code>ok=True</code>.</li>
+    <li><span class="ok">PASS</span> <code>ruff check</code> clean on all changed files.</li>
+    <li><span class="ok">PASS</span> api source behaviour unchanged (all pre-existing api config + secret route tests green; canonical api tests untouched).</li>
+    <li><span class="ok">PASS</span> Production-like PostgreSQL (kind cluster via port-forward), psycopg sync; no SQLite; no new dependency.</li>
+    <li>All changed source files ≤ 500 LOC (max 310).</li>
+  </ul>
+</section>
+
+<section>
+  <span class="pill">Frontend</span><span class="pill">teams/new</span><span class="pill">Stage 2</span>
+  <h2>Frontend — the ONE shared fetch-source surface</h2>
+  <p class="muted">FE section · 2026-06-29 · consumes the frozen BE contract in <code>docs/_handoff/fetch-source-be.md</code>. All request/response keys are snake_case (no camelCase remap — the BE drops unknown keys).</p>
+
+  <h3>1. Problem — three forked affordances (the incident)</h3>
+  <p>The fetch-source affordance was <strong>fragmented</strong> across the three agent surfaces, exactly the anti-pattern <code>teams-wizard-architecture.md</code> INV-2 forbids:</p>
+  <table>
+    <tr><th>Surface</th><th>Before (forked)</th><th>Capability</th></tr>
+    <tr><td>Đề xuất — <code>AgentOperationsList</code></td><td><code>FetchSourcePicker</code> + an <em>api-only</em> <code>ApiSourceConfig</code> block</td><td>switch source; configure <strong>api only</strong></td></tr>
+    <tr><td>Hồ sơ — <code>AgentProfilePanel</code></td><td>a SEPARATE <code>AgentSourceSection</code> (recording→teach button; others→info note)</td><td>teach recording; read-only note for the rest</td></tr>
+    <tr><td>Đặc tả — <code>AgentSpecForm</code></td><td class="warn">NONE</td><td>could not configure the fetch source at all</td></tr>
+  </table>
+
+  <h3>2. Fix — one dispatcher, mounted identically everywhere</h3>
+  <p>A single shared dispatcher <code>pages-next/teamCreation/FetchSourceConfig.tsx</code> renders the reused <code>FetchSourcePicker</code> dropdown plus the matching per-source panel by <code>op.params.source</code>, and returns <code>null</code> for a non-fetch op. It is mounted by ALL three surfaces — no per-screen variant.</p>
+  <table>
+    <tr><th>source</th><th>panel</th><th>behaviour</th></tr>
+    <tr><td><code>api</code></td><td><code>ApiSourceConfig</code> <span class="tag">reused, unchanged</span></td><td>request/auth config + vault secret (byte-identical)</td></tr>
+    <tr><td><code>recording</code></td><td><code>RecordingSourceConfig</code> <span class="tag">new</span></td><td>SUBSUMES <code>AgentSourceSection</code>: taught/untaught status (a <code>rec_pending_*</code> id = not taught) + the “Dạy agent (ghi lại thao tác)” CTA that opens the EXISTING Recording Studio / review flow; advanced <code>dynamic_params</code>/<code>session_phase_end</code> persist via <code>setFetchSource('recording')</code></td></tr>
+    <tr><td><code>upload</code></td><td><code>UploadSourceConfig</code> <span class="tag">new</span></td><td>friendly note + the reused R-4 <code>SampleUploader</code> (POST /intake/sample-columns → columns detected for downstream); persists <code>name</code>/<code>expected</code> via <code>setFetchSource('upload')</code></td></tr>
+    <tr><td><code>live</code></td><td><code>LiveSourceConfig</code> <span class="tag">new</span></td><td>model-A capability picker (see §3)</td></tr>
+  </table>
+  <div class="note"><strong>INV-2 honoured:</strong> <code>AgentSourceSection.tsx</code> was deleted (grep-confirmed unused); the recording teach affordance now lives ONLY in <code>RecordingSourceConfig</code>. The same <code>FetchSourceConfig</code> component is the single op-source surface in all three screens.</div>
+
+  <h3>3. Live = model-A capability picker (dynamic param form)</h3>
+  <p><code>LiveSourceConfig</code> calls <code>api.listLiveCapabilities()</code> (typed; GET <code>/v1/teams/fetch/live-capabilities</code>) on mount and renders a Radix <code>Select</code> of capabilities. Choosing one builds a <strong>dynamic param form</strong> from that capability’s declared <code>params[]</code>:</p>
+  <ul>
+    <li><code>string</code>/<code>date</code> → text/date input; <code>number</code> → numeric; <code>boolean</code> → checkbox.</li>
+    <li><code>array</code> → a repeatable sub-form, one row per item, fields from <code>item_fields[]</code> (e.g. <code>targets</code> → <code>sku</code>/<code>url</code>/<code>competitor</code>).</li>
+    <li><code>needs_session</code> capabilities show a clear warn note + a CTA that REUSES the existing <code>BindSessionDialog</code> (lazy-mounted so its sessions query only runs on open) — the tax capabilities (cqt/bi/einvoice) are pickable + configurable now even though their run-path resolver is a BE follow-up.</li>
+  </ul>
+  <p>Save → <code>setFetchSource(source='live', { access_method, params })</code>; a 422 <code>INVALID_FETCH_CONFIG</code> (code at <code>detail.error</code>) surfaces inline via <code>formatApiError</code>. Friendly-first: empty repeatable rows are dropped; the BE remains the authoritative validator.</p>
+
+  <h3>4. Typed api + onSaved contract</h3>
+  <p><code>lib/api.ts</code> adds the typed <code>listLiveCapabilities(): Promise&lt;{ capabilities: LiveCapability[] }&gt;</code> and the snake_case <code>LiveCapability</code>/<code>LiveCapabilityParam</code> types (no <code>(api as any)</code>, no raw <code>fetch</code> — the existing <code>call()</code> helper). The dispatcher’s <code>onSaved?(result?)</code> carries the rewritten <code>{spec, version}</code> so a host owning local spec state (<code>AgentSpecForm</code>) merges ONLY the changed fetch op (preserving other unsaved edits), while the reused picker/api panel call <code>onSaved()</code> with no argument and reload-style hosts ignore it.</p>
+
+  <h3>5. Wiring per surface</h3>
+  <table>
+    <tr><th>Surface</th><th>Change</th></tr>
+    <tr><td>Đề xuất — <code>AgentOperationsList</code></td><td>removed the inline <code>FetchSourcePicker</code>+api block; renders <code>&lt;FetchSourceConfig&gt;</code> per fetch op (<code>onSaved</code> = team reload).</td></tr>
+    <tr><td>Hồ sơ — <code>AgentProfilePanel</code></td><td>replaced <code>&lt;AgentSourceSection&gt;</code> with <code>&lt;FetchSourceConfig&gt;</code> (op derived from the live/embedded spec, keyed by agent+op so it re-seeds on agent switch); <code>onSaved</code> bumps the spec-refresh key to re-fetch.</td></tr>
+    <tr><td>Đặc tả — <code>AgentSpecForm</code></td><td>added <code>&lt;FetchSourceConfig&gt;</code> per fetch op right after <code>AgentOpChainContainer</code>; <code>onSaved</code> merges the rewritten op (or re-fetches on a bare source switch).</td></tr>
+  </table>
+
+  <h3>6. Autonomous Decisions</h3>
+  <ul>
+    <li><strong>Radix <code>Select</code> for the live picker</strong> (not native <code>&lt;select&gt;</code>) — matches <code>ApiSourceConfig</code> + the FE governance native-select rule.</li>
+    <li><strong>Lazy-mount <code>BindSessionDialog</code></strong> — its TanStack sessions query only runs when the user opens it, so the panel needs no QueryClient just to render.</li>
+    <li><strong><code>AgentSpecForm</code> merge-not-reload</strong> — a config save (which returns the spec) merges only the fetch op so unsaved name/mission/op edits survive; a bare dropdown source switch (no returned spec) re-fetches to reflect the new source.</li>
+    <li><strong>recording_id re-sent</strong> on the advanced recording save so the taught binding (recording-specific, not source-agnostic) is preserved.</li>
+  </ul>
+
+  <h3>7. File Changes</h3>
+  <table>
+    <tr><th>File</th><th>Change</th></tr>
+    <tr><td><code>pages-next/teamCreation/FetchSourceConfig.tsx</code> <span class="tag">new</span></td><td>The shared dispatcher + <code>FetchSourceSaved</code>/<code>OnFetchSourceSaved</code> types.</td></tr>
+    <tr><td><code>pages-next/teamCreation/RecordingSourceConfig.tsx</code> <span class="tag">new</span></td><td>Recording status + teach CTA + advanced dynamic_params/session_phase_end.</td></tr>
+    <tr><td><code>pages-next/teamCreation/UploadSourceConfig.tsx</code> <span class="tag">new</span></td><td>Friendly note + reused R-4 SampleUploader + name/expected persist.</td></tr>
+    <tr><td><code>pages-next/teamCreation/LiveSourceConfig.tsx</code> <span class="tag">new</span></td><td>Capability picker + dynamic param form (scalar + repeatable array) + needs_session bind CTA.</td></tr>
+    <tr><td><code>lib/api.ts</code></td><td>+ <code>listLiveCapabilities()</code> + <code>LiveCapability</code>/<code>LiveCapabilityParam</code> types.</td></tr>
+    <tr><td><code>pages-next/teamCreation/AgentOperationsList.tsx</code></td><td>Inline picker+api block → <code>&lt;FetchSourceConfig&gt;</code>.</td></tr>
+    <tr><td><code>components/builder/AgentProfilePanel.tsx</code></td><td><code>&lt;AgentSourceSection&gt;</code> → <code>&lt;FetchSourceConfig&gt;</code>.</td></tr>
+    <tr><td><code>components/builder/AgentSpecForm.tsx</code></td><td>+ <code>&lt;FetchSourceConfig&gt;</code> per fetch op + merge-on-save.</td></tr>
+    <tr><td><code>components/builder/AgentSourceSection.tsx</code> <span class="tag">deleted</span></td><td>Subsumed by RecordingSourceConfig via the shared dispatcher (grep-confirmed unused).</td></tr>
+    <tr><td><code>i18n/en.json</code>, <code>i18n/vi.json</code></td><td>+27 <code>fetch_source.*</code> keys each (balanced en==vi).</td></tr>
+    <tr><td colspan="2" class="muted">Tests: <code>__tests__/FetchSourceConfig.test.tsx</code> (new, 14 tests).</td></tr>
+  </table>
+
+  <h3>8. Verification</h3>
+  <ul>
+    <li><span class="ok">PASS</span> <code>npx vitest run</code> — <strong>112 files, 1267 tests, 0 failed</strong> (incl. the 14 new FetchSourceConfig tests; no regression in AgentSpecForm/AgentProfilePanel/TeamCreation).</li>
+    <li><span class="ok">PASS</span> <code>npx tsc --noEmit</code> — zero errors in changed files (3 pre-existing errors in unrelated test files confirmed identical on the stashed baseline).</li>
+    <li><span class="ok">PASS</span> <code>npx eslint --quiet</code> — clean on all 9 changed files.</li>
+    <li><span class="ok">PASS</span> <code>check:tokens</code> — zero new violations from these files (2 pre-existing violations in untouched <code>Dashboard.tsx</code>/<code>TeamCreation.tsx</code> confirmed on baseline).</li>
+    <li><span class="ok">PASS</span> i18n parity — en/vi both 1929 keys, no key only in one, no duplicate fetch_source keys.</li>
+    <li><span class="ok">PASS</span> Dispatcher imported by all 3 surfaces (grep) and <code>AgentSourceSection</code> removed.</li>
+  </ul>
+</section>
+
+</div>
+</body>
+</html>

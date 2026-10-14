@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Adding Config the SoT Way — AgentOps</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  a { color: var(--accent); }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin: 0 0 12px; }
+  .topnav { font-size: 13px; margin: 0 0 32px; padding: 10px 14px; background: var(--card);
+    border: 1px solid var(--line); border-radius: 12px; color: var(--muted); }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; overflow-wrap: anywhere; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  .scroll { overflow-x: auto; margin: 12px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .muted { color: var(--muted); }
+  .note { color: var(--muted); font-size: 12.5px; }
+  ul, ol { padding-left: 22px; } li { margin: 5px 0; }
+  blockquote { margin: 12px 0; padding: 10px 16px; border-left: 3px solid var(--warn);
+    background: var(--code-bg); border-radius: 0 10px 10px 0; }
+  blockquote p { margin: 6px 0; }
+  .refs { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; }
+  .refs b { color: var(--ink); }
+
+  /* Diagram primitives */
+  .diagram { margin: 20px 0; }
+  .diagram svg { display: block; width: 100%; height: auto; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 150px; min-width: 140px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .fnode.warn { border-color: var(--warn); }
+  .fnode .n { display: inline-block; width: 18px; height: 18px; border-radius: 999px;
+    background: var(--accent); color: #fff; font-size: 11px; font-weight: 700;
+    text-align: center; line-height: 18px; margin-right: 6px; }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 8px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+  .legend .l-warn::before { background: var(--warn); }
+
+  /* Decision tree (CSS box-and-connector) */
+  .dtree { margin: 18px 0; }
+  .dstart { display: inline-block; background: var(--accent); color: #fff; font-weight: 600;
+    font-size: 13px; padding: 7px 16px; border-radius: 999px; }
+  .dbranches { display: flex; flex-direction: column; gap: 10px; margin-top: 12px;
+    padding-left: 16px; border-left: 2px solid var(--line); }
+  .dbr { display: flex; align-items: flex-start; gap: 10px; position: relative; min-width: 0; }
+  .dbr::before { content: ""; position: absolute; left: -16px; top: 17px; width: 14px;
+    border-top: 2px solid var(--line); }
+  .dcond { flex: 1 1 42%; min-width: 180px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 10px; padding: 9px 12px; font-size: 13px; font-weight: 600; }
+  .dcond span { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+  .dgo { align-self: center; color: var(--muted); font-size: 18px; flex: 0 0 auto; }
+  .dout { flex: 1 1 42%; min-width: 180px; background: var(--card); border: 1px solid var(--accent);
+    border-radius: 10px; padding: 9px 12px; font-size: 13px; font-weight: 600; }
+  .dout span { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+  .dout.stop { border-color: var(--err); }
+  @media (max-width: 680px) {
+    .dbr { flex-direction: column; }
+    .dgo { align-self: flex-start; transform: rotate(90deg); }
+  }
+
+  /* Guard banner */
+  .guards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin: 14px 0; }
+  .gcard { background: var(--code-bg); border: 1px solid var(--err); border-left-width: 3px;
+    border-radius: 10px; padding: 11px 13px; font-size: 12.5px; }
+  .gcard b { display: block; font-size: 13px; }
+  .gcard span { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1 id="adding-config-the-sot-way">Adding Config the SoT Way</h1>
+  <p class="sub">A decision tree for adding a new config / flag / registry <strong>without
+    reintroducing hardcode</strong>.</p>
+  <p class="topnav">🗺 Full-system interactive diagram:
+    <a href="agentops-system-architecture.html">agentops-system-architecture.html</a> ·
+    Boundary rationale: <a href="sot-keep-code-boundary.html">sot-keep-code-boundary.html</a></p>
+
+  <section class="card">
+    <p>The anti-regression guard (<code>services/tests/test_sot_guard.py</code>) will fail CI if you
+    hardcode it the old way; this doc is the fast path to doing it right. See the
+    boundary rationale in <a href="sot-keep-code-boundary.html">sot-keep-code-boundary.html</a>.</p>
+
+    <div class="guards">
+      <div class="gcard"><b>Check A — scattered config</b><span>raw <code>os.environ</code> / <code>os.getenv</code> outside the config home → <strong>fail</strong></span></div>
+      <div class="gcard"><b>Check B — parallel RBAC</b><span>module-level <code>_*_ROLES = (...)</code> in a routes file → <strong>fail</strong></span></div>
+      <div class="gcard"><b>Check C — hardcoded catalog</b><span>new vertical-keyed module-level dict in <code>services/runtime</code> → <strong>fail</strong></span></div>
+    </div>
+  </section>
+
+  <h2 id="decision-tree">Decision tree</h2>
+  <section class="card">
+    <div class="diagram dtree">
+      <div class="dstart">What are you adding?</div>
+      <div class="dbranches">
+        <div class="dbr">
+          <div class="dcond">A per-tenant ON/OFF switch<span>a feature flag</span></div>
+          <span class="dgo">→</span>
+          <div class="dout"><a href="#a--per-tenant-boolean--admin_flags-flagdef"><code>admin_flags</code> <code>FlagDef</code></a><span>§A — one-line append, no new table</span></div>
+        </div>
+        <div class="dbr">
+          <div class="dcond">A per-tenant VALUE / tunable<span>number, string, URL, model tier</span></div>
+          <span class="dgo">→</span>
+          <div class="dout"><a href="#b--per-tenant-value--tenant_config-key--accessor"><code>tenant_config</code> key + accessor</a><span>§B — typed accessor, env/code default on miss</span></div>
+        </div>
+        <div class="dbr">
+          <div class="dcond">A new admin-managed CATALOG<span>rows a human curates: a registry/table</span></div>
+          <span class="dgo">→</span>
+          <div class="dout"><a href="#c--new-admin-managed-catalog--table--dual-store--route--cache">DB table + dual store + admin route + <code>sot_cache</code> + seed-then-load</a><span>§C — the full five-piece pattern</span></div>
+        </div>
+        <div class="dbr">
+          <div class="dcond">An ENDPOINT role gate<span>who may call this route</span></div>
+          <span class="dgo">→</span>
+          <div class="dout"><a href="#d--endpoint-role-gate--permissions-entry--require_permission"><code>PERMISSIONS</code> entry + <code>require_permission</code></a><span>§D — RBAC matrix resolve, no module constant</span></div>
+        </div>
+        <div class="dbr">
+          <div class="dcond">Enforcement logic / an executable handler / a contract enum / a secret<span>security-critical, executable, or a platform contract</span></div>
+          <span class="dgo">→</span>
+          <div class="dout stop">STAYS IN CODE<span>see <a href="sot-keep-code-boundary.html#1-what-stays-in-code-and-why">sot-keep-code-boundary.html §1</a> — do NOT migrate</span></div>
+        </div>
+      </div>
+      <div class="legend">
+        <span class="l-accent">Goes to SoT (DB, admin-editable)</span>
+        <span class="l-err">Stays in code (never migrate)</span>
+      </div>
+    </div>
+  </section>
+
+  <h2 id="a--per-tenant-boolean--admin_flags-flagdef">§A — Per-tenant boolean → <code>admin_flags</code> <code>FlagDef</code></h2>
+  <section class="card">
+    <p>A one-line append; no new table.</p>
+    <ol>
+      <li>Add a <code>FlagDef(...)</code> to <code>services/runtime/admin_flags.py</code> (key, i18n label/help
+        keys, default).</li>
+      <li>Read it via the flags accessor (per-tenant resolve → default when unset).</li>
+      <li>Admin surface comes for free via <code>services/api/routes_admin_flags.py</code>.</li>
+    </ol>
+
+    <div class="diagram">
+      <div class="flabel">Pipeline</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t"><span class="n">1</span>FlagDef</span><span class="d"><code>services/runtime/admin_flags.py</code> — key, i18n label/help, default</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t"><span class="n">2</span>Flags accessor</span><span class="d">per-tenant resolve → default when unset</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t"><span class="n">3</span>Admin surface</span><span class="d"><code>services/api/routes_admin_flags.py</code> — free, no extra work</span></div>
+      </div>
+    </div>
+
+    <p class="refs"><b>Reference:</b> <code>services/runtime/admin_flags.py</code>,
+      <code>services/api/routes_admin_flags.py</code>.</p>
+  </section>
+
+  <h2 id="b--per-tenant-value--tenant_config-key--accessor">§B — Per-tenant value → <code>tenant_config</code> key + accessor</h2>
+  <section class="card">
+    <p>For a tunable that is a value, not a boolean (e.g. an LLM tier, a per-chain BI
+    URL, a timeout).</p>
+    <ol>
+      <li>Choose a namespaced key, e.g. <code>llm.feature_tier.&lt;feature&gt;</code> or
+        <code>integration.&lt;name&gt;_url</code>.</li>
+      <li>Add a typed accessor in <code>services/api/config_tunables.py</code> that reads
+        <code>tenant_config_store</code> for the tenant and <strong>falls back to the env/code default</strong>
+        on miss/blank/error (fail-safe to the documented default).</li>
+      <li>Call the accessor at the use site, passing the tenant (the run's chain).</li>
+    </ol>
+
+    <div class="diagram">
+      <div class="flabel">Pipeline</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t"><span class="n">1</span>Namespaced key</span><span class="d"><code>llm.feature_tier.&lt;feature&gt;</code> · <code>integration.&lt;name&gt;_url</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t"><span class="n">2</span>Typed accessor</span><span class="d"><code>services/api/config_tunables.py</code> reads <code>tenant_config_store</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t"><span class="n">3</span>Use site</span><span class="d">call the accessor with the tenant (the run's chain)</span></div>
+      </div>
+      <div class="flabel">Fail-safe on miss / blank / error</div>
+      <div class="flow">
+        <div class="fnode"><span class="t"><code>tenant_config</code> row</span><span class="d">per-tenant value, admin-editable</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">env / code default</span><span class="d">the documented default — declared in <code>Settings</code> in the config home</span></div>
+      </div>
+    </div>
+
+    <blockquote>
+      <p><strong>Do NOT</strong> read a new <code>os.environ</code> at the use site — the guard fails. Add the var
+      to <code>Settings</code> in the config home first, then read it through the accessor.</p>
+    </blockquote>
+
+    <p class="refs"><b>Reference:</b> <code>services/api/config_tunables.py</code>,
+      <code>services/runtime/tenant_config_store.py</code>.<br>
+      <span class="note">Đường dẫn cập nhật theo code 2026-10-08: the config home is
+      <code>services/api/config.py</code> plus the carved-out owners <code>config_infra.py</code>,
+      <code>config_fallback.py</code>, <code>config_llm.py</code>, <code>config_integrations.py</code>,
+      <code>config_flags.py</code>.</span></p>
+  </section>
+
+  <h2 id="c--new-admin-managed-catalog--table--dual-store--route--cache">§C — New admin-managed catalog → table + dual store + route + cache</h2>
+  <section class="card">
+    <p>The full pattern for a curated registry (how <code>departments</code> / <code>tool_catalog</code> /
+    <code>agent_archetypes</code> were done). Five pieces:</p>
+
+    <div class="diagram">
+      <div class="flabel">The five pieces</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t"><span class="n">1</span>DB table</span><span class="d">idempotent DDL + in-code <strong>seed</strong> in <code>services/runtime/migrations/</code>; the seed is materialised FROM the code constants so the row IS the code metadata and cannot drift</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t"><span class="n">2</span>Dual store</span><span class="d"><code>*_store.py</code> with <strong>seed-then-load</strong>: read via <code>sot_cache</code>, fall back to the in-code seed on any DB error (fail-safe)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t"><span class="n">3</span>Admin route</span><span class="d"><code>routes_*.py</code> GET (list) + admin CRUD, gated by a new <code>*.admin</code> permission with <code>admin_floor=True</code> (deny-by-default), writes audited from the verified identity, SQL parameterized</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode"><span class="t"><span class="n">4</span><code>sot_cache</code></span><span class="d">read through <code>cached_get(namespace, ...)</code>; <strong>invalidate on write</strong> (<code>invalidate(ns)</code> AFTER commit) so admin edits take effect immediately — no 30s staleness, cross-replica via the shared Redis version counter</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t"><span class="n">5</span>Boot overlay</span><span class="d">if a live registry must reflect DB metadata — overlay DB rows onto the code registry at startup, wrapped so a DB error keeps the code registrations</span></div>
+      </div>
+      <div class="legend">
+        <span class="l-accent">Seed from code (never drift)</span>
+        <span class="l-ok">Optional — only when a live registry must reflect DB metadata</span>
+      </div>
+    </div>
+
+    <ol>
+      <li><strong>DB table</strong> — add idempotent DDL + an in-code <strong>seed</strong> in
+        <code>services/runtime/migrations/</code> (seed materialised FROM the code constants, so
+        the row IS the code metadata and cannot drift).</li>
+      <li><strong>Dual store</strong> — <code>*_store.py</code> with <strong>seed-then-load</strong>: read via <code>sot_cache</code>,
+        fall back to the in-code seed on any DB error (fail-safe).</li>
+      <li><strong>Admin route</strong> — <code>routes_*.py</code> GET (list) + admin CRUD, gated by a new
+        <code>*.admin</code> permission with <code>admin_floor=True</code> (deny-by-default), writes audited
+        from the verified identity, SQL parameterized.</li>
+      <li><strong><code>sot_cache</code></strong> — read through <code>cached_get(namespace, ...)</code>; <strong>invalidate on
+        write</strong> (<code>invalidate(ns)</code> AFTER commit) so admin edits take effect immediately
+        (no 30s staleness, cross-replica via the shared Redis version counter).</li>
+      <li><strong>Boot overlay</strong> (if a live registry must reflect DB metadata) — overlay DB
+        rows onto the code registry at startup, wrapped so a DB error keeps the code
+        registrations.</li>
+    </ol>
+
+    <blockquote>
+      <p><strong>Important:</strong> do <strong>not</strong> ship the catalog as a hardcoded module-level dict —
+      especially not a dict keyed by vertical names (the guard's Check C fails). Curate
+      it in the DB.</p>
+    </blockquote>
+
+    <p class="refs"><b>Reference:</b> <code>services/runtime/departments_store.py</code>,
+      <code>services/runtime/tools/tool_catalog_store.py</code>,
+      <code>services/runtime/agent_types/archetype_store.py</code>,
+      <code>services/runtime/sot_cache.py</code>, <code>services/runtime/migrations/</code>.</p>
+  </section>
+
+  <h2 id="d--endpoint-role-gate--permissions-entry--require_permission">§D — Endpoint role gate → <code>PERMISSIONS</code> entry + <code>require_permission</code></h2>
+  <section class="card">
+    <p>Never hoist a role set into a module constant (the guard's Check B fails —
+    <code>_*_ROLES = (...)</code> in a routes file). Instead:</p>
+    <ol>
+      <li>Add a named permission to <code>PERMISSIONS</code> in <code>services/api/permissions.py</code> with
+        its default role tuple (the fail-safe floor) and <code>admin_floor</code> if it is an
+        admin gate.</li>
+      <li>Gate the endpoint with <code>Depends(require_permission("&lt;key&gt;"))</code>. The allowed
+        roles resolve at request time from the <strong>RBAC matrix</strong> (DB override → code
+        default), so a platform admin can re-map without a redeploy while the role
+        identities stay in code.</li>
+      <li>For a simple, fixed single/double-role inline gate that does not need DB
+        re-mapping, <code>Depends(require_role("finance.tax_lead", "platform.admin"))</code> is
+        fine — it is an inline call, not a module constant, so the guard allows it.</li>
+    </ol>
+
+    <div class="diagram">
+      <div class="flabel">Request-time resolve</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t"><span class="n">1</span>PERMISSIONS entry</span><span class="d"><code>services/api/permissions.py</code> — key + default role tuple (the fail-safe floor) + <code>admin_floor</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t"><span class="n">2</span>require_permission</span><span class="d"><code>Depends(require_permission("&lt;key&gt;"))</code> on the endpoint</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t"><span class="n">3</span>RBAC matrix</span><span class="d">DB override (<code>rbac_permissions</code>) → code default; re-map without a redeploy</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Allow / DENY</span><span class="d">role identities stay in code (<code>VALID_ROLES</code>); fails toward DENY</span></div>
+      </div>
+      <div class="flabel">Forbidden shape — the guard blocks it</div>
+      <div class="flow">
+        <div class="fnode bad"><span class="t">Module constant</span><span class="d"><code>_ADMIN_ROLES = ("platform.admin", ...)</code> at module level in <code>routes_*.py</code> → a parallel, un-auditable RBAC source</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode bad"><span class="t">Check B fails</span><span class="d">CI red; the message points at the boundary doc</span></div>
+      </div>
+      <div class="legend">
+        <span class="l-accent">Correct path</span>
+        <span class="l-err">Blocked shape</span>
+      </div>
+    </div>
+
+    <p class="refs"><b>Reference:</b> <code>services/api/permissions.py</code>, <code>services/api/auth.py</code>,
+      <code>services/runtime/rbac_permissions_store.py</code>, <code>services/api/routes_rbac.py</code>.</p>
+  </section>
+
+  <h2 id="when-in-doubt">When in doubt</h2>
+  <section class="card">
+    <p>If you cannot place your addition on this tree, it is probably <strong>enforcement
+    logic, a handler, a contract enum, or a secret</strong> — which stays in code. Re-read
+    <a href="sot-keep-code-boundary.html#1-what-stays-in-code-and-why">sot-keep-code-boundary.html §1</a> before adding a new
+    hardcoded structure.</p>
+  </section>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HO AgentOps - Core Reliability & Cross-Platform Plan</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f5f5f7; --paper:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --soft:#eef7f5; --accent:#007a78; --ok:#087443; --warn:#a45b00; --shadow:rgba(0,0,0,.05); --code:#f2f2f7; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#111113; --paper:#1c1c1e; --ink:#f5f5f7; --muted:#a1a1a6; --line:#3a3a3c; --soft:#10211f; --shadow:rgba(0,0,0,.35); --code:#2c2c2e; } }
+    * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif; line-height:1.58; }
+    main { max-width:1120px; margin:0 auto; padding:48px 24px 80px; } header, section { background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:30px; margin-bottom:20px; box-shadow:0 18px 60px var(--shadow); }
+    h1 { margin:0 0 12px; font-size:clamp(34px,6vw,54px); line-height:1.1; letter-spacing:0; } h2 { margin:0 0 14px; font-size:25px; letter-spacing:0; } p { margin:0 0 12px; } code { font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; background:var(--code); border-radius:6px; padding:1px 5px; }
+    table { width:100%; border-collapse:collapse; margin-top:12px; font-size:14px; } th,td { border:1px solid var(--line); padding:10px 12px; text-align:left; vertical-align:top; } th { background:color-mix(in srgb,var(--paper),var(--bg) 55%); }
+    .muted { color:var(--muted); } .eyebrow { color:var(--accent); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; } .pill { display:inline-flex; border:1px solid var(--line); border-radius:999px; padding:6px 10px; margin:6px 6px 0 0; color:var(--muted); font-size:13px; }
+    @media (max-width:760px) { main { padding:28px 14px 56px; } header, section { padding:22px; } table { display:block; overflow-x:auto; white-space:nowrap; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Sprint 3 Plan</div>
+    <h1>Core Reliability &amp; Cross-Platform Patch</h1>
+    <p class="muted">HTML companion for <code>frtai-core/docs/ROADMAP.md</code> Stage S1.5.</p>
+    <div><span class="pill">Roadmap stage: S1.5</span><span class="pill">Status: implemented; roadmap refreshed 17/05/2026</span><span class="pill">Scope: core helpers and tests</span></div>
+  </header>
+
+  <section>
+    <h2>1. Goal</h2>
+    <p>Make the FRTAI core safe for long-running MCP tools and practical on Windows, macOS and Linux by adding tool reliability helpers, cross-platform path/platform checks and rotating file logging.</p>
+  </section>
+
+  <section>
+    <h2>2. Sprint Tasks</h2>
+    <table>
+      <thead><tr><th>ID</th><th>Task</th><th>Implementation Surface</th><th>Observed Status</th></tr></thead>
+      <tbody>
+        <tr><td>S15-01</td><td><code>tool_helpers.tool_safe</code></td><td><code>frtai-core/src/frtai/core/tool_helpers.py</code>, <code>frtai-core/tests/test_tool_helpers.py</code></td><td>Present.</td></tr>
+        <tr><td>S15-02</td><td><code>tool_helpers.heartbeat</code></td><td><code>frtai-core/src/frtai/core/tool_helpers.py</code>, heartbeat tests</td><td>Present.</td></tr>
+        <tr><td>S15-03</td><td><code>platform.setup_event_loop_policy</code></td><td><code>frtai-core/src/frtai/core/platform.py</code></td><td>Present.</td></tr>
+        <tr><td>S15-04</td><td><code>platform.detect_onedrive_documents</code></td><td><code>frtai-core/src/frtai/core/platform.py</code></td><td>Present.</td></tr>
+        <tr><td>S15-05</td><td><code>platform.ensure_long_paths_supported</code></td><td><code>frtai-core/src/frtai/core/platform.py</code></td><td>Present.</td></tr>
+        <tr><td>S15-06</td><td><code>paths.path_endswith_parts</code></td><td><code>frtai-core/src/frtai/core/paths.py</code></td><td>Present.</td></tr>
+        <tr><td>S15-07</td><td><code>logging_setup.setup_file_logging</code></td><td><code>frtai-core/src/frtai/core/logging_setup.py</code></td><td>Present.</td></tr>
+        <tr><td>S15-08</td><td>Unit and compatibility tests</td><td><code>test_tool_helpers.py</code>, <code>test_platform.py</code>, <code>test_paths.py</code>, <code>test_logging_setup.py</code>, <code>test_codebase_compat.py</code></td><td>Present.</td></tr>
+        <tr><td>S15-09</td><td>Exports and changelog</td><td><code>frtai-core/src/frtai/core/__init__.py</code>, <code>frtai-core/CHANGELOG.md</code></td><td>Present.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>3. Exit Criteria</h2>
+    <ul>
+      <li>Long MCP operations can emit heartbeat/progress without failing the wrapped operation.</li>
+      <li>Windows-specific Playwright/event-loop and long-path checks are centralized.</li>
+      <li>Path suffix comparisons use path parts, not slash-sensitive strings.</li>
+      <li>Rotating logs are available for post-mortem support.</li>
+      <li>Core exports all helpers from <code>frtai.core</code>.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

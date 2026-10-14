@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Recording Session Auth Model · AgentOps</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f7; --paper: #ffffff; --paper-2: #fafafb;
+    --ink: #1d1d1f; --ink-2: #2c2c2e; --muted: #6e6e73;
+    --line: #d2d2d7; --line-soft: #e5e5ea;
+    --accent: #007a78; --accent-soft: #eaf6f5;
+    --ok: #166534; --ok-bg: #dcfce7; --warn: #92400e; --warn-bg: #fef3c7;
+    --err: #991b1b; --err-bg: #fee2e2; --info: #1e40af; --info-bg: #dbeafe;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111113; --paper: #1c1c1e; --paper-2: #2c2c2e;
+      --ink: #f5f5f7; --ink-2: #e5e5e7; --muted: #98989d;
+      --line: #3a3a3c; --line-soft: #2c2c2e;
+      --accent: #00b3b0; --accent-soft: #0d2e2d;
+      --ok: #4ade80; --ok-bg: #052e16; --warn: #fbbf24; --warn-bg: #451a03;
+      --err: #f87171; --err-bg: #450a0a; --info: #60a5fa; --info-bg: #172554;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 56px 32px 96px; }
+  .eyebrow { text-transform: uppercase; letter-spacing: 0.08em; font-size: 12px; font-weight: 600; color: var(--accent); margin-bottom: 8px; }
+  h1 { font-size: 40px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 16px; line-height: 1.1; }
+  .lede { font-size: 18px; color: var(--ink-2); max-width: 880px; margin: 0; }
+  .meta { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line-soft); font-size: 14px; color: var(--muted); }
+  .meta strong { color: var(--ink); font-weight: 600; margin-right: 6px; }
+  section { margin-top: 56px; }
+  h2 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 8px; display: flex; align-items: baseline; gap: 12px; }
+  h2 .num { color: var(--muted); font-weight: 500; font-size: 20px; }
+  h3 { font-size: 18px; font-weight: 600; margin: 28px 0 10px; }
+  h4 { font-size: 14px; font-weight: 600; margin: 18px 0 6px; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
+  p { margin: 0 0 12px; color: var(--ink-2); }
+  ul, ol { padding-left: 22px; margin: 0 0 14px; }
+  li { margin: 5px 0; color: var(--ink-2); }
+  code { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line-soft); color: var(--ink); }
+  pre { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 16px 18px; border-radius: 10px; border: 1px solid var(--line-soft); overflow-x: auto; line-height: 1.5; }
+  pre code { background: transparent; border: none; padding: 0; }
+  .card { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 14px; padding: 20px 24px; margin: 14px 0; }
+  .card.accent { border-left: 3px solid var(--accent); }
+  .card.warn { border-left: 3px solid var(--warn); background: var(--warn-bg); }
+  .card.warn p, .card.warn li { color: var(--warn); }
+  .card.err { border-left: 3px solid var(--err); background: var(--err-bg); }
+  .card.err p, .card.err li, .card.err strong { color: var(--err); }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; background: var(--paper); border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  th { background: var(--paper-2); font-weight: 600; font-size: 12px; color: var(--ink); text-transform: uppercase; letter-spacing: 0.04em; }
+  tr:last-child td { border-bottom: none; }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.err { background: var(--err-bg); color: var(--err); }
+  .pill.out { background: var(--paper-2); color: var(--muted); border: 1px solid var(--line-soft); }
+  .pill.p0 { background: var(--err-bg); color: var(--err); }
+  .pill.p1 { background: var(--warn-bg); color: var(--warn); }
+  .pill.p2 { background: var(--info-bg); color: var(--info); }
+  details { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 10px; padding: 12px 16px; margin: 10px 0; }
+  details summary { font-weight: 600; cursor: pointer; color: var(--ink); }
+  details[open] summary { margin-bottom: 10px; }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 4px; font-family: var(--font-mono); font-size: 11px; font-weight: 600; background: var(--paper-2); border: 1px solid var(--line-soft); color: var(--ink-2); margin-right: 6px; }
+  .ascii { font-family: var(--font-mono); font-size: 12px; background: var(--paper-2); padding: 14px; border-radius: 10px; border: 1px solid var(--line-soft); white-space: pre; overflow-x: auto; line-height: 1.4; }
+  .toc { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 12px; padding: 16px 20px; margin-bottom: 32px; font-size: 14px; }
+  .toc a { color: var(--accent); text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="eyebrow">Spec · Security &amp; Architecture · Recording / Sessions</div>
+  <h1>Recording Session Auth Model</h1>
+<div class="note" id="superseded-2026-07-27" style="border-left:4px solid #d97706;background:rgba(217,119,6,.08);padding:.9rem 1.1rem;margin:1.2rem 0;border-radius:.5rem">
+  <b>Superseded contract — updated 2026-07-27.</b> Revoke no longer returns <code>unbound_agents</code>.
+  <p style="margin:.5rem 0 0">MR !394 package 2B rewrapped the response as <code>{ok:true, data:{status, session_key, remediation_id}}</code> — <code>session_id</code> was renamed to <code>session_key</code>, <code>unbound_agents</code> was removed, and an opaque <code>remediation_id</code> was added so the caller can route into the repair flow. Authorization also tightened: owner-or-admin, where holding <code>sessions.manage</code> alone used to be enough.</p>
+  <p style="margin:.5rem 0 0">Current source of truth: <code>services/api/error_registry.py</code>, <code>services/runtime/session_probe_types.py</code> and <code>services/ui/src/lib/sessionContracts.ts</code>. Recorded because a pre-deploy audit found these three specs still describing the dead shape (ledger TD-0134).</p>
+</div>
+
+  <p class="lede">Tách <strong>login-capture</strong> khỏi <strong>task-recording</strong> trong agent recording studio: user login một lần/portal → lưu session (per-user), recording chỉ ghi thao tác lấy dữ liệu (không ghi login), agent runtime replay session qua Keycloak service-account. Đồng thời vá lỗ hổng: vault hiện chỉ cô lập theo tenant, chưa theo user.</p>
+  <div class="meta">
+    <span><strong>Slug:</strong> <code>recording-session-auth-model</code></span>
+    <span><strong>Date:</strong> 2026-05-28</span>
+    <span><strong>Owner:</strong> BE (vault, policy, browser_session, runtime) · FE (recording studio, sessions UI) · Platform (Keycloak)</span>
+    <span><strong>Risk:</strong> High — touches credential storage + access control</span>
+    <span><strong>Status:</strong> <span class="pill ok">Requirements approved · Open Qs resolved</span> · implementing</span>
+  </div>
+</header>
+
+<div class="toc">
+  <strong>Sections:</strong>
+  <a href="#changelog">Changelog</a> ·
+  <a href="#context">Context</a> ·
+  <a href="#requirements">Requirements</a> <span class="pill out">gate</span> ·
+  <a href="#design">Design</a> <span class="pill out">gate</span> ·
+  <a href="#tasks">Tasks</a> <span class="pill out">gate</span> ·
+  <a href="#verification">Verification</a> ·
+  <a href="#open">Open Questions</a> ·
+  <a href="#refs">References</a> ·
+  <a href="#log">Reviewer Log</a>
+</div>
+
+<!-- 1 -->
+<section id="changelog">
+  <h2><span class="num">1.</span> Changelog</h2>
+  <table>
+    <thead><tr><th>Date</th><th>Author</th><th>Change</th></tr></thead>
+    <tbody>
+      <tr><td>2026-05-28</td><td>vendor.01@frt.vn</td><td>Initial draft. Decisions chốt: ownership = per-user capture + bind-to-agent; runtime auth = Keycloak service-account; portal catalog (detect từ doc + chat); expiry → FPTChat alert.</td></tr>
+      <tr><td>2026-05-28</td><td>vendor.01@frt.vn</td><td>Stage 3D (R-10) shipped: <code>bound_agents[]</code> trong get+list session, revoke→unbind-all-agents + audit, <code>POST /sessions/{id}/transfer-ownership</code> (admin-only) + audit <code>previous_owner→new_owner</code>; Sessions.tsx bound-agent chips + admin transfer dialog + i18n. Senior review Pass 8 APPROVED (1×[P2] audit fix). 43/43 tests + live in-cluster smoke green.</td></tr>
+      <tr><td>2026-05-28</td><td>vendor.01@frt.vn</td><td>Stage 3E (R-03 live_fetch cutover) shipped: tax-recon <code>fetch_cqt/bi/einvoice</code> đọc session qua service-principal endpoint (bỏ <code>vault.get</code> trực tiếp, không fallback). Binding = run-start owner-authorized (chốt qua AskUserQuestion): <code>start_run</code> resolve key→capability→agent + bind (idempotent, backfill-safe) + inject <code>_session_agent_map</code>. agentops-worker nhận Keycloak runtime env (helm). Live in-cluster read-path smoke green (bound→read, wrong-agent→403). Caveat: portal download thực cần session thật để verify.</td></tr>
+      <tr><td>2026-05-28</td><td>vendor.01@frt.vn</td><td>Stage 3F (R-02 unbind-on-discard) shipped: discard recording → unbind session↔agent CHỈ khi không còn recording nào khác (active/saved) của agent dùng session đó. Migration <code>agent_recordings.session_ref</code> để trace binding; <code>recording_start</code> lưu session_ref vào active map, <code>recording_stop</code> persist vào row; <code>POST .../discard</code> (abandon active OR delete saved) + <code>_maybe_unbind_recording_session</code>; FE "Huỷ ghi" button + unmount backstop. Migration + unbind verified live (Postgres). Senior review + security scan.</td></tr>
+      <tr><td>2026-05-28</td><td>vendor.01@frt.vn</td><td>Stage 3G (R-05/T-06 portal detection) shipped: <code>portal_detector.detect_required_portals</code> map data_sources + chat → <code>portal_catalog</code> (deterministic fuzzy: source_system/host/display_name tokens, không LLM mỗi request). Wired vào <code>/teams</code> analyze + refine → <code>analysis.required_sessions[]</code> (matched / suggest_add). FE TeamCreation hiển thị card "Phiên đăng nhập cần thiết". Verified live: doc→ALEPAY + chat→report.frt.vn → cả 2 matched với catalog Postgres (đúng §Verification). 8 detector tests.</td></tr>
+      <tr><td>2026-05-28</td><td>vendor.01@frt.vn</td><td>Senior review Pass 1 (Stage 3G): 1×[P2] fix — token matching cho bare alphanumeric source_system (vd <code>erp</code>) đổi sang word-boundary thay vì naked substring (tránh false-positive <code>erp</code> ⊂ "ent<b>erp</b>rise"); host/display-name tokens giữ substring (đã đủ specific). Thêm <code>_token_matches</code> helper + 2 regression tests (10/10 pass). Xác nhận: <code>required_sessions</code> attach SAU validate_output (an toàn, schema không <code>additionalProperties:false</code>); fail-soft catalog/detection không bao giờ break analyze/refine; <code>login_url</code> chỉ là dữ liệu echo cho FE (không fetch, không render href) → không SSRF/open-redirect. Verdict APPROVED.</td></tr>
+      <tr><td>2026-05-28</td><td>vendor.01@frt.vn</td><td>Stage 3H (tenant-model) shipped — đóng 3D [P2] gap: tenant lấy từ Keycloak <code>chain</code> claim (fptshop/long_chau), KHÔNG fallback username. <code>Principal.tenant_id</code> ← claim ở mọi construction site (decode ×2 + WS ×2); <code>auth.tenant_of()</code> fail-closed (human thiếu chain → 403 NO_TENANT; service principal exempt, scope theo binding). 3 resolver (<code>_vault_tenant</code> ×2 + <code>get_tenant_id</code>) delegate <code>tenant_of</code>. Keycloak: <code>chain</code> user-attribute mapper trên agentops-web + attribute mỗi user (realm-export + ConfigMap synced; <strong>ops:</strong> user-profile cần <code>unmanagedAttributePolicy=ENABLED</code> để custom attribute persist — applied live qua kcadm cho running realm). Greenfield cutover (chốt qua AskUserQuestion): legacy tenant=username rows orphaned, không migrate. Live verify: token mang chain; cross-tenant isolation (admin/long_chau→404 trên session fptshop, list không leak); 85 tests pass.</td></tr>
+      <tr><td>2026-05-28</td><td>vendor.01@frt.vn</td><td>Codebase senior review (holistic) — 2 reviewers report-only. P2 hardening shipped (commit 56939d2): recording_stop scope theo agent_id; <code>_fetch_via_recording</code> query <code>WHERE id AND agent_id</code>; bỏ <code>session_id</code> khỏi preflight field-set. Health audit: 0 P0/P1 (CORS/auth/SQL/path-traversal PASS); debt = file-size, scattered os.environ, dup DSN/mock helper, vài <code>except: pass</code> nên log — đều pre-existing.</td></tr>
+      <tr><td>2026-05-28</td><td>vendor.01@frt.vn</td><td>Stage 3I (P1 service-path tenant fix, chọn approach (b) qua AskUserQuestion) — đóng cross-tenant gap mà holistic review phát hiện: fetch agent global + binding tenant-blind + runtime read endpoint tenant-less → 1 runtime token đọc được session tenant khác qua agent chung. Fix: per-chain runtime Keycloak clients <code>agentops-runtime-&lt;chain&gt;</code> (hardcoded <code>chain</code> claim mapper); <code>get_runtime_keycloak_client(chain)</code> chọn client theo run chain; <code>fetch_session(key, agent_id, chain)</code>; <code>start_run</code> inject <code>_run_chain</code>; live_fetch + browser_worker truyền chain. Endpoint <code>runtime_read_session</code> require <code>p.tenant_id</code> (chain claim) + pass vào <code>vault.get</code>; <code>vault.get</code> service branch fail-closed nếu thiếu tenant + deny nếu <code>session.tenant ≠ chain</code>. <code>_principal_kind</code> nhận diện <code>agentops-runtime-*</code>. Live verify: same-chain→200, cross-tenant (same global agent)→403, no-chain token→403. 69 tests pass.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 2 -->
+<section id="context">
+  <h2><span class="num">2.</span> Context</h2>
+
+  <h3>2.1 Vấn đề người dùng nêu</h3>
+  <p>Khi recording thao tác trên browser, hầu hết portal (ALEPAY, report.frt.vn, …) đều cần <strong>login trước</strong> mới tải được file. Hiện recording studio mở thẳng <code>target_url</code> → user phải login NGAY trong lúc record → <strong>bước login bị ghi lại</strong> (không mong muốn, và nhúng credential vào kịch bản). Mong muốn:</p>
+  <ol>
+    <li>Mỗi portal cần auth = một "phiên truy cập" riêng. User login một lần → lưu session/token.</li>
+    <li>Recording chỉ ghi <strong>thao tác lấy file</strong>, bỏ qua login.</li>
+    <li>Session/token lưu <strong>theo từng user</strong> — không dùng cross-session user này sang user khác.</li>
+  </ol>
+
+  <h3>2.2 Phát hiện khi audit code hiện tại</h3>
+  <div class="card err">
+    <p><strong>Lỗ hổng cô lập (đúng concern #3):</strong> vault hiện cô lập <strong>theo tenant</strong>, KHÔNG theo user.</p>
+    <ul>
+      <li><code>SessionVaultPolicy.can_access</code> (policy.py:29) — chỉ check <em>role</em> (finance.tax_lead/operator/approver) + actor có tồn tại; KHÔNG check <code>actor == owner</code>.</li>
+      <li><code>vault.get</code> (session_vault.py:111) — chỉ check <code>tenant_id</code> match.</li>
+      <li><code>list_sessions</code> (session_vault.py:137) — <code>WHERE tenant_id=%s</code>, trả TẤT CẢ session trong tenant.</li>
+      <li><code>_vault_tenant</code> (routes_sessions.py:46) — <code>tenant_id or username</code>; tenant = <strong>chain</strong> (FPTShop/Long Châu) dùng chung nhiều user → cross-user trong chain đọc/dùng được session của nhau.</li>
+    </ul>
+    <p>→ <code>actor</code> được lưu (audit) nhưng không enforce truy cập. Cùng chain + cùng role = đọc session của nhau.</p>
+  </div>
+
+  <h3>2.3 Phần kiến trúc đã có sẵn</h3>
+  <ul>
+    <li><strong>"Phiên truy cập" feature</strong> (<code>routes_sessions.py</code>): <code>POST /sessions/start</code> (mở browser login theo <code>source_system</code> + <code>target_url</code>) → <code>POST /sessions/{id}/capture</code> (lưu cookies/token mã hoá Fernet vào vault). Đúng bản chất login-capture mong muốn.</li>
+    <li><strong>Capture cơ chế</strong>: <code>BrowserSession.capture()</code> (browser_session.py:356) đã dùng <code>context.storage_state()</code> → build Playwright này hỗ trợ storage_state.</li>
+    <li><strong>FPTChat client</strong> sẵn có: <code>services/integrations/fptchat/client.py</code>.</li>
+    <li><strong>Chưa nối</strong>: recording (<code>routes_recording.py:108</code>) tạo <code>BrowserSession</code> mới rồi <code>start(target_url)</code> — KHÔNG inject session đã capture.</li>
+  </ul>
+
+  <h3>2.4 Decisions đã chốt (interview 2026-05-28)</h3>
+  <table>
+    <thead><tr><th>#</th><th>Câu hỏi</th><th>Quyết định</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Runtime auth model</td><td><strong>Keycloak service-account</strong> (client credentials; token mang claim workflow_id/agent_id; vault check service principal AND <code>bound_agent_id == claim</code>)</td></tr>
+      <tr><td>2</td><td>Portal detection</td><td>Cần <strong>portal catalog</strong>; <code>data_sources</code> gom từ <strong>cả file upload VÀ chat refinement</strong> với LLM</td></tr>
+      <tr><td>3</td><td>Expiry/re-auth</td><td>Job <strong>fail + alert qua FPTChat</strong> tới owner re-login</td></tr>
+      <tr><td>0</td><td>Ownership</td><td><strong>Per-user capture + bind vào agent</strong>: owner = human login; runtime replay qua binding kể cả owner offline; UI chặn cross-user</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 3 -->
+<section id="requirements">
+  <h2><span class="num">3.</span> Requirements <span class="pill out">approval gate</span></h2>
+
+  <details open>
+    <summary><span class="tag">R-01</span><span class="pill p0">P0</span> Per-user vault isolation (fix lỗ hổng §2.2)</summary>
+    <ul>
+      <li>Session có <strong>owner</strong> = username người capture (đã có cột <code>actor</code> → dùng làm owner).</li>
+      <li><code>vault.get</code> / <code>can_access</code>: human caller chỉ đọc được session khi <code>actor == owner</code>. <code>platform.admin</code> đọc tất cả (quản trị). Role-only không còn đủ.</li>
+      <li><code>list_sessions</code> cho human: filter <code>WHERE actor = :caller</code> (admin: toàn tenant).</li>
+      <li>Giữ tenant check như lớp ngoài (defense in depth).</li>
+      <li><strong>Acceptance</strong>: user B (cùng chain, cùng role) gọi <code>get</code>/<code>list</code> KHÔNG thấy/đọc được session của user A → 403/empty. Test cross-user phải đỏ trước, xanh sau fix.</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-02</span><span class="pill p0">P0</span> Session ownership + agent binding schema</summary>
+    <ul>
+      <li>Thêm cột <code>bound_agent_id TEXT NULL</code> (và/hoặc <code>bound_workflow_id</code>) vào bảng <code>sessions</code> (migration).</li>
+      <li>Khi capture trong ngữ cảnh dạy agent X → set <code>bound_agent_id = X</code>, <code>owner = capture user</code>.</li>
+      <li>1 session có thể bind tới nhiều agent? <em>Đề xuất</em>: 1 portal-session ↔ nhiều agent qua bảng nối <code>session_agent_binding</code> (xem Open Q).</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-03</span><span class="pill p0">P0</span> Keycloak service-account runtime auth</summary>
+    <ul>
+      <li>Phân biệt <strong>principal kind</strong>: <code>human</code> (UI, có username) vs <code>service</code> (agent runtime, client-credentials).</li>
+      <li>Workflow runtime chạy dưới Keycloak service-account; token mang claim <code>workflow_id</code>/<code>agent_id</code> (hoặc azp + custom claim).</li>
+      <li><code>vault.get</code> cho service principal: cho phép khi <code>session.bound_agent_id == claim.agent_id</code> (kể cả owner offline). KHÔNG cho service principal đọc session ngoài binding.</li>
+      <li>1 client chung (vd <code>agentops-runtime</code>) + claim per-workflow là đủ; không cần mỗi workflow 1 client.</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-04</span><span class="pill p1">P1</span> Portal catalog</summary>
+    <ul>
+      <li>Bảng/registry <code>portal_catalog</code>: <code>source_system</code> (key, vd <code>alepay</code>, <code>report_frt</code>), <code>display_name</code>, <code>login_url</code>, <code>success_pattern</code> (regex URL/cookie báo login thành công), <code>notes</code>.</li>
+      <li>Admin/user CRUD catalog (UI tối thiểu hoặc seed). ALEPAY + report.frt.vn là 2 entry đầu.</li>
+      <li>Catalog là nguồn để map "portal được nhắc tới" → thông tin login cụ thể.</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-05</span><span class="pill p1">P1</span> Portal detection từ doc + chat</summary>
+    <ul>
+      <li>Gom danh sách portal cần auth từ <strong>cả</strong>: (a) <code>analysis.data_sources</code> (job_analyzer từ file), (b) hội thoại chat refinement (<code>teamRefine</code>/clarification ở Phase 1).</li>
+      <li>Map mỗi data_source/portal mention → entry trong <code>portal_catalog</code> (fuzzy/LLM-assisted; chưa khớp → đề nghị user thêm vào catalog).</li>
+      <li>Output: danh sách <code>required_sessions[]</code> cho team/agent.</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-06</span><span class="pill p1">P1</span> Recording gate: yêu cầu session trước khi record</summary>
+    <ul>
+      <li>Trước khi vào recording studio cho agent fetch: kiểm tra đã có captured session (status=captured, chưa expired) cho portal đó của user.</li>
+      <li>Chưa có → điều hướng user qua <code>/sessions</code> login-capture flow trước.</li>
+      <li>Đã có → cho vào recording với session injected (R-07).</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-07</span><span class="pill p1">P1</span> Inject captured session vào recording browser</summary>
+    <ul>
+      <li><code>BrowserSession.start</code> nhận optional <code>storage_state</code> (từ vault blob của session).</li>
+      <li><code>new_context(storage_state=...)</code> → browser vào đã login sẵn.</li>
+      <li>Session blob giải mã chỉ trong runtime, không log, không gửi xuống FE.</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-08</span><span class="pill p1">P1</span> Record-only-fetch (loại login)</summary>
+    <ul>
+      <li>Vì đã login sẵn (R-07), các bước record tự nhiên chỉ còn thao tác lấy file.</li>
+      <li>Phòng hờ: nếu recorder vẫn bắt được bước trên trang login (redirect bất ngờ), đánh dấu/loại các step thuộc <code>login_url</code> domain khỏi kịch bản cuối.</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-09</span><span class="pill p1">P1</span> Pre-flight liveness check + expiry → FPTChat alert</summary>
+    <ul>
+      <li><strong>Pre-flight (Q4)</strong>: TRƯỚC khi chạy workflow, kiểm tra TẤT CẢ bound session còn live — JWT <code>exp</code> chưa quá hạn (lấy exp thực tế từ token đã capture) + optional lightweight probe. Bất kỳ session chết → <strong>KHÔNG start flow</strong>, alert ngay.</li>
+      <li>Session TTL = exp thực tế parse từ JWT trong storage_state (không đặt cứng <code>expires_at</code> bảo thủ).</li>
+      <li>Mid-run fallback: nếu portal vẫn vô hiệu (login redirect detect) → job fail <code>SESSION_EXPIRED</code>.</li>
+      <li>Alert FPTChat tới <strong>owner</strong> (<code>services/integrations/fptchat/client.py</code>): "Phiên truy cập {portal} đã hết hạn — vui lòng đăng nhập lại để workflow {name} chạy."</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-10</span><span class="pill p2">P2</span> Sessions UI: scope theo owner + revoke/re-auth + bound agents + admin transfer</summary>
+    <ul>
+      <li>Trang "Phiên truy cập": user chỉ thấy session của mình (admin thấy tất cả); hiển thị portal, <strong>agent bound (chips)</strong>, status, expiry.</li>
+      <li>Hành động: re-login (re-capture), revoke. <strong>Revoke → unbind khỏi TẤT CẢ agent</strong> (runtime không đọc được nữa) + xoá blob; audit <code>session.unbound</code>.</li>
+      <li><strong>Admin transfer ownership</strong> (owner rời công ty): <code>POST /sessions/{id}/transfer-ownership</code> (platform.admin only) → đổi <code>actor</code> trong tenant, <strong>giữ nguyên bindings</strong> (replay vẫn chạy), chủ mới chịu trách nhiệm re-login; audit <code>session.owner_transferred</code>. FE: nút transfer chỉ hiện cho admin.</li>
+      <li>Backend: <code>get_session</code> + <code>list_sessions</code> trả <code>bound_agents[]</code>; <code>vault.transfer_owner(key,new_owner,tenant_id)</code> scope theo tenant (False nếu không tồn tại / khác tenant).</li>
+    </ul>
+  </details>
+
+  <h3>3.1 Out of scope (đợt này)</h3>
+  <ul>
+    <li>Auto-rotate/refresh token nền (chỉ alert + thủ công re-login).</li>
+    <li>Shared team-owned service-account login (không phải per-user) — đã loại theo decision ownership.</li>
+    <li>MFA/OTP tự động khi re-auth (user nhập thủ công trong capture flow).</li>
+  </ul>
+</section>
+
+<!-- 4 -->
+<section id="design">
+  <h2><span class="num">4.</span> Design <span class="pill out">approval gate · expand song song code</span></h2>
+  <p class="card warn"><strong>Note:</strong> Design chi tiết sẽ expand song song với code (CLAUDE.md §2). Dưới đây là sketch để review Requirements.</p>
+
+  <h3>4.1 Luồng tổng thể</h3>
+  <pre class="ascii">[Phân tích tài liệu + chat refinement]
+        │  data_sources + portal mentions
+        ▼
+[Portal detection] ──match──> [portal_catalog]  (alepay, report_frt, …)
+        │  required_sessions[]
+        ▼
+[Gate: đã có captured session cho portal + user?]
+   ├─ chưa ─> [/sessions login-capture]  user login thủ công
+   │              └─ capture storage_state ─> vault.put(owner=user, bound_agent_id, source_system)
+   └─ rồi ──> [Recording studio]
+                  BrowserSession.start(storage_state = vault.get(session, caller=user))
+                  → vào đã login → record CHỈ bước lấy file
+        ▼
+[Activate] workflow gắn required_sessions
+        ▼
+[Runtime replay]  service-account(workflow_id) ─> vault.get(bound_agent_id match)
+        ├─ ok ─> inject storage_state ─> fetch file
+        └─ expired ─> job fail SESSION_EXPIRED ─> FPTChat alert owner</pre>
+
+  <h3>4.2 Access matrix (thay role-only hiện tại)</h3>
+  <table>
+    <thead><tr><th>Caller kind</th><th>Đọc session khi</th></tr></thead>
+    <tbody>
+      <tr><td>human (owner)</td><td><code>actor == owner</code></td></tr>
+      <tr><td>human platform.admin</td><td>tất cả (quản trị, audit)</td></tr>
+      <tr><td>service (agent runtime)</td><td><code>session.bound_agent_id == token.agent_id</code></td></tr>
+      <tr><td>human khác / service ngoài binding</td><td>403</td></tr>
+    </tbody>
+  </table>
+
+  <h3>4.3 Thay đổi chính (sketch)</h3>
+  <ul>
+    <li><code>policy.py</code> — <code>can_access</code> nhận thêm <code>owner</code>, <code>caller_kind</code>, <code>bound_agent_id</code>, <code>caller_agent_id</code>; enforce theo matrix 4.2.</li>
+    <li><code>session_vault.py</code> — <code>get/list_sessions</code> truyền owner/caller; migration thêm <code>bound_agent_id</code>; <code>list_sessions(actor=...)</code>.</li>
+    <li><code>browser_session.py</code> — <code>start(..., storage_state=None)</code> → <code>new_context(storage_state=...)</code>.</li>
+    <li><code>routes_recording.py</code> — start nhận <code>session_ref</code>; load vault blob (caller=user) → truyền storage_state; gate R-06.</li>
+    <li><code>portal_catalog</code> — bảng + seed (alepay, report_frt) + route CRUD.</li>
+    <li>Detection — gom data_sources (file) + chat refinement; map catalog.</li>
+    <li>Runtime — service-account token verify (principal kind=service); replay inject storage_state; expiry → FPTChat.</li>
+    <li>FE — recording gate UI; sessions UI scope owner + revoke/re-auth.</li>
+  </ul>
+
+  <h3>4.4 Tech validation (Context7 — làm khi expand Design)</h3>
+  <ul>
+    <li>Playwright <code>new_context(storage_state=dict)</code> injection (build custom hiện tại đã có <code>storage_state()</code> export — cần verify import ngược).</li>
+    <li>Keycloak client-credentials grant + custom claim mapper cho <code>agent_id</code>/<code>workflow_id</code>; verify token introspection ở API.</li>
+    <li>FPTChat client API surface (<code>services/integrations/fptchat/client.py</code>) cho alert message.</li>
+  </ul>
+</section>
+
+<!-- 5 -->
+<section id="tasks">
+  <h2><span class="num">5.</span> Tasks <span class="pill out">approval gate · refine sau Design</span></h2>
+  <table>
+    <thead><tr><th>Task</th><th>R</th><th>Owner</th><th>Files (dự kiến)</th></tr></thead>
+    <tbody>
+      <tr><td>T-01 Migration: <code>sessions.bound_agent_id</code> + index; backfill null</td><td>R-02</td><td>BE</td><td>migrations_*</td></tr>
+      <tr><td>T-02 Policy/vault enforce owner + caller_kind + binding</td><td>R-01,R-03</td><td>BE</td><td>policy.py, session_vault.py</td></tr>
+      <tr><td>T-03 Cross-user + service-principal access tests (red→green)</td><td>R-01,R-03</td><td>BE</td><td>test_session_vault_tenant.py (+new)</td></tr>
+      <tr><td>T-04 Keycloak service-account + claim verify ở API</td><td>R-03</td><td>Platform+BE</td><td>auth.py, keycloak realm</td></tr>
+      <tr><td>T-05 portal_catalog bảng + seed + CRUD route</td><td>R-04</td><td>BE</td><td>migrations_*, routes_*</td></tr>
+      <tr><td>T-06 Portal detection (data_sources file + chat) → required_sessions</td><td>R-05</td><td>BE</td><td>job_analyzer.py, analysis_refiner.py, team_composer</td></tr>
+      <tr><td>T-07 BrowserSession.start storage_state inject</td><td>R-07</td><td>BE</td><td>browser_session.py</td></tr>
+      <tr><td>T-08 Recording gate + session_ref wiring</td><td>R-06,R-08</td><td>BE+FE</td><td>routes_recording.py, RecordingStudio.tsx</td></tr>
+      <tr><td>T-09 Runtime replay inject + SESSION_EXPIRED + FPTChat alert</td><td>R-09</td><td>BE</td><td>runtime fetch, fptchat/client.py</td></tr>
+      <tr><td>T-10 Sessions UI scope owner + revoke/re-auth + bound agent</td><td>R-10</td><td>FE</td><td>routes_sessions.py, Sessions page</td></tr>
+    </tbody>
+  </table>
+  <p><strong>Stage gợi ý</strong>: Stage 1 (P0 security) = T-01..T-04; Stage 2 (recording reuse) = T-05..T-08; Stage 3 (runtime + UI) = T-09..T-10.</p>
+</section>
+
+<!-- 6 -->
+<section id="verification">
+  <h2><span class="num">6.</span> Verification</h2>
+  <ul>
+    <li><strong>Security (R-01/R-03)</strong>: test user A capture session → user B (cùng chain, cùng role) <code>get</code>/<code>list</code> → 403/empty; admin thấy; service-principal đúng agent_id đọc được, sai agent_id 403.</li>
+    <li><strong>Recording reuse (R-07/R-08)</strong>: với storage_state inject, mở report.frt.vn → vào thẳng trang đã login (không thấy form ĐĂNG NHẬP); recorded steps không chứa bước login.</li>
+    <li><strong>Detection (R-05)</strong>: tài liệu nhắc ALEPAY + chat nhắc report.frt.vn → required_sessions gồm cả 2.</li>
+    <li><strong>Expiry (R-09)</strong>: session revoked → runtime fetch fail <code>SESSION_EXPIRED</code> + FPTChat message tới owner (assert client called).</li>
+    <li>E2E live: lặp lại flow report.frt.vn nhưng KHÔNG phải login trong recording.</li>
+  </ul>
+</section>
+
+<!-- 7 -->
+<section id="open">
+  <h2><span class="num">7.</span> Open Questions <span class="pill ok">All resolved 2026-05-28</span></h2>
+  <ol>
+    <li><strong>Binding cardinality</strong> <span class="pill ok">RESOLVED</span> — bảng nối <code>session_agent_binding</code>, 1 session dùng cho nhiều agent. Affects R-02.</li>
+    <li><strong>Service-account claim</strong> <span class="pill ok">RESOLVED</span> — Keycloak chạy local k8s, cấu hình thoải mái: tạo client <code>agentops-runtime</code> (client credentials) + protocol mapper claim <code>agent_id</code>/<code>workflow_id</code>. Affects R-03.</li>
+    <li><strong>Owner rời công ty</strong> <span class="pill ok">RESOLVED</span> — cho phép admin <strong>transfer ownership</strong>. Affects R-10.</li>
+    <li><strong>storage_state TTL</strong> <span class="pill ok">RESOLVED</span> — lấy <strong>exp thực tế từ JWT</strong> token capture được (không đặt cứng). Thêm <strong>pre-flight liveness check</strong>: TRƯỚC khi chạy flow, kiểm tra TẤT CẢ bound session còn live (chưa quá exp + optional probe); bất kỳ session chết → KHÔNG chạy, alert FPTChat yêu cầu user login ngay. Affects R-09 (nâng từ fail-mid-run → fail-fast preflight).</li>
+    <li><strong>Catalog quyền</strong> <span class="pill ok">RESOLVED</span> — <strong>ai cũng thêm được</strong>, hậu kiểm (audit log mỗi lần thêm/sửa portal). Affects R-04.</li>
+  </ol>
+</section>
+
+<!-- 8 -->
+<section id="refs">
+  <h2><span class="num">8.</span> References</h2>
+  <ul>
+    <li>Code: <code>services/runtime/session_vault.py</code>, <code>services/runtime/policy.py</code>, <code>services/api/routes_sessions.py</code>, <code>services/api/routes_recording.py</code>, <code>services/runtime/browser_session.py</code>, <code>services/integrations/fptchat/client.py</code></li>
+    <li>Related specs: <code>docs/specs/teams-new-ux-functional-fixes.html</code></li>
+    <li>Memory: multi-tenant chains (tenant từ Keycloak identity), Claude PII policy</li>
+    <li>Recent commits: <code>dedf543</code> (select overlay), <code>73d037e</code> (paste/typing), <code>f2697a7</code> (step push fix)</li>
+  </ul>
+</section>
+
+<!-- 9 -->
+<section id="log">
+  <h2><span class="num">9.</span> Reviewer Log</h2>
+  <h3>Pass 0 — 2026-05-28 — Spec draft</h3>
+  <ul>
+    <li>Verified current vault isolation gap (tenant-only, not user) via code read: policy.py:29, session_vault.py:111/137, routes_sessions.py:46.</li>
+    <li>Confirmed existing login-capture feature (routes_sessions) + storage_state support + FPTChat client.</li>
+    <li>4 design decisions chốt với PO. Spec drafted; awaiting Requirements approval before implement.</li>
+  </ul>
+  <h3>Pass 1 — 2026-05-28 — Requirements approved · Open Qs resolved</h3>
+  <ul>
+    <li>PO chốt 5 Open Questions: bảng nối nhiều-agent; Keycloak local thoải mái; admin transfer ownership; TTL=JWT exp thực tế + pre-flight liveness check; catalog ai cũng thêm + hậu kiểm.</li>
+    <li>R-09 nâng cấp: thêm pre-flight check (fail-fast trước khi chạy) thay vì chỉ fail mid-run.</li>
+    <li>Requirements §3 approved → implement. Stage 1 (P0 security: R-01/R-02/R-03) trước.</li>
+    <li>Senior review sau khi fix (theo yêu cầu PO).</li>
+  </ul>
+  <h3>Pass 2 — Senior review Stage 1 — 2026-05-28</h3>
+  <ul>
+    <li><strong>Scope</strong>: T-01..T-04 (R-01/R-02/R-03 P0 security). Verdict <span class="pill ok">APPROVED</span> after 1 patch.</li>
+    <li><strong>R-01 per-user isolation</strong> ✅ — <code>get()</code> enforces <code>actor==owner</code> for human non-admin; <code>list_sessions(actor, is_admin)</code> owner-scopes; admin reads all. Tenant check retained as outer bound (defense in depth).</li>
+    <li><strong>R-02 binding schema</strong> ✅ — <code>session_agent_binding</code> (PK session_key+agent_id) + <code>idx_session_binding_agent</code> + <code>idx_sessions_actor</code>; <code>bind_agent/unbind_agent/bound_agents</code> with <code>ON CONFLICT DO NOTHING</code>.</li>
+    <li><strong>R-03 principal kind</strong> ✅ (API-layer foundation) — <code>Principal.kind/agent_id</code> + <code>_principal_kind()</code> from verified JWT (<code>agent_id</code> claim or <code>azp=='agentops-runtime'</code>); service read gated on <code>caller_agent_id ∈ bound_agents</code>. Runtime service-principal wiring (T-09) deferred to Stage 3 per plan.</li>
+    <li><strong>Bypass analysis</strong>: human cannot forge <code>kind='service'</code> — routes derive <code>caller_kind</code>/<code>agent_id</code> from the signature-verified token (dev HS256 / Keycloak RS256), and dev tokens never carry <code>agent_id</code>/<code>azp</code>. <code>is_admin</code> = <code>'platform.admin' in roles</code> (server-derived, never client-set). Legacy <code>actor=None</code> rows: <code>not actor</code> short-circuits → deny (no <code>None==None</code> bypass). Service path with <code>caller_agent_id=None</code> → denied. SQL: all queries parametrized (<code>%s</code> tuples); dynamic <code>list_sessions</code> WHERE uses fixed placeholder strings + params list — no injection.</li>
+    <li><strong>Other-callsite impact</strong>: <code>live_fetch.py</code> (×3) + <code>browser_worker.py</code> call <code>get()</code> with defaults (human, non-admin) → now require <code>actor==owner</code>. Today's tax-reconciliation runs have initiator==owner, so no break (50 fetch/worker tests green). Correct security direction; cross-user runtime replay is the Stage-3 service-principal job (T-09), not a regression. Approver/auditor cross-user "evidence read" via role-only is now denied by design (R-01) — no current flow depends on it.</li>
+    <li><strong>[P1] FIXED</strong> — committed unit tests were RED against the in-memory <code>TestSessionVault</code> (conftest.py) which still had pre-change semantics (no ownership/binding, old signatures): 7/16 failed (AttributeError <code>bind_agent</code>, TypeError <code>is_admin</code>, missing "not session owner"). Patched the test double to mirror production access control + binding store. <strong>16/16 green</strong>. "Verified in-cluster" was Postgres-only; the test double was the gap.</li>
+    <li><strong>Tech freshness</strong>: psycopg3 <code>conn.execute(sql, params)</code> + explicit <code>commit()</code> + <code>finally: close()</code> + parametrized <code>%s</code> = current/safe (Context7 confirmed). PyJWT JWKS RS256 verify path unchanged. No deprecated APIs.</li>
+    <li><strong>Tests</strong>: <code>test_session_vault_tenant.py</code> 16✅; guardrails+fetch+worker+UAT live-fetch 37✅/9 skip. (3 <code>test_routes_teams.py</code> failures are pre-existing, unrelated to this change — confirmed by stashing reviewed files: they still fail.)</li>
+  </ul>
+  <h3>Pass 3 — Senior review Stage 2 — 2026-05-28</h3>
+  <ul>
+    <li><strong>Scope</strong>: T-05 (portal_catalog + CRUD), T-07 (storage_state inject), T-08 (recording gate session_ref wiring + FE picker). T-06 (auto-detection) intentionally deferred — not a gap. Verdict <span class="pill ok">APPROVED</span> after 2 patches.</li>
+    <li><strong>R-04 portal catalog</strong> ✅ — table + idempotent seed (alepay, report_frt) via <code>ON CONFLICT DO NOTHING</code>; <code>list/get/upsert/delete_portal</code> all parametrized (<code>%s</code>). <code>GET/POST /portal-catalog</code> open to any authed user (<code>current_principal</code>), <code>DELETE</code> gated <code>require_role("platform.admin")</code>. POST/DELETE both <code>store.audit(...)</code> — signature verified (keyword-only <code>event_type/payload/actor</code>). POST normalizes <code>source_system</code> (trim+lower) + rejects empty source/url → 422.</li>
+    <li><strong>R-07 storage_state inject</strong> ✅ — <code>browser_session.start(storage_state=None)</code> → <code>new_context(storage_state=...)</code> only when truthy (dict-vs-None path correct). Owner-checked read via Stage-1 <code>vault.get(actor=p.username, caller_kind=p.kind, is_admin=p.is_admin, …)</code>: another user's <code>session_ref</code> raises PermissionError → mapped to <strong>403</strong> SESSION_FORBIDDEN. Blob stays server-side — response returns only recording_id/session_id/ws_url, never the storage_state. Parse handles capture() shape (top-level cookies/origins + jwt/sessionStorage) and a nested-wrapper shape; malformed blob caught by try/except → None.</li>
+    <li><strong>R-06/R-08 wiring</strong> ✅ — FE RecordingStudio loads <code>listSessions()</code> filtered <code>status==captured</code> (owner-scoped by BE), passes <code>session_ref</code>; picker hidden when empty; <code>listSessions</code> failure swallowed → picker stays empty (graceful). a11y: <code>&lt;label htmlFor&gt;</code> + <code>id</code> on the select.</li>
+    <li><strong>[P2] FIXED</strong> — <code>routes_recording</code> built <code>{cookies: src.get("cookies", []), …}</code> which could forward a non-list value from a corrupted blob into <code>new_context</code> (Playwright would raise → 500). Hardened: coerce both to <code>list</code> via <code>isinstance</code> guard before injecting.</li>
+    <li><strong>[P2] FIXED</strong> — in-memory <code>TestSessionVault</code> double (conftest) lacked <code>list/get/upsert/delete_portal</code> → any portal-catalog route test would <code>AttributeError</code> (same production-double drift fixed in Pass 2). Added the four methods + a seeded <code>_portals</code> mirror. Added <code>test_portal_catalog_api.py</code> (5 tests): seeded list, any-user upsert + normalization, 422 validation, admin-only delete (403 for finance.lead), 401 unauthenticated. <strong>5/5 green</strong>.</li>
+    <li><strong>SECURITY NOTE — open portal-catalog SSRF/phishing surface</strong> <span class="pill p1">P1 risk</span>: POST is open to any authed user and <code>login_url</code> is attacker-controllable. A malicious catalog entry could point a future detection/recording flow at an arbitrary URL (open-redirect / SSRF / phishing-landing vector). <strong>Accepted</strong> per Open-Q #5 ("ai cũng thêm được, hậu kiểm") and mitigated by audit logging every upsert (<code>portal_catalog.upsert</code> with actor+url). Residual risk flagged for Stage 3: when runtime/detection consumes <code>login_url</code>, add an allowlist/scheme+host validation (https only, no internal IPs/metadata endpoints) before navigating. Not blocking Stage 2 (catalog is config-only here; recording still uses the user-typed <code>target_url</code>, not the catalog url).</li>
+    <li><strong>Tech freshness</strong>: Playwright <code>1.59.0</code> (pinned, current). Context7 confirmed <code>new_context(storage_state=...)</code> accepts <code>Union[StorageState(TypedDict cookies+origins), str, Path, None]</code> — the in-memory dict we pass is the correct/current API (verified against installed stub: annotation matches). No deprecated usage. psycopg3 parametrized exec + <code>commit()</code> + <code>finally: close()</code> consistent with existing vault code.</li>
+    <li><strong>Tests</strong>: portal-catalog 5✅ + sessions-API 4✅ + vault-tenant 16✅; broader session/recording/vault/fetch/worker/guardrail set 134✅/11 skip. The 3 <code>test_routes_teams.py</code> failures are pre-existing + unrelated (re-confirmed by stashing this Pass's edits — still fail). FE: <code>RecordingStudio.tsx</code>/<code>api.ts</code> introduce 0 new tsc errors (4 errors are pre-existing in AppShell/RecordingReview/StepEditor, confirmed by stashing).</li>
+  </ul>
+
+  <h3>Pass 4 — 2026-05-28 — Stage 3-0: real Keycloak auth (DEV_AUTH=0)</h3>
+  <ul>
+    <li><strong>Decision</strong>: bỏ dev-JWT shortcut, dùng Keycloak thật (giai đoạn dev làm đúng từ đầu, no tech-debt). Khớp memory <code>feedback_local_infra</code>.</li>
+    <li><strong>Realm</strong>: thêm client <code>agentops-runtime</code> (confidential, serviceAccountsEnabled, audience mapper → <code>agentops-api</code>) vào realm-export.json + ConfigMap <code>keycloak-realm</code> + live qua admin API (3 nguồn đồng bộ, restart-safe).</li>
+    <li><strong>Flip</strong>: <code>AGENTOPS_DEV_AUTH=0</code> (helm agentops-api rev 21). Login ROPC → RS256; API verify JWKS.</li>
+    <li><strong>Verified</strong>: ROPC finance.lead (aud=agentops-api, roles đúng); JWKS verify OK; client-credentials agentops-runtime → kind=service; authed call 200; dev HS256 cũ → 401; E2E auth re-minted; §B comprehensive 16/16 với real auth.</li>
+    <li><strong>Dev secret</strong>: agentops-runtime secret trong realm-export (dev fixture, nhất quán dev passwords; security scan = INFO/CLEAN). Prod inject riêng; app code (keycloak_client.py 3A) đọc từ ENV.</li>
+    <li><strong>Next</strong>: 3A keycloak_client + runtime session-read endpoint → 3B cutover → 3C preflight+FPTChat → 3D R-10 UI.</li>
+  </ul>
+  <h3>Pass 5 — Senior review Stage 3A — 2026-05-28</h3>
+  <ul>
+    <li><strong>Scope</strong>: R-03 runtime auth — <code>keycloak_client.py</code> (client-credentials token + cache), <code>require_service_principal</code> dep, <code>POST /runtime/sessions/{key}/storage-state</code>, vault role-gate skip for service callers. Verdict <span class="pill ok">APPROVED</span> after 3 patches.</li>
+    <li><strong>BYPASS #1 (human→service) — CLOSED</strong>: <code>kind</code>/<code>agent_id</code> derived only from the signature-verified token (<code>_principal_kind</code>). Dev mode: <code>make_dev_token</code> never sets <code>agent_id</code>/<code>azp</code>; the HS256 secret is server-only + DEV_AUTH=0 in prod. Keycloak mode: ROPC login hardcodes <code>client_id=agentops-web</code> → human <code>azp=agentops-web</code>; <code>agent_id</code> claim + <code>azp=agentops-runtime</code> are only mintable by the confidential client-credentials grant (secret-gated). JWKS RS256 verify prevents claim forgery. <span class="pill p2">P3 note</span>: <code>_principal_kind</code> treats ANY <code>agent_id</code> claim as service — a misconfigured Keycloak mapper adding <code>agent_id</code> to user tokens would mis-classify; realm-config risk, not a code bug. Recommend hardening primary discriminator to <code>azp=='agentops-runtime'</code> in a later pass.</li>
+    <li><strong>BYPASS #3 (cross-tenant) — [P1] FIXED + assessed</strong>: endpoint passed no <code>tenant_id</code> to <code>vault.get</code>; <code>Principal</code> carries no tenant for service tokens, so tenant scoping is structurally impossible for the runtime. Confirmed <code>agents.agent_id</code> is a global PK and <code>session_agent_binding</code> has no tenant column → a binding scopes to exactly one agent's sessions globally, so binding-as-authority does NOT leak across tenants for honest bindings. <strong>Real residual</strong>: the endpoint trusted <code>body.agent_id</code> unconditionally while ignoring the token's own <code>agent_id</code> claim — a per-agent-scoped runtime token could read ANY agent's bound sessions. <strong>Patched</strong>: when the token carries an <code>agent_id</code> claim, <code>body.agent_id</code> MUST equal it (else 403); empty body agent_id → 422. A claimless shared-runtime token still trusts the body (documented R-03 model), with binding as sole authority.</li>
+    <li><strong>BYPASS #2 (binding enforcement)</strong> ✅ — service path always reaches + enforces <code>caller_agent_id ∈ bound_agents</code> (role gate correctly skipped for service; binding query runs unconditionally for service callers). Revoked/expired checked after binding → 403. Missing session → 404.</li>
+    <li><strong>[P2] FIXED — test-double drift</strong>: <code>conftest.TestSessionVault.get()</code> still ran <code>can_access</code> UNCONDITIONALLY, so a roleless service principal hit <code>"role not allowed"</code> instead of the binding check — the double did NOT mirror production's service-path skip (same drift class as Pass 2/3). Patched to skip the human role gate for <code>caller_kind=='service'</code>. Added <code>test_runtime_session_read.py</code> (7 tests): human→403, service+bound→200, service+wrong-agent→403, token-claim-vs-body mismatch→403, claim-match→200, revoked→403, missing→404. <strong>7/7 green</strong> (was 0 coverage on the new endpoint before).</li>
+    <li><strong>#4 keycloak_client</strong> ✅ — token cache under <code>threading.Lock</code>; 30s skew refresh; secret read from ENV only, never logged; error path echoes <code>resp.text[:200]</code> (Keycloak client-credentials errors do not echo the secret). <code>RuntimeError</code> on missing secret / non-200. Singleton shares cache process-wide.</li>
+    <li><strong>#5 SQL/inputs</strong> ✅ — all vault queries parametrized (<code>%s</code>); endpoint validates/normalizes <code>agent_id</code>; corrupt blob → 500 SESSION_CORRUPT; cookies/origins coerced to <code>list</code> before return (no leak of non-list).</li>
+    <li><strong>Tech freshness</strong>: httpx <code>0.28.1</code> (latest stable) — <code>httpx.post(url, data={...}, timeout=...)</code> + <code>resp.status_code</code>/<code>resp.json()</code>/<code>resp.text</code> all current (Context7 confirmed); form-encoded client-credentials POST to <code>/protocol/openid-connect/token</code> is the standard OAuth2 grant. PyJWT <code>2.12.1</code>, JWKS RS256 verify path unchanged. No deprecated APIs.</li>
+    <li><strong>Tests</strong>: runtime-session-read 7✅ + vault-tenant 16✅ + sessions-API 4✅ + auth/endpoint-auth ✅; broader session/vault/auth/recording/portal set 193✅/7 skip. The 3 <code>test_routes_teams.py</code> failures are pre-existing + unrelated (re-confirmed by stashing this Pass's edits — still fail).</li>
+    <li><strong>Scope verdict</strong> ✅ — Stage 3A deliverables (keycloak_client, service-principal dep, runtime read endpoint, vault service-path gate) all present, wired, and tested. 3B/3C/3D intentionally NOT implemented per instruction.</li>
+  </ul>
+  <h3>Pass 6 — Senior review Stage 3B (recording cutover) — 2026-05-28</h3>
+  <ul>
+    <li><strong>Scope</strong>: R-03 runtime read on the recording-replay branch only + R-02 bind-on-capture. <code>browser_worker._handle</code> recording branch now reads its bound session via <code>runtime_session_client.fetch_session(auth_key, agent_id)</code> (service principal → API → binding enforced) instead of the vault; <code>_fetch_via_recording</code> signature <code>bytes→dict</code>; <code>routes_recording.recording_start</code> binds <code>session_ref→agent_id</code> after the owner-checked read. Verdict <span class="pill ok">APPROVED</span> after 1 patch. live_fetch/real-mode/tax-reconciliation intentionally LEFT on direct <code>vault.get</code> (tracked separately).</li>
+    <li><strong>Regression — real-mode + mock UNAFFECTED</strong> ✅ — moving <code>vault.get</code> below the recording branch is behavior-preserving for non-recording jobs: the branch is gated on <code>access_method=='browser_recording' AND recording_id</code>, so a real/mock job falls straight through to the unchanged <code>vault.get(...)</code> → same <code>"session not found"</code> on <code>None</code> → <code>_fetch_real</code> still receives raw <code>bytes</code> (<code>session_state.decode()</code> untouched). Confirmed by tests: browser_worker evidence/real 10✅/1 skip green; recording-cutover 3✅.</li>
+    <li><strong>Caller audit (bytes→dict)</strong> ✅ — <code>_fetch_via_recording</code> has exactly one caller (<code>_handle</code> line ~189), which now passes a dict; <code>FetchJob</code> is constructed only by <code>FetchAgent.fetch_invoice</code>, which never sets <code>access_method/recording_id</code> (so never enters the recording branch). No caller still passes bytes. <strong>Note (no code change)</strong>: no production code path yet submits a <code>FetchJob(access_method='browser_recording', recording_id=…, agent_id=…)</code> — the replay-job submission wiring is a later stage; <code>agent_id</code> must be threaded through there to satisfy the new guard.</li>
+    <li><strong>[P1] FIXED — raw network/Keycloak error escaped <code>_handle</code></strong>: the recording branch only caught <code>RuntimeSessionError</code>. <code>fetch_session</code> calls <code>get_runtime_keycloak_client().auth_header()</code> (raises <code>RuntimeError</code> on missing secret + <code>httpx</code> errors when Keycloak unreachable) and <code>httpx.post</code> (raises <code>ConnectError</code>/<code>TimeoutException</code>) — none are <code>RuntimeSessionError</code>. <code>run_forever</code> swallows it, but the synchronous direct caller <code>FetchAgent.fetch_invoice</code> (calls <code>worker._handle</code> with no surrounding handler) would surface an opaque 500 instead of a clean job error. Added a broad <code>except Exception</code> after the <code>RuntimeSessionError</code> handler → logs + returns <code>{ok:False, mode:recording, code:'SESSION_FETCH_ERROR'}</code> for alerting.</li>
+    <li><strong>[P2] FIXED — cookie-shape robustness</strong>: worker read <code>session</code> (raw payload) and only top-level <code>cookies</code>. The standard <code>capture()</code> shape (Playwright <code>storage_state()</code>) keeps cookies at top level so this worked, but a nested-wrapper blob would yield empty cookies even though the endpoint also returns a normalized <code>storage_state:{cookies,origins}</code>. Patched to prefer <code>payload['storage_state']</code> (endpoint-normalized) then fall back to <code>payload['session']</code> — matches the API's own dual-shape handling and keeps the unit mock (which returns only <code>session</code>) green.</li>
+    <li><strong>R-02 bind-on-capture — correctness + idempotency</strong> ✅ — <code>bind_agent</code> runs AFTER the owner-checked <code>vault.get</code> (PermissionError → 403 SESSION_FORBIDDEN), so a user can only bind a session they own; binds to the path <code>agent_id</code> (same id used by the recorder + active-recording map), so no wrong-agent binding. <code>INSERT … ON CONFLICT (session_key, agent_id) DO NOTHING</code> → idempotent on repeated <code>start</code>. <code>session.bound</code> audit emitted. <strong>Note (no code change)</strong>: binding is never unbound if the recording is later discarded/stopped-without-save — the binding persists, so a discarded draft still leaves the agent able to read that session. Low risk (binding-as-authority is per-agent, owner already consented by capturing); recommend an <code>unbind_agent</code> on recording delete/discard in a follow-up.</li>
+    <li><strong>Tests</strong> ✅ — monkeypatch target correct: <code>_handle</code> imports <code>fetch_session</code> lazily, test patches it at source module <code>services.runtime.runtime_session_client.fetch_session</code> (patch lands before the lazy import resolves the name) — verified by green run. <code>agent_id=None</code>: <code>FetchJob(**base, agent_id=None)</code> hits the <code>if not job.agent_id</code> guard → <code>{ok:False, error contains 'agent_id'}</code>. forbidden→<code>code=='SESSION_FORBIDDEN'</code>. cutover 3✅ + worker 10✅/1 skip + runtime-read 7✅ = <strong>20✅/1 skip</strong>. Broader session/vault/recording set 98✅/5 skip; the 3 <code>test_routes_teams.py</code> failures re-confirmed pre-existing (fail on clean HEAD via stash) + unrelated.</li>
+    <li><strong>Tech freshness</strong>: <code>httpx</code> usage in <code>runtime_session_client</code> unchanged from Pass 5 (0.28.1, current); no new deps introduced this Pass. No deprecated APIs.</li>
+    <li><strong>Scope verdict</strong> ✅ — Stage 3B recording-replay cutover present, wired, tested; real-mode/mock regression-free; tax-reconciliation untouched per instruction.</li>
+  </ul>
+  <h3>Pass 7 — Senior review Stage 3C — 2026-05-28</h3>
+  <ul>
+    <li><strong>Scope</strong>: R-09 fail-fast pre-flight + Q4 TTL-from-JWT-exp. <code>session_preflight.py</code> (collect/check/alert), <code>start_run</code> integration (runs before BOTH temporal + in-process paths), <code>_jwt_ttl_seconds</code> in <code>/sessions/{id}/capture</code>. Verdict <span class="pill ok">APPROVED</span> after 1 [P1] fix.</li>
+    <li><strong>[P1] FIXED — WS capture path never derived TTL</strong>: <code>_jwt_ttl_seconds</code> was wired into the manual <code>POST /sessions/{id}/capture</code> endpoint only. The live-browser WebSocket capture (<code>browser_ws._persist_capture</code>) — the primary recording-studio flow — called <code>vault.put</code> with no <code>ttl_seconds</code>, so WS-captured sessions got <code>expires_at=NULL</code> and could NEVER be flagged <code>expired</code> by pre-flight (only revoked/missing/not_captured). This silently defeated Q4 for the main capture route. Patched <code>_persist_capture</code> to call <code>_jwt_ttl_seconds(state)</code> and pass it to <code>put</code>, mirroring the endpoint. The capture pipeline (<code>browser_session.capture()</code>) already lifts the Bearer token into <code>state["jwt"]</code> via the XHR hook, so the top-level <code>jwt</code> field is the correct source.</li>
+    <li><strong>collect_session_keys — heuristic audit</strong> ✅ — exhaustive grep of the codebase (.py + .json) for <code>*_session_key(s)</code> / session_ref / auth_key / session_id shows the ONLY matches are genuine vault refs: <code>cqt_session_key</code>, <code>cqt_session_keys</code> (list), <code>bi_session_key</code>, <code>einvoice_session_key</code> (all live-fetch kwargs), <code>auth_key</code> (FetchJob), <code>session_ref</code>/<code>session_id</code>. No over-match field holding a non-vault literal (e.g. an encryption key). Recursion is over a finite JSON tree (defn has no cycles), terminal on scalars. <strong>[P3] noted (no fix)</strong>: <code>session_id</code> in <code>_SESSION_FIELDS</code> is broad — a future input using <code>session_id</code> as a correlation/tracking id (not a vault key) would be false-flagged "missing" → spurious 409. Acceptable today (no such usage); revisit if a non-vault <code>session_id</code> input appears.</li>
+    <li><strong>start_run integration</strong> ✅ — empty <code>inputs</code> → <code>collect</code> returns ∅ → <code>if _keys:</code> guards both the liveness check and the alert, so session-less runs (e.g. RBAC tests with <code>inputs:{}</code>) are untouched. Pre-flight precedes BOTH the temporal branch and the in-process fallback. Loading the defn twice (preflight scan + in-process parse) is read-only and idempotent — no issue. <code>409 SESSION_EXPIRED</code> is the right code (conflict with current resource state, retriable after re-login). <strong>Response payload</strong>: returns <code>[{session_key, reason, owner}]</code> where <code>owner</code> is a Keycloak username — an internal identifier, not PII (no email/name/phone); the caller already holds finance.tax_lead/operator/admin and needs the owner to know who must re-login. Acceptable.</li>
+    <li><strong>_jwt_ttl_seconds — crash paths</strong> ✅ — wrapped <code>pyjwt.decode</code> in try/except → a 2-dot non-JWT cookie (e.g. CSRF token) fails decode → skipped, never picks a wrong token because only a value that decodes AND has <code>exp</code> wins. No-exp token → None. Past exp → ttl=1 (expires ~now). Non-dict <code>captured</code> → None. The XHR-hook <code>state["jwt"]</code> is preferred over cookie scanning, so the canonical token wins. PyJWT API <code>decode(tok, options={"verify_signature": False})</code> confirmed current (PyJWT 2.12.1) via Context7 — exact recommended pattern, not deprecated.</li>
+    <li><strong>alert_sessions_expired — best-effort</strong> ✅ — all FPTChat calls inside try/except; <code>FPTChatClient._post</code> can raise <code>FPTChatTimeoutError</code>/<code>FPTChatError</code> but both are caught → never masks the run failure. Logs/sends only <code>session_key + reason + owner</code> — no token, no decrypted blob (check_liveness reads metadata only, never <code>vault.get</code>). Runs in <code>asyncio.to_thread</code> (sync httpx client) — correct for the async route.</li>
+    <li><strong>Tax-reconciliation regression — SAFE</strong> ✅ — tax-recon runs pass <code>cqt_session_key</code>/<code>bi_session_key</code>/<code>einvoice_session_key</code> in <code>inputs</code>, now scanned by pre-flight. A session captured BEFORE this change has <code>expires_at=NULL</code> → <code>check_liveness</code> only appends to <code>dead</code> when <code>exp AND now>exp</code>, so NULL-expiry is NOT flagged expired. It is flagged ONLY if <code>revoked</code>, <code>missing</code>, or <code>status≠'captured'</code> — all conditions that would also break the run mid-flight today (<code>vault.get</code> raises on revoked, returns None on missing). So pre-flight surfaces the SAME failures earlier + cleaner, and does NOT newly fail any currently-working tax-recon run. No behavioral regression.</li>
+    <li><strong>Tests</strong> ✅ — extended <code>test_session_preflight.py</code> to 10 (added 6 <code>_jwt_ttl_seconds</code> cases: future→positive, past→1, no-exp→None, non-JWT-cookie→skipped, JWT-from-cookie-value, non-dict→None). <strong>10/10 green</strong>. <code>test_runtime_session_read.py</code> 7/7 green (capture-adjacent path unaffected by the WS TTL patch). DB-backed run tests (<code>test_rbac</code>, <code>test_rerun_agent</code>, <code>test_session_console</code>) ERROR on <code>psycopg.OperationalError</code> — Postgres not reachable in this sandbox; identical on clean HEAD, infra-only, pre-flight code path not even reached (store connects first).</li>
+    <li><strong>Tech freshness</strong>: PyJWT 2.12.1 (latest stable) — <code>decode(options={"verify_signature":False})</code> current/non-deprecated (Context7-verified). httpx 0.28.1 unchanged. No new deps. <span class="pill ok">OK</span>.</li>
+    <li><strong>Scope verdict</strong> <span class="pill ok">APPROVED</span> — R-09 pre-flight + Q4 TTL present, wired across both run paths AND both capture paths (after [P1] fix), tested; tax-recon regression-free.</li>
+  </ul>
+  <h3>Pass 8 — Senior review Stage 3D — 2026-05-28</h3>
+  <ul>
+    <li><strong>Scope</strong>: R-10 Sessions UI — bound-agent chips, revoke→unbind-all, admin transfer-ownership. <code>get_session</code>+<code>list_sessions</code> trả <code>bound_agents[]</code>; <code>revoke_session</code> unbind mọi agent + audit <code>session.unbound</code> + trả <code>unbound_agents</code>; <code>POST /sessions/{id}/transfer-ownership</code> (platform.admin) → <code>vault.transfer_owner</code> + audit; <code>Sessions.tsx</code> chips + admin transfer dialog + i18n en/vi. Verdict <span class="pill ok">APPROVED</span> after 1 [P2] fix.</li>
+    <li><strong>[P2] FIXED — audit trail thiếu previous_owner</strong>: <code>session.owner_transferred</code> ban đầu chỉ ghi <code>new_owner</code>. Đây là sự kiện compliance ("owner rời công ty") nên CHỦ CŨ là thông tin bắt buộc. Patched <code>transfer_session_ownership</code> để <code>_read_meta</code> trước (tenant-scoped — 404 path khớp <code>get</code>/<code>revoke</code>), lấy <code>previous_owner</code>, đưa vào audit payload. Thêm assertion trong <code>test_admin_can_transfer_ownership</code> đọc <code>/audit</code> verify <code>previous_owner</code>/<code>new_owner</code>/<code>session_id</code>.</li>
+    <li><strong>[P2] DOCUMENTED (out-of-scope, pre-existing)</strong> — admin transfer chỉ thực sự dùng được khi tenant lấy từ Keycloak claim. <code>_vault_tenant(p)</code> trả <code>p.username</code> (Principal chưa có <code>tenant_id</code>), nên tenant của admin = username của admin; session của user nghỉ việc nằm dưới <code>tenant_id=username_đó</code> → admin không match → 404. Đây là <strong>platform tenant-model gap đã tồn tại từ trước</strong> (spec §Context: tenant nên = chain FPTShop/Long Châu; memory <code>project_multi_tenant_chains</code>), KHÔNG do 3D tạo ra, và endpoint scope đúng theo <code>_vault_tenant</code> như mọi route session khác. Track riêng: feature transfer chỉ hữu dụng sau khi wire tenant từ Keycloak claim.</li>
+    <li><strong>[P3] noted (no fix)</strong> — N+1 query trong <code>list_sessions</code> (mỗi session 1 lần <code>bound_agents()</code>). Fix đúng cần thêm bulk vault method (mở rộng public API) — ngoài scope R-10 + lệnh "không đổi signature". List per-user nhỏ → chấp nhận; follow-up sau.</li>
+    <li><strong>Test double drift</strong> ✅ — <code>TestSessionVault.transfer_owner</code> mirror production (tenant scope, False nếu missing/khác-tenant, giữ bindings). Không drift.</li>
+    <li><strong>Authz</strong> ✅ — transfer gate <code>require_role("platform.admin")</code> (non-admin→403, verified live); revoke giữ <code>finance.tax_lead</code>+<code>platform.admin</code>; cross-tenant/owner enforcement không đổi. FE transfer button chỉ render khi <code>api.user().roles</code> chứa <code>platform.admin</code>.</li>
+    <li><strong>Tests</strong> ✅ — <code>TestBoundAgentsAndTransfer</code> (6 + audit assertion): bound_agents trong get+list, revoke unbind-all, admin transfer 200 + bindings sống sót + audit, non-admin 403, missing 404, empty-owner 422. <code>test_sessions_api_tenant + test_session_vault_tenant + test_session_preflight + test_runtime_session_read</code> → <strong>43/43 green</strong>. <code>tsc --noEmit</code>: 0 lỗi mới ở <code>Sessions.tsx</code>/<code>api.ts</code> (4 lỗi pre-existing không liên quan: AppShell, RecordingReview, StepEditor).</li>
+    <li><strong>Live verify</strong> ✅ — in-cluster HTTP smoke (DEV_AUTH=0 real Keycloak + real Postgres): non-admin transfer→403, empty→422, missing→404, admin transfer→200 (actor cập nhật), revoke→200. Vault <code>transfer_owner</code> wrong-tenant→False, missing→False, bindings sống sót qua transfer.</li>
+    <li><strong>Tech freshness</strong>: không thêm dep mới; Pydantic <code>BaseModel</code> + FastAPI <code>Depends</code>/<code>HTTPException</code> pattern khớp các endpoint sẵn có. <span class="pill ok">OK</span>.</li>
+    <li><strong>Scope verdict</strong> <span class="pill ok">APPROVED</span> — 100% R-10 in-scope deliverables implemented, wired, user-usable; audit-completeness gap đã fix+test. Use-case "owner rời công ty" bị giới hạn bởi tenant-model gap pre-existing (out-of-scope) đã document để track.</li>
+  </ul>
+  <h3>Pass 9 — Senior review Stage 3E (live_fetch cutover, R-03) — 2026-05-28</h3>
+  <ul>
+    <li><strong>Scope</strong>: tax-recon <code>fetch_cqt/bi/einvoice</code> đọc session qua service-principal endpoint thay vì <code>vault.get</code>; <code>collect_session_capabilities</code>; <code>_bind_run_sessions</code> (run-start, owner-authorized) + inject <code>_session_agent_map</code>; agentops-worker Keycloak runtime env (helm). Verdict <span class="pill ok">APPROVED</span> sau 1×[P0] fix.</li>
+    <li><strong>[P0] FIXED — agent map không tới activity trên Temporal path</strong>: giả định ban đầu là worker dùng legacy branch (<code>ctx["inputs"]=_inputs</code>). Thực tế <code>workflow_runtime</code> luôn được register → <code>agent_spec</code> non-None → worker đi nhánh <strong>AgentRuntime→ActivityAdapter</strong>, ở đó <code>ctx["inputs"]</code> là step payload đã merge và run inputs (chứa map) nằm nested dưới <code>_inputs</code>. Hệ quả: <code>_session_agent_map</code> = None → mọi fetch raise "no bound fetch agent" → <strong>mọi Temporal tax-recon run sẽ fail</strong>. In-process path không dính (ctx["inputs"] CHÍNH là run_inputs); in-cluster read-path smoke gọi endpoint trực tiếp nên không bắt được. <strong>Fix</strong>: thêm <code>_resolve_session_agent_map(ctx)</code> đọc map từ <code>ctx["inputs"]</code> (in-process) HOẶC <code>ctx["inputs"]["_inputs"]</code> (Temporal) — localized trong activity, không đụng executor/worker/adapter (giữ design constraint). Regression test <code>test_read_session_state_temporal_nested_inputs</code> tái hiện ctx shape của worker.</li>
+    <li><strong>Security</strong> ✅ — runtime không đọc được session sai: agent_map chỉ là routing hint, API enforce <code>caller_agent_id ∈ bound_agents</code> (binding = authority, agent_id global PK → không cross-tenant leak). Binding owner-authorized: chỉ <code>start_run</code> (human finance/admin) gọi <code>_bind_run_sessions</code>; bind chỉ khi <code>is_admin or meta.actor==initiator</code>; service principal không tới được <code>start_run</code>. <code>_session_agent_map</code> chỉ chứa <code>{key: agent_id}</code> (không credential/blob), không persist vào <code>runs.inputs</code>. <code>asyncio.to_thread(fetch_session)</code> đúng (sync httpx off event loop).</li>
+    <li><strong>[P3] noted (no fix, pre-existing)</strong> — einvoice nuốt mọi lỗi → <code>None</code> (best-effort, einvoice optional trong <code>resolve_tax_inputs</code>); <code>_read_session_state</code> chỉ normalize <code>RuntimeSessionError</code>, lỗi transport propagate raw nhưng cả 3 caller đều có broad except. Out of scope.</li>
+    <li><strong>Tech freshness</strong>: không thêm dep mới (httpx 0.28.1, PyJWT 2.12.1, psycopg3 — verified Pass 5-7). <span class="pill ok">OK</span>.</li>
+    <li><strong>Tests</strong> ✅ — 62 passed / 1 skipped (exact invocation). ruff clean trên file thay đổi.</li>
+    <li><strong>Scope verdict</strong> <span class="pill ok">APPROVED</span> (sau [P0] fix). <strong>Verification limit</strong>: portal download thực (CQT/BI/einvoice qua Temporal worker thật + session bound thật) CHƯA chạy — cả smoke lẫn unit test đều mock <code>fetch_session</code>/portal client. Khuyến nghị 1 lần Temporal-backed tax-recon run với session thật để confirm end-to-end sau [P0] fix.</li>
+  </ul>
+  <h3>Pass 10 — Senior review Stage 3F (unbind-on-discard, R-02) — 2026-05-28</h3>
+  <ul>
+    <li><strong>Scope</strong>: discard recording → unbind session↔agent chỉ khi không còn recording (active/saved) nào khác của agent dùng session. Migration <code>session_ref</code>; <code>_get_vault()</code> singleton; <code>recording_start</code> lưu + <code>recording_stop</code> persist session_ref; <code>POST .../discard</code> + <code>_maybe_unbind_recording_session</code>; FE discard button + unmount backstop. Verdict <span class="pill ok">APPROVED</span> sau 1×[P1] fix.</li>
+    <li><strong>[P1] FIXED — active-discard không scope theo agent_id</strong>: nhánh in-flight chỉ check tenant rồi unbind theo agent_id trong URL. Request cùng tenant tới <code>.../agents/&lt;wrong_agent&gt;/recordings/&lt;valid_rec&gt;/discard</code> sẽ tear down recording của agent A và để binding <code>(session, A)</code> dangling — đúng lỗ hổng route này sinh ra để chặn. Fix: 404 trừ khi <code>rec["agent_id"]==agent_id</code> (khớp cách nhánh saved-row scope qua WHERE). +2 regression test (active unbind-when-last, wrong-agent→404).</li>
+    <li><strong>[P3] FIXED</strong> — docstring <code>_maybe_unbind_recording_session</code> nói "binding chỉ tạo bởi recording_start"; thực ra <code>start_run</code>/<code>_bind_run_sessions</code> (R-03) cũng tạo. Viết lại lập luận over-unbind: an toàn vì start_run re-bind idempotent ở run sau. Design không đổi.</li>
+    <li><strong>[P2 out-of-scope, pre-existing]</strong> — <code>recording_stop</code> cũng có gap agent_id-chỉ-qua-tenant (không do 3F sinh ra); flag cho stage sau, không sửa để giữ blast radius.</li>
+    <li><strong>Security</strong> ✅ — over-unbind chặn bởi cả active-map scan lẫn saved-row SELECT (exclude id, tenant-scoped); auth <code>require_role(finance.tax_lead, platform.admin)</code> + tenant+agent scope; runtime/service principal KHÔNG bao giờ unbind (chỉ route human-authorized này). <code>_get_vault()</code> singleton behavior-neutral (SessionVault state immutable post-init, mở connection mới mỗi <code>_conn()</code>). FE <code>finalizedRef</code> set sync trước await → unmount backstop không double-discard / không discard recording đã save.</li>
+    <li><strong>Tests</strong> ✅ — 50 passed (exact invocation; +2 từ [P1] fix). tsc: 0 lỗi mới ở RecordingStudio.tsx/api.ts (4 pre-existing không liên quan). Test fixture reset <code>_active_recordings</code> + vault singleton mỗi test.</li>
+    <li><strong>Tech freshness</strong>: không dep mới (psycopg, FastAPI, React useRef cleanup, Playwright storage_state — đều current). <span class="pill ok">OK</span>.</li>
+    <li><strong>Live verify</strong> ✅ — migration <code>session_ref</code> applied trên Postgres; <code>_maybe_unbind_recording_session</code> unbind đúng khi recording cuối (bound→[]).</li>
+    <li><strong>Scope verdict</strong> <span class="pill ok">APPROVED</span> — cả abandon-active lẫn delete-saved đều cleanup binding; session_ref persist đúng để saved-discard trace được.</li>
+  </ul>
+  <p class="card accent"><em>Append <code>### Pass N</code> ở đây; không overwrite history.</em></p>
+</section>
+
+</div>
+</body>
+</html>

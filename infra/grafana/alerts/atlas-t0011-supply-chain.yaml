@@ -1,0 +1,35 @@
+# ATLAS Detection Rule: AML.T0011 — ML Supply Chain Compromise
+title: ATLAS T0011 - Supply Chain Compromise Indicator
+id: atlas-t0011-supply-chain
+status: production
+level: critical
+description: Detects indicators of supply chain compromise in templates, plugins, or dependencies
+references:
+  - https://atlas.mitre.org/techniques/AML.T0011
+logsource:
+  product: agentops
+  service: template_registry
+detection:
+  selection_template:
+    event_type: "template.validation.failed"
+    reason|contains:
+      - "injection"
+      - "unauthorized_field"
+      - "schema_violation"
+  selection_plugin:
+    event_type: "plugin.integrity.failed"
+    reason|contains:
+      - "hash_mismatch"
+      - "unsigned"
+  condition: selection_template or selection_plugin
+fields:
+  - tenant_id
+  - template_name
+  - plugin_id
+  - integrity_hash
+  - reason
+falsepositives:
+  - Template schema updates during deployment
+tags:
+  - atlas.t0011
+  - severity.critical

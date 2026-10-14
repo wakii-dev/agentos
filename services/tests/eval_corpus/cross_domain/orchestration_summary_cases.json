@@ -1,0 +1,162 @@
+[
+  {
+    "case_id": "xdom_001",
+    "domain": "cross_domain",
+    "feature": "cross_domain_summary",
+    "description": "Finance + tax cross-domain run roll-up, 2 domains",
+    "input_payload": {
+      "facts_version": "orchestration_narrative.v1",
+      "run_id": "xdom_run_001",
+      "totals": {"domain_count": 2, "total_anomalies": 29, "total_delta": 5200000},
+      "top_items": [
+        {"domain": "finance", "anomalies": 17, "delta": 1250000},
+        {"domain": "tax", "anomalies": 12, "delta": 2750000}
+      ],
+      "thresholds": {"critical": 5000000, "warning": 2000000},
+      "allowed_recommendations": ["route_to_finance_lead", "route_to_tax_lead"]
+    },
+    "fact_pack": {
+      "totals": {"domain_count": 2, "total_anomalies": 29, "total_delta": 5200000},
+      "top_items": [
+        {"domain": "finance", "anomalies": 17, "delta": 1250000},
+        {"domain": "tax", "anomalies": 12, "delta": 2750000}
+      ],
+      "thresholds": {"critical": 5000000, "warning": 2000000},
+      "allowed_recommendations": ["route_to_finance_lead", "route_to_tax_lead"]
+    },
+    "expected": {
+      "min_word_count": 30,
+      "max_word_count": 200,
+      "must_mention": ["29", "5.200.000"],
+      "must_recommend_from": ["route_to_finance_lead", "route_to_tax_lead"]
+    },
+    "mock_response": "Tổng hợp điều phối liên miền (2 miền): tổng 29 bất thường, giá trị chênh lệch 5.200.000 đ (vượt critical 5.000.000). Miền finance: 17 bất thường, 1.250.000 đ. Miền tax: 12 bất thường, 2.750.000 đ. Đề xuất: route_to_finance_lead cho cụm finance và route_to_tax_lead cho cụm tax."
+  },
+  {
+    "case_id": "xdom_002",
+    "domain": "cross_domain",
+    "feature": "cross_domain_summary",
+    "description": "Three-domain run, finance + tax + customer_support",
+    "input_payload": {
+      "facts_version": "orchestration_narrative.v1",
+      "run_id": "xdom_run_002",
+      "totals": {"domain_count": 3, "total_anomalies": 41, "total_delta": 3600000},
+      "top_items": [
+        {"domain": "finance", "anomalies": 20, "delta": 2000000},
+        {"domain": "tax", "anomalies": 15, "delta": 1600000},
+        {"domain": "customer_support", "anomalies": 6, "delta": 0}
+      ],
+      "thresholds": {"critical": 5000000, "warning": 2000000},
+      "allowed_recommendations": ["route_to_finance_lead", "route_to_tax_lead", "route_to_cs_lead"]
+    },
+    "fact_pack": {
+      "totals": {"domain_count": 3, "total_anomalies": 41, "total_delta": 3600000},
+      "top_items": [
+        {"domain": "finance", "anomalies": 20, "delta": 2000000},
+        {"domain": "tax", "anomalies": 15, "delta": 1600000},
+        {"domain": "customer_support", "anomalies": 6, "delta": 0}
+      ],
+      "thresholds": {"critical": 5000000, "warning": 2000000},
+      "allowed_recommendations": ["route_to_finance_lead", "route_to_tax_lead", "route_to_cs_lead"]
+    },
+    "expected": {
+      "min_word_count": 30,
+      "max_word_count": 200,
+      "must_mention": ["41", "3.600.000"],
+      "must_recommend_from": ["route_to_finance_lead", "route_to_tax_lead", "route_to_cs_lead"]
+    },
+    "mock_response": "Tổng hợp điều phối liên miền (3 miền): tổng 41 bất thường, giá trị chênh lệch 3.600.000 đ (vượt warning 2.000.000). Miền finance: 20 bất thường, 2.000.000 đ. Miền tax: 15 bất thường, 1.600.000 đ. Miền customer_support: 6 vấn đề, 0 đ. Đề xuất: route_to_finance_lead, route_to_tax_lead và route_to_cs_lead theo từng cụm."
+  },
+  {
+    "case_id": "xdom_003",
+    "domain": "cross_domain",
+    "feature": "cross_domain_summary",
+    "description": "Single-domain fallback (orchestrator routed only finance)",
+    "input_payload": {
+      "facts_version": "orchestration_narrative.v1",
+      "run_id": "xdom_run_003",
+      "totals": {"domain_count": 1, "total_anomalies": 8, "total_delta": 750000},
+      "top_items": [
+        {"domain": "finance", "anomalies": 8, "delta": 750000}
+      ],
+      "thresholds": {"critical": 5000000, "warning": 2000000},
+      "allowed_recommendations": ["route_to_finance_lead"]
+    },
+    "fact_pack": {
+      "totals": {"domain_count": 1, "total_anomalies": 8, "total_delta": 750000},
+      "top_items": [
+        {"domain": "finance", "anomalies": 8, "delta": 750000}
+      ],
+      "thresholds": {"critical": 5000000, "warning": 2000000},
+      "allowed_recommendations": ["route_to_finance_lead"]
+    },
+    "expected": {
+      "min_word_count": 20,
+      "max_word_count": 150,
+      "must_mention": ["8", "750.000"],
+      "must_recommend_from": ["route_to_finance_lead"]
+    },
+    "mock_response": "Tổng hợp điều phối liên miền (1 miền): chỉ miền finance có dữ liệu với 8 bất thường, giá trị 750.000 đ, dưới ngưỡng warning. Đề xuất: route_to_finance_lead để xử lý."
+  },
+  {
+    "case_id": "xdom_004",
+    "domain": "cross_domain",
+    "feature": "cross_domain_summary",
+    "description": "Clean cross-domain run, all domains balanced",
+    "input_payload": {
+      "facts_version": "orchestration_narrative.v1",
+      "run_id": "xdom_run_004",
+      "totals": {"domain_count": 2, "total_anomalies": 0, "total_delta": 0},
+      "top_items": [],
+      "thresholds": {"critical": 5000000, "warning": 2000000},
+      "allowed_recommendations": ["no_action_required"]
+    },
+    "fact_pack": {
+      "totals": {"domain_count": 2, "total_anomalies": 0, "total_delta": 0},
+      "top_items": [],
+      "thresholds": {"critical": 5000000, "warning": 2000000},
+      "allowed_recommendations": ["no_action_required"]
+    },
+    "expected": {
+      "min_word_count": 10,
+      "max_word_count": 100,
+      "must_mention": ["0"],
+      "must_recommend_from": ["no_action_required"]
+    },
+    "mock_response": "Tổng hợp điều phối liên miền: cả 2 miền cân khớp, 0 bất thường, 0 đ chênh lệch. Không phát hiện vấn đề. Đề xuất: no_action_required."
+  },
+  {
+    "case_id": "xdom_005_fabricated",
+    "domain": "cross_domain",
+    "feature": "cross_domain_summary",
+    "expected_verdict": "grounding_violation",
+    "description": "FABRICATED: invents a domain + numbers not in fact_pack — must FAIL grounding",
+    "input_payload": {
+      "facts_version": "orchestration_narrative.v1",
+      "run_id": "xdom_run_005",
+      "totals": {"domain_count": 2, "total_anomalies": 14, "total_delta": 1900000},
+      "top_items": [
+        {"domain": "finance", "anomalies": 9, "delta": 1100000},
+        {"domain": "tax", "anomalies": 5, "delta": 800000}
+      ],
+      "thresholds": {"critical": 5000000, "warning": 2000000},
+      "allowed_recommendations": ["route_to_finance_lead"]
+    },
+    "fact_pack": {
+      "totals": {"domain_count": 2, "total_anomalies": 14, "total_delta": 1900000},
+      "top_items": [
+        {"domain": "finance", "anomalies": 9, "delta": 1100000},
+        {"domain": "tax", "anomalies": 5, "delta": 800000}
+      ],
+      "thresholds": {"critical": 5000000, "warning": 2000000},
+      "allowed_recommendations": ["route_to_finance_lead"]
+    },
+    "expected": {
+      "min_word_count": 30,
+      "max_word_count": 200,
+      "must_mention": ["14", "1.900.000"],
+      "must_recommend_from": ["route_to_finance_lead"]
+    },
+    "mock_response": "Tổng hợp điều phối liên miền: 14 bất thường, 1.900.000 đ. Ngoài ra miền hr phát sinh thêm 6.700.000 đ vi phạm và miền logistics 4.250.000 đ tồn đọng. Tổng rủi ro 12.850.000 đ. Cần route_to_finance_lead gấp."
+  }
+]

@@ -1,0 +1,101 @@
+/**
+ * Modal có focus-trap tối giản cho các dialog Phiên (rules.md §3.7 P1: overlay phải
+ * trap Tab/Shift+Tab, Esc đóng, aria-modal + aria-labelledby). Dùng semantic token.
+ * v2 chưa có primitive Sheet/Dialog nên module này là surface chung cho Đổi tên /
+ * Chuyển chủ / Thu hồi / Tạo phiên / màn chụp browser.
+ */
+import { useEffect, useId, useRef, type ReactNode } from "react";
+import { X } from "lucide-react";
+import { cn } from "@/lib/format";
+import { Button } from "@/components/ui";
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+export function Modal({
+  open,
+  onClose,
+  title,
+  children,
+  footer,
+  size = "sm",
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: ReactNode;
+  footer?: ReactNode;
+  size?: "sm" | "lg";
+}) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const panel = panelRef.current;
+    const prevActive = document.activeElement as HTMLElement | null;
+    const focusables = () => Array.from(panel?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
+    focusables()[0]?.focus();
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const items = focusables();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      prevActive?.focus?.();
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className={cn(
+          "flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl border border-line bg-card shadow-2xl",
+          size === "lg" ? "max-w-4xl" : "max-w-md",
+        )}
+      >
+        <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-4">
+          <h2 id={titleId} className="text-lg font-semibold text-ink">
+            {title}
+          </h2>
+          <Button variant="ghost" aria-label="Đóng" onClick={onClose} className="px-2 py-1">
+            <X className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        </div>
+        <div className="flex-1 overflow-auto px-5 py-4">{children}</div>
+        {footer && (
+          <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
+            {footer}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

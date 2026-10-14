@@ -1,0 +1,61 @@
+name: AgentOps CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: services/ui/package-lock.json
+      - name: Install Python packages
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r services/requirements.txt
+          pip install pytest pytest-asyncio ruff
+      - name: Lint (ruff)
+        run: ruff check services/ scripts/
+      - name: Python tests
+        run: pytest services/tests -q
+      - name: Structured error contract guard
+        run: python scripts/error_contract_inventory.py --check-baseline docs/reports/error-contract-inventory.json
+      - name: Eval corpus gate (grounding + golden datasets, all domains)
+        run: python -m services.runtime.ai.eval.run_corpus --all
+      - name: Retrieval eval gate (recall@k + nDCG@k, all domains)
+        run: python -m services.runtime.ai.eval.run_retrieval_eval --all
+      - name: UI install
+        run: npm --prefix services/ui install
+      - name: UI lint
+        run: npm --prefix services/ui run lint
+      - name: UI check:fe (tokens + prototype)
+        run: npm --prefix services/ui run check:fe
+      - name: UI tests
+        run: npm --prefix services/ui run test:fe
+      - name: UI coverage gate
+        run: npm --prefix services/ui run test:fe:coverage
+      - name: UI build
+        run: npm --prefix services/ui run build
+      - name: UI-v2 install
+        run: npm --prefix services/ui-v2 install
+      - name: UI-v2 check:fe (lint + check:ts)
+        run: npm --prefix services/ui-v2 run check:fe
+      - name: UI-v2 tests
+        run: npm --prefix services/ui-v2 run test
+      - name: UI-v2 build
+        run: npm --prefix services/ui-v2 run build
+      - name: Build API Docker image
+        run: docker build -t agentops-api:ci -f infra/docker/api.Dockerfile .
+      - name: Build worker Docker image
+        run: docker build -t agentops-worker:ci -f infra/docker/worker.Dockerfile .
+      - name: Build browser-worker Docker image
+        run: docker build -t agentops-browser-worker:ci -f infra/browser-worker/Dockerfile .

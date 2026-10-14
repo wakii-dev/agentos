@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Xuất Excel công thức động (dynamic-formula-excel-export)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  h4 { font-size: 15px; margin: 18px 0 6px; letter-spacing: -0.005em; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+  .phase { display:inline-block; font-size:11px; font-weight:700; padding:1px 8px; border-radius:6px; }
+  .ph1 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ph2 { background: rgba(110,110,115,.14); color: var(--muted); }
+
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Xuất Excel công thức động</h1>
+  <div class="sub">Spec slug <code>dynamic-formula-excel-export</code> · Owner <code>dieppnn@fpt.com</code> · Born 2026-08-10</div>
+
+  <!-- ═══════════════════════ CHANGELOG ═══════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-08-10</td><td>Initial draft. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-08-10 (v2)</td><td><strong>Chốt dứt điểm 3 Open Question — không còn "để sau".</strong>
+        OQ-1 → terminal-by-contract, không thêm máy móc. OQ-2 → <strong>scope OUT công thức tổng hợp vùng</strong>
+        (aggregate) + thêm R-10 chặn bẫy tự-tham-chiếu; Phase 2 đổi thành <strong>hàm Excel theo dòng</strong>.
+        OQ-3 → <strong>all-or-nothing toàn file</strong>, mặc định ghi hết.</td></tr>
+      <tr><td>2026-08-11 (v3)</td><td><strong>Review generic-tier trước implement.</strong>
+        Thay collector map toàn cục bằng <strong>lineage theo từng output/ref</strong>; thêm transfer rule cho
+        branch/rename/drop/merge/aggregate, tombstone <code>VALUE_ONLY</code>, gate circular-reference và numeric-parity.
+        Tách <code>FormulaExportPlan</code> khỏi writer; chuẩn hóa scope chỉ <code>.xlsx</code>; làm rõ all-or-nothing
+        theo <em>cột đủ điều kiện</em>, warning contract và recalc properties. Chưa có code, vẫn chờ approve 3 gate.</td></tr>
+      <tr><td>2026-08-11 (v4)</td><td><strong>Phase 1 được B/A xác nhận pass UI/E2E.</strong>
+        Đã kiểm tra happy path, recalc khi sửa ô nguồn, tính nhất quán toàn cột và fallback thiếu operand;
+        đóng gate T-11 để mở Phase 2.</td></tr>
+      <tr><td>2026-08-11 (v5)</td><td><strong>Implement Phase 2 T-12..T-14.</strong>
+        Thêm AST→IR whitelist row-wise, nested JSON-native args, render đệ quy và result-parity gate.
+        <code>num()</code> là đường coercion tường minh; so sánh text không bị đổi ngầm sang numeric;
+        Python half-even <code>round</code> lệch Excel <code>ROUND</code> thì cột fallback value-only.
+        T-15 còn chờ kind-cluster E2E + B/A xác nhận.</td></tr>
+      <tr><td>2026-08-11 (v7)</td><td><strong>Senior review vòng cuối — 10 finding đóng hết ở generic tier; kind/UI E2E xác nhận lại.</strong>
+        Hai <span class="pill p1">P1</span> boundary: (1) snapshot lineage <em>RỖNG</em> vẫn ghi <code>{}</code> nên
+        <strong>mọi</strong> frame đổi wire shape sang envelope — kể cả workflow không có formula (vỡ R-6);
+        (2) sidecar lọt vào <code>outputs_json</code> dưới dạng chuỗi <code>repr()</code> vì <code>spill_if_large</code>
+        mirror artifact bằng <code>vars()</code> <em>trước</em> <code>_coerce</code>, làm nhánh loại-bỏ-sidecar không bao giờ chạy.
+        Fix generic: <code>lineage_payload</code> (một luật "rỗng = không sidecar" cho cả 3 carrier),
+        <code>ReportArtifact.public_dict</code> (một phép chiếu cho mọi boundary), <code>detach_lineage</code>
+        (terminal report không publish provenance). Run <code>run_7e37fbb04ab6443a</code> xác nhận trên kind;
+        PG thật 32 passed và full backend suite pass. <strong>0 finding còn mở — spec đóng.</strong></td></tr>
+      <tr><td>2026-08-11 (v6)</td><td><strong>Phase 2 kind/UI E2E pass; đóng T-15.</strong>
+        Run <code>run_b4873c0fc2044d18</code> succeeded, 5/5 step succeeded, artifact
+        <code>bao_cao_giao_dich.xlsx</code> được persist/download; không có formula fallback, budget warning,
+        traceback hay artifact error. Finding AgentOps ngoài scope được ghi TD-0154.</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════ CONTEXT ═══════════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <p>Luồng xuất báo cáo hiện tại (<code>report</code> op → <code>ReportArtifact</code> →
+      <code>_materialize_report_artifacts</code> → <code>stream_frame_to_xlsx</code> →
+      <code>frame.to_excel(engine="openpyxl")</code>) ghi <strong>mọi ô là giá trị tĩnh đã tính sẵn
+      trong Python</strong>. Các cột dẫn xuất (ví dụ <code>CL = Tien_x − Tien_y</code> do
+      <code>derive_column</code> tính, hay các cột tổng hợp do <code>aggregate</code> tính) bị "đóng băng"
+      thành số chết. Người dùng mở file, sửa ô nguồn → cột tính <strong>không cập nhật</strong>, vì nó
+      chỉ là một con số dán vào.</p>
+    <p><strong>Mục tiêu:</strong> với các cột dẫn xuất, ghi <strong>công thức Excel thật</strong>
+      (<code>=C2−D2</code>) thay cho giá trị chết, để Excel tự tính lại khi người dùng sửa ô nguồn —
+      giống mọi bảng tính bình thường. Cột dữ liệu thô giữ nguyên là giá trị. Không đụng tới cột /
+      công thức không liên quan.</p>
+    <p><strong>Vị trí trong Harness (north-star):</strong> đây là increment ở tầng
+      <strong>Context (provenance / grounding)</strong> + <strong>Orchestration</strong> — hệ thống phải
+      <em>mang theo "công thức gốc"</em> của mỗi cột từ lúc tính tới lúc xuất, thay vì chỉ nhớ kết quả.
+      Fix ở generic tier (dựa trên descriptor <code>_vec</code> của <code>derive_column</code> +
+      params của <code>aggregate</code>), <strong>không</strong> viết bộ inject công thức riêng cho một
+      use case (đối-soát). Use case chỉ là test.</p>
+  </section>
+
+  <!-- ═══════════════════════ REQUIREMENTS ═══════════════════════ -->
+  <h2>Requirements <span class="gate">Gate: approve trước khi chuyển Design</span></h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr>
+        <td>R-1 <span class="phase ph1">P1</span></td>
+        <td>File <code>.xlsx</code> xuất ra ghi <strong>công thức Excel sống</strong> cho cột dẫn xuất
+          thay vì giá trị tĩnh, để sửa ô nguồn thì cột tính tự cập nhật.</td>
+        <td>Mở file trong Excel/LibreOffice, cột dẫn xuất hiển thị công thức (vd <code>=C2-D2</code>);
+          sửa một ô nguồn → cột dẫn xuất tính lại đúng.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-2 <span class="phase ph1">P1</span></td>
+        <td><strong>Đủ nguyên liệu mới ghi công thức:</strong> chỉ ghi công thức khi <em>tất cả</em> cột
+          nguồn của phép tính đó <strong>có mặt</strong> trong layout cột của file output. Thiếu bất kỳ
+          cột nguồn → xuất giá trị số.</td>
+        <td>Cột <code>CL=A−B</code>: nếu output có cả A và B → ghi <code>=A2-B2</code>; nếu thiếu A hoặc B
+          → ghi số. Không bao giờ ghi công thức trỏ tới cột vắng mặt.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-3 <span class="phase ph1">P1</span></td>
+        <td><strong>Không có / không dịch được công thức → giá trị như cũ:</strong> cột không có provenance
+          công thức, hoặc phép tính không dịch an toàn sang cú pháp Excel, xuất là số/text đúng như hiện tại.</td>
+        <td>Cột dữ liệu thô, cột từ per-row expr tùy biến, hay cột <code>dt_*</code> phức tạp → xuất giá trị.
+          Không đoán công thức gần đúng (fail-safe, không silent-wrong).</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-4 <span class="phase ph1">P1</span></td>
+        <td><strong>Giá trị số vẫn là source-of-truth nội bộ.</strong> Metadata công thức là phụ trợ, chỉ
+          dùng lúc ghi xlsx; mọi bước xử lý, dry-run, golden-gate vẫn chạy trên frame giá trị.</td>
+        <td>Không step xử lý nào đọc/đổi hành vi vì công thức; golden-gate / trial verify trên frame giá trị,
+          không đọc công thức. Không cột nào thành N/A.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-5 <span class="phase ph1">P1</span></td>
+        <td><strong>Chỉ áp dụng cho OOXML <code>.xlsx</code>.</strong> CSV giữ nguyên là giá trị; binary
+          <code>.xls</code> không được giả dạng bằng bytes xlsx.</td>
+        <td>Nhánh <code>.csv</code> không đổi. <code>.xlsx</code> có thể mang công thức; <code>.xls</code> phải
+          reject fail-loud hoặc được chuẩn hóa tên thành <code>.xlsx</code> trước materialization.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-6 <span class="phase ph1">P1</span></td>
+        <td><strong>Backward-safe.</strong> Spec/frame không có provenance công thức → hành vi xuất y hệt
+          hiện tại.</td>
+        <td>Report không có formula sidecar → đi đúng legacy writer path; workbook tương đương về sheet,
+          cell type/value/style. Không assert raw bytes vì ZIP metadata/timestamp không ổn định.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-7 <span class="phase ph1">P1</span></td>
+        <td><strong>Yêu cầu tính lại khi mở.</strong> Set calc properties tường minh để Excel/LibreOffice
+          được yêu cầu recalc; không tuyên bố tuyệt đối cho mọi spreadsheet app. Đọc headless bằng <code>read_excel(data_only=True)</code> trả
+          <code>None</code> cho ô công thức tới khi Excel mở &amp; lưu.</td>
+        <td>Workbook có ít nhất <code>calcMode="auto"</code> + <code>fullCalcOnLoad=1</code>; quyết định
+          <code>forceFullCalc/calcOnSave</code> dựa trên compatibility + benchmark. Giới hạn headless-read được document.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-8 <span class="phase ph2">P2</span></td>
+        <td><strong>Hàm Excel theo dòng (kiểu 2 — đã định nghĩa lại, xem §Design "Quyết định phạm vi").</strong>
+          Cột dẫn xuất từ biểu thức per-row thuộc <em>tập hàm whitelist dịch được</em>
+          (<code>abs, round, min, max, sum, num</code> + so sánh/điều kiện) xuất thành hàm Excel tương ứng
+          trên <strong>các ô cùng dòng</strong>: <code>=ROUND(...)</code>, <code>=MAX(B2:D2)</code>,
+          <code>=SUM(B2:E2)</code>, <code>=ABS(...)</code>, <code>=IF(...)</code>. Ngoài tập này → giá trị (R-3).</td>
+        <td>Cột <code>round(A*B, 2)</code> → <code>=ROUND(C2*D2,2)</code>; <code>max(A,B)</code> →
+          <code>=MAX(C2,D2)</code>; sửa ô nguồn → cột cập nhật. Biểu thức ngoài whitelist → xuất giá trị,
+          không đoán.</td>
+        <td><span class="pill p2">Should</span></td>
+      </tr>
+      <tr>
+        <td>R-10 <span class="phase ph1">P1</span></td>
+        <td><strong>Cột tổng hợp (<code>aggregate</code>) TUYỆT ĐỐI không ghi công thức — luôn là giá trị.</strong>
+          Đây là luật cứng, <em>không</em> dựa vào gate R-2 (gate đó có thể lọt — xem 2 bẫy ở §Design).</td>
+        <td>Mọi cột có nguồn là <code>aggregate</code> (kể cả khi tên output trùng tên field nguồn, hoặc khi bảng
+          tóm tắt đã được merge trở lại bảng chi tiết) → xuất số. Có unit test cho cả 2 ca bẫy.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-11 <span class="phase ph1">P1</span></td>
+        <td><strong>Formula mode quyết định một lần cho toàn file.</strong> Khi mode bật, mỗi cột <em>đủ điều kiện</em>
+          phải có công thức ở tất cả data-row; cột không đủ điều kiện theo R-2/R-3/R-10 vẫn là giá trị.</td>
+        <td>Không cột eligible nào trộn formula/value giữa các dòng. Vượt ngưỡng an toàn → toàn file
+          value-only + warning có cấu trúc. Test riêng file mode, column eligibility và row coverage.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-9 <span class="phase ph1">P1</span></td>
+        <td><strong>Numeric parity, không đổi nghĩa dữ liệu nguồn.</strong> Chỉ numericize operand khi dùng
+          cùng parser/policy runtime và chứng minh kết quả Excel tương đương frame value.</td>
+        <td>Mixed text/number, blank/null, leading-zero, thousand separator và decimal-comma có test parity;
+          không chứng minh được → formula column fallback value, raw cell giữ nguyên.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-12 <span class="phase ph1">P1</span></td>
+        <td><strong>Lineage thuộc đúng output/ref.</strong> Mỗi output operation có snapshot lineage riêng;
+          report lấy lineage theo đúng <code>input_ref</code>, không dùng map toàn cục chỉ key theo tên cột.</td>
+        <td>Hai branch cùng có cột <code>CL</code> nhưng công thức khác nhau xuất đúng công thức từng branch.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-13 <span class="phase ph1">P1</span></td>
+        <td><strong>Lineage transfer fail-safe.</strong> Rename/drop/merge/aggregate/overwrite phải cập nhật hoặc
+          invalidate provenance; <code>VALUE_ONLY</code> là tombstone ngăn metadata cũ sống lại.</td>
+        <td>Lineage khớp final output shape; mapping không chứng minh được → value-only, không provenance stale.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-14 <span class="phase ph1">P1</span></td>
+        <td><strong>Không circular reference.</strong> Target formula không phụ thuộc trực tiếp hoặc gián tiếp
+          vào chính target trong layout Excel.</td>
+        <td><code>A=A*B</code> và cycle <code>A→B→C→A</code> fallback value-only + warning.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+    </table>
+    <p class="muted"><strong>Phân phase (1 spec · 1 MR):</strong>
+      <span class="phase ph1">P1</span> = base (R-1..R-7, R-9..R-14) — toán từng dòng
+      (<code>+ − ×</code>) từ <code>derive_column._vec</code>. Phép chia chỉ vào P1 nếu generic derive engine
+      mở rộng <code>_vec</code> và có parity test; không suy ra từ expr tự do.
+      <span class="phase ph2">P2</span> = nâng cao (R-8) — hàm Excel theo dòng từ tập biểu thức whitelist.
+      Xong Phase 1 <strong>dừng lại test chuẩn</strong> rồi implement Phase 2 ngay sau, cùng một MR — feature
+      không lên rải rác nhưng vẫn tách được việc base/nâng cao.</p>
+    <p class="muted"><strong>Scope OUT (quyết định, không phải hoãn):</strong> công thức tổng hợp dạng vùng
+      (<code>=SUM(D2:D100)</code> theo cột / theo nhóm) — lý do kỹ thuật ở §Design "Quyết định phạm vi".</p>
+  </section>
+
+  <!-- ═══════════════════════ DESIGN ═══════════════════════ -->
+  <h2>Design <span class="gate">Gate: approve trước khi chuyển Tasks</span></h2>
+  <section class="card">
+    <h3>Nguyên lý cốt lõi</h3>
+    <ul>
+      <li><strong>Value = source-of-truth; formula = sidecar phụ trợ.</strong> Frame giá trị không đổi;
+        provenance công thức là sidecar <strong>theo từng output/ref</strong>, trong đó mỗi output có map
+        <code>column → FormulaSpec | VALUE_ONLY</code>; chỉ được tiêu thụ ở
+        <em>đúng một chỗ</em>: writer xlsx. (R-4)</li>
+      <li><strong>Provenance sinh từ spec khai báo, không từ mutate frame.</strong> Nguồn công thức là
+        descriptor có sẵn: <code>derive_column._vec</code> ({op, left, right} cho <code>+ − ×</code>) và
+        params <code>aggregate</code> ({group_by, aggregations:[{field, func, as}]}). Không parse ngược
+        giá trị.</li>
+      <li><strong>Fail-safe, không silent-wrong.</strong> Không đủ nguyên liệu (R-2) hoặc không dịch được
+        (R-3) → xuất giá trị. Không bao giờ ghi công thức gãy/gần đúng. (harness §invariant boundary)</li>
+    </ul>
+
+    <h3>Quyết định phạm vi — vì sao BỎ công thức tổng hợp vùng (R-10)</h3>
+    <p><strong>Sự thật về code hiện tại:</strong> op <code>aggregate</code> dùng
+      <code>groupby(...).agg(...)</code> — nó <strong>thu gọn</strong> các dòng chi tiết thành một
+      <strong>bảng tóm tắt riêng</strong> (mỗi nhóm 1 dòng, hoặc 1 dòng cho tổng toàn cục). Output columns =
+      <code>group_by + [as]</code>. <strong>Các dòng bị cộng KHÔNG còn trong bảng đó.</strong> Công thức
+      <code>=SUM(vùng)</code> cần vùng dòng thật để trỏ tới → với bảng tóm tắt thì không có gì để trỏ
+      ⇒ ghi công thức sống là vô nghĩa.</p>
+    <p><strong>Nhưng KHÔNG được chỉ dựa vào gate R-2</strong> ("đủ cột nguyên liệu thì ghi") để tự loại —
+      gate đó <em>có thể lọt</em> ở hai ca, và lọt thì tạo ra số sai:</p>
+    <table>
+      <tr><th>Bẫy</th><th>Cơ chế</th><th>Hậu quả nếu chỉ dùng gate R-2</th></tr>
+      <tr>
+        <td><strong>B-1: tên output trùng tên field nguồn</strong></td>
+        <td><code>aggregate</code> chỉ chặn <code>as</code> trùng <em>group_by</em> hoặc trùng output khác
+          (verified <code>_plan_aggregate</code>); <code>as == field</code> <strong>được phép</strong>.
+          Vd <code>{field:"Tien", func:"sum", as:"Tien"}</code> → cột <code>Tien</code> trong output là
+          <em>tổng</em>, không phải chi tiết.</td>
+        <td>Gate thấy "field <code>Tien</code> có trong file" → PASS → ghi <code>=SUM(Tien…)</code>
+          <strong>cộng lại chính các con số đã cộng</strong> → silent-wrong.</td>
+      </tr>
+      <tr>
+        <td><strong>B-2: aggregate → merge trở lại bảng chi tiết</strong></td>
+        <td>Đây là pattern thật trong repo (<code>aggregate</code> docstring: duplicate-MAP SUM
+          <em>trước</em> merge). Sau merge, file có <em>cả</em> cột chi tiết <em>và</em> cột tổng (lặp theo dòng).</td>
+        <td>Gate thấy đủ cột → PASS → <code>=SUM(cả cột)</code> cho ra <strong>tổng toàn bảng</strong> thay vì
+          tổng của nhóm (đúng phải là <code>SUMIF</code> + biên nhóm) → silent-wrong.</td>
+      </tr>
+    </table>
+    <p><strong>⇒ Quyết định:</strong> cột có nguồn <code>aggregate</code> <strong>luôn xuất giá trị</strong> và được
+      gắn tombstone <code>VALUE_ONLY</code> (R-10/R-13). Chỉ “không sinh spec mới” là chưa đủ vì provenance cũ
+      có thể còn sót sau overwrite/merge; tombstone chủ động chặn metadata stale sống lại.</p>
+    <p><strong>Hệ quả:</strong> "kiểu 2" được <strong>định nghĩa lại</strong> thành <em>hàm Excel theo dòng</em>
+      (<code>ROUND/MAX/MIN/SUM/ABS/IF</code> trên các ô <strong>cùng một dòng</strong>) — vẫn là "không chỉ
+      <code>+ − ×</code>", vẫn generic, và <strong>an toàn</strong> vì mọi toán hạng đều nằm trong cùng dòng của file.
+      Nếu sau này cần báo cáo "chi tiết kèm dòng Tổng" (điều kiện tiên quyết để công thức vùng có nghĩa), đó là một
+      <strong>loại report layout mới</strong> — spec riêng, không nhét vào spec này.</p>
+
+    <h3>Architecture / Component flow</h3>
+    <div class="diagram">
+      <div class="flabel">Luồng provenance công thức (value path giữ nguyên, chạy song song)</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Operation output</span><span class="d">value + lineage snapshot theo input_ref</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Lineage transfer</span><span class="d">derive/rename/drop/merge/aggregate rules</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Report input_ref</span><span class="d">snapshot đúng branch vào ReportArtifact</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Formula planner</span><span class="d">layout + eligibility + cycle + numeric parity</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">xlsx writer</span><span class="d">thực thi immutable FormulaExportPlan</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">MinIO artifact</span><span class="d">file .xlsx công thức sống</span></div>
+      </div>
+      <div class="legend">
+        <span class="l-accent">Changed (thêm truyền provenance)</span>
+        <span class="l-ok">New (writer công thức)</span>
+      </div>
+    </div>
+    <p class="muted">CSV path và toàn bộ value frame <strong>không đổi</strong>. Không có sidecar →
+      writer rơi về <code>to_excel</code> hiện tại (R-6).</p>
+
+    <h3>Data model / contract changes</h3>
+    <ul>
+      <li><strong><code>ReportArtifact</code></strong> (<code>operations/base.py</code>): thêm field
+        <code>column_lineage: ColumnLineage | None = None</code> (mặc định None ⇒ backward-safe). Snapshot này
+        thuộc đúng input-ref của report; không chứa mutable interpreter state.</li>
+      <li><strong><code>FormulaSpec</code></strong> (dataclass mới, generic): mô tả cách dịch một cột sang
+        công thức Excel — <em>không</em> gắn use case:
+        <pre>FormulaSpec:
+  kind: "arith" | "func"         # P1 = arith, P2 = func — CẢ HAI đều row-wise
+  # arith (P1) — toán tử số học trên các ô CÙNG DÒNG:
+  op: "+" | "-" | "*"         # "/" chỉ thêm khi generic _vec hỗ trợ + parity xanh
+  operands: list[str]            # tên cột nguồn (theo header frame)
+  # func (P2) — hàm Excel trên các ô CÙNG DÒNG:
+  func: "ROUND"|"MAX"|"MIN"|"SUM"|"ABS"|"IF"
+  args: list[ColRef | Literal | FormulaSpec]   # lồng được, vẫn chỉ cùng dòng
+
+# KHÔNG có kind="agg": cột từ aggregate = VALUE_ONLY (R-10/R-13).</pre>
+        <p class="muted">Mọi <code>FormulaSpec</code> đều <strong>row-wise</strong> — chỉ tham chiếu ô trong
+          <em>cùng một dòng</em>. Đây là bất biến làm cho việc dịch an toàn: không cần biết biên vùng/biên nhóm.</p></li>
+      <li><strong><code>ColumnLineage</code></strong>: immutable map
+        <code>column → FormulaSpec | VALUE_ONLY</code>. Interpreter giữ
+        <code>lineage_by_ref[op_id/op_id.output]</code> song song với namespace; branch không cross-talk.
+        Canonical composer tạo <strong>một op/một agent</strong>, nên lineage còn đi qua activity boundary bằng
+        reserved metadata trong frame-envelope/TableRef; pandas <code>attrs</code> chỉ là in-process carrier.
+        Report terminal không expose sidecar trong public JSON.</li>
+      <li><strong>Transfer registry</strong>: pure function theo kind nhận input lineage + params + final output columns
+        và trả snapshot mới. <code>filter/sort</code> giữ lineage; <code>derive</code> replace target;
+        <code>rename/drop</code> remap; <code>merge/join</code> theo final suffix shape; <code>aggregate</code>
+        tạo output với aggregate columns = <code>VALUE_ONLY</code>. Kind chưa có rule → invalidate fail-safe.</li>
+      <li><strong><code>FormulaExportPlan</code></strong>: immutable kết quả planning trước khi ghi ô đầu tiên,
+        gồm file mode, per-column eligibility/formula, operand conversions và structured warnings.</li>
+      <li><strong>Writer result</strong>: trả structured result
+        <code>{size, formula_mode, warnings}</code> để materializer persist warning vào run trace/audit;
+        không để warning chỉ nằm trong log nội bộ.</li>
+    </ul>
+
+    <h3>Formula planning + writer (openpyxl)</h3>
+    <ol>
+      <li><strong>Planner</strong> nhận value frame + lineage snapshot + final layout; tính map
+        <code>column → Excel coordinate</code> và dependency graph.</li>
+      <li>Gate từng cột trước writer:
+        <ul>
+          <li>đủ operand trong layout (R-2), không <code>VALUE_ONLY</code>, kind/operator whitelist (R-3/R-10);</li>
+          <li>target không nằm trong dependency closure — trực tiếp hoặc gián tiếp (R-14);</li>
+          <li>numeric conversion dùng cùng parser runtime và đạt cell-level parity; nếu không → value-only (R-9);</li>
+          <li>formula/literal render hợp lệ, escape chuỗi Excel, không vượt giới hạn workbook.</li>
+          <li>với Phase 2, evaluator Excel-semantics so kết quả công thức dự kiến với value frame trên mọi row;
+            lệch parity (đặc biệt Python half-even <code>round</code> và Excel <code>ROUND</code>) → value-only;</li>
+          <li>chỉ <code>num()</code> và structured <code>_vec</code> được phép coercion chuỗi số; biểu thức text
+            trần không bị đổi semantics im lặng. So sánh Phase 2 giới hạn numeric để tránh Excel so text khác Python.</li>
+        </ul>
+      </li>
+      <li>Chốt <code>FormulaExportPlan</code> một lần: vượt safety budget → file value-only; nếu mode bật,
+        cột eligible phải formula ở mọi data-row. Budget riêng phải dựa benchmark số formula cells/file-size/latency,
+        không mượn <code>MAX_PREDICATE_ROWS</code> chỉ vì sẵn có.</li>
+      <li>Writer ghi header + values, áp conversion đã được plan duyệt, render một công thức chuẩn rồi dùng
+        <code>Translator</code> cho A1 refs theo dòng. Writer không tự quyết business eligibility.</li>
+      <li>Set <code>CalcProperties(calcMode="auto", fullCalcOnLoad=True, ...)</code>; chỉ bật
+        <code>forceFullCalc/calcOnSave</code> nếu compatibility test + benchmark chấp nhận.</li>
+      <li>Lỗi planning dự kiến → value-only + structured warning. Lỗi writer bất ngờ → fail-loud hoặc fallback
+        legacy writer có warning; tuyệt đối không silent mất artifact. Sau đó temp file → MinIO như cũ.</li>
+    </ol>
+
+    <h3>Rủi ro &amp; quyết định đã chốt</h3>
+    <ul>
+      <li><strong>openpyxl không lưu giá trị cache cho ô công thức</strong> (verified Context7): đọc headless
+        <code>data_only=True</code> ra None tới khi Excel mở &amp; lưu. → Chấp nhận: verify nội bộ dùng frame
+        giá trị (R-4); Excel/LibreOffice được compatibility-test với calc properties (R-7). Không hứa cho mọi app.</li>
+      <li><strong>Tham chiếu phụ thuộc layout cuối:</strong> tính chữ cái cột sau khi <code>report</code> chọn/đảo
+        cột; offset header +1 dòng.</li>
+      <li><strong>Frame lớn:</strong> mỗi dòng một công thức → nhiều formula cells. Safety budget phải được chốt
+        từ benchmark latency/memory/file-size; <code>MAX_PREDICATE_ROWS</code> là cap của predicate engine,
+        không tự động là cap đúng cho xlsx. Vượt budget → toàn file value-only + structured warning.</li>
+      <li><strong>Branch/merge:</strong> lineage đi theo đúng namespace ref. Hai output có cột cùng tên không dùng
+        chung metadata; merge/rename/drop dùng final output shape, không đoán mapping.</li>
+      <li><strong>Overwrite/cycle:</strong> derive ghi đè operand hoặc dependency cycle không thể giữ snapshot cũ
+        trong cùng cell Excel → planner gắn value-only, không sinh circular reference.</li>
+      <li><strong>Chained consumption:</strong> nếu file công thức bị nạp lại làm input step sau
+        (<code>artifact_data</code>) → ô công thức đọc ra rỗng. <strong>Chốt:</strong> report là <em>terminal
+        by contract</em>; không thêm máy móc mới. Guard all-null hiện có
+        (<code>derive_column._post_plan_guards</code> R-11) sẽ fail-loud nếu ai đó thật sự nạp ngược.</li>
+    </ul>
+
+    <h3>Technology verification (official docs; Context7 recheck gate trước code)</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest stable</th><th>Điểm verify</th><th>Status</th></tr>
+      <tr>
+        <td>openpyxl</td><td>&gt;=3.1 (pin repo)</td><td>3.1.5</td>
+        <td>Ghi công thức bằng gán chuỗi <code>ws["C2"]="=A2-B2"</code>; <code>formula.translate.Translator</code>
+          dịch ref theo dòng; ô công thức không có cached value (<code>data_only</code>→None);
+          <code>CalcProperties</code> hỗ trợ <code>calcMode/fullCalcOnLoad/forceFullCalc/calcOnSave</code>;
+          Translator chỉ hỗ trợ A1 references, không defined names. Repo cần bounded/exact lock thay vì pin mở vô hạn.</td>
+        <td><span class="ok">PLANNING OK</span><br><span class="muted">Recheck Context7 trước implement theo steering.</span></td>
+      </tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════ TASKS ═══════════════════════ -->
+  <h2>Tasks <span class="gate">Gate: approve trước khi implement</span></h2>
+  <section class="card">
+    <h3>Phase 1 — Base (toán từng dòng) <span class="phase ph1">P1</span></h3>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Thêm immutable <code>FormulaSpec</code>, <code>VALUE_ONLY</code>,
+        <code>ColumnLineage</code>; thêm <code>column_lineage=None</code> vào <code>ReportArtifact</code> và test legacy-path.</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>Interpreter-owned <code>lineage_by_ref</code> song song namespace; copy snapshot theo đúng
+        <code>input_ref</code>, bind cho cả <code>op_id</code>/<code>op_id.output</code>; test branch cùng tên cột.</td><td>M</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>Transfer registry pure/generic: preserve cho row-only ops; derive replace target;
+        rename/drop remap; merge/join theo final shape; unknown mapping invalidate fail-safe.</td><td>M</td><td>T-2</td><td>✅</td></tr>
+      <tr><td>T-4</td><td>Aggregate transfer tạo lineage output mới và tombstone mọi aggregation output
+        <code>VALUE_ONLY</code>; test B-1, B-2 và stale formula bị overwrite.</td><td>M</td><td>T-3</td><td>✅</td></tr>
+      <tr><td>T-5</td><td>Report snapshot lineage từ đúng input ref, lọc theo final columns và gắn vào artifact;
+        không để op mutate <code>ctx.extra</code>.</td><td>M</td><td>T-3,T-4</td><td>✅</td></tr>
+      <tr><td>T-6</td><td>Implement pure <code>FormulaExportPlanner</code>: operand/layout gate, dependency graph + cycle gate,
+        numeric-parity policy, per-column eligibility, file safety budget. Literal/func args thuộc Phase 2.</td><td>M</td><td>T-1,T-5</td><td>✅</td></tr>
+      <tr><td>T-7</td><td>Benchmark formula-cell count/file-size/latency để chốt budget config ở Settings;
+        không reuse <code>MAX_PREDICATE_ROWS</code>. Evidence local: 10k≈0.98s/0.18MB;
+        50k≈5.01s/0.87MB; 100k≈10.40s/1.74MB. Runtime config hiện tại dùng cap 500k formula cells;
+        có thể override bằng env.</td><td>M/A</td><td>T-6</td><td>✅</td></tr>
+      <tr><td>T-8</td><td>Writer thực thi immutable plan: legacy path khi lineage=None, Translator A1 per-row,
+        calc properties explicit; structured writer result + warning propagation về run trace.</td><td>M</td><td>T-6,T-7</td><td>✅</td></tr>
+      <tr><td>T-9</td><td>Materializer chỉ route <code>.xlsx</code>; <code>.xls</code> reject/normalize; CSV không đổi.
+        Writer lỗi bất ngờ fail-loud hoặc fallback legacy có warning, không silent mất artifact.</td><td>M</td><td>T-8</td><td>✅</td></tr>
+      <tr><td>T-10</td><td>Test P1 matrix: branch/merge/rename/drop/aggregate overwrite, direct+indirect cycle,
+        missing operand, mixed numeric/text/null/leading-zero/locale, all rows eligible, warning contract;
+        canonical one-op-per-agent JSON boundary.</td><td>M</td><td>T-9</td><td>✅</td></tr>
+      <tr><td>T-11</td><td><strong>DỪNG — Phase 1 gate:</strong> focused tests + E2E kind cluster; mở file thật bằng
+        Excel và LibreOffice, sửa source cell, verify recalc + inspect workbook XML.</td><td>B/A</td><td>T-10</td><td>✅</td></tr>
+    </table>
+    <h3>Phase 2 — Nâng cao (hàm Excel theo dòng) <span class="phase ph2">P2</span></h3>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-12</td><td>Translator biểu thức → <code>FormulaSpec(kind="func")</code>: đi AST của per-row expr, dịch
+        <strong>chỉ</strong> tập whitelist (<code>abs, round, min, max, sum, num</code> + toán tử so sánh/điều kiện; tham chiếu
+        cột qua tên hoặc <code>col['…']</code>). Ngoài whitelist → không sinh spec (R-3), không đoán.</td><td>M</td><td>T-11</td><td>✅</td></tr>
+      <tr><td>T-13</td><td>Planner render <code>kind="func"</code> đệ quy, escape literal/type-check args;
+        writer tái dùng đúng một cơ chế Translator per-row.</td><td>M</td><td>T-12</td><td>✅</td></tr>
+      <tr><td>T-14</td><td>Test P2 whitelist/outside-whitelist, nested args/string escaping, recalc;
+        regression toàn bộ R-10..R-14.</td><td>M</td><td>T-13</td><td>✅</td></tr>
+      <tr><td>T-15</td><td>Senior review loop + scope/boundary/tech-freshness; code-health, security scan,
+        kind-cluster E2E; techdebt ledger cho finding ngoài scope.</td><td>M/A</td><td>T-14</td><td>✅</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked · Owner: B=human vision, M=AI maker, A=human approver.</p>
+  </section>
+
+  <!-- ═══════════════════════ VERIFICATION ═══════════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><strong>R-1/R-7:</strong> E2E qua kind cluster — chạy agent sinh report .xlsx, tải về, mở bằng Excel/LibreOffice,
+        xác nhận cột dẫn xuất là công thức và tự tính lại khi sửa ô nguồn.</li>
+      <li><strong>R-2:</strong> unit test — spec dẫn xuất <code>CL=A−B</code>; report chọn (A,B,CL) → công thức;
+        report chỉ chọn (CL) → giá trị số.</li>
+      <li><strong>R-3:</strong> unit test — cột per-row expr / <code>dt_*</code> không sinh FormulaSpec → xuất giá trị.</li>
+      <li><strong>R-4:</strong> golden-gate / trial verify trên frame giá trị vẫn xanh; không step nào đọc formulas.</li>
+      <li><strong>R-5:</strong> CSV giữ legacy behavior; <code>.xls</code> reject/normalize, không có xlsx bytes mang sai extension.</li>
+      <li><strong>R-6:</strong> report không lineage đi đúng legacy writer; compare workbook structure/cell type/value,
+        không compare raw ZIP bytes.</li>
+      <li><strong>R-9:</strong> test parity cho numeric, mixed, blank/null, leading-zero, thousand/decimal separator;
+        không an toàn → giữ raw operand + derived value-only.</li>
+      <li><strong>Giới hạn (document):</strong> đọc lại file bằng <code>read_excel(data_only=True)</code> trả None cho
+        ô công thức — đây là hành vi openpyxl, không phải bug. Verify nội bộ luôn dùng frame giá trị.</li>
+      <li><strong>R-10:</strong> unit test 2 bẫy — B-1 <code>{field:"Tien", as:"Tien"}</code> → cột
+        <code>Tien</code> xuất <em>giá trị</em>, KHÔNG có <code>=SUM</code>; B-2 aggregate→merge→report → cột tổng
+        xuất giá trị, không sinh công thức trỏ cả cột.</li>
+      <li><strong>R-11:</strong> formula mode bật → mọi row của từng cột eligible là formula, cột ineligible vẫn value;
+        vượt budget → toàn file value-only + structured warning. Không có eligible column bị trộn.</li>
+      <li><strong>R-12:</strong> hai branch cùng tên <code>CL</code> nhưng công thức khác; mỗi report lấy đúng lineage input-ref.</li>
+      <li><strong>R-13:</strong> rename/drop/merge suffix đúng lineage; aggregate overwrite tạo <code>VALUE_ONLY</code>;
+        operation mapping không rõ không giữ metadata stale.</li>
+      <li><strong>R-14:</strong> direct self-overwrite và indirect dependency cycle đều value-only + warning;
+        inspect workbook xác nhận không circular formula.</li>
+      <li><strong>Writer boundary:</strong> warning xuất hiện trong run trace/audit; writer failure không làm artifact
+        biến mất im lặng. Workbook XML có calc properties đã chốt.</li>
+      <li><strong>R-8 (P2):</strong> unit + E2E — <code>round(A*B,2)</code>→<code>=ROUND</code>,
+        <code>max(A,B)</code>→<code>=MAX</code>; biểu thức ngoài whitelist → giá trị; recalc đúng khi sửa ô nguồn.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════ OPEN QUESTIONS ═══════════════════════ -->
+  <h2>Open Questions — <span class="lock">ĐÃ CHỐT HẾT (0 câu mở)</span></h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Nếu file công thức bị nạp lại làm input của step sau (re-ingest qua
+        <code>artifact_data</code>) mà ô công thức đọc ra rỗng: fail-loud hay tự dùng giá trị?</td>
+        <td><strong>CHỐT: terminal by contract, không thêm máy móc mới.</strong> Report là điểm cuối. Guard all-null
+          hiện có (<code>derive_column._post_plan_guards</code>) đã fail-loud nếu ai đó nạp ngược thật. Không viết
+          detector riêng (tránh máy móc dư cho ca gần-như-không-xảy-ra).</td><td>2026-08-10</td></tr>
+      <tr><td>OQ-2</td><td>Công thức tổng hợp vùng (group-by) cần biên dòng của nhóm — đặt dòng tổng ở đâu?</td>
+        <td><strong>CHỐT: SCOPE OUT khỏi spec này</strong> (không hoãn — loại bỏ). <code>aggregate</code> sinh
+          <em>bảng tóm tắt riêng</em>, dòng chi tiết đã bị thu gọn ⇒ không có vùng để trỏ. Thay bằng luật cứng
+          <strong>R-10</strong> (cột aggregate luôn là giá trị) vì gate R-2 có thể lọt ở 2 bẫy B-1/B-2 (§Design).
+          "Kiểu 2" định nghĩa lại = <strong>hàm Excel theo dòng</strong> (R-8). Báo cáo "chi tiết kèm dòng Tổng" nếu
+          cần sau này = report layout mới ⇒ spec riêng.</td><td>2026-08-10</td></tr>
+      <tr><td>OQ-3</td><td>Ngưỡng số dòng tối đa còn ghi công thức?</td>
+        <td><strong>CHỐT v3: ghi hết mọi dòng của cột eligible theo mặc định.</strong> Safety budget riêng của writer
+          được chốt bằng benchmark formula-cell count/file-size/latency, không mặc định reuse
+          <code>MAX_PREDICATE_ROWS</code>. Vượt budget → toàn file value-only + structured warning;
+          không bao giờ trộn trong một eligible column.</td><td>2026-08-11</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════ REFERENCES ═══════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Value/formula source: <code>services/runtime/operations/derive_column.py</code> (<code>_vec</code>),
+        <code>operations/aggregate.py</code> (agg spec).</li>
+      <li>Artifact contract: <code>services/runtime/operations/base.py</code> (<code>ReportArtifact</code>),
+        <code>operations/report.py</code>.</li>
+      <li>Writer + materialize: <code>services/runtime/perf/artifact_streamer.py</code>,
+        <code>services/runtime/specs/run_agent_spec_exec.py::_materialize_report_artifacts</code>.</li>
+      <li>Interpreter namespace + lineage-by-ref owner: <code>services/runtime/specs/interpreter.py</code>.</li>
+      <li>openpyxl 3.1 formula Translator (A1 refs only; no defined names) + CalcProperties;
+        PyPI stable 3.1.5, verified 2026-08-11.</li>
+      <li>Steering: <code>harness-first.md</code> (Context/Orchestration increment),
+        <code>architecture-conformance.md</code> (generic-tier, no per-case),
+        <code>working-model.md</code> (plan-first, phase split).</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════ REVIEWER LOG (append-only) ═══════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-08-10</h3>
+    <p>Draft khởi tạo. Chờ approve 3 gate (Requirements / Design / Tasks). Chưa có code.</p>
+    <h3>Pass 2 — 2026-08-10 (chốt Open Questions)</h3>
+    <p>Đóng toàn bộ 3 OQ thành quyết định — spec không còn mục "để sau". Thay đổi thực chất:</p>
+    <ul>
+      <li><strong>Phát hiện khi verify code</strong> (<code>_plan_aggregate</code>): <code>as == field</code> được
+        phép ⇒ gate "đủ cột nguyên liệu" (R-2) <em>không</em> tự loại được ca aggregate ⇒ nếu chỉ dựa R-2 sẽ sinh
+        <code>=SUM</code> cộng lại số đã cộng (silent-wrong). Cùng đó, pattern aggregate→merge có thật trong repo
+        tạo bẫy thứ hai. ⇒ Thêm <strong>R-10</strong> làm luật cứng ở collector thay vì tin vào gate.</li>
+      <li><strong>Phase 2 định nghĩa lại</strong>: từ "tổng hợp vùng" → "hàm Excel theo dòng"
+        (<code>ROUND/MAX/MIN/SUM/ABS/IF</code> cùng dòng). Giữ được tinh thần "không chỉ <code>+ − ×</code>" mà
+        tránh hẳn class bug biên-vùng/biên-nhóm. Mọi <code>FormulaSpec</code> nay bất biến <em>row-wise</em>.</li>
+      <li><strong>R-11 all-or-nothing</strong> thêm theo yêu cầu B: mặc định ghi hết; vượt van an toàn thì cả file
+        lùi về giá trị, tuyệt đối không trộn (chống ca người dùng sửa ô ở phần số chết mà tưởng đã cập nhật).</li>
+    </ul>
+    <p>Tasks giãn thành T-1..T-13 (P1: T-1..T-9 gồm 2 task luật cứng mới; P2: T-10..T-12; review: T-13).
+      <strong>Chưa có code — vẫn chờ approve gate.</strong></p>
+    <h3>Pass 3 — 2026-08-11 (generic-tier / boundary review)</h3>
+    <p>Review đối chiếu interpreter namespace, operation contracts, writer/materializer và openpyxl official docs.
+      Kết luận hướng sidecar đúng nhưng global <code>column_formulas</code> chưa đủ cho branch/merge và có nguy cơ
+      stale provenance/circular reference. Spec được nâng lên lineage theo từng output-ref:</p>
+    <ul>
+      <li>Thêm R-12..R-14; <code>ColumnLineage</code> immutable + <code>VALUE_ONLY</code> tombstone;
+        transfer registry cho derive/rename/drop/merge/aggregate và fail-safe invalidation.</li>
+      <li>Tách pure <code>FormulaExportPlanner</code> khỏi writer; planner chịu eligibility, dependency cycle,
+        numeric parity, safety budget. Writer chỉ thực thi immutable plan.</li>
+      <li>Làm rõ R-11: file mode quyết định một lần, mọi row của cột eligible đồng nhất; cột ineligible vẫn value.
+        Warning có structured boundary về run trace, không log-only.</li>
+      <li>Scope chỉ <code>.xlsx</code>; bỏ giả định division có <code>_vec</code>; recalc properties explicit;
+        bỏ raw-byte equality và bỏ việc mượn <code>MAX_PREDICATE_ROWS</code> khi chưa benchmark.</li>
+    </ul>
+    <p>Tasks tái cấu trúc thành T-1..T-15. <strong>Docs-only; chưa implement và chưa lưu approval state trong HTML.</strong></p>
+    <h3>Pass 4 — 2026-08-11 (Phase 1 implementation + boundary patch)</h3>
+    <p>Requirements/Design/Tasks được human approve. Implement T-1..T-10 và dừng trước T-11 theo yêu cầu B/A.</p>
+    <ul>
+      <li><strong>Boundary finding đã tự patch:</strong> canonical <code>op_to_agent</code> tạo một op/một agent;
+        lineage chỉ sống trong một interpreter run sẽ mất trước report. Bổ sung JSON-native lineage metadata qua
+        frame-envelope/TableRef, restore tại table-input seam; test derive-agent → JSON boundary → report-agent.</li>
+      <li>Pure Phase-1 matrix: 12/12 pass; legacy table-transport probes 9/9 pass; artifact streamer regressions 6/6 pass;
+        Ruff changed-files pass. Object-store workbook probe xác nhận formula mọi row + numeric operand + calcPr.</li>
+      <li>Benchmark local: 10k formula cells ≈0.98s/0.18MB; 50k≈5.01s/0.87MB;
+        100k≈10.40s/1.74MB. Config hiện tại: <code>AGENTOPS_XLSX_FORMULA_MAX_CELLS=500000</code>.</li>
+      <li>Pytest harness chuẩn chưa chạy được vì PG-only DSN port-forward <code>127.0.0.1:5433</code> timeout;
+        không tự rebuild kind. <strong>T-11 vẫn pending</strong>: B/A rebuild kind và chạy E2E UI Excel/LibreOffice.</li>
+    </ul>
+    <p><strong>Phase 2 T-12..T-15 hoàn tất.</strong></p>
+    <h3>Pass 5 — 2026-08-11 (Phase 1 UI/E2E acceptance)</h3>
+    <p>B/A xác nhận đã chạy và pass toàn bộ kịch bản Phase 1: công thức sống, recalc, all-or-nothing
+      theo cột và fallback an toàn. T-11 đóng; Phase 1 hoàn tất.</p>
+    <h3>Pass 6 — 2026-08-11 (Phase 2 implementation + self-review)</h3>
+    <ul>
+      <li>T-12: AST closed-whitelist cho <code>abs/round/min/max/sum/num</code>, arithmetic lồng,
+        numeric comparison và conditional expression; bare name + <code>col['…']</code>; ngoài whitelist
+        tombstone value-only.</li>
+      <li>T-13: nested <code>FormulaColumnRef | literal | FormulaSpec</code> serialize JSON-native qua canonical
+        one-op-per-agent boundary; planner type-check + escape literal; writer vẫn dùng một A1 Translator.</li>
+      <li><strong>[P1] self-review fix:</strong> downstream formula bị freeze khi upstream derived formula
+        ineligible nay cũng fallback; result-parity gate bắt khác biệt Python/Excel ROUND; coercion chỉ qua
+        <code>num()</code>/<code>_vec</code>, không tự đổi so sánh chuỗi thành số.</li>
+      <li>Focused + writer/transport regression: <strong>64 passed</strong>; Ruff changed-files pass.
+        Standard PG harness chưa chạy trong bước pure test; kind E2E thuộc T-15.</li>
+    </ul>
+    <h3>Pass 7 — 2026-08-11 (Phase 2 final local review)</h3>
+    <ul>
+      <li><strong>Scope:</strong> T-12/T-13/T-14 đủ code + test + canonical boundary; T-15 chưa đóng vì
+        kind-cluster UI/E2E cần B/A chạy trên image mới.</li>
+      <li><strong>Boundary:</strong> AST IR → lineage JSON → frame-envelope/TableRef → report artifact → planner
+        đã trace bằng integration test; workbook save/reopen giữ nested formula và calc properties.</li>
+      <li><strong>Code health:</strong> tách test Phase 2 để mọi file mới/chạm sâu đều dưới 500 LOC;
+        owner cũ quá cap đã được ghi ở TD-0153/TD-0114, không refactor lệch scope.</li>
+      <li><strong>Tech freshness:</strong> không thêm dependency/API mới; tiếp tục openpyxl 3.1.5 + A1 Translator
+        đã verify trong Design. Ruff + format sạch; 64 tests pass sau review fixes.</li>
+      <li><strong>Security:</strong> pattern + semantic scan các file feature không thấy secret/PII mới;
+        hai localhost Postgres dev DSN có sẵn trong config là test/dev fixture, không phải credential production.</li>
+    </ul>
+    <h3>Pass 8 — 2026-08-11 (Phase 2 kind/UI E2E acceptance)</h3>
+    <ul>
+      <li>B/A xác nhận công thức Phase 2 pass trên UI/Excel. Pod API/worker mới đều Running, 0 restart.</li>
+      <li>DB evidence: run <code>run_b4873c0fc2044d18</code> succeeded, error null; 5/5 run_steps succeeded;
+        artifact id 9, <code>bao_cao_giao_dich.xlsx</code>, 5.247 bytes, MIME xlsx; download endpoint trả 200.</li>
+      <li>Log không có formula fallback, formula-budget warning, traceback hay artifact/materialization error.
+        Warning pgvector local không liên quan feature.</li>
+      <li><strong>Finding ngoài scope:</strong> invocation audit FK fail cho dynamic step ids và registry seed fallback;
+        output không ảnh hưởng nhưng AgentOps telemetry bị mất. Đã ghi <strong>TD-0154 / P1</strong> theo ledger-first,
+        không patch lệch scope formula.</li>
+    </ul>
+
+    <h3>Pass 9 — 2026-08-11 (senior review độc lập · 10 finding · fix generic-tier)</h3>
+    <p>Review độc lập toàn bộ diff theo gate <em>dựng feature mới</em>: build-quality, harness-first,
+      architecture-conformance, scope-completeness, boundary-shape, test-integrity, code-health, security, E2E.
+      <strong>Build-quality verdict: GENERIC-ROOT-CAUSE</strong> — không có hardcode-to-pass / make-it-run / masking;
+      mọi fix keyed theo <em>kind/loại object</em>, không theo tên cột/workflow/use case.</p>
+
+    <h4>Hai P1 ở boundary — đều là "một object, hai phép chiếu lệch nhau"</h4>
+    <ul>
+      <li><strong>[P1] Snapshot rỗng đổi wire shape toàn cục.</strong> <code>interpreter</code> gọi
+        <code>attach_lineage</code> vô điều kiện; lineage rỗng ⇒ <code>lineage_to_dict()</code> = <code>{}</code>, và
+        <code>{} is not None</code> ⇒ <code>frame_to_inline</code> trả frame-envelope cho <strong>mọi</strong> frame
+        non-empty. Reproduce: một workflow chỉ có <code>transform/dedupe</code> (không formula nào) vẫn ra
+        <code>{__kind__, columns, records, _column_lineage:{}}</code> thay vì <code>records</code> list — vỡ <strong>R-6</strong>
+        và vỡ chính docstring mà MR giữ lại ("the UNCHANGED legacy wire shape"). Cùng lỗi ghi
+        <code>ref["_column_lineage"]={}</code> vào TableRef ở <code>spill_frame</code>.
+        <br /><em>Fix generic:</em> <code>lineage_payload()</code> — MỘT luật "rỗng ⇒ không có sidecar" dùng chung cho
+        cả ba carrier (frame <code>attrs</code> · frame-envelope · TableRef). <code>attach_lineage</code> nay
+        <strong>xóa</strong> carrier khi rỗng thay vì ghi <code>{}</code>, đồng thời chặn stale provenance kế thừa qua
+        pandas <code>attrs</code> propagation (đúng ý R-13).</li>
+      <li><strong>[P1] Sidecar lọt vào <code>outputs_json</code> dạng chuỗi <code>repr()</code>.</strong>
+        <code>jsonsafe_outputs</code> chạy <code>spill_if_large</code> <em>trước</em> <code>_coerce</code>;
+        <code>spill_if_large._walk</code> mirror mọi object có <code>.frame</code> thành dict bằng <code>vars(v)</code> ⇒
+        publish cả <code>column_lineage</code>, và sau bước đó object đã là <code>dict</code> nên nhánh
+        <code>isinstance(v, ReportArtifact)</code> (nhánh có nhiệm vụ bỏ sidecar) <strong>không bao giờ chạy</strong>;
+        <code>json.dumps(default=str)</code> biến MappingProxy <code>entries</code> thành repr Python.
+        Docstring của <code>spill_if_large</code> tự khẳng định "<code>_coerce</code> would produce the identical dict
+        shape, so parity holds" — giả định đó vỡ đúng lúc <code>column_lineage</code> được thêm vào.
+        <br /><em>Fix generic:</em> <code>ReportArtifact.public_dict()</code> — MỘT phép chiếu công khai đặt trên chính
+        object, dùng ở cả <code>_coerce</code> và spill mirror ⇒ field mới <strong>private by default</strong>.
+        Thêm <code>detach_lineage()</code> xóa transport carrier trên frame của report (terminal by contract theo OQ-1;
+        materializer đọc <code>artifact.column_lineage</code>) — zero-copy, an toàn với frame cỡ 516MB vì pandas cấp
+        mỗi frame dẫn xuất một <code>attrs</code> dict riêng (đã đo).
+        <br /><em>Vì sao test cũ xanh giả:</em> <code>test_jsonsafe_output_omits_internal_lineage_sidecar</code> gọi
+        <code>jsonsafe_outputs</code> KHÔNG truyền <code>run_id/step_id</code> và chạy không có object store ⇒ nhánh
+        spill bị bỏ hẳn. Test verify một đường mà production không bao giờ đi.</li>
+    </ul>
+
+    <h4>Finding còn lại</h4>
+    <ul>
+      <li><strong>[P2]</strong> Acceptance R-10 đòi "unit test cho cả 2 ca bẫy" nhưng chỉ có 1 assertion tombstone chung.
+        Hành vi đã đúng (đo được: B-1 ⇒ <code>ValueOnly</code>; B-2 ⇒ vế tổng <code>Tien_y</code> <code>ValueOnly</code>,
+        planner disabled, không sinh <code>=SUM</code> cả cột) — thiếu <em>pin</em>. Thêm test tường minh cho B-1/B-2.</li>
+      <li><strong>[P2]</strong> Outer <code>except</code> của materializer chỉ log ⇒ artifact mất mà run trace sạch trơn,
+        trái contract "không silent mất artifact". Nay đẩy warning vào <code>warnings_out</code>, chỉ mang
+        <strong>exception type</strong> — không tạo sink raw-exception mới (theo hướng TD-0149).</li>
+      <li><strong>[P2]</strong> TD-0153 ghi <code>Open</code> trong khi thực chất là hoãn theo quyết định của B ⇒ đổi
+        <code>Deferred</code> + lý do + LOC thực tế. Tách 2 orchestration file &gt;500 LOC phải đi MR riêng có spec.</li>
+      <li><strong>[P3]</strong> Nhánh <code>filter</code>/<code>join</code> trong transfer registry là dead code — hai verb
+        này bị <code>work_chain.TRANSFORM_OP_TO_PRIMITIVE</code> lower (filter→transform, join→merge) trước khi spec tới
+        interpreter. Xóa + comment neo lại sự thật đó.</li>
+      <li><strong>[P3]</strong> <code>mode="union"</code> rơi vào nhánh join ⇒ formula của một vế lan sang rows vế kia;
+        parity gate <em>tình cờ</em> bắt được khi giá trị lệch. Nay <code>union</code> gộp vào nhánh <code>concat</code>
+        (đòi cả hai vế đồng thuận) — đúng tầng transfer rule, không dựa vào lưới đỡ.</li>
+      <li><strong>[P3]</strong> <code>ext</code> tính hai lần trong materializer; <code>.gitignore</code> lệch section +
+        mất newline cuối file.</li>
+      <li><strong>[P3]</strong> Perf: <code>Translator</code> khởi tạo mỗi ô (nay 1/cột); <code>frame.iloc[row][col]</code>
+        dựng Series cả dòng mỗi cell (nay <code>frame[col].iloc[row]</code>, không object-upcast frame mixed-dtype);
+        parity gate lấy cột target một lần. Guard <code>frame.empty</code> sửa để workbook 0 dòng <strong>vẫn</strong>
+        được set calc properties.</li>
+    </ul>
+
+    <h4>Verification</h4>
+    <ul>
+      <li><strong>Test-integrity:</strong> 71 passed (formula P1+P2 · table-transport · artifact-streamer) sau toàn bộ patch;
+        golden 7 usecase suite <strong>74 passed</strong> (R-4: frame giá trị vẫn là SoT). Ruff sạch.</li>
+      <li><strong>Detector (chống test tautology):</strong> 9 mutation inject → <strong>9 RED</strong> — aggregate tombstone,
+        cycle gate, budget gate, <code>lineage_payload</code>, union rule, spill mirror về <code>vars()</code>,
+        <code>public_dict</code> publish lại sidecar, <code>detach_lineage</code> bỏ đi.</li>
+      <li><strong>E2E kind (<code>run_7e37fbb04ab6443a</code>):</strong> succeeded, 5/5 step succeeded, log 0 traceback và
+        0 warning formula/budget/materialization. Shape persisted đúng invariant:
+        <code>file_giao_dich</code> ⇒ <code>records[5]</code> (không sidecar);
+        các step derive ⇒ envelope mang lineage JSON-native tích lũy 1→2→3 cột (đây là <em>cơ chế transport</em> để
+        provenance qua được biên one-op-per-agent);
+        <code>report_output</code> ⇒ <code>{columns, filename, format, frame, row_count}</code> —
+        <strong>không</strong> <code>column_lineage</code>, <strong>không</strong> chuỗi <code>repr</code>.
+        Artifact <code>bao_cao_ket_qua.xlsx</code> (5.247 bytes): cột D/E/F thuần <code>data_type='f'</code> mọi data-row
+        (<code>=ROUND((B2-C2),2)</code>, <code>=MAX(B2,C2)</code>, <code>=IF((B2&gt;C2),"Lai","Khong_lai")</code>),
+        cột A/B/C/G thuần value ⇒ R-11 không trộn trong cột eligible; <code>calcPr</code> auto/fullCalcOnLoad/calcOnSave.
+        B/A xác nhận recalc khi sửa ô nguồn trên UI/Excel.</li>
+      <li><strong>Security:</strong> scan pattern + PII trên toàn bộ file feature — 0 match trong diff. Ba match trong
+        <code>config.py</code> (2 dev DSN localhost, 1 literal dev-secret tự mô tả) là dòng pre-existing ngoài diff.</li>
+      <li><strong>Tech-freshness (Context7):</strong> openpyxl 3.1.5 = latest stable; <code>Translator.translate_formula</code>
+        (A1-only, không defined names) và <code>CalcProperties(calcMode/fullCalcOnLoad/calcOnSave)</code> khớp docs stable,
+        không deprecated. Pin <code>openpyxl&gt;=3.1</code> vẫn mở vô hạn — là dependency policy, ngoài scope feature.</li>
+      <li><strong>Phạm vi test — đã phủ đủ mọi lớp, PostgreSQL thật, không mock hạ tầng:</strong>
+        reviewer chạy 71 test (formula P1+P2 · table-transport · artifact-streamer) + 74 golden + 9 detector;
+        <strong>B/A chạy độc lập trên kind <code>ho-agentops</code></strong> (PG pod
+        <code>postgres-postgresql-0</code> healthy): PG fresh-migration 3 passed + formula Phase 1–2 29 passed
+        (= trọn hai file test của feature) ⇒ <strong>32 passed / 0 failed</strong>, không sửa code hay worktree;
+        và <strong>full backend suite (<code>be-checks</code>) đã chạy pass</strong>. Không còn lớp test nào tồn đọng.</li>
+    </ul>
+
+    <p><strong>Verdict: APPROVED.</strong> 10/10 finding đã đóng ở generic tier — <strong>0 finding
+      [P0]–[P3] còn mở</strong>. T-1..T-15 hoàn tất; mọi lớp verification đã pass (unit · golden ·
+      detector mutation · PG thật · full backend suite · kind/UI E2E + recalc trong Excel).
+      Nợ ngoài scope đã ghi ledger đúng quy trình: <strong>TD-0153</strong> (file &gt;500 LOC pre-existing,
+      <em>Deferred</em> theo quyết định của B) và <strong>TD-0154</strong> (P1 — <code>agent_invocations</code>
+      FK cho dynamic step id + registry seed fallback; <em>Open</em>, không thuộc scope formula).
+      <strong>Spec này đóng.</strong></p>
+
+    <h3>Pass 10 — 2026-08-11 (reviewer patch · KhoiPD)</h3>
+    <p>Review chéo trên MR !409 sau khi đọc song song MR !408 (<code>derive-date-format</code>). Hai chỉnh sửa
+      nhỏ, không đổi hành vi formula:</p>
+    <ul>
+      <li><strong>[P2] TD-ID collision (ledger integrity).</strong> MR !408 và !409 tách nhánh cùng từ
+        <code>ci</code> (TD cuối = TD-0149) nên cả hai độc lập cấp <code>TD-0150/0151</code> → trùng ID khác nội dung,
+        sẽ đụng <code>TECHDEBT.md</code> + vi phạm luật ledger "ID không tái dùng". !408 giữ 0150–0152 (đăng ký trước),
+        nên !409 đổi số: file-split → <strong>TD-0153</strong>, AgentOps FK → <strong>TD-0154</strong> (cập nhật cả ledger,
+        SDD refs và MR description).</li>
+      <li><strong>[P3] Parity-gate perf short-circuit.</strong> <code>plan_formula_export</code> nay thoát sớm
+        value-only khi <code>len(frame) &gt; max_formula_cells</code> (một cột live tối thiểu tốn <code>len(frame)</code> ô),
+        tránh chạy parity O(rows) trên frame lớn sẽ bị budget loại — đồng thời làm kill-switch
+        <code>AGENTOPS_XLSX_FORMULA_MAX_CELLS=1</code> rẻ. Budget check đa-formula sau planning giữ nguyên; warning
+        "whole file is value-only" giữ nguyên (test <code>test_budget_falls_back_whole_file_not_partial_rows</code> vẫn xanh).</li>
+    </ul>
+    <p><strong>Không patch</strong> (giữ deferred có lý do): TD-0154 (AgentOps FK) là pre-existing platform boundary
+      ngoài diff !409, blast-radius rộng, phải E2E-verify — force-fix trong MR này rủi ro cao. Findings deferred của
+      !408 (per-op <code>column_formats</code>; FE/BE detection parity) cũng giữ ledger vì fix vội = silent-wrong/churn.
+      Tests sau patch: <code>formula P1+P2</code> vẫn pass; senior-review sub-agent + security-scan chạy trên diff.</p>
+  </section>
+
+</div>
+</body>
+</html>

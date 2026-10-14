@@ -1,0 +1,19 @@
+# Playwright (F1 UI re-audit) artifacts — transient, not committed.
+/test-results/
+/playwright-report/
+/blob-report/
+/.playwright/
+
+# Auth storageState holds a live bearer token — never commit.
+e2e/.auth/
+
+# Visual baselines render REAL production data (sample_data/BI_FPTShop.csv) into
+# the screenshots, so they must NOT be committed. Each dev regenerates them
+# locally with `npm run e2e:update` before running `npm run e2e`.
+e2e/screenshots/
+
+# Phase-3 usecase E2E per-screen screenshots — regenerated on each `npm run e2e`
+# (project `usecases`). Kept on disk for manual verification, not committed (large
+# binaries, regeneratable).
+e2e/artifacts/
+coverage/

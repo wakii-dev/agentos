@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plan — "Các bước xử lý" dùng chung xuyên 5 bước teams/new (Phương án A)</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--mut:#6e6e73;--line:#e5e5ea;--accent:#0071e3;--ok:#1a7f37;--warn:#9a6700;--bad:#b3261e;--card:#f5f5f7}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--fg:#f5f5f7;--mut:#a1a1a6;--line:#2c2c2e;--accent:#2997ff;--card:#1c1c1e}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;color:var(--fg);background:var(--bg)}
+.wrap{max-width:1000px;margin:0 auto;padding:64px 24px}
+h1{font-size:34px;letter-spacing:-.02em;margin:0 0 8px}h2{font-size:23px;margin:42px 0 12px;padding-top:16px;border-top:1px solid var(--line)}h3{font-size:17px;margin:20px 0 8px}
+.sub{color:var(--mut);font-size:18px;margin:0 0 8px}
+.card{background:var(--card);border-radius:14px;padding:16px 20px;margin:12px 0}
+code{font:13px/1.5 "SF Mono",ui-monospace,Menlo,monospace;background:var(--card);padding:1px 6px;border-radius:5px}
+pre{background:var(--card);border-radius:12px;padding:14px;overflow:auto;font:12.5px/1.5 "SF Mono",ui-monospace,Menlo,monospace}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:600}
+.ok{color:var(--ok);font-weight:700}.warn{color:var(--warn);font-weight:700}.bad{color:var(--bad);font-weight:700}
+.tag{display:inline-block;font-size:12px;padding:2px 9px;border-radius:20px;background:var(--card);color:var(--mut);border:1px solid var(--line)}
+ul,ol{margin:6px 0;padding-left:22px}li{margin:4px 0}
+.del{color:var(--bad)}.keep{color:var(--ok)}.fix{color:var(--accent)}
+</style></head><body><div class="wrap">
+
+<h1>"Các bước xử lý" dùng chung xuyên 5 bước teams/new</h1>
+<p class="sub">Phương án A — biến <code>OpChainEditor</code> thành component CHUNG (design-pattern: Presentational + Container), dùng nhất quán ở Phân tích → Đề xuất → Đặc tả; tôn trọng workflow 5-bước với kế thừa output→input step-by-step.</p>
+<p><span class="tag">branch: harden/uc10-succeed</span> <span class="tag">React 19.2 · TanStack Query 5.75 · react-intl 7.1 · TS 5.8 (Context7-verify khi code)</span></p>
+
+<h2>1 · Vấn đề (đã xác nhận trong code)</h2>
+<div class="card">
+<p>Hiện có <b>3 bề mặt sửa op khác nhau</b>, ra đời rời rạc:</p>
+<table>
+<tr><th>Bước</th><th>Component</th><th>Năng lực</th></tr>
+<tr><td>Phân tích (recruit)</td><td><code>OpChainEditor</code> (trong IntakePanel)</td><td>Thêm/xoá/đổi-thứ-tự bước + picker từng op + mẫu + dry-run. <b>Thân thiện.</b> Gắn chặt vào intake-session.</td></tr>
+<tr><td>Đề xuất (propose)</td><td><code>AgentOperationsList</code></td><td>Chỉ sửa <b>mô tả text</b> của op — không sửa tham số.</td></tr>
+<tr><td>Đặc tả (spec)</td><td><code>AgentSpecForm</code> bọc <code>AgentOpChainView</code></td><td>Picker thân thiện (Stage 3) nhưng chìm giữa inputs/outputs/schema/acceptance/raw → quá kỹ thuật.</td></tr>
+</table>
+<p class="bad">Nguyên nhân gốc: debt phân tầng lịch sử — 3 component không bao giờ được hợp nhất. Vi phạm DRY + thiếu design-pattern (đẻ function lẻ tẻ theo việc).</p>
+</div>
+
+<h2>2 · Bất biến phải tôn trọng — 5 bước là MỘT workflow</h2>
+<div class="card">
+<p><code>DraftState</code> (draftReducer.ts) ĐÃ là single-source-of-truth của workflow: <code>analysis → agents+graph → graph → trialResults → activationResult</code>. Mỗi bước đọc output bước trước từ đây; persist server-side; HYDRATE khi resume. <b>Kế thừa step-by-step đã có sẵn ở tầng state</b> — plan này KHÔNG được phá nó.</p>
+<p>Op-chain tồn tại ở 2 hình dạng theo bước (đây chính là lý do 2 editor):</p>
+<ul>
+<li><b>Trước khi dựng đội</b> (Phân tích/intake): MỘT chuỗi <code>intake.transforms[]</code> toàn-đội.</li>
+<li><b>Sau khi dựng đội</b> (Đề xuất→): op-chain THEO TỪNG agent <code>agent_spec.operations[]</code>.</li>
+</ul>
+<p>→ Component chung phải <b>data-agnostic</b>: chỉ biết "một danh sách operations + cột + callback", không biết nó là intake hay agent.</p>
+</div>
+
+<h2>3 · Thiết kế (Presentational + Container + shared shape-adapter)</h2>
+<div class="card">
+<h3>3.1 Tách lớp trình bày — <code>&lt;OpChainEditorCore&gt;</code> (data-agnostic, dùng chung)</h3>
+<p>Rút phần UI thuần của OpChainEditor (danh sách bước + <code>AddOpControl</code> + picker từng op qua <code>agentOpAdapter</code> + move/remove/reorder + ô dry-run tuỳ chọn) thành 1 component nhận props thuần:</p>
+<pre>interface OpChainEditorCoreProps {
+  operations: SpecOperation[];            // op-chain bất kỳ (intake hoặc agent)
+  columns: string[];                      // cột mẫu để picker gợi ý
+  onChange: (ops: SpecOperation[]) =&gt; void;   // emit chuỗi đã sửa (BE-shape)
+  onDryRun?: () =&gt; void;                  // tuỳ chọn — bước có dry-run mới truyền
+  onDetectColumns?: (file: File) =&gt; void; // tuỳ chọn — upload mẫu
+  readOnly?: boolean;
+}</pre>
+<p>KHÔNG gọi <code>/intake/*</code> bên trong. Dùng lại <code>agentOpAdapter.ts</code> (raise/lower op↔picker — đã round-trip-safe) làm lớp shape CHUNG cho cả 2 nguồn.</p>
+
+<h3>3.2 Hai Container nối vào nguồn dữ liệu của từng bước</h3>
+<table>
+<tr><th>Container</th><th>Bước</th><th>Nguồn / persist / dry-run</th></tr>
+<tr><td class="fix"><code>IntakeOpChainContainer</code></td><td>Phân tích</td><td><code>intake.transforms</code> · <code>/intake/sample-columns</code> · <code>/intake/dry-run</code> · <code>/intake/confirm</code></td></tr>
+<tr><td class="fix"><code>AgentOpChainContainer</code></td><td>Đề xuất + Đặc tả</td><td><code>agent_spec.operations</code> · <code>updateAgentSpec</code> (PATCH) · cột từ spec.inputs/mẫu · dry-run qua <code>/trial</code> (Mode A sample)</td></tr>
+</table>
+<p>Cả hai render cùng <code>&lt;OpChainEditorCore&gt;</code> → một trải nghiệm duy nhất.</p>
+
+<h3>3.3 Kế thừa step-by-step (không phá workflow)</h3>
+<ul>
+<li>Phân tích: sửa op-chain → <code>/intake/confirm</code> → reducer <code>TEAM_BUILT</code> (agents+graph) — như cũ.</li>
+<li>Đề xuất: <code>AgentOperationsList</code> đổi từ "sửa mô tả" → mở <code>AgentOpChainContainer</code> (cùng core) ngay trên card; lưu qua <code>updateAgentSpec</code> → <code>RELOAD</code>. Output (spec sửa) chảy sang Đặc tả/Orchestrate/Trial qua DraftState SoT y như hiện tại.</li>
+<li>Đặc tả: <code>AgentSpecForm</code> đưa <code>AgentOpChainContainer</code> (core) lên làm phần CHÍNH; dồn inputs/outputs/schema/acceptance/raw xuống <code>&lt;details data-testid="agent-spec-advanced"&gt;</code> (đã tồn tại).</li>
+</ul>
+</div>
+
+<h2>4 · Phạm vi GỠ / GIỮ / SỬA</h2>
+<table>
+<tr><td class="fix">SỬA/ TÁCH</td><td><code>OpChainEditor.tsx</code> → tách lõi <code>OpChainEditorCore.tsx</code> + <code>IntakeOpChainContainer.tsx</code> (giữ nguyên hành vi intake).</td></tr>
+<tr><td class="fix">THÊM</td><td><code>AgentOpChainContainer.tsx</code> (nâng <code>AgentOpChainView</code> Stage 3 lên đủ add/remove/reorder + dry-run, dùng core).</td></tr>
+<tr><td class="fix">SỬA</td><td><code>AgentSpecForm.tsx</code>: op-chain core lên chính, kỹ thuật xuống advanced. <code>AgentOperationsList.tsx</code>: mở editor core thay vì chỉ sửa mô tả.</td></tr>
+<tr><td class="keep">GIỮ</td><td><code>agentOpAdapter.ts</code> (shape-adapter chung), <code>OpChainPickers*.tsx</code>, <code>draftReducer.ts</code> (workflow SoT), mọi endpoint hiện có (không thêm endpoint mới).</td></tr>
+</table>
+
+<h2>5 · Stages (exit-gate verify bằng lệnh)</h2>
+<table>
+<tr><th>Stage</th><th>Việc</th><th>Exit gate</th></tr>
+<tr><td>A0</td><td>Tách <code>OpChainEditorCore</code> + <code>IntakeOpChainContainer</code> từ OpChainEditor; intake giữ NGUYÊN hành vi (refactor thuần).</td><td>tsc xanh; vitest OpChainEditor + intake tests xanh (0 đổi hành vi); token net-zero.</td></tr>
+<tr><td>A1</td><td><code>AgentOpChainContainer</code> + nâng AgentOpChainView (add/remove/reorder + dry-run) dùng core; round-trip-safe.</td><td>vitest mới: mọi op-kind editable/advanced + round-trip; tsc xanh.</td></tr>
+<tr><td>A2</td><td><code>AgentSpecForm</code> tái cấu trúc (core lên chính, kỹ thuật xuống advanced) + <code>AgentOperationsList</code> mở core.</td><td>vitest AgentSpecForm/AgentProfilePanel/AgentOperationsList xanh; Đặc tả hiện core như phần chính.</td></tr>
+<tr><td>A3</td><td>Real-UI E2E trên kind (deploy) + senior review (gồm conformance §3) + security scan + push.</td><td>uc10 real-UI xanh; review APPROVED; security CLEAN; MR → ci.</td></tr>
+</table>
+
+<h2>6 · Exit criteria</h2>
+<div class="card">
+<ul>
+<li>MỘT component "Các bước xử lý" (<code>OpChainEditorCore</code>) dùng chung ở Phân tích + Đề xuất + Đặc tả — DRY, theo Presentational+Container pattern.</li>
+<li>Đặc tả gọn: op-chain là phần chính; inputs/outputs/schema/acceptance xuống "nâng cao".</li>
+<li>Đề xuất sửa được op thực sự (tham số), không chỉ mô tả.</li>
+<li>Workflow 5-bước kế thừa step-by-step nguyên vẹn (DraftState SoT; không endpoint mới; resume OK).</li>
+<li>tsc + vitest + real-UI E2E xanh; senior review APPROVED; security CLEAN; SDD tại <code>docs/design/</code>.</li>
+</ul>
+</div>
+
+<h2>7 · Rủi ro</h2>
+<ul>
+<li><b>OpChainEditor gắn chặt intake</b> → giảm thiểu bằng refactor thuần ở A0 (không đổi hành vi, test chốt) trước khi tổng quát hoá.</li>
+<li><b>Không có per-agent dry-run endpoint riêng</b> → dùng <code>/trial</code> Mode A (sample) cho dry-run ở bước agent (đã có); không đẻ endpoint mới.</li>
+<li><b>File &gt; 500 LOC</b> → tách core/container giữ mỗi file trong ngưỡng guardrail.</li>
+</ul>
+
+</div></body></html>

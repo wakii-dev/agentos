@@ -1,0 +1,20 @@
+{
+  "domain": "tax",
+  "documents": [
+    {"id": "tax_vat_decl", "text": "The monthly VAT declaration reports output value added tax collected on sales and input VAT paid on purchases, with the net amount payable submitted to the tax authority by the twentieth."},
+    {"id": "tax_cit", "text": "Corporate income tax is settled with quarterly provisional payments based on estimated taxable profit, reconciled against the annual finalization return after year end."},
+    {"id": "tax_einvoice", "text": "To correct a wrong e-invoice, issue a cancellation notice for the original invoice and resubmit a replacement e-invoice; both the cancellation and the new issuance are logged for audit."},
+    {"id": "tax_withholding", "text": "Withholding tax applies to payments to a foreign contractor for services rendered, deducted at source by the paying party and remitted on the contractor's behalf."},
+    {"id": "tax_penalty", "text": "A penalty for late tax filing accrues daily interest on the unpaid amount, plus a fixed administrative fine that increases with the number of days the return is overdue."},
+    {"id": "tax_credit", "text": "Input VAT credit may offset output VAT in the same period; any excess input credit is carried forward to offset the tax payable in subsequent declaration periods."},
+    {"id": "tax_audit", "text": "Tax audit documentation retention requires keeping invoices, contracts, and ledgers for the statutory period so the records can be produced if the authority opens an examination."}
+  ],
+  "queries": [
+    {"query": "monthly VAT declaration output and input value added tax", "relevant": ["tax_vat_decl"]},
+    {"query": "quarterly provisional corporate income tax payments", "relevant": ["tax_cit"]},
+    {"query": "cancel the wrong e-invoice and resubmit a replacement", "relevant": ["tax_einvoice"]},
+    {"query": "withholding tax on payment to a foreign contractor", "relevant": ["tax_withholding"]},
+    {"query": "penalty and daily interest for late tax filing", "relevant": ["tax_penalty"]},
+    {"query": "offset input VAT credit against output VAT carry forward", "relevant": ["tax_credit"]}
+  ]
+}

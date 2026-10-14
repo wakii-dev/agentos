@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Plan — Conversation QA Scoring (generic, config-driven)</title>
+<style>
+:root{--bg:#fbfbfd;--card:#fff;--ink:#1d1d1f;--sub:#6e6e73;--line:#e5e5ea;--ok:#1d8a4e;--bad:#c0341d;--acc:#0071e3;--warn:#b25000;--code:#f5f5f7}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--ink:#f5f5f7;--sub:#98989d;--line:#2c2c2e;--ok:#30d158;--bad:#ff453a;--acc:#0a84ff;--warn:#ff9f0a;--code:#161618}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif}
+.wrap{max-width:960px;margin:0 auto;padding:52px 24px 100px}
+h1{font-size:32px;font-weight:680;letter-spacing:-.02em;margin:0 0 6px}
+.lede{color:var(--sub);font-size:17px;margin:0 0 26px}
+h2{font-size:22px;font-weight:650;margin:34px 0 12px;padding-top:18px;border-top:1px solid var(--line)}
+h3{font-size:17px;font-weight:640;margin:20px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 20px;margin:14px 0}
+code{background:var(--code);border-radius:6px;padding:1px 6px;font:13px/1.5 "SF Mono",ui-monospace,Menlo,monospace}
+pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow:auto;font:12.5px/1.55 "SF Mono",ui-monospace,Menlo,monospace}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px}th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--sub);font-weight:600}
+.tag{display:inline-block;font-size:12px;font-weight:640;padding:2px 9px;border-radius:980px;border:1px solid var(--line)}
+.b{color:var(--bad)}.o{color:var(--ok)}.a{color:var(--acc)}.w{color:var(--warn)}
+ul,ol{margin:8px 0 8px 2px;padding-left:22px}li{margin:5px 0}
+.pill{display:inline-block;background:var(--code);border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-size:12.5px;margin:2px 3px 2px 0}
+.flow{font:13px/1.7 "SF Mono",ui-monospace,Menlo,monospace;background:var(--code);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+</style></head><body><div class="wrap">
+
+<h1>Conversation QA Scoring — Plan</h1>
+<p class="lede">Năng lực <b>generic, config-driven</b> để chấm điểm hội thoại/tài liệu theo rubric — dùng LLM self-hosted (OSS trên H100), tái sử dụng cho mọi use case QA. Use case đầu tiên (làm test/fixture): <b>chấm chat tư vấn dược sĩ FPT Long Châu</b>.</p>
+
+<div class="card">
+<b>TL;DR.</b> KHÔNG build "chấm chat dược sĩ" riêng. Build <b>một capability chấm-điểm-theo-rubric</b> mà <b>rule chấm, đầu vào, đầu ra, và model đều là CONFIG</b>. Rubric dược sĩ = 1 file config + golden fixture. LLM là <b>provider-agnostic</b> (nay Qwen local; sau Gemma/model tốt hơn — chỉ đổi config/helm endpoint). Mọi building block (ops, archetype) <b>đã tồn tại</b> — không thêm archetype mới.
+</div>
+
+<h2>1. Bối cảnh & quyết định đã chốt</h2>
+<ul>
+<li><b>Volume</b>: hàng trăm ngàn hội thoại/ngày → API thương mại bất khả thi về chi phí.</li>
+<li><b>Hướng</b>: <b>OSS self-hosted trên H100</b> (vLLM), chi phí biến đổi ≈ 0, reuse toàn platform. 1×H100 (Qwen3-32B AWQ ~3200 tok/s) kham được trăm-ngàn/ngày với hybrid + batch.</li>
+<li><b>Model = config</b>: hiện đánh giá <b>Qwen3-30B-A3B</b> (POC local: sạch, ~4s/case). Khi có golden tốt có thể chọn <b>Gemma 4</b> hoặc model mới hơn — <b>chỉ đổi config</b>, không sửa code.</li>
+<li><b>POC đã chứng minh</b>: pipeline chạy (local model → rubric → JSON điểm per-step, data không rời máy). Phát hiện: <b>LLM tính tổng/điểm-liệt không đáng tin</b> → tổng phải tính <b>deterministic bằng code</b>.</li>
+<li><b>Golden set</b>: bổ sung ở giai đoạn test (team ecom cung cấp điểm người), tinh chỉnh sau.</li>
+</ul>
+
+<h2>2. Nguyên tắc kiến trúc (bám steering)</h2>
+<ul>
+<li><b>Generic, no per-case hardcode</b> (architecture-conformance §1): capability đi qua pipeline tổng quát; rubric dược sĩ chỉ là <b>config + test fixture</b>. Tên "dược sĩ" chỉ ở config/fixture.</li>
+<li><b>4 mặt CONFIG</b> (yêu cầu reuse): <span class="pill">Input (nguồn dữ liệu)</span><span class="pill">Rubric/Rule chấm</span><span class="pill">Output (report)</span><span class="pill">Model (provider/endpoint/tier)</span> — đổi use case = đổi config, không đổi code.</li>
+<li><b>Ops có sẵn</b>: <code>fetch</code>, <code>llm_generate</code>, <code>aggregate/transform/detect</code>, <code>report</code>. Archetype <code>evaluator</code> (LLM-judge) + <code>mapping</code> (classify) đã có. Composer <code>op_to_agent</code> / <code>compose_team_from_analysis</code>.</li>
+<li><b>Infra</b>: Postgres-only, config qua env/ConfigMap; local kind trước → helm đổi endpoint khi deploy.</li>
+</ul>
+
+<h2>3. Kiến trúc capability (config-driven)</h2>
+<div class="flow">
+[Input cfg] → fetch (hội thoại)<br/>
+&nbsp;&nbsp;→ llm_generate[classify]  (intent, taxonomy từ rubric cfg)<br/>
+&nbsp;&nbsp;→ (opt) rule_prefilter     (tiêu chí máy móc, cắt cost — deterministic)<br/>
+&nbsp;&nbsp;→ llm_generate[judge]      (chấm per-step theo Rubric cfg → JSON điểm+bằng chứng+cờ vi phạm)  ← LLM CHỈ judge<br/>
+&nbsp;&nbsp;→ aggregate/transform      (TỔNG + điểm-liệt DETERMINISTIC bằng code, theo Rubric cfg)<br/>
+&nbsp;&nbsp;→ report                   (điểm+breakdown theo Output cfg: per supporter/team_leader/intent)<br/>
+&nbsp;&nbsp;[→ notify TL / approval ca điểm-liệt]
+</div>
+<p>Mỗi node = 1 persona (1 archetype/op), wire qua composer generic. LLM tier: <b>light/standard → OSS (vLLM/ollama)</b>, <b>heavy → Sonnet</b> (escalate ca khó).</p>
+
+<h2>4. Config schemas (reusable core)</h2>
+
+<h3>4.1 Rubric config (rule chấm — data, sửa được)</h3>
+<pre>{
+  "id": "pharma_chat_v1", "locale": "vi", "total_max": 10,
+  "intents": ["tu_van_mua","khieu_nai","kiem_tra_don","hoi_chung","spam"],
+  "steps": [
+    {"id":"buoc1","label":"Chào & xác định nhu cầu","max":1,
+     "applies_to":["tu_van_mua","khieu_nai","kiem_tra_don","hoi_chung"],
+     "criteria":"Chào đúng mẫu + xin tên + xưng hô đúng tuổi"},
+    {"id":"buoc2","label":"Tư vấn sản phẩm","max":2,"applies_to":["tu_van_mua"],
+     "criteria":"2.1 hỏi/xác nhận SĐT+địa chỉ (0.5); 2.2 báo giá+tồn+CTKM/thay thế (1.5)"},
+    {"id":"buoc3","label":"Nhận hàng & thanh toán","max":2,"applies_to":["tu_van_mua"], "criteria":"..."},
+    {"id":"buoc4","label":"Tổng hợp đơn & chào kết","max":2,"applies_to":["tu_van_mua"], "criteria":"..."},
+    {"id":"xu_ly_tinh_huong","label":"Xử lý tình huống","max":3,"applies_to":["*"], "criteria":"..."}
+  ],
+  "penalties": [
+    {"id":"giao_tiep","type":"deduction","max_deduct":1,"criteria":"thiếu cảm ơn/xin lỗi, sai chính tả, câu cụt"},
+    {"id":"thai_do","type":"critical","levels":[{"pct":50,"when":"câu thiếu lịch sự / tự ý kết thúc"},
+                                                 {"pct":100,"when":"vi phạm nghiêm trọng / không tạo đơn khi đủ 3 điều kiện"}]}
+  ],
+  "score_formula": "sum(step.diem for applicable) + tru_giao_tiep, then * (1 - critical_pct/100)"
+}</pre>
+
+<h3>4.2 Input config (đầu vào)</h3>
+<pre>{"source":"pg|s3|api|xlsx", "conn":"...", "query":"...",
+ "fields":{"id":"session_id","text":"full_conversation","owner":"supporter_email","group":"team_leader_email"},
+ "sampling":{"mode":"census|random|stratified","rate":1.0,"strata":["supporter_email","intent"]}}</pre>
+
+<h3>4.3 Output config (đầu ra)</h3>
+<pre>{"per_conversation":true, "aggregates":["supporter_email","team_leader_email","intent"],
+ "sinks":["pg_table:qa_scores","confluence","csv"], "alert":{"on":"critical|score<5","channel":"fptchat"}}</pre>
+
+<h3>4.4 Model config (provider-agnostic — mấu chốt reuse)</h3>
+<pre>{"tiers":{
+   "light":  {"provider":"openai_compat","base_url":"http://ollama:11434/v1","model":"qwen3:30b-a3b-instruct-2507"},
+   "standard":{"provider":"openai_compat","base_url":"http://vllm-gemma:8000/v1","model":"gemma4-26b"},
+   "heavy":  {"provider":"anthropic","model":"claude-sonnet"}},
+ "route":{"classify":"light","judge":"standard","escalate_when":"low_confidence|critical","escalate_to":"heavy"}}</pre>
+<p><b>Local kind</b>: base_url → ollama trên máy. <b>Deploy</b>: đổi base_url/model trong <code>ConfigMap</code> helm → trỏ vLLM/H100. Không đổi code.</p>
+
+<h2>5. Deliverables</h2>
+<table>
+<tr><th>#</th><th>Deliverable</th><th>Nơi (generic)</th></tr>
+<tr><td>D1</td><td><b>Provider-agnostic LLM client</b>: <code>llm_service</code> hỗ trợ <code>openai_compat</code> (ollama/vLLM) + anthropic, chọn qua config/env; tier light/standard/heavy + escalate.</td><td><code>services/runtime/ai/llm_service.py</code> + <code>config.py</code></td></tr>
+<tr><td>D2</td><td><b>Rubric config schema + store</b> (JSON Schema + Postgres store, seed pharma_chat_v1).</td><td><code>services/runtime/scoring/rubric.py</code> (+ migration)</td></tr>
+<tr><td>D3</td><td><b>Op <code>evaluate_rubric</code></b> (dùng llm_generate): (text + rubric cfg) → per-step JSON điểm+bằng chứng+cờ vi phạm. Config-driven prompt/schema.</td><td><code>services/runtime/operations/</code></td></tr>
+<tr><td>D4</td><td><b>Op <code>aggregate_score</code></b> (deterministic): per-step + rubric → tổng + penalty + điểm-liệt. (Sửa bug POC.)</td><td><code>services/runtime/operations/</code></td></tr>
+<tr><td>D5</td><td><b>Fetch connector</b> hội thoại (pg/s3/api/xlsx) + sampling.</td><td><code>fetch</code> op config</td></tr>
+<tr><td>D6</td><td><b>Report</b> + aggregates + sinks (pg table qa_scores, csv, alert).</td><td><code>report</code> op + route</td></tr>
+<tr><td>D7</td><td><b>Team wiring</b>: compose personas fetch→classify→judge→aggregate→report qua op_to_agent; đăng ký capability.</td><td>composer + capability seed</td></tr>
+<tr><td>D8</td><td><b>Bake-off / golden harness</b> (formalize POC): model×case → điểm, so điểm người (khi có).</td><td><code>services/runtime/ai/eval/</code></td></tr>
+<tr><td>D9</td><td><b>Helm/k8s</b>: ConfigMap model endpoints (local ollama → prod vLLM); deploy local kind.</td><td><code>infra/helm/</code></td></tr>
+</table>
+
+<h2>6. Phasing</h2>
+<ol>
+<li><b>Stage 1 — Reusable core</b>: D1 (provider-agnostic LLM) + D2 (rubric schema/store) + D3 (evaluate_rubric) + D4 (aggregate_score). Test unit + chạy trên case thực tế local (ollama qwen). <b>Điểm số học chính xác 100%.</b></li>
+<li><b>Stage 2 — Pipeline & team</b>: D5 fetch + D6 report + D7 compose team; E2E trên local kind (fetch xlsx/pg → điểm → report table).</li>
+<li><b>Stage 3 — Calibrate & deploy</b>: D8 bake-off + golden (khi có điểm người) + D9 helm endpoint swap; senior review + security scan + MR ci.</li>
+</ol>
+
+<h2>7. Reuse (chứng minh generic)</h2>
+<p>Cùng capability, đổi config → use case khác:</p>
+<ul>
+<li><b>QA call-center</b>: Input=transcript cuộc gọi; Rubric=rubric tổng đài; Model=cùng tier.</li>
+<li><b>Review tài liệu/hợp đồng</b>: Input=doc; Rubric=checklist tuân thủ; Output=điểm compliance.</li>
+<li><b>Chấm chat team khác</b> (FPTShop): chỉ khác Rubric cfg + Input source.</li>
+</ul>
+
+<h2>8. Verification (local kind)</h2>
+<ul>
+<li>Unit: rubric schema validate; <code>aggregate_score</code> đúng số học (kể cả điểm-liệt 50/100%); evaluate_rubric parse JSON chịu lỗi.</li>
+<li>E2E local kind: fetch case → judge (ollama qwen) → aggregate → report table; verify điểm hợp lý + số học chuẩn.</li>
+<li>Provider swap: đổi model config light→qwen / →gemma / →anthropic, pipeline chạy không đổi code.</li>
+<li>Golden (Stage 3): accuracy per-step vs điểm người ≥ ngưỡng trước activate.</li>
+</ul>
+
+<h2>9. Non-goals (giai đoạn này)</h2>
+<ul>
+<li>Chấm nội dung ẢNH (vision) — thiết kế chừa chỗ (fetch giữ ref ảnh; model tier có thể trỏ VL model sau), nhưng bật sau.</li>
+<li>HITL OTP / hành động ghi — ngoài phạm vi scoring.</li>
+<li>Golden dataset — bổ sung ở Stage 3.</li>
+</ul>
+
+<p class="lede" style="margin-top:30px">Trạng thái: <span class="tag">PLAN</span> — chờ review. Sau approve: implement Stage 1 → 2 → 3 (autonomous), senior review + security scan trước MR vào <code>ci</code>.</p>
+
+</div></body></html>

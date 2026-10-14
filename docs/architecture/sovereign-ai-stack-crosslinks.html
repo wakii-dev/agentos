@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sovereign AI Stack — Cross-link Audit</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --purple: #6b4ee6; --code-bg: #f2f2f4; --chip: #ffffff;
+    --soft-accent: rgba(0,113,227,.10); --soft-ok: rgba(29,138,78,.10);
+    --soft-warn: rgba(178,80,0,.10); --soft-err: rgba(196,38,74,.10);
+    --soft-purple: rgba(107,78,230,.10); --soft-muted: rgba(110,110,115,.08);
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --purple: #bf9cff; --code-bg: #2c2c2e; --chip: #2c2c2e;
+      --soft-accent: rgba(41,151,255,.16); --soft-ok: rgba(48,209,88,.14);
+      --soft-warn: rgba(255,159,10,.14); --soft-err: rgba(255,69,58,.14);
+      --soft-purple: rgba(191,156,255,.16); --soft-muted: rgba(152,152,157,.12);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 40px 20px 96px; }
+
+  /* == Layout: single column <=960px, sticky TOC rail on wide screens == */
+  .layout { max-width: 960px; margin: 0 auto; }
+  .toc { background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 18px 22px; margin-bottom: 28px; font-size: 13px; }
+  .toc .toc-title { font-size: 11px; font-weight: 700; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+  .toc ol { margin: 0; padding-left: 18px; }
+  .toc ol ol { padding-left: 16px; margin: 2px 0 6px; }
+  .toc li { margin: 2px 0; }
+  .toc a { color: var(--ink); text-decoration: none; }
+  .toc a:hover { color: var(--accent); text-decoration: underline; }
+  .toc ol ol a { color: var(--muted); }
+  @media (min-width: 1240px) {
+    .layout { max-width: 1248px; display: grid; grid-template-columns: 252px minmax(0, 960px); gap: 36px; align-items: start; }
+    .toc { position: sticky; top: 24px; max-height: calc(100vh - 56px); overflow-y: auto; margin-bottom: 0; }
+    .doc { min-width: 0; }
+  }
+  .doc { min-width: 0; }
+
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 6px; line-height: 1.2; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 10px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 44px 0 12px; padding-bottom: 6px;
+    border-bottom: 1px solid var(--line); scroll-margin-top: 24px; }
+  h3 { font-size: 17px; margin: 26px 0 8px; scroll-margin-top: 24px; }
+  h4 { font-size: 14.5px; margin: 20px 0 6px; color: var(--ink); }
+  p { margin: 10px 0; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 20px 24px; margin-bottom: 18px; min-width: 0; }
+  a { color: var(--accent); }
+  blockquote { margin: 14px 0; padding: 10px 16px; border-left: 3px solid var(--line);
+    color: var(--muted); font-size: 14px; }
+
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 12.5px;
+    overflow-wrap: anywhere; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto;
+    font-size: 12.5px; line-height: 1.55; margin: 12px 0; }
+  pre code { background: none; padding: 0; font-size: inherit; overflow-wrap: normal; }
+
+  .tablewrap { overflow-x: auto; margin: 12px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+  td code { font-size: 12px; }
+
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .muted { color: var(--muted); }
+  .note { color: var(--muted); font-size: 12.5px; margin: 8px 0; }
+  .ok { color: var(--ok); font-weight: 600; }
+  .no { color: var(--err); font-weight: 600; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p-accent { background: var(--soft-accent); color: var(--accent); }
+  .p-ok { background: var(--soft-ok); color: var(--ok); }
+  .p-warn { background: var(--soft-warn); color: var(--warn); }
+  .p-err { background: var(--soft-err); color: var(--err); }
+  .p-purple { background: var(--soft-purple); color: var(--purple); }
+  .p-muted { background: var(--soft-muted); color: var(--muted); }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+
+  .callout { padding: 12px 16px; margin: 14px 0; border-radius: 12px;
+    border-left: 3px solid var(--accent); background: var(--soft-accent); font-size: 14px; }
+  .callout .ct { font-weight: 600; margin-bottom: 2px; }
+  .callout.warn { border-left-color: var(--warn); background: var(--soft-warn); }
+  .callout.okk { border-left-color: var(--ok); background: var(--soft-ok); }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 14px 0; }
+  .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 14px 0; }
+  .minicard { background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 13.5px; }
+  .minicard h4 { margin: 0 0 4px; font-size: 13.5px; }
+  .minicard p { margin: 2px 0; font-size: 13px; color: var(--muted); }
+
+  /* == Diagram components (per .kiro/steering working-model 3.1) == */
+  .diagram { margin: 18px 0; }
+  .diagram .cap { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .layers { display: flex; flex-direction: column; gap: 10px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 10px;
+    background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer > .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 10.5px;
+    font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .07em;
+    padding: 4px 2px; flex: 0 0 auto; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; min-width: 0; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 12px; font-size: 12.5px; flex: 1 1 150px; min-width: 0; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 1px; }
+  .node .d { color: var(--muted); font-size: 11.5px; display: block; }
+  .node.accent { border-color: var(--accent); }
+  .node.ok { border-color: var(--ok); }
+  .node.warn { border-color: var(--warn); }
+  .node.purple { border-color: var(--purple); }
+  .node.db { border-color: var(--purple); border-style: dashed; }
+  .layer.accent { border-color: var(--accent); background: var(--soft-accent); }
+  .layer.ok { border-color: var(--ok); background: var(--soft-ok); }
+  .layer.purple { border-color: var(--purple); background: var(--soft-purple); }
+  .layer.warn { border-color: var(--warn); background: var(--soft-warn); }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 14px 0; }
+  .fnode { flex: 1 1 130px; min-width: 0; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 10px 12px; font-size: 12.5px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 1px; }
+  .fnode .d { color: var(--muted); font-size: 11.5px; display: block; }
+  .fnode.bad { border-color: var(--err); } .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); } .fnode.pur { border-color: var(--purple); }
+  .farrow { align-self: center; color: var(--muted); font-size: 18px; padding: 0 8px; flex: 0 0 auto; }
+
+  /* vertical chain: node ↓ label ↓ node */
+  .vchain { display: flex; flex-direction: column; align-items: stretch; gap: 0; margin: 14px 0; }
+  .vchain .vnode { background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px;
+    padding: 10px 13px; font-size: 12.5px; }
+  .vchain .vnode .t { font-weight: 600; display: block; }
+  .vchain .vnode .d { color: var(--muted); font-size: 11.5px; display: block; }
+  .vchain .varrow { align-self: center; color: var(--muted); font-size: 12px; padding: 5px 0;
+    display: flex; align-items: center; gap: 6px; }
+  .vchain .varrow::before { content: "↓"; font-size: 16px; }
+  .vchain .vnode.act { border-color: var(--accent); } .vchain .vnode.ok { border-color: var(--ok); }
+
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px;
+    border-radius: 3px; margin-right: 5px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+  .legend .l-purple::before { background: var(--purple); }
+  .legend .l-muted::before { background: var(--muted); }
+
+  /* file tree — CSS guides instead of box-drawing characters */
+  .ftree { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px;
+    background: var(--code-bg); border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 18px; margin: 12px 0; overflow-x: auto; }
+  .ftree ul { list-style: none; margin: 0; padding-left: 15px; border-left: 1px solid var(--line); }
+  .ftree > ul { padding-left: 2px; border-left: none; }
+  .ftree li { position: relative; padding-left: 13px; margin: 1px 0; line-height: 1.65; white-space: nowrap; }
+  .ftree li::before { content: ""; position: absolute; left: 0; top: .78em; width: 9px; height: 1px; background: var(--line); }
+  .ftree > ul > li::before { display: none; }
+  .ftree > ul > li { padding-left: 0; }
+  .ftree .d { color: var(--accent); font-weight: 600; }
+  .ftree .n { color: var(--muted); white-space: normal; }
+
+  /* inline SVG diagrams */
+  svg.dg { width: 100%; height: auto; display: block; background: var(--code-bg);
+    border: 1px solid var(--line); border-radius: 12px; }
+  svg.dg text { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; }
+  svg.dg .bx { fill: var(--card); stroke: var(--line); stroke-width: 1; }
+  svg.dg .bx-a { fill: var(--soft-accent); stroke: var(--accent); }
+  svg.dg .bx-o { fill: var(--soft-ok); stroke: var(--ok); }
+  svg.dg .bx-p { fill: var(--soft-purple); stroke: var(--purple); }
+  svg.dg .bx-w { fill: var(--soft-warn); stroke: var(--warn); }
+  svg.dg .bx-m { fill: var(--soft-muted); stroke: var(--muted); }
+  svg.dg .grp { fill: none; stroke: var(--line); stroke-width: 1; stroke-dasharray: 4 3; }
+  svg.dg .t1 { fill: var(--ink); font-size: 11.5px; font-weight: 600; }
+  svg.dg .t2 { fill: var(--muted); font-size: 10px; }
+  svg.dg .t3 { fill: var(--muted); font-size: 9.5px; letter-spacing: .05em; text-transform: uppercase; }
+  svg.dg .ln { stroke: var(--muted); stroke-width: 1; fill: none; }
+  svg.dg .ln-d { stroke: var(--muted); stroke-width: 1; fill: none; stroke-dasharray: 5 4; }
+  svg.dg .ll { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 4; }
+  svg.dg .mk { fill: var(--muted); }
+  svg.dg .bar { fill: var(--accent); }
+  svg.dg .bar2 { fill: var(--purple); }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="toc" aria-label="Mục lục">
+  <div class="toc-title">Mục lục</div>
+  <ol>
+    <li><a href="#casan-mapping">CASAN axes → layer mapping</a>
+      <ol><li><a href="#coverage-gaps">Coverage gaps &amp; mitigations</a></li></ol>
+    </li>
+    <li><a href="#phase-1">Phase 1 work streams</a></li>
+    <li><a href="#phase-2">Phase 2 work streams</a></li>
+    <li><a href="#phase-3">Phase 3 work streams</a></li>
+    <li><a href="#layer-coverage">Layer coverage summary</a></li>
+  </ol>
+</nav>
+<main class="doc">
+  <h1>Sovereign AI Stack — Cross-link Audit</h1>
+  <div class="sub">Cross-link audit · map CASAN axes + work streams (Phase 1–3) sang 4 tầng của <a href="sovereign-ai-stack.html">Sovereign AI Stack</a></div>
+
+  <section class="card">
+    <blockquote>Maps every CASAN axis and every work stream (Phase 1–3) to sovereign-stack layers.</blockquote>
+    <div class="callout"><div class="ct">Tài liệu liên quan</div>
+      Tầng kiến trúc chi tiết: <a href="sovereign-ai-stack.html">Sovereign AI Stack — 4-Layer Architecture</a> ·
+      Sơ đồ toàn hệ thống bấm được: <a href="agentops-system-architecture.html">agentops-system-architecture.html</a> ·
+      Thang trưởng thành: <a href="agentops-casan-roadmap-to-level-5.html">CASAN roadmap to Level 5</a>,
+      <a href="agentops-casan-readiness-scorecard.html">readiness scorecard</a>.
+    </div>
+    <div class="legend">
+      <span class="l-warn">L1 Hạ tầng</span><span class="l-purple">L2 Mô hình</span>
+      <span class="l-accent">L3 Harness</span><span class="l-ok">L4 Tri thức</span>
+    </div>
+  </section>
+
+  <h2 id="casan-mapping">CASAN Axes → Sovereign Stack Layer Mapping<span id="casan-axes--sovereign-stack-layer-mapping"></span></h2>
+  <section class="card">
+    
+<div class="diagram">
+  <div class="layers">
+    <div class="layer ok"><span class="label">L4 Knowledge</span><div class="nodes">
+      <div class="node ok"><span class="t">Data</span><span class="d">primary · axis 2</span></div>
+      <div class="node ok"><span class="t">Governance</span><span class="d">primary · axis 5</span></div>
+      <div class="node ok"><span class="t">Roles &amp; Skills</span><span class="d">primary · axis 6</span></div>
+      <div class="node ok"><span class="t">Process &amp; BMAD</span><span class="d">primary · axis 7</span></div>
+      <div class="node"><span class="t">Outcomes</span><span class="d">secondary · axis 8</span></div>
+    </div></div>
+    <div class="layer accent"><span class="label">L3 Harness</span><div class="nodes">
+      <div class="node accent"><span class="t">Architecture</span><span class="d">primary · axis 1</span></div>
+      <div class="node accent"><span class="t">Agent &amp; Tool</span><span class="d">primary · axis 3</span></div>
+      <div class="node accent"><span class="t">Orchestration &amp; Harness</span><span class="d">primary · axis 4</span></div>
+      <div class="node accent"><span class="t">Outcomes</span><span class="d">primary · axis 8</span></div>
+      <div class="node"><span class="t">Data · Governance · Process</span><span class="d">secondary · axes 2, 5, 7</span></div>
+    </div></div>
+    <div class="layer purple"><span class="label">L2 Models</span><div class="nodes">
+      <div class="node"><span class="t">Agent &amp; Tool</span><span class="d">secondary · axis 3</span></div>
+    </div></div>
+    <div class="layer warn"><span class="label">L1 Infrastructure</span><div class="nodes">
+      <div class="node"><span class="t">Architecture</span><span class="d">secondary · axis 1</span></div>
+      <div class="node"><span class="t">Orchestration &amp; Harness</span><span class="d">secondary · axis 4</span></div>
+    </div></div>
+  </div>
+  <div class="legend">
+    <span class="l-ok">L4 primary</span><span class="l-accent">L3 primary</span>
+    <span class="l-muted">secondary layer</span>
+  </div>
+  <div class="cap">Hình 1 — 8 trục CASAN rơi vào tầng nào: 4 trục primary ở L3 (platform), 4 trục primary ở L4
+  (phương pháp luận). L1/L2 chỉ xuất hiện ở vai trò secondary.</div>
+</div>
+
+    <div class="tablewrap"><table><thead><tr><th>#</th><th>CASAN axis</th><th>Primary layer</th><th>Secondary layer</th><th>Key artifacts</th></tr></thead><tbody><tr><td>1</td><td>Architecture</td><td><span class="pill p-accent">L3</span></td><td><span class="pill p-warn">L1</span></td><td><code>infra/helm/</code>, multi-tenant runtime, Helm overlays</td></tr><tr><td>2</td><td>Data</td><td><span class="pill p-ok">L4</span></td><td><span class="pill p-accent">L3</span></td><td>6 Data Standards, knowledge layer RAG (<code>services/runtime/knowledge/</code>), pgvector</td></tr><tr><td>3</td><td>Agent &amp; Tool</td><td><span class="pill p-accent">L3</span></td><td><span class="pill p-purple">L2</span></td><td>MCP protocol (<code>services/api/routes_mcp.py</code>), tool registry + sandbox, multi-agent patterns</td></tr><tr><td>4</td><td>Orchestration &amp; Harness</td><td><span class="pill p-accent">L3</span></td><td><span class="pill p-warn">L1</span></td><td>Temporal workflows, Helm bootstrap, deploy scripts</td></tr><tr><td>5</td><td>Governance</td><td><span class="pill p-ok">L4</span></td><td><span class="pill p-accent">L3</span></td><td>AI Delegation L0–L5, policy engine, EU AI Act, NIST profiles</td></tr><tr><td>6</td><td>Roles &amp; Skills</td><td><span class="pill p-ok">L4</span></td><td><span class="muted">—</span></td><td>Training curriculum, certification program, expert capstones</td></tr><tr><td>7</td><td>Process &amp; BMAD</td><td><span class="pill p-ok">L4</span></td><td><span class="pill p-accent">L3</span></td><td>BMAD operating model, CASAN methodology, workflow steering</td></tr><tr><td>8</td><td>Outcomes</td><td><span class="pill p-accent">L3</span></td><td><span class="pill p-ok">L4</span></td><td>KPI dashboards, cost optimization, MTTR tracking</td></tr></tbody></table></div>
+
+    <h3 id="coverage-gaps">Coverage Gaps &amp; Mitigations<span id="coverage-gaps--mitigations"></span></h3>
+    <div class="tablewrap"><table><thead><tr><th>Axis</th><th>Gap</th><th>Mitigation</th></tr></thead><tbody><tr><td>Architecture</td><td>L2 model selection not yet automated per-architecture pattern</td><td>Adaptive router (ws-3.5) covers runtime; architecture-time guidance in blueprints</td></tr><tr><td>Roles &amp; Skills</td><td>No L1 / L2 infrastructure certification track</td><td><code>[DEFERRED-HUMAN]</code> — add infra module to Expert curriculum (ws-3.9)</td></tr><tr><td>Outcomes</td><td>Real production metrics are <code>[DEFERRED-DATA]</code></td><td>Synthetic baselines established; real data post-deploy</td></tr></tbody></table></div>
+  </section>
+
+  <h2 id="phase-1">Phase 1 Work Streams → Sovereign Stack<span id="phase-1-work-streams--sovereign-stack"></span></h2>
+  <section class="card">
+    <div class="tablewrap"><table><thead><tr><th>WS</th><th>Title</th><th>Layer(s)</th><th>Contribution</th></tr></thead><tbody><tr><td>1.1</td><td>Platform Architecture</td><td><span class="pill p-accent">L3</span></td><td>Core API + worker + UI scaffold</td></tr><tr><td>1.2</td><td>Workflow DSL</td><td><span class="pill p-accent">L3</span></td><td>Orchestration specification</td></tr><tr><td>1.3</td><td>Policy DSL</td><td><span class="pill p-accent">L3</span> <span class="pill p-ok">L4</span></td><td>Governance engine</td></tr><tr><td>1.4</td><td>RBAC + Keycloak</td><td><span class="pill p-accent">L3</span> <span class="pill p-warn">L1</span></td><td>Multi-tenant IAM</td></tr><tr><td>1.5</td><td>AI Delegation L0–L5</td><td><span class="pill p-ok">L4</span> <span class="pill p-accent">L3</span></td><td>Autonomy framework</td></tr><tr><td>1.6</td><td>Security (OWASP + MAESTRO)</td><td><span class="pill p-accent">L3</span></td><td>Threat model + controls</td></tr><tr><td>1.7</td><td>Observability (OTel)</td><td><span class="pill p-accent">L3</span> <span class="pill p-warn">L1</span></td><td>Telemetry pipeline</td></tr><tr><td>1.8</td><td>On-call Runbooks</td><td><span class="pill p-accent">L3</span></td><td>Operational procedures</td></tr><tr><td>1.9</td><td>6 Data Standards</td><td><span class="pill p-ok">L4</span></td><td>Data-quality framework</td></tr><tr><td>1.10</td><td>Customer Zero</td><td><span class="pill p-ok">L4</span></td><td>Proof of value</td></tr><tr><td>1.11</td><td>BMAD Model</td><td><span class="pill p-ok">L4</span></td><td>Operating model</td></tr><tr><td>1.12</td><td>ISO 42001 Readiness</td><td><span class="pill p-ok">L4</span> <span class="pill p-accent">L3</span></td><td>Governance baseline</td></tr></tbody></table></div>
+  </section>
+
+  <h2 id="phase-2">Phase 2 Work Streams → Sovereign Stack<span id="phase-2-work-streams--sovereign-stack"></span></h2>
+  <section class="card">
+    <div class="tablewrap"><table><thead><tr><th>WS</th><th>Title</th><th>Layer(s)</th><th>Contribution</th></tr></thead><tbody><tr><td>2.1</td><td>HR Domain Pack</td><td><span class="pill p-accent">L3</span> <span class="pill p-ok">L4</span></td><td>Domain pack pattern</td></tr><tr><td>2.2</td><td>Multi-tenant Runtime</td><td><span class="pill p-accent">L3</span> <span class="pill p-warn">L1</span></td><td>Tenant isolation</td></tr><tr><td>2.3</td><td>AI Builder Copilot v3</td><td><span class="pill p-accent">L3</span></td><td>No-code workflow creation</td></tr><tr><td>2.4</td><td>Knowledge Layer (RAG)</td><td><span class="pill p-accent">L3</span> <span class="pill p-purple">L2</span></td><td>Vector retrieval + citations</td></tr><tr><td>2.5</td><td>Agent Memory + MCP</td><td><span class="pill p-accent">L3</span></td><td>Persistent context + tool protocol</td></tr><tr><td>2.6</td><td>Multi-agent Patterns</td><td><span class="pill p-accent">L3</span> <span class="pill p-purple">L2</span></td><td>PEC, debate, ensemble</td></tr><tr><td>2.7</td><td>Training Certification</td><td><span class="pill p-ok">L4</span></td><td>Foundation + Professional curriculum</td></tr><tr><td>2.8</td><td>ISO 42001 Operational</td><td><span class="pill p-ok">L4</span></td><td>Compliance maturity</td></tr><tr><td>2.9</td><td>External Customer Pilot</td><td><span class="pill p-ok">L4</span></td><td>Market validation</td></tr><tr><td>2.10</td><td>Service Catalog (5 SKUs)</td><td><span class="pill p-ok">L4</span> <span class="pill p-accent">L3</span></td><td>Productized offerings</td></tr><tr><td>2.11</td><td>Customer Materials Kit</td><td><span class="pill p-ok">L4</span></td><td>Sales enablement</td></tr></tbody></table></div>
+  </section>
+
+  <h2 id="phase-3">Phase 3 Work Streams → Sovereign Stack<span id="phase-3-work-streams--sovereign-stack"></span></h2>
+  <section class="card">
+    <div class="tablewrap"><table><thead><tr><th>WS</th><th>Title</th><th>Layer(s)</th><th>Contribution</th></tr></thead><tbody><tr><td>3.1</td><td>EU AI Act Compliance</td><td><span class="pill p-accent">L3</span> <span class="pill p-ok">L4</span></td><td>Regulatory engine</td></tr><tr><td>3.2</td><td>MITRE ATLAS Red-team</td><td><span class="pill p-accent">L3</span></td><td>Adversarial defense</td></tr><tr><td>3.3</td><td>Fine-tuned Models</td><td><span class="pill p-purple">L2</span></td><td>Domain-specific models (FPT IP)</td></tr><tr><td>3.4</td><td>Self-healing AgentOps</td><td><span class="pill p-accent">L3</span></td><td>Autonomous operations</td></tr><tr><td>3.5</td><td>Cost Optimization</td><td><span class="pill p-accent">L3</span> <span class="pill p-purple">L2</span></td><td>Adaptive routing + budgets</td></tr><tr><td>3.6</td><td>Sovereign Stack (this)</td><td><span class="pill p-muted">All</span></td><td>Consolidation + documentation</td></tr><tr><td>3.7</td><td>Domain Pack SDK</td><td><span class="pill p-accent">L3</span> <span class="pill p-ok">L4</span></td><td>Self-service extensibility</td></tr><tr><td>3.8</td><td>NIST AI RMF Profiles</td><td><span class="pill p-ok">L4</span> <span class="pill p-accent">L3</span></td><td>Per-vertical governance</td></tr><tr><td>3.9</td><td>Expert Certification</td><td><span class="pill p-ok">L4</span></td><td>Advanced training + thought leadership</td></tr></tbody></table></div>
+  </section>
+
+  <h2 id="layer-coverage">Layer Coverage Summary<span id="layer-coverage-summary"></span></h2>
+  <section class="card">
+    <div class="diagram">
+      <svg class="dg" viewBox="0 0 940 152" role="img" aria-label="Bar chart"><text class="t1" x="8" y="26.0">L3 Harness</text><rect class="bar" x="190" y="15.0" width="680.0" height="17" rx="5" opacity="0.85"/><text class="t1" x="878.0" y="28.0">19 WSs</text><text class="t2" x="196" y="28.0">core platform IP</text><text class="t1" x="8" y="60.0">L4 Knowledge</text><rect class="bar" x="190" y="49.0" width="465.3" height="17" rx="5" opacity="0.85"/><text class="t1" x="663.3" y="62.0">13 WSs</text><text class="t2" x="196" y="62.0">methodology + enablement</text><text class="t1" x="8" y="94.0">L1 Infrastructure</text><rect class="bar" x="190" y="83.0" width="143.2" height="17" rx="5" opacity="0.85"/><text class="t1" x="341.2" y="96.0">4 WSs</text><text class="t2" x="196" y="96.0">largely commodity</text><text class="t1" x="8" y="128.0">L2 Models</text><rect class="bar" x="190" y="117.0" width="143.2" height="17" rx="5" opacity="0.85"/><text class="t1" x="341.2" y="130.0">4 WSs</text><text class="t2" x="196" y="130.0">ramped up in Phase 3</text></svg>
+      <div class="cap">Hình 2 — Số work stream đóng góp vào từng tầng (Phase 1–3).</div>
+    </div>
+    <div class="tablewrap"><table><thead><tr><th>Layer</th><th>Phase 1 WSs</th><th>Phase 2 WSs</th><th>Phase 3 WSs</th><th>Total coverage</th></tr></thead><tbody><tr><td>L1 Infrastructure</td><td>1.4, 1.7</td><td>2.2</td><td>3.6</td><td>4 WSs</td></tr><tr><td>L2 Models</td><td><span class="muted">—</span></td><td>2.4, 2.6</td><td>3.3, 3.5</td><td>4 WSs</td></tr><tr><td>L3 Harness</td><td>1.1–1.8</td><td>2.1–2.6</td><td>3.1, 3.2, 3.4, 3.5, 3.7</td><td>19 WSs</td></tr><tr><td>L4 Knowledge</td><td>1.5, 1.9–1.12</td><td>2.7–2.11</td><td>3.6, 3.8, 3.9</td><td>13 WSs</td></tr></tbody></table></div>
+    <div class="callout okk"><div class="ct">Observation</div>
+      L3 (Harness) has the densest coverage — expected, as it is the core platform IP. L1 (Infrastructure)
+      has the lightest coverage because it is largely commodity (Helm charts + cloud provider config).
+      L2 (Models) coverage increased significantly in Phase 3 with the fine-tuning pipeline.
+    </div>
+  </section>
+
+</main>
+</div>
+</body>
+</html>

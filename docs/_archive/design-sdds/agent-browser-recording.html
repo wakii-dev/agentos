@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent Browser Recording — Software Design Document</title>
+<style>
+:root{--bg:#fafafa;--fg:#1d1d1f;--muted:#86868b;--accent:#6366f1;--card:#fff;--border:#e5e5e7;--code-bg:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+@media(prefers-color-scheme:dark){:root{--bg:#0a0a0a;--fg:#f5f5f7;--muted:#86868b;--card:#1c1c1e;--border:#2c2c2e;--code-bg:#1c1c1e}}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);line-height:1.7;padding:3rem 2rem;max-width:860px;margin:0 auto}
+h1{font-size:1.8rem;font-weight:700;letter-spacing:-0.03em;margin-bottom:0.5rem}
+h2{font-size:1.3rem;font-weight:600;margin:2.5rem 0 1rem;padding-top:1.5rem;border-top:1px solid var(--border)}
+h3{font-size:1.05rem;font-weight:600;margin:1.5rem 0 0.75rem}
+p,li{font-size:0.92rem}
+table{width:100%;border-collapse:collapse;font-size:0.85rem;margin:1rem 0}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--border);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:0.75rem;text-transform:uppercase;letter-spacing:0.03em}
+code{font-family:"SF Mono",ui-monospace,monospace;font-size:0.82em;background:var(--code-bg);padding:2px 6px;border-radius:4px}
+pre{background:var(--code-bg);border-radius:8px;padding:1rem;overflow-x:auto;font-size:0.8rem;margin:1rem 0}
+ul,ol{padding-left:1.5rem;margin:0.5rem 0}
+li{margin:0.3rem 0}
+.meta{color:var(--muted);font-size:0.8rem;margin-bottom:2rem}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1.25rem;margin:1rem 0}
+</style>
+</head>
+<body>
+
+<h1>Agent Browser Recording — Software Design Document</h1>
+<div class="meta">
+  Plan: <code>docs/plans/agent-browser-recording-plan.html</code> |
+  Stages: 3 (Phase A) |
+  Author: Stage 1 backend engineer |
+  Updated: 2026-05-25
+</div>
+
+<h2>Stage 1 — Schema + Tenant Isolation</h2>
+
+<h3>Context</h3>
+<p>The existing session vault stores browser session cookies for portal access but lacks tenant isolation — any authenticated user with the right role can access any session. This is a P0 security gap that must be closed before building the recording engine (Stage 2).</p>
+<p>Additionally, the <code>fetch</code> agent type needs schema extensions to support browser recording configs, and a new <code>agent_recordings</code> table is needed to store versioned recorded steps separately from agent config.</p>
+
+<h3>Requirements</h3>
+<ul>
+  <li><strong>D-1:</strong> Add <code>tenant_id</code> column to <code>sessions</code> table; filter all session API endpoints by caller's tenant; cross-tenant access returns 404</li>
+  <li><strong>D0.1:</strong> Define reusable JSON Schema dicts for recorded steps (<code>RECORDED_STEP_SCHEMA</code>) and fetch-with-recording config (<code>FETCH_RECORDED_CONFIG_SCHEMA</code>)</li>
+  <li><strong>D0.2:</strong> Create <code>agent_recordings</code> table (versioned, per-tenant, per-agent) with idempotent migration</li>
+  <li><strong>D0.3:</strong> Extend fetch type <code>config_schema</code> with recording fields without breaking existing configs</li>
+</ul>
+
+<h3>Design Decisions</h3>
+<ol>
+  <li><strong>TEXT id instead of UUID for agent_recordings</strong> — Existing <code>agents.agent_id</code> is TEXT (<code>agent_{uuid4().hex[:12]}</code>). The FK reference requires matching types. Using TEXT with <code>rec_{uuid4().hex[:12]}</code> convention avoids migrating the agents table to UUID type.</li>
+  <li><strong>'__legacy__' default for tenant_id backfill</strong> — Allows incremental rollout. Existing rows get a distinguishable default that surfaces unmigrated data in queries. New sessions always get a real tenant_id from the caller's principal.</li>
+  <li><strong>404 not 403 on cross-tenant access</strong> — Returning 403 would leak the existence of sessions belonging to other tenants. 404 is indistinguishable from "session doesn't exist" — standard security practice for multi-tenant systems.</li>
+  <li><strong>Optional tenant_id on vault methods</strong> — Internal callers (browser_worker, background jobs) may not have a tenant context. Passing <code>tenant_id=None</code> preserves backward compatibility while API endpoints always pass the caller's tenant.</li>
+  <li><strong>Tenant derived from principal username (not a separate claim)</strong> — Mirrors the existing <code>routes_teams._get_tenant_id</code> pattern: <code>getattr(p, 'tenant_id', None) or p.username</code>. Does NOT modify the Principal dataclass. When Keycloak adds a real tenant_id claim, it will be picked up automatically via getattr.</li>
+</ol>
+
+<h3>File Changes</h3>
+<table>
+  <tr><th>File</th><th>Change</th></tr>
+  <tr><td><code>services/runtime/session_vault.py</code></td><td>Added tenant_id to schema SQL, migration logic for existing DBs, tenant_id param on put/get/revoke/list_sessions/_read_meta/_write_meta</td></tr>
+  <tr><td><code>services/runtime/migrations.py</code></td><td>Added tenant_id to sessions CREATE TABLE in POSTGRES_SCHEMA, idempotent ALTER, index; wired agent_recordings migration</td></tr>
+  <tr><td><code>services/runtime/migrations/agent_recordings.py</code></td><td>New file: agent_recordings table DDL (PG + SQLite), apply functions</td></tr>
+  <tr><td><code>services/runtime/agent_types/_schemas.py</code></td><td>New file: RECORDED_STEP_SCHEMA, RECORDED_STEPS_ARRAY_SCHEMA, FETCH_RECORDED_CONFIG_SCHEMA</td></tr>
+  <tr><td><code>services/runtime/agent_types/__init__.py</code></td><td>Import _schemas, merge recording properties into fetch config_schema</td></tr>
+  <tr><td><code>services/api/app.py</code></td><td>Added _vault_tenant helper; updated session_start/capture/list/get/revoke/websocket to pass tenant_id</td></tr>
+  <tr><td><code>services/tests/test_session_vault_tenant.py</code></td><td>New: 8 tests for vault tenant isolation</td></tr>
+  <tr><td><code>services/tests/test_sessions_api_tenant.py</code></td><td>New: 4 tests for API cross-tenant isolation</td></tr>
+  <tr><td><code>services/tests/test_agent_types_fetch_extended.py</code></td><td>New: 11 tests for schema validation + backward compat</td></tr>
+</table>
+
+<h3>Verification</h3>
+<div class="card">
+<pre>
+# Exit gate 1: agent_recordings table exists in SQLite
+$ python -c '...' → CREATE TABLE agent_recordings (...) ✅
+
+# Exit gate 2: sessions table has tenant_id
+$ python -c '...' → ['key', ..., 'tenant_id'] ✅
+
+# Exit gate 3: New tests pass
+$ pytest test_session_vault_tenant.py test_sessions_api_tenant.py test_agent_types_fetch_extended.py
+→ 23 passed ✅
+
+# Exit gate 4: Full suite no regressions
+$ pytest services/tests/ (ignoring pre-existing failures)
+→ 1489 passed, 16 failed (pre-existing), 17 skipped ✅
+
+# Exit gate 5: Existing agent_types_registry test passes
+$ pytest test_agent_types_registry.py → 17 passed ✅
+
+# Ruff clean
+$ ruff check [all modified files] → All checks passed! ✅
+</pre>
+</div>
+
+<h3>Context7 Results</h3>
+<table>
+  <tr><th>Library</th><th>Version Verified</th><th>API Pattern</th></tr>
+  <tr><td>psycopg</td><td>3.2.10 (latest stable)</td><td>Sync: <code>conn.cursor().execute(ddl); conn.commit()</code> — matches codebase pattern</td></tr>
+  <tr><td>jsonschema</td><td>4.25.1 (latest stable)</td><td><code>validate(instance, schema)</code>, Draft202012Validator, enum/properties/$ref supported</td></tr>
+</table>
+
+<h2>Stage 2: Recording + Replay Engines</h2>
+
+<h3>Stage 2.1 — Recording Engine (BrowserRecorder)</h3>
+
+<h4>Context</h4>
+<p>The recording engine captures user interactions on a Playwright-controlled browser page as structured, replayable steps. It bridges JavaScript DOM events to Python via <code>page.expose_function()</code> and captures navigation/download events via Playwright's native event system.</p>
+
+<h4>Requirements</h4>
+<ul>
+<li>Capture click, input, select, navigate, download actions</li>
+<li>Multi-strategy selector resolution (data-testid → aria-label → role-name → text → css)</li>
+<li>Sensitive field masking (password, OTP, PIN)</li>
+<li>Vietnamese-first auto-descriptions</li>
+<li>Schema validation against RECORDED_STEPS_ARRAY_SCHEMA</li>
+</ul>
+
+<h4>Design Decisions</h4>
+<table>
+<tr><th>Decision</th><th>Rationale</th></tr>
+<tr><td>JS injection via <code>page.add_init_script()</code> + <code>page.expose_function()</code></td><td>Stability: Playwright high-level events are less likely to break across Chromium upgrades vs raw CDP. expose_function provides clean async JS→Python bridge that persists across navigations.</td></tr>
+<tr><td>Multi-strategy selectors captured at record time</td><td>Provides fallback options at replay time when DOM changes without requiring re-recording.</td></tr>
+<tr><td>Noise filtering (hover, focus, scroll, mousemove)</td><td>Reduces step count and improves replay reliability — these actions don't affect page state.</td></tr>
+<tr><td>Vietnamese-first descriptions</td><td>Plan UX requirement — target users are Vietnamese finance operators.</td></tr>
+</table>
+
+<h4>File Changes</h4>
+<table>
+<tr><th>File</th><th>Action</th></tr>
+<tr><td><code>services/runtime/recording_engine.py</code></td><td>Created (208 LoC)</td></tr>
+<tr><td><code>services/api/app.py</code></td><td>Added 6 recording endpoints (start, stop, list, get, test-run, stream WS)</td></tr>
+<tr><td><code>services/tests/test_recording_engine.py</code></td><td>Created (11 tests)</td></tr>
+</table>
+
+<h4>Context7 Versions Verified</h4>
+<table>
+<tr><th>Library</th><th>Version</th><th>APIs Used</th></tr>
+<tr><td>playwright (Python)</td><td>1.52+ (latest stable)</td><td><code>page.add_init_script(script=...)</code>, <code>page.expose_function(name, callback)</code>, <code>page.on('framenavigated')</code>, <code>page.on('download')</code></td></tr>
+</table>
+
+<h3>Stage 2.2 — Replay Engine</h3>
+
+<h4>Context</h4>
+<p>The replay engine executes recorded steps against a live Playwright page, resolving selectors with fallback strategies and supporting dynamic parameter substitution.</p>
+
+<h4>Requirements</h4>
+<ul>
+<li>Execute all action types: navigate, click, input, select, wait, download</li>
+<li>Multi-strategy selector resolution with fallback</li>
+<li>Runtime placeholder substitution (<code>{{runtime.X}}</code>)</li>
+<li>Session phase skipping via <code>session_phase_end</code></li>
+<li>Screenshot capture on failure</li>
+<li>Structured ReplayResult (not exception-based) for partial-success reporting</li>
+</ul>
+
+<h4>Design Decisions</h4>
+<table>
+<tr><th>Decision</th><th>Rationale</th></tr>
+<tr><td>ReplayResult dataclass instead of raising exception</td><td>Allows partial-success reporting + structured FE display. Steps completed, downloads, screenshots all captured even on failure.</td></tr>
+<tr><td>session_phase_end parameter</td><td>Enables session reuse without re-replaying login steps — critical for portals where login is a separate session capture.</td></tr>
+<tr><td>credentials.* substitution raises ValueError</td><td>Deferred to Phase B/C when secret vault integration is ready. Clear error message guides users.</td></tr>
+<tr><td>Selector resolution at replay time (not record time)</td><td>Allows DOM changes between recording and replay without re-recording. Priority order matches recording order.</td></tr>
+<tr><td>OTel span per step</td><td>Enables performance monitoring and debugging of slow/failing steps in production.</td></tr>
+</table>
+
+<h4>File Changes</h4>
+<table>
+<tr><th>File</th><th>Action</th></tr>
+<tr><td><code>services/runtime/replay_engine.py</code></td><td>Created (182 LoC)</td></tr>
+<tr><td><code>services/runtime/browser_worker.py</code></td><td>Modified: FetchJob extended with tenant_id/access_method/recording_id/dynamic_params; added _fetch_via_recording method; _handle routes to recording replay</td></tr>
+<tr><td><code>services/tests/test_replay_engine.py</code></td><td>Created (10 tests)</td></tr>
+</table>
+
+<h4>Context7 Versions Verified</h4>
+<table>
+<tr><th>Library</th><th>Version</th><th>APIs Used</th></tr>
+<tr><td>playwright (Python)</td><td>1.52+ (latest stable)</td><td><code>page.get_by_test_id()</code>, <code>page.get_by_label()</code>, <code>page.get_by_role(role, name=)</code>, <code>page.get_by_text(exact=False)</code>, <code>page.locator(css)</code>, <code>locator.first</code>, <code>locator.wait_for(state='visible')</code>, <code>locator.fill()</code>, <code>locator.click()</code>, <code>locator.select_option()</code>, <code>page.expect_download()</code>, <code>download.path()</code>, <code>download.save_as()</code>, <code>context.add_cookies()</code></td></tr>
+</table>
+
+<h2>Stage 3: UI + Hardening</h2>
+<p class="meta">Completed: 2026-05-25 | Deliverables: D3 (Recording UI), D6 (Test Run UI), D2.1 (Selector Resilience), D2.2 (Replay Observability)</p>
+
+<h3>Stage 3.1 Recording Studio UI</h3>
+<div class="card">
+<h4>Context</h4>
+<p>Users need a dedicated page to record browser interactions for fetch-type agents. The Recording Studio provides a live screencast view with real-time step capture feedback.</p>
+
+<h4>Design Decisions</h4>
+<table>
+<tr><th>Decision</th><th>Rationale</th></tr>
+<tr><td>Separate page (not modal) for Recording Studio</td><td>Cleaner state separation, browser refresh resilience, deep-linkable URL. Modal would lose state on accidental close.</td></tr>
+<tr><td>Reuse BrowserView WebSocket pattern (not component)</td><td>BrowserView is tightly coupled to session capture flow. Extracted the WS binary frame rendering pattern into RecordingStudio directly — same canvas approach, different message handling (adds step events).</td></tr>
+<tr><td>Escape key stops recording</td><td>Keyboard accessibility — users can stop without mouse interaction.</td></tr>
+</table>
+
+<h4>File Changes</h4>
+<table>
+<tr><th>File</th><th>Action</th></tr>
+<tr><td><code>services/ui/src/pages-next/builder/RecordingStudio.tsx</code></td><td>Created (167 LoC)</td></tr>
+<tr><td><code>services/ui/src/components/builder/AgentProfilePanel.tsx</code></td><td>Modified: added useNavigate + "Dạy agent" button for fetch archetype</td></tr>
+<tr><td><code>services/ui/src/App.tsx</code></td><td>Modified: added route registration</td></tr>
+<tr><td><code>services/ui/src/lib/api.ts</code></td><td>Modified: added 5 recording API methods</td></tr>
+<tr><td><code>services/ui/src/types/api.ts</code></td><td>Modified: added Recording types</td></tr>
+<tr><td><code>services/ui/src/i18n/vi.json</code></td><td>Modified: +25 keys</td></tr>
+<tr><td><code>services/ui/src/i18n/en.json</code></td><td>Modified: +25 keys</td></tr>
+</table>
+</div>
+
+<h3>Stage 3.2 Recording Review UI</h3>
+<div class="card">
+<h4>Context</h4>
+<p>After recording, users review captured steps, run test replays, and activate recordings for production use.</p>
+
+<h4>Design Decisions</h4>
+<table>
+<tr><th>Decision</th><th>Rationale</th></tr>
+<tr><td>Separate Review page (not combined with Studio)</td><td>Review is a read-only state with different actions (test run, activate). Combining would create complex state machine. Deep-linkable for sharing.</td></tr>
+<tr><td>react-query v5 useMutation for test-run/activate</td><td>Built-in isPending state, error handling, retry. No manual loading state management needed.</td></tr>
+<tr><td>Expandable step details (selectors + value)</td><td>Keeps list scannable by default; power users can inspect selector priority and values on demand.</td></tr>
+<tr><td>Sensitive values masked as '••••'</td><td>Prevents accidental exposure of credentials in review UI. Consistent with password field UX.</td></tr>
+</table>
+
+<h4>File Changes</h4>
+<table>
+<tr><th>File</th><th>Action</th></tr>
+<tr><td><code>services/ui/src/pages-next/builder/RecordingReview.tsx</code></td><td>Created (191 LoC) — includes D6 Test Run UI</td></tr>
+</table>
+</div>
+
+<h3>Stage 3.3 Selector Resilience</h3>
+<div class="card">
+<h4>Context</h4>
+<p>Replay must be resilient to DOM changes between recording and replay. Selectors are tried in priority order until one succeeds.</p>
+
+<h4>Design Decisions</h4>
+<table>
+<tr><th>Decision</th><th>Rationale</th></tr>
+<tr><td>Priority: data-testid → aria-label → role-name → text → css</td><td>data-testid is most stable (developer-controlled). aria-label is semantic. role-name uses ARIA roles. text is fragile to i18n. css is last resort (breaks on layout changes).</td></tr>
+<tr><td>_resolve_locator returns (locator, strategy_used) tuple</td><td>Enables observability — spans record which strategy succeeded for debugging selector degradation over time.</td></tr>
+<tr><td>SelectorNotFound includes screenshot_url</td><td>Enables visual debugging when all strategies fail — user sees what the page looked like at failure point.</td></tr>
+</table>
+
+<h4>File Changes</h4>
+<table>
+<tr><th>File</th><th>Action</th></tr>
+<tr><td><code>services/runtime/replay_engine.py</code></td><td>Modified: updated docstring with priority order, _resolve_locator returns tuple</td></tr>
+<tr><td><code>services/tests/test_replay_engine.py</code></td><td>Modified: +5 tests in TestSelectorResilience class</td></tr>
+</table>
+</div>
+
+<h3>Stage 3.4 Replay Observability</h3>
+<div class="card">
+<h4>Context</h4>
+<p>Production replay needs per-step tracing, metrics for monitoring, and agent_invocations tracking for the audit trail.</p>
+
+<h4>Design Decisions</h4>
+<table>
+<tr><th>Decision</th><th>Rationale</th></tr>
+<tr><td>Monkey-patch span() in tests instead of InMemorySpanExporter</td><td>Simpler setup — avoids importing full OTel SDK test infrastructure. The span() helper is already a thin wrapper; testing the call pattern is sufficient.</td></tr>
+<tr><td>Metrics gated by meter availability (None check)</td><td>Graceful degradation — in dev/test where OTel SDK is not initialized, metrics are no-ops. No crashes, no conditional imports.</td></tr>
+<tr><td>store parameter optional (default None)</td><td>Avoids circular imports from services.api.app. Caller (browser_worker) passes store when available. Tests pass a mock.</td></tr>
+<tr><td>agent_invocations INSERT/UPDATE wrapped in try/except</td><td>Table may not exist in all environments (test, early dev). Replay should not fail due to audit table absence.</td></tr>
+</table>
+
+<h4>File Changes</h4>
+<table>
+<tr><th>File</th><th>Action</th></tr>
+<tr><td><code>services/runtime/observability.py</code></td><td>Modified: added get_meter() helper</td></tr>
+<tr><td><code>services/runtime/replay_engine.py</code></td><td>Modified: added metrics (counter + histogram), agent_invocations row, per-step duration tracking</td></tr>
+<tr><td><code>services/tests/test_replay_engine.py</code></td><td>Modified: +3 tests in TestReplayObservability class</td></tr>
+</table>
+
+<h4>Context7 Versions Verified</h4>
+<table>
+<tr><th>Library</th><th>Version</th><th>Status</th></tr>
+<tr><td>@tanstack/react-query</td><td>v5.60.5</td><td>OK — useMutation({ mutationFn }) object signature, isPending state</td></tr>
+<tr><td>react-router-dom</td><td>v6.30.3</td><td>OK — useNavigate(), useParams&lt;T&gt;() typed params</td></tr>
+<tr><td>opentelemetry-python</td><td>SDK latest</td><td>OK — get_meter_provider().get_meter(), create_counter(), create_histogram(), span.set_attribute()</td></tr>
+</table>
+</div>
+
+</body>
+</html>

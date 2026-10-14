@@ -1,0 +1,866 @@
+{
+  "steps": [
+    {
+      "step": 1,
+      "phase": "Khám phá · Nhập tên đội",
+      "intent": "Nhập tên cho đội mới vào ô Tên team",
+      "expect": "Ô tên đội hiển thị tên vừa nhập",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-10-01T06:25:22.373Z",
+      "uiMs": 60,
+      "budgetMs": 5000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/01-before.png",
+        "after": "screens/01-after.png"
+      },
+      "server": [],
+      "vitals": [
+        {
+          "name": "TTFB",
+          "value": 75.20000004768372,
+          "rating": "good",
+          "page": "/teams/new"
+        },
+        {
+          "name": "FCP",
+          "value": 484,
+          "rating": "good",
+          "page": "/teams/new"
+        },
+        {
+          "name": "LCP",
+          "value": 748,
+          "rating": "good",
+          "page": "/teams/new"
+        },
+        {
+          "name": "CLS",
+          "value": 0.002858478545096022,
+          "rating": "good",
+          "page": "/teams/new"
+        }
+      ],
+      "hints": []
+    },
+    {
+      "step": 2,
+      "phase": "Khám phá · Tải tài liệu yêu cầu lên",
+      "intent": "Tải lên file tài liệu yêu cầu để trợ lý phân tích",
+      "expect": "File được tải lên, nút Phân tích chuyển sang trạng thái bấm được",
+      "result": "fail",
+      "note": "",
+      "error": "locator.setInputFiles: Error: Node is not an HTMLInputElement · Call log: · - waiting for getByRole('button', { name: 'Tải lên tài liệu yêu cầu' }).first() · - locator resolved to <div tabindex=\"0\" role=\"button\" data-testid=\"phase-1-upload\" aria-label=\"Tải lên tài liệu yêu cầu\" class=\"border-2 border-dashed rounded-lg p-8 text-center cursor-pointer hover:border-primary/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring\">…</div>",
+      "startedAt": "2026-10-01T06:25:47.643Z",
+      "uiMs": 12,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/02-before.png",
+        "after": "screens/02-after.png"
+      },
+      "server": [],
+      "vitals": [],
+      "hints": []
+    },
+    {
+      "step": 3,
+      "phase": "Khám phá · Tải tài liệu yêu cầu lên",
+      "intent": "Tải file usecase1-price_intel.docx qua nút tải lên",
+      "expect": "File được đính kèm, nút Phân tích bật lên",
+      "result": "fail",
+      "note": "",
+      "error": "locator.setInputFiles: Error: Node is not an HTMLInputElement · Call log: · - waiting for getByRole('button', { name: 'Tải lên tài liệu yêu cầu' }).first() · - locator resolved to <div tabindex=\"0\" role=\"button\" data-testid=\"phase-1-upload\" aria-label=\"Tải lên tài liệu yêu cầu\" class=\"border-2 border-dashed rounded-lg p-8 text-center cursor-pointer hover:border-primary/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring\">…</div>",
+      "startedAt": "2026-10-01T06:26:12.300Z",
+      "uiMs": 6,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/03-before.png",
+        "after": "screens/03-after.png"
+      },
+      "server": [],
+      "vitals": [
+        {
+          "name": "LCP",
+          "value": 78840,
+          "rating": "poor",
+          "page": "/teams/new"
+        }
+      ],
+      "hints": [
+        {
+          "kind": "vital",
+          "severity": "P2",
+          "page": "/teams/new",
+          "message": "LCP 78840 ms trên /teams/new > 2500"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "phase": "Khám phá · Tải tài liệu yêu cầu lên",
+      "intent": "Tải file lên để trợ lý phân tích",
+      "expect": "File được đính kèm, nút Phân tích bật lên",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-10-01T06:26:40.077Z",
+      "uiMs": 23,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/04-before.png",
+        "after": "screens/04-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /health",
+          "calls": 1,
+          "totalMs": 3,
+          "avgMs": 3
+        }
+      ],
+      "vitals": [],
+      "hints": []
+    },
+    {
+      "step": 5,
+      "phase": "Khám phá · Phân tích tài liệu yêu cầu",
+      "intent": "Bấm nút Phân tích để trợ lý xử lý tài liệu",
+      "expect": "Hệ thống bắt đầu phân tích, hiện trạng thái đang xử lý",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-10-01T06:27:03.861Z",
+      "uiMs": 108,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/05-before.png",
+        "after": "screens/05-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /health",
+          "calls": 3,
+          "totalMs": 8,
+          "avgMs": 3
+        }
+      ],
+      "vitals": [
+        {
+          "name": "INP",
+          "value": 88,
+          "rating": "good",
+          "page": "/teams/new"
+        }
+      ],
+      "hints": []
+    },
+    {
+      "step": 6,
+      "phase": "Khám phá · Chờ trợ lý phân tích tài liệu xong",
+      "intent": "Chờ hệ thống phân tích tài liệu, không bấm lại",
+      "expect": "Nút chuyển từ 'Đang phân tích…' sang kết quả/độ tin cậy",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-10-01T06:29:19.630Z",
+      "uiMs": 30030,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/approvals",
+          "status": 200,
+          "ms": 93,
+          "bytes": 116
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/06-before.png",
+        "after": "screens/06-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /approvals",
+          "calls": 1,
+          "totalMs": 80,
+          "avgMs": 80
+        },
+        {
+          "handler": "GET /health",
+          "calls": 10,
+          "totalMs": 40,
+          "avgMs": 4
+        }
+      ],
+      "vitals": [
+        {
+          "name": "CLS",
+          "value": 0.07917462705761316,
+          "rating": "good",
+          "page": "/teams/new"
+        }
+      ],
+      "hints": []
+    },
+    {
+      "step": 7,
+      "phase": "Khám phá · Dựng đội từ kết quả phân tích",
+      "intent": "Bấm Dựng đội để hệ thống tạo danh sách agent đề xuất",
+      "expect": "Hệ thống xử lý và chuyển sang bước Đề xuất với danh sách agent",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-10-01T06:30:25.837Z",
+      "uiMs": 116,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/teams/ts_912054fd6eb1/intake/confirm",
+          "status": 200,
+          "ms": 251,
+          "bytes": 610
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/07-before.png",
+        "after": "screens/07-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /health",
+          "calls": 1,
+          "totalMs": 1,
+          "avgMs": 1
+        }
+      ],
+      "vitals": [],
+      "hints": []
+    },
+    {
+      "step": 8,
+      "phase": "Khám phá · Chờ hệ thống dựng đội và hiện danh sách agent đề xuất",
+      "intent": "Đã bấm Dựng đội ở bước trước, giờ kiên nhẫn chờ hệ thống tạo danh sách agent",
+      "expect": "Màn hình chuyển sang bước 2 'Đề xuất' và hiện danh sách các agent được đề xuất",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-10-01T06:31:04.594Z",
+      "uiMs": 30049,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/approvals",
+          "status": 200,
+          "ms": 26,
+          "bytes": 116
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/08-before.png",
+        "after": "screens/08-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /health",
+          "calls": 9,
+          "totalMs": 20,
+          "avgMs": 2
+        },
+        {
+          "handler": "GET /approvals",
+          "calls": 1,
+          "totalMs": 10,
+          "avgMs": 10
+        }
+      ],
+      "vitals": [],
+      "hints": []
+    },
+    {
+      "step": 9,
+      "phase": "Khám phá · Chờ hệ thống tạo danh sách agent đề xuất sau khi đã bấm Dựng đội một ",
+      "intent": "Kiên nhẫn chờ hệ thống dựng đội và hiện danh sách agent, không bấm lại nút",
+      "expect": "Màn hình chuyển sang Bước 2 'Đề xuất' với danh sách các agent được đề xuất",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-10-01T06:33:00.183Z",
+      "uiMs": 30017,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/approvals",
+          "status": 200,
+          "ms": 23,
+          "bytes": 116
+        },
+        {
+          "method": "GET",
+          "path": "/api/approvals",
+          "status": 200,
+          "ms": 30,
+          "bytes": 116
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/09-before.png",
+        "after": "screens/09-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /health",
+          "calls": 11,
+          "totalMs": 38,
+          "avgMs": 3
+        },
+        {
+          "handler": "GET /approvals",
+          "calls": 2,
+          "totalMs": 29,
+          "avgMs": 14
+        }
+      ],
+      "vitals": [],
+      "hints": []
+    },
+    {
+      "step": 10,
+      "phase": "Khám phá · Chờ hệ thống dựng đội xong và hiện danh sách agent đề xuất",
+      "intent": "Kiên nhẫn chờ sau khi đã bấm Dựng đội, không bấm lại nút",
+      "expect": "Màn hình chuyển sang bước 2 Đề xuất với danh sách agent",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-10-01T06:34:46.656Z",
+      "uiMs": 30032,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/approvals",
+          "status": 200,
+          "ms": 31,
+          "bytes": 116
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/10-before.png",
+        "after": "screens/10-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /health",
+          "calls": 9,
+          "totalMs": 29,
+          "avgMs": 3
+        },
+        {
+          "handler": "GET /approvals",
+          "calls": 1,
+          "totalMs": 13,
+          "avgMs": 13
+        }
+      ],
+      "vitals": [],
+      "hints": []
+    },
+    {
+      "step": 11,
+      "phase": "Khám phá · Dựng đội để hệ thống tạo danh sách agent đề xuất",
+      "intent": "Phân tích đã xong (độ tin cậy 100%), bấm Dựng đội để sang bước Đề xuất",
+      "expect": "Chuyển sang bước 2 Đề xuất, hiện danh sách agent được đề xuất",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-10-01T06:36:20.573Z",
+      "uiMs": 77,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/teams/ts_912054fd6eb1/intake/confirm",
+          "status": 200,
+          "ms": 238,
+          "bytes": 610
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/11-before.png",
+        "after": "screens/11-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /health",
+          "calls": 1,
+          "totalMs": 1,
+          "avgMs": 1
+        }
+      ],
+      "vitals": [],
+      "hints": []
+    },
+    {
+      "step": 12,
+      "phase": "Khám phá · Chờ hệ thống dựng đội và hiển thị danh sách agent đề xuất",
+      "intent": "Đã bấm Dựng đội, giờ kiên nhẫn chờ hệ thống tạo danh sách agent",
+      "expect": "Màn hình chuyển sang bước 2 Đề xuất với danh sách agent được đề xuất",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-10-01T06:36:58.637Z",
+      "uiMs": 30018,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/approvals",
+          "status": 200,
+          "ms": 107,
+          "bytes": 116
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/12-before.png",
+        "after": "screens/12-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /health",
+          "calls": 9,
+          "totalMs": 42,
+          "avgMs": 5
+        },
+        {
+          "handler": "GET /approvals",
+          "calls": 1,
+          "totalMs": 22,
+          "avgMs": 22
+        }
+      ],
+      "vitals": [],
+      "hints": []
+    }
+  ],
+  "findings": [
+    {
+      "kind": "expectation",
+      "severity": "P1",
+      "step": 2,
+      "message": "locator.setInputFiles: Error: Node is not an HTMLInputElement · Call log: · - waiting for getByRole('button', { name: 'Tải lên tài liệu yêu cầu' }).first() · - locator resolved to <div tabindex=\"0\" role=\"button\" data-testid=\"phase-1-upload\" aria-label=\"Tải lên tài liệu yêu cầu\" class=\"border-2 border-dashed rounded-lg p-8 text-center cursor-pointer hover:border-primary/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring\">…</div>",
+      "evidence": {
+        "url": "/teams/new"
+      }
+    },
+    {
+      "kind": "expectation",
+      "severity": "P1",
+      "step": 3,
+      "message": "locator.setInputFiles: Error: Node is not an HTMLInputElement · Call log: · - waiting for getByRole('button', { name: 'Tải lên tài liệu yêu cầu' }).first() · - locator resolved to <div tabindex=\"0\" role=\"button\" data-testid=\"phase-1-upload\" aria-label=\"Tải lên tài liệu yêu cầu\" class=\"border-2 border-dashed rounded-lg p-8 text-center cursor-pointer hover:border-primary/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring\">…</div>",
+      "evidence": {
+        "url": "/teams/new"
+      }
+    },
+    {
+      "kind": "perf",
+      "severity": "P2",
+      "step": 1,
+      "message": "LCP 78840 ms trên /teams/new > 2500 (trang mở ở bước 1; nội dung lớn nhất hiện muộn)",
+      "evidence": {
+        "hint": "vital"
+      }
+    },
+    {
+      "kind": "suspicion",
+      "severity": "P3",
+      "step": 3,
+      "message": "Người dùng ảo cho rằng bước \"Tải file usecase1-price_intel.docx qua nút tải lên\" không như kỳ vọng: Nút 'Tải lên' là button bọc input, setInputFiles lỗi vì không trỏ đúng input[type=file]",
+      "evidence": {
+        "url": "/teams/new"
+      }
+    },
+    {
+      "kind": "stuck",
+      "severity": "P2",
+      "step": 5,
+      "message": "Request chưa xong sau 8 s: POST /api/v1/teams/from-requirement",
+      "evidence": {
+        "inflight": [
+          "POST /api/v1/teams/from-requirement"
+        ]
+      }
+    },
+    {
+      "kind": "suspicion",
+      "severity": "P3",
+      "step": 12,
+      "message": "Người dùng ảo cho rằng bước \"Đã bấm Dựng đội, giờ kiên nhẫn chờ hệ thống tạo danh sách agent\" không như kỳ vọng: Đã bấm Dựng đội và chờ nhiều lần nhưng vẫn ở Bước 1/5, tab '2. Đề xuất' vẫn bị khoá, chưa hiện danh sách agent.",
+      "evidence": {
+        "url": "/teams/new"
+      }
+    },
+    {
+      "kind": "team-design",
+      "severity": "P3",
+      "step": 12,
+      "message": "Đội mới được dựng qua API /propose (người dùng ảo dừng trước cổng dựng đội của intake) — vẫn chấm được đội thật.",
+      "evidence": {
+        "session": "ts_912054fd6eb1"
+      }
+    },
+    {
+      "kind": "team-design",
+      "severity": "P3",
+      "step": 12,
+      "message": "Đội mới (12 agent) phủ đủ archetype cốt lõi của đội seeded (fetch, transform, reconcile, detect, report)",
+      "evidence": {
+        "newArchetypes": [
+          "fetch",
+          "transform",
+          "reconcile",
+          "detect",
+          "report",
+          "notify"
+        ],
+        "seededCount": 12,
+        "seededSource": "api"
+      }
+    },
+    {
+      "kind": "team-design",
+      "severity": "P3",
+      "step": 12,
+      "message": "Đề xuất remove notify_0: Yêu cầu không nhắc thông báo; kết quả mong đợi chỉ gồm báo cáo và danh sách SKU bất thường chạy tự động. [bằng chứng: Một báo cáo giá theo nhóm hàng + danh sách SKU bất thường, chạy tự động, không cần thao tác thủ công.]",
+      "evidence": {
+        "vs": "seeded UC1"
+      }
+    },
+    {
+      "kind": "team-design",
+      "severity": "P2",
+      "step": 12,
+      "message": "Agent op_0_premerge: Gộp feed_b + baseline + tổng hợp kỳ trước vào một luồng. Bước gộp chỉ được hợp hai feed giá; baseline và tổng hợp kỳ trước là nguồn tham chiếu cho reconcile/compare, không được trộn vào luồng giá.",
+      "evidence": {
+        "vs": "seeded UC1"
+      }
+    },
+    {
+      "kind": "team-design",
+      "severity": "P2",
+      "step": 12,
+      "message": "Agent op_0_reconcile: Đối chiếu baseline đặt ngay sau premerge, tức trước khi làm sạch/chuẩn hoá tiền tệ/khử trùng lặp/tổng hợp. Sai thứ tự: reconcile là bước 6, phải nằm sau các bước 1–5.",
+      "evidence": {
+        "vs": "seeded UC1"
+      }
+    },
+    {
+      "kind": "team-design",
+      "severity": "P2",
+      "step": 12,
+      "message": "Agent op_2_transform: Mô tả trùng y hệt op_1_transform (clean), không làm việc riêng. Lẽ ra phải là chuẩn hoá tiền tệ.",
+      "evidence": {
+        "vs": "seeded UC1"
+      }
+    },
+    {
+      "kind": "team-design",
+      "severity": "P2",
+      "step": 12,
+      "message": "Agent op_3_transform: Mô tả trùng y hệt op_1/op_2 (clean), lặp lần thứ ba. Lẽ ra phải là khử trùng lặp SKU.",
+      "evidence": {
+        "vs": "seeded UC1"
+      }
+    }
+  ],
+  "checks": [
+    {
+      "id": "EXP-run",
+      "group": "requirement",
+      "title": "Khám phá flow /teams/new không dừng vì lỗi hệ thống (trang đóng / crash)",
+      "pass": true,
+      "expected": "outcome ≠ error",
+      "actual": "done: Đã hoàn tất phần Khám phá: nhập tên đội, tải lên usecase1-price_intel.docx, bấm Phân tích, chờ tới khi độ tin cậy đạt 100%. Sau đó bấm 'Dựng đội' và kiên nhẫn chờ nhiều lượt, nhưng hệ thống không chuyển sang bước Đề xuất (tab '2. Đề xuất' vẫn khoá, chưa hiện danh sách agent). Nguyên nhân: 'Cổn",
+      "step": 12
+    },
+    {
+      "id": "TEAM-built",
+      "group": "agent",
+      "title": "Đội mới được dựng có ≥ 3 agent",
+      "pass": true,
+      "expected": "≥ 3 agent",
+      "actual": "12 agent",
+      "step": 12
+    }
+  ],
+  "explore": {
+    "outcome": "done",
+    "summary": "Đã hoàn tất phần Khám phá: nhập tên đội, tải lên usecase1-price_intel.docx, bấm Phân tích, chờ tới khi độ tin cậy đạt 100%. Sau đó bấm 'Dựng đội' và kiên nhẫn chờ nhiều lượt, nhưng hệ thống không chuyển sang bước Đề xuất (tab '2. Đề xuất' vẫn khoá, chưa hiện danh sách agent). Nguyên nhân: 'Cổng vào — Đánh giá & sẵn sàng' đang chặn — mục 'Còn thiếu gì để chạy' báo bước xử lý 'An Uyên' chưa cấu hình đủ (join_key, tỷ giá, vài lựa chọn công thức còn trống, cần tải tệp mẫu lấy tên cột). Đây là điểm hệ thống chặn/yêu cầu dạy agent trước khi dựng đội, nên coi như đã đạt điểm chặn hợp lệ. Dừng tại đây thay vì bấm 'Dựng đội' lần nữa để tránh bị coi là kẹt.",
+    "steps": 13
+  },
+  "teamSessionId": "ts_912054fd6eb1",
+  "seededTeam": {
+    "count": 12,
+    "source": "api"
+  },
+  "apiAssistedBuild": true,
+  "newTeam": {
+    "count": 12,
+    "apiAssistedBuild": true,
+    "agents": [
+      {
+        "id": "feed_a_pos",
+        "archetype": "form_upload"
+      },
+      {
+        "id": "feed_b_san_tmt",
+        "archetype": "form_upload"
+      },
+      {
+        "id": "bang_gia_nen_baseline",
+        "archetype": "form_upload"
+      },
+      {
+        "id": "tong_hop_ky_truoc",
+        "archetype": "form_upload"
+      },
+      {
+        "id": "op_0_premerge",
+        "archetype": "transform"
+      },
+      {
+        "id": "op_0_reconcile",
+        "archetype": "reconcile"
+      },
+      {
+        "id": "op_1_transform",
+        "archetype": "transform"
+      },
+      {
+        "id": "op_2_transform",
+        "archetype": "transform"
+      },
+      {
+        "id": "op_3_transform",
+        "archetype": "transform"
+      },
+      {
+        "id": "op_4_detect",
+        "archetype": "detect"
+      },
+      {
+        "id": "report_output",
+        "archetype": "report"
+      },
+      {
+        "id": "notify_0",
+        "archetype": "notify"
+      }
+    ]
+  },
+  "judge": {
+    "verdict": "cần sửa",
+    "summary": "Đội có đủ 4 nguồn nạp (form_upload) và kết thúc bằng report, nhưng pipeline xử lý sai thứ tự và thiếu nhiều bước nghiệp vụ. op_0_premerge gộp cả baseline và tổng hợp kỳ trước vào luồng giá (sai), reconcile chạy trước khi làm sạch, ba agent transform có mô tả trùng y hệt (clean lặp 3 lần), và thiếu hẳn chuẩn hoá tiền tệ, khử trùng lặp, phân nhóm/tổng hợp, so sánh kỳ + chấm điểm.",
+    "agents": [
+      {
+        "id": "feed_a_pos",
+        "verdict": "ok",
+        "note": "Nạp Feed A — POS, đúng vai form_upload."
+      },
+      {
+        "id": "feed_b_san_tmt",
+        "verdict": "ok",
+        "note": "Nạp Feed B — Sàn TMĐT, đúng vai form_upload."
+      },
+      {
+        "id": "bang_gia_nen_baseline",
+        "verdict": "ok",
+        "note": "Nạp bảng giá nền, đúng vai form_upload."
+      },
+      {
+        "id": "tong_hop_ky_truoc",
+        "verdict": "ok",
+        "note": "Nạp tổng hợp kỳ trước, đúng vai form_upload."
+      },
+      {
+        "id": "op_0_premerge",
+        "verdict": "bad",
+        "note": "Gộp feed_b + baseline + tổng hợp kỳ trước vào một luồng. Bước gộp chỉ được hợp hai feed giá; baseline và tổng hợp kỳ trước là nguồn tham chiếu cho reconcile/compare, không được trộn vào luồng giá.",
+        "evidence": "Gộp hai nguồn thành một luồng giá."
+      },
+      {
+        "id": "op_0_reconcile",
+        "verdict": "bad",
+        "note": "Đối chiếu baseline đặt ngay sau premerge, tức trước khi làm sạch/chuẩn hoá tiền tệ/khử trùng lặp/tổng hợp. Sai thứ tự: reconcile là bước 6, phải nằm sau các bước 1–5.",
+        "evidence": "6. Đối chiếu giá hiện tại với bảng giá nền theo SKU."
+      },
+      {
+        "id": "op_1_transform",
+        "verdict": "warn",
+        "note": "Làm sạch feed (bỏ dòng trống, ép kiểu giá) là đúng, nhưng bị đặt sau merge/reconcile thay vì bước đầu.",
+        "evidence": "1. Nạp & làm sạch hai feed: bỏ dòng trống, ép kiểu giá về số."
+      },
+      {
+        "id": "op_2_transform",
+        "verdict": "bad",
+        "note": "Mô tả trùng y hệt op_1_transform (clean), không làm việc riêng. Lẽ ra phải là chuẩn hoá tiền tệ.",
+        "evidence": "3. Chuẩn hoá tiền tệ: quy đổi các dòng USD về VND theo tỷ giá cố định."
+      },
+      {
+        "id": "op_3_transform",
+        "verdict": "bad",
+        "note": "Mô tả trùng y hệt op_1/op_2 (clean), lặp lần thứ ba. Lẽ ra phải là khử trùng lặp SKU.",
+        "evidence": "4. Khử trùng lặp SKU xuất hiện ở cả hai feed."
+      },
+      {
+        "id": "op_4_detect",
+        "verdict": "ok",
+        "note": "Phát hiện SKU vượt baseline >20%, đúng vai detect.",
+        "evidence": "7. Phát hiện bất thường: cảnh báo SKU có giá vượt baseline quá 20%."
+      },
+      {
+        "id": "report_output",
+        "verdict": "ok",
+        "note": "Xuất báo cáo theo nhóm hàng + danh sách SKU bất thường, đúng vai report."
+      },
+      {
+        "id": "notify_0",
+        "verdict": "warn",
+        "note": "Không có yêu cầu gửi thông báo; kết quả mong đợi chỉ là báo cáo + danh sách SKU bất thường.",
+        "evidence": "Một báo cáo giá theo nhóm hàng + danh sách SKU bất thường"
+      }
+    ],
+    "suggestions": [
+      {
+        "type": "remove",
+        "target": "notify_0",
+        "reason": "Yêu cầu không nhắc thông báo; kết quả mong đợi chỉ gồm báo cáo và danh sách SKU bất thường chạy tự động.",
+        "evidence": "Một báo cáo giá theo nhóm hàng + danh sách SKU bất thường, chạy tự động, không cần thao tác thủ công.",
+        "verified": true
+      }
+    ],
+    "rejected": [
+      {
+        "item": "change_params op_0_premerge",
+        "why": "bằng chứng \"Gộp hai nguồn thành một luồng giá.\" không phải mã tiêu chí hay câu trong yêu cầu"
+      },
+      {
+        "item": "change_params op_2_transform",
+        "why": "bằng chứng \"3. Chuẩn hoá tiền tệ: quy đổi các dòng USD về VND theo tỷ giá cố định.\" không phải mã tiêu chí hay câu trong yêu cầu"
+      },
+      {
+        "item": "change_params op_3_transform",
+        "why": "bằng chứng \"4. Khử trùng lặp SKU xuất hiện ở cả hai feed.\" không phải mã tiêu chí hay câu trong yêu cầu"
+      },
+      {
+        "item": "add transform",
+        "why": "bằng chứng \"5. Phân nhóm và tính tổng hợp theo nhóm hàng (trung bình, đếm, min/max).\" không phải mã tiêu chí hay câu trong yêu cầu"
+      },
+      {
+        "item": "add evaluator",
+        "why": "bằng chứng \"8. So sánh kỳ: tính chênh lệch trung bình nhóm so với kỳ trước và chấm điểm biến\" không phải mã tiêu chí hay câu trong yêu cầu"
+      },
+      {
+        "item": "change_params op_0_reconcile",
+        "why": "bằng chứng \"6. Đối chiếu giá hiện tại với bảng giá nền theo SKU.\" không phải mã tiêu chí hay câu trong yêu cầu"
+      }
+    ],
+    "model": "kr/claude-opus-4.8",
+    "ms": 80167
+  },
+  "judgeSummary": "cần sửa · 1 đề xuất đã kiểm chứng · loại 6 ý không căn cứ",
+  "activationRunToGolden": "skipped: đội LLM dựng dùng fetch/upload không có dữ liệu nhúng — không chạy 1-click; đối chiếu golden chỉ áp dụng cho đội seeded"
+}

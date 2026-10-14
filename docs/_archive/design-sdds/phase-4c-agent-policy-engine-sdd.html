@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Phase 4C — Agent Policy Engine SDD</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f5f5f7; --paper:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --accent:#007a78; --soft:#eef7f5; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#111113; --paper:#1c1c1e; --ink:#f5f5f7; --muted:#a1a1a6; --line:#3a3a3c; --soft:#12211f; } }
+    * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif; line-height:1.56; }
+    main { max-width:960px; margin:0 auto; padding:48px 24px 80px; }
+    header, section { background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:30px; margin-bottom:20px; box-shadow:0 18px 60px rgba(0,0,0,.05); }
+    .eyebrow { color:var(--accent); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; margin-bottom:10px; }
+    h1 { margin:0 0 14px; font-size:36px; line-height:1.12; } h2 { margin:0 0 14px; font-size:22px; } h3 { margin:18px 0 8px; font-size:16px; }
+    p { margin:0 0 12px; } .muted { color:var(--muted); } code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.9em; background:color-mix(in srgb,var(--line),transparent 60%); border-radius:4px; padding:1px 5px; }
+    pre { background:#111827; color:#f5f5f7; padding:16px; border-radius:12px; overflow-x:auto; font-size:13px; } pre code { background:none; padding:0; }
+    table { width:100%; border-collapse:collapse; margin:12px 0; font-size:14px; } th,td { border:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top; } th { background:color-mix(in srgb,var(--paper),var(--bg) 55%); }
+    ul { padding-left:20px; margin:10px 0; } li { margin:6px 0; }
+    .callout { border-left:4px solid var(--accent); background:var(--soft); border-radius:0 14px 14px 0; padding:14px 16px; margin:14px 0; }
+    .pill { display:inline-flex; border:1px solid var(--line); border-radius:999px; padding:5px 10px; margin:4px 4px 0 0; color:var(--muted); font-size:12px; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Software Design Document</div>
+    <h1>Phase 4C — Agent Router &amp; Policy Engine</h1>
+    <div><span class="pill">Sprint: Phase 4C</span><span class="pill">Owner: Platform Architect</span><span class="pill">Date: 17/05/2026</span></div>
+  </header>
+
+  <section>
+    <h2>Context</h2>
+    <p>Phase 4C introduces capability-based agent dispatch and pre-action policy checks. Instead of hardcoding which agent handles a step, the <code>AgentRouter</code> resolves candidates by capability and the <code>PolicyEngine</code> validates actions before execution.</p>
+    <p><strong>Plan exit criteria referenced:</strong> "AgentRouter dispatches MappingAgent via capability lookup (not hardcoded)", "GovernanceAgent evaluates policy before risky actions; decisions auditable".</p>
+    <p>Prerequisites: Phase 4A (registry) + Phase 4B (contributions) operational.</p>
+  </section>
+
+  <section>
+    <h2>Requirements</h2>
+    <ul>
+      <li><code>AgentRouter</code> class: given a task with required capability → resolve candidates → select based on policy</li>
+      <li>Fallback chain: AI agent → heuristic → human (configurable per capability)</li>
+      <li>DSL extension: steps can optionally declare <code>candidate_agents</code> and <code>capability</code> fields (backward-compatible)</li>
+      <li><code>PolicyEngine</code> class: evaluate pre-action policies from <code>agent_policies</code> table</li>
+      <li>Policy effects: allow, deny, escalate — each recorded as contribution</li>
+      <li>Agent health check: <code>AgentRegistry.is_available(agent_id)</code> — router skips unavailable agents</li>
+      <li>MappingAgent registered as capability <code>map_columns</code>; dispatched via router</li>
+      <li>≥ 12 test cases: routing logic, fallback, unavailable agent, capability mismatch, policy deny</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Design Decisions</h2>
+    <table>
+      <thead><tr><th>Decision</th><th>Rationale</th></tr></thead>
+      <tbody>
+        <tr><td>Capability-based dispatch (not agent_id)</td><td>Decouples step definition from agent implementation; enables swapping agents</td></tr>
+        <tr><td>Policy table (not hardcoded rules)</td><td>Versioned, auditable, changeable without code deploy</td></tr>
+        <tr><td>Glob pattern for action matching</td><td>Flexible: <code>resubmit_*</code> matches all resubmit variants</td></tr>
+        <tr><td>Default policy = allow with audit</td><td>Non-blocking by default; deny only for explicitly risky actions (per plan §6 Risks)</td></tr>
+        <tr><td>Router returns ranked list, not single agent</td><td>Caller can retry next candidate on failure</td></tr>
+        <tr><td>Backward-compatible DSL</td><td>Steps without <code>capability</code> field use current activity dispatch unchanged</td></tr>
+      </tbody>
+    </table>
+    <h3>AgentRouter Interface</h3>
+    <pre><code>class AgentRouter:
+    def resolve(self, capability: str, context: dict) -> list[AgentSpec]:
+        """Return ranked candidate agents for a capability."""
+        ...
+
+    def select(self, capability: str, context: dict) -> AgentSpec | None:
+        """Select best available agent. Returns None if all unavailable."""
+        ...
+
+class PolicyEngine:
+    def evaluate(self, agent: AgentSpec, action: str, context: dict) -> PolicyDecision:
+        """Check if agent is allowed to perform action. Returns allow/deny/escalate."""
+        ...</code></pre>
+    <h3>DDL: <code>agent_policies</code> table</h3>
+    <pre><code>CREATE TABLE IF NOT EXISTS agent_policies (
+    id             SERIAL PRIMARY KEY,
+    policy_name    VARCHAR(128) NOT NULL,
+    agent_kind     VARCHAR(32),
+    action_pattern VARCHAR(128) NOT NULL,
+    effect         VARCHAR(16) NOT NULL DEFAULT 'allow',
+    conditions     JSONB NOT NULL DEFAULT '{}',
+    version        INTEGER NOT NULL DEFAULT 1,
+    enabled        BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);</code></pre>
+  </section>
+
+  <section>
+    <h2>File Changes</h2>
+    <table>
+      <thead><tr><th>File</th><th>Action</th><th>Description</th></tr></thead>
+      <tbody>
+        <tr><td><code>services/runtime/agents/router.py</code></td><td>CREATE</td><td>AgentRouter class with resolve/select methods</td></tr>
+        <tr><td><code>services/runtime/agents/policy_engine.py</code></td><td>CREATE</td><td>PolicyEngine class with evaluate method</td></tr>
+        <tr><td><code>services/runtime/agents/registry.py</code></td><td>MODIFY</td><td>Add is_available() method</td></tr>
+        <tr><td><code>services/runtime/workflow.py</code></td><td>MODIFY</td><td>Integrate router for steps with capability field</td></tr>
+        <tr><td><code>services/runtime/executor.py</code></td><td>MODIFY</td><td>Call PolicyEngine before risky step execution</td></tr>
+        <tr><td><code>services/runtime/agents/mapping_agent.py</code></td><td>MODIFY</td><td>Register as capability map_columns</td></tr>
+        <tr><td><code>services/tests/test_agent_router.py</code></td><td>CREATE</td><td>≥ 12 test cases</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Verification</h2>
+    <ul>
+      <li>Router resolves MappingAgent when step declares <code>capability: map_columns</code></li>
+      <li>Router falls back to human when AI agent unavailable</li>
+      <li>PolicyEngine denies action matching a deny rule; decision recorded as contribution</li>
+      <li>Steps without <code>capability</code> field execute unchanged (backward compat)</li>
+      <li>≥ 12 test cases pass</li>
+      <li>Performance: routing resolution &lt; TBD: <em>Platform Eng</em> confirm ms</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Open Questions</h2>
+    <ul>
+      <li>TBD: <em>Platform Architect</em> confirm — policy evaluation order (first-match vs most-specific-match)?</li>
+      <li>TBD: <em>Platform Eng</em> confirm — agent health check mechanism (HTTP ping, last-seen timestamp, or config flag)?</li>
+      <li>TBD: <em>Product Owner</em> confirm — which actions are "risky" and require policy check (resubmit, live_fetch, delete)?</li>
+      <li>TBD: <em>Platform Architect</em> confirm — should escalate route to human inbox or separate escalation queue?</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

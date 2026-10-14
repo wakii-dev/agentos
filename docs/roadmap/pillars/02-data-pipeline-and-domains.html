@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pillar 02 — Data Pipeline &amp; Domains · HO AgentOps</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f7; --paper: #ffffff; --paper-2: #fafafb;
+    --ink: #1d1d1f; --ink-2: #2c2c2e; --muted: #6e6e73;
+    --line: #d2d2d7; --line-soft: #e5e5ea;
+    --accent: #007a78; --accent-soft: #eaf6f5;
+    --ok: #166534; --ok-bg: #dcfce7;
+    --warn: #92400e; --warn-bg: #fef3c7;
+    --err: #991b1b; --err-bg: #fee2e2;
+    --info: #1e40af; --info-bg: #dbeafe;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111113; --paper: #1c1c1e; --paper-2: #2c2c2e;
+      --ink: #f5f5f7; --ink-2: #e5e5e7; --muted: #98989d;
+      --line: #3a3a3c; --line-soft: #2c2c2e;
+      --accent: #00b3b0; --accent-soft: #0d2e2d;
+      --ok: #4ade80; --ok-bg: #052e16;
+      --warn: #fbbf24; --warn-bg: #451a03;
+      --err: #f87171; --err-bg: #450a0a;
+      --info: #60a5fa; --info-bg: #172554;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink);
+    font-family: var(--font); font-size: 16px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 56px 32px 96px; }
+  header.doc-head { margin-bottom: 48px; }
+  .eyebrow { text-transform: uppercase; letter-spacing: 0.08em;
+    font-size: 12px; font-weight: 600; color: var(--accent); margin-bottom: 8px; }
+  h1 { font-size: 44px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 16px; line-height: 1.1; }
+  .lede { font-size: 18px; color: var(--ink-2); max-width: 720px; margin: 0; }
+  .meta { display: flex; flex-wrap: wrap; gap: 24px;
+    margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line-soft);
+    font-size: 14px; color: var(--muted); }
+  .meta strong { color: var(--ink); font-weight: 600; margin-right: 6px; }
+  section { margin-top: 56px; }
+  h2 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 8px;
+       display: flex; align-items: baseline; gap: 12px; }
+  h2 .num { color: var(--muted); font-weight: 500; font-size: 20px; }
+  h3 { font-size: 18px; font-weight: 600; margin: 28px 0 10px; }
+  h4 { font-size: 14px; font-weight: 600; margin: 20px 0 8px; color: var(--ink-2);
+       text-transform: uppercase; letter-spacing: 0.04em; }
+  p { margin: 0 0 12px; color: var(--ink-2); }
+  ul, ol { padding-left: 22px; margin: 0 0 14px; }
+  li { margin: 5px 0; color: var(--ink-2); }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code { font-family: var(--font-mono); font-size: 13px;
+    background: var(--paper-2); padding: 2px 6px;
+    border-radius: 5px; border: 1px solid var(--line-soft); color: var(--ink); }
+  .card { background: var(--paper); border: 1px solid var(--line-soft);
+          border-radius: 14px; padding: 22px 26px; margin: 14px 0; }
+  .card.accent { border-left: 3px solid var(--accent); }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0;
+          font-size: 13px; background: var(--paper);
+          border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 14px;
+           border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  th { background: var(--paper-2); font-weight: 600; font-size: 12px;
+       color: var(--ink); text-transform: uppercase; letter-spacing: 0.04em; }
+  tr:last-child td { border-bottom: none; }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px;
+          font-size: 12px; font-weight: 600; line-height: 1.6; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.err { background: var(--err-bg); color: var(--err); }
+  .pill.info { background: var(--info-bg); color: var(--info); }
+  .pill.muted { background: var(--paper-2); color: var(--muted); border: 1px solid var(--line-soft); }
+  hr { border: none; height: 1px; background: var(--line-soft); margin: 40px 0; }
+  .callout { background: var(--accent-soft); border-left: 3px solid var(--accent);
+             padding: 14px 18px; border-radius: 8px; margin: 18px 0; font-size: 14px; }
+  .callout strong { color: var(--accent); }
+  .footer { margin-top: 64px; padding-top: 24px;
+            border-top: 1px solid var(--line-soft); color: var(--muted); font-size: 13px; }
+  @media (max-width: 720px) { h1 { font-size: 32px; } .wrap { padding: 32px 20px 64px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="doc-head">
+  <div class="eyebrow">Pillar · 02</div>
+  <h1>Data Pipeline &amp; Domains</h1>
+  <p class="lede">
+    Business pipelines cho từng domain (Tax, Reconciliation, Long Châu AF, Bank, Multi-domain). Pillar này sở hữu các sprint S2–S6 (DONE), S8/S10/S11/S12 (scaffolded), và data layer chung — ingest, normalize, reconcile, audit.
+  </p>
+  <div class="meta">
+    <div><strong>Owner:</strong> PM (placeholder)</div>
+    <div><strong>Status:</strong> <span class="pill ok">S2–S6 DONE</span> · <span class="pill warn">S8–S12 scaffolded</span></div>
+    <div><strong>Last reviewed:</strong> 2026-05-20</div>
+    <div><strong>Master roadmap:</strong> <a href="../master-roadmap.html">../master-roadmap.html</a></div>
+  </div>
+</header>
+
+<section id="scope">
+  <h2><span class="num">01</span> Scope</h2>
+  <p>
+    Pillar 02 chịu trách nhiệm cho toàn bộ business data pipeline — từ ingest (Excel / CSV / DB source) qua normalize và reconcile, đến audit + report. Mỗi domain (FPTShop Tax, Long Châu AF, Bank statement) có set sprint riêng nhưng cùng share Reconciliation Engine và Domain Template framework (S5).
+  </p>
+  <p>
+    Pillar này cũng chứa cross-domain orchestrator (S11) và performance migration (S12 — Pandas → Polars). Không sở hữu UX (Pillar 03) hay Agent runtime (Pillar 04) — chỉ data + business rule.
+  </p>
+</section>
+
+<section id="status">
+  <h2><span class="num">02</span> Status</h2>
+  <table>
+    <thead><tr><th>Sprint</th><th>Domain / Topic</th><th>Coverage</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>S2 (+ variants)</td><td>FPTShop Tax MVP / live E2E</td><td>100%</td><td><span class="pill ok">DONE</span></td></tr>
+      <tr><td>S2L</td><td>Vault + Postgres migration</td><td>95%</td><td><span class="pill ok">DONE</span></td></tr>
+      <tr><td>S3</td><td>Core reliability + cross-platform</td><td>100%</td><td><span class="pill ok">DONE</span></td></tr>
+      <tr><td>S4</td><td>Tax reconciliation v2</td><td>100%</td><td><span class="pill ok">DONE</span></td></tr>
+      <tr><td>S5</td><td>Domain template hardening</td><td>100%</td><td><span class="pill ok">DONE</span></td></tr>
+      <tr><td>S6</td><td>Legacy dep migration + deadcode</td><td>Audit-complete</td><td><span class="pill ok">DONE</span></td></tr>
+      <tr><td>S8</td><td>Long Châu AF Reconciliation suite</td><td>~25%</td><td><span class="pill warn">Scaffolded</span></td></tr>
+      <tr><td>S10</td><td>Bank statement reconciliation</td><td>~20%</td><td><span class="pill warn">Scaffolded</span></td></tr>
+      <tr><td>S11</td><td>Multi-domain orchestrator</td><td>~15%</td><td><span class="pill warn">Scaffolded</span></td></tr>
+      <tr><td>S12</td><td>Polars migration / performance</td><td>~15%</td><td><span class="pill warn">Scaffolded</span></td></tr>
+    </tbody>
+  </table>
+  <p style="margin-top:16px"><strong>Overall:</strong> 6/10 sub-sprints DONE; 4/10 scaffolded waiting for conformance gate (W2.2) + BE convention (W2.1) before pickup.</p>
+</section>
+
+<section id="children">
+  <h2><span class="num">03</span> Child references</h2>
+  <p>Canonical link layer post-W3.1. All sprint plans archived under <code>docs/plans/_archive/sprints/</code>; design SDDs remain at <code>docs/design/</code>.</p>
+
+  <h3>FPTShop Tax (S2 family — DONE)</h3>
+  <ul>
+    <li><code>docs/plans/_archive/sprints/sprint-02-ac3-column-mapping-ui-plan.html</code></li>
+    <li><code>docs/plans/_archive/sprints/sprint-02-live-fptshop-tax-e2e-automation-plan.html</code> + <code>docs/design/sprint-02-live-fptshop-tax-e2e-automation-sdd.html</code></li>
+    <li><code>docs/plans/_archive/sprints/sprint-02-next-execution-plan.html</code></li>
+    <li><code>docs/plans/_archive/sprints/sprint-02-post-mvp-plan.html</code> + <code>docs/design/sprint-02-post-mvp-sdd.html</code></li>
+    <li><code>docs/plans/_archive/sprints/sprint-02l-enhancement-e2e-tax-mvp-plan.html</code></li>
+    <li><code>docs/plans/_archive/sprints/sprint-02l-vault-postgres-migration-plan.html</code> (also referenced by Pillar 01)</li>
+  </ul>
+
+  <h3>Reconciliation core + reliability (S3–S6 — DONE)</h3>
+  <ul>
+    <li><code>docs/plans/_archive/sprints/sprint-03-core-reliability-cross-platform-plan.html</code> + <code>docs/design/sprint-03-core-reliability-cross-platform-sdd.html</code></li>
+    <li><code>docs/plans/_archive/sprints/sprint-04-tax-reconciliation-v2-plan.html</code> + <code>docs/design/sprint-04-tax-reconciliation-v2-sdd.html</code></li>
+    <li><code>docs/plans/_archive/sprints/sprint-05-domain-template-hardening-plan.html</code> + <code>docs/design/sprint-05-domain-template-hardening-sdd.html</code></li>
+    <li><code>docs/plans/_archive/sprints/sprint-06-legacy-dependency-migration-and-deadcode-cleanup-plan.html</code> + <code>docs/design/sprint-06-legacy-dependency-migration-and-deadcode-cleanup-sdd.html</code></li>
+  </ul>
+
+  <h3>Multi-domain + performance (S7 / S11 / S12 — scaffolded)</h3>
+  <ul>
+    <li><code>docs/plans/_archive/sprints/sprint-07-multi-domain-orchestrator-and-performance-plan.html</code> + <code>docs/design/sprint-07-multi-domain-orchestrator-and-performance-sdd.html</code></li>
+    <li><code>docs/plans/_archive/sprints/sprint-11-multi-domain-and-cross-domain-orchestrator-plan.html</code> + <code>docs/design/sprint-11-multi-domain-and-cross-domain-orchestrator-sdd.html</code></li>
+    <li><code>docs/plans/_archive/sprints/sprint-12-performance-polars-migration-plan.html</code> + <code>docs/design/sprint-12-performance-polars-migration-sdd.html</code></li>
+  </ul>
+
+  <h3>Long Châu / Bank domain (S8 / S10 — scaffolded)</h3>
+  <ul>
+    <li><code>docs/plans/_archive/sprints/sprint-08-long-chau-af-reconciliation-suite-plan.html</code> + <code>docs/design/sprint-08-long-chau-af-reconciliation-suite-sdd.html</code></li>
+    <li><code>docs/plans/_archive/sprints/sprint-10-bank-reconciliation-plan.html</code> + <code>docs/design/sprint-10-bank-reconciliation-sdd.html</code></li>
+  </ul>
+
+  <h3>Code surfaces (in-tree)</h3>
+  <ul>
+    <li><code>services/domain/tax_reconciliation/</code> — FPTShop tax pipeline (ported from frtai-* in S6)</li>
+    <li><code>services/runtime/activities/tax.py</code> — DSL-bound activities (df_cqt / df_bi / recon_result refs)</li>
+    <li><code>services/runtime/dsl.py</code> + <code>services/runtime/templates/finance.tax_reconciliation.v1.json</code></li>
+  </ul>
+</section>
+
+<section id="blocked-by">
+  <h2><span class="num">04</span> Blocked by</h2>
+  <table>
+    <thead><tr><th>Dep</th><th>Source pillar</th><th>Why it blocks</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>BE architecture convention</td>
+        <td><a href="01-platform-foundation.html">01 · Platform</a></td>
+        <td>S8/S10/S11/S12 sẽ thêm pipeline mới; cần BE pattern (FastAPI route shape, Temporal activity contract, Pandas/Polars adapter) lock trước để không drift.</td>
+      </tr>
+      <tr>
+        <td>CONFORMANCE GATE active</td>
+        <td><a href="06-quality-and-assurance.html">06 · QA</a></td>
+        <td>Master plan §6 W2.2 — feature work mới (S8+) cần qua gate. Tránh PRE-CONFORMANCE flag trong sprint planning.</td>
+      </tr>
+      <tr>
+        <td>Telemetry stack stable</td>
+        <td><a href="05-operations-and-deployment.html">05 · Ops</a></td>
+        <td>S12 Polars performance đo bằng OTel traces; cần ADR-0004 stack chạy ổn để baseline.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="adrs">
+  <h2><span class="num">05</span> ADRs consumed</h2>
+  <p>Pillar 02 hiện tại chưa <em>consume</em> ADR cụ thể từ W1.2 — 5 ADR đó tập trung vào UX/Runtime/Ops. Tuy nhiên các sprints sẽ:</p>
+  <ul>
+    <li>Tham chiếu <a href="../decisions/0004-telemetry-infrastructure.md">ADR-0004 Telemetry</a> khi instrument pipeline (span naming, attribute set).</li>
+    <li>Tham chiếu <a href="../decisions/0006-rbac-matrix.md">ADR-0006 RBAC</a> khi expose admin endpoint (vd: trigger re-reconcile cho audit role).</li>
+  </ul>
+  <p><em>Placeholder: ADR riêng cho Pillar 02 (ví dụ: column mapping schema, reconciliation match rule format, audit trail shape) sẽ được tạo khi S8/S10 resume — không yêu cầu ở W1.</em></p>
+</section>
+
+<div class="footer">
+  <p>← Back to <a href="../master-roadmap.html">Master Roadmap</a> · Source plan <code>docs/plans/roadmap-reset-master-plan.html</code> · Last reviewed 2026-05-20.</p>
+</div>
+
+</div>
+</body>
+</html>

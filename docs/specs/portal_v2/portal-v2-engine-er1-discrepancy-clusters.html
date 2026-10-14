@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Portal v2 Engine — ER-1 Discrepancy Clusters</title>
+<style>
+  :root { --bg:#f5f5f7;--card:#fff;--ink:#1d1d1f;--muted:#6e6e73;--line:#e3e3e6;--accent:#0071e3;--ok:#1d8a4e;--warn:#b25000;--err:#c4264a;--code-bg:#f2f2f4;font-synthesis:none;-webkit-font-smoothing:antialiased }
+  @media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--ink:#f5f5f7;--muted:#98989d;--line:#2c2c2e;--accent:#2997ff;--ok:#30d158;--warn:#ff9f0a;--err:#ff453a;--code-bg:#2c2c2e}}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;line-height:1.6;padding:48px 20px}.wrap{max-width:920px;margin:0 auto}h1{font-size:32px;letter-spacing:-.02em;margin:0 0 4px}.sub{color:var(--muted);font-size:15px;margin-bottom:32px}h2{font-size:22px;letter-spacing:-.01em;margin:40px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}h3{font-size:17px;margin:24px 0 8px}section.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px 28px;margin-bottom:20px}code,pre{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace}code{background:var(--code-bg);padding:1px 6px;border-radius:5px;font-size:13px}pre{background:var(--code-bg);padding:14px 16px;border-radius:10px;overflow-x:auto;font-size:12.5px;line-height:1.5}table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}.pill,.gate,.lock{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600}.p1,.gate{background:rgba(178,80,0,.14);color:var(--warn)}.p2{background:rgba(0,113,227,.12);color:var(--accent)}.p3{background:rgba(110,110,115,.12);color:var(--muted)}.lock{background:rgba(29,138,78,.12);color:var(--ok)}.ok{color:var(--ok);font-weight:600}.warn{color:var(--warn);font-weight:600}.muted{color:var(--muted)}ul,ol{padding-left:22px}li{margin:4px 0}.diagram{margin:20px 0}.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:0;margin:16px 0}.fnode{flex:1 1 0;min-width:130px;background:var(--code-bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px}.fnode .t{font-weight:600;display:block;margin-bottom:2px}.fnode .d{color:var(--muted);font-size:12px}.fnode.good{border-color:var(--ok)}.fnode.act{border-color:var(--accent)}.farrow{align-self:center;color:var(--muted);font-size:20px;padding:0 10px;flex:0 0 auto}.legend{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0;font-size:12px;color:var(--muted)}.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:middle}.legend .l-ok::before{background:var(--ok)}.legend .l-accent::before{background:var(--accent)}
+</style>
+</head>
+<body><div class="wrap">
+  <h1>Portal v2 Engine — ER-1 Discrepancy Clusters</h1>
+  <div class="sub">Spec slug <code>portal-v2-engine-er1-discrepancy-clusters</code> · Owner <code>M / Agent D2</code> · Approver <code>KhoiPD (B)</code> · Born 2026-09-10</div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-09-10</td><td>ER-1 <span class="ok">DONE</span>: B đã approve đủ ba gate; implementation, senior review, post-rebuild PostgreSQL regression và ingress/OpenAPI smoke đều pass. UI feature E2E được defer đúng boundary sang tầng E; D2 chuyển tiếp ER-2.</td></tr>
+    <tr><td>2026-09-10</td><td>Pre-approval clarification: đối chiếu canonical operation registry/editor; loại <code>crosswalk</code> khỏi <code>suggested_fix.op</code> vì engine chưa có op này, dùng <code>derive</code> cần user cung cấp mapping; <code>tolerance</code> được biểu diễn bằng patch của op <code>reconcile</code>. Chốt semantics cho truncated/key-error, policy defaults và phương án tách route để tuân ceiling. <span class="gate">Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+    <tr><td>2026-09-10</td><td>B chốt OQ-1→OQ-8 và activation contract: cluster contract đầy đủ; thresholds đọc từ config với default ban đầu; conservative crosswalk/tolerance; exactly-one cluster; deterministic i18n; O(n), target ban đầu &lt;20ms; B tự build + E2E; chỉ request opt-in <code>include_clusters=true</code> mới chạy ER-1. <span class="gate">Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+    <tr><td>2026-09-10</td><td>Initial planning draft cho riêng ER-1. Chốt hướng deterministic classifier + message template, không dùng LLM trong correctness path.</td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Dry-run structured intake hiện chạy op-chain thật trên sample và so terminal frame với output mong đợi bằng golden diff. Kết quả đã trả <code>match_pct</code>, <code>missing[]</code>, <code>extra[]</code>, <code>value_differs[]</code>, nhưng mới mô tả từng sai lệch rời rạc; user phải tự tìm pattern và tự suy ra operation cần sửa.</p>
+    <p>ER-1 bổ sung một lớp <strong>Validation harness generic</strong>: phân nhóm discrepancy theo evidence định lượng, trả reason code và một operation suggestion có cấu trúc để user review. ZaloPay hay bất kỳ beachhead nào chỉ được dùng làm fixture/test; production classifier không biết tên use case, merchant, mức phí hay business rule riêng.</p>
+    <p><strong>BMAD.</strong> B/Approver: KhoiPD quyết WHAT/WHY, contract và ngưỡng. M: Agent D2 viết spec/code/test sau approval. D: owner vận hành/deploy sẽ được xác nhận trước E2E. Đây là thay đổi Validation harness, coi là L3; human approval bắt buộc trước merge.</p>
+  </section>
+
+  <h2>Requirements <span class="ok">APPROVED · IMPLEMENTED</span></h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+    <tr><td>R-1</td><td><strong>Opt-in additive contract.</strong> Chỉ khi request gửi <code>include_clusters=true</code>, bổ sung contract đầy đủ <code>clusters[]</code> + <code>unclassified_count</code> + <code>classification_complete</code> trong <code>data.preview.golden</code>; không đổi semantics hoặc xóa field golden hiện có.</td><td>Không truyền flag hoặc <code>false</code> ⇒ không chạy classifier, không thêm field ER-1, response/performance v1 giữ nguyên. <code>true</code> ⇒ mỗi cluster có <code>cluster_id, reason_code, rows, evidence, suggested_fix{op,params,requires_user_input}</code>. Match 100% trả empty/complete; key-error hoặc truncated trả empty/incomplete, không suy luận mạnh từ corpus thiếu.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2</td><td><strong>Deterministic classification.</strong> Nhận diện các reason generic ban đầu: <code>systematic_ratio</code>, <code>unmatched_key</code>, <code>tolerance</code>.</td><td>Cùng input + config luôn cho cùng output; không gọi LLM/network; mỗi kết luận trace được tới evidence số hoặc key trong golden diff.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3</td><td><strong>Honest uncertainty.</strong> Không ép mọi discrepancy vào một reason; không đoán mapping, phí, thuế hoặc nguyên nhân nghiệp vụ.</td><td>Pattern không đủ bằng chứng nằm ngoài clusters và được đếm bởi <code>unclassified_count</code>. Giá trị này đếm discrepancy <em>đã surfaced</em>; <code>classification_complete=false</code> cho key-error/truncated để không giả vờ biết tổng tuyệt đối khi raw buckets đã bị cap.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-4</td><td><strong>Structured suggestion.</strong> Mỗi cluster có <code>suggested_fix{op,params}</code> theo operation vocabulary hiện hành; suggestion không tự mutate op-chain. ER-1 không phát minh op <code>crosswalk</code>.</td><td><code>systematic_ratio</code> và <code>unmatched_key</code> gợi <code>derive</code>; <code>tolerance</code> gợi patch op <code>reconcile</code>. Params thiếu context bắt buộc đi với <code>requires_user_input=true</code>; không write/state mutation trong dry-run.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-5</td><td><strong>Deterministic user message.</strong> Câu gợi ý được render từ reason-code message catalog/i18n và evidence, không do LLM sinh.</td><td>Không có business claim ngoài evidence; VI/EN dùng cùng placeholder contract; wording có snapshot/contract test.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-6</td><td><strong>Generic proof.</strong> Chứng minh classifier không hardcode use case.</td><td>Mỗi reason được test bằng dữ liệu synthetic; ít nhất hai dataset khác domain/shape; grep production code không có <code>zalopay</code> hoặc tỷ lệ nghiệp vụ cố định.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-7</td><td><strong>Bounded and observable.</strong> Không làm mất bounds hiện có và đo được outcome.</td><td>Thời gian classifier O(n) theo số discrepancy đã cap, target ban đầu &lt;20ms tại payload cap; có metrics cho latency, cluster count/reason và unclassified rate; không log row value/PII.</td><td><span class="pill p2">Should</span></td></tr>
+    <tr><td>R-8</td><td><strong>Configurable policy.</strong> Policy typed tập trung có defaults: <code>ratio_min_observations=3</code>, <code>ratio_min_coverage=0.60</code>, <code>ratio_epsilon=0.001</code>, <code>ratio_min_effect=0.001</code>, <code>tolerance_min_observations=3</code>, <code>tolerance_band_multiplier=2.0</code>.</td><td>Policy nằm trong module config validation tách riêng, không đọc env trong classifier và không tăng <code>config.py</code> đang vượt ceiling. Tolerance chỉ classify khi có ít nhất 3 observations, tolerance hiện tại &gt;0 và delta nằm trong <code>(tolerance, tolerance×2]</code>; tolerance=0 giữ unclassified.</td><td><span class="pill p1">Must</span></td></tr>
+  </table></section>
+
+  <h2>Design <span class="ok">APPROVED · IMPLEMENTED</span></h2>
+  <section class="card">
+    <h3>Harness component và flow</h3>
+    <div class="diagram"><div class="flow">
+      <div class="fnode"><span class="t">Chained dry-run</span><span class="d">Actual terminal frame + expected frame</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">Golden diff hiện có</span><span class="d">missing · extra · value_differs · bounds</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">Opt-in gate</span><span class="d">include_clusters=true only</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">ER-1 classifier</span><span class="d">Evidence → reason → safe suggestion</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">preview.golden</span><span class="d">Contract cũ + clusters[]</span></div>
+    </div><div class="legend"><span class="l-ok">New generic Validation component</span><span class="l-accent">Changed additive boundary</span></div></div>
+
+    <h3>Boundary và module</h3>
+    <ul>
+      <li><code>compute_golden_diff</code> tiếp tục là SoT của raw discrepancy.</li>
+      <li>Classifier mới là pure function trong module tách riêng; không biết HTTP/session/tenant/use case.</li>
+      <li><code>_intake_golden.py</code> đã gần ceiling nên không chứa thuật toán cluster mới.</li>
+      <li><code>_intake_dry_run.py</code> hiện trên 500 LOC; implementation không được làm file phình thêm. Nếu boundary buộc phải sửa file này, task phải kèm extraction giữ nguyên behavior.</li>
+      <li><code>routes_intake.py</code> hiện 438 LOC, vượt ceiling route 400. Tách endpoint dry-run sang child router <code>routes_intake_dry_run.py</code>, rồi <code>routes_intake.py</code> include child router; cách này đưa file cũ xuống dưới trần và không chạm <code>app.py</code> đang có thay đổi song song của Agent D.</li>
+      <li>Wrapper compute mới gọi dry-run hiện hữu rồi enrich clusters ngay trong cùng <code>asyncio.to_thread</code>; không sửa <code>_intake_dry_run.py</code> 539 LOC và không block event loop.</li>
+      <li>Không endpoint mới, migration, DB state hay auto-apply trong ER-1. Route hiện tại nhận thêm form field boolean <code>include_clusters</code>, mặc định <code>false</code>.</li>
+      <li>Caller v1 hiện hữu không truyền flag: classifier không được import/call trên request path đó và response không có field ER-1. BFF v2 chủ động truyền <code>true</code>.</li>
+      <li>Threshold policy được dựng tại config/Settings tập trung và inject vào classifier; không gọi <code>os.getenv</code> trong classifier.</li>
+    </ul>
+
+    <h3>Response contract đề xuất</h3>
+<pre>{
+  "match_pct": 96.5,
+  "missing": [],
+  "extra": [],
+  "value_differs": [],
+  "clusters": [{
+    "cluster_id": "systematic_ratio:000",
+    "reason_code": "systematic_ratio",
+    "rows": [{"bucket":"value_differs","key":{"order_id":"A01"},"col":"net_amount","actual":990,"expected":1000}],
+    "evidence": {"column":"net_amount","observations":12,"coverage":0.92,"ratio":0.99},
+    "suggested_fix": {"op":"derive","params":{},"requires_user_input":true}
+  }],
+  "unclassified_count": 0,
+  "classification_complete": true
+}</pre>
+    <p><code>cluster_id</code> là <code>{reason_code}:{ordinal-3-digits}</code> theo ordering deterministic, ổn định trong phạm vi cùng payload/config và không nhúng column/key/raw PII. Mỗi row mang <code>bucket</code> để giữ provenance về <code>missing</code>, <code>extra</code> hoặc <code>value_differs</code>. <code>evidence</code> là authority giải thích; không phát sinh confidence score nếu chưa có công thức được duyệt.</p>
+
+    <h3>Classification policy đề xuất</h3>
+    <table>
+      <tr><th>Reason</th><th>Evidence bắt buộc</th><th>Suggestion</th><th>Không được làm</th></tr>
+      <tr><td><code>systematic_ratio</code></td><td>Cùng numeric column; expected khác 0; ít nhất 3 observations; ≥60% ratios nằm trong ±0.001 quanh median; median lệch 1 ít nhất 0.001.</td><td><code>derive</code> với params rỗng và <code>requires_user_input=true</code>; column/ratio chỉ nằm trong evidence, không giả một expression có thể auto-apply.</td><td>Gọi ratio là phí/thuế/chiết khấu; kết luận từ một row; để ratio gần 1 nuốt tolerance.</td></tr>
+      <tr><td><code>unmatched_key</code></td><td>Có <code>missing/extra</code>. Golden diff đã normalize key trước khi tạo bucket, nên ER-1 không fuzzy-pair hai phía và không tuyên bố mapping cụ thể.</td><td><code>derive</code> để user cấu hình lookup/canonical-key mapping; params rỗng, <code>requires_user_input=true</code>. Không dùng <code>crosswalk</code> vì registry/editor hiện không có op đó.</td><td>Tự ghép hai entity vì string gần giống; phát minh operation ngoài canonical vocabulary.</td></tr>
+      <tr><td><code>tolerance</code></td><td>Cùng numeric column; ít nhất 3 observations; current tolerance &gt;0; delta trong <code>(tolerance, tolerance×2]</code>; không thuộc ratio mạnh hơn.</td><td><code>reconcile</code> với patch param <code>{tolerance: max_delta}</code>, luôn <code>requires_user_input=true</code> vì classifier không sở hữu target step/context.</td><td>Classify từ một row hoặc khi tolerance=0; nới quá 2×; auto-apply; che sai lệch lớn hoặc systematic ratio.</td></tr>
+    </table>
+    <p>Priority: <code>systematic_ratio → unmatched_key → tolerance</code>; một discrepancy thuộc tối đa một cluster. Ordering: reason priority → normalized column → normalized key → original bucket index. Khi <code>key_error</code> hoặc <code>truncated=true</code>, classifier trả <code>clusters=[]</code>, <code>classification_complete=false</code>, và <code>unclassified_count</code> chỉ đếm các discrepancy surfaced; không extrapolate phần đã bị cap.</p>
+
+    <h3>Message contract</h3>
+    <p>Correctness path không dùng LLM. Engine trả reason/evidence; UI/BFF hoặc shared message catalog render câu cố định, ví dụ: “{observations} dòng ở cột {column} cùng lệch theo tỷ lệ {ratio}.” Mọi placeholder lấy từ evidence đã validate. LLM paraphrase, nếu sau này có, là capability khác và bắt buộc grounding + fallback; ngoài scope ER-1.</p>
+
+    <h3>Technology verification</h3>
+    <p class="muted">Context7 chạy thật trong session D2-ER1 · 2026-09-10. Library ID đã resolve: FastAPI <code>/websites/fastapi_tiangolo</code> (benchmark 87.05, High), Pydantic Settings <code>/pydantic/pydantic-settings</code> (88.66, High), pandas <code>/websites/pandas_pydata</code> (79.6, High). Evidence tóm tắt ở Reviewer Log Pass 4. Waiver Context7 (OQ-10) không còn cần thiết cho freshness.</p>
+    <table><tr><th>Library/pattern</th><th>Repository constraint</th><th>Validation (Context7)</th><th>Status</th></tr>
+      <tr><td>Python stdlib numeric grouping</td><td>Không cần dependency mới</td><td>Pure deterministic implementation; finite-check dùng <code>math.isfinite</code> stdlib (pandas isna/notna KHÔNG bắt <code>inf</code> — xem hàng pandas).</td><td><span class="ok">Preferred</span></td></tr>
+      <tr><td>pandas</td><td><code>services/requirements.txt: pandas&gt;=2.2</code></td><td>Context7 <code>/websites/pandas_pydata</code>: <code>isna/notna/isnull</code> bắt <code>NaN/None/NaT</code> nhưng KHÔNG coi <code>numpy.inf</code> là NA; equality với <code>np.nan</code> không hoạt động. ER-1 consume JSON-safe golden diff (float/int/None đã extract) → KHÔNG thêm pandas dependency/API mới; finite/NaN guard làm bằng stdlib <code>math.isfinite</code> trong classifier, không import pandas.</td><td><span class="ok">No new API — confirmed</span></td></tr>
+      <tr><td>FastAPI (route/response)</td><td><code>services/requirements.txt: fastapi&gt;=0.110</code></td><td>Context7 <code>/websites/fastapi_tiangolo</code>: response additive trên route hiện có, không thêm route mới. <code>include_router</code> vẫn là pattern hiện hành để mount child router (xác nhận cho việc tách <code>routes_intake_dry_run.py</code>).</td><td><span class="ok">No new API — confirmed</span></td></tr>
+      <tr><td>FastAPI forms/files</td><td>Route hiện dùng multipart <code>File</code> + <code>Form</code></td><td>Context7 <code>/websites/fastapi_tiangolo</code> (docs <code>request-forms-and-files</code>): khai báo nhiều <code>File</code> + <code>Form</code> cùng lúc trên một endpoint multipart được hỗ trợ chính thức (cần <code>python-multipart</code>, đã pin). Signature <code>Form(default=Undefined, …)</code> xác nhận <code>Form(False)</code> đặt default → khi field không gửi, giá trị = <code>False</code> ⇒ backward-compat của <code>include_clusters</code> đúng như spec. Không cần route/body model mới. <em>Không deprecated.</em></td><td><span class="ok">Verified · Context7 · 2026-09-10</span></td></tr>
+      <tr><td>Pydantic / pydantic-settings</td><td>Repo dùng <code>pydantic&gt;=2.5</code>, <code>pydantic-settings&gt;=2.5</code>; <code>config.py</code> đã 1170 LOC (vượt ceiling)</td><td>Context7 <code>/pydantic/pydantic-settings</code>: config immutable dùng <code>model_config</code> với <code>frozen=True</code> (pattern v2 hiện hành); BaseSettings mặc định <code>validate_default=True</code>. Typed frozen policy defaults-only trong module config validation riêng (KHÔNG đọc <code>os.getenv</code> trong classifier, KHÔNG tăng <code>config.py</code>) là hợp lệ, không thêm dependency/API. <em>Không deprecated.</em></td><td><span class="ok">Verified · Context7 · 2026-09-10</span></td></tr>
+      <tr><td>Context7 freshness</td><td>Steering yêu cầu trước Design approval</td><td>Tool khả dụng và đã chạy (resolve-library-id + query-docs cho FastAPI, pydantic-settings, pandas). Mọi quyết định kỹ thuật ER-1 dùng API hiện hành, không deprecated, không dependency mới. OQ-10 waiver không còn áp dụng.</td><td><span class="ok">Completed · 2026-09-10</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks <span class="ok">IMPLEMENTED · B ĐÃ APPROVE GATES 2026-09-10</span></h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+    <tr><td>T-1</td><td>B xác nhận pre-approval clarifications, chấp nhận official-docs fallback cho Context7 (hoặc yêu cầu rerun), rồi approve Requirements/Design/Tasks ngoài tài liệu.</td><td>B + M</td><td>—</td><td>✅</td></tr>
+    <tr><td>T-2</td><td>Implement contract đã chốt: <code>derive</code> cho ratio/unmatched-key, <code>reconcile</code> patch cho tolerance; không tạo op <code>crosswalk</code>.</td><td>M</td><td>T-1</td><td>✅</td></tr>
+    <tr><td>T-3</td><td>Thêm typed policy vào config tập trung; tạo pure classifier module + typed internal models; giữ complexity/bounds.</td><td>M</td><td>T-2</td><td>✅</td></tr>
+    <tr><td>T-4</td><td>Tách endpoint dry-run sang child router để đưa <code>routes_intake.py</code> xuống ≤400 LOC; wire <code>include_clusters: bool = Form(False)</code> và wrapper opt-in trong cùng worker thread; không chạm <code>app.py</code>/<code>_intake_dry_run.py</code>.</td><td>M</td><td>T-3</td><td>✅</td></tr>
+    <tr><td>T-5</td><td>Thêm deterministic message catalog/i18n contract.</td><td>M</td><td>T-2</td><td>✅</td></tr>
+    <tr><td>T-6</td><td>Unit/property-style tests cho 3 reason, uncertainty, overlap, zero/NaN, truncated và bounds.</td><td>M</td><td>T-3</td><td>✅</td></tr>
+    <tr><td>T-7</td><td>HTTP contract tests + hai cross-domain synthetic datasets; regression toàn golden suite.</td><td>M</td><td>T-4,T-5,T-6</td><td>✅</td></tr>
+    <tr><td>T-8</td><td>Metrics không chứa PII; bàn giao lệnh/checklist để B tự build API và E2E qua ingress.</td><td>M + B (Driver)</td><td>T-7</td><td>✅ Rebuild/rollout + ingress contract smoke; UI feature E2E thuộc tầng E</td></tr>
+    <tr><td>T-9</td><td>Senior review loop: scope, boundary shape, freshness, security, generic conformance.</td><td>Reviewer</td><td>T-8</td><td>✅</td></tr>
+    <tr><td>T-10</td><td>Sau khi sạch: cập nhật HANDOFF §5 ER-1 shape thật và README D2 (chỉ đánh dấu D2 done khi cả ER-1/2/3 xong).</td><td>M</td><td>T-9</td><td>✅ ER-1 shape; README giữ D2 chưa xong</td></tr>
+  </table><p class="muted">Không implement trước khi Requirements, Design và Tasks được approve ngoài tài liệu.</p></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li>Zero-impact v1 regression: không flag/flag false ⇒ byte-equivalent JSON shape theo contract cũ, classifier mock xác nhận không được gọi.</li>
+    <li>Opt-in boundary: <code>include_clusters=true</code> ⇒ contract đầy đủ xuất hiện; mọi assertion golden hiện có giữ nguyên.</li>
+    <li><code>systematic_ratio</code>: hai dataset khác domain; không classify 1 observation, expected=0, ratios phân tán.</li>
+    <li><code>unmatched_key</code>: có/không có deterministic pairing; case mơ hồ không tự map.</li>
+    <li><code>tolerance</code>: near-threshold được nhận diện; sai lệch lớn/ratio không bị tolerance che.</li>
+    <li>Exactly-one assignment; deterministic ordering và stable cluster id; unclassified count đúng.</li>
+    <li><code>key_error</code>, empty diff, NaN/null và <code>truncated=true</code> fail-loud/degrade honestly.</li>
+    <li>Suggestion params validate với canonical operation schema và round-trip qua shared adapter trước khi coi là directly applicable.</li>
+    <li>Performance trên ba bucket đạt cap: O(n), target classifier ban đầu &lt;20ms; ghi benchmark evidence để hiệu chỉnh sau.</li>
+    <li>Kind E2E: deploy API trước; gọi qua <code>https://agentops.test/api/v1/teams/{session_id}/intake/dry-run</code>; trace upload → classifier → response.</li>
+    <li>Security/generic scan: không PII trong metrics/log, không per-case production identifier, không LLM/network call.</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Question</th><th>Recommendation</th><th>Decision</th></tr>
+    <tr><td>OQ-1</td><td>Contract có nhận <code>cluster_id</code>, <code>evidence</code>, <code>unclassified_count</code> và <code>requires_user_input</code> ngoài shape tối thiểu handoff không?</td><td>Có; cần cho traceability, honest uncertainty và UI key ổn định.</td><td class="ok">ĐÃ CHỐT: contract đầy đủ · 2026-09-10</td></tr>
+    <tr><td>OQ-2</td><td>Ngưỡng ratio: minimum observations, coverage và epsilon bao nhiêu?</td><td>Defaults đề xuất để approval: observations 3; coverage 60%; epsilon 0.001; minimum effect 0.001. Tất cả nằm trong typed policy và test boundary.</td><td class="ok">ĐÃ CHỐT · B APPROVE 2026-09-10</td></tr>
+    <tr><td>OQ-3</td><td><code>unmatched_key</code> dùng operation nào khi <code>crosswalk</code> không tồn tại?</td><td>Dùng canonical <code>derive</code> để user cấu hình lookup/canonical key; không trả mapping tự đoán; luôn <code>requires_user_input=true</code>.</td><td class="ok">ĐÃ CHỐT · B APPROVE 2026-09-10</td></tr>
+    <tr><td>OQ-4</td><td>Tolerance suggestion được phép tăng tối đa theo policy nào?</td><td>Chỉ current tolerance &gt;0 và delta ≤2× tolerance; gợi patch <code>reconcile</code> tới <code>max_delta</code>, không auto-apply và luôn yêu cầu user review.</td><td class="ok">ĐÃ CHỐT · B APPROVE 2026-09-10</td></tr>
+    <tr><td>OQ-5</td><td>Một discrepancy có thể thuộc nhiều cluster?</td><td>Không; exactly one theo priority để tổng số liệu/audit không nhập nhằng.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-6</td><td>Message được trả từ engine hay render ở UI/BFF?</td><td>Engine trả reason/evidence; shared i18n presentation render câu. Nếu API cần message, phải là template deterministic.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-7</td><td>Performance budget của classifier trên payload cap là bao nhiêu?</td><td>O(n), target ban đầu &lt;20ms; benchmark/corpus sẽ dùng để hiệu chỉnh.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-8</td><td>Ai là Driver chịu trách nhiệm kind deploy/E2E?</td><td>B tự build và chạy E2E theo checklist M bàn giao.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-9</td><td>ER-1 có chạy cho mọi dry-run v1 không?</td><td>Không. Cùng endpoint generic nhưng opt-in bằng <code>include_clusters=true</code>; default false đảm bảo caller v1 cũ không chạy classifier và không nhận field mới. BFF v2 chủ động bật.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-10</td><td>Context7 không khả dụng trong session planning thì approval xử lý thế nào?</td><td>Chấp nhận official FastAPI/Pydantic documentation làm freshness fallback vì không thêm dependency/API mới, hoặc hoãn approval để chạy lại Context7 ở session có tool.</td><td class="ok">ĐÃ ĐÓNG · Context7 pass thật 2026-09-10</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li><code>docs/specs/portal_v2/HANDOFF-D-D2.md</code> — B.2 / ER-1.</li>
+    <li><code>docs/specs/portal_v2/portal-v2-bff-facade.html</code> — §(c), §(e) contract nguồn.</li>
+    <li><code>services/api/_intake_golden.py</code> — canonical keyed/tolerant golden diff.</li>
+    <li><code>services/api/_intake_dry_run.py</code> và <code>services/api/routes_intake.py</code> — producer/HTTP boundary.</li>
+    <li><code>services/tests/test_routes_intake.py</code> — existing unit + HTTP golden contract tests.</li>
+    <li><code>.kiro/steering/rules.md §0</code>, <code>architecture-conformance.md</code>, <code>working-model.md</code>, <code>review-quality.md</code>, <code>deploy.md</code>.</li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-09-10 (M planning self-review)</h3>
+    <p>Scope chỉ ER-1; không kéo ER-2/3, BFF hay FE implementation vào. Boundary được đọc từ route → dry-run → golden diff → tests. Chốt deterministic validation + message template, không dùng LLM. Phát hiện hai ceiling cần bảo vệ: <code>_intake_golden.py</code> gần 500 LOC và <code>_intake_dry_run.py</code> đã trên 500 LOC. Technology freshness chưa thể hoàn tất vì Context7 không khả dụng; Design gate còn blocked cho tới khi validation này được thực hiện. Không có code implementation trong pass này.</p>
+    <h3>Pass 2 — 2026-09-10 (B decisions)</h3>
+    <p>Đóng OQ-1→OQ-8 theo quyết định B; bổ sung OQ-9 đã chốt cho zero-impact v1. Contract đổi từ additive-always sang opt-in <code>include_clusters=true</code>; default false giữ nguyên execution path và JSON shape của caller cũ. Thresholds chuyển thành typed centralized config có generic defaults, dự kiến hiệu chỉnh bằng corpus sau. B nhận vai trò Driver, tự build và chạy kind E2E. Requirements/Design/Tasks vẫn chờ approval gate rõ ràng; Context7 vẫn pending.</p>
+    <h3>Pass 3 — 2026-09-10 (M pre-approval blocker clarification)</h3>
+    <p>Đối chiếu registry + runtime + shared editor cho thấy <code>crosswalk</code> không phải canonical op; sửa proposal sang <code>derive</code> cần user-provided lookup. Tolerance là param của <code>reconcile</code>, không phải op độc lập. Bổ sung <code>classification_complete</code> để truncated/key-error không tạo total giả; cluster id không nhúng column/key. Chốt công thức/default đề xuất, child-router extraction để hạ <code>routes_intake.py</code> dưới trần mà không chạm <code>app.py</code>, và wrapper enrichment để không tăng <code>_intake_dry_run.py</code>. FastAPI multipart Form được kiểm tra bằng official docs; Context7 vẫn cần B waiver hoặc rerun trước approval.</p>
+    <h3>Pass 4 — 2026-09-10 (Context7 technology verification — session D2-ER1)</h3>
+    <p><strong>Scope:</strong> chỉ chạy Context7 validation cho các quyết định kỹ thuật ER-1; KHÔNG implement, KHÔNG chạm code sản phẩm/test/config. Đóng blocker Context7 (Pass 3 / OQ-10 waiver).</p>
+    <p><strong>Context7 calls (resolve-library-id → query-docs):</strong></p>
+    <ul>
+      <li><strong>FastAPI</strong> — <code>/websites/fastapi_tiangolo</code> (High, benchmark 87.05). Docs <code>request-forms-and-files</code> + <code>reference/parameters</code> + <code>reference/fastapi</code>. Evidence: (1) khai báo nhiều <code>File</code> + <code>Form</code> cùng một endpoint multipart được hỗ trợ chính thức, cần <code>python-multipart</code> (đã pin <code>&gt;=0.0.9</code>); JSON body không thể trộn trong cùng request multipart. (2) Signature <code>Form(default=Undefined, *, …)</code> → <code>Form(False)</code> đặt giá trị default; field không gửi ⇒ nhận <code>False</code>, xác nhận backward-compat của <code>include_clusters: bool = Form(False)</code> và zero-impact cho caller v1 (R-1/OQ-9). (3) <code>app.include_router(router)</code> là pattern hiện hành để mount child router — xác nhận cho việc tách <code>routes_intake_dry_run.py</code> (T-4). <em>Không API nào deprecated.</em> Ghi chú freshness (không block): docs hiện ưu tiên style <code>Annotated[bool, Form()] = False</code>; <code>= Form(False)</code> vẫn hợp lệ, không deprecated — để implementer chọn, không đổi contract.</li>
+      <li><strong>pydantic-settings</strong> — <code>/pydantic/pydantic-settings</code> (High, benchmark 88.66). Evidence: config immutable dùng <code>model_config</code>/<code>frozen=True</code> là pattern Pydantic v2 hiện hành; BaseSettings mặc định <code>validate_default=True</code> (có thể tắt per-field/global nếu cần). Xác nhận typed frozen policy defaults-only đặt trong module config validation riêng — KHÔNG đọc <code>os.getenv</code> trong classifier, KHÔNG tăng <code>config.py</code> (1170 LOC, đã vượt ceiling) — là hợp lệ và không thêm dependency/API. <em>Không deprecated.</em></li>
+      <li><strong>pandas</strong> — <code>/websites/pandas_pydata</code> (High, benchmark 79.6). Evidence: <code>isna/notna/isnull</code> bắt <code>NaN/None/NaT</code> nhưng <strong>KHÔNG</strong> coi <code>numpy.inf</code> là NA; so sánh equality với <code>np.nan</code> không cho kết quả đúng (phải dùng isna/notna). Vì ER-1 chỉ consume JSON-safe golden diff (giá trị đã extract thành float/int/None), <strong>xác nhận không cần thêm pandas dependency/API mới</strong>. Khuyến nghị (đã phản ánh trong §Design Technology verification): finite/NaN guard trong classifier dùng stdlib <code>math.isfinite</code> thay vì import pandas — phù hợp hướng "Python stdlib numeric grouping" và guard case NaN/zero ở T-6.</li>
+    </ul>
+    <p><strong>Quyết định spec bị ảnh hưởng:</strong> tất cả quyết định kỹ thuật ER-1 được XÁC NHẬN, không phát hiện API sai/deprecated. Không sửa Requirements/Design/Tasks về mặt logic; chỉ cập nhật bảng §Design "Technology verification" để thay fallback official-docs bằng evidence Context7 thật và gỡ trạng thái "Waiver required". Không ghi approval state vào tài liệu.</p>
+    <p><strong>Verdict:</strong> <span class="ok">READY_FOR_IMPLEMENTATION</span> (về mặt technology-freshness). Approval gate Requirements/Design/Tasks vẫn do B quyết ngoài tài liệu — không thuộc scope pass này.</p>
+    <h3>Pass 5 — 2026-09-10 (implementation + senior review)</h3>
+    <p>B đã approve Requirements/Design/Tasks ngoài tài liệu. ER-1 được implement opt-in tại dry-run child router; classifier pure/typed, policy frozen, deterministic i18n và metrics bounded-cardinality. PostgreSQL thật: ER-1 <strong>16/16 pass</strong>; regression HTTP dry-run/golden cũ <strong>12/12 pass</strong>; Ruff, JSON i18n và diff-check pass. Benchmark payload cap 600 rows trung bình <strong>2.397 ms</strong>. Senior review vá guard integer cực lớn và bảo toàn audit shape khi default false; review loop lần 2 sạch, verdict <span class="ok">APPROVED_FOR_B_HANDOFF</span>. Kind build/E2E qua ingress vẫn do B/Driver theo OQ-8.</p>
+    <h3>Pass 6 — 2026-09-10 (post-rebuild verification)</h3>
+    <p>B đã rebuild local-kind. Deployment <code>agentops-api</code> rollout thành công; pod mới <strong>1/1 Running, 0 restart</strong>. Chạy lại trên PostgreSQL local-kind: ER-1 <strong>16/16 pass</strong>, regression HTTP dry-run/golden <strong>12/12 pass</strong>. Ingress health trả <strong>200</strong>; OpenAPI deployed xác nhận <code>/v1/teams/{session_id}/intake/dry-run</code> expose <code>include_clusters</code> kiểu boolean, default false. Backend ER-1 được chốt <span class="ok">DONE</span>; UI render/interaction clusters được defer đúng boundary sang tầng E.</p>
+  </section>
+</div></body></html>

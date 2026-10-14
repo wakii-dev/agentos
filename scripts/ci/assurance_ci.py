@@ -1,0 +1,362 @@
+#!/usr/bin/env python3
+"""Validate manifest jobs against one fail-closed GitLab CI realization policy."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any, Sequence
+
+from assurance_manifest import (
+    DEFAULT_CI_CONFIG,
+    DEFAULT_MANIFEST,
+    AssuranceError,
+    _field_block,
+    _top_level_sections,
+    load_manifest,
+    validate_manifest,
+    validate_required_jobs,
+)
+
+ASSURANCE_TEMPLATE = ".assurance-required"
+BOOTSTRAP_JOB = "assurance-bootstrap"
+BOOTSTRAP_STAGE = "assurance-bootstrap"
+RUN_CONDITION = '$RUN_CI == "true"'
+ARTIFACT_PATH = "ci-bootstrap-evidence.json"
+
+
+class CiRealizationError(ValueError):
+    """The local CI structure cannot realize the canonical manifest contract."""
+
+
+def manifest_jobs(manifest: dict[str, Any]) -> list[str]:
+    validate_manifest(manifest)
+    referenced = {
+        job
+        for path_class in [*manifest["path_classes"], manifest["docs_fallback"]]
+        for job in path_class["required_jobs"]
+    }
+    return [job for job in manifest["job_order"] if job in referenced]
+
+
+def _top_level_list(lines: list[str], field: str) -> list[str]:
+    values: list[str] = []
+    for line in lines:
+        match = re.fullmatch(r"\s{2}-\s+([^#]+?)(?:\s+#.*)?", line)
+        if match:
+            values.append(match.group(1).strip(" '\""))
+        elif line.strip() and not line.lstrip().startswith("#"):
+            raise CiRealizationError(f"{field} must be a simple block list")
+    if not values:
+        raise CiRealizationError(f"{field} must be a non-empty block list")
+    return values
+
+
+def _extends(lines: list[str], job: str) -> list[str]:
+    block = _field_block(lines, "extends")
+    if block is None:
+        return []
+    inline, body = block
+    if inline:
+        scalar = inline.split("#", 1)[0].strip(" '\"")
+        if scalar.startswith("["):
+            raise CiRealizationError(f"{job}: inline extends lists are not supported")
+        return [scalar]
+    values: list[str] = []
+    for line in body:
+        match = re.fullmatch(r"\s{4}-\s+([^#]+?)(?:\s+#.*)?", line)
+        if match:
+            values.append(match.group(1).strip(" '\""))
+        elif line.strip() and not line.lstrip().startswith("#"):
+            raise CiRealizationError(f"{job}: extends must be a simple block list")
+    return values
+
+
+def _scalar(lines: list[str], field: str) -> str | None:
+    block = _field_block(lines, field)
+    if block is None:
+        return None
+    inline, body = block
+    if body and any(line.strip() and not line.lstrip().startswith("#") for line in body):
+        raise CiRealizationError(f"{field} must be a scalar")
+    return inline.split("#", 1)[0].strip(" '\"")
+
+
+def _assert_unique_direct_fields(lines: list[str], owner: str) -> None:
+    fields: list[str] = []
+    for line in lines:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        if indent != 2:
+            continue
+        match = re.match(r"^  ([A-Za-z0-9_.-]+):", line)
+        if not match:
+            raise CiRealizationError(
+                f"{owner}: unsupported direct field syntax: {line.strip()!r}"
+            )
+        fields.append(match.group(1))
+    duplicates = sorted({field for field in fields if fields.count(field) > 1})
+    if duplicates:
+        raise CiRealizationError(
+            f"{owner}: duplicate direct field(s) are forbidden: {duplicates}"
+        )
+
+
+def _needs_jobs(lines: list[str], job: str) -> list[str] | None:
+    block = _field_block(lines, "needs")
+    if block is None:
+        return None
+    inline, body = block
+    if inline:
+        value = inline.split("#", 1)[0].strip()
+        if value in {"[]", "null", "~"}:
+            return []
+        if not (value.startswith("[") and value.endswith("]")):
+            raise CiRealizationError(f"{job}: inline needs must be a simple job list")
+        content = value[1:-1].strip()
+        if not content:
+            return []
+        jobs = [item.strip(" '\"") for item in content.split(",")]
+    else:
+        jobs = []
+        for line in body:
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            match = re.fullmatch(
+                r"\s{4}-\s+([A-Za-z0-9_.-]+)(?:\s+#.*)?", line
+            )
+            if not match:
+                raise CiRealizationError(
+                    f"{job}: needs must be a simple block list of job names"
+                )
+            jobs.append(match.group(1))
+    if any(not re.fullmatch(r"[A-Za-z0-9_.-]+", item) for item in jobs):
+        raise CiRealizationError(f"{job}: needs contains an invalid job name")
+    if len(jobs) != len(set(jobs)):
+        raise CiRealizationError(f"{job}: needs contains duplicate jobs")
+    return jobs
+
+
+def _validate_global_variables(sections: dict[str, list[str]]) -> None:
+    body = sections.get("variables")
+    if body is None:
+        return
+    _assert_unique_direct_fields(body, "variables")
+    if _field_block(body, "RUN_CI") is not None:
+        raise CiRealizationError(
+            "RUN_CI must be supplied explicitly and may not have a YAML default"
+        )
+
+
+def _validate_workflow(sections: dict[str, list[str]]) -> None:
+    body = sections.get("workflow")
+    if body is None:
+        raise CiRealizationError("workflow gate is missing")
+    _assert_unique_direct_fields(body, "workflow")
+    meaningful = [line.strip() for line in body if line.strip() and not line.strip().startswith("#")]
+    if meaningful != ["rules:", f"- if: '{RUN_CONDITION}'", "- when: never"]:
+        raise CiRealizationError("workflow must remain an exact RUN_CI=true opt-in gate")
+
+
+def _validate_template(sections: dict[str, list[str]]) -> None:
+    body = sections.get(ASSURANCE_TEMPLATE)
+    if body is None:
+        raise CiRealizationError(f"missing shared rule template {ASSURANCE_TEMPLATE}")
+    _assert_unique_direct_fields(body, ASSURANCE_TEMPLATE)
+    meaningful = [line.strip() for line in body if line.strip() and not line.strip().startswith("#")]
+    if meaningful != ["rules:", f"- if: '{RUN_CONDITION}'"]:
+        raise CiRealizationError(
+            f"{ASSURANCE_TEMPLATE} must contain only the exact RUN_CI=true rule"
+        )
+
+
+def _validate_inherited_policy(
+    sections: dict[str, list[str]], parent: str, job: str, ancestors: set[str]
+) -> None:
+    if parent == ASSURANCE_TEMPLATE:
+        return
+    if parent in ancestors:
+        raise CiRealizationError(f"{job}: cyclic inherited template: {parent}")
+    body = sections.get(parent)
+    if body is None:
+        raise CiRealizationError(f"{job}: inherited template is missing: {parent}")
+    _assert_unique_direct_fields(body, parent)
+    if _field_block(body, "rules") is not None:
+        raise CiRealizationError(f"{job}: inherited template may not define rules: {parent}")
+    if _scalar(body, "allow_failure") not in {None, "false"}:
+        raise CiRealizationError(f"{job}: inherited allow_failure is forbidden: {parent}")
+    if _scalar(body, "when") not in {None, "on_success"}:
+        raise CiRealizationError(f"{job}: inherited when is forbidden: {parent}")
+    if _field_block(body, "needs") is not None:
+        raise CiRealizationError(f"{job}: inherited needs is forbidden: {parent}")
+    if _field_block(body, "stage") is not None:
+        raise CiRealizationError(f"{job}: inherited stage is forbidden: {parent}")
+    next_ancestors = {*ancestors, parent}
+    for ancestor in _extends(body, parent):
+        _validate_inherited_policy(sections, ancestor, job, next_ancestors)
+
+
+def _validate_job_policy(
+    sections: dict[str, list[str]], job: str, stages: list[str]
+) -> None:
+    body = sections[job]
+    _assert_unique_direct_fields(body, job)
+    parents = _extends(body, job)
+    if len(parents) != len(set(parents)):
+        raise CiRealizationError(f"{job}: extends contains duplicate templates")
+    if ASSURANCE_TEMPLATE not in parents:
+        raise CiRealizationError(f"{job}: must extend {ASSURANCE_TEMPLATE}")
+    for parent in parents:
+        _validate_inherited_policy(sections, parent, job, set())
+    if _field_block(body, "rules") is not None:
+        raise CiRealizationError(f"{job}: local rules would override the shared rule template")
+    if _scalar(body, "allow_failure") not in {None, "false"}:
+        raise CiRealizationError(f"{job}: allow_failure must be absent or false")
+    if _scalar(body, "when") not in {None, "on_success"}:
+        raise CiRealizationError(f"{job}: when must be absent or on_success")
+    needs = _needs_jobs(body, job)
+    if needs is not None and BOOTSTRAP_JOB not in needs:
+        raise CiRealizationError(f"{job}: needs must include {BOOTSTRAP_JOB}")
+    stage = _scalar(body, "stage") or "test"
+    if stage not in stages or stages.index(stage) <= stages.index(BOOTSTRAP_STAGE):
+        raise CiRealizationError(f"{job}: must run after {BOOTSTRAP_STAGE}")
+
+
+def _exact_nested_block(
+    body: list[str], field: str, expected: list[str], owner: str
+) -> None:
+    block = _field_block(body, field)
+    if block is None:
+        raise CiRealizationError(f"{owner}: missing {field} contract")
+    inline, lines = block
+    meaningful = [
+        line.strip()
+        for line in lines
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    if inline or meaningful != expected:
+        raise CiRealizationError(f"{owner}: {field} must match the exact bootstrap contract")
+
+
+def _validate_bootstrap(sections: dict[str, list[str]], stages: list[str]) -> None:
+    body = sections.get(BOOTSTRAP_JOB)
+    if body is None:
+        raise CiRealizationError(f"missing bootstrap job {BOOTSTRAP_JOB}")
+    _assert_unique_direct_fields(body, BOOTSTRAP_JOB)
+    validate_required_jobs([BOOTSTRAP_JOB], f"{BOOTSTRAP_JOB}:\n" + "\n".join(body))
+    if _scalar(body, "stage") != BOOTSTRAP_STAGE:
+        raise CiRealizationError(f"{BOOTSTRAP_JOB}: must use the first stage")
+    if _extends(body, BOOTSTRAP_JOB) != [ASSURANCE_TEMPLATE]:
+        raise CiRealizationError(f"{BOOTSTRAP_JOB}: must extend only {ASSURANCE_TEMPLATE}")
+    if _field_block(body, "rules") is not None:
+        raise CiRealizationError(f"{BOOTSTRAP_JOB}: must inherit shared rules")
+    if _scalar(body, "allow_failure") not in {None, "false"}:
+        raise CiRealizationError(f"{BOOTSTRAP_JOB}: allow_failure must be absent or false")
+    if _scalar(body, "when") not in {None, "on_success"}:
+        raise CiRealizationError(f"{BOOTSTRAP_JOB}: when must be absent or on_success")
+    if _field_block(body, "needs") is not None:
+        raise CiRealizationError(f"{BOOTSTRAP_JOB}: needs is forbidden")
+    _exact_nested_block(body, "variables", ['GIT_DEPTH: "0"'], BOOTSTRAP_JOB)
+    _exact_nested_block(
+        body,
+        "script",
+        [
+            "- >-",
+            "python3 -S scripts/ci/assurance_bootstrap.py run",
+            '--pipeline-source "${CI_PIPELINE_SOURCE:-}"',
+            '--mr-base "${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}"',
+            '--push-base "${CI_COMMIT_BEFORE_SHA:-}"',
+            '--manual-base "${ASSURANCE_BASE_SHA:-}"',
+            # Only used when the pipeline cannot supply a base (manual/web run, or the
+            # first push of a branch); the derivation is recorded in base_source. TD-0123.
+            '--default-branch "${CI_DEFAULT_BRANCH:-}"',
+            '--head "${CI_COMMIT_SHA:-}"',
+            f"--output {ARTIFACT_PATH}",
+        ],
+        BOOTSTRAP_JOB,
+    )
+    _exact_nested_block(
+        body,
+        "artifacts",
+        ["when: always", "paths:", f"- {ARTIFACT_PATH}", "expire_in: 30 days"],
+        BOOTSTRAP_JOB,
+    )
+    if stages[0] != BOOTSTRAP_STAGE:
+        raise CiRealizationError(f"{BOOTSTRAP_STAGE} must be the first pipeline stage")
+
+
+def validate_ci_realization(
+    manifest: dict[str, Any], ci_text: str, required_jobs: Sequence[str] | None = None
+) -> dict[str, Any]:
+    """Prove manifest jobs are non-empty and cannot be path-rule skipped."""
+    all_jobs = manifest_jobs(manifest)
+    selected = list(dict.fromkeys(required_jobs or all_jobs))
+    unknown = sorted(set(selected) - set(all_jobs))
+    if not selected or unknown:
+        raise CiRealizationError(f"selected jobs must be non-empty manifest jobs: {unknown}")
+    try:
+        sections = _top_level_sections(ci_text)
+    except AssuranceError as exc:
+        raise CiRealizationError(str(exc)) from exc
+    if "include" in sections:
+        raise CiRealizationError("CI includes are unsupported by the local assurance contract")
+    _validate_global_variables(sections)
+    _validate_workflow(sections)
+    _validate_template(sections)
+    stage_lines = sections.get("stages")
+    if stage_lines is None:
+        raise CiRealizationError("stages definition is missing")
+    stages = _top_level_list(stage_lines, "stages")
+    _validate_bootstrap(sections, stages)
+    for job in all_jobs:
+        if job not in sections:
+            raise CiRealizationError(f"{job}: missing")
+        _validate_job_policy(sections, job, stages)
+    try:
+        validate_required_jobs(all_jobs, ci_text)
+    except AssuranceError as exc:
+        raise CiRealizationError(str(exc)) from exc
+    return {
+        "ok": True,
+        "validation": "manifest-driven-unconditional-opt-in-v1",
+        "execution_policy": "all_manifest_jobs_run_when_RUN_CI_true",
+        "bootstrap_job": BOOTSTRAP_JOB,
+        "bootstrap_stage": BOOTSTRAP_STAGE,
+        "shared_rule_template": ASSURANCE_TEMPLATE,
+        "required_job_count": len(selected),
+        "required_jobs_validated": selected,
+        "all_manifest_jobs_validated": all_jobs,
+    }
+
+
+def validate_ci_file(
+    manifest_path: Path = DEFAULT_MANIFEST, ci_path: Path = DEFAULT_CI_CONFIG
+) -> dict[str, Any]:
+    manifest = load_manifest(manifest_path)
+    try:
+        text = ci_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise CiRealizationError(f"cannot read CI config {ci_path.name}: {exc}") from exc
+    return validate_ci_realization(manifest, text)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
+    parser.add_argument("--ci-config", type=Path, default=DEFAULT_CI_CONFIG)
+    args = parser.parse_args(argv)
+    try:
+        payload = validate_ci_file(args.manifest, args.ci_config)
+    except (AssuranceError, CiRealizationError) as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}, sort_keys=True), file=sys.stderr)
+        return 2
+    print(json.dumps(payload, ensure_ascii=False, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

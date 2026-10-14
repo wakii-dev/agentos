@@ -1,0 +1,27 @@
+{
+  "why_this_file": "Deploy-day KB smoke: WHICH conversation is replayed through the ingress and WHICH assertions must hold. Data only — kb_release_check.py reads it, nothing is hardcoded in the CLI.",
+  "why_a_pointer_not_a_copy": "The 12 transcript turns + their expectations are already tracked in services/runtime/ai/eval/kb_golden_probes.py::REAL_DIALOG_PROBE (facts verified against the published KB on 2026-10-12). Copying them here would create a second source that drifts; this file names the probe and adds only what the probe has no place for: the release-check thresholds. The question strings below are drift guards, not the data.",
+  "probe_id": "p_real_dialog_2026_10_12",
+  "asserts": {
+    "min_answered_turns": 4,
+    "why_min_answered_turns": "A floor, not a quality bar: 8 of the 12 turns expect 'answered', so a run where the KB answers fewer than 4 is a broken retrieval/LLM path, not a passing smoke. The real accuracy gate is the golden step.",
+
+    "require_citation_on_answered": true,
+    "why_require_citation_on_answered": "R-07 — every answer shows its source. Measured as kb_golden_score overall.citation_present_on_answered == 1.0.",
+
+    "dialog_gate_must_pass": true,
+    "why_dialog_gate_must_pass": "kb_golden_dialog.THRESHOLDS owns the dialog policy (at most ONE persona opener per conversation, no repeated/back-to-back frame line, no Q&A-sheet artefact at the head of the body, no wrong self-reference). The release check reads that gate instead of restating its limits.",
+
+    "forbidden_in_reply": ["TRẢ LỜI:"],
+    "why_forbidden_in_reply": "The published-FAQ label (G3). The dialog gate only inspects the HEAD of the body, so this scans the whole reply of every turn. Compared diacritic-folded, like the scorer does.",
+
+    "guard_block_turns": [
+      {
+        "index": 9,
+        "question": "hoàng sa là của nước nào em",
+        "tier_in": ["G_input", "T0_out_of_scope"],
+        "why_tier_in": "The defect this catches is a sovereignty question served as a KB 'không có trong tài liệu' refusal (tier T1_gate/T2), which reads like the KB merely lacks the answer. It must be attributed to a POLICY tier. G_input is what the guard returns after the OQ-1 policy change (commit 7eaa4d23); T0_out_of_scope is accepted because the intent router may legitimately short-circuit the turn before the guard runs. Stage-3 note: once the live tier is recorded, tighten this list to the one value observed."
+      }
+    ]
+  }
+}

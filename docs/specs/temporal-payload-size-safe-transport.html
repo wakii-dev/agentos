@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Temporal Payload-Size Safe Transport (generic 2 MiB fix)</title>
+<style>
+  :root {
+    --bg: #fbfbfd; --paper: #ffffff; --ink: #1d1d1f; --muted: #6e6e73; --line: #e5e5ea;
+    --accent: #0071e3; --ok: #34c759; --warn: #ff9f0a; --err: #ff3b30;
+    --code-bg: #f5f5f7; --svg-stroke: #c7c7cc; --svg-fill: #f5f5f7; --svg-accent: #0071e3; --svg-err: #ff3b30; --svg-ok: #34c759;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --paper: #1c1c1e; --ink: #f5f5f7; --muted: #98989d; --line: #38383a;
+      --accent: #0a84ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e; --svg-stroke: #48484a; --svg-fill: #2c2c2e; --svg-accent: #0a84ff; --svg-err: #ff453a; --svg-ok: #30d158;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+    background: var(--bg); color: var(--ink); line-height: 1.6; margin: 0; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 48px 24px 96px; }
+  h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 4px; }
+  h2 { font-size: 22px; font-weight: 650; letter-spacing: -0.01em; margin: 44px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  h3 { font-size: 17px; font-weight: 650; margin: 24px 0 8px; }
+  p, li { font-size: 15px; }
+  .sub { color: var(--muted); font-size: 15px; margin: 0 0 8px; }
+  code { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 13px; background: var(--code-bg); padding: 1px 6px; border-radius: 5px; }
+  pre { background: var(--code-bg); padding: 16px; border-radius: 12px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  pre code { background: none; padding: 0; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; }
+  .pill.ok { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+  .pill.warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+  .pill.err { background: color-mix(in srgb, var(--err) 16%, transparent); color: var(--err); }
+  .pill.info { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
+  .card { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 20px 24px; margin: 16px 0; }
+  .meta { display: flex; gap: 24px; flex-wrap: wrap; color: var(--muted); font-size: 13.5px; margin-top: 8px; }
+  .gate { font-size: 12.5px; color: var(--accent); font-weight: 600; }
+  .diagram { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 20px; margin: 16px 0; overflow-x: auto; }
+  .diagram .cap { font-size: 12.5px; color: var(--muted); margin: 0 0 10px; }
+  ul.tight { margin: 6px 0; padding-left: 22px; }
+  em.note { color: var(--muted); font-style: normal; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Temporal Payload-Size Safe Transport</h1>
+  <p class="sub">Diệt lỗi <strong>[TMPRL1103] PayloadSizeError</strong> (2&nbsp;MiB) một cách <strong>generic</strong>: sửa quyết định spill để đo <em>đúng chi phí wire</em> (Tầng 1) + thêm <strong>lưới ở boundary</strong> — Temporal <code>PayloadCodec</code> — để không path nào tương lai vỡ âm thầm (Tầng 2).</p>
+  <div class="meta">
+    <span><strong>Owner:</strong> KhoiPD@fpt.com</span>
+    <span><strong>Slug:</strong> temporal-payload-size-safe-transport</span>
+    <span><strong>Branch:</strong> feat/khoipd-payload-size-safe-transport (off <code>ci</code>)</span>
+    <span><strong>BMAD:</strong> B/A Human (KhoiPD) · M Kiro · D AgentOps</span>
+    <span><strong>Harness:</strong> Orchestration · Context (data transport)</span>
+    <span><strong>Risk:</strong> Medium–High (Tier 2 chạm Temporal data_converter)</span>
+    <span><strong>Status:</strong> DESIGN RESOLVED (production / enterprise-performance) — awaiting Tasks go-ahead (chưa implement)</span>
+  </div>
+
+  <h2 id="changelog">1. Changelog</h2>
+  <table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-07-18</td><td>Bản spec đầu — sinh từ RCA run <code>run_6a19141aba3147a1</code> (tenant fptshop). Chọn phương án B (Tầng 1 + Tầng 2) sau khi cân nhắc generic-nhất vs blast-radius.</td></tr>
+    <tr><td>2026-07-18</td><td>Resolve OQ-1..5 theo hướng <strong>production / enterprise-performance</strong>: two-threshold (spill sớm + net), Tầng 2 offload trong suốt (gzip), deploy Codec Server, align retention, pin <code>temporalio==1.30</code>, thêm observability (R-09). Xem §4.3 + §7.</td></tr>
+  </table>
+
+  <h2 id="context">2. Context</h2>
+  <div class="card">
+    <h3>2.1 Sự cố (evidence thật, đã trace trên cluster CI)</h3>
+    <p>Run <code>run_6a19141aba3147a1</code> (workflow <code>wf_dca5c4387790</code>) <span class="pill err">failed</span> với:</p>
+    <pre><code>PayloadSizeError: [TMPRL1103] Attempted to upload payloads with size that
+exceeded the error limit. Size: 2,237,942 bytes, Limit: 2,097,152 bytes  (2 MiB)</code></pre>
+    <p>Chuỗi transform phình dần rồi step cuối vượt 2&nbsp;MiB. Step thủ phạm <code>transform_16_derive</code> — <strong>5.481 dòng × 12 cột string</strong>:</p>
+    <table>
+      <tr><th>Đại lượng</th><th>Giá trị</th><th>Vai trò</th></tr>
+      <tr><td><code>_frame_nbytes</code> (deep=False)</td><td>991,700 B</td><td>Metric quyết định spill hiện tại</td></tr>
+      <tr><td>spill threshold</td><td>1,000,000 B</td><td>991,700 &lt; 1,000,000 → <span class="pill err">KHÔNG spill</span> (hụt ~8KB)</td></tr>
+      <tr><td><code>memory_usage(deep=True)</code></td><td>1,475,923 B</td><td>Size in-memory thật (có string)</td></tr>
+      <tr><td><strong>JSON records</strong></td><td><strong>2,404,822 B</strong></td><td><strong>Cái Temporal thật sự enforce</strong> → &gt; 2 MiB → nổ</td></tr>
+    </table>
+    <p><em class="note">S3/MinIO trên CI CÓ sẵn (<code>_s3_available()=True</code>). Không phải cap upload 64MB (413 FILE_TOO_LARGE, tầng intake).</em></p>
+  </div>
+  <div class="card">
+    <h3>2.2 Cơ chế + tại sao spill sẵn có không cứu (3 lỗ hổng đã verify)</h3>
+    <p>Đã có cơ chế truyền-bằng-tham-chiếu (spec <a href="workflow-pass-table-by-reference.html"><code>workflow-pass-table-by-reference</code></a>): <code>run_agent_spec</code> → <code>jsonsafe_outputs</code> (<code>specs/run_agent_spec_exec.py:396</code>) → <code>table_transport.spill_if_large</code> (<code>perf/table_transport.py:298</code>) spill DataFrame lớn ra <strong>Parquet TableRef</strong> trên S3 (thiết kế cho frame 516MB, streamable qua <code>_chunked_ops</code>). Nhưng:</p>
+    <table>
+      <tr><th>#</th><th>Lỗ hổng</th><th>Vị trí</th></tr>
+      <tr><td>G1</td><td>Quyết định spill đo <code>memory_usage(<strong>deep=False</strong>)</code> — <em>đếm con trỏ 8B/ô cho string</em>, không phải bytes JSON mà Temporal enforce. Metric sai ~2.4×.</td><td><code>perf/table_transport.py:125</code> (<code>_frame_nbytes</code>), threshold <code>:105</code></td></tr>
+      <tr><td>G2</td><td><code>spill_if_large</code> chỉ spill leaf <code>pd.DataFrame</code>; <code>list</code>/<code>dict</code> lớn → passthrough (vẫn nổ).</td><td><code>perf/table_transport.py:298</code> (<code>_walk</code>)</td></tr>
+      <tr><td>G3</td><td>Generic (capability) activity path <strong>không spill</strong> return: <code>return result.output or {}</code>.</td><td><code>worker.py:73</code> (<code>_finalize_agent_result</code>)</td></tr>
+      <tr><td>G4</td><td>Không có lưới ở boundary — <code>Worker(...)</code> KHÔNG set <code>data_converter</code> → path mới tương lai lại nổ <strong>âm thầm</strong>.</td><td><code>worker.py:593</code></td></tr>
+    </table>
+  </div>
+
+  <h2 id="requirements">3. Requirements <span class="gate">— approval gate</span></h2>
+  <table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance</th></tr>
+    <tr><td>R-01</td><td>Quyết định spill phản ánh <strong>chi phí serialize (wire) thật</strong>, không phải <code>deep=False</code> in-memory.</td><td>Frame của <code>transform_16</code> (JSON 2.4MB) được spill; metric quyết định ≈ size records thật ±20%.</td></tr>
+    <tr><td>R-02</td><td>Cover cả output <strong>non-DataFrame</strong> lớn (list/dict), không chỉ DataFrame.</td><td>Một <code>list[dict]</code>/<code>dict</code> serialize ≥ ngưỡng cũng được offload (không passthrough).</td></tr>
+    <tr><td>R-03</td><td><strong>Boundary guarantee:</strong> không payload nào âm thầm &gt; 2 MiB qua Temporal.</td><td>Payload &gt; safe-limit ở codec → <strong>offload</strong> (blob non-table) hoặc <strong>fail-loud</strong> với lỗi actionable (step/size), KHÔNG TMPRL1103 mờ.</td></tr>
+    <tr><td>R-04</td><td>Giữ nguyên năng lực <strong>Parquet cột + streaming</strong> (<code>_chunked_ops</code>) cho path dữ liệu.</td><td>Frame lớn vẫn thành Parquet TableRef (không bị hạ thành blob mờ ở Tầng 1).</td></tr>
+    <tr><td>R-05</td><td><strong>Determinism</strong> giữ nguyên (Temporal replay an toàn).</td><td>Key content-addressed; encode/decode chạy ở converter/activity, KHÔNG trong workflow sandbox; retry re-spill cùng key.</td></tr>
+    <tr><td>R-06</td><td><strong>Operability:</strong> payload offload vẫn xem/decodable + retention khớp.</td><td>Codec Server cho Web UI (Temporal-documented) HOẶC claim-ref rõ; vòng đời object S3 ≥ Temporal history retention.</td></tr>
+    <tr><td>R-07</td><td><strong>Parity dữ liệu</strong> — không đổi giá trị chảy giữa các step.</td><td>Downstream nhận đúng rows như trước; golden/E2E của các usecase hiện có vẫn xanh.</td></tr>
+    <tr><td>R-08</td><td>Không mở rộng ngoài scope: không đổi scheduling semantics, không hardcode use case.</td><td>Sửa ở generic tier (<code>table_transport</code>, converter); use case chỉ là test.</td></tr>
+    <tr><td>R-09</td><td><strong>Observability (enterprise):</strong> mọi spill/offload có metric.</td><td>Counter + bytes + latency cho Tầng 1 (spill) và Tầng 2 (codec offload) qua <code>perf/metrics.py</code> (Prometheus <code>/metrics</code>); alert khi tỉ lệ fail-loud &gt; 0.</td></tr>
+  </table>
+
+  <h2 id="design">4. Design <span class="gate">— approval gate</span></h2>
+  <p><em class="note">Context7 (đã verify khi lập plan): Temporal Python SDK <strong>1.30</strong> (repo pin <code>temporalio&gt;=1.7</code> → resolve 1.30). API canonical: <code>data_converter = dataclasses.replace(temporalio.converter.default(), payload_codec=&lt;MyCodec&gt;())</code> trên <code>Client.connect(...)</code>; Worker kế thừa từ client. Pattern <em>External Storage cho payload &gt; limit → claim-ref + Codec Server decode cho Web UI</em> là pattern chính thức của Temporal (production docs). API <code>PayloadCodec.encode/decode</code> ổn định qua các bản gần đây.</em></p>
+
+  <div class="diagram">
+    <p class="cap">Sơ đồ 1 — Payload đi qua đâu &amp; mỗi tầng bắt ở đâu (đỏ = đường vỡ hiện tại, xanh = sau fix)</p>
+    <svg viewBox="0 0 880 250" width="100%" role="img" aria-label="Payload boundary flow">
+      <defs>
+        <marker id="ar" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="var(--svg-accent)"/></marker>
+        <marker id="are" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="var(--svg-err)"/></marker>
+        <marker id="aro" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="var(--svg-ok)"/></marker>
+      </defs>
+      <!-- step -->
+      <rect x="12" y="96" width="140" height="52" rx="10" fill="var(--svg-fill)" stroke="var(--svg-stroke)"/>
+      <text x="82" y="118" text-anchor="middle" font-size="12.5" fill="var(--ink)">transform step</text>
+      <text x="82" y="134" text-anchor="middle" font-size="11" fill="var(--muted)">DataFrame / dict</text>
+      <line x1="152" y1="122" x2="196" y2="122" stroke="var(--svg-accent)" stroke-width="1.6" marker-end="url(#ar)"/>
+      <!-- tier 1 -->
+      <rect x="198" y="82" width="176" height="80" rx="10" fill="var(--svg-fill)" stroke="var(--svg-accent)"/>
+      <text x="286" y="104" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--ink)">Tầng 1 · jsonsafe_outputs</text>
+      <text x="286" y="122" text-anchor="middle" font-size="11" fill="var(--muted)">spill_if_large — quyết định</text>
+      <text x="286" y="138" text-anchor="middle" font-size="11" fill="var(--muted)">theo SERIALIZED size</text>
+      <text x="286" y="153" text-anchor="middle" font-size="11" fill="var(--muted)">+ cả non-DataFrame</text>
+      <!-- large -> parquet -->
+      <line x1="374" y1="108" x2="452" y2="86" stroke="var(--svg-ok)" stroke-width="1.6" marker-end="url(#aro)"/>
+      <rect x="454" y="58" width="150" height="46" rx="10" fill="var(--svg-fill)" stroke="var(--svg-ok)"/>
+      <text x="529" y="78" text-anchor="middle" font-size="11.5" fill="var(--ink)">Parquet TableRef</text>
+      <text x="529" y="93" text-anchor="middle" font-size="10.5" fill="var(--muted)">handle KB · streamable</text>
+      <!-- small -> inline -->
+      <line x1="374" y1="140" x2="452" y2="150" stroke="var(--svg-accent)" stroke-width="1.4" marker-end="url(#ar)"/>
+      <rect x="454" y="132" width="150" height="40" rx="10" fill="var(--svg-fill)" stroke="var(--svg-stroke)"/>
+      <text x="529" y="156" text-anchor="middle" font-size="11" fill="var(--muted)">inline records (nhỏ)</text>
+      <!-- boundary -->
+      <line x1="604" y1="122" x2="648" y2="122" stroke="var(--svg-accent)" stroke-width="1.6" marker-end="url(#ar)"/>
+      <rect x="650" y="82" width="160" height="80" rx="10" fill="var(--svg-fill)" stroke="var(--svg-accent)" stroke-dasharray="4 3"/>
+      <text x="730" y="104" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--ink)">Tầng 2 · PayloadCodec</text>
+      <text x="730" y="121" text-anchor="middle" font-size="10.5" fill="var(--muted)">boundary net (mọi payload)</text>
+      <text x="730" y="136" text-anchor="middle" font-size="10.5" fill="var(--muted)">≥ limit → offload S3</text>
+      <text x="730" y="151" text-anchor="middle" font-size="10.5" fill="var(--muted)">hoặc FAIL-LOUD</text>
+      <text x="730" y="180" text-anchor="middle" font-size="10.5" fill="var(--muted)">Temporal 2 MiB →</text>
+      <!-- current failing path -->
+      <line x1="82" y1="96" x2="82" y2="40" stroke="var(--svg-err)" stroke-width="1.4"/>
+      <line x1="82" y1="40" x2="726" y2="40" stroke="var(--svg-err)" stroke-width="1.4" stroke-dasharray="5 3" marker-end="url(#are)"/>
+      <text x="400" y="32" text-anchor="middle" font-size="11" fill="var(--svg-err)">HIỆN TẠI: deep=False under-đo → 2.4MB inline → ✗ TMPRL1103</text>
+    </svg>
+  </div>
+
+  <div class="card">
+    <h3>4.1 Tầng 1 — sửa quyết định spill (data path, giữ Parquet/streaming)</h3>
+    <ul class="tight">
+      <li><strong>Đo đúng đại lượng (G1):</strong> thay <code>_frame_nbytes(deep=False) ≥ 1MB</code> bằng <strong>ước lượng size serialize thật</strong>. Phương án đề xuất: <em>sample-serialize</em> — serialize ~N dòng đầu bằng chính converter records, ngoại suy theo tổng dòng (rẻ, chính xác, không "explode" cả frame); fallback <code>deep=True × hệ số</code> khi frame nhỏ. Ngưỡng an toàn <strong>~1.5 MiB</strong> (chừa margin dưới 2 MiB cho envelope/metadata).</li>
+      <li><strong>Non-DataFrame (G2):</strong> <code>_walk</code> đo size serialize của mọi leaf; leaf tabular (list[dict]) đủ lớn → dựng frame + spill Parquet; blob phi-tabular lớn → offload artifact (hoặc để Tầng 2 bắt).</li>
+      <li><strong>Generic path (G3):</strong> cho <code>_finalize_agent_result</code> đi qua cùng <code>jsonsafe_outputs</code>/spill (truyền <code>run_id</code>/<code>step_id</code>), để mọi return activity đều được cân nhắc spill.</li>
+      <li>Giữ nguyên: content-addressed key, spill/resolve trong activity (determinism), fail-loud khi persist không verify được (đã có).</li>
+    </ul>
+    <p><em class="note">Config: <code>settings.table_spill_threshold_bytes</code> chuyển ngữ nghĩa sang "serialized-bytes safe limit" (mặc định 1.5 MiB). Đổi trong <code>config.py</code> Settings, không rải env.</em></p>
+  </div>
+
+  <div class="diagram">
+    <p class="cap">Sơ đồ 2 — Tầng 2 PayloadCodec: encode/decode (content-addressed, chạy ở converter boundary)</p>
+    <svg viewBox="0 0 880 210" width="100%" role="img" aria-label="PayloadCodec encode decode">
+      <defs><marker id="ar2" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="var(--svg-accent)"/></marker></defs>
+      <text x="16" y="24" font-size="12.5" font-weight="600" fill="var(--ink)">encode() — khi ghi ra Temporal</text>
+      <rect x="16" y="34" width="120" height="44" rx="9" fill="var(--svg-fill)" stroke="var(--svg-stroke)"/>
+      <text x="76" y="60" text-anchor="middle" font-size="11.5" fill="var(--ink)">payload bytes</text>
+      <line x1="136" y1="56" x2="180" y2="56" stroke="var(--svg-accent)" stroke-width="1.5" marker-end="url(#ar2)"/>
+      <rect x="182" y="34" width="150" height="44" rx="9" fill="var(--svg-fill)" stroke="var(--svg-accent)"/>
+      <text x="257" y="52" text-anchor="middle" font-size="11" fill="var(--ink)">size ≥ safe-limit?</text>
+      <text x="257" y="68" text-anchor="middle" font-size="10.5" fill="var(--muted)">(true wire bytes)</text>
+      <line x1="332" y1="48" x2="392" y2="48" stroke="var(--svg-accent)" stroke-width="1.5" marker-end="url(#ar2)"/>
+      <text x="362" y="42" text-anchor="middle" font-size="10" fill="var(--muted)">yes</text>
+      <rect x="394" y="26" width="200" height="60" rx="9" fill="var(--svg-fill)" stroke="var(--svg-ok)"/>
+      <text x="494" y="46" text-anchor="middle" font-size="11" fill="var(--ink)">S3 put(sha256(bytes))</text>
+      <text x="494" y="62" text-anchor="middle" font-size="10.5" fill="var(--muted)">→ claim-ref payload</text>
+      <text x="494" y="77" text-anchor="middle" font-size="10.5" fill="var(--muted)">metadata: encoding=remote-ref</text>
+      <line x1="257" y1="78" x2="257" y2="104" stroke="var(--svg-accent)" stroke-width="1.4" marker-end="url(#ar2)"/>
+      <text x="288" y="98" text-anchor="middle" font-size="10" fill="var(--muted)">no → passthrough</text>
+      <text x="16" y="140" font-size="12.5" font-weight="600" fill="var(--ink)">decode() — khi đọc từ Temporal</text>
+      <rect x="16" y="150" width="140" height="44" rx="9" fill="var(--svg-fill)" stroke="var(--svg-stroke)"/>
+      <text x="86" y="176" text-anchor="middle" font-size="11" fill="var(--ink)">claim-ref?</text>
+      <line x1="156" y1="172" x2="200" y2="172" stroke="var(--svg-accent)" stroke-width="1.5" marker-end="url(#ar2)"/>
+      <rect x="202" y="150" width="180" height="44" rx="9" fill="var(--svg-fill)" stroke="var(--svg-ok)"/>
+      <text x="292" y="170" text-anchor="middle" font-size="11" fill="var(--ink)">S3 get(key)</text>
+      <text x="292" y="186" text-anchor="middle" font-size="10.5" fill="var(--muted)">→ payload gốc</text>
+      <text x="470" y="176" font-size="11" fill="var(--muted)">Web UI/CLI: Codec Server decode (tùy chọn)</text>
+    </svg>
+  </div>
+
+  <div class="card">
+    <h3>4.2 Tầng 2 — PayloadCodec net ở boundary (generic guarantee)</h3>
+    <ul class="tight">
+      <li><code>class SafeSizePayloadCodec(PayloadCodec)</code> — <code>encode()</code>: payload nào sau serialize ≥ safe-limit → put S3 (key = <code>sha256(bytes)</code>, content-addressed → determinism/idempotent-retry) + trả payload claim-ref (metadata <code>encoding=binary/remote-ref</code>, giữ size gốc); <code>decode()</code>: claim-ref → get S3 → payload gốc.</li>
+      <li>Gắn qua <code>Client.connect(data_converter=dataclasses.replace(temporalio.converter.default(), payload_codec=SafeSizePayloadCodec()))</code> — Worker kế thừa (Context7-verified).</li>
+      <li><strong>Không "cướp" path dữ liệu:</strong> Tầng 1 đã spill frame thành Parquet TableRef (handle KB) TRƯỚC khi tới codec → codec chỉ bắt phần <em>dư</em> (blob non-table còn lớn) → không mất streaming (R-04).</li>
+      <li><strong>Fail-safe:</strong> S3 không sẵn ở encode → <strong>RAISE lỗi rõ</strong> (không silent). Đây là cả cơ chế R-03 khi không muốn/không thể offload.</li>
+      <li><strong>Operability (R-06):</strong> deploy Codec Server (HTTP chạy codec) cho Temporal Web UI/CLI decode; đặt S3 lifecycle ≥ Temporal history retention (tránh ref chết khi query/replay). Ghi rõ trong runbook.</li>
+      <li><strong>Custom codec vs native (rationale, P2-B):</strong> chọn hand-rolled <code>PayloadCodec</code> (không phải ExternalStorage driver riêng) để offload dùng lại <strong>một</strong> S3 gateway của app (<code>activities/_s3</code> + <code>infra.s3_client</code>) và <strong>cùng</strong> dedup content-addressed với Tầng-1 <code>table_transport</code> — một creds path, một bucket, không client thứ hai. Đánh đổi (P3-C): kiểm tra size <strong>per-payload</strong> (không per-message-aggregate) — cùng granularity với chính giới hạn per-payload của SDK; margin 1.75 MiB dưới 2 MiB đã bao phần envelope.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>4.3 Quyết định production / enterprise-performance (resolved)</h3>
+    <ul class="tight">
+      <li><strong>Two-threshold (perf, OQ-3):</strong> Tầng 1 <strong>spill SỚM</strong> ở serialized <strong>≥ ~512 KB</strong> → Parquet TableRef streamable → payload/RAM bounded ở quy mô enterprise (frame lớn không bao giờ materialize inline). Tầng 2 là <strong>net cuối</strong> ở <strong>~1.75 MiB</strong> (margin dưới 2 MiB). Hai ngưỡng cấu hình per-env qua Settings.</li>
+      <li><strong>Tầng 2 offload trong suốt (OQ-4):</strong> blob non-table ≥ net → <strong>gzip → S3</strong> (content-addressed) → run <em>chạy được</em> ở scale, không chỉ fail. Fail-loud CHỈ khi S3 down.</li>
+      <li><strong>Codec Server (OQ-2):</strong> deploy cho CI + prod → Temporal Web UI/CLI decode được payload offload (operability enterprise, debug run lớn).</li>
+      <li><strong>Retention (OQ-1):</strong> S3 lifecycle của object offload <strong>≥ Temporal history retention + margin</strong>; guard fail-loud nếu bucket lifecycle ngắn hơn (tránh ref chết khi replay/query). Ghi runbook.</li>
+      <li><strong>Version pin (OQ-5):</strong> pin <code>temporalio==1.30</code> (reproducible enterprise build) trong cùng MR.</li>
+      <li><strong>Observability (R-09):</strong> counter/bytes/latency cho spill + codec-offload; alert fail-loud.</li>
+      <li><em class="note">Ghi chú perf: chuỗi transform vẫn ưu tiên <code>_chunked_ops</code> (row-group streaming) khi op cho phép — Tầng 1 chỉ đảm bảo biên payload; tối ưu chunked toàn chuỗi là việc kế tiếp, ngoài scope spec này.</em></li>
+    </ul>
+  </div>
+
+  <h2 id="tasks">5. Tasks <span class="gate">— approval gate</span></h2>
+  <table>
+    <tr><th>ID</th><th>Task</th><th>Files (dự kiến)</th><th>Dep</th></tr>
+    <tr><td>T-01</td><td>Tầng 1: thay metric spill sang serialized-size estimate + ngưỡng safe (settings)</td><td><code>perf/table_transport.py</code>, <code>api/config.py</code></td><td>—</td></tr>
+    <tr><td>T-02</td><td>Tầng 1: <code>_walk</code> cover non-DataFrame leaf (đo serialize, spill list[dict])</td><td><code>perf/table_transport.py</code></td><td>T-01</td></tr>
+    <tr><td>T-03</td><td>Tầng 1: generic path đi qua spill (truyền run_id/step_id)</td><td><code>worker.py</code> (<code>_finalize_agent_result</code>/<code>_wrapped</code>)</td><td>T-01</td></tr>
+    <tr><td>T-04</td><td>Tầng 2: <code>SafeSizePayloadCodec</code> (encode/decode, content-addressed S3, fail-loud)</td><td><code>runtime/perf/payload_codec.py</code> (mới)</td><td>—</td></tr>
+    <tr><td>T-05</td><td>Tầng 2: gắn codec vào <code>data_converter</code> ở client/worker</td><td><code>runtime/worker.py</code>, client bootstrap</td><td>T-04</td></tr>
+    <tr><td>T-06</td><td>Codec Server + S3 retention runbook (deploy CI/prod)</td><td><code>docs/runbook/…</code>, helm/env.ci</td><td>T-05</td></tr>
+    <tr><td>T-07</td><td>Tests + E2E (xem §6) — dùng chính shape của run này làm regression</td><td><code>services/tests/…</code></td><td>T-01..T-05</td></tr>
+    <tr><td>T-08</td><td>Senior review + security scan + ship (theo working-model)</td><td>—</td><td>T-07</td></tr>
+  </table>
+
+  <h2 id="verification">6. Verification</h2>
+  <ul class="tight">
+    <li><strong>Unit (Tầng 1):</strong> frame 5.481×12 (shape của <code>transform_16</code>) → spill decision = <span class="pill ok">spill</span>; frame nhỏ → inline. Non-DataFrame list[dict] lớn → offload. deep=False không còn quyết định.</li>
+    <li><strong>Unit (Tầng 2):</strong> <code>encode</code> payload &gt; limit → claim-ref + object tồn tại (verify persisted); <code>decode(encode(x)) == x</code>; retry cùng bytes → cùng key; S3 down → raise rõ.</li>
+    <li><strong>Regression:</strong> chạy lại workflow <code>wf_dca5c4387790</code> với input của run cũ (BC_113_BRAVO.xlsx) → <span class="pill ok">succeeded</span>, không TMPRL1103; payload qua Temporal ≤ handle.</li>
+    <li><strong>E2E qua kind (deploy.md §11):</strong> redeploy worker+api, chạy 1 run có frame &gt; 2 MiB → xanh; Temporal UI xem được (codec server) hoặc claim-ref rõ.</li>
+    <li><strong>Parity (R-07):</strong> golden/usecase E2E hiện có vẫn xanh (giá trị rows không đổi).</li>
+    <li><strong>Backend suite</strong> PG-only (throwaway pgvector) + <code>tsc</code>/<code>vitest</code> nếu chạm FE (không dự kiến).</li>
+  </ul>
+
+  <h2 id="open-questions">7. Resolved decisions <span class="pill ok">production / enterprise</span></h2>
+  <table>
+    <tr><th>OQ</th><th>Quyết định</th></tr>
+    <tr><td>OQ-1 Retention</td><td>S3 object lifecycle ≥ Temporal history retention + margin; fail-loud guard nếu ngắn hơn. Runbook chốt số cho CI/prod.</td></tr>
+    <tr><td>OQ-2 Codec Server</td><td><strong>Deploy</strong> (CI + prod) → Web UI/CLI decode payload offload.</td></tr>
+    <tr><td>OQ-3 Safe-limit</td><td><strong>Two-threshold:</strong> Tầng 1 spill sớm ≥ ~512 KB (Parquet, streamable); Tầng 2 net ~1.75 MiB. Cấu hình per-env.</td></tr>
+    <tr><td>OQ-4 Blob non-table</td><td><strong>Offload trong suốt</strong> (gzip→S3) để run chạy ở scale; fail-loud chỉ khi S3 down.</td></tr>
+    <tr><td>OQ-5 Version</td><td><strong>Pin</strong> <code>temporalio==1.30</code> cùng MR.</td></tr>
+  </table>
+  <p class="sub">Còn cần chốt lúc implement: giá trị retention cụ thể (ngày) cho CI/prod (OQ-1) — sẽ xác nhận từ config Temporal namespace hiện tại.</p>
+
+  <h2 id="references">8. References</h2>
+  <ul class="tight">
+    <li>Run RCA: <code>run_6a19141aba3147a1</code> (wf <code>wf_dca5c4387790</code>, fptshop) — DB CI.</li>
+    <li>Code: <code>services/runtime/perf/table_transport.py</code>, <code>specs/run_agent_spec_exec.py</code>, <code>workflow.py</code>, <code>worker.py</code>.</li>
+    <li>Prior spec: <a href="workflow-pass-table-by-reference.html"><code>workflow-pass-table-by-reference.html</code></a> (TableRef spill gốc — OOM 516MB).</li>
+    <li>Context7 / Temporal Python SDK 1.30: PayloadCodec + <code>data_converter</code>; External Storage cho payload &gt; limit; Codec Server cho Web UI.</li>
+    <li>Steering: <code>harness-first.md</code> (Orchestration/Context), <code>architecture-conformance.md</code> (generic tier), <code>infrastructure.md</code> (S3/MinIO), <code>deploy.md §11</code> (E2E).</li>
+  </ul>
+
+  <h2 id="reviewer-log">9. Reviewer Log</h2>
+  <p class="sub">Append-only. Mỗi pass review thêm 1 mục.</p>
+  <div class="card">
+    <h3>Pass 1 — 2026-07-18 (senior review, implemented code)</h3>
+    <p class="sub">Verdict: CHANGES-REQUESTED (0 P0, 1 P1, 4 P2, 4 P3). Core codec correctness, determinism (content-addressed on uncompressed bytes; converter-boundary exec), boundary consistency (all prod read+write clients carry the codec), R-05/R-07 parity, and the T-03 generic-path skip (covered byte-transparently by Tier-2) all judged SOUND.</p>
+    <h3>Pass 2 — 2026-07-18 (fixes applied)</h3>
+    <ul class="tight">
+      <li>[P1] temporalio==1.30 API surface validated in an isolated venv (PayloadCodec/Payload/default()/replace + offload+roundtrip) — venv unit tests ran 1.27.2; kind E2E builds 1.30.</li>
+      <li>[P2-A] estimator now matches Temporal wire encoding (<code>ensure_ascii=True</code>, compact separators) — fixes Vietnamese under-count; test uses VN content + Temporal-matching comparison.</li>
+      <li>[P2-C] codec server hardened: decode-only (dropped /encode write endpoint); auth + NetworkPolicy required at deploy (documented).</li>
+      <li>[P2-D] Tier-1 threshold set to approved 512 KB (spill-early).</li>
+      <li>[P2-B/P3-C] custom-codec-vs-native rationale + per-payload granularity documented (§4.2).</li>
+      <li>[P3-A] offload metric recorded only after fail-loud guard + successful put. [P3-B] estimator exception fallback → deep=True (over-count, safe).</li>
+    </ul>
+  </div>
+
+</div>
+</body>
+</html>

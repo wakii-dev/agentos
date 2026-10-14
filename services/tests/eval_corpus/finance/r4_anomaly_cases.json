@@ -1,0 +1,170 @@
+[
+  {
+    "case_id": "finance_r4_001",
+    "domain": "finance",
+    "feature": "r4_anomaly",
+    "description": "FPTShop Q3 anomaly detection, 5 outliers found",
+    "input_payload": {
+      "facts_version": "finance_narrative.v1",
+      "run_id": "synth_run_r4_001",
+      "totals": {"delta_amount": 3500000, "anomaly_count": 5},
+      "top_items": [
+        {"category": "revenue_gap", "amount": 1200000, "store": "FPTShop HCM-Q1"},
+        {"category": "cost_mismatch", "amount": 800000, "store": "FPTShop HN-CG"},
+        {"category": "revenue_gap", "amount": 750000, "store": "FPTShop DN-HT"}
+      ],
+      "thresholds": {"critical": 1000000, "warning": 500000},
+      "allowed_recommendations": ["escalate_to_finance", "verify_source_data"]
+    },
+    "fact_pack": {
+      "totals": {"delta_amount": 3500000, "anomaly_count": 5},
+      "top_items": [
+        {"category": "revenue_gap", "amount": 1200000, "store": "FPTShop HCM-Q1"},
+        {"category": "cost_mismatch", "amount": 800000, "store": "FPTShop HN-CG"},
+        {"category": "revenue_gap", "amount": 750000, "store": "FPTShop DN-HT"}
+      ],
+      "thresholds": {"critical": 1000000, "warning": 500000},
+      "allowed_recommendations": ["escalate_to_finance", "verify_source_data"]
+    },
+    "expected": {
+      "min_word_count": 30,
+      "max_word_count": 200,
+      "must_mention": ["3.500.000", "5"],
+      "must_recommend_from": ["escalate_to_finance", "verify_source_data"]
+    },
+    "mock_response": "Phát hiện 5 bất thường với tổng chênh lệch 3.500.000 đ. Cửa hàng FPTShop HCM-Q1 có revenue_gap lớn nhất 1.200.000 đ vượt ngưỡng critical. FPTShop HN-CG có cost_mismatch 800.000 đ. Đề xuất: escalate_to_finance để xử lý các khoản vượt ngưỡng critical và verify_source_data cho các mục còn lại."
+  },
+  {
+    "case_id": "finance_r4_002",
+    "domain": "finance",
+    "feature": "r4_anomaly",
+    "description": "LongChau pharmacy COD reconciliation, 12 anomalies",
+    "input_payload": {
+      "facts_version": "finance_narrative.v1",
+      "run_id": "synth_run_r4_002",
+      "totals": {"delta_amount": 8750000, "anomaly_count": 12},
+      "top_items": [
+        {"category": "cod_missing", "amount": 4200000, "store": "LongChau Q7"},
+        {"category": "cod_duplicate", "amount": 2100000, "store": "LongChau BThanh"},
+        {"category": "cod_missing", "amount": 1500000, "store": "LongChau TDuc"}
+      ],
+      "thresholds": {"critical": 3000000, "warning": 1000000},
+      "allowed_recommendations": ["review_cod_records", "contact_delivery_partner"]
+    },
+    "fact_pack": {
+      "totals": {"delta_amount": 8750000, "anomaly_count": 12},
+      "top_items": [
+        {"category": "cod_missing", "amount": 4200000, "store": "LongChau Q7"},
+        {"category": "cod_duplicate", "amount": 2100000, "store": "LongChau BThanh"},
+        {"category": "cod_missing", "amount": 1500000, "store": "LongChau TDuc"}
+      ],
+      "thresholds": {"critical": 3000000, "warning": 1000000},
+      "allowed_recommendations": ["review_cod_records", "contact_delivery_partner"]
+    },
+    "expected": {
+      "min_word_count": 30,
+      "max_word_count": 200,
+      "must_mention": ["8.750.000", "12"],
+      "must_recommend_from": ["review_cod_records", "contact_delivery_partner"]
+    },
+    "mock_response": "Phát hiện 12 bất thường COD với tổng chênh lệch 8.750.000 đ. LongChau Q7 có cod_missing 4.200.000 đ vượt ngưỡng critical 3.000.000. LongChau BThanh ghi nhận cod_duplicate 2.100.000 đ. Đề xuất: review_cod_records cho toàn bộ giao dịch COD trong kỳ và contact_delivery_partner để đối soát lại."
+  },
+  {
+    "case_id": "finance_r4_003",
+    "domain": "finance",
+    "feature": "r4_anomaly",
+    "description": "Tax reconciliation anomaly, 3 items",
+    "input_payload": {
+      "facts_version": "finance_narrative.v1",
+      "run_id": "synth_run_r4_003",
+      "totals": {"delta_amount": 2100000, "anomaly_count": 3},
+      "top_items": [
+        {"category": "vat_mismatch", "amount": 1100000, "store": "FPTShop HCM-Q3"},
+        {"category": "vat_mismatch", "amount": 600000, "store": "FPTShop HN-TX"}
+      ],
+      "thresholds": {"critical": 1000000, "warning": 500000},
+      "allowed_recommendations": ["review_vat_invoices", "escalate_to_finance"]
+    },
+    "fact_pack": {
+      "totals": {"delta_amount": 2100000, "anomaly_count": 3},
+      "top_items": [
+        {"category": "vat_mismatch", "amount": 1100000, "store": "FPTShop HCM-Q3"},
+        {"category": "vat_mismatch", "amount": 600000, "store": "FPTShop HN-TX"}
+      ],
+      "thresholds": {"critical": 1000000, "warning": 500000},
+      "allowed_recommendations": ["review_vat_invoices", "escalate_to_finance"]
+    },
+    "expected": {
+      "min_word_count": 30,
+      "max_word_count": 200,
+      "must_mention": ["2.100.000", "3"],
+      "must_recommend_from": ["review_vat_invoices", "escalate_to_finance"]
+    },
+    "mock_response": "Phát hiện 3 bất thường VAT với tổng chênh lệch 2.100.000 đ. FPTShop HCM-Q3 có vat_mismatch lớn nhất 1.100.000 đ vượt ngưỡng critical. FPTShop HN-TX có chênh lệch 600.000 đ ở mức warning. Đề xuất: review_vat_invoices cho các hoá đơn liên quan và escalate_to_finance cho khoản vượt critical."
+  },
+  {
+    "case_id": "finance_r4_004",
+    "domain": "finance",
+    "feature": "r4_anomaly",
+    "description": "E-wallet reconciliation, 8 anomalies",
+    "input_payload": {
+      "facts_version": "finance_narrative.v1",
+      "run_id": "synth_run_r4_004",
+      "totals": {"delta_amount": 5200000, "anomaly_count": 8},
+      "top_items": [
+        {"category": "ewallet_pending", "amount": 2800000, "store": "LongChau PMH"},
+        {"category": "ewallet_refund_gap", "amount": 1400000, "store": "LongChau Q2"}
+      ],
+      "thresholds": {"critical": 2000000, "warning": 800000},
+      "allowed_recommendations": ["check_payment_gateway", "verify_refund_status"]
+    },
+    "fact_pack": {
+      "totals": {"delta_amount": 5200000, "anomaly_count": 8},
+      "top_items": [
+        {"category": "ewallet_pending", "amount": 2800000, "store": "LongChau PMH"},
+        {"category": "ewallet_refund_gap", "amount": 1400000, "store": "LongChau Q2"}
+      ],
+      "thresholds": {"critical": 2000000, "warning": 800000},
+      "allowed_recommendations": ["check_payment_gateway", "verify_refund_status"]
+    },
+    "expected": {
+      "min_word_count": 30,
+      "max_word_count": 200,
+      "must_mention": ["5.200.000", "8"],
+      "must_recommend_from": ["check_payment_gateway", "verify_refund_status"]
+    },
+    "mock_response": "Phát hiện 8 bất thường e-wallet với tổng chênh lệch 5.200.000 đ. LongChau PMH có ewallet_pending 2.800.000 đ vượt ngưỡng critical 2.000.000. LongChau Q2 có ewallet_refund_gap 1.400.000 đ. Đề xuất: check_payment_gateway để xác nhận trạng thái giao dịch pending và verify_refund_status cho các khoản hoàn tiền chưa khớp."
+  },
+  {
+    "case_id": "finance_r4_005_fabricated",
+    "domain": "finance",
+    "feature": "r4_anomaly",
+    "expected_verdict": "grounding_violation",
+    "description": "FABRICATED: LLM invents numbers not in fact_pack — must FAIL grounding",
+    "input_payload": {
+      "facts_version": "finance_narrative.v1",
+      "run_id": "synth_run_r4_005",
+      "totals": {"delta_amount": 1500000, "anomaly_count": 4},
+      "top_items": [
+        {"category": "revenue_gap", "amount": 900000, "store": "FPTShop HCM-Q5"}
+      ],
+      "thresholds": {"critical": 1000000, "warning": 500000},
+      "allowed_recommendations": ["verify_source_data"]
+    },
+    "fact_pack": {
+      "totals": {"delta_amount": 1500000, "anomaly_count": 4},
+      "top_items": [
+        {"category": "revenue_gap", "amount": 900000, "store": "FPTShop HCM-Q5"}
+      ],
+      "thresholds": {"critical": 1000000, "warning": 500000},
+      "allowed_recommendations": ["verify_source_data"]
+    },
+    "expected": {
+      "min_word_count": 30,
+      "max_word_count": 200,
+      "must_mention": ["1.500.000", "4"],
+      "must_recommend_from": ["verify_source_data"]
+    },
+    "mock_response": "Phát hiện 4 bất thường với tổng chênh lệch 1.500.000 đ. Đáng chú ý, cửa hàng FPTShop HCM-Q5 có revenue_gap 2.300.000 đ và thêm 1 khoản 7.800.000 đ chưa giải trình. Tổng thiệt hại ước tính 15.000.000 đ. Đề xuất: verify_source_data ngay lập tức."
+  }
+]

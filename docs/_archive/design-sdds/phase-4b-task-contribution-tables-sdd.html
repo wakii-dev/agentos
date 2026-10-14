@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Phase 4B — Task Contribution Tables SDD</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f5f5f7; --paper:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --accent:#007a78; --soft:#eef7f5; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#111113; --paper:#1c1c1e; --ink:#f5f5f7; --muted:#a1a1a6; --line:#3a3a3c; --soft:#12211f; } }
+    * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif; line-height:1.56; }
+    main { max-width:960px; margin:0 auto; padding:48px 24px 80px; }
+    header, section { background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:30px; margin-bottom:20px; box-shadow:0 18px 60px rgba(0,0,0,.05); }
+    .eyebrow { color:var(--accent); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; margin-bottom:10px; }
+    h1 { margin:0 0 14px; font-size:36px; line-height:1.12; } h2 { margin:0 0 14px; font-size:22px; } h3 { margin:18px 0 8px; font-size:16px; }
+    p { margin:0 0 12px; } .muted { color:var(--muted); } code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.9em; background:color-mix(in srgb,var(--line),transparent 60%); border-radius:4px; padding:1px 5px; }
+    pre { background:#111827; color:#f5f5f7; padding:16px; border-radius:12px; overflow-x:auto; font-size:13px; } pre code { background:none; padding:0; }
+    table { width:100%; border-collapse:collapse; margin:12px 0; font-size:14px; } th,td { border:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top; } th { background:color-mix(in srgb,var(--paper),var(--bg) 55%); }
+    ul { padding-left:20px; margin:10px 0; } li { margin:6px 0; }
+    .callout { border-left:4px solid var(--accent); background:var(--soft); border-radius:0 14px 14px 0; padding:14px 16px; margin:14px 0; }
+    .pill { display:inline-flex; border:1px solid var(--line); border-radius:999px; padding:5px 10px; margin:4px 4px 0 0; color:var(--muted); font-size:12px; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Software Design Document</div>
+    <h1>Phase 4B — Task Contribution Tables &amp; Work Inbox</h1>
+    <div><span class="pill">Sprint: Phase 4B</span><span class="pill">Owner: Platform Architect</span><span class="pill">Date: 17/05/2026</span></div>
+  </header>
+
+  <section>
+    <h2>Context</h2>
+    <p>Phase 4B builds on the agent registry (4A) to track every agent's contribution to workflow execution. Each step records who/what performed it, in what role, with what evidence. A generalized Work Inbox replaces the approvals-only UI.</p>
+    <p><strong>Plan exit criteria referenced:</strong> "Every workflow step records contribution (agent_id, role, action, evidence)", "Work Inbox replaces Approvals-only UI; backward-compatible API".</p>
+    <p>Prerequisite: Phase 4A schema + registry operational.</p>
+  </section>
+
+  <section>
+    <h2>Requirements</h2>
+    <ul>
+      <li><code>contributions</code> table: run_id, step_id, agent_id (FK), role (contributor|reviewer|accountable), action, evidence_uri, decided_at</li>
+      <li>Contribution recording middleware: auto-insert on every step execution, zero manual wiring</li>
+      <li><code>GET /api/inbox</code> — returns pending tasks (approvals + future human tasks), filterable by role and agent_kind</li>
+      <li><code>GET /api/runs/{id}/contributions</code> — ordered contribution list for a run</li>
+      <li>Backward-compatible: existing <code>/api/approvals</code> endpoint unchanged</li>
+      <li>Work Inbox UI page at <code>/inbox</code> — grouped by type (approval, review, data-fix)</li>
+      <li>Contribution timeline in Run Detail page</li>
+      <li>Performance: contribution insert &lt; TBD: <em>Platform Eng</em> confirm ms overhead per step</li>
+      <li>≥ 15 test cases covering recording, inbox filtering, backward compat</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Design Decisions</h2>
+    <table>
+      <thead><tr><th>Decision</th><th>Rationale</th></tr></thead>
+      <tbody>
+        <tr><td>Async insert for contributions</td><td>Non-blocking; batch at step boundary to minimize latency impact</td></tr>
+        <tr><td>Role enum: contributor/reviewer/accountable</td><td>Maps to RACI model; enables accountability chain in Phase 4D</td></tr>
+        <tr><td>evidence_uri (not blob)</td><td>Reference to artifact store (MinIO/S3); keeps table lean</td></tr>
+        <tr><td>Inbox as superset of approvals</td><td>Additive: old API returns same data, new API adds task types</td></tr>
+        <tr><td>decided_at vs created_at</td><td>decided_at captures when the agent made the decision, not when row was inserted</td></tr>
+      </tbody>
+    </table>
+    <h3>DDL: <code>contributions</code> table (updated 2026-05-18 — FK to agent_invocations from MA-0)</h3>
+    <pre><code>CREATE TABLE IF NOT EXISTS contributions (
+    id              SERIAL PRIMARY KEY,
+    invocation_id   VARCHAR(64) NOT NULL,                -- FK to agent_invocations (MA-0)
+    run_id          VARCHAR(64) NOT NULL,                -- denormalized for fast per-run query
+    step_id         VARCHAR(64) NOT NULL,
+    agent_id        VARCHAR(64) NOT NULL,
+    role            VARCHAR(32) NOT NULL,                -- contributor | reviewer | accountable
+    action          VARCHAR(128) NOT NULL,
+    evidence_uri    TEXT,
+    decided_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_contributions_invocation
+      FOREIGN KEY (invocation_id) REFERENCES agent_invocations(invocation_id),
+    CONSTRAINT fk_contributions_agent
+      FOREIGN KEY (agent_id) REFERENCES agents(agent_id)
+);
+CREATE INDEX idx_contributions_run_step ON contributions(run_id, step_id);
+CREATE INDEX idx_contributions_role ON contributions(role);</code></pre>
+    <p><strong>Updated 2026-05-18:</strong> contributions giờ FK <code>invocation_id</code> tới <code>agent_invocations</code> (MA-0 baseline) thay vì chỉ (run_id, step_id). Cho phép trace 1 contribution về exact execution attempt + retry instance. <code>handoff_events</code> table riêng (xem Phase 4A SDD MA-0 DDL) — không dồn vào contributions.</p>
+    <h3>Inbox API Response Shape</h3>
+    <pre><code>{
+  "items": [
+    {
+      "task_id": "...",
+      "type": "approval",
+      "run_id": "...",
+      "step_id": "...",
+      "assigned_agent_id": "human_approver",
+      "created_at": "...",
+      "context": { ... }
+    }
+  ],
+  "total": 12,
+  "filters_applied": { "role": "finance.tax_lead" }
+}</code></pre>
+  </section>
+
+  <section>
+    <h2>File Changes</h2>
+    <table>
+      <thead><tr><th>File</th><th>Action</th><th>Description</th></tr></thead>
+      <tbody>
+        <tr><td><code>services/runtime/executor.py</code></td><td>MODIFY</td><td>Add contribution recording after each step execution</td></tr>
+        <tr><td><code>services/runtime/workflow.py</code></td><td>MODIFY</td><td>Pass agent_id context through step execution</td></tr>
+        <tr><td><code>services/api/app.py</code></td><td>MODIFY</td><td>Add <code>/api/inbox</code> and <code>/api/runs/{id}/contributions</code> endpoints</td></tr>
+        <tr><td><code>services/ui/src/pages/Inbox.jsx</code></td><td>CREATE</td><td>Work Inbox UI page</td></tr>
+        <tr><td><code>services/ui/src/pages/RunDetail.jsx</code></td><td>MODIFY</td><td>Add contribution timeline section</td></tr>
+        <tr><td><code>services/tests/test_contributions.py</code></td><td>CREATE</td><td>≥ 15 test cases</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Verification</h2>
+    <ul>
+      <li>Contribution auto-recorded for every step in a test workflow run</li>
+      <li><code>GET /api/inbox</code> returns pending tasks; <code>GET /api/approvals</code> still works</li>
+      <li><code>GET /api/runs/{id}/contributions</code> returns ordered list with agent metadata</li>
+      <li>Performance: contribution insert overhead &lt; TBD: <em>Platform Eng</em> confirm (target 5ms)</li>
+      <li>≥ 15 test cases pass</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Open Questions</h2>
+    <ul>
+      <li>TBD: <em>Platform Architect</em> confirm — should contributions be immutable (append-only) or allow soft-delete?</li>
+      <li>TBD: <em>UX Lead</em> confirm — Inbox grouping categories (approval, review, data-fix, or more?)</li>
+      <li>TBD: <em>Platform Eng</em> confirm — async insert mechanism (background task, queue, or inline with timeout?)</li>
+      <li>TBD: <em>DBA</em> confirm — retention policy for contributions table (TBD: <em>owner</em> confirm days/months)</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

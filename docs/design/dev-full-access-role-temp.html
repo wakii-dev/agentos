@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TEMP — dev.full_access role (cross-tenant recording support)</title>
+<style>
+:root{--bg:#f5f5f7;--s:#fff;--ink:#1d1d1f;--sub:#6e6e73;--line:#e3e3e8;--acc:#0071e3;--code:#f3f3f6;--warn:#9a6a00;--warnbg:#fff6e5;--bad:#c4291c}
+@media(prefers-color-scheme:dark){:root{--bg:#0b0b0d;--s:#161618;--ink:#f5f5f7;--sub:#9b9ba1;--line:#2a2a2e;--acc:#2997ff;--code:#1f1f23;--warn:#e7b53d;--warnbg:#2a2208;--bad:#ff6b5e}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.w{max-width:860px;margin:0 auto;padding:44px 24px 90px}h1{font-size:28px;font-weight:680;letter-spacing:-.02em;margin:0 0 6px}
+h2{font-size:19px;font-weight:640;margin:30px 0 10px;border-top:1px solid var(--line);padding-top:16px}
+.sub{color:var(--sub)}code{background:var(--code);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-family:"SF Mono",ui-monospace,monospace;font-size:.85em}
+pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:14px;overflow:auto;font-size:12.5px;line-height:1.5}
+ul,ol{margin:8px 0;padding-left:22px}li{margin:6px 0}
+.warn{background:var(--warnbg);border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:0 12px 12px 0;padding:14px 16px;margin:14px 0}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left}th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--sub)}
+b.bad{color:var(--bad)}
+</style></head><body><div class="w">
+
+<h1>TEMP role <code>dev.full_access</code> — cross-tenant recording support</h1>
+<p class="sub">Branch <code>feat/dev-full-access-role-temp</code> · dev/UAT only · <b class="bad">REMOVE trước production</b></p>
+
+<div class="warn"><b>⚠️ Tạm thời.</b> Nới tenant isolation trên surface <b>recording</b> để tài khoản support (<code>admin.platform</code>) xem/chạy lại bản ghi của mọi tenant trong lúc dev/UAT. Safe-by-default cho prod (xem §Gỡ). Senior security review APPROVED (0 P0/P1, fail-closed). </div>
+
+<h2>1. Vì sao</h2>
+<p>Recording endpoints scope cứng <code>tenant_of(p)</code> — không có admin cross-tenant bypass (khác teams/workflows/runs). Nên <code>admin.platform</code> (chain ≠ fptshop) mở review page báo "không có bản ghi" (404). Thay vì nhồi bypass vĩnh viễn vào ~10 query site, gate qua 1 role chuyên dụng, tháo gỡ dễ.</p>
+
+<h2>2. Cơ chế (3 lớp, fail-closed)</h2>
+<p>Truy cập cross-tenant chỉ bật khi <b>ĐỦ CẢ 3</b>:</p>
+<ol>
+<li><code>settings.dev_full_access_enabled</code> = True (env <code>AGENTOPS_DEV_FULL_ACCESS_ENABLED=1</code>) — default <b>False</b>.</li>
+<li>Caller mang role <code>dev.full_access</code> (cấp ở Keycloak dev/UAT). <i>platform.admin một mình KHÔNG đủ.</i></li>
+<li>Chỉ widen surface <b>recording library</b> (view/list/versions/test-run status+re-run/update/detect/rollback/diff/download). Live-capture + teams/workflows/runs/vault-list <b>không đổi</b>.</li>
+</ol>
+<p>Với caller hợp lệ: <code>effective_recording_tenant()</code> trả <b>tenant thật của bản ghi</b> → mọi query + giải mã vault session chạy đúng tenant sở hữu (re-run cross-tenant đúng, không dùng nhầm vault). Caller thường: y nguyên <code>_vault_tenant(p)</code> (strict). <br>Lưu ý: re-run (giải mã session) cần thêm <code>platform.admin</code> ở vault gate — <code>admin.platform</code> có sẵn nên chạy được; user chỉ có <code>dev.full_access</code> thì xem được nhưng không re-run (an toàn hơn).</p>
+
+<h2>3. File (footprint)</h2>
+<table><tr><th>File</th><th>Vai trò</th></tr>
+<tr><td><code>services/api/_dev_full_access.py</code></td><td>Toàn bộ logic (role const + gate + resolver). <b>Xoá file = gỡ gần hết.</b></td></tr>
+<tr><td><code>services/api/config.py</code></td><td><code>dev_full_access_enabled: bool = False</code> (+ _Fallback)</td></tr>
+<tr><td><code>services/api/routes_recording_library.py</code></td><td>10 site swap <code>_vault_tenant(p)</code>→<code>effective_recording_tenant(store,p,recording_id)</code>; <code>list_recordings</code> thêm nhánh dev</td></tr>
+<tr><td><code>services/tests/test_dev_full_access.py</code></td><td>8 test gate + resolver</td></tr>
+</table>
+
+<h2>4. Bật trên CI/UAT (sau khi deploy image mới)</h2>
+<pre># 1) env kill-switch trên api (CI cluster, ns ho-agentops)
+kubectl -n ho-agentops set env deployment/agentops-api AGENTOPS_DEV_FULL_ACCESS_ENABLED=1
+kubectl -n ho-agentops rollout status deployment/agentops-api
+
+# 2) cấp role dev.full_access cho admin.platform ở Keycloak realm ho-agentops
+#    (Keycloak Admin → Realm ho-agentops → Realm roles → create "dev.full_access"
+#     → Users → admin.platform → Role mapping → assign "dev.full_access")
+#    Token mới của admin.platform sẽ mang role → cross-tenant recording mở.</pre>
+<p class="sub">Code change cần build image mới qua pipeline DevOps trước khi env/role có hiệu lực.</p>
+
+<h2>5. <b class="bad">GỠ trước production</b> (3 bước)</h2>
+<ol>
+<li>Xoá <code>services/api/_dev_full_access.py</code> + <code>services/tests/test_dev_full_access.py</code>.</li>
+<li><code>git grep -n "dev_full_access\|effective_recording_tenant\|is_dev_full_access"</code> → ở <code>routes_recording_library.py</code> revert <code>effective_recording_tenant(store, p, recording_id)</code> → <code>_vault_tenant(p)</code> (10 site) và bỏ nhánh dev trong <code>list_recordings</code>; bỏ import.</li>
+<li>Bỏ field <code>dev_full_access_enabled</code> trong <code>config.py</code> (+ _Fallback). Xoá role <code>dev.full_access</code> + env <code>AGENTOPS_DEV_FULL_ACCESS_ENABLED</code> khỏi cluster/Keycloak.</li>
+</ol>
+<p>Nếu chỉ muốn <b>tắt nhanh</b> (không gỡ code): <code>kubectl set env deployment/agentops-api AGENTOPS_DEV_FULL_ACCESS_ENABLED-</code> hoặc bỏ role khỏi user → inert ngay.</p>
+
+</div></body></html>

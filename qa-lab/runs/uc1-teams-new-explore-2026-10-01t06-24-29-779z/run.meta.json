@@ -1,0 +1,53 @@
+{
+  "runId": "uc1-teams-new-explore-2026-10-01t06-24-29-779z",
+  "caseId": "uc1-teams-new-explore",
+  "baseUrl": "https://agentops.test",
+  "user": "finance.lead",
+  "startedAt": "2026-10-01T06:24:29.779Z",
+  "thresholds": {
+    "uiActionMs": 1000,
+    "apiP95Ms": 500,
+    "lcpMs": 2500,
+    "inpMs": 200,
+    "cls": 0.1,
+    "llmStepMs": 60000,
+    "agentMs": 10000,
+    "payloadBytes": 1000000,
+    "dupCallsPerStep": 3,
+    "nPlusOne": 5,
+    "regressionPct": 20,
+    "regressionMinMs": 200
+  },
+  "contract": {
+    "synced_at": "2026-09-30T08:56:49.744Z",
+    "product_commit": "a8f9e70f",
+    "base_url": "https://agentops.test",
+    "counts": {
+      "api_paths": 211,
+      "testids": 390,
+      "routes": 35,
+      "archetypes": 13
+    },
+    "hashes": {
+      "openapi.json": "9d734e7bf77f911e",
+      "testids.json": "aa4ff4be6cadc548",
+      "routes.json": "b73dd062ad4d1c38",
+      "archetypes.json": "e714967f5d68f7b6"
+    }
+  },
+  "mission": {
+    "title": "Khám phá — dựng đội mới cho Usecase 1 qua /teams/new",
+    "source": {}
+  },
+  "endedAt": "2026-10-01T06:42:21.563Z",
+  "metricsAvailable": true,
+  "llm": {
+    "calls": 19,
+    "errors": 0,
+    "totalMs": 801009,
+    "promptTokens": 304854,
+    "completionTokens": 7260
+  },
+  "videoSrc": "/Users/huyenduong/Documents/Dev/Git-lab/frt-aix-bo/qa-lab/test-results/uc1-teams-new-explore-team-16c9d-cho-Usecase-1-qua-teams-new/video.webm",
+  "video": "video.webm"
+}

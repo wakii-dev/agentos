@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AgentOps — Onboarding (EN / VI)</title>
+<style>
+  :root {
+    --bg:#fbfbfd; --paper:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#e5e5ea;
+    --accent:#0071e3; --ok:#34c759; --warn:#ff9f0a; --err:#ff3b30;
+    --code-bg:#f5f5f7; --vi:#5e5ce6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#000; --paper:#1c1c1e; --ink:#f5f5f7; --muted:#98989d; --line:#38383a; --code-bg:#2a2a2e; --vi:#7d7aff; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+    font:16px/1.65 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif; }
+  .wrap { max-width:1040px; margin:0 auto; padding:48px 24px 140px; }
+  header.hero { margin-bottom:40px; }
+  h1 { font-size:34px; letter-spacing:-.02em; margin:0 0 6px; }
+  .tag { display:inline-block; font-size:12px; font-weight:700; color:#fff; background:var(--accent);
+    padding:2px 10px; border-radius:999px; margin-right:6px; }
+  h2 { font-size:25px; letter-spacing:-.01em; margin:52px 0 6px; padding-top:18px; border-top:1px solid var(--line); }
+  h2 .vi { color:var(--muted); font-weight:500; font-size:18px; }
+  h3 { font-size:17px; margin:26px 0 6px; }
+  .sub { color:var(--muted); font-size:15px; }
+  /* bilingual two-column */
+  .bi { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin:14px 0; }
+  .bi > div { min-width:0; }
+  .bi .en::before { content:"EN"; font:700 10px/1 ui-monospace,monospace; color:var(--accent);
+    display:block; margin-bottom:4px; letter-spacing:.08em; }
+  .bi .vi { color:inherit; }
+  .bi .vi::before { content:"VI"; font:700 10px/1 ui-monospace,monospace; color:var(--vi);
+    display:block; margin-bottom:4px; letter-spacing:.08em; }
+  @media (max-width:760px){ .bi { grid-template-columns:1fr; gap:8px; } .bi .vi { padding-top:6px; border-top:1px dashed var(--line); } }
+  code { background:var(--code-bg); padding:1px 6px; border-radius:5px;
+    font:13.5px/1.4 ui-monospace,"SF Mono",monospace; }
+  pre { background:var(--code-bg); border:1px solid var(--line); border-radius:12px;
+    padding:14px 16px; overflow:auto; margin:14px 0; }
+  pre code { background:none; padding:0; font-size:13px; line-height:1.6; }
+  table { width:100%; border-collapse:collapse; margin:14px 0; font-size:14px; }
+  th,td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  .card { background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:16px 18px; margin:16px 0; }
+  .card.warn { border-color:var(--warn); }
+  .card.tip { border-color:var(--accent); }
+  ul,ol { padding-left:20px; }
+  a { color:var(--accent); text-decoration:none; }
+  nav.toc { background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:14px 20px; font-size:14px; }
+  nav.toc ol { columns:2; margin:8px 0; }
+  kbd { background:var(--code-bg); border:1px solid var(--line); border-bottom-width:2px; border-radius:5px; padding:1px 6px; font:12px ui-monospace,monospace; }
+  .pill { display:inline-block; font-size:11px; font-weight:700; padding:1px 8px; border-radius:999px; }
+  .pill.ok{background:var(--ok);color:#fff;} .pill.warn{background:var(--warn);color:#1d1d1f;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <div><span class="tag">Onboarding</span><span class="tag" style="background:var(--vi)">EN / VI</span></div>
+  <h1>AgentOps — Engineer Onboarding</h1>
+  <p class="sub">FRT AIX-BO · AI-native agent &amp; workflow platform for FPT Retail finance/tax · Last updated 2026-06-01</p>
+  <div class="bi">
+    <div class="en">Welcome! This guide gets a new engineer from a fresh laptop to a running local cluster, a first passing test, and a first merge — following our team's workflow rules. Read it top-to-bottom once, then keep it as a reference.</div>
+    <div class="vi">Chào mừng! Tài liệu này đưa một kỹ sư mới từ máy trắng đến chỗ chạy được cluster local, pass test đầu tiên, và merge đầu tiên — theo đúng quy tắc làm việc của team. Đọc hết một lượt, rồi giữ lại để tra cứu.</div>
+  </div>
+</header>
+
+<nav class="toc">
+  <strong>Contents · Mục lục</strong>
+  <ol>
+    <li><a href="#what">What is this · Giới thiệu</a></li>
+    <li><a href="#prereq">Prerequisites · Yêu cầu</a></li>
+    <li><a href="#quickstart">Quick start · Khởi động nhanh</a></li>
+    <li><a href="#daily">Daily dev · Dev hằng ngày</a></li>
+    <li><a href="#structure">Repo structure · Cấu trúc</a></li>
+    <li><a href="#arch">Architecture · Kiến trúc</a></li>
+    <li><a href="#auth">Login &amp; users · Đăng nhập</a></li>
+    <li><a href="#concepts">Core concepts · Khái niệm</a></li>
+    <li><a href="#testing">Testing · Kiểm thử</a></li>
+    <li><a href="#rules">Workflow rules · Quy tắc</a></li>
+    <li><a href="#deploy">Deploy · Triển khai</a></li>
+    <li><a href="#trouble">Troubleshooting · Sự cố</a></li>
+    <li><a href="#next">Next · Tiếp theo</a></li>
+  </ol>
+</nav>
+
+<!-- 1 -->
+<h2 id="what"><span class="num">1.</span> What is this <span class="vi">/ Giới thiệu</span></h2>
+<div class="bi">
+  <div class="en"><strong>AgentOps</strong> is an AI-native platform for building and running multi-agent automation for FPT Retail's finance &amp; tax operations (the MVP domain). Users describe a job in plain language, an LLM proposes a team of agents + an orchestration graph, agents are "taught" to operate portals via browser record-replay, and the team is activated to run on a schedule with human approval gates. It is multi-tenant across retail chains (FPTShop, Long Châu) with hard tenant isolation.</div>
+  <div class="vi"><strong>AgentOps</strong> là nền tảng AI-native để xây và vận hành các đội agent tự động cho nghiệp vụ tài chính &amp; thuế của FPT Retail (domain MVP). Người dùng mô tả công việc bằng ngôn ngữ tự nhiên, LLM đề xuất đội agent + sơ đồ điều phối, agent được "dạy" thao tác cổng nghiệp vụ qua record-replay trình duyệt, rồi kích hoạt đội chạy theo lịch kèm các cổng phê duyệt của con người. Hệ thống đa tenant theo chuỗi bán lẻ (FPTShop, Long Châu) với cô lập tenant cứng.</div>
+</div>
+<div class="card tip">
+  <div class="bi" style="margin:0">
+    <div class="en"><strong>The fastest way to understand the product:</strong> log in as <code>finance.lead</code> and walk the <code>/teams/new</code> flow (analyze a requirement → propose agents → teach one → trial → activate). That single flow touches most of the system.</div>
+    <div class="vi"><strong>Cách hiểu sản phẩm nhanh nhất:</strong> đăng nhập <code>finance.lead</code> và đi hết luồng <code>/teams/new</code> (phân tích yêu cầu → đề xuất agent → dạy một agent → chạy thử → kích hoạt). Một luồng này chạm hầu hết hệ thống.</div>
+  </div>
+</div>
+
+<!-- 2 -->
+<h2 id="prereq"><span class="num">2.</span> Prerequisites <span class="vi">/ Yêu cầu môi trường</span></h2>
+<div class="bi">
+  <div class="en">Install these before anything else. We run the whole stack on a local <strong>kind</strong> (Kubernetes-in-Docker) cluster via Helm — no SQLite/dev shortcuts.</div>
+  <div class="vi">Cài các thứ sau trước tiên. Toàn bộ stack chạy trên cluster <strong>kind</strong> (Kubernetes trong Docker) qua Helm — không dùng SQLite hay đường tắt dev.</div>
+</div>
+<table>
+  <thead><tr><th>Tool</th><th>Why · Dùng để</th></tr></thead>
+  <tbody>
+    <tr><td><code>docker</code></td><td>Container runtime for kind + image builds · Chạy container cho kind + build image</td></tr>
+    <tr><td><code>kind</code></td><td>Local Kubernetes cluster · Cluster k8s local</td></tr>
+    <tr><td><code>kubectl</code></td><td>Talk to the cluster · Thao tác với cluster</td></tr>
+    <tr><td><code>helm</code></td><td>Install infra + app charts · Cài chart hạ tầng + app</td></tr>
+    <tr><td><code>python 3.12</code> + venv</td><td>Backend (FastAPI). System Python may be 3.9 — use a 3.12 venv · Backend; Python hệ thống có thể là 3.9 — dùng venv 3.12</td></tr>
+    <tr><td><code>node 20+</code> + npm</td><td>Frontend (React 19 + Vite) · Giao diện</td></tr>
+  </tbody>
+</table>
+<div class="card warn">
+  <div class="bi" style="margin:0">
+    <div class="en"><strong>Python version:</strong> the code targets <strong>3.12</strong> (union syntax, etc.). The repo ships a <code>.venv</code> — use <code>.venv/bin/python</code> for backend commands, or create your own: <code>python3.12 -m venv .venv &amp;&amp; .venv/bin/pip install -r services/requirements.txt</code>.</div>
+    <div class="vi"><strong>Phiên bản Python:</strong> code nhắm <strong>3.12</strong> (cú pháp union…). Repo có sẵn <code>.venv</code> — dùng <code>.venv/bin/python</code> cho lệnh backend, hoặc tự tạo: <code>python3.12 -m venv .venv &amp;&amp; .venv/bin/pip install -r services/requirements.txt</code>.</div>
+  </div>
+</div>
+
+<!-- 3 -->
+<h2 id="quickstart"><span class="num">3.</span> Quick start — bring up the cluster <span class="vi">/ Khởi động nhanh</span></h2>
+<div class="bi">
+  <div class="en">One idempotent script creates the kind cluster, adds Helm repos, and installs all infra (Postgres, Keycloak, Temporal, MinIO, OTel) plus the app (api, ui, worker) and ingress. Re-running it is safe.</div>
+  <div class="vi">Một script idempotent tạo kind cluster, thêm Helm repo, và cài toàn bộ hạ tầng (Postgres, Keycloak, Temporal, MinIO, OTel) cùng app (api, ui, worker) và ingress. Chạy lại nhiều lần vẫn an toàn.</div>
+</div>
+<pre><code># From the repo root — creates the cluster too (kind create … is inside the script)
+bash infra/helm/bootstrap/install-all.sh
+
+# Watch it come up
+kubectl get pods -n ho-agentops-infra   # backing services
+kubectl get pods -n ho-agentops         # api / ui / worker</code></pre>
+<div class="bi">
+  <div class="en">The app is served at <strong><code>https://agentops.test</code></strong> through ingress-nginx. The bootstrap adds the <code>agentops.test</code> entry to <code>/etc/hosts</code>; if it's missing, add it manually pointing to <code>127.0.0.1</code>. Two namespaces matter: <code>ho-agentops</code> (app) and <code>ho-agentops-infra</code> (Postgres/Keycloak/Temporal/MinIO).</div>
+  <div class="vi">App phục vụ tại <strong><code>https://agentops.test</code></strong> qua ingress-nginx. Bootstrap tự thêm <code>agentops.test</code> vào <code>/etc/hosts</code>; nếu thiếu, thêm tay trỏ về <code>127.0.0.1</code>. Hai namespace quan trọng: <code>ho-agentops</code> (app) và <code>ho-agentops-infra</code> (Postgres/Keycloak/Temporal/MinIO).</div>
+</div>
+<div class="card tip">
+  <div class="bi" style="margin:0">
+    <div class="en"><strong>Lighter option (no kind):</strong> run only backing services with docker compose and the app processes locally — see <a href="#daily">§4</a>. Good for fast backend iteration; the kind path is the source of truth for E2E.</div>
+    <div class="vi"><strong>Phương án nhẹ (không kind):</strong> chỉ chạy dịch vụ nền bằng docker compose và chạy app local — xem <a href="#daily">§4</a>. Hợp để lặp backend nhanh; còn kind là nguồn chuẩn cho E2E.</div>
+  </div>
+</div>
+
+<!-- 4 -->
+<h2 id="daily"><span class="num">4.</span> Daily dev workflow <span class="vi">/ Quy trình dev hằng ngày</span></h2>
+<h3>A) Frontend against the cluster · Giao diện chạy với cluster</h3>
+<div class="bi">
+  <div class="en">The UI dev server proxies API calls into the cluster via a kubectl port-forward (wired into <code>npm run dev</code>).</div>
+  <div class="vi">Dev server UI proxy các call API vào cluster qua kubectl port-forward (đã gắn sẵn trong <code>npm run dev</code>).</div>
+</div>
+<pre><code>cd services/ui
+npm install                # first time only
+npm run dev                # runs `dev:proxy` (port-forward) + vite on :5173</code></pre>
+
+<h3>B) Backend + infra locally (no kind) · Backend + hạ tầng local</h3>
+<pre><code>make infra-up      # Postgres, Keycloak, Temporal, MinIO, OTel via docker compose
+make api-up        # FastAPI on :8080  (python -m services.api)
+make worker-up     # Temporal worker
+make ui-up         # Vite dev server on :5173
+make infra-down    # stop infra</code></pre>
+
+<h3>C) Redeploy your change to the cluster · Triển khai thay đổi lên cluster</h3>
+<div class="bi">
+  <div class="en">After editing code, rebuild the image + roll the pod. <code>deploy-fast.sh</code> builds, kind-loads, and rollout-restarts in parallel (~30s with cache).</div>
+  <div class="vi">Sau khi sửa code, build lại image + roll pod. <code>deploy-fast.sh</code> build, nạp vào kind, rollout-restart song song (~30s nhờ cache).</div>
+</div>
+<pre><code>./scripts/deploy-fast.sh api ui     # rebuild + roll only what you changed
+./scripts/deploy-fast.sh            # all three (api ui worker)
+FAST_NO_BUILD=1 ./scripts/deploy-fast.sh api   # just restart, no rebuild
+./scripts/deploy.sh api             # full helm upgrade (use when chart/values change)</code></pre>
+
+<!-- 5 -->
+<h2 id="structure"><span class="num">5.</span> Repo structure <span class="vi">/ Cấu trúc repo</span></h2>
+<table>
+  <thead><tr><th>Path</th><th>What · Nội dung</th></tr></thead>
+  <tbody>
+    <tr><td><code>services/api</code></td><td>FastAPI server — <code>routes_*.py</code>, <code>auth.py</code>, <code>config.py</code>, <code>app.py</code></td></tr>
+    <tr><td><code>services/runtime</code></td><td>Temporal worker, browser record/replay, <strong>session_vault</strong>, AI (job analyzer, team composer, directive engine), DB <strong>migrations/</strong></td></tr>
+    <tr><td><code>services/ui</code></td><td>React 19 + Vite + Tailwind 4 + shadcn. <code>src/pages-next/</code>, <code>src/components/</code>, <code>e2e/</code> (Playwright)</td></tr>
+    <tr><td><code>services/domain</code></td><td>Domain logic/schemas (tax reconciliation, e-invoice…)</td></tr>
+    <tr><td><code>services/tests</code></td><td>Backend pytest suite</td></tr>
+    <tr><td><code>infra/</code></td><td><code>kind/cluster.yaml</code>, <code>helm/bootstrap/install-all.sh</code>, <code>docker-compose.dev.yml</code>, Keycloak realm</td></tr>
+    <tr><td><code>scripts/</code></td><td>Deploy, lint guardrails, sample data, ops scripts (e.g. <code>revoke_legacy_sessions.py</code>)</td></tr>
+    <tr><td><code>docs/</code></td><td><code>specs/</code> (HTML), <code>conventions/</code> (canonical FE/BE/API/UX rules), <code>adr/</code>, <code>plans/</code>, <code>architecture/</code></td></tr>
+    <tr><td><code>Makefile</code></td><td>Convenience targets — run <code>make help</code></td></tr>
+  </tbody>
+</table>
+
+<!-- 6 -->
+<h2 id="arch"><span class="num">6.</span> Architecture &amp; services <span class="vi">/ Kiến trúc &amp; dịch vụ</span></h2>
+<table>
+  <thead><tr><th>Component</th><th>Tech</th><th>Port</th><th>Role · Vai trò</th></tr></thead>
+  <tbody>
+    <tr><td>API</td><td>FastAPI (py3.12)</td><td>8000 (in-cluster) / 8080 (fwd)</td><td>REST + SSE; auth; team/workflow/session endpoints</td></tr>
+    <tr><td>UI</td><td>React 19 + Vite</td><td>5173 (dev)</td><td>Web app at <code>agentops.test</code></td></tr>
+    <tr><td>Worker</td><td>Temporal SDK</td><td>—</td><td>Runs workflows/activities; browser worker for record-replay</td></tr>
+    <tr><td>PostgreSQL 16</td><td>bitnami</td><td>5432</td><td>System of record (sessions, workflows, team_sessions, runs)</td></tr>
+    <tr><td>Keycloak 24</td><td>—</td><td>8080</td><td>OIDC; prod JWT validation. Realm <code>ho-agentops</code></td></tr>
+    <tr><td>Temporal 1.23</td><td>auto-setup</td><td>7233</td><td>Orchestration; UI on :8088</td></tr>
+    <tr><td>MinIO</td><td>—</td><td>9000/9001</td><td>S3-compatible artifact storage</td></tr>
+  </tbody>
+</table>
+<div class="bi">
+  <div class="en">Backend config lives in <code>services/api/config.py</code> (a Pydantic <code>Settings</code> with the <code>AGENTOPS_</code> env prefix). <strong>Never</strong> read <code>os.environ</code> outside config — add a field to <code>Settings</code> and import <code>settings</code>. Key vars: <code>AGENTOPS_DB_URL</code>, <code>AGENTOPS_DEV_AUTH</code> (1 = HS256 dev tokens, 0 = Keycloak), <code>AGENTOPS_VAULT_KEY</code> (Fernet key, required in prod), <code>ANTHROPIC_API_KEY</code> (LLM), S3/Keycloak/Temporal endpoints.</div>
+  <div class="vi">Cấu hình backend ở <code>services/api/config.py</code> (lớp <code>Settings</code> Pydantic, prefix env <code>AGENTOPS_</code>). <strong>Tuyệt đối không</strong> đọc <code>os.environ</code> ngoài config — thêm field vào <code>Settings</code> rồi import <code>settings</code>. Biến quan trọng: <code>AGENTOPS_DB_URL</code>, <code>AGENTOPS_DEV_AUTH</code> (1 = token dev HS256, 0 = Keycloak), <code>AGENTOPS_VAULT_KEY</code> (khoá Fernet, bắt buộc ở prod), <code>ANTHROPIC_API_KEY</code> (LLM), và endpoint S3/Keycloak/Temporal.</div>
+</div>
+<pre><code># Generate a Fernet vault key (for AGENTOPS_VAULT_KEY)
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"</code></pre>
+
+<!-- 7 -->
+<h2 id="auth"><span class="num">7.</span> Login &amp; seed users <span class="vi">/ Đăng nhập &amp; user mẫu</span></h2>
+<div class="bi">
+  <div class="en">In dev (<code>AGENTOPS_DEV_AUTH=1</code>), <code>POST /api/auth/login</code> mints an 8h HS256 token. All seed users have password <code>demo</code>. The <code>chain</code> claim is the <strong>tenant boundary</strong> — it comes only from the verified token, never the username.</div>
+  <div class="vi">Ở dev (<code>AGENTOPS_DEV_AUTH=1</code>), <code>POST /api/auth/login</code> cấp token HS256 hạn 8h. Mọi user mẫu có mật khẩu <code>demo</code>. Claim <code>chain</code> là <strong>ranh giới tenant</strong> — chỉ lấy từ token đã xác thực, không bao giờ từ username.</div>
+</div>
+<table>
+  <thead><tr><th>Username</th><th>Password</th><th>Chain (tenant)</th><th>Role</th></tr></thead>
+  <tbody>
+    <tr><td><code>finance.lead</code></td><td>demo</td><td>fptshop</td><td>tax lead + operator (best for demos)</td></tr>
+    <tr><td><code>finance.approver</code></td><td>demo</td><td>fptshop</td><td>approver</td></tr>
+    <tr><td><code>finance.auditor</code></td><td>demo</td><td>fptshop</td><td>auditor</td></tr>
+    <tr><td><code>workflow.publisher</code></td><td>demo</td><td>fptshop</td><td>publish</td></tr>
+    <tr><td><code>builder.finance</code> / <code>builder.tax</code></td><td>demo</td><td>fptshop</td><td>builders</td></tr>
+    <tr><td><code>admin.platform</code></td><td>demo</td><td><strong>long_chau</strong></td><td>platform admin (the cross-tenant test user)</td></tr>
+  </tbody>
+</table>
+
+<!-- 8 -->
+<h2 id="concepts"><span class="num">8.</span> Core concepts <span class="vi">/ Khái niệm cốt lõi</span></h2>
+<h3>Multi-tenant chains · Đa tenant theo chuỗi</h3>
+<div class="bi">
+  <div class="en">Tenants are retail chains (<code>fptshop</code>, <code>long_chau</code>) — independent legal entities with hard isolation. The chain comes from the Keycloak identity; a chain selector in the UI is input, <strong>not</strong> a security boundary.</div>
+  <div class="vi">Tenant là các chuỗi bán lẻ (<code>fptshop</code>, <code>long_chau</code>) — pháp nhân độc lập, cô lập cứng. Chain lấy từ identity Keycloak; lựa chọn chuỗi trên UI là input, <strong>không</strong> phải ranh giới bảo mật.</div>
+</div>
+<h3>Session vault · Kho phiên</h3>
+<div class="bi">
+  <div class="en"><code>services/runtime/session_vault.py</code> stores encrypted login sessions (cookies/JWT) in Postgres (Fernet, key = <code>AGENTOPS_VAULT_KEY</code>). Scoped per <strong>tenant + owner</strong>: a human sees only their own captures; agents read by agent↔session binding. Revoking scrubs the token blob.</div>
+  <div class="vi"><code>services/runtime/session_vault.py</code> lưu phiên đăng nhập đã mã hoá (cookie/JWT) trong Postgres (Fernet, khoá = <code>AGENTOPS_VAULT_KEY</code>). Scope theo <strong>tenant + chủ sở hữu</strong>: người dùng chỉ thấy phiên của mình; agent đọc theo ràng buộc agent↔phiên. Revoke sẽ xoá sạch blob token.</div>
+</div>
+<h3>The AI team flow · Luồng đội AI (/teams)</h3>
+<div class="bi">
+  <div class="en"><code>/teams</code> lists your team drafts (with draft/active status); <code>/teams/new</code> is the 5-step wizard: <em>recruit</em> (name + upload + analyze) → <em>propose</em> (AI agents) → <em>orchestrate</em> → <em>trial</em> → <em>activate</em>. Drafts persist in the <code>team_sessions</code> table (per-user) so you can resume. Backend: <code>services/api/routes_teams.py</code>. The old node-graph <code>/builder</code> editor is <strong>retired</strong> (redirects to <code>/teams</code>); only the <code>/builder/agents/*</code> record-replay routes remain.</div>
+  <div class="vi"><code>/teams</code> liệt kê draft đội của bạn (kèm trạng thái nháp/đã kích hoạt); <code>/teams/new</code> là wizard 5 bước: <em>tuyển</em> (đặt tên + upload + phân tích) → <em>đề xuất</em> (agent từ AI) → <em>điều phối</em> → <em>chạy thử</em> → <em>kích hoạt</em>. Draft lưu ở bảng <code>team_sessions</code> (theo user) để quay lại tiếp. Backend: <code>services/api/routes_teams.py</code>. Editor node-graph <code>/builder</code> cũ đã <strong>bỏ</strong> (redirect sang <code>/teams</code>); chỉ giữ route record-replay <code>/builder/agents/*</code>.</div>
+</div>
+
+<!-- 9 -->
+<h2 id="testing"><span class="num">9.</span> Testing <span class="vi">/ Kiểm thử</span></h2>
+<pre><code># Backend (pytest) — use the 3.12 venv
+.venv/bin/python -m pytest services/tests/test_routes_teams.py -q
+make test                          # full backend suite (pytest services -x -ra)
+
+# Frontend unit (Vitest)
+cd services/ui &amp;&amp; npx vitest run
+npm run check:fe                   # lint + token/proto/pwa checks
+
+# Frontend E2E (Playwright, against agentops.test)
+npx playwright test --project=smoke           # fast broad health (20 tests)
+npx playwright test --project=comprehensive   # broad UI, no LLM
+npx playwright test --project=llm -g "Phase 1: Upload"   # real-LLM team flow</code></pre>
+<div class="bi">
+  <div class="en">Backend markers (<code>pyproject.toml</code>): <code>real</code> / <code>real_portal</code> (live infra, skipped by default), <code>ci_fast</code> (fast security subset used by the scheduled red-team lane), <code>requires_pgvector</code>. E2E auth state is pre-seeded under <code>services/ui/e2e/.auth/</code>. <strong>Tip:</strong> never pipe long test runs through <code>tail</code> — redirect to a logfile and use <code>--reporter=list</code>.</div>
+  <div class="vi">Marker backend (<code>pyproject.toml</code>): <code>real</code> / <code>real_portal</code> (hạ tầng thật, mặc định skip), <code>ci_fast</code> (tập security nhanh dùng bởi lane red-team theo schedule), <code>requires_pgvector</code>. Auth state E2E nằm sẵn ở <code>services/ui/e2e/.auth/</code>. <strong>Mẹo:</strong> đừng pipe test dài qua <code>tail</code> — redirect ra logfile và dùng <code>--reporter=list</code>.</div>
+</div>
+
+<!-- 10 -->
+<h2 id="rules"><span class="num">10.</span> Workflow &amp; contribution rules <span class="vi">/ Quy tắc làm việc</span></h2>
+<div class="card">
+  <div class="bi" style="margin:0">
+    <div class="en"><strong>1 · Plan before code.</strong> For a new feature or large change, write a spec first (single HTML file in <code>docs/specs/&lt;slug&gt;.html</code>, sections: Requirements · Design · Tasks). Discuss &amp; get approval before implementing. Validate library versions/APIs with Context7 during planning.</div>
+    <div class="vi"><strong>1 · Lập kế hoạch trước khi code.</strong> Với feature mới hoặc thay đổi lớn, viết spec trước (1 file HTML <code>docs/specs/&lt;slug&gt;.html</code>: Requirements · Design · Tasks). Bàn &amp; được duyệt rồi mới làm. Kiểm chứng version/API thư viện bằng Context7 lúc lập kế hoạch.</div>
+  </div>
+</div>
+<div class="card">
+  <div class="bi" style="margin:0">
+    <div class="en"><strong>2 · Code-health guardrails (auto on commit).</strong> Install the hook once: <code>bash scripts/install-pre-commit.sh</code>. It runs <code>scripts/lint-guardrails.sh</code> and <strong>blocks</strong> on: Python file &gt; 500 LOC, <code>os.environ</code> outside config, CORS wildcards, unsanitized path traversal, missing auth dep, missing pagination. Don't bypass with <code>--no-verify</code>.</div>
+    <div class="vi"><strong>2 · Guardrail sức khoẻ code (tự chạy khi commit).</strong> Cài hook một lần: <code>bash scripts/install-pre-commit.sh</code>. Nó chạy <code>scripts/lint-guardrails.sh</code> và <strong>chặn</strong> khi: file Python &gt; 500 LOC, <code>os.environ</code> ngoài config, CORS wildcard, path traversal chưa sanitize, thiếu auth dependency, thiếu phân trang. Không bypass bằng <code>--no-verify</code>.</div>
+  </div>
+</div>
+<div class="card">
+  <div class="bi" style="margin:0">
+    <div class="en"><strong>3 · Security scan before every commit/push.</strong> Scan the diff for secrets / private keys / PII before it leaves your machine. No exceptions — even docs-only changes. If a real secret ever existed in the tree, rotate it first, then scrub history.</div>
+    <div class="vi"><strong>3 · Quét bảo mật trước mỗi commit/push.</strong> Quét diff tìm secret / private key / PII trước khi đẩy đi. Không ngoại lệ — kể cả thay đổi chỉ docs. Nếu từng có secret thật trong cây code, rotate trước rồi mới scrub history.</div>
+  </div>
+</div>
+<div class="card">
+  <div class="bi" style="margin:0">
+    <div class="en"><strong>4 · Follow the canonical conventions.</strong> <code>docs/conventions/</code> holds the source-of-truth for frontend, backend, API contract, and UX design system. Deviations need an ADR in <code>docs/adr/</code> + approval. CI gates (<code>fe-checks</code>, <code>be-checks</code>, proto-drift) must be green.</div>
+    <div class="vi"><strong>4 · Theo convention chuẩn.</strong> <code>docs/conventions/</code> là nguồn chân lý cho frontend, backend, API contract, và hệ thiết kế UX. Lệch chuẩn cần ADR ở <code>docs/adr/</code> + được duyệt. Cổng CI (<code>fe-checks</code>, <code>be-checks</code>, proto-drift) phải xanh.</div>
+  </div>
+</div>
+<div class="card">
+  <div class="bi" style="margin:0">
+    <div class="en"><strong>5 · Branch &amp; MR.</strong> Branch off <code>main</code> (don't push straight to it), keep commits traceable to a requirement, open a Merge Request on GitLab, get review before merge. Pipelines are <strong>not</strong> auto-created: CI only runs when an operator sets <code>RUN_CI=true</code> with the local runner up, so attach the gates you actually ran (see <code>docs/devops-deployment/cicd-pipeline.md</code> §1.1).</div>
+    <div class="vi"><strong>5 · Branch &amp; MR.</strong> Tách nhánh từ <code>main</code> (không push thẳng), giữ commit trace được về requirement, mở Merge Request trên GitLab, có review rồi mới merge. Pipeline <strong>không</strong> tự tạo: CI chỉ chạy khi operator đặt <code>RUN_CI=true</code> và local runner đang chạy — hãy gắn đúng bằng chứng gate đã chạy (xem <code>docs/devops-deployment/cicd-pipeline.md</code> §1.1).</div>
+  </div>
+</div>
+
+<!-- 11 -->
+<h2 id="deploy"><span class="num">11.</span> Deploy <span class="vi">/ Triển khai</span></h2>
+<div class="bi">
+  <div class="en">Local cluster: <code>./scripts/deploy-fast.sh &lt;api|ui|worker&gt;</code> (rebuild + roll). For production promotion, see <code>scripts/deploy/</code> (<code>preflight.sh</code>, <code>deploy-prod.sh</code>, <code>smoke-prod.sh</code>, <code>rollback-prod.sh</code>) and the runbooks in <code>docs/runbook/</code>. Production requires real <code>AGENTOPS_VAULT_KEY</code>, Keycloak auth (<code>AGENTOPS_DEV_AUTH=0</code>), and crashes fast on missing critical config (fail-safe by design).</div>
+  <div class="vi">Cluster local: <code>./scripts/deploy-fast.sh &lt;api|ui|worker&gt;</code> (build lại + roll). Lên production xem <code>scripts/deploy/</code> (<code>preflight.sh</code>, <code>deploy-prod.sh</code>, <code>smoke-prod.sh</code>, <code>rollback-prod.sh</code>) và runbook trong <code>docs/runbook/</code>. Production bắt buộc <code>AGENTOPS_VAULT_KEY</code> thật, auth Keycloak (<code>AGENTOPS_DEV_AUTH=0</code>), và crash ngay nếu thiếu config quan trọng (fail-safe theo thiết kế).</div>
+</div>
+
+<!-- 12 -->
+<h2 id="trouble"><span class="num">12.</span> Troubleshooting &amp; gotchas <span class="vi">/ Xử lý sự cố &amp; lưu ý</span></h2>
+<table>
+  <thead><tr><th>Symptom · Triệu chứng</th><th>Cause &amp; fix · Nguyên nhân &amp; cách xử lý</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><code>agentops.test</code> won't load · không vào được</td>
+      <td>Missing hosts entry or ingress not ready. Add <code>127.0.0.1 agentops.test</code> to <code>/etc/hosts</code>; check <code>kubectl get pods -n ingress-nginx</code>. · Thiếu hosts hoặc ingress chưa sẵn. Thêm vào <code>/etc/hosts</code>; kiểm tra pod ingress.</td>
+    </tr>
+    <tr>
+      <td>api pod <code>CrashLoopBackOff</code></td>
+      <td><code>kubectl logs -n ho-agentops deploy/agentops-api</code>. Common: DB not ready, or a migration error. · Xem log. Thường do DB chưa sẵn, hoặc lỗi migration.</td>
+    </tr>
+    <tr>
+      <td><span class="pill warn">known</span> <code>extension "vector" is not available</code></td>
+      <td>The local Postgres image has <strong>no pgvector</strong>. The knowledge-layer migration is <strong>fail-soft</strong> (logs a warning, skips KB vector search) so boot still succeeds — this is expected locally. Install pgvector to enable KB/memory vector features. · Postgres local <strong>không có pgvector</strong>. Migration tầng tri thức đã <strong>fail-soft</strong> (log cảnh báo, bỏ qua vector search) nên vẫn boot — bình thường ở local. Cài pgvector để bật tính năng KB/memory.</td>
+    </tr>
+    <tr>
+      <td><code>TypeError: Unable to evaluate type annotation '… | None'</code></td>
+      <td>You're on Python 3.9. Use the 3.12 venv: <code>.venv/bin/python …</code>. · Đang chạy Python 3.9. Dùng venv 3.12.</td>
+    </tr>
+    <tr>
+      <td>UI dev shows no data · không có dữ liệu</td>
+      <td>The <code>dev:proxy</code> port-forward died. Restart <code>npm run dev</code>, or run the port-forward manually. · Port-forward <code>dev:proxy</code> đã chết. Khởi động lại <code>npm run dev</code>.</td>
+    </tr>
+    <tr>
+      <td>403 <code>NO_TENANT</code> on API</td>
+      <td>Token has no <code>chain</code> claim — log in again to mint a fresh token. · Token thiếu claim <code>chain</code> — đăng nhập lại để lấy token mới.</td>
+    </tr>
+  </tbody>
+</table>
+
+<!-- 13 -->
+<h2 id="next"><span class="num">13.</span> Where to go next <span class="vi">/ Tài liệu tiếp theo</span></h2>
+<div class="bi">
+  <div class="en">
+    <ul>
+      <li><code>docs/conventions/</code> — canonical FE / BE / API / UX rules (read these before your first PR)</li>
+      <li><code>docs/specs/</code> — feature specs (HTML); e.g. <code>team-drafts-and-naming.html</code>, <code>teams-new-ux-functional-fixes.html</code></li>
+      <li><code>docs/adr/</code> — architecture decisions</li>
+      <li><code>docs/architecture/</code> &amp; <code>docs/runbook/</code> — system design + ops</li>
+      <li><code>make help</code> — all convenience targets</li>
+    </ul>
+  </div>
+  <div class="vi">
+    <ul>
+      <li><code>docs/conventions/</code> — quy tắc chuẩn FE / BE / API / UX (đọc trước PR đầu tiên)</li>
+      <li><code>docs/specs/</code> — spec tính năng (HTML); ví dụ <code>team-drafts-and-naming.html</code></li>
+      <li><code>docs/adr/</code> — quyết định kiến trúc</li>
+      <li><code>docs/architecture/</code> &amp; <code>docs/runbook/</code> — thiết kế hệ thống + vận hành</li>
+      <li><code>make help</code> — tất cả lệnh tiện ích</li>
+    </ul>
+  </div>
+</div>
+
+<div class="card tip" style="margin-top:32px">
+  <div class="bi" style="margin:0">
+    <div class="en"><strong>First-day checklist:</strong> ① bootstrap the cluster → ② open <code>agentops.test</code>, log in as <code>finance.lead</code> → ③ run <code>npx vitest run</code> + <code>.venv/bin/python -m pytest services/tests/test_routes_teams.py -q</code> green → ④ install the pre-commit hook → ⑤ make a tiny change, deploy-fast, see it live → ⑥ open your first MR.</div>
+    <div class="vi"><strong>Checklist ngày đầu:</strong> ① bootstrap cluster → ② mở <code>agentops.test</code>, đăng nhập <code>finance.lead</code> → ③ chạy <code>npx vitest run</code> + pytest xanh → ④ cài pre-commit hook → ⑤ sửa một thay đổi nhỏ, deploy-fast, thấy nó chạy → ⑥ mở MR đầu tiên.</div>
+  </div>
+</div>
+
+</div>
+</body>
+</html>

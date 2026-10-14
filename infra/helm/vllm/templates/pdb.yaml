@@ -1,0 +1,18 @@
+{{- if .Values.pdb.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    app: {{ .Release.Name }}
+spec:
+  # wave-3 P3 FIX (spec enterprise-scale-25k R-15 / T-9): minAvailable:1 with
+  # replicaCount:1 made the single GPU pod UNDRAINABLE — a node drain / rolling node
+  # upgrade would block forever. maxUnavailable:1 keeps it drainable, and if a role
+  # ever scales to >1 replica it also caps voluntary disruptions at one pod.
+  # Override via pdb.maxUnavailable per role (values-composer.yaml / values-guard.yaml).
+  maxUnavailable: {{ .Values.pdb.maxUnavailable | default 1 }}
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}
+{{- end }}

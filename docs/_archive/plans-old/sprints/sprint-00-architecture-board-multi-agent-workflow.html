@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HO AgentOps - Architecture Board: Multi-Agent Workflow Model</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f5f5f7;
+      --paper: #ffffff;
+      --ink: #1d1d1f;
+      --muted: #6e6e73;
+      --line: #d2d2d7;
+      --soft: #eef7f5;
+      --accent: #007a78;
+      --blue: #0a66c2;
+      --warn: #a45b00;
+      --danger: #b42318;
+      --ok: #087443;
+      --code: #111827;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111113;
+        --paper: #1c1c1e;
+        --ink: #f5f5f7;
+        --muted: #a1a1a6;
+        --line: #3a3a3c;
+        --soft: #12211f;
+        --code: #050608;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", sans-serif;
+      line-height: 1.55;
+    }
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 44px 24px 72px;
+    }
+    header, section {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 30px;
+      margin-bottom: 22px;
+      box-shadow: 0 18px 60px rgba(0,0,0,.05);
+    }
+    header { padding: 42px; }
+    .eyebrow {
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+    h1, h2, h3 {
+      letter-spacing: 0;
+      line-height: 1.16;
+    }
+    h1 {
+      margin: 0 0 14px;
+      font-size: clamp(34px, 6vw, 58px);
+      max-width: 920px;
+    }
+    h2 {
+      margin: 0 0 16px;
+      font-size: 27px;
+    }
+    h3 {
+      margin: 24px 0 8px;
+      font-size: 18px;
+    }
+    p { margin: 0 0 12px; }
+    .subtitle {
+      max-width: 900px;
+      font-size: 18px;
+      color: var(--muted);
+    }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 22px;
+    }
+    .pill {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 7px 11px;
+      color: var(--muted);
+      font-size: 13px;
+      background: color-mix(in srgb, var(--paper), var(--bg) 45%);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin: 16px 0;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin: 16px 0;
+    }
+    .card {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 18px;
+      background: color-mix(in srgb, var(--paper), var(--bg) 32%);
+    }
+    .card h3 { margin-top: 0; }
+    .card p { color: var(--muted); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0 20px;
+      font-size: 14px;
+    }
+    th, td {
+      border: 1px solid var(--line);
+      padding: 11px 12px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: color-mix(in srgb, var(--paper), var(--bg) 55%);
+      color: var(--ink);
+    }
+    ul, ol {
+      padding-left: 22px;
+      margin: 10px 0 16px;
+    }
+    li { margin: 7px 0; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: .94em;
+    }
+    pre {
+      overflow: auto;
+      background: var(--code);
+      color: #eef2ff;
+      padding: 18px;
+      border-radius: 14px;
+      font-size: 13px;
+    }
+    .callout {
+      border-left: 4px solid var(--accent);
+      background: var(--soft);
+      border-radius: 0 14px 14px 0;
+      padding: 16px 18px;
+      margin: 16px 0;
+    }
+    .warn { border-left-color: var(--warn); }
+    .danger { border-left-color: var(--danger); }
+    .ok { border-left-color: var(--ok); }
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 12px;
+      font-weight: 700;
+      background: color-mix(in srgb, var(--accent), transparent 84%);
+      color: var(--accent);
+      margin-right: 6px;
+      white-space: nowrap;
+    }
+    .tag-warn { background: color-mix(in srgb, var(--warn), transparent 82%); color: var(--warn); }
+    .tag-ok { background: color-mix(in srgb, var(--ok), transparent 82%); color: var(--ok); }
+    .tag-risk { background: color-mix(in srgb, var(--danger), transparent 82%); color: var(--danger); }
+    @media (max-width: 900px) {
+      main { padding: 20px 14px 48px; }
+      header, section { padding: 22px; border-radius: 14px; }
+      header { padding: 28px; }
+      .grid, .grid-3 { grid-template-columns: 1fr; }
+      table { display: block; overflow-x: auto; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="eyebrow">Architecture Board Discussion Pack</div>
+      <h1>Multi-Agent Workflow Model for HO AgentOps</h1>
+      <p class="subtitle">
+        Board package để thảo luận việc nâng mô hình workflow hiện tại thành một hệ điều phối công việc end-to-end,
+        trong đó con người, AI, API/service, automation worker và policy engine đều là peer agents cùng đóng góp vào outcome chung.
+      </p>
+      <div class="meta">
+        <span class="pill">Version: v0.1</span>
+        <span class="pill">Date: 15/05/2026</span>
+        <span class="pill">Owner: CTO / Architecture Board</span>
+        <span class="pill">Decision Target: ADR + SDD addendum</span>
+        <span class="pill">Recommended Session: 90 minutes</span>
+      </div>
+    </header>
+
+    <section>
+      <h2>1. Executive Framing</h2>
+      <p>
+        MVP hiện tại đang mô hình hóa workflow như một runtime chạy các activity deterministic, có approval step khi cần con người.
+        Cách này đủ để demo Finance, nhưng có nguy cơ làm con người trở thành một ngoại lệ trong hệ thống: "pause để approve".
+      </p>
+      <div class="callout">
+        <strong>Architecture question:</strong>
+        Should HO AgentOps model all participants in business workflows, including humans, AI, APIs, and automation workers,
+        as peer agents contributing to shared task outcomes rather than treating humans as external approval gates?
+      </div>
+      <p>
+        Quan điểm đề xuất: <strong>Yes, but migrate deliberately.</strong> Ta nên giữ runtime/DSL hiện tại cho MVP,
+        đồng thời nâng domain model lên các khái niệm <code>Agent</code>, <code>Task</code>, <code>Capability</code>,
+        <code>Contribution</code>, <code>Decision</code>, và <code>Accountability</code>.
+      </p>
+    </section>
+
+    <section>
+      <h2>2. Why Now</h2>
+      <div class="grid">
+        <div class="card">
+          <h3>Product Coherence</h3>
+          <p>
+            Nếu human review, AI suggestion, API call và browser automation đều là task contribution,
+            trải nghiệm sản phẩm sẽ liền mạch hơn thay vì nhiều module rời nhau.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Platform Extensibility</h3>
+          <p>
+            Finance tax reconciliation là seed workflow. HR, Procurement, Legal, Ops sẽ cần cùng pattern:
+            nhiều tác nhân, nhiều nguồn context, nhiều điểm chịu trách nhiệm.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Governance by Design</h3>
+          <p>
+            Khi mọi tác nhân đều có identity, capability, permission, output và audit trail,
+            policy không còn là layer vá sau mà trở thành một phần của orchestration.
+          </p>
+        </div>
+        <div class="card">
+          <h3>AI Readiness</h3>
+          <p>
+            AI agent không nên là plugin trang trí. Nó cần được điều phối như một tác nhân có input,
+            confidence, evidence, escalation path và accountability boundary.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>3. Proposed Agent Taxonomy</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Agent Type</th>
+            <th>Role in Workflow</th>
+            <th>Examples in Current / Near-Term System</th>
+            <th>Key Governance Concern</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="tag tag-ok">Human Agent</span></td>
+            <td>Review, approve, reject, correct data, provide missing context, accept accountability.</td>
+            <td>Finance operator, approver, auditor, platform admin.</td>
+            <td>Identity, role, segregation of duties, decision accountability.</td>
+          </tr>
+          <tr>
+            <td><span class="tag">AI Reasoning Agent</span></td>
+            <td>Suggest mappings, summarize evidence, explain anomalies, draft rules, classify risks.</td>
+            <td>Future mapping assistant, anomaly explanation agent, evidence summarizer.</td>
+            <td>Confidence, hallucination control, data access boundary, human override.</td>
+          </tr>
+          <tr>
+            <td><span class="tag">API / Service Agent</span></td>
+            <td>Execute deterministic business operations or retrieve data through stable contracts.</td>
+            <td>BI API, ERP API, CQT/e-invoice API if available, DMS, notification service.</td>
+            <td>Contract reliability, retries, rate limits, credential scope.</td>
+          </tr>
+          <tr>
+            <td><span class="tag">Data / Transform Agent</span></td>
+            <td>Normalize, validate, map, reconcile, generate reports, produce structured artifacts.</td>
+            <td><code>transform_cqt</code>, <code>transform_bi</code>, <code>reconcile_bi_cqt</code>, <code>write_reports</code>.</td>
+            <td>Determinism, schema versioning, reproducibility, data lineage.</td>
+          </tr>
+          <tr>
+            <td><span class="tag">Automation / Browser Agent</span></td>
+            <td>Operate systems without stable API, capture evidence, execute portal tasks with session state.</td>
+            <td><code>browser_worker.py</code>, future Playwright worker, e-invoice portal automation.</td>
+            <td>Session vault policy, evidence capture, flakiness, blast radius.</td>
+          </tr>
+          <tr>
+            <td><span class="tag">Workflow / Runtime Agent</span></td>
+            <td>Coordinate tasks, persist state, route work, enforce retries, wait/signal, correlate audit.</td>
+            <td><code>Executor</code>, Temporal <code>RunWorkflow</code>, future agent router.</td>
+            <td>Idempotency, state consistency, timeout semantics, dead-letter handling.</td>
+          </tr>
+          <tr>
+            <td><span class="tag tag-warn">Governance / Policy Agent</span></td>
+            <td>Evaluate risk, permissions, required participants, escalation, retention, audit policy.</td>
+            <td>Future policy engine, RBAC/ABAC checks, approval policy, audit retention logic.</td>
+            <td>Explainability, compliance, conflict resolution, policy versioning.</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="callout ok">
+        <strong>CTO recommendation:</strong> Use 7 operational agent types in design docs, but expose 4 families to product users:
+        Human, AI, System, Governance.
+      </div>
+    </section>
+
+    <section>
+      <h2>4. Core Model Proposal</h2>
+      <p>
+        Proposed primitive: <code>Task = intent + required capability + context + constraints + expected output + accountable agent(s)</code>.
+        Workflow steps become task orchestration units instead of hard-coded activity calls.
+      </p>
+      <pre><code>{
+  "task_id": "task_map_columns",
+  "intent": "Map uploaded CQT and BI columns to the Finance tax template schema",
+  "required_capabilities": ["column_detection", "schema_mapping", "finance_tax_context"],
+  "candidate_agents": ["ai.mapping_assistant", "human.finance_operator"],
+  "constraints": {
+    "requires_human_confirmation": true,
+    "max_rows_for_preview": 50,
+    "data_scope": "finance.tax_reconciliation"
+  },
+  "expected_output": {
+    "type": "column_map",
+    "schema_version": "finance.tax_reconciliation.v1"
+  },
+  "accountability": {
+    "responsible_agent": "human.finance_operator",
+    "supporting_agents": ["ai.mapping_assistant"]
+  }
+}</code></pre>
+      <p>
+        Approval becomes one possible contribution type, not the only human interaction pattern. A human can contribute
+        <code>context</code>, <code>correction</code>, <code>review</code>, <code>decision</code>, or <code>exception override</code>.
+      </p>
+    </section>
+
+    <section>
+      <h2>5. Board Decisions Needed</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Decision</th>
+            <th>Options</th>
+            <th>Recommendation</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Should <code>Agent</code> become a first-class entity?</td>
+            <td>A: Keep implicit actors. B: Add Agent as metadata. C: Add Agent as first-class domain model.</td>
+            <td>C, with migration behind existing workflow APIs.</td>
+          </tr>
+          <tr>
+            <td>Should approval remain a dedicated step type?</td>
+            <td>A: Keep as-is. B: Convert to human task. C: Support both during transition.</td>
+            <td>C. Keep current DSL compatibility while adding human task semantics.</td>
+          </tr>
+          <tr>
+            <td>Should AI actions be allowed to execute live actions?</td>
+            <td>A: Never. B: Only draft/recommend. C: Execute within policy and confidence boundaries.</td>
+            <td>B for Finance MVP; revisit C after policy/evidence maturity.</td>
+          </tr>
+          <tr>
+            <td>How should accountability be modeled?</td>
+            <td>A: Actor of final action only. B: Record all contributors. C: Separate contributor, reviewer, responsible owner.</td>
+            <td>C. Required for audit and enterprise trust.</td>
+          </tr>
+          <tr>
+            <td>Where does policy evaluation live?</td>
+            <td>A: Inline in API. B: Runtime middleware. C: Governance agent with versioned policy decisions.</td>
+            <td>C long-term; B as near-term implementation path.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>6. Architecture Implications</h2>
+      <div class="grid-3">
+        <div class="card">
+          <h3>DSL</h3>
+          <p>
+            Add task-level fields such as <code>capability</code>, <code>candidate_agents</code>,
+            <code>contribution_policy</code>, <code>accountability</code>, and <code>evidence_required</code>.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Runtime</h3>
+          <p>
+            Add agent router/resolver. Runtime dispatches tasks to deterministic activities, human inbox,
+            AI agent, API tool, or browser worker based on capability and policy.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Data Model</h3>
+          <p>
+            Add tables/entities for agents, capabilities, task assignments, contributions,
+            decisions, evidence, and policy evaluations.
+          </p>
+        </div>
+        <div class="card">
+          <h3>UI</h3>
+          <p>
+            Replace "Approvals" as the only human work surface with "Work Inbox": review,
+            provide context, fix mapping, decide, override, and comment.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Audit</h3>
+          <p>
+            Audit must record who/what contributed, what context was visible, policy decision,
+            evidence attached, and final accountable owner.
+          </p>
+        </div>
+        <div class="card">
+          <h3>Security</h3>
+          <p>
+            Access checks must move from endpoint-only RBAC toward task/context scoped authorization.
+            Session Vault reads should require policy evaluation.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>7. Migration Path</h2>
+      <ol>
+        <li><strong>Now:</strong> Keep MVP DSL and runtime stable. Treat current <code>approval</code> step as the first Human Agent task pattern.</li>
+        <li><strong>Sprint A:</strong> Add SDD addendum and ADR. Define <code>Agent</code>, <code>Task</code>, <code>Contribution</code>, <code>Decision</code>, and <code>PolicyEvaluation</code> schemas.</li>
+        <li><strong>Sprint B:</strong> Extend approvals into a generalized Work Inbox while preserving existing approval APIs.</li>
+        <li><strong>Sprint C:</strong> Add AI mapping assistant as a supporting agent for AC3 column mapping, with human confirmation.</li>
+        <li><strong>Sprint D:</strong> Introduce policy agent for browser/session/e-invoice live action gates.</li>
+        <li><strong>Later:</strong> Migrate workflow DSL from activity-centric steps to task-centric orchestration where capability routing is first-class.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>8. Risks</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Risk</th>
+            <th>Why It Matters</th>
+            <th>Mitigation</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Over-abstracting before MVP hardening</td>
+            <td>Could slow down real infra, AC3, and stakeholder demo.</td>
+            <td>Adopt model in docs/ADR first; implement through additive compatibility layer.</td>
+          </tr>
+          <tr>
+            <td>Blurring human vs AI accountability</td>
+            <td>Enterprise workflows need a responsible person for risky decisions.</td>
+            <td>Separate contributors from responsible/accountable agent in the domain model.</td>
+          </tr>
+          <tr>
+            <td>Policy complexity grows too fast</td>
+            <td>Hard to test, explain, and operate.</td>
+            <td>Start with small versioned policy decisions: role, data scope, action risk, evidence requirement.</td>
+          </tr>
+          <tr>
+            <td>UI becomes too generic</td>
+            <td>Users need concrete Finance workflows, not abstract agent machinery.</td>
+            <td>Expose business work surfaces; keep agent model mostly under the hood.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>9. Meeting Agenda</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Topic</th>
+            <th>Owner</th>
+            <th>Output</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>0-10 min</td><td>Review current MVP architecture and status</td><td>Platform Lead</td><td>Shared baseline</td></tr>
+          <tr><td>10-25 min</td><td>Discuss peer-agent framing</td><td>CTO</td><td>Agree / reject / modify framing</td></tr>
+          <tr><td>25-45 min</td><td>Agent taxonomy and core domain model</td><td>Architecture Board</td><td>Chosen taxonomy and entities</td></tr>
+          <tr><td>45-60 min</td><td>Governance, accountability, and audit model</td><td>Security / Compliance</td><td>Policy and audit principles</td></tr>
+          <tr><td>60-75 min</td><td>Migration path from MVP</td><td>Engineering Lead</td><td>Implementation sequence</td></tr>
+          <tr><td>75-90 min</td><td>Decision capture</td><td>CTO</td><td>ADR owner, SDD addendum owner, next sprint impact</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>10. Required Outcomes</h2>
+      <ol>
+        <li>Decision: adopt, defer, or reject first-class multi-agent workflow model.</li>
+        <li>Decision: operational taxonomy and user-facing vocabulary.</li>
+        <li>Decision: accountability model for human, AI, API, automation, and policy contributions.</li>
+        <li>Decision: migration path that does not destabilize current MVP hardening work.</li>
+        <li>Assigned owners for ADR and SDD addendum.</li>
+      </ol>
+      <div class="callout warn">
+        <strong>Suggested board stance:</strong> Approve the model direction, but limit implementation immediately to SDD/ADR,
+        Work Inbox semantics, AC3 AI-assisted mapping, and policy gates for live browser/session actions.
+      </div>
+    </section>
+  </main>
+</body>
+</html>

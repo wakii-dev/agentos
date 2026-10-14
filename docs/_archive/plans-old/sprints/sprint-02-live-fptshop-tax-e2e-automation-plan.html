@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HO AgentOps - Sprint 02 Live FPTShop Tax E2E Automation Plan</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f5f5f7; --paper:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --soft:#eef7f5; --accent:#007a78; --ok:#087443; --warn:#a45b00; --danger:#b42318; --shadow:rgba(0,0,0,.05); --code:#f2f2f7; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#111113; --paper:#1c1c1e; --ink:#f5f5f7; --muted:#a1a1a6; --line:#3a3a3c; --soft:#10211f; --shadow:rgba(0,0,0,.35); --code:#2c2c2e; } }
+    * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Segoe UI",sans-serif; line-height:1.58; }
+    main { max-width:1180px; margin:0 auto; padding:48px 24px 80px; } header,section { background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:30px; margin-bottom:20px; box-shadow:0 18px 60px var(--shadow); }
+    h1 { margin:0 0 12px; font-size:clamp(34px,6vw,56px); line-height:1.1; letter-spacing:0; } h2 { margin:0 0 14px; font-size:25px; letter-spacing:0; } h3 { margin:22px 0 8px; font-size:17px; letter-spacing:0; }
+    p { margin:0 0 12px; } ul,ol { margin:10px 0 0; padding-left:22px; } li { margin:7px 0; } code { font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; background:var(--code); border-radius:6px; padding:1px 5px; }
+    table { width:100%; border-collapse:collapse; margin-top:12px; font-size:14px; } th,td { border:1px solid var(--line); padding:10px 12px; text-align:left; vertical-align:top; } th { background:color-mix(in srgb,var(--paper),var(--bg) 55%); }
+    .eyebrow { color:var(--accent); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; } .muted { color:var(--muted); } .pill { display:inline-flex; border:1px solid var(--line); border-radius:999px; padding:6px 10px; margin:6px 6px 0 0; color:var(--muted); font-size:13px; }
+    .tag { display:inline-block; border-radius:999px; padding:2px 8px; font-size:12px; font-weight:700; border:1px solid var(--line); white-space:nowrap; } .ok { color:var(--ok); } .partial { color:var(--warn); } .gap { color:var(--danger); } .planned { color:var(--accent); }
+    .callout { border-left:4px solid var(--accent); background:var(--soft); border-radius:0 14px 14px 0; padding:14px 16px; margin-top:12px; } .danger-box { border-left-color:var(--danger); }
+    @media (max-width:760px) { main { padding:28px 14px 56px; } header,section { padding:22px; border-radius:16px; } table { display:block; overflow-x:auto; white-space:nowrap; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Sprint 02 Live Feasibility Gate</div>
+    <h1>FPTShop Tax Live End-to-End Automation</h1>
+    <p class="muted">Ưu tiên mới: chứng minh hệ thống có thể chạy live E2E cho use case FPTShop đối soát thuế. Người dùng đăng nhập trên browser, hệ thống lưu session an toàn, tự tải dữ liệu, chạy reconciliation, sinh báo cáo, lưu evidence và chỉ thực hiện live action sau approval.</p>
+    <div>
+      <span class="pill">Date: 17/05/2026</span>
+      <span class="pill">Priority: P0 now</span>
+      <span class="pill">Scope: FPTShop tax live connector automation</span>
+      <span class="pill">Decision gate: project feasibility</span>
+    </div>
+  </header>
+
+  <section>
+    <h2>1. Why This Moves Up</h2>
+    <div class="callout danger-box">
+      <p><strong>Business decision:</strong> upload-first proves the reconciliation logic, but the project feasibility depends on live automation. This sprint is promoted ahead of Sprint 06 cleanup and Sprint 08 Long Châu P0 implementation.</p>
+    </div>
+    <table>
+      <thead><tr><th>Previous Plan</th><th>New Priority</th></tr></thead>
+      <tbody>
+        <tr><td>Live browser/session/token work was part of post-MVP Phase 3 and future connector hardening.</td><td>Implement and validate now for FPTShop tax as the feasibility gate before broader Long Châu rollout.</td></tr>
+        <tr><td>Long Châu workflows start upload-first after BU clarification.</td><td>Still true, but live connector learning from FPTShop should become the reusable connector foundation.</td></tr>
+        <tr><td>Legacy dependency cleanup was the next implementation candidate.</td><td>Defer cleanup unless it blocks live connector work. Do not migrate broadly before proving live E2E feasibility.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>2. Target Live E2E Flow</h2>
+    <ol>
+      <li>User opens AgentOps Session Console and selects FPTShop tax source system: CQT, e-invoice portal and BI/report source as available.</li>
+      <li>AgentOps launches a controlled browser session and lets the user complete login, OTP or CAPTCHA manually.</li>
+      <li>After successful login, AgentOps stores browser storage/cookies/session payload in Session Vault with actor, roles, task id, TTL and audit log.</li>
+      <li>User starts <code>finance.tax_reconciliation.v1</code> in live mode for a date range.</li>
+      <li>Fetch agent uses the stored session to download CQT/e-invoice/BI files or call partner APIs where available.</li>
+      <li>System runs the existing transform, detect, reconcile and report pipeline.</li>
+      <li>System registers <code>DS_HD_Lech.xlsx</code>, <code>HD_CQT_Loi.xlsx</code>, <code>HD_BCBH_Loi.xlsx</code>, download evidence, screenshots, DOM snapshots and network logs as artifacts.</li>
+      <li>If resubmit is needed, approval task is created; live resubmit only runs after explicit approval.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>3. Scope</h2>
+    <table>
+      <thead><tr><th>Area</th><th>In Scope</th><th>Out of Scope for Gate</th></tr></thead>
+      <tbody>
+        <tr><td>Systems</td><td>FPTShop tax sources: CQT/e-invoice/BI/report paths required for current tax workflow.</td><td>Long Châu COD/wallet/cash/revenue workflows; non-tax domains.</td></tr>
+        <tr><td>Auth</td><td>User-assisted login, session capture, vault storage, TTL, revoke and audit.</td><td>Automated CAPTCHA/OTP bypass.</td></tr>
+        <tr><td>Download</td><td>At least one live source download plus documented fallback for the rest. Preferred target is CQT/e-invoice first, BI/report second.</td><td>Perfect connector coverage for every portal before learning feasibility.</td></tr>
+        <tr><td>Processing</td><td>Reuse existing tax pipeline and reports.</td><td>Changing reconciliation business rules unless live data reveals a blocker.</td></tr>
+        <tr><td>Evidence</td><td>Screenshots, DOM snapshot, network log summary, downloaded source file artifacts, audit events.</td><td>Long-term SIEM or enterprise retention integration.</td></tr>
+        <tr><td>Security</td><td>Local encrypted vault, policy checks, role/task scoped reads, manual revoke.</td><td>Enterprise KMS/HSM integration unless required by blocker.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>4. Work Breakdown</h2>
+    <table>
+      <thead><tr><th>Slice</th><th>Deliverables</th><th>Acceptance</th></tr></thead>
+      <tbody>
+        <tr><td>02L-A Session Console</td><td>UI/API to start browser login, name a session, capture and save storage state, show TTL/revoke status.</td><td>User can login manually and see a saved session in AgentOps with audit rows.</td></tr>
+        <tr><td>02L-B Vault Hardening</td><td>Session metadata, TTL, revoke, actor/role/task access policy, vault get/put tests.</td><td>Unauthorized access fails; authorized fetch reads are audited.</td></tr>
+        <tr><td>02L-C Browser Connector Harness</td><td>Reusable Playwright harness for open, wait, click/download, evidence capture and artifact registration.</td><td>Mock connector tests and one real smoke connector produce evidence artifacts.</td></tr>
+        <tr><td>02L-D FPTShop Tax Fetch</td><td>Live-mode fetch activities for source files needed by <code>finance.tax_reconciliation.v1</code>.</td><td>Run can resolve required CQT/BI inputs from downloaded artifacts or clearly report which source remains manual.</td></tr>
+        <tr><td>02L-E Live E2E Run</td><td>End-to-end command/UI path: login, save session, download, process, report, approval gate, evidence.</td><td>A real/sandbox account run reaches succeeded or a documented external blocker with full evidence.</td></tr>
+        <tr><td>02L-F Feasibility Report</td><td>Decision record with pass/fail, blockers, portal stability, security risks, and rollout recommendation.</td><td>Stakeholders can decide whether to proceed to Long Châu and broader AF automation.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>5. Implementation Files After Approval</h2>
+    <ul>
+      <li><code>services/api/app.py</code>: session login/start/status/revoke endpoints and live run input mode.</li>
+      <li><code>services/runtime/session_vault.py</code>, <code>services/runtime/policy.py</code>: TTL, revoke, metadata, stronger policy and tests.</li>
+      <li><code>services/runtime/browser_worker.py</code>: real Playwright login/download harness, evidence and artifact registration.</li>
+      <li><code>services/runtime/agents/fetch_agent.py</code>: use saved sessions to fetch tax source files.</li>
+      <li><code>services/runtime/activities/tax.py</code>: live input resolution before existing transform/reconcile/report steps.</li>
+      <li><code>services/ui/src/pages/RunNew.jsx</code> or new session page: login console and live mode controls.</li>
+      <li><code>templates/finance.tax_reconciliation.v1.json</code>: add optional live source/session inputs while preserving upload mode.</li>
+      <li><code>services/tests/</code>: vault, connector harness, live-mode mock E2E and approval guard regression tests.</li>
+      <li><code>docs/verification/</code>: live feasibility evidence and decision report.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>6. Risks and Controls</h2>
+    <table>
+      <thead><tr><th>Risk</th><th>Control</th></tr></thead>
+      <tbody>
+        <tr><td>OTP/CAPTCHA prevents automation.</td><td>User-assisted login remains the official path; never bypass CAPTCHA. Store only resulting session state and re-prompt when expired.</td></tr>
+        <tr><td>Portal DOM changes break connector.</td><td>Evidence bundle captures failure state; connector code isolates selectors; fallback to upload mode remains available.</td></tr>
+        <tr><td>Credentials/session leakage.</td><td>Encrypted vault, role/task policy, TTL, revoke, audit on every read and no plaintext logs.</td></tr>
+        <tr><td>Live data has unexpected schema.</td><td>Run preview/validation before processing; fail with schema diagnostics and source file artifact.</td></tr>
+        <tr><td>External system instability makes pass/fail ambiguous.</td><td>Feasibility report distinguishes product blockers, portal blockers and environment blockers.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>7. Exit Criteria</h2>
+    <ul>
+      <li>User can complete manual login in AgentOps-controlled browser and save a reusable session.</li>
+      <li>Session can be reused by a task-scoped fetch agent without asking for credentials again.</li>
+      <li>At least one FPTShop tax source file is downloaded live through browser/API automation and attached as an artifact.</li>
+      <li>The tax workflow runs from live-downloaded files plus any explicitly documented temporary manual fallback.</li>
+      <li>Three tax reports are generated and downloadable.</li>
+      <li>Evidence bundle is attached to the run.</li>
+      <li>Approval gate still protects live resubmit.</li>
+      <li>Feasibility report says one of: proceed, proceed with constraints, or stop due to blocker.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>8. Verification Plan</h2>
+    <ul>
+      <li>Unit: vault TTL/revoke/policy, no plaintext leak, connector harness state serialization.</li>
+      <li>Integration: mock portal login/download/session reuse with evidence artifacts.</li>
+      <li>Regression: existing upload-first tax tests remain green.</li>
+      <li>Live smoke: run against approved real/sandbox FPTShop account and date range.</li>
+      <li>Security review: inspect audit events and artifact contents for sensitive leakage.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

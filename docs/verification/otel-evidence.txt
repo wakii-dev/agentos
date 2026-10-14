@@ -1,0 +1,69 @@
+OTel wiring evidence — expected collector log snippet
+======================================================
+
+Service: ho-agentops-api (OTEL_SERVICE_NAME env var, default).
+Exporter: OTLP gRPC → http://otel-opentelemetry-collector.ho-agentops-infra:4317
+
+After running `python scripts/demo_e2e.py` (or hitting the API + executing a
+workflow), the otel-collector pod logs should show batched span exports that
+include:
+
+1. FastAPI HTTP spans (from FastAPIInstrumentor):
+   - Span name: "POST /runs", "GET /runs/{run_id}", "POST /uploads", etc.
+   - Attributes: http.method, http.route, http.status_code, net.peer.*
+
+2. Per-step workflow spans (from Executor._run):
+   - Span name: "step:<step.id>"   e.g. "step:fetch_cqt", "step:approval_logic",
+                                          "step:einvoice_submit"
+   - Attributes:
+       run_id      = "<uuid of run>"
+       step.kind   = "transform" | "approval" | "browser" | ...  (step.type)
+       agent.kind  = "human" | "ai_reasoning" | "automation_browser" |
+                     "data_transform" | "governance_policy" | "api_service" |
+                     "workflow_runtime"
+
+Grep recipe (run from a workstation with kubectl context on the cluster):
+
+    kubectl logs -n ho-agentops-infra \
+      -l app.kubernetes.io/name=opentelemetry-collector --tail=500 \
+      | grep -E 'step:|ho-agentops-api'
+
+Expected output snippet (debug exporter shown for readability — production
+config may forward to Tempo/Jaeger instead):
+
+    ResourceSpans #0
+    Resource SchemaURL:
+    Resource attributes:
+         -> service.name: Str(ho-agentops-api)
+    ScopeSpans #0
+    ScopeSpans SchemaURL:
+    InstrumentationScope ho-agentops.executor
+    Span #0
+        Name           : step:fetch_cqt
+        Kind           : Internal
+        Attributes:
+             -> run_id: Str(run_8f4b2…)
+             -> step.kind: Str(transform)
+             -> agent.kind: Str(data_transform)
+
+    Span #1
+        Name           : step:approval_logic
+        Attributes:
+             -> run_id: Str(run_8f4b2…)
+             -> step.kind: Str(approval)
+             -> agent.kind: Str(human)
+
+    InstrumentationScope opentelemetry.instrumentation.fastapi
+    Span #2
+        Name           : POST /runs
+        Kind           : Server
+        Attributes:
+             -> http.method: Str(POST)
+             -> http.route: Str(/runs)
+             -> http.status_code: Int(200)
+
+If the collector is not reachable (DNS or namespace mismatch), the API still
+boots — the OTLP exporter logs `Transient error … StatusCode.UNAVAILABLE` at
+WARN and traces are dropped. The init helper in services/api/app.py
+(`_init_otel`) is guarded with try/except ImportError so unit tests do not
+require the OTel SDK.

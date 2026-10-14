@@ -1,0 +1,35 @@
+# ServiceMonitor for the vLLM composer + guard pools (spec enterprise-scale-25k
+# R-12/R-14 / T-8). vLLM serves /metrics on the SAME `http` port as inference.
+#
+# The vLLM chart is installed once PER ROLE (release agentops-vllm-composer and
+# agentops-vllm-guard), each Service labelled `app: <release>` with a named `http`
+# port — so one ServiceMonitor selects BOTH via a matchExpression.
+#
+# IMPORTANT (deploy-time, not Stage 1): the vLLM NetworkPolicy only admits
+# agentops-api / agentops-worker to the inference port, and /metrics shares that
+# port — so Prometheus is blocked UNTIL the vLLM chart is deployed with
+# `networkPolicy.monitoring.enabled=true` + `networkPolicy.monitoring.namespace`
+# pointing at the Prometheus namespace (ho-agentops-obs). vLLM is GPU-gated
+# (TD-0306) so this monitor is PREPARED now and takes effect when vLLM is deployed.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: agentops-vllm
+  namespace: ho-agentops-infra
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/part-of: agentops
+spec:
+  namespaceSelector:
+    matchNames: [ho-agentops-infra]
+  selector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [agentops-vllm-composer, agentops-vllm-guard]
+  endpoints:
+    - port: http
+      path: /metrics
+      scheme: http
+      interval: 30s
+      scrapeTimeout: 10s

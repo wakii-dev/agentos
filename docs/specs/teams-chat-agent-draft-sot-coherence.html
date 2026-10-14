@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Teams Chat Agent — Draft SoT & Coherence · AgentOps</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  h4 { font-size: 14px; margin: 16px 0 4px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p0 { background: rgba(196,38,74,.14); color: var(--err); }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .err { color: var(--err); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+  .node.bad { border-color: var(--err); }
+  .node.good { border-color: var(--ok); }
+  .node.act { border-color: var(--accent); }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Teams Chat Agent — Draft SoT &amp; Coherence</h1>
+  <div class="sub">Spec slug <code>teams-chat-agent-draft-sot-coherence</code> · Owner <code>dieppnn@fpt.com</code> · Born 2026-08-18</div>
+
+  <!-- ═══════════════════════ CHANGELOG ═══════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-08-18</td><td>Initial draft. Bắt nguồn từ bug thật (session <code>ts_e5b9bf111654</code>): chat báo "đã đổi điều kiện" / "đã thêm agent" nhưng form Đặc tả không đổi. Audit toàn bộ luồng chat-agent + các writer của <code>agent_specs</code>/<code>team_proposal</code>/<code>current_graph</code>/<code>definition</code> (sub-agent context-gather + đọc code tận dòng). Root cause = multi-store drift + chat thiếu tool op-chain + silent-success. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-08-18</td><td>OQ decisions chốt bởi B (DiepPNN): OQ-1 topology-only ✔, OQ-2 hậu kiểm deterministic ✔, OQ-5 giữ scope chat-agent ✔. OQ-3 → dùng cơ chế <code>proposeStale</code> banner+confirm SẴN CÓ (verify: <code>draftReducer.ts:461</code>, <code>ProposePhase.tsx:79-82</code>, <code>TeamCreation.tsx:927-930</code>) — R-8 hạ xuống "tuân thủ, không xây mới". OQ-4 tan: sửa param = chỉ chạm <code>agent_specs</code> (graph topology-only) → gọi thẳng <code>prepare_spec_edit</code>, không cần directive op mới.</td></tr>
+      <tr><td>2026-08-18</td><td>B làm rõ trước approve: (1) chat sửa công thức = LLM sinh op thật, verify-trên-data là của user — khớp <code>architecture-conformance §1</code> (đề xuất là điểm khởi đầu + dry-run/golden-gate). (2) Thêm/bớt step qua chat phải nhất quán ở mọi <em>team surface</em>; R-2 tăng cứng "mọi surface team đồng nhất". Quyết định ban đầu về cách giữ recruit/analysis coherent được thay thế bởi Model A ở changelog kế tiếp và OQ-6.</td></tr>
+      <tr><td>2026-08-18</td><td>Pre-approval review findings incorporated. B chọn <strong>Model A: <code>analysis</code> là Intent SoT (WHAT), team/spec/graph là implementation (HOW)</strong>; team edit KHÔNG tự thêm/xóa business rule. Bổ sung transaction/CAS, canonical op-synthesis contract trước <code>op_to_agent</code>, mutation receipt thay cho gate chỉ dựa <code>draft_events</code>, canonical NON_OP classification, event field vocabulary, và tách membership reconcile khỏi spec projection. Requirements/Design/Tasks vẫn <span class="gate">CHỜ APPROVE</span>; chưa implement.</td></tr>
+      <tr><td>2026-08-18</td><td>B approved Model A và yêu cầu implement. Đã hoàn tất T-1..T-8; T-9 hoàn tất unit/static/FE mục tiêu nhưng PostgreSQL integration + kind E2E còn chờ cluster reachable và rebuild do B thực hiện. Không rebuild/deploy trong pass này.</td></tr>
+      <tr><td>2026-08-19</td><td><strong>E2E trên kind (session <code>ts_a15bc04d2491</code>) phát hiện 4 khoảng trống hành vi + B quyết định TINH CHỈNH Model A.</strong> Bổ sung R-13..R-16 (ghi thẳng vào spec này, KHÔNG tách ADR — theo yêu cầu B): (1) R-13 thứ tự card Đề xuất theo topo đồ thị; (2) R-14 <code>add_agent</code> phải splice cả data-flow ref của consumer phía sau (bug trial <code>NoneType</code>); (3) R-15 điều hướng lại Tuyển dụng KHÔNG rebuild thì giữ nguyên đội đã chat (BE đã đúng, lỗi ở FE hiển thị); (4) R-16 <strong>MODEL A REFINED</strong>: chat thay đổi <em>YÊU CẦU</em> (thêm việc mới / đổi điều kiện) nay ĐƯỢC ghi vào <code>analysis.business_rules</code> — <em>từ lời user, có phân loại, mơ hồ thì hỏi</em> — nên mô tả và đội không lệch; thay đổi thuần <em>CẤU TRÚC</em> (tách/gộp/đổi thứ tự/đổi tên) vẫn KHÔNG đụng mô tả. Bấm "Dựng đội" luôn khớp mô tả. OQ-6 được nới có kiểm soát; cấm tuyệt đối đoán-ngược-rule-từ-op (giữ chống silent-wrong).</td></tr>
+      <tr><td>2026-08-19</td><td><strong>DONE — kind E2E xanh trên image rebuild (session <code>ts_2d682deb3439</code>).</strong> Pass 10 đóng 3 defect còn lại phát hiện qua E2E: (a) R-14 <code>_splice_downstream_refs</code> chỉ rewire <code>inputs[].name</code>, BỎ SÓT <code>operations[].input_ref</code> → <code>UNRESOLVED_REF</code> build-hard chặn trial (<code>ts_58ae9c5fd76f</code>); (b) lane intake KHÔNG propagate BR-attribution → <code>BUSINESS_RULE_UNCOVERED</code> chặn oan activate (<code>ts_8418f74c732f</code>); (c) <code>platform_context._portal_lines</code> lệch chữ ký → portal section chat degrade im lặng. Fix generic tier: hoàn tất splice input_ref (string+list); helper dùng chung <code>work_chain.attach_op_source_br</code> cho CẢ HAI lane; <code>_SECTIONS</code> uniform <code>tenant_id</code>. Session <code>ts_2d682deb3439</code>: confirm → add_agent → trial → validate đều 200, không REJECTED/UNRESOLVED/BUSINESS_RULE. <span class="lock">Spec DONE</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════ CONTEXT ═══════════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <p><strong>Triệu chứng (bug thật do user báo).</strong> Trong wizard <code>teams/new</code>, session <code>ts_e5b9bf111654</code> (<code>[TEST-DIEPPNN] chatbot</code>): (1) phân tích → 3 agent; (2) nhắn chat "đổi điều kiện cột <em>đơn hàng từ shop</em>" → chat trả lời đã làm, nhưng op-chain (<em>công thức lọc</em>) trên form Đặc tả không đổi; (3) nhắn "thêm 1 agent lọc cột <em>Ngày đặt hàng</em>" → chat trả lời đã thêm, nhưng card Đề xuất/Đặc tả vẫn 3 agent.</p>
+
+    <h3>Bằng chứng từ chính session dump</h3>
+    <p>Cùng một đội tồn tại ở <strong>4 field song song</strong> trong <code>team_sessions.data</code>, và sau 3 bước trên chúng đã lệch nhau:</p>
+    <table>
+      <tr><th>#</th><th>Field (backend session)</th><th>Nội dung sau 3 bước</th><th>Ai GHI</th><th>Surface ĐỌC</th></tr>
+      <tr><td>1</td><td><code>analysis</code></td><td>BR-01..BR-04 + summary mô tả cả lọc ngày (đã đổi)</td><td>chat <code>submit_refined_analysis</code></td><td>card Phân tích</td></tr>
+      <tr><td>2</td><td><code>agent_specs</code> / <code>team_proposal.agents[].agent_spec</code></td><td><strong>3 agent</strong>; An Hải vẫn <code>{op:"!=", value:"", column:"đơn hàng từ shop"}</code> (KHÔNG đổi)</td><td>propose / edit_agent_spec / build_team</td><td><strong>card Đề xuất · form Đặc tả</strong></td></tr>
+      <tr><td>3</td><td><code>current_graph</code></td><td><strong>4 node</strong> (thêm <code>an_lọc_ngày</code>, config <code>{filter_type:"date_equals_today"}</code>)</td><td>chat <code>apply_draft_operations</code> · graph-ops · directive</td><td>canvas Orchestrate</td></tr>
+      <tr><td>4</td><td><code>definition</code> (compile artifact)</td><td><strong>3 node</strong> (bản build cũ)</td><td><code>build_workflow_definition</code> (transient; persist vào bảng <code>workflows</code> khi activate)</td><td>runtime / activate</td></tr>
+    </table>
+    <p><code>draft_version</code> đã lên <code>3</code> → chat CÓ mutate; vấn đề là mutate vào store mà surface review không đọc.</p>
+
+    <h3>Root cause (đã verify tận dòng)</h3>
+    <ol>
+      <li><strong>Không có reconcile 3 chiều <code>current_graph</code> ↔ <code>agent_specs</code> ↔ <code>team_proposal</code> cho op-chain.</strong> Chỉ có sync cục bộ, một chiều, KHÔNG chạm <code>operations</code>: <code>_sync_config_drafts</code> (<code>routes_teams_directives.py:333</code>, chỉ <code>graph.node.config → team_proposal.agents[].config_draft</code>); <code>prepare_spec_edit</code> (<code>_teams_spec.py</code>, <code>agent_specs ↔ team_proposal</code>, KHÔNG → graph); <code>syncAgentsFromGraph</code> (FE, chỉ metadata). Điểm duy nhất đọc cả graph + specs là <code>build_workflow_definition</code> (<code>spec_workflow.py:575</code>) — một chiều, để compile, không ghi ngược.</li>
+      <li><strong>Chat KHÔNG có tool sửa op-chain params.</strong> Bộ tool: <code>list_*</code>, <code>get_current_draft</code>, <code>ask_user</code>, <code>submit_refined_analysis</code> (ghi <code>analysis</code>), <code>build_team</code>, <code>apply_draft_operations</code>. <code>apply_draft_operations</code> → <code>directive_engine.apply_operations</code> chỉ sửa <strong>topology + <code>node.data.config</code></strong> (<code>directive_engine.py</code> <code>_APPLIERS</code>) — điều kiện lọc nằm ở <code>agent_specs[].operations[].params</code>, KHÔNG ở <code>node.data.config</code>. ⇒ "đổi điều kiện" là bất khả thi qua chat.</li>
+      <li><strong>Chat mù op-chain.</strong> <code>exec_get_current_draft</code> (<code>platform_context.py</code>) chỉ project agents với <code>id/name/archetype/mission</code> + <code>graph</code> — KHÔNG có <code>operations</code>. Model còn không NHÌN THẤY điều kiện hiện tại để sửa.</li>
+      <li><strong>add_agent tạo node "ma".</strong> <code>apply_draft_operations</code> (chat, <code>chat_agent_tools.py:233</code>) chỉ ghi <code>current_graph</code>; <code>_sync_config_drafts</code> KHÔNG tạo <code>agent_spec</code> cho node mới. Node <code>an_lọc_ngày</code> không có spec, không <code>operations</code>, config shape bịa (<code>{filter_type:...}</code> ≠ contract transform <code>{rules:[{type:keep_rows,...}]}</code>) → không chạy được, và card Đề xuất (đọc <code>team_proposal.agents</code>) vẫn 3.</li>
+      <li><strong>Silent-success.</strong> Model trả "đã làm" ngay cả khi không có tool phù hợp hoặc mutate rơi vào store vô hình — vi phạm fail-loud của <code>harness-first</code>.</li>
+    </ol>
+
+    <div class="card" style="border-left:3px solid var(--err);">
+      <p><strong>Định vị theo north-star <code>harness-first</code>:</strong> đây là <em>generic gap</em> ở bốn component Harness — <strong>Tool</strong> (chat thiếu năng lực sửa op-chain), <strong>Context</strong> (projection không ground op-chain), <strong>Validation</strong> (thiếu receipt/coverage fail-loud) và <strong>Orchestration</strong> (membership/projection writers không transaction-safe) — cộng với vi phạm SoT. Fix phải ở <em>generic tier</em>, KHÔNG per-case cho use-case lọc excel.</p>
+    </div>
+
+    <h3>Quan hệ với spec đã có</h3>
+    <ul>
+      <li><code>teams-new-state-single-source-of-truth</code> đã chốt <strong>backend session = SoT</strong> cho tầng FE (React/sessionStorage/URL). Spec NÀY nối tiếp tầng dưới: <em>bên trong</em> backend session, các sub-store (<code>agent_specs</code> ↔ <code>current_graph</code> ↔ <code>team_proposal</code>) vẫn drift cho nội dung op-chain — chưa được spec đó phủ.</li>
+      <li><code>teams-wizard-architecture.md</code> INV-2: op-chain sửa qua MỘT shared core trên <code>agent_spec.operations[]</code>. Chat hiện không đi qua path này.</li>
+      <li><code>teams-agent-spec-per-agent-opchain</code>, <code>teams-new-ai-native-redesign</code>, <code>teams-unified-flow</code>: nền của chat + op-chain edit.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════ REQUIREMENTS ═══════════════════════ -->
+  <h2>Requirements <span class="gate">CHỜ APPROVE</span></h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+
+      <tr>
+        <td>R-1</td>
+        <td><strong>SoT tường minh cho đội chạy được trong backend session.</strong> Chốt vai trò: <code>agent_specs</code> = SoT cho <em>nội dung per-agent</em> (op-chain <code>operations</code>, inputs, outputs); <code>current_graph</code> = SoT cho <em>topology</em> (membership + edges + parallel_groups); <code>team_proposal.agents[].agent_spec</code> = projection DERIVED (không phải nguồn thứ hai); <code>definition</code> = artifact compile. Không tạo store song song mới.</td>
+        <td>Có tài liệu + assert/comment ở code khẳng định invariant; mọi reader/writer tham chiếu đúng vai trò; grep không còn nơi coi <code>team_proposal.agent_spec</code> là nguồn sửa độc lập.</td>
+        <td><span class="pill p0">P0</span></td>
+      </tr>
+
+      <tr>
+        <td>R-2</td>
+        <td><strong>Mọi surface TEAM đồng nhất một tập agent.</strong> Tập op-agent phải KHỚP giữa <code>current_graph.nodes</code>, <code>agent_specs</code>, và <code>team_proposal.agents</code> (trừ node governance NON_OP: approval/notify/orchestrate) → Đề xuất, Điều phối, Đặc tả, file chạy KHÔNG BAO GIỜ lệch số (hết cảnh Đề xuất 3 / Canvas 4). Mọi mutation giữ invariant.</td>
+        <td>Test: sau <code>add_agent</code>/<code>remove_agent</code> qua chat HOẶC graph-ops, ba store cùng tập op-agent; card Đề xuất và sơ đồ Điều phối cùng số agent; KHÔNG còn node op không có spec lọt qua activate im lặng (fail-loud nếu có).</td>
+        <td><span class="pill p0">P0</span></td>
+      </tr>
+
+      <tr>
+        <td>R-3</td>
+        <td><strong>Chat sửa được op-chain qua ĐÚNG canonical path.</strong> Yêu cầu kiểu "đổi điều kiện cột X thành Y", "đổi cột lọc", "đổi giá trị so sánh" phải cập nhật <code>agent_specs[].operations[].params</code> qua CÙNG cơ chế deterministic của form Đặc tả (<code>prepare_spec_edit</code> / validator), KHÔNG bespoke path riêng.</td>
+        <td>E2E: chat đổi điều kiện → <code>agent_specs</code> đổi → form Đặc tả hiển thị giá trị mới → definition build lại phản ánh đúng. Round-trip an toàn (không drop/reorder sibling params — theo <code>agentOpAdapter</code> deepEqual của teams-wizard INV-2).</td>
+        <td><span class="pill p0">P0</span></td>
+      </tr>
+
+      <tr>
+        <td>R-4</td>
+        <td><strong>Fail-loud — cấm silent-success.</strong> Mỗi mutating tool phải trả <em>mutation receipt</em> deterministic gồm <code>action_id</code>, tool/action, target, <code>changed</code>, <code>changed_fields</code>, before/after version và validation result. Chat chỉ được diễn đạt "đã làm" khi có receipt thành công KHỚP action/target được yêu cầu và <code>changed=true</code>; không dùng sự tồn tại chung của <code>draft_events</code> làm bằng chứng.</td>
+        <td>Test multi-tool: một mutation thành công không che mutation sau thất bại; no-op không được báo thành công; yêu cầu vượt tool → server thay final reply bằng thông báo chưa thực hiện + lý do/next step. Event chỉ phát từ receipt đã commit.</td>
+        <td><span class="pill p0">P0</span></td>
+      </tr>
+
+      <tr>
+        <td>R-5</td>
+        <td><strong>Chat NHÌN THẤY op-chain.</strong> <code>get_current_draft</code> projection bao gồm op-chain per-agent (<code>operations</code> + đủ params điều kiện) để model ground được nội dung cần sửa. Giữ redaction PII như hiện tại.</td>
+        <td>Projection chứa <code>operations</code> cho mỗi op-agent; test: model đọc được điều kiện hiện tại trước khi đề xuất sửa.</td>
+        <td><span class="pill p1">P1</span></td>
+      </tr>
+
+      <tr>
+        <td>R-6</td>
+        <td><strong>add_agent sinh spec thật hoặc fail-loud.</strong> <code>op_to_agent</code> chỉ WRAP một op đã hoàn chỉnh, không phải op generator. Add-agent phải đi qua canonical op synthesis để tạo/validate <code>kind</code>, <code>params</code>, input/output refs, insertion point và provenance trước khi gọi <code>op_to_agent</code>; thiếu/mơ hồ thì hỏi lại hoặc refuse. Graph-ops thuần layout không được bịa executable config.</td>
+        <td>E2E: chat "thêm agent lọc cột ngày" → có op hợp vocabulary/schema, input ref nối được upstream, spec+node cùng ID canonical và hiện ở Đề xuất+canvas; hoặc fail-loud/<code>needs_spec</code> chặn activate. Không có node ma/config bịa.</td>
+        <td><span class="pill p1">P1</span></td>
+      </tr>
+
+      <tr>
+        <td>R-7</td>
+        <td><strong>Một transactional mutation service, hai invariant operation rõ nghĩa.</strong> Mọi writer đi qua một backend write door: <code>reconcile_membership</code> cho add/remove/build (graph↔specs↔proposal) và <code>project_spec_edit</code> cho op-param edit (specs↔proposal; graph topology bất biến). Read/validate/write/version bump/trial invalidation/audit receipt nằm trong một DB transaction có row-lock hoặc optimistic CAS.</td>
+        <td>Không lost update/version trùng dưới hai writer đồng thời; conflict fail-loud; event chỉ phát sau commit. Graph route, chat, spec PATCH và build_team đều dùng write door; coherence test theo đúng operation, không ép spec-edit sửa graph.</td>
+        <td><span class="pill p1">P1</span></td>
+      </tr>
+
+      <tr>
+        <td>R-8</td>
+        <td><strong>Tuân thủ cơ chế <code>proposeStale</code> sẵn có (KHÔNG xây mới).</strong> Overwrite <code>current_graph</code> khi re-propose ĐÃ được chặn bởi banner + <code>window.confirm</code> (verify: <code>draftReducer.ts:461</code> set stale khi chat refine; <code>ProposePhase.tsx:79-82</code> banner + dim; <code>TeamCreation.tsx:927-930</code> confirm). Yêu cầu: mọi đường mới (chat op-chain edit / add_agent) phải TÔN TRỌNG cơ chế này, không bypass; và verify câu confirm <code>team_creation.propose.restale_confirm</code> nói rõ "chỉnh sửa sẽ bị dựng lại/mất".</td>
+        <td>E2E: sửa graph/spec → đổi analysis → banner hiện + agent dimmed; bấm đề xuất lại phải confirm; auto-propose (lần đầu, chưa có edit) vẫn skip confirm đúng. i18n check: confirm text cảnh báo mất edit.</td>
+        <td><span class="pill p2">P2</span></td>
+      </tr>
+
+      <tr>
+        <td>R-9</td>
+        <td><strong>analysis-đổi làm rõ team stale.</strong> Khi <code>submit_refined_analysis</code> đổi analysis, chat reply + FE phải làm rõ team hiện tại nay stale so với analysis mới (cơ chế <code>proposeStale</code> đã có ở FE) — không để analysis và team lệch âm thầm khiến user tưởng đã cập nhật đội.</td>
+        <td>Đổi analysis qua chat → FE surface proposeStale; chat reply nói rõ "cần đề xuất lại/đồng bộ đội". Không khẳng định đội đã đổi theo phân tích mới.</td>
+        <td><span class="pill p2">P2</span></td>
+      </tr>
+
+      <tr>
+        <td>R-10</td>
+        <td><strong>Model A — <code>analysis</code> là Intent SoT (WHAT), team là implementation (HOW).</strong> Team mutation KHÔNG tự thêm/xóa/sửa business rule và tuyệt đối không suy luận rule từ tên/text agent. Yêu cầu thay đổi nghiệp vụ đi qua <code>submit_refined_analysis</code> rồi đánh dấu team stale; yêu cầu tái cấu trúc team chỉ đổi implementation. Câu mơ hồ phải hỏi user. Validator deterministic đánh giá rule coverage <code>covered|uncovered|ambiguous</code>.</td>
+        <td>Xóa agent không xóa business rule; uncovered/ambiguous rule surface fail-loud và chặn activate/dry-run gate. Khi user nói rõ "bỏ yêu cầu lọc ngày", analysis đổi và team stale. Khi chỉ "tách agent lọc", analysis bất biến. Không dùng text similarity để map/xóa rule.</td>
+        <td><span class="pill p1">P1</span></td>
+      </tr>
+      <tr>
+        <td>R-11</td>
+        <td><strong>Canonical identity/classification.</strong> Raw proposal ID và slugged spec ID phải được normalize qua một helper duy nhất; NON_OP classification phải nằm trong taxonomy/module public dùng chung, không import/copy private <code>spec_generator._NON_OP_ARCHETYPES</code>.</td>
+        <td>Membership compare đúng raw↔slug; approval/notify/orchestrate/governance node được phân loại nhất quán; add/remove không xóa nhầm governance node.</td>
+        <td><span class="pill p1">P1</span></td>
+      </tr>
+      <tr>
+        <td>R-12</td>
+        <td><strong>Event/version contract chuẩn.</strong> Vocabulary <code>changed_fields</code> canonical là <code>analysis</code>, <code>agent_specs</code>, <code>team_proposal</code>, <code>current_graph</code>, <code>trial_status</code>; mọi HTTP/chat writer bump một version đúng một lần và emit <code>draft_updated</code> sau commit.</td>
+        <td>FE consumer xử lý đúng field names; event không phát khi rollback/no-op/conflict; graph/spec HTTP writer có contract tương đương chat; boundary-shape test BE↔FE pass.</td>
+        <td><span class="pill p0">P0</span></td>
+      </tr>
+
+      <tr>
+        <td>R-13</td>
+        <td><strong>Thứ tự card Đề xuất theo topo đồ thị (E2E 1.1).</strong> Card ở trang Đề xuất phải hiển thị theo THỨ TỰ LUỒNG (topo của <code>current_graph.edges</code>), không phải thứ tự append <code>agent_specs</code>. Một agent chèn giữa (vd lọc-ngày giữa lọc-shop và report) phải hiện đúng vị trí, không rớt xuống cuối. Canvas Điều phối đã đúng (đọc edges); đây là đồng bộ card về cùng thứ tự.</td>
+        <td>Sau <code>add_agent insert_after X</code>, card Đề xuất và node canvas cùng thứ tự topo; agent chèn giữa nằm đúng chỗ. Không đụng composer.</td>
+        <td><span class="pill p1">P1</span></td>
+      </tr>
+
+      <tr>
+        <td>R-14</td>
+        <td><strong>add_agent phải splice CẢ data-flow (E2E 1.3).</strong> Chèn agent qua chat/graph-ops phải nối nhất quán ở HAI tầng: (a) edges đồ thị, (b) <code>input_ref</code> của op-chain. Cụ thể: agent mới nhận output của upstream, VÀ consumer cũ của upstream (vd <code>report_output</code>) phải được rewire để đọc output của agent mới. Nếu không, agent chèn vào bị bỏ qua ở data-flow và fail runtime (<code>transform expects a DataFrame, got NoneType</code>).</td>
+        <td>E2E: chèn agent giữa chuỗi → trial chạy PASS (hết NoneType); report tiêu thụ output agent mới; nếu không resolve được ref thì fail-loud (không bịa). Test coherence + PG.</td>
+        <td><span class="pill p0">P0</span></td>
+      </tr>
+
+      <tr>
+        <td>R-15</td>
+        <td><strong>Điều hướng lại Tuyển dụng KHÔNG rebuild ⇒ giữ đội đã chat (E2E 1.4).</strong> Quay lại bước Tuyển dụng để xem/chạy thử/thêm data mẫu (không đụng công thức, KHÔNG bấm "Dựng đội") thì đội đang có (kể cả phần vừa chat) phải giữ nguyên trên MỌI surface. Chỉ bấm "Dựng đội" mới được recompose. BE đã giữ đúng (đội persist, hash khớp, /propose short-circuit trả cached) — sửa ở FE để màn hình không tụt về bản cũ.</td>
+        <td>E2E: chat sửa đội (4 agent) → sang bước 4 → quay lại bước 1 → tiến lại: vẫn 4 agent ở Đề xuất+Điều phối. Không có dispatch FE nào ghi đè bằng bản cũ. Chỉ "Dựng đội" (có confirm) mới thay.</td>
+        <td><span class="pill p1">P1</span></td>
+      </tr>
+
+      <tr>
+        <td>R-16</td>
+        <td><strong>MODEL A REFINED — chat YÊU-CẦU ghi vào mô tả; chat CẤU-TRÚC thì không (E2E 2.1, quyết định B 2026-08-19).</strong> Phân loại yêu cầu chat thành: <em>intent-bearing</em> (thêm việc mới, đổi điều kiện/giá trị nghiệp vụ) → GHI business rule vào <code>analysis</code> <strong>từ lời user</strong> (không đoán-ngược từ op), gắn ID ổn định + <code>source_br</code> để coverage-gate còn nghĩa, RỒI dựng bước tương ứng; <em>structural</em> (tách/gộp/đổi thứ tự/đổi tên) → chỉ sửa đội, KHÔNG đụng mô tả; <em>ambiguous</em> (vd "bỏ agent lọc ngày") → <code>ask_user</code>, không tự quyết. Hệ quả: mô tả luôn phản ánh yêu cầu → chat ở bước nào thì trang Tuyển dụng (render mô tả) cũng thấy; "Dựng đội" luôn khớp mô tả (yêu cầu đã chat không mất). Nới OQ-6 CÓ KIỂM SOÁT; cấm tuyệt đối suy-ngược rule từ text/op (silent-wrong).</td>
+        <td>Chat "thêm bước lọc ngày = hôm nay" (ở Tuyển dụng hoặc bất kỳ đâu) → xuất hiện 1 business rule mới (lời user) trong <code>analysis</code> + 1 bước trong đội; trang Tuyển dụng hiện yêu cầu mới. Chat "tách agent" → mô tả bất biến. Chat "bỏ yêu cầu X" mơ hồ → hỏi lại. Rebuild sau đó phủ đủ yêu cầu đã chat (bảo toàn YÊU CẦU, không nhất thiết byte-identical cấu trúc). Không dùng text-similarity để chế rule.</td>
+        <td><span class="pill p1">P1</span></td>
+      </tr>
+    </table>
+    <p class="muted">Priority: P0 = block ship (silent-wrong / SoT) · P1 = fix trước merge · P2 = trong sprint.</p>
+  </section>
+
+  <!-- ═══════════════════════ DESIGN ═══════════════════════ -->
+  <h2>Design <span class="gate">CHỜ APPROVE</span></h2>
+  <section class="card">
+
+    <h3>4.1 — Nguyên tắc SoT (R-1)</h3>
+    <p>Đội chạy được = hai trục authoritative + một projection + một artifact. Op-chain (điều kiện lọc) chỉ sống ở MỘT chỗ: <code>agent_specs[].operations</code>.</p>
+    <div class="diagram">
+      <div class="layers">
+        <div class="layer">
+          <span class="label">Authoritative</span>
+          <div class="nodes">
+            <div class="node act"><span class="t">agent_specs[]</span><span class="d">SoT nội dung per-agent: operations (op-chain), inputs, outputs. Keyed by agent_id.</span></div>
+            <div class="node act"><span class="t">current_graph</span><span class="d">SoT topology: membership (nodes) + edges + parallel_groups.</span></div>
+          </div>
+        </div>
+        <div class="layer">
+          <span class="label">Derived</span>
+          <div class="nodes">
+            <div class="node"><span class="t">team_proposal.agents[]</span><span class="d">Projection cho card Đề xuất: embed agent_spec + config_draft. KHÔNG phải nguồn sửa.</span></div>
+          </div>
+        </div>
+        <div class="layer">
+          <span class="label">Compiled</span>
+          <div class="nodes">
+            <div class="node good"><span class="t">definition</span><span class="d">build_workflow_definition(graph, agent_specs) → bind node↔spec. Transient; persist vào workflows.definition_json khi activate.</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="legend"><span class="l-accent">Authoritative (writer đi qua reconcile)</span><span class="l-ok">Compiled artifact</span></div>
+    </div>
+
+    <h3>4.2 — Hiện trạng: mutation rơi vào store vô hình (bug)</h3>
+    <div class="diagram">
+      <div class="flabel">Chat "đổi điều kiện" — hiện tại</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">chat turn</span><span class="d">"đổi điều kiện cột X"</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">submit_refined_analysis</span><span class="d">ghi analysis (#1)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode bad"><span class="t">agent_specs.operations</span><span class="d">KHÔNG có tool chạm → bất biến</span></div>
+        <span class="farrow">✗</span>
+        <div class="fnode bad"><span class="t">form Đặc tả</span><span class="d">đọc agent_specs → không đổi</span></div>
+      </div>
+      <div class="flabel">Chat "thêm agent" — hiện tại</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">chat turn</span><span class="d">"thêm agent lọc ngày"</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">apply_draft_operations</span><span class="d">add_agent → current_graph (#3)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode bad"><span class="t">node "ma"</span><span class="d">không agent_spec, config bịa</span></div>
+        <span class="farrow">✗</span>
+        <div class="fnode bad"><span class="t">card Đề xuất</span><span class="d">đọc team_proposal.agents → vẫn 3</span></div>
+      </div>
+      <div class="legend"><span class="l-err">Điểm gãy (silent-wrong)</span></div>
+    </div>
+
+    <h3>4.3 — Target: mọi mutation qua transactional write door, op-chain qua canonical path</h3>
+    <div class="diagram">
+      <div class="flabel">Target — đổi op-chain</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">chat turn</span><span class="d">"đổi điều kiện cột X"</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">edit_agent_operations (tool mới)</span><span class="d">→ prepare_spec_edit (CÙNG path form Đặc tả)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">project_spec_edit()</span><span class="d">agent_specs → team_proposal; graph topology bất biến</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">draft_updated + form Đặc tả</span><span class="d">giá trị mới hiển thị</span></div>
+      </div>
+      <div class="flabel">Target — thêm agent</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">chat turn</span><span class="d">"thêm agent lọc ngày"</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">synthesize + validate op</span><span class="d">kind/params/refs đầy đủ → op_to_agent</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">reconcile_membership()</span><span class="d">transaction + CAS/row-lock giữ invariant</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Đề xuất + canvas</span><span class="d">cùng thấy agent mới</span></div>
+      </div>
+      <div class="legend"><span class="l-ok">Path mới / được nối đúng</span></div>
+    </div>
+
+    <h3>4.4 — Transactional mutation service (R-7, R-11, R-12)</h3>
+    <p>Một backend write door DUY NHẤT (tên module/API chốt ở implementation) sở hữu transaction và expose hai operation nội bộ rõ nghĩa; không phải mọi mutation đều ép reconcile với graph:</p>
+    <ul>
+      <li><code>reconcile_membership</code>: add/remove/build cập nhật atomically <code>current_graph</code> + <code>agent_specs</code> + projection <code>team_proposal</code>; mọi op-agent hai phía có counterpart sau khi normalize raw/slug ID; governance NON_OP bỏ qua bằng canonical public classifier.</li>
+      <li><code>project_spec_edit</code>: param edit cập nhật atomically <code>agent_specs</code> + embedded <code>team_proposal.agents[].agent_spec</code>; <code>current_graph</code> topology-only nên giữ nguyên.</li>
+      <li>Transaction dùng <code>SELECT … FOR UPDATE</code> hoặc optimistic compare-and-set trên expected <code>draft_version</code>. Read → validate → trial invalidation → write → version bump → receipt trong cùng transaction; conflict/validation/no-op không emit event.</li>
+      <li>Sau commit mới phát <code>draft_updated</code> với canonical fields: <code>analysis</code>, <code>agent_specs</code>, <code>team_proposal</code>, <code>current_graph</code>, <code>trial_status</code>. Audit và mutation receipt mang cùng <code>action_id</code>.</li>
+    </ul>
+    <p>Mọi writer (graph-ops route, chat tools, <code>edit_agent_spec</code>, <code>build_team</code>) gọi write door thay vì tự <code>store.update</code>/<code>_sync_config_drafts</code>. Không giữ read-modify-write dựa trên snapshot <code>sess</code> cũ ngoài transaction.</p>
+
+    <h3>4.5 — Chat tools: reuse canonical, không bespoke (R-3, R-4, R-5, R-6)</h3>
+    <table>
+      <tr><th>Nhu cầu</th><th>Cơ chế target (reuse)</th><th>Canonical path</th></tr>
+      <tr><td>Sửa op-chain params (điều kiện/cột/giá trị)</td><td>Tool mới <code>edit_agent_operations</code> (tên chốt ở impl) gọi <code>prepare_spec_edit</code></td><td><code>_teams_spec.prepare_spec_edit</code> + <code>validator.validate_agent_spec</code> — CÙNG path <code>PATCH /agents/{id}/spec</code></td></tr>
+      <tr><td>Thêm/bớt agent giữ invariant</td><td><code>apply_draft_operations</code> nhận op contract đầy đủ; canonical synthesizer tạo + validate op rồi mới gọi <code>op_to_agent</code>; thiếu/mơ hồ → ask/refuse</td><td><code>operation_synthesizer</code>/<code>work_chain</code> vocabulary → <code>op_to_agent</code> wrapper → <code>reconcile_membership</code></td></tr>
+      <tr><td>Model nhìn thấy op-chain</td><td><code>get_current_draft</code> projection thêm <code>operations</code></td><td><code>platform_context.exec_get_current_draft</code></td></tr>
+      <tr><td>Không silent-success</td><td>Loop <code>_agentic_turn</code> gate final reply bằng mutation receipt khớp action/target; receipt cuối thất bại không bị receipt trước che</td><td><code>chat_agent.py</code> + transactional write door receipt; <code>draft_events</code> chỉ là transport, không phải proof</td></tr>
+    </table>
+    <p class="muted"><strong>Lưu ý (OQ-4 DISSOLVED):</strong> op-chain edit CHỈ chạm <code>agent_specs</code> + projection proposal qua <code>project_spec_edit</code>; graph topology không đổi. Membership reconcile chỉ dùng cho add/remove/build.</p>
+    <p><strong>Fail-loud contract (R-4) <span class="lock">OQ-2 REFINED</span>:</strong> hậu kiểm deterministic dựa mutation receipt, không dựa prompt và không chỉ kiểm tra "có event". Nếu receipt không khớp request, <code>changed=false</code>, conflict hoặc validation fail, server tạo completion an toàn nói rõ chưa thực hiện. System prompt chỉ phụ trợ.</p>
+    <p><strong>Rule-coverage = DRIFT check, KHÔNG phải LLM-completeness (R-10 REFINED 2026-08-18):</strong> coverage tính bằng cổng deterministic trên <em>rule được analyzer gán cho op</em>, không phải mọi <code>business_rule</code>. <code>required</code> = union <code>detailed_operations[].source_br</code> ∩ rule-id hợp lệ (analyzer nói op nào lo rule nào); <code>covered</code> = rule mà team dựng thực sự mang (op / acceptance_criteria / provenance <code>source_br</code>). Chặn activate CHỈ khi một rule đã-gán bị <em>drop</em> (edit xoá logic đang thực thi — đúng hazard Model A). Rule governance/decision/scheduling (vd "escalate CFO", "thứ 2 lấy D-3..D-1") do <code>human_gates</code>/<code>decision_points</code> lo, KHÔNG do op → ngoài scope op-coverage; đòi op phủ chúng sẽ false-block mọi team. Khớp <code>harness-first §Invariant-2</code>: engineer cổng harness deterministic, KHÔNG đuổi theo "làm LLM đủ" (vòng lặp bất khả). Chưa dựng team (no <code>agent_specs</code>) → coverage N/A (activate tự có NO_GRAPH/NEEDS_SPEC gate). Impl: <code>services/runtime/ai/rule_coverage.py::evaluate_rule_coverage</code>; heuristic "dump tất cả rule-id, cap 3, chỉ detect/reconcile" (thứ gây full-block) đã bỏ.</p>
+
+    <h3>4.6 — Intent SoT &amp; coverage validation (R-10) <span class="lock">OQ-6 DECIDED — MODEL A</span></h3>
+    <p><code>analysis</code> sở hữu WHAT/WHY; team/spec/graph sở hữu HOW. Team edit không ghi ngược business rules. Chat phải phân loại yêu cầu trước mutation:</p>
+    <ul>
+      <li><strong>Intent mutation:</strong> user nói rõ thêm/bỏ/đổi yêu cầu nghiệp vụ → <code>submit_refined_analysis</code>; team hiện tại thành stale và cần re-propose/reconcile theo flow đã có.</li>
+      <li><strong>Implementation mutation:</strong> user đổi cách chia agent, op params hoặc topology → chỉ sửa team; analysis giữ nguyên.</li>
+      <li><strong>Ambiguous:</strong> ví dụ "bỏ agent lọc ngày" có thể là bỏ requirement hoặc thay implementation → <code>ask_user</code>, không đoán.</li>
+      <li>Validation component tính coverage <code>covered|uncovered|ambiguous</code> giữa business-rule IDs và executable operations. Coverage dùng provenance ID có cấu trúc; text similarity/name matching không có authority. Uncovered/ambiguous rule được surface và chặn activate.</li>
+    </ul>
+
+    <h3>4.7 — /propose overwrite: tuân thủ <code>proposeStale</code> sẵn có (R-8, R-9) <span class="lock">OQ-3 DECIDED</span></h3>
+    <p>KHÔNG xây machinery mới. Cơ chế đã tồn tại và đã verify: chat refine analysis → <code>SET_ANALYSIS</code> đặt <code>proposeStale=true</code> (<code>draftReducer.ts:461</code>) → banner + card dimmed (<code>ProposePhase.tsx:79-82</code>) → bấm đề xuất lại phải <code>window.confirm</code> (<code>TeamCreation.tsx:927-930</code>). Auto-propose skip confirm chỉ ở lần analyze đầu (chưa có edit để mất). <strong>Yêu cầu:</strong> mọi đường mới trong spec này (chat op-chain edit, chat add_agent) phải để cơ chế đó chạy đúng, không bypass; và verify câu confirm nói rõ chỉnh sửa sẽ bị dựng lại/mất.</p>
+
+    <h3>4.8 — Technology verification (Context7)</h3>
+    <p>Thay đổi này <strong>KHÔNG thêm dependency ngoài mới</strong> — chỉ nối lại các module nội bộ đã có (<code>prepare_spec_edit</code>, <code>op_to_agent</code>, <code>directive_engine</code>, <code>build_workflow_definition</code>, <code>chat_agent</code>). Do đó Context7 external-version check là N/A cho quyết định kiến trúc ở đây.</p>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>(không có lib mới)</td><td>—</td><td>—</td><td><span class="muted">N/A — internal wiring</span></td></tr>
+    </table>
+    <p class="muted">Lưu ý: theo <code>review-quality §5.2</code>, khi implement (đụng Anthropic tool-use schema, FastAPI/pydantic ở route, React ở FE) reviewer VẪN phải chạy Context7 verify version/API đang dùng còn current — ghi vào Reviewer Log lúc đó, KHÔNG bỏ qua.</p>
+
+    <h3>4.9 — E2E remediation (R-13..R-16) — 2026-08-19</h3>
+    <h4>R-13 · Card order theo topo (1.1)</h4>
+    <p>Trong <code>reconcile_membership_projection</code> (và read-projection <code>teamGet</code>), sắp <code>team_proposal.agents</code> theo topo suy từ <code>current_graph.edges</code> (Kahn/topological), governance NON_OP giữ nguyên tương đối. Card và canvas cùng một thứ tự luồng. Không đụng composer.</p>
+    <h4>R-14 · Splice data-flow khi add_agent (1.3)</h4>
+    <p>Trong <code>build_graph_operations_patch</code> nhánh <code>add_agent</code> với <code>insert_after=X</code>: sau khi tạo spec agent mới (input = output của X), tìm MỌI consumer cũ đọc output của X (trước khi chèn) và rewire <code>input_ref</code> của chúng sang output agent mới — song song với edge reconnect directive_engine đã làm. Giữ DAG nhất quán giữa edges và refs; fan-out nhiều consumer thì rewire tất cả; không resolve được ref thì fail-loud (<code>DraftInvariantError</code>), không bịa. Root cause bug: trước đây chỉ nối edges, ref của <code>report_output</code> vẫn trỏ upstream cũ → agent chèn bị bỏ qua + nhận <code>None</code>.</p>
+    <h4>R-15 · Giữ đội khi quay lại Tuyển dụng (1.4)</h4>
+    <p>BE đã đúng (persist + <code>/propose</code> short-circuit theo <code>proposal_input_hash</code>). Sửa FE: đường điều hướng Tuyển dụng→Đề xuất khi <code>!proposeStale</code> chỉ <code>SET_PHASE</code> (đã có); truy vết + chặn dispatch làm agents về bản cũ (nghi ngờ re-analyze/stale reducer khi vào lại recruit). Chỉ "Dựng đội" (proposeStale + confirm) mới recompose.</p>
+    <h4>R-16 · Intent writeback có kiểm soát (2.1, Model A REFINED)</h4>
+    <p>Điểm mấu chốt generic-tier: intent update PHẢI đến <strong>từ lời user</strong> (grounded), KHÔNG suy-ngược từ op-chain (đó là silent-wrong Model A né). Cơ chế:</p>
+    <ul>
+      <li>Bước chat phân loại request: <em>intent-bearing</em> (thêm việc mới / đổi điều kiện nghiệp vụ) · <em>structural</em> (tách/gộp/đổi thứ tự/đổi tên) · <em>ambiguous</em>.</li>
+      <li>Intent-bearing → gọi <code>submit_refined_analysis</code> (canonical intent door) thêm/sửa 1 business rule diễn đạt bằng lời user, có ID ổn định + <code>source_br</code> nối tới op vừa dựng (để coverage-gate còn nghĩa) → rồi mới dựng/sửa bước. Analysis vẫn là SoT duy nhất; đội DERIVED.</li>
+      <li>Structural → chỉ team tools, mô tả bất biến.</li>
+      <li>Ambiguous (đặc biệt <em>xoá</em> agent) → <code>ask_user</code>, không tự quyết bỏ rule.</li>
+      <li>Hệ quả: chat ở bước nào thì mô tả (render ở Tuyển dụng) cũng phản ánh; "Dựng đội" khớp mô tả. Bảo toàn YÊU CẦU qua rebuild (composer có thể decompose khác về CẤU TRÚC — chấp nhận, miễn phủ đủ rule).</li>
+    </ul>
+    <p class="muted">Ranh giới an toàn: cấm reverse-map op→rule bằng text-similarity; rule mới luôn từ utterance user; coverage-gate (<code>rule_coverage</code>) vẫn là drift-check trên rule analyzer-attributed nên rule chat-thêm phải mang <code>source_br</code> để không tự-block.</p>
+  </section>
+
+  <!-- ═══════════════════════ TASKS ═══════════════════════ -->
+  <h2>Tasks — DAG <span class="ok">APPROVED · IMPLEMENTED (verification pending)</span></h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Layer</th><th>Req</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Tài liệu-hóa SoT và tạo canonical helpers: normalize raw/slug agent ID; public NON_OP classifier từ taxonomy; comment/assert vai trò <code>analysis</code>/<code>agent_specs</code>/<code>current_graph</code>/<code>team_proposal</code>/<code>definition</code>.</td><td>BE</td><td>R-1,R-2,R-10,R-11</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>Xây transactional draft mutation write door dùng row-lock hoặc optimistic CAS: atomic read/validate/write, trial invalidation, một version bump, audit + mutation receipt, emit event sau commit. Expose <code>reconcile_membership</code> và <code>project_spec_edit</code>; gộp <code>_sync_config_drafts</code>.</td><td>BE+DB</td><td>R-7,R-12</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>Chốt + implement canonical add-agent op contract: structured kind/params/input refs/output/insertion/provenance; synthesis qua vocabulary/synthesizer hiện có, validate trước <code>op_to_agent</code>; thiếu/mơ hồ → ask/refuse. Không coi <code>config</code> graph là executable op.</td><td>BE</td><td>R-6</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-3b</td><td>Enforce membership invariant trong add/remove/build qua <code>reconcile_membership</code>: spec+node+proposal cùng ID canonical; remove không đụng analysis business rules; governance NON_OP không bị tính/xóa nhầm.</td><td>BE</td><td>R-2,R-6,R-10,R-11</td><td>T-2,T-3</td><td>✅</td></tr>
+      <tr><td>T-4</td><td>Chat tool sửa op-chain: <code>edit_agent_operations</code> → <code>prepare_spec_edit</code> + validator + leftover-gate redaction → <code>project_spec_edit</code>. Graph topology bất biến.</td><td>BE</td><td>R-3,R-7</td><td>T-2</td><td>✅</td></tr>
+      <tr><td>T-5</td><td><code>get_current_draft</code> projection thêm <code>operations</code> per op-agent (đủ params để model ground điều kiện); giữ redaction PII.</td><td>BE</td><td>R-5</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-6</td><td>Fail-loud mutation receipt: receipt per action/target với changed fields + versions; <code>_agentic_turn</code> gate final reply bằng receipt khớp, không bằng sự tồn tại của <code>draft_events</code>; multi-tool failure/no-op/conflict không silent-success.</td><td>BE</td><td>R-4,R-12</td><td>T-2,T-4</td><td>✅</td></tr>
+      <tr><td>T-7</td><td>Model A intent/implementation routing: intent mutation dùng <code>submit_refined_analysis</code> + stale; implementation mutation không sửa analysis; ambiguity dùng <code>ask_user</code>. Thêm deterministic rule-coverage validator/provenance và activate gate cho uncovered/ambiguous.</td><td>BE+FE</td><td>R-8,R-9,R-10</td><td>T-1,T-2,T-3b</td><td>✅</td></tr>
+      <tr><td>T-8</td><td>Chuẩn hóa realtime boundary BE↔FE: canonical changed_fields; graph/spec HTTP writer và chat cùng bump/emit sau commit; DraftState reload đúng agents/graph/analysis; form Đặc tả reflect op-chain; i18n banner/confirm/coverage errors.</td><td>BE+FE</td><td>R-3,R-6,R-8,R-9,R-12</td><td>T-2,T-4,T-7</td><td>✅</td></tr>
+      <tr><td>T-9</td><td>Tests: unit invariant/projection/raw↔slug/NON_OP/op synthesis/receipt/coverage; Postgres concurrency (hai writer, CAS conflict, rollback, event-after-commit); multi-tool/no-op fail-loud; E2E kind cho op edit, add/remove, ambiguous intent, stale/confirm, coverage activate gate; regression classic wizard.</td><td>Test</td><td>tất cả</td><td>T-3..T-8</td><td>✅ PG-verified (coherence 20/20 · pg 3/3 · chat 4/4 fail-loud) + 2 P1 review fix (fail-loud per-target, build_team CAS)</td></tr>
+      <tr><td>T-10</td><td>R-13: sắp card Đề xuất theo topo <code>current_graph.edges</code> trong reconcile + read-projection; governance NON_OP giữ vị trí. Unit test topo order (agent chèn giữa không rớt cuối).</td><td>BE</td><td>R-13</td><td>T-2</td><td>✅ PG-verified (coherence 22/22; card order topo)</td></tr>
+      <tr><td>T-11</td><td>R-14: <code>build_graph_operations_patch.add_agent</code> rewire input_ref của consumer cũ của upstream sang output agent mới (splice data-flow), fan-out phủ hết, fail-loud khi không resolve. Test coherence (ref splice) + PG/E2E (trial pass, hết NoneType).</td><td>BE</td><td>R-14</td><td>T-2,T-10</td><td>✅ PG-verified (report reads new agent output; edges+refs nhất quán). E2E trial-pass chờ B chạy trên kind.</td></tr>
+      <tr><td>T-12</td><td>R-15: giữ đội khi quay lại Tuyển dụng không rebuild. <strong>Không cần đổi FE</strong> — điều hướng dùng <code>SET_PHASE</code> (không đụng agents) + <code>handlePropose !proposeStale</code> short-circuit; BE giữ đội (hash khớp). Reset user thấy trước đây = đường "Dựng đội" (recompose từ mô tả), nay R-16 bảo toàn yêu cầu.</td><td>FE</td><td>R-15</td><td>—</td><td>✅ Xác minh bằng đọc mã (nav+reducer). Nếu E2E vẫn tụt khi KHÔNG bấm Dựng đội → trace tiếp.</td></tr>
+      <tr><td>T-13</td><td>R-16: chat classification intent/structural/ambiguous; intent-bearing phải cập nhật intent từ lời user VÀ implementation canonical của lane hiện tại (<code>intake_spec.intake.transforms</code> trước build, hoặc <code>agent_specs[].operations</code> sau build); structural giữ analysis; ambiguous ask_user. Completion chỉ thành công khi có receipt cho đủ target và read-after-write xác nhận công thức persisted đúng.</td><td>BE+FE</td><td>R-16</td><td>T-2,T-11</td><td>🔄 CODE + PG + FE + senior-review DONE; <strong>kind E2E PENDING</strong> (chưa deploy image mới, chưa repro <code>ts_d25618fdc340</code> qua ingress + real-LLM — theo rule "không đổi done chỉ vì unit/scripted test pass"). Tool mới <code>apply_requirement_change</code> commit intent + mọi lane thực thi đang có (<code>intake_spec.intake.transforms</code> trước build / <code>agent_specs[].operations</code> sau build) trong MỘT <code>mutate_draft</code> transaction; thiếu lane fail-loud + rollback trước <code>merge()</code>; semantic <code>submit_refined_analysis</code> bị chặn khi có structured intake (<code>REQUIREMENT_CHANGE_NEEDS_ATOMIC_TOOL</code>). Completion gate + read-after-write test xanh trên PG thật (chat_agent 6/6; ba file targeted 49/49). Boundary BE↔FE (<code>changed_fields</code>→<code>intake_spec</code>→<code>intakeRefreshVersion</code>→IntakePanel remount) khớp + FE regression xanh (12/12). <strong>Follow-up ngoài diff:</strong> per-turn <code>undo</code> chỉ khôi phục <code>analysis</code> → drift ngược nếu undo (TD-0170, P1).</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. Owner mặc định M (AI first-pass), A (human) approve L3+ theo <code>bmad.md</code>.</p>
+  </section>
+
+  <!-- ═══════════════════════ VERIFICATION ═══════════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <p>E2E BẮT BUỘC qua kind cluster (<code>deploy.md §11</code>) — không uvicorn/pytest đơn lẻ (bypass ingress/SSE/store).</p>
+    <ul>
+      <li><strong>R-3 (op-chain edit):</strong> tạo team lọc excel → chat "đổi điều kiện cột đơn hàng từ shop thành khác 'N/A'" → mở form Đặc tả agent lọc → thấy <code>operations[].params</code> đổi đúng; build definition phản ánh; round-trip không drop sibling param.</li>
+      <li><strong>R-2/R-6 (add agent):</strong> chat "thêm agent lọc cột Ngày đặt hàng = hôm nay" → card Đề xuất VÀ canvas Orchestrate CÙNG hiện agent mới với op-chain thật; hoặc (nếu chọn needs_spec) surface rõ + activate bị chặn. <code>agent_specs</code> và <code>current_graph</code> cùng tập op-agent.</li>
+      <li><strong>R-10 (Model A):</strong> xóa/tách/thêm implementation agent không tự sửa business rules; "bỏ agent lọc ngày" mơ hồ → hỏi lại; user nói rõ "bỏ yêu cầu lọc ngày" → analysis đổi + team stale. Uncovered/ambiguous coverage surface fail-loud và chặn activate.</li>
+      <li><strong>R-4 (fail-loud):</strong> yêu cầu vượt tool, no-op, conflict hoặc tool thứ hai fail sau tool thứ nhất success → receipt không khớp/không changed → final reply KHÔNG nói "đã làm"; không emit event cho mutation chưa commit.</li>
+      <li><strong>R-7/R-12 (transaction + boundary):</strong> add/remove/build giữ ba team field coherent; spec-edit chỉ đổi specs+proposal, graph bất biến. Hai writer Postgres đồng thời không lost update/version trùng; conflict rollback; event canonical phát sau commit và FE hydrate đúng.</li>
+      <li><strong>R-6/R-11:</strong> add-agent op có kind/params/refs hợp lệ trước <code>op_to_agent</code>; raw↔slug identity match; NON_OP governance không bị đòi spec hoặc xóa nhầm.</li>
+      <li><strong>R-8 (propose overwrite):</strong> sửa graph/spec → đổi analysis → re-propose không mất edit im lặng (theo quyết định OQ-3).</li>
+      <li><strong>Regression:</strong> reproduce chính session <code>ts_e5b9bf111654</code> flow — 3 bước không còn drift; luồng wizard classic (không chat) vẫn xanh.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════ OPEN QUESTIONS ═══════════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Đề xuất / Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td><code>current_graph</code> nên topology-only (op-chain chỉ ở <code>agent_specs</code>) hay hợp nhất op-chain vào graph node?</td><td class="ok">DECIDED: <strong>topology-only</strong> — op-chain chỉ ở <code>agent_specs</code> (B đồng ý).</td><td>2026-08-18</td></tr>
+      <tr><td>OQ-2</td><td>Fail-loud (R-4): dùng hậu kiểm deterministic ở loop, hay chỉ system-prompt rule, hay cả hai?</td><td class="ok">DECIDED, REFINED: <strong>hậu kiểm deterministic bằng mutation receipt khớp action/target</strong> + prompt phụ trợ; <code>draft_events</code> không phải bằng chứng thành công.</td><td>2026-08-18</td></tr>
+      <tr><td>OQ-3</td><td>/propose overwrite khi analysis đổi (R-8): authoritative-built vs confirm vs merge?</td><td class="ok">DECIDED: <strong>dùng cơ chế <code>proposeStale</code> banner + confirm SẴN CÓ</strong> (đã verify tồn tại, phủ đường chat refine). Đường mới phải tôn trọng, không bypass. Không xây machinery mới.</td><td>2026-08-18</td></tr>
+      <tr><td>OQ-4</td><td>Op-chain edit có nên thành một directive op mới (<code>update_operation</code>) trong <code>directive_engine</code> để graph-ops route lẫn chat dùng chung, hay chỉ chat gọi <code>prepare_spec_edit</code> trực tiếp?</td><td class="ok">DISSOLVED: với topology-only (OQ-1), sửa param CHỈ chạm <code>agent_specs</code> — sơ đồ không đổi, không có gì lệch với graph. Chat gọi thẳng <code>prepare_spec_edit</code> (path form Đặc tả). KHÔNG cần directive op mới.</td><td>2026-08-18</td></tr>
+      <tr><td>OQ-5</td><td>Scope: spec này chỉ chat-agent coherence, hay gộp luôn chuẩn hoá edit-surface graph-ops/directive? (tránh phình PR)</td><td class="ok">DECIDED: <strong>giữ scope chat-agent + reconcile chung</strong>; chuẩn hoá edit-surface khác tách spec riêng nếu lớn (B đồng ý).</td><td>2026-08-18</td></tr>
+      <tr><td>OQ-6</td><td>Team edit có tự sửa <code>analysis.business_rules</code> không?</td><td class="ok">DECIDED bởi B: <strong>Model A — KHÔNG</strong>. <code>analysis</code> là Intent SoT; team là implementation. Intent mutation làm team stale; implementation mutation giữ analysis; ambiguity phải hỏi; coverage validator fail-loud.</td><td>2026-08-18</td></tr>
+      <tr><td>OQ-7</td><td>Chống lost update/version trùng bằng row-lock hay optimistic CAS?</td><td class="ok">DECIDED ở contract: write door BẮT BUỘC transaction-safe bằng <strong>row-lock hoặc optimistic CAS</strong>; implementation chọn pattern khớp repo sau khi verify Postgres path, nhưng conflict phải fail-loud và event chỉ sau commit.</td><td>2026-08-18</td></tr>
+      <tr><td>OQ-8</td><td><code>op_to_agent</code> có tự sinh executable op cho add-agent không?</td><td class="ok">DECIDED: <strong>KHÔNG</strong>; đây chỉ là wrapper. Canonical synthesizer/vocabulary tạo+validate op contract đầy đủ trước; thiếu/mơ hồ → ask/refuse, không bịa config.</td><td>2026-08-18</td></tr>
+      <tr><td>OQ-9</td><td>Một reconcile function cho mọi mutation hay operation-specific dưới một write door?</td><td class="ok">DECIDED: <strong>một transactional write door, hai operation</strong>: <code>reconcile_membership</code> và <code>project_spec_edit</code>. Giải quyết mâu thuẫn giữa topology-only và yêu cầu mọi writer coherent.</td><td>2026-08-18</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════ REFERENCES ═══════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <h4>Steering (north-star + application)</h4>
+    <ul>
+      <li><code>.kiro/steering/rules.md §0</code> — Tool + Context component gap; fail-loud, no per-case.</li>
+      <li><code>.kiro/steering/rules.md §3.4-3.6</code> — INV-1 (single SoT DraftState), INV-2 (1 shared op-chain edit surface).</li>
+      <li><code>.kiro/steering/rules.md §3</code> — generic tier, no bespoke path.</li>
+      <li><code>.kiro/steering/rules.md §8</code> §5.3 (Boundary Shape), §5.2 (Context7 khi implement).</li>
+    </ul>
+    <h4>Specs liên quan</h4>
+    <ul>
+      <li><code>docs/specs/teams-new-state-single-source-of-truth.html</code> — SoT tầng FE (spec này nối tiếp tầng backend sub-store).</li>
+      <li><code>docs/specs/teams-agent-spec-per-agent-opchain.html</code>, <code>teams-new-ai-native-redesign.html</code>, <code>teams-unified-flow.html</code>.</li>
+    </ul>
+    <h4>Code (path:line then verified)</h4>
+    <ul>
+      <li>Chat loop/tools: <code>services/runtime/ai/chat_agent.py</code>, <code>chat_agent_tools.py</code> (<code>apply_draft_operations</code> :233, <code>build_team</code> :333+, <code>submit_refined_analysis</code>).</li>
+      <li>Chat read/tool defs: <code>services/runtime/ai/platform_context.py</code> (<code>CHAT_TOOLS</code>, <code>exec_get_current_draft</code>).</li>
+      <li>Graph engine: <code>services/runtime/ai/directive_engine.py</code> (<code>_APPLIERS</code>, <code>apply_operations</code>).</li>
+      <li>Graph-ops + sync: <code>services/api/routes_teams_directives.py</code> (<code>post_graph_operations</code> :~380, <code>_sync_config_drafts</code> :333).</li>
+      <li>Spec edit path: <code>services/api/routes_teams_specs.py</code> (<code>edit_agent_spec</code>), <code>services/api/_teams_spec.py</code> (<code>prepare_spec_edit</code>, <code>find_agent_spec</code>).</li>
+      <li>Propose + composer: <code>services/api/routes_teams_propose.py</code> (:166 short-circuit, :285 overwrite), <code>services/runtime/ai/team_compose.py</code> (<code>compose_team_from_analysis</code> :251), <code>_agent_factory.op_to_agent</code>.</li>
+      <li>Compile: <code>services/runtime/ai/spec_workflow.py</code> (<code>build_workflow_definition</code> :575).</li>
+      <li>Draft read/hydrate: <code>services/api/routes_teams_drafts.py</code> (<code>get_draft</code> :208), FE <code>services/ui/src/lib/api/teams.ts</code> (<code>teamGet</code> — <code>agents = team_proposal.agents</code>, <code>graph = current_graph</code>), <code>services/ui/src/pages-next/teamCreation/draftReducer.ts</code>.</li>
+      <li>Transactional store boundary: <code>services/api/teams_session_store.py::TeamsSessionStore.update</code> (hiện là shallow JSONB merge; implementation phải thêm named transactional/CAS mutation path, không read-modify-write ngoài transaction).</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════ REVIEWER LOG (append-only) ═══════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-08-18</h3>
+    <p><strong>Trạng thái:</strong> Spec draft, CHƯA implement, CHƯA chạy senior-review/test. Không có code nào bị thay đổi bởi spec này. Senior review + Context7 freshness + boundary-shape + test sẽ chạy SAU khi Requirements/Design/Tasks được approve và code được implement (theo <code>review-quality.md §5</code>). Không tuyên bố done cho bất kỳ task nào.</p>
+    <h3>Pass 2 — 2026-08-18</h3>
+    <p><strong>Pre-approval architecture review:</strong> incorporated all findings: [P0] transactional concurrency/version/event contract; [P1] op synthesis before <code>op_to_agent</code>; [P1] Model A Intent SoT; [P1] mutation receipt fail-loud; [P1] split membership reconcile vs spec projection; [P1] HTTP/chat writer boundary parity; [P2] canonical NON_OP taxonomy. B selected Model A. Spec remains CHỜ APPROVE; no production code or tests changed/run.</p>
+    <h3>Pass 3 — 2026-08-18</h3>
+    <p><strong>Implementation + self-review:</strong> T-1..T-8 wired. Review fixes included trial invalidation for intent edits, fresh-snapshot membership validation on build/propose, concurrent secret/spec edit fail-loud handling, shared <code>/validate</code>↔<code>/activate</code> rule-coverage gate, FE coverage hydration/banner, and router splits required by code-health. Static verification: Python compile + Ruff + <code>git diff --check</code> pass; 12/12 pure coherence tests pass; UI TypeScript + targeted ESLint pass; Vitest 122/122 pass. PostgreSQL integration/concurrency and kind E2E were not run: Kubernetes API timed out and local port 5433 was closed; per B, no rebuild/deploy was performed. Context7 capability was unavailable in this environment; no new dependency/API was introduced. Reviewer sub-agent was not used because the active orchestration policy prohibited delegation without an explicit user request; this pass is a self-review, not a claimed independent senior approval.</p>
+    <h3>Pass 4 — 2026-08-18</h3>
+    <p><strong>Post-review fixes (findings #1–#3, #5–#6):</strong> (1) <code>rule_coverage.evaluate_rule_coverage</code> now counts ALL authoritative BR-trace carriers (<code>provenance.source_br</code> + <code>operations[].source_br</code> + <code>acceptance_criteria[].source_br</code>) — the last was missing, which could falsely mark a valid team's rule <em>uncovered</em> and block activate; +2 unit tests. (2) Added <code>services/tests/test_teams_draft_mutations_pg.py</code> — the missing concurrency detector (two-writer <code>FOR UPDATE</code> serialization proof + build-error rollback, PG-gated). (3) Corrected the stale "In-memory" docstring on the chat fixture (store is PG-only). (5) FE <code>draft_updated</code> test fixtures updated to canonical <code>changed_fields</code>. (6) <strong>Scope-B fold (partial):</strong> <code>_approve_spec_directive</code> (<code>routes_teams_directives.py</code>) migrated to the transactional write door (<code>mutate_draft</code> + <code>project_specs_to_proposal</code>) so a chat-directive spec edit updates <code>agent_specs</code> AND its <code>team_proposal</code> projection atomically — closing a stale-card drift in the SAME class as this spec's root cause. The remaining directive GRAPH lane (graph <code>approve_directive</code>/<code>undo_directive</code> membership reconcile + <code>_sync_config_drafts</code>) stays deferred per OQ-5 and is tracked as <strong>TD-0168</strong> (P2, MEDIUM-HIGH blast radius → separate spec). Static verification: Ruff + diagnostics clean; <code>evaluate_rule_coverage</code> verified standalone; FE ESLint + Vitest (touched file) pass. PostgreSQL suite + kind E2E still pending the user's rebuild (unchanged from Pass 3).</p>
+    <h3>Pass 5 — 2026-08-18 (PG-verified)</h3>
+    <p><strong>Ran the gates on real Postgres (kind PG via port-forward) — found + fixed 4 real regressions the branch's own changes introduced, then redesigned the coverage gate (R-10 REFINED).</strong></p>
+    <ul>
+      <li><strong>[P1] GRAPH_INVALID contract erased.</strong> The write-door raised a generic <code>DRAFT_INVARIANT_INVALID</code> with a joined string, so the chat tool_result + <code>/graph/operations</code> route lost the structured <code>validation_errors[]</code> the model's repair loop reads. Added <code>DraftGraphInvalidError</code> (carries the list); executor + route preserve <code>{error:'GRAPH_INVALID', validation_errors:[…]}</code>. +regression test.</li>
+      <li><strong>[P1] spec-edit 4xx→5xx contract.</strong> <code>project_spec_edit</code> refusals (schema-invalid / not-found) degraded to a generic <code>WORKFLOW_CONTRACT_INVALID</code>. Added <code>DraftSpecEditRefused</code> (carries the outcome); the 3 spec routes re-raise <code>spec_validation_problem</code> (structured 422/404) as before.</li>
+      <li><strong>[P1] membership-assert over-strict.</strong> <code>build_graph_operations_patch</code> asserted coherence on EVERY op, so a topology-only op (drag/edge) on a legacy session with pre-existing drift was blocked. Now asserts ONLY when the op mutated membership (add/remove agent) — the invariant is a post-condition of a membership change, not a heal-all gate. +regression test.</li>
+      <li><strong>[P2] stale monkeypatch.</strong> <code>test_routes_teams_graph_operations</code> patched the rate-limiter on the OLD directives module after the route split; retargeted to <code>routes_teams_graph_operations</code>.</li>
+      <li><strong>[P0-scope] coverage gate false-block (R-10 REFINED).</strong> The hard-block required EVERY <code>business_rule</code> to be op-covered, but the analyzer emits governance/scheduling rules (BR-01/02/04/07 in the finance mock) that no data op implements → every finance team blocked at activate. Redesigned <code>evaluate_rule_coverage</code> to a deterministic DRIFT check over analyzer-attributed rules only (<code>detailed_operations[].source_br</code>) — blocks only when an attributed rule is dropped; N/A when no team yet. Composer untouched (low blast radius).</li>
+    </ul>
+    <p><strong>Also folded (review remediation):</strong> finding #1 concurrency detector (PG <code>FOR UPDATE</code> serialization + rollback, 2/2), #2 fixture docstring, #3 coverage AC-carrier, #5 FE canonical fields, Mảnh A (<code>_approve_spec_directive</code> via write door), and shrank <code>chat_agent_tools.py</code> 503→496 LOC by extracting <code>_queue_receipt</code> (DRY, guardrail).</p>
+    <p><strong>Test results (real PG):</strong> coherence 18/18 · concurrency 2/2 · chat_agent 19/19 · graph_operations 9/9 · Cluster A (ContractValidate+Activate+PublishGate+tenant_isolation) 51/51 · routes_teams+trial+unified_flow+spec_generator 183/184. The 1 fail = <code>test_hash_is_stable_across_processes</code> = Windows-console cp1252 <code>UnicodeEncodeError</code> in a subprocess (environmental, unrelated to this change; green on Linux CI). Full Linux CI suite + kind E2E UI still pending the user.</p>
+    <h3>Pass 6 — 2026-08-19 (pre-golive review remediation, 2 P1)</h3>
+    <p><strong>Senior review của B đã tìm + đóng 2 P1 trong bộ code Pass 3–5, verify trên PG thật.</strong></p>
+    <ul>
+      <li><strong>[P1] Fail-loud chỉ xét mutation cuối.</strong> Guard <code>run_chat_turn</code> dùng <code>mutation_results[-1]</code> → một mutation FAIL <em>trước</em> bị che bởi mutation SUCCESS <em>sau</em> ở target khác. Đổi sang ledger keyed theo <code>(action, target)</code> last-wins; guard = <code>not all(outcomes.values())</code>. Retry cùng target (fail→success) vẫn sạch. +2 detector test (early-fail-not-masked, same-target-retry-recovers).</li>
+      <li><strong>[P1] build_team stale-write.</strong> <code>build_team</code> compose ngoài lock rồi ghi, chỉ guard bằng analysis-hash (bỏ sót graph/spec đổi đồng thời). Thêm optimistic CAS generic <code>mutate_draft(expect_version=…)</code> + <code>DraftStaleError</code>; build_team truyền version quan sát trước compose → concurrent commit ⇒ fail-loud <code>DRAFT_STALE</code>, không clobber. +2 detector test (pure fake-store + PG race).</li>
+    </ul>
+    <p><strong>Test (real PG, foreground):</strong> coherence 20/20 (+2 CAS) · draft_mutations_pg 3/3 (+1 stale race) · chat_agent fail-loud 4/4 (+2). Ruff + diagnostics 6 file clean.</p>
+    <h3>Pass 7 — 2026-08-19 (E2E findings → R-13..R-16, implemented + PG-verified)</h3>
+    <p><strong>B chạy kind E2E (session <code>ts_a15bc04d2491</code>) và duyệt fix cả 4.</strong> Chẩn đoán từ DB/log thật: (1.1) card Đề xuất theo thứ tự append, không topo → R-13; (1.3) trial lỗi thật là <code>transform expects a DataFrame, got NoneType</code> (KHÔNG phải sai tên cột) vì <code>report_output</code> vẫn đọc <code>transform_0_filter_out</code>, agent chèn bị bỏ qua → R-14; (1.4) BE giữ đúng 4 agent + hash khớp → reset là đường "Dựng đội" recompose → R-15/R-16; (2.1) B chọn intent-writeback (Model A REFINED) → R-16.</p>
+    <ul>
+      <li><strong>R-13/R-14</strong> (BE, <code>teams_draft_mutations.py</code>): <code>topo_order_ids</code> + <code>_order_agents_by_graph</code> (card theo topo); <code>_splice_downstream_refs</code> (rewire input_ref consumer cũ của upstream → output agent mới, fan-out phủ hết). Verify: chèn giữa → <code>report</code> đọc <code>an_date_out</code>, order <code>[file, transform, an_date, report]</code>.</li>
+      <li><strong>R-16</strong> (BE, <code>chat_agent.py</code> system-prompt): phân loại REQUIREMENT/STRUCTURAL/AMBIGUOUS; requirement → <code>submit_refined_analysis</code> (rule từ lời user) rồi dựng bước; cấm reverse-engineer rule từ op. 2.1 tự thoả: recruit card render <code>business_rules</code> + FE <code>SET_ANALYSIS</code> live.</li>
+      <li><strong>R-15</strong>: không cần đổi FE (nav <code>SET_PHASE</code> giữ agents; BE giữ đội).</li>
+      <li><strong>Test-integrity (finding):</strong> <code>test_assistant_orchestration_reaches_propose</code> dùng stub proposal thiếu <code>agent_spec</code> (không khớp contract P2b — real <code>propose_team</code> embed spec) → <code>_exec_build_team</code> trả <code>COMPOSE_FAILED</code>. Sửa stub cho khớp contract (test-only). Pre-existing trên branch, lộ ra khi chạy đủ suite.</li>
+    </ul>
+    <p><strong>Test results (real kind PG, session này):</strong> coherence 22/22 · chat_agent+draft_mutations_pg 25/25 · teams_conversational_entry 20/20 · routes_teams_graph_operations 8/8 · routes_teams 96/96 — tất cả xanh. Ruff + AST sạch. E2E UI trên kind (repro thao tác thực) + chất-lượng phân-loại-LLM của R-16 còn chờ B chạy trên image vừa rebuild.</p>
+    <h3>Pass 8 — 2026-08-19 (kind trace, không fix)</h3>
+    <p><strong>[P1] R-16/T-13 vẫn INCOMPLETE, xác nhận bằng session <code>ts_d25618fdc340</code>.</strong>
+      Turn <code>trn_c260d4935cd8</code> nhận yêu cầu đổi điều kiện từ bằng sang khác. Transcript/tool audit chỉ có
+      <code>get_current_draft</code> + <code>submit_refined_analysis</code>; không có mutation cho structured intake
+      hoặc executable op-chain. PostgreSQL sau turn cho thấy <code>analysis</code> đã đổi sang <code>!= "co"</code>
+      nhưng <code>intake_spec.intake.transforms[0]</code> vẫn <code>op="==", value="co"</code>. Assistant vẫn trả
+      “đồng bộ vào đội/đã cập nhật xong”, nên đây là silent partial success chứ không phải lỗi render đơn thuần.
+      T-13 được mở lại: lane trước-build phải cập nhật intake SoT, lane sau-build phải cập nhật agent-spec SoT;
+      completion cần paired receipts + read-after-write semantic assertion. Theo yêu cầu B, pass này chỉ trace và
+      cập nhật spec, không sửa production code.</p>
+    <h3>Pass 9 — 2026-08-19 (senior review of the atomic <code>apply_requirement_change</code> fix)</h3>
+    <p><strong>Reviewed the T-13 remediation: the new atomic requirement-change tool + all wiring. Scope complete, boundaries matched, focused tests green (6/6). One cross-subsystem coherence follow-up found (out of this feature's diff) → logged TD-0170.</strong></p>
+    <ul>
+      <li><strong>Scope (R-16/T-13):</strong> ✅ <code>apply_requirement_change</code> commits intent + EVERY present executable lane (pre-build <code>intake_spec.intake.transforms</code> via <code>_apply_intake_edits</code>→<code>validate_intake</code>+<code>map_intake</code>; post-build <code>agent_specs[].operations</code> via <code>prepare_spec_edit</code>) in ONE <code>mutate_draft</code> transaction; a missing present-lane edit raises inside <code>build_patch</code> BEFORE <code>locked.merge()</code> → true rollback (verified <code>test_atomic_requirement_change_rolls_back…</code>). Semantic <code>submit_refined_analysis</code> is rejected when structured intake exists (<code>REQUIREMENT_CHANGE_NEEDS_ATOMIC_TOOL</code>). Tool registered in <code>CHAT_TOOLS</code>; leftover-redaction gated; fail-loud completion guard keyed by (action,target).</li>
+      <li><strong>Boundary shape (all OK):</strong> (a) tool <code>input_schema</code> ↔ <code>_exec_apply_requirement_change</code>/<code>_apply_*_edits</code> field-for-field (<code>intake_transform_edits[{transform_index:int,transform:obj}]</code>, <code>agent_operation_edits[{agent_id:str,operations:[obj]}]</code>); (b) receipt <code>changed_fields</code> (incl. <code>intake_spec</code>) → chat SSE <code>draft_updated</code> (both POST-stream <code>onDraftUpdated</code> and cross-tab <code>sse_bus</code> fanout) → FE <code>changedFields.includes('intake_spec')</code> → <code>intakeRefreshVersion</code> bump → <code>IntakePanel key</code> remount (FE test asserts the +1 restore-first GET delta); (c) raw <code>intake</code> from <code>get_current_draft</code> → transform edit → <code>_apply_intake_edits</code> → persisted <code>intake_spec</code> (shape matches canonical <code>routes_intake.py</code> spec: intake/mapped/overrides/definition/readiness); (d) <code>_apply_agent_edits</code>→<code>prepare_spec_edit</code>→<code>team_proposal</code> projection. <code>CANONICAL_DRAFT_FIELDS</code> covers every written field (analysis, intake_spec, agent_specs, team_proposal, trial_status).</li>
+      <li><strong>[P1] TD-0170 (out of declared diff):</strong> per-turn chat <code>undo</code> restores ONLY <code>analysis</code>, so undoing an atomic requirement change reverts intent while leaving the changed formula → mirror of the original SoT drift, silently. The undo route/FE-wiring are NOT part of this feature's changed files; fix needs a snapshot-scope decision (B) — logged, not patched.</li>
+      <li><strong>[P3] design observations (no patch):</strong> (1) the semantic-submit reject is scoped to structured intake only; a post-build classic team (agent_specs, no structured intake) can still change <code>analysis</code> alone via <code>submit_refined_analysis</code>, relying on the <code>proposeStale</code> rebuild flow (R-9/OQ-3) rather than a hard reject — deliberate per task/spec scope, noted for B. (2) When BOTH lanes are present and one lane's edit is a genuine no-op, the transaction fails with <code>NO_CHANGES</code> (fail-loud, but the message under-describes the partial-edit cause).</li>
+      <li><strong>Tech freshness:</strong> N/A — internal wiring only, no new/changed libraries (confirmed: reuses <code>mutate_draft</code>, <code>prepare_spec_edit</code>, <code>map_intake</code>, <code>validate_intake</code>, Anthropic tool-use schema unchanged). Per §4.8.</li>
+      <li><strong>Tests (Windows venv, PG DSN set, serial <code>-n 0</code>):</strong> <code>requirement_change_is_one_atomic_receipt · semantic_submit_is_rejected · atomic_requirement_change_rolls_back · last_failed_mutation · early_failed_mutation · same_target_retry</code> → 6 passed. Ruff/diagnostics clean on all 7 touched Python files.</li>
+      <li><strong>Verdict:</strong> APPROVED <em>at code level</em> (scope 100%, boundaries matched, PG + FE tests green). <strong>T-13 KHÔNG chuyển "done"</strong> — theo rule của B, hoàn tất T-13 cần <strong>kind E2E</strong>: deploy image mới (<code>scripts/deploy-fast.sh api ui</code>) rồi repro <code>ts_d25618fdc340</code> qua ingress bằng phiên structured-intake + real-LLM, xác nhận PG có cả <code>analysis</code> lẫn <code>intake_spec.intake.transforms</code> đổi cùng version/receipt và chat chỉ báo thành công SAU receipt. Đây là bước B chạy trên image vừa rebuild (như tiền lệ Pass 7).</li>
+    </ul>
+
+    <h3>Pass 10 — 2026-08-19 (kind E2E xanh → spec DONE; 3 defect còn lại đóng ở generic tier)</h3>
+    <p><strong>B chạy kind E2E trên image vừa rebuild. Ba defect lộ ra qua các session thật, tất cả đóng ở generic tier (không per-case, không workaround), verify real-PG + E2E xanh trên <code>ts_2d682deb3439</code>.</strong></p>
+    <ul>
+      <li><strong>[P0] R-14 splice bỏ sót <code>input_ref</code> (session <code>ts_58ae9c5fd76f</code>).</strong> <code>_splice_downstream_refs</code> (<code>teams_draft_mutations.py</code>) chỉ rewire <code>inputs[].name</code> của consumer cũ, KHÔNG rewire <code>operations[].input_ref</code> → op <code>report_file</code> vẫn trỏ <code>transform_0_filter_out</code> trong khi input đã đổi sang <code>an_loc_ngay_dat_don_out</code> → contract validator báo <code>UNRESOLVED_REF</code> "op input reference" (build-hard) chặn trial. Fix: rewire luôn <code>operations[].input_ref</code> (hỗ trợ cả str và list). Test <code>test_add_agent_splices_downstream_ref_and_orders_cards_by_topo</code> tăng cứng: fixture ops mang <code>input_ref</code>, assert consumer op rewire sang output agent mới.</li>
+      <li><strong>[P1] Lane intake không propagate BR-attribution (session <code>ts_8418f74c732f</code>).</strong> <code>build_from_mapped</code> dựng spec từ <code>intake.transforms[]</code> — shape KHÔNG mang <code>source_br</code> → mọi op có <code>source_br=null</code>, trong khi <code>analysis.detailed_operations[].source_br</code> attribute BR-01/BR-02 → <code>evaluate_rule_coverage</code> báo <code>BUSINESS_RULE_UNCOVERED</code> chặn oan activate dù op thực thi đúng rule. Classic lane KHÔNG dính (<code>team_compose</code> đã inherit qua <code>detailed_op_for_kind</code>). Fix generic: nâng logic classic-lane thành helper dùng chung <code>work_chain.attach_op_source_br(agent_specs, analysis)</code> (inherit theo op-kind, in-place, idempotent, no-op khi thiếu analysis); <code>build_from_mapped(..., analysis=None)</code> gọi trước khi assemble; <code>routes_intake.confirm</code> truyền <code>sess.analysis</code>. CẢ HAI lane giờ attribute rule bằng MỘT cơ chế — không LLM-dependency (harness-first: reliability từ harness, không từ "LLM đúng hơn").</li>
+      <li><strong>[P2] Portal context degrade im lặng.</strong> <code>platform_context._SECTIONS</code> khai <code>Callable[[], list[str]]</code> nhưng <code>_portal_lines(tenant_id)</code> cần arg → <code>TypeError</code> bị <code>_SOURCE_ERRORS</code> nuốt → section "Cổng dữ liệu" luôn <code>(không tải được)</code>, chat mất grounding portal (R-03). Fix: <code>_SECTIONS</code> → <code>Callable[[str], list[str]]</code>, <code>build_platform_context</code> gọi <code>loader(tenant_id)</code>, 4 loader tenant-agnostic wrap <code>lambda _tid: fn()</code>.</li>
+      <li><strong>Boundary shape:</strong> (a) <code>_splice_downstream_refs</code> producer output-name ↔ consumer <code>inputs[].name</code> ↔ consumer <code>operations[].input_ref</code> — cả 3 giờ khớp field-by-field, trace E2E qua <code>ts_2d682deb3439</code> (add_agent giữa chuỗi → trial 200, hết NoneType). (b) <code>analysis.detailed_operations[].source_br</code> (producer) ↔ <code>agent_specs[].operations[].source_br</code> (consumer của coverage gate) — khớp qua op-kind; trace: intake filter op inherit [BR-01,BR-02] → <code>evaluate_rule_coverage</code>=covered.</li>
+      <li><strong>Tests (real PG):</strong> coherence 22/22 · intake_builder 76/76 (+2: source_br inherit+covered, no-analysis byte-identical) · coherence_p6a 16/16. Ruff + diagnostics sạch 4 file (<code>teams_draft_mutations.py</code>, <code>work_chain.py</code>, <code>intake_builder.py</code>, <code>platform_context.py</code>, <code>routes_intake.py</code>).</li>
+      <li><strong>E2E (kind, session <code>ts_2d682deb3439</code>):</strong> confirm → graph/operations (add_agent) → trial → validate ĐỀU 200; log sạch (grep <code>REJECTED|UNRESOLVED_REF|BUSINESS_RULE|NoneType|Traceback</code> = 0 match). Đội chat sửa hoạt động end-to-end.</li>
+      <li><strong>Verdict:</strong> <strong>APPROVED — SPEC DONE.</strong> Toàn bộ R-1..R-16 implement + verify; T-13 hoàn tất (E2E xanh). Op-chain edit/add_agent qua chat coherent trên mọi surface; coverage gate không chặn oan; fail-loud giữ nguyên.</li>
+    </ul>
+  </section>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,603 @@
+# GitLab Pages job — publishes the hand-authored HTML documentation
+# (roadmap, ADR, sprint Plans, sprint SDDs) so reviewers can read them
+# in a browser instead of viewing raw HTML in the GitLab repo browser.
+#
+# After this job succeeds on main, the docs are served at the URL shown
+# in the project's Deploy → Pages page (typically
+# https://<group>.<pages-domain>/<project>/ on the GitLab instance).
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Pipeline creation gate.
+#
+# Company GitLab has NO shared runners; CI runs ONLY on an on-demand LOCAL docker
+# runner (registered to this project) — start it with `gitlab-runner run`. To avoid
+# auto-creating pipelines that just queue/flake with no reliable result, pipeline
+# creation is gated to an EXPLICIT opt-in: set `RUN_CI=true` (pipeline variable /
+# scheduled run) when the local runner is up. A MERGE REQUEST or a push to the
+# DEFAULT branch does NOT auto-create a pipeline anymore.
+# (Merges are NOT blocked on a pipeline — only_allow_merge_if_pipeline_succeeds is
+# off — so a missing/offline runner can never wedge an MR.)
+# ─────────────────────────────────────────────────────────────────────────────
+workflow:
+  rules:
+    - if: '$RUN_CI == "true"'
+    - when: never
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Job reachability under the opt-in gate (read this before claiming a job green).
+#
+# Every job below still needs its OWN rules to match inside an opted-in pipeline:
+#   • `assurance-bootstrap` + the 10 manifest jobs extend `.assurance-required`,
+#     so they are created in EVERY `RUN_CI=true` pipeline regardless of source.
+#     These are the only jobs the MR checklist may treat as required evidence.
+#   • Source/ref-scoped jobs (`pages`, `e2e-smoke`, `e2e-visual-regression`,
+#     `e2e-full`, `perf-gate`, `chaos-weekly`, `redteam-24x7`,
+#     `keycloak-provision`) are created only when the opted-in pipeline's own
+#     source/ref/tag also matches their rules — e.g. a `web`/manual opt-in
+#     pipeline on a feature branch creates NONE of them.
+# An absent job is NOT a passed job: never record a job that was never created
+# (or a pipeline that was never opted in) as green.
+# ─────────────────────────────────────────────────────────────────────────────
+
+stages:
+  - assurance-bootstrap
+  - test
+  - security-test
+  - e2e
+  - deploy
+
+# Canonical path matching lives only in scripts/ci/assurance-manifest.json.
+# An explicitly opted-in pipeline runs every manifest job as a conservative
+# assurance superset; this shared rule prevents rules:changes matcher drift and
+# guarantees that no manifest-selected required job is skipped.
+.assurance-required:
+  rules:
+    - if: '$RUN_CI == "true"'
+
+# Fail closed before any selected assurance job starts. The bootstrap uses only
+# named, safe CI range inputs and emits a sanitized artifact; it never dumps env.
+assurance-bootstrap:
+  stage: assurance-bootstrap
+  extends: .assurance-required
+  image: python:3.12-bookworm
+  variables:
+    GIT_DEPTH: "0"
+  script:
+    - >-
+      python3 -S scripts/ci/assurance_bootstrap.py run
+      --pipeline-source "${CI_PIPELINE_SOURCE:-}"
+      --mr-base "${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}"
+      --push-base "${CI_COMMIT_BEFORE_SHA:-}"
+      --manual-base "${ASSURANCE_BASE_SHA:-}"
+      --default-branch "${CI_DEFAULT_BRANCH:-}"
+      --head "${CI_COMMIT_SHA:-}"
+      --output ci-bootstrap-evidence.json
+  artifacts:
+    when: always
+    paths:
+      - ci-bootstrap-evidence.json
+    expire_in: 30 days
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Shared PG test backend (PG-only harness). The test conftest is PostgreSQL-only:
+# it calls _ensure_test_db_url() at IMPORT and RAISES unless AGENTOPS_TEST_PG_URL
+# is a postgresql:// DSN (SQLite removed). So EVERY job that collects
+# services/tests MUST provide a real Postgres. The image is pgvector/pgvector:pg16
+# (a strict superset of postgres:16) because the migration runs
+# `CREATE EXTENSION vector` (knowledge_layer) + `pgcrypto` — plain postgres:16
+# would fail the template migrate. Jobs opt in via `extends: .pg-test`.
+# ─────────────────────────────────────────────────────────────────────────────
+.pg-test:
+  services:
+    - name: pgvector/pgvector:pg16
+      alias: postgres
+  variables:
+    POSTGRES_USER: agentops
+    POSTGRES_PASSWORD: agentops
+    POSTGRES_DB: agentops_test
+    # Base DSN; the conftest clones a migrate-once template per worker/test off it.
+    # POSTGRES_USER is a superuser so CREATE DATABASE + CREATE EXTENSION work.
+    AGENTOPS_TEST_PG_URL: "postgresql://agentops:agentops@postgres:5432/agentops_test"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Phase 4A Postgres contract tests (ACR1–ACR8)
+# Runs against a real Postgres 16 service container.
+# Configure as 'required to merge' in GitLab project settings for Phase 4B branches.
+# ─────────────────────────────────────────────────────────────────────────────
+phase4-postgres-contract:
+  stage: test
+  extends:
+    - .pg-test
+    - .assurance-required
+  image: python:3.12-slim
+  variables:
+    # The phase4 contract test reads AGENTOPS_TEST_DB_URL; .pg-test also provides
+    # AGENTOPS_TEST_PG_URL (required by the conftest import) + the pgvector service.
+    AGENTOPS_TEST_DB_URL: "postgresql://agentops:agentops@postgres:5432/agentops_test"
+  before_script:
+    - pip install --no-cache-dir psycopg[binary]>=3.2 pytest pytest-rerunfailures pydantic pydantic-settings
+    - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
+  script:
+    # -o addopts='' drops the repo default `-n auto` (xdist): under xdist the per-worker
+    # schema bootstrap races on CREATE TYPE/EXTENSION (pg_type_typname_nsp_index
+    # UniqueViolation at fixture setup). Run single-process like fresh-db-migrate-pg —
+    # the ACR4/ACR7 concurrency assertions drive their own threads, not xdist workers.
+    - pytest -p no:cacheprovider -o addopts='' services/tests/contract/test_phase4_postgres.py -q
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Fresh-DB migration + executor-placeholder regression (D1 P0 / C4 P1).
+# Proves a brand-new EMPTY Postgres migrates to a COMPLETE schema in a single
+# `python -m services.runtime.migrate` pass (fresh-env bootstrap / disaster
+# recovery) and that the in-process executor binds %s (not ?) placeholders.
+# Real Postgres 16 service container — this is exactly the class of bug the
+# SQLite test path cannot see. Keystone of the PG-only harness migration
+# (docs/plans/test-harness-pg-only-2026-06-17.html).
+# ─────────────────────────────────────────────────────────────────────────────
+fresh-db-migrate-pg:
+  stage: test
+  extends:
+    - .pg-test
+    - .assurance-required
+  image: python:3.12-slim
+  before_script:
+    - pip install --no-cache-dir psycopg[binary]>=3.2 pytest pytest-rerunfailures pydantic pydantic-settings
+    - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
+  script:
+    - pytest -p no:cacheprovider -o addopts='' services/tests/test_fresh_db_migrate_pg.py -q
+
+# ─────────────────────────────────────────────────────────────────────────────
+# MR-L / P3-1 — RUNNABLE cancel proof against a REAL Temporal service.
+# Stands up Temporal (auto-setup, Postgres-backed) + postgres:16 as service
+# containers, points AGENTOPS_TEMPORAL_HOST at the Temporal frontend, and runs
+# ONLY the integration-marked cancel test. The pipeline is RED if a cancelled run
+# ends 'failed' instead of 'cancelled' (the Hazard-2 regression) — the offline
+# time-skipping path stays an opportunistic fast lane in be-checks, but this is the
+# proof that actually RUNS rather than silently skipping.
+# ─────────────────────────────────────────────────────────────────────────────
+temporal-cancel-e2e:
+  stage: test
+  extends: .assurance-required
+  image: python:3.12-slim
+  services:
+    - name: pgvector/pgvector:pg16
+      alias: postgres
+    - name: temporalio/auto-setup:1.25.0
+      alias: temporal
+  variables:
+    # postgres:16 service (Temporal's persistence backend + the test DB).
+    POSTGRES_USER: temporal
+    POSTGRES_PASSWORD: temporal
+    POSTGRES_DB: temporal
+    # temporalio/auto-setup wiring to the postgres service.
+    DB: postgres12
+    DBNAME: temporal
+    VISIBILITY_DBNAME: temporal_visibility
+    POSTGRES_SEEDS: postgres
+    POSTGRES_USER_FOR_TEMPORAL: temporal
+    DB_PORT: "5432"
+    # The API/runtime read Temporal coordinates through config (no bare os.getenv
+    # outside config_infra); the fixture connects on this host + namespace.
+    AGENTOPS_TEMPORAL_HOST: "temporal:7233"
+    AGENTOPS_TEMPORAL_NAMESPACE: "default"
+    # Reference the service creds (set above) rather than re-embedding a literal
+    # user:pass — DRY (single source) and the throwaway CI creds never appear as a
+    # literal in the file.
+    AGENTOPS_DB_URL: "postgresql://$POSTGRES_USER:$POSTGRES_PASSWORD@postgres:5432/$POSTGRES_DB"
+    # PG-only conftest requires AGENTOPS_TEST_PG_URL at import. The agentops test
+    # clones are created on the SAME postgres service (temporal is a superuser, so
+    # CREATE DATABASE + CREATE EXTENSION work); they are separate DBs from Temporal's.
+    # Reuse the service creds via interpolation (DRY; no literal user:pass in the file).
+    AGENTOPS_TEST_PG_URL: "postgresql://$POSTGRES_USER:$POSTGRES_PASSWORD@postgres:5432/$POSTGRES_DB"
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends netcat-openbsd && rm -rf /var/lib/apt/lists/*
+    - pip install --no-cache-dir pytest pytest-asyncio pytest-rerunfailures pydantic pydantic-settings 'temporalio>=1.27'
+    - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
+    # Wait for the Temporal frontend to accept connections (auto-setup provisions
+    # the schema + default namespace on first boot, which takes a few seconds).
+    - for i in $(seq 1 60); do nc -z temporal 7233 && break; echo "waiting for temporal..."; sleep 2; done
+  script:
+    # -p no:cacheprovider keeps the run hermetic; -o addopts='' drops the default
+    # `-m 'not real' -n auto` so the single integration test runs without xdist.
+    - pytest -p no:cacheprovider -o addopts='' services/tests/test_mr_f_hitl_idempotency.py -m integration -k cancel -q
+
+# ─────────────────────────────────────────────────────────────────────────────
+# MR-Q / G-1 — runtime-proof lane. The 7 services/tests/runtime_proof/ proofs MUST
+# run on a REAL time-skipping Temporal WorkflowEnvironment, not silently skip.
+# AGENTOPS_PROOF_REQUIRE_TEMPORAL=1 turns a missing/undownloadable test-server binary
+# into a HARD FAIL (conftest._unavailable → pytest.fail), so this lane can NEVER go
+# green by skipping the real engine — the core G-1 invariant behind the "runtime-proven"
+# claim. Unlike temporal-cancel-e2e (external auto-setup service), these proofs use the
+# SDK's own downloaded test server + a file-backed SQLite Store, so no service
+# containers are needed; only outbound network to fetch the test-server binary.
+# ─────────────────────────────────────────────────────────────────────────────
+runtime-proof:
+  stage: test
+  extends:
+    - .pg-test
+    - .assurance-required
+  image: python:3.12-slim
+  variables:
+    # G-1 invariant: a real engine is REQUIRED here — a missing binary is a hard fail.
+    AGENTOPS_PROOF_REQUIRE_TEMPORAL: "1"
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+    - pip install --no-cache-dir pytest pytest-asyncio pytest-rerunfailures pydantic pydantic-settings 'temporalio>=1.27'
+    - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
+  script:
+    # -o addopts='' drops the repo default `-m 'not real' -n auto`; run ONLY the
+    # integration-marked proofs single-process (the env downloads + runs the test
+    # server, which must not contend with xdist workers).
+    - pytest -p no:cacheprovider -o addopts='' services/tests/runtime_proof -m integration -q
+
+pages:
+  stage: deploy
+  image: python:3.12-alpine
+  script:
+    - python3 scripts/build_pages.py
+  artifacts:
+    paths:
+      - public
+    expire_in: 30 days
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes:
+        - HO_AgentOps_Platform_Roadmap_Architecture.html
+        - docs/**/*
+        - scripts/build_pages.py
+        - .gitlab-ci.yml
+    - if: $CI_PIPELINE_SOURCE == "web"
+
+fe-checks:
+  stage: test
+  extends: .assurance-required
+  image: node:20
+  script:
+    - cd services/ui
+    - npm ci
+    - npm run check:fe   # Stage 7 D4.1 — mandatory: lint + check:ts + check:tokens + check:proto + check:pwa
+    - npm run test:fe
+    - npm run test:fe:coverage
+    - npm run check:tokens
+    # ui-v2 (experience layer, tầng E) — độc lập app, cùng gate FE. check:fe = lint + check:ts.
+    - cd ../ui-v2
+    - npm ci
+    - npm run check:fe
+    - npm run test
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Roadmap Reset W4.1 — CONFORMANCE GATE (mandatory; was warn-only in W2.2)
+# Reference: docs/plans/roadmap-reset-master-plan.html §6 W4.1
+# Allowlist: scripts/.fe-checks-allowlist.json + scripts/.be-checks-allowlist.json
+# Policy: docs/conventions/README.md §3.5 Allowlist policy
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Backend conformance: ruff + fast pytest subset + mandatory BE lints.
+# Allowlist-respecting; expired entries fail CI (force re-evaluation).
+be-checks:
+  stage: test
+  extends:
+    - .pg-test
+    - .assurance-required
+  image: python:3.12-slim
+  before_script:
+    # pytest-asyncio + pytest-xdist are REQUIRED by the test suite: the addopts in
+    # pyproject.toml use `-n auto --dist loadgroup` (xdist) and 28+ test files use
+    # `@pytest.mark.asyncio`. Without them the subset cannot run (xdist) or silently
+    # no-ops async tests. requirements.txt carries the rest of the test deps.
+    - pip install --no-cache-dir ruff==0.16.0 pytest pytest-rerunfailures pytest-asyncio pytest-xdist pydantic pydantic-settings
+    - apt-get update && apt-get install -y --no-install-recommends nodejs && rm -rf /var/lib/apt/lists/*
+    - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
+  script:
+    - ruff check services/ scripts/                                 # mandatory: runtime and repository tooling share one lint gate
+    - bash scripts/lint-guardrails.sh                               # mandatory: size ratchet + code-health rules
+    - pytest services/tests -k "not integration" --maxfail=5 -q --reruns 2 --reruns-delay 1 --only-rerun "timed out" --only-rerun "TimeoutError"   # BLOCKING fast DB-free subset (was `|| true`); full pg-backed pytest still gated by phase4-postgres-contract. Tests needing absent services importorskip themselves. --reruns is SCOPED to timeout errors only (--only-rerun) so flaky Temporal-workflow timeouts under xdist parallel load self-heal, while a real AssertionError/ImportError still fails immediately (never masked).
+    - node scripts/check-be-auth.mjs                                # mandatory: NEW unauth endpoints fail; allowlist + ADR required
+    - node scripts/check-be-pagination.mjs                          # mandatory: forbidden ?page/?offset/?per_page fail; cursor-based only
+
+# Conformance gate (Roadmap Reset W2.2 — Stream D) — MANDATORY whenever a pipeline
+# is opted in. It is NOT one of the 10 manifest jobs, and merges are not blocked on a
+# pipeline (only_allow_merge_if_pipeline_succeeds is off), so this gate is only real
+# evidence when it actually ran at the reviewed head.
+error-contract-check:
+  stage: test
+  image: python:3.12-slim
+  script:
+    - python scripts/error_contract_inventory.py --check-baseline docs/reports/error-contract-inventory.json
+  rules:
+    # Explicit opt-in: without this rule the gate would silently not exist on a
+    # non-default branch, i.e. an absent job could be mistaken for a passed gate.
+    - if: '$RUN_CI == "true"'
+    # Retained target-state triggers for when auto MR/default-branch pipelines exist.
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - services/api/**/*
+        - services/ui/src/**/*
+        - scripts/error_contract_inventory.py
+        - docs/reports/error-contract-inventory.json
+        - .gitlab-ci.yml
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# The SoT / convention / RBAC-drift guards run as a focused hard gate here so a
+# regression that
+# reintroduces hardcoded config, a new role-group tuple in routes, a realm↔code
+# role drift, or a broken permission matrix fails CI. All four are AST/JSON
+# guards over the tree — fast + DB-free (pytest sets test-mode, no Postgres).
+# Deviations require an ADR (see docs/conventions/README.md §1) + updating the
+# guard's explicit allowlist.
+# The assurance layer's OWN tests (TD-0116). ~1,900 lines of gate scripts and ~2,500
+# lines of tests guarded nothing in CI: pyproject's `testpaths` is only
+# `services/tests`, so no job — not even a bare `pytest` — ever collected them. A
+# fail-closed gate that is itself untested in CI is a gate on trust, not on evidence.
+#
+# GIT_DEPTH "0": these tests read real repository state (`git ls-files` for manifest
+# coverage, `HEAD~1` and `origin/<default>` for base derivation), so a shallow clone
+# would make them skip or fail for the wrong reason. git is installed because the
+# slim image has none.
+assurance-selftest:
+  stage: test
+  extends:
+    - .assurance-required
+  image: python:3.12-slim
+  variables:
+    GIT_DEPTH: "0"
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+    - pip install --no-cache-dir pytest pytest-subtests
+  script:
+    # MANDATORY — no `|| true`. If the gates that decide which jobs are required are
+    # broken, every other result in this pipeline is worth less.
+    - pytest -p no:cacheprovider -q scripts/ci/tests
+  artifacts:
+    when: always
+    paths:
+      - .pytest_cache/
+    expire_in: 7 days
+
+conformance-gate:
+  stage: test
+  extends:
+    - .pg-test
+    - .assurance-required
+  image: python:3.12-slim
+  before_script:
+    - pip install --no-cache-dir pytest pydantic pydantic-settings
+    - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
+  script:
+    # MANDATORY — no `|| true`. A failure fails the pipeline; merge itself is not
+    # blocked on a pipeline (see the opt-in note at the top of this file).
+    - pytest -p no:cacheprovider -q
+        services/tests/test_sot_guard.py
+        services/tests/test_config_sot_p5_clean.py
+        services/tests/test_rbac_role_reconciliation.py
+        services/tests/test_rbac_matrix.py
+
+# Prototype drift gate — SHA-256 baseline diff on docs/prototypes/*.html.
+# Accept legitimate drift by re-running with --baseline after an ADR lands.
+proto-drift-check:
+  stage: test
+  extends: .assurance-required
+  image: node:20-alpine
+  script:
+    - node scripts/check-proto-drift.mjs
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Security test stage — Prompt injection & jailbreak adversarial suite (CASAN WS 1.4)
+# ─────────────────────────────────────────────────────────────────────────────
+
+security-test:
+  stage: security-test
+  extends:
+    - .pg-test
+    - .assurance-required
+  image: python:3.12-slim
+  before_script:
+    - pip install --no-cache-dir pytest pydantic pydantic-settings
+    - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
+  script:
+    - pytest -m security --tb=short -q
+
+# ─────────────────────────────────────────────────────────────────────────────
+# E2E stage — Playwright smoke/full + k6 performance gate (feat/ui-v2)
+# ─────────────────────────────────────────────────────────────────────────────
+
+e2e-smoke:
+  stage: e2e
+  image: mcr.microsoft.com/playwright:v1.51.0-jammy
+  # Informational gate (mirrors e2e-visual-regression): the smoke/contract Playwright
+  # projects' global-setup authenticates against a LIVE app stack (API + Keycloak + UI at
+  # BASE_URL). That stack is only present in a deployed environment, not on a bare CI
+  # runner (where global-setup aborts → 0 tests). Marked allow_failure so it never blocks
+  # merge by itself. FOLLOW-UP: point BASE_URL at a staging deploy + drop allow_failure to
+  # make this gating again.
+  allow_failure: true
+  script:
+    - cd services/ui && npm ci
+    - npx playwright install --with-deps chromium
+    - npx playwright test --project=auth-setup --project=smoke --project=contracts
+  artifacts:
+    when: always
+    paths: [services/ui/e2e/results/]
+    reports:
+      junit: services/ui/e2e/results/junit.xml
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# ─────────────────────────────────────────────────────────────────────────────
+# RC GATE (board gating item #6, QA P1) — the heavy suites below MUST pass before
+# a Release Candidate ships:
+#   • e2e-full  — full Playwright matrix, 4 shards (all projects, not just smoke)
+#   • perf-gate — k6 load test against SLO thresholds (p95 < 500ms, err < 1%)
+# They DO NOT run for merge-request-sourced pipelines (too heavy): those get
+# e2e-smoke plus the unit / conformance gates when a pipeline is opted in. They run on:
+#   • RC / release tags — `v<X>.<Y>.<Z>-rc.<n>` (RC, see
+#     docs/devops-deployment/release-and-versioning.md §3) AND `v<X>.<Y>.<Z>`
+#     (final release). The explicit `-rc.` rule documents the RC intent; the
+#     general `$CI_COMMIT_TAG` fallback keeps ALL release tags covered.
+#   • scheduled (nightly) pipelines on the default branch.
+# ─────────────────────────────────────────────────────────────────────────────
+e2e-full:
+  stage: e2e
+  image: mcr.microsoft.com/playwright:v1.51.0-jammy
+  parallel: 4
+  script:
+    - cd services/ui && npm ci
+    - npx playwright install --with-deps
+    - npx playwright test --shard=$CI_NODE_INDEX/$CI_NODE_TOTAL
+  artifacts:
+    when: always
+    paths: [services/ui/e2e/results/]
+    reports:
+      junit: services/ui/e2e/results/junit.xml
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_COMMIT_TAG =~ /-rc\./          # explicit RC gate: v<X>.<Y>.<Z>-rc.<n>
+    - if: $CI_COMMIT_TAG                      # fallback: all other release tags (e.g. v1.5.0)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Stage 7 D4.3 — Playwright visual-regression diff for merge-request-sourced
+# pipelines. It is NOT automatic: it only exists when an explicitly opted-in
+# (`RUN_CI=true`) pipeline's source is a merge request event AND the paths below
+# changed. Runs the `visual-regression` Playwright project (20 routes, 5% pixel
+# threshold) against the baseline at services/ui/e2e/screenshots/
+# baseline-comprehensive/. On diff:
+#   • test-results/ (Playwright traces + diff PNGs) preserved as artifacts
+#   • playwright-report/ (HTML report) preserved + browsable from job page
+#   • A Markdown comment is posted (or updated) on the MR via GitLab API
+#     so reviewers see the verdict without leaving the MR.
+# Configure CI/CD variable GITLAB_TOKEN (api scope, masked) for the bot;
+# without it the comment step silently skips (job still uploads artefacts).
+# ─────────────────────────────────────────────────────────────────────────────
+e2e-visual-regression:
+  stage: e2e
+  image: mcr.microsoft.com/playwright:v1.51.0-jammy
+  allow_failure: true                 # informational gate — never blocks merge by itself
+  script:
+    - cd services/ui && npm ci
+    - npx playwright install --with-deps chromium
+    - |
+      set +e
+      npx playwright test --project=visual-regression --reporter=html,list
+      VR_EXIT=$?
+      set -e
+      cd ../..
+      if [ "$VR_EXIT" -eq 0 ]; then
+        node scripts/post-visual-diff-comment.mjs --status pass
+      else
+        node scripts/post-visual-diff-comment.mjs --status fail
+      fi
+      exit $VR_EXIT
+  artifacts:
+    when: always
+    paths:
+      - services/ui/test-results/
+      - services/ui/playwright-report/
+    expire_in: 14 days
+    reports:
+      junit: services/ui/e2e/results/junit.xml
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - services/ui/src/**/*
+        - services/ui/public/**/*
+        - services/ui/e2e/comprehensive/_visual-regression.spec.ts
+        - services/ui/playwright.config.ts
+        - docs/prototypes/shared/tokens.css
+        - .gitlab-ci.yml
+
+# perf-gate — part of the RC GATE documented above e2e-full. k6 enforces real SLO
+# thresholds (scripts/load-test/k6-ci-gate.js: http_req_duration p95 < 500ms,
+# http_req_failed rate < 1%) so a breach FAILS the job (k6 exits non-zero) and
+# blocks the RC tag. Same RC/release-tag + schedule gating as e2e-full.
+perf-gate:
+  stage: e2e
+  image: grafana/k6:latest
+  script:
+    - k6 run scripts/load-test/k6-ci-gate.js
+  artifacts:
+    paths: [perf-results.json]
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_COMMIT_TAG =~ /-rc\./          # explicit RC gate: v<X>.<Y>.<Z>-rc.<n>
+    - if: $CI_COMMIT_TAG                      # fallback: all other release tags (e.g. v1.5.0)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# WS 3.4 — Weekly chaos engineering (dry-run)
+# ─────────────────────────────────────────────────────────────────────────────
+
+chaos-weekly:
+  stage: test
+  image: python:3.12-slim
+  before_script:
+    - pip install --no-cache-dir pytest pydantic pydantic-settings
+    - pip install --no-cache-dir -e . 2>/dev/null || true
+  script:
+    - python scripts/chaos/weekly-runner.py
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: always
+
+# ─────────────────────────────────────────────────────────────────────────────
+# WS 3.7 — Domain pack quality gate
+# ─────────────────────────────────────────────────────────────────────────────
+
+domain-pack-check:
+  stage: test
+  extends: .assurance-required
+  image: node:20-alpine
+  script:
+    - node scripts/check-domain-pack.mjs
+
+# ─────────────────────────────────────────────────────────────────────────────
+# WS 4.6 — Continuous red-team automation (24/7)
+# Runs security fast-subset every 6 hours via scheduled pipeline.
+# Covers: prompt injection, jailbreak, auth bypass, model extraction, ATLAS subset.
+# Results aggregated to docs/_review/redteam-runs/<date>.md
+# ─────────────────────────────────────────────────────────────────────────────
+
+redteam-24x7:
+  stage: security-test
+  extends: .pg-test
+  image: python:3.12-slim
+  before_script:
+    - pip install --no-cache-dir pytest pydantic pydantic-settings
+    - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
+  script:
+    - pytest -m "security and ci_fast" --tb=short -q
+    - python scripts/aggregate-redteam-results.py || true
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: always
+  artifacts:
+    paths:
+      - docs/_review/redteam-runs/
+    expire_in: 90 days
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Keycloak realm/RBAC provisioning (spec: docs/specs/keycloak-realm-rbac-bootstrap.html)
+# Idempotently provisions the AgentOps realm + 13 roles/groups + clients + the
+# `chain` & audience mappers into the company's EXISTING Keycloak.
+# Manual + default-branch only — provisioning prod IAM is deliberate.
+#
+# Required CI/CD variables (Settings → CI/CD → Variables; mark masked + protected):
+#   KC_URL                  e.g. https://keycloak.company.com  (no trailing slash)
+#   KC_ADMIN_USER           admin-cli user with manage-realm/manage-clients
+#   KC_ADMIN_PASSWORD       (masked)  admin-cli password
+#   KC_REALM                target realm name, e.g. agentops
+#   WEB_ORIGIN              SPA origin, e.g. https://agentops.company.com
+#   KC_FRONTEND_URL         Keycloak frontend URL for this realm
+#   RUNTIME_SECRET          (masked)  agentops-runtime confidential secret
+#   RUNTIME_FPTSHOP_SECRET  (masked)  agentops-runtime-fptshop secret
+#   RUNTIME_LONGCHAU_SECRET (masked)  agentops-runtime-long_chau secret
+# No secret VALUES live in this repo — only the variable names above.
+# ─────────────────────────────────────────────────────────────────────────────
+keycloak-provision:
+  stage: deploy
+  image: alpine:3.20
+  before_script:
+    - apk add --no-cache bash curl jq gettext
+  script:
+    - bash infra/keycloak/provision-keycloak.sh
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual

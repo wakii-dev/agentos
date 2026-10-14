@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Intake — Aggregate naming intent + Report projection reconcile</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p0 { background: rgba(196,38,74,.12); color: var(--err); }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Intake — Aggregate naming intent + Report projection</h1>
+  <div class="sub">Spec slug <code>intake-naming-report-projection</code> · Owner <code>KhoiPD@fpt.com</code> · sibling của <code>intake-branch-wiring-trial-gate</code> (cùng MR, commit sau) · Born 2026-07-15 từ trace <code>ts_1c6ab2bf980b</code> (BRD_DoisoatTTOL_V4) — tầng A của cùng sự cố</div>
+
+  <!-- CHANGELOG -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-07-15</td><td>Initial draft. Sau khi tầng B (branch-wiring + trial gate) fix xong, đối-soát FRT↔Bravo vẫn gãy ở CUỐI chuỗi: bước gộp đặt tên output <code>sum_DueDebitAmount</code>/<code>sum_Số tiền Thu - Chi</code> (synth default) nhưng derive tham chiếu tên gốc <code>DueDebitAmount</code>, và report chiếu <code>Thu_Bravo</code>/<code>Thu_FRT</code> — cột KHÔNG bước nào tạo. Intent đổi tên (<code>SUM DueDebitAmount → Thu_Bravo</code>) chỉ nằm trong <em>description</em> của plan, mất khi synth. Thêm nữa report op read-only ở form friendly → user không tự sửa được. <span class="lock">Gates: Requirements / Design / Tasks — APPROVED 2026-07-15 (human)</span></td></tr>
+    </table>
+  </section>
+
+  <!-- CONTEXT -->
+  <h2>Context</h2>
+  <section class="card">
+    <p>Đây là <strong>tầng A</strong> (đối chiếu tên cột) của cùng sự cố mà <code>intake-branch-wiring-trial-gate</code> (tầng B) xử. Tầng B lo <em>nguồn nào</em>; tầng A lo <em>tên cột nào</em> giữa các bước. Root cause runtime (error_meta của session):</p>
+    <ol>
+      <li><strong>Aggregate đổi tên output, downstream không theo (TD-0028).</strong> Plan <code>group.agg: {"DueDebitAmount":"sum", "Số tiền Thu - Chi":"sum"}</code> — shape MAP <em>không có ô tên output</em>. <code>_intake_agg_rules.normalize_aggregations</code> hạ xuống với <code>as = f"{func}_{field}"</code> → <code>sum_DueDebitAmount</code>. Nhưng derive (<code>ChenhLech</code>) do CÙNG plan sinh vẫn tham chiếu <code>DueDebitAmount</code> → <em>"references absent column(s) ['DueDebitAmount']"</em> dù data đủ.</li>
+      <li><strong>Report chiếu cột không tồn tại (TD-0029).</strong> <code>report_output.columns = [Ma_Doi_soat, SoRSA, Thu_Bravo, Thu_FRT, ChenhLech, PhanLoai]</code> nhưng chuỗi op chỉ tạo <code>sum_*</code>/<code>ChenhLech</code>/<code>PhanLoai</code>/<code>SoRSA</code> — <code>Thu_Bravo</code>/<code>Thu_FRT</code> KHÔNG bước nào materialize. Intent (<em>"SUM DueDebitAmount thành Thu_Bravo"</em>) chỉ nằm trong description group, mất khi synth.</li>
+      <li><strong>Report op read-only ở form friendly.</strong> <code>agentOpAdapter.canEditAsPicker</code> trả <code>false</code> cho <code>report</code> → user KHÔNG sửa cột output report qua Đặc tả friendly được (chỉ raw advanced, mà user báo agent report không hiện surface) → không tự vá được ở wizard.</li>
+    </ol>
+    <p><strong>Vì sao lỗi này xuất hiện MUỘN (chỉ ở trial, không ở readiness):</strong> gate column-fidelity hiện tại (<code>intake_column_check</code> / <code>_intake_column_gate</code>) so cột tham chiếu với <em>sample header của NGUỒN</em>. Nó KHÔNG thread đầy đủ cột được TẠO ra giữa chuỗi (aggregate <code>as</code>, derive output) để bắt "report/derive tham chiếu cột không do bước nào tạo". Nên mismatch tên nội bộ lọt readiness, chỉ nổ ở interpreter lúc trial.</p>
+    <p><strong>Invariant giữ (architecture-conformance §1.3):</strong> auto-proposal là ĐIỂM KHỞI ĐẦU; user đạt đúng bằng SỬA team qua form. Nên fix ưu tiên: (a) làm lỗi NỔI SỚM (readiness, fail-loud) + (b) cho user SỬA được (report editable), rồi (c) auto-điền intent nếu rẻ. KHÔNG hardcode per-case (fix generic tier, dùng đối-soát làm test).</p>
+    <p><strong>Non-goal:</strong> nguồn/branch wiring + trial gate (đã ở tầng B). Ở đây chỉ đối chiếu TÊN CỘT nội bộ chuỗi + report projection + report editable.</p>
+  </section>
+
+  <!-- REQUIREMENTS -->
+  <h2>Requirements <span class="lock">Gate: APPROVED</span></h2>
+  <section class="card">
+    <h3>R-1 — Gate column-fidelity NỘI CHUỖI: bắt tham chiếu cột không được tạo <span class="pill p1">P1</span></h3>
+    <p>Mở rộng gate column-fidelity để THREAD cột được tạo qua từng bước (sample header ∪ produced columns của mỗi op: aggregate <code>as</code>, derive output, merge/join outputs). Khi một op (đặc biệt <code>derive</code>/<code>report</code>) tham chiếu cột KHÔNG có trong "cột khả dụng tại điểm đó" (không phải sample, không do upstream tạo) → phát issue BLOCKING ở <strong>readiness/contract</strong> (không đợi tới trial). Fail-loud SỚM, thông điệp nêu đúng cột thiếu + bước. Tái dùng <code>intake_column_check.produced_columns</code> + <code>intake_column_thread._thread_known_after_op</code> (đã có) — chỉ nối vào readiness gate cho đủ mid-chain.</p>
+
+    <h3>R-2 — Report op sửa được ở form friendly (chọn/annotate cột output) <span class="pill p1">P1</span></h3>
+    <p><code>report</code> op có picker friendly trong shared <code>OpChainEditorCore</code> (<code>teams-wizard INV-2</code>): chọn cột output TỪ danh sách cột thật do upstream tạo (multi-select) + đổi tên (optional). <code>agentOpAdapter.canEditReport</code> round-trip-safe (deepEqual) như các op khác. Hết read-only → user tự sửa <code>Thu_Bravo</code>→<code>sum_DueDebitAmount</code> (hoặc ngược lại) được ngay.</p>
+
+    <h3>R-3 — Aggregate output naming giữ INTENT (đóng vòng description→params) <span class="pill p1">P1</span></h3>
+    <p>Khi plan/extractor có ý định đổi tên output aggregate (vd <code>Thu_Bravo</code>), tên đó phải tới được op <code>as</code> để downstream ref khớp. Chọn 1 hướng (xem OQ-1):
+      <br>• <strong>(A)</strong> Mở rộng shape <code>agg</code> cho phép output name (<code>agg: {field: {func, as}}</code> hoặc extractor emit <code>aggregations:[{field,func,as}]</code>) + prompt extractor điền business name; hoặc
+      <br>• <strong>(B)</strong> Giữ <code>as = field</code> (tên gốc) khi field chỉ 1 aggregation → derive ref tên gốc khớp; report/derive dùng tên gốc thay business name.
+      <br>Đồng bộ <code>agentOpAdapter.canEditAsPicker</code> chấp nhận custom <code>as</code> (hoặc <code>as==field</code>) là editable để group picker không thành read-only.</p>
+
+    <h3>R-4 — Determinism + no-regression <span class="pill p2">P2</span></h3>
+    <p>Intake sạch build byte-identical (<code>_stable</code>). Golden / <code>builtin_usecase*</code> teams giữ verdict (một số golden có thể dựa vào <code>sum_</code> — rà + cập nhật cùng đợt, ghi rõ). Gate R-1 chỉ chặn chuỗi thực sự lệch tên, không false-positive cho chain hợp lệ.</p>
+  </section>
+
+  <!-- DESIGN -->
+  <h2>Design <span class="lock">Gate: APPROVED</span></h2>
+  <section class="card">
+    <p class="flabel">Sự cố: intent tên cột mất giữa aggregate → derive → report</p>
+    <div class="flow">
+      <div class="fnode"><span class="t">Plan (description)</span><span class="d">"SUM DueDebitAmount → Thu_Bravo"</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode bad"><span class="t">Synth agg</span><span class="d">as = sum_DueDebitAmount (intent mất)</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode bad"><span class="t">derive/report</span><span class="d">ref DueDebitAmount / Thu_Bravo → absent</span></div>
+    </div>
+    <p class="flabel">Đề xuất: gate bắt sớm + report editable + naming giữ intent</p>
+    <div class="flow">
+      <div class="fnode act"><span class="t">R-1 gate</span><span class="d">thread produced cols → readiness fail-loud sớm</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode good"><span class="t">R-2 report picker</span><span class="d">chọn/đổi tên cột từ upstream thật</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode good"><span class="t">R-3 agg naming</span><span class="d">as giữ intent + picker editable</span></div>
+    </div>
+
+    <h3>D-1 — Mid-chain column-fidelity (R-1)</h3>
+    <p>Trong <code>_intake_column_gate</code> (hoặc contract path): sau khi build definition, thread cột khả dụng theo thứ tự op bằng <code>_thread_known_after_op</code> (đã có). Với mỗi op, so <code>referenced_columns(op)</code> ⊆ (sample_header ∪ produced-so-far). Ref lệch → issue <code>COLUMN_NOT_PRODUCED</code> (mới, BLOCKING) nêu bước + cột. Fold vào readiness giống <code>COLUMN_NOT_IN_SAMPLE</code>. Generic — không per-case.</p>
+
+    <h3>D-2 — Report picker (R-2)</h3>
+    <p><code>agentOpAdapter</code>: thêm <code>raiseReport</code>/<code>lowerReport</code> + <code>canEditReport</code> (round-trip deepEqual toàn params: <code>columns</code>, <code>format</code>, <code>filename</code>). Picker mới <code>ReportPicker</code> trong <code>OpChainPickers*</code>: multi-select cột output từ <code>columns</code> prop (cột upstream thật) + input filename. Wire vào <code>OpChainEditorCore</code>/containers như unpivot (TD-0023 làm mẫu). Bỏ <code>report</code> khỏi default read-only.</p>
+
+    <h3>D-3 — Aggregate naming intent (R-3)</h3>
+    <p><code>_intake_agg_rules</code>: nếu agg entry có <code>as</code> (từ shape mở rộng) → dùng; else theo hướng OQ-1 chốt (A: shape+extractor; B: as=field single-agg). Đồng bộ <code>canEditAsPicker</code> (FE) chấp nhận <code>as</code> không phải <code>func_field</code>. Rà golden dùng <code>sum_</code>.</p>
+
+    <h3>Boundary shape (review-quality §5.3)</h3>
+    <table>
+      <tr><th>Producer → Consumer</th><th>Field</th><th>Kiểm</th></tr>
+      <tr><td>aggregate op → derive/report (produced cols)</td><td>as / referenced column</td><td>threaded produced ⊇ referenced? (R-1)</td></tr>
+      <tr><td>report op params ↔ agentOpAdapter picker</td><td>columns/format/filename</td><td>round-trip deepEqual (R-2), no silent drop</td></tr>
+      <tr><td>_intake_agg_rules `as` ↔ FE canEditAsPicker</td><td>as</td><td>custom as vẫn editable (R-3)</td></tr>
+    </table>
+
+    <h3>Technology validation (working-model §1.1)</h3>
+    <p>Thuần nội bộ — không thêm dependency. Tái dùng <code>intake_column_thread</code>, <code>agentOpAdapter</code>, <code>OpChainEditorCore</code>, picker pattern (unpivot/TD-0023). Context7 không áp dụng.</p>
+  </section>
+
+  <!-- TASKS -->
+  <h2>Tasks <span class="lock">Gate: APPROVED</span></h2>
+  <section class="card">
+    <table>
+      <tr><th>#</th><th>Task</th><th>Req</th><th>Depends</th></tr>
+      <tr><td>1</td><td>[BE] Mid-chain fidelity: thread produced cols vào readiness/contract gate → issue <code>COLUMN_NOT_PRODUCED</code> khi derive/report ref cột không tạo (+ unit test chain có/không mismatch)</td><td>R-1</td><td>—</td></tr>
+      <tr><td>2</td><td>[BE] <code>_intake_agg_rules</code>: honor <code>as</code> theo OQ-1; rà golden/builtin dùng <code>sum_</code></td><td>R-3</td><td>—</td></tr>
+      <tr><td>3</td><td>[FE] <code>agentOpAdapter</code> raiseReport/lowerReport/canEditReport (round-trip test C-series) + <code>canEditAsPicker</code> chấp nhận custom as</td><td>R-2, R-3</td><td>—</td></tr>
+      <tr><td>4</td><td>[FE] <code>ReportPicker</code> (multi-select cột + filename) wire vào OpChainEditorCore/containers; bỏ report read-only; describeOp</td><td>R-2</td><td>3</td></tr>
+      <tr><td>5</td><td>[FE] i18n en+vi cho report picker + issue COLUMN_NOT_PRODUCED friendly</td><td>R-1,R-2</td><td>1,4</td></tr>
+      <tr><td>6</td><td>[T] Regression đối-soát: sau reconcile naming, chuỗi aggregate→derive→report chạy trọn (ChenhLech + Thu_Bravo/Thu_FRT hoặc tương đương materialize)</td><td>R-1,R-2,R-3</td><td>1,2,4</td></tr>
+      <tr><td>7</td><td>[T] No-regression golden/builtin teams + <code>_stable</code></td><td>R-4</td><td>2</td></tr>
+      <tr><td>8</td><td>[Verify] deploy kind + E2E: report editable + gate bắt sớm mismatch + đối-soát BRD_DoisoatTTOL chạy ra file kết quả</td><td>tất cả</td><td>5,6,7</td></tr>
+    </table>
+  </section>
+
+  <!-- VERIFICATION -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><strong>Real PG</strong> (infrastructure.md) — không SQLite/mock.</li>
+      <li><strong>E2E qua kind</strong> (deploy.md §11) — không uvicorn đơn lẻ; dựng lại BRD_DoisoatTTOL, xác nhận đối-soát chạy trọn ra file.</li>
+      <li><strong>Oracle:</strong> session <code>ts_1c6ab2bf980b</code> — sau khi resolve nguồn (tầng B) + reconcile tên cột (tầng A), aggregate→derive→report chạy hết, report ra cột đúng.</li>
+      <li><strong>Fail-loud sớm:</strong> chuỗi có derive/report ref cột không tạo → readiness BLOCK (COLUMN_NOT_PRODUCED) TRƯỚC trial.</li>
+      <li><strong>Determinism/golden:</strong> intake sạch byte-identical; builtin teams verdict không đổi (hoặc cập nhật có chủ đích + ghi rõ).</li>
+    </ul>
+  </section>
+
+  <!-- OPEN QUESTIONS -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <ol>
+      <li><strong>OQ-1 — Hướng R-3:</strong> (A) mở rộng shape <code>agg</code> + extractor emit business <code>as</code> (giữ đúng <code>Thu_Bravo</code>, cần đụng extractor+prompt+golden) hay (B) <code>as=field</code> single-agg (đơn giản, deterministic, nhưng report phải dùng tên gốc thay <code>Thu_Bravo</code> — hoặc thêm rename step)? Đề xuất: <strong>B + report picker (R-2)</strong> để user đặt <code>Thu_Bravo</code> khi muốn; A là phase sau.</li>
+      <li><strong>OQ-2 — Golden dựa vào <code>sum_</code>:</strong> đổi default <code>as</code> có thể vỡ golden cũ — cập nhật golden cùng MR hay giữ <code>sum_</code> default + chỉ thêm gate R-1 (bắt sớm) và để user sửa? (giảm blast radius).</li>
+      <li><strong>OQ-3 — <code>COLUMN_NOT_PRODUCED</code> vs auto-rename:</strong> chỉ FAIL-LOUD (user sửa) hay thử auto map <code>Thu_Bravo</code>↔<code>sum_DueDebitAmount</code> qua description? Auto-map rủi ro sai; đề xuất fail-loud + editable.</li>
+      <li><strong>OQ-4 — Phạm vi report picker:</strong> chỉ chọn cột (từ upstream) hay cả rename? Rename mở nhưng phải round-trip-safe.</li>
+    </ol>
+  </section>
+
+  <!-- REFERENCES -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Sibling: <code>docs/specs/intake-branch-wiring-trial-gate.html</code> (tầng B, cùng MR). Predecessor: <code>intake-resolvable-inputs.html</code>, <code>intake-dag-wiring.html</code>.</li>
+      <li>Ledger: TD-0028 (agg naming), TD-0029 (report projection + report read-only). Liên đới TD-0027/0030.</li>
+      <li>Code: <code>services/runtime/ai/_intake_agg_rules.py</code>, <code>intake_column_check.py</code> (`produced_columns`), <code>intake_column_thread.py</code> (`_thread_known_after_op`); <code>services/api/_intake_column_gate.py</code>, <code>_teams_contract.py</code>; <code>services/ui/src/components/builder/agentOpAdapter.ts</code> (`canEditAsPicker`), <code>pages-next/teamCreation/OpChainPickers*.tsx</code>, <code>OpChainEditorCore.tsx</code>; <code>_intake_build_parts.py</code> (report agent).</li>
+      <li>Steering: <code>architecture-conformance §1.3/§2</code>, <code>teams-wizard-architecture INV-2</code>, <code>frontend.md</code>, <code>review-quality §5.3</code>, <code>deploy.md §11</code>, <code>infrastructure.md</code>.</li>
+      <li>Trace: session <code>ts_1c6ab2bf980b</code> — error_meta: derive ref `DueDebitAmount` absent (available `sum_DueDebitAmount`); report absent `Thu_Bravo`/`Thu_FRT`.</li>
+    </ul>
+  </section>
+
+  <!-- REVIEWER LOG -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">Append-only. Mỗi pass thêm 1 mục.</p>
+    <h3>Pass 0 — 2026-07-15 (draft)</h3>
+    <p>Spec tầng A dựng từ trace <code>ts_1c6ab2bf980b</code>, sibling của tầng B (cùng MR, commit sau). 3 gate CHỜ APPROVE. Chưa đụng code. Chờ human chốt OQ-1..OQ-4 (nhất là OQ-1 hướng A/B, OQ-2 golden).</p>
+    <h3>Pass 1 — 2026-07-15 (approved + scope chốt)</h3>
+    <p>Human APPROVED. OQ: OQ-1=B &amp; OQ-2=Cách 2 → <strong>giữ default <code>sum_</code></strong> (không đụng golden); OQ-3=fail-loud; OQ-4=report picker chọn+rename. <strong>Scope code:</strong> R-1 (gate mid-chain <code>COLUMN_NOT_PRODUCED</code> — fail-loud sớm) + R-2 (report op editable: ReportPicker chọn+đổi tên cột từ upstream thật). R-3 = KHÔNG đổi default naming; picker aggregate giữ nguyên. Bắt đầu implement R-1.</p>
+    <h3>Pass 2 — 2026-07-15 (R-1 + R-2 implemented + verified)</h3>
+    <p><strong>R-1 (mid-chain fidelity) done:</strong> <code>intake_column_check.referenced_columns</code> nay cover <code>report</code> (trả <code>params.columns</code>) → gate threaded (<code>column_fidelity_contract_issues</code> / <code>unresolved_columns</code>) bắt report chiếu cột KHÔNG được tạo (phantom <code>Thu_Bravo</code>) ở readiness/contract, fail-loud SỚM (trước trial). Threading permissive giữ nguyên (tôn trọng design). <em>Note:</em> derive-vs-aggregate rename (TD-0028) KHÔNG đổi threading (permissive by-design) → user sửa qua derive picker sẵn có.</p>
+    <p><strong>R-2 (report editable) done:</strong> <code>agentOpAdapterShapes</code> Verb+<code>raiseReport</code>/<code>lowerReport</code>; <code>agentOpAdapter.canEditReport</code> (round-trip deepEqual) + case; <code>ReportPicker</code> (checkbox chọn cột từ upstream thật + chip cảnh báo cột phantom removable + filename) wired vào <code>OpChainEditorCore</code>; <code>AgentOpChainContainer</code> VERB maps + editable set thêm report; i18n en+vi. <em>OQ-4 điều chỉnh:</em> report op runtime chỉ project (không rename) → picker = CHỌN cột; tên đẹp (<code>Thu_Bravo</code>) qua rename-step upstream.</p>
+    <p><strong>Verify:</strong> <code>tsc --noEmit</code> sạch 0 error; vitest <code>agentOpAdapter</code>+<code>AgentOpChainContainer</code> = 119 pass (thêm 2 test report editable/read-only + cập nhật op-report editable); real-PG <code>test_intake_column_check</code> 32 pass (sau report-coverage, no-regression) + 2 test R-1 mới (report phantom flagged / clean) verified standalone (pure). i18n balanced.</p>
+    <p><strong>Còn lại:</strong> E2E UI trên kind (report picker + gate bắt phantom sớm) + commit (commit thứ 3 trên cùng nhánh). TD-0028 derive-rename: chấp nhận user-fix qua derive picker (OQ-2 giữ <code>sum_</code>).</p>
+  </section>
+</div>
+</body>
+</html>

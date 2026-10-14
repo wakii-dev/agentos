@@ -1,0 +1,530 @@
+/* ============================================================
+   Neon Flow — lớp visual cho React Flow DAG (agent orchestration).
+   Dùng LẠI design token của app (status / accent / glow / radius)
+   nên tự đồng bộ dark/light + tenant. KHÔNG hardcode bảng màu mới.
+   Mọi thứ scope dưới .neon-flow để không rò ra phần UI khác.
+   ============================================================ */
+
+.neon-flow {
+  width: 100%;
+  height: 100%;
+}
+
+/* Fullscreen: the container fills the viewport when entered (native :fullscreen
+ * element is the .neon-flow div via requestFullscreen). */
+.neon-flow:fullscreen {
+  width: 100vw;
+  height: 100vh;
+}
+
+/* ---------------- TOOLBAR (export + fullscreen) ---------------- */
+.neon-toolbar {
+  display: flex;
+  gap: 6px;
+  margin: 8px;
+}
+.neon-toolbar__btn {
+  appearance: none;
+  cursor: pointer;
+  font-size: var(--text-tiny, 11px);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--ink-2);
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-2, 8px);
+  padding: 5px 9px;
+  transition:
+    color var(--t-base, 200ms),
+    border-color var(--t-base, 200ms),
+    background var(--t-base, 200ms);
+}
+.neon-toolbar__btn:hover {
+  color: var(--ink);
+  border-color: var(--line);
+}
+.neon-toolbar__btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.neon-toolbar__btn[aria-pressed='true'] {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+
+/* ---------------- EDITOR STATUS OVERLAYS ---------------- */
+.neon-needs-spec__content {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  color: var(--status-warn);
+  background: var(--status-warn-bg);
+  border: 1px solid var(--status-warn-bg);
+  border-radius: 8px;
+  font-size: 12px;
+}
+.neon-graph-invalid__content {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 360px;
+  padding: 8px 12px;
+  color: var(--status-err);
+  background: var(--status-err-bg);
+  border: 1px solid var(--status-err-bg);
+  border-radius: 8px;
+  font-size: 12px;
+}
+.neon-graph-invalid__header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.neon-graph-invalid__dismiss {
+  margin-left: auto;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.neon-graph-invalid__list {
+  margin: 0;
+  padding-left: 16px;
+}
+
+/* ---------------- LEGEND ---------------- */
+/* Top-right overlay; bottom-positioned MiniMap (bottom-left) + Controls
+ * (bottom-right) never collide with it. */
+.neon-legend {
+  margin: 8px;
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--paper-2) 92%, transparent);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-3, 12px);
+  box-shadow: 0 1px 6px color-mix(in srgb, var(--ink) 8%, transparent);
+  pointer-events: none;
+  max-width: 180px;
+}
+.neon-legend__title {
+  display: block;
+  font-size: var(--text-tiny, 11px);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  margin-bottom: 6px;
+}
+.neon-legend__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.neon-legend__item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.neon-legend__swatch {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.neon-legend__label {
+  font-size: var(--text-tiny, 11px);
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------------- NODE ---------------- */
+/*
+ * Dimension contract: `.neon-node` is SHARED by two diagrams that register
+ * different React Flow node types and therefore use DIFFERENT heights:
+ *   - NeonOrchestrationDiagram → node type `neonStep`  → NODE_H 80
+ *   - NeonAgentWorkDAG         → node type `neonAgent` → NODE_H 120
+ * React Flow renders each as `.react-flow__node-<type>` and stamps the wrapper's
+ * inline width/height from node.width/height/style. The inner `.neon-node` fills
+ * that wrapper (box-sizing border-box + height 100%), and per-type SCOPED rules
+ * below pin the wrapper height so the RENDERED size matches each NODE_H exactly.
+ * Do NOT add a fixed `height` to the bare `.neon-node` — it would break one of
+ * the two diagrams (the constants/CSS/node-hints would then disagree).
+ */
+.neon-node {
+  --c: var(--status-neutral);
+  position: relative;
+  box-sizing: border-box;
+  width: 240px;
+  height: 100%;
+  background: color-mix(in srgb, var(--paper) 88%, var(--c));
+  border: 1px solid color-mix(in srgb, var(--c) 55%, var(--line));
+  border-radius: var(--r-3, 12px);
+  padding: 10px 12px;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--c) 22%, transparent),
+    0 0 14px color-mix(in srgb, var(--c) 26%, transparent),
+    0 0 34px color-mix(in srgb, var(--c) 12%, transparent);
+  transition:
+    box-shadow var(--t-base, 200ms),
+    opacity var(--t-base, 200ms),
+    filter var(--t-base, 200ms);
+}
+
+/* Per-diagram height pin (SCOPED by React Flow node-type wrapper class).
+ * The wrapper inline size comes from node.width/height/style; we pin the height
+ * here as well so the rendered node is deterministically NODE_H tall regardless
+ * of inner content, keeping dagre/CSS/node-hint dimensions in agreement. */
+.neon-flow .react-flow__node-neonStep {
+  height: 80px; /* === NeonOrchestrationDiagram NODE_H (fits archetype label + 2-line mission) */
+}
+.neon-flow .react-flow__node-neonAgent {
+  height: 120px; /* === NeonAgentWorkDAG NODE_H */
+}
+
+/* status -> màu chủ đạo (lấy từ token sẵn có) */
+.neon-node[data-status='pending'] {
+  --c: var(--status-neutral);
+}
+.neon-node[data-status='queued'] {
+  --c: var(--status-info);
+}
+.neon-node[data-status='running'] {
+  --c: var(--accent);
+}
+.neon-node[data-status='succeeded'] {
+  /* A finished node shows its ARCHETYPE colour (the colour it had in teams/new),
+     not a uniform green. --archetype-c is set inline by NeonAgentNode; falls back
+     to the ok-green for design-time/legend nodes that carry no archetype var. */
+  --c: var(--archetype-c, var(--status-ok));
+}
+.neon-node[data-status='failed'] {
+  --c: var(--status-err);
+}
+.neon-node[data-status='skipped'],
+.neon-node[data-status='cancelled'] {
+  --c: var(--status-neutral);
+  opacity: 0.55;
+}
+
+/* node đang chạy: "thở" — node lỗi: nhịp cảnh báo */
+.neon-node[data-status='running'] {
+  animation: neon-breathe 2.4s ease-in-out infinite;
+}
+.neon-node[data-status='failed'] {
+  animation: neon-alert 1s ease-in-out infinite;
+}
+
+/* highlight lineage: ngoài luồng -> mờ; focus -> glow mạnh */
+.neon-node.is-dim {
+  opacity: 0.16;
+  filter: saturate(0.3);
+}
+.neon-node.is-focus {
+  box-shadow:
+    0 0 0 1.5px var(--c),
+    0 0 22px color-mix(in srgb, var(--c) 60%, transparent),
+    0 0 56px color-mix(in srgb, var(--c) 34%, transparent);
+}
+
+@keyframes neon-breathe {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--c) 22%, transparent),
+      0 0 14px color-mix(in srgb, var(--c) 26%, transparent),
+      0 0 34px color-mix(in srgb, var(--c) 12%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1.5px color-mix(in srgb, var(--c) 40%, transparent),
+      0 0 22px color-mix(in srgb, var(--c) 50%, transparent),
+      0 0 52px color-mix(in srgb, var(--c) 24%, transparent);
+  }
+}
+@keyframes neon-alert {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+.neon-node__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.neon-node__title {
+  font-size: var(--text-small, 13px);
+  font-weight: 700;
+  color: var(--ink);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--c) 50%, transparent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.neon-node__sub {
+  margin-top: 2px;
+  font-size: var(--text-tiny, 11px);
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 2-line variant for the orchestrate (design-time) node: the full mission wraps
+   to two lines then clamps — overrides the single-line nowrap above. */
+.neon-node__sub--clamp2 {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* Archetype text label on the orchestrate node (a tiny uppercased tag next to the
+   title) so a node states its FAMILY without relying on colour alone (a11y). */
+.neon-node__archetype-badge {
+  margin-left: auto;
+  flex: none;
+  font-size: var(--text-tiny, 11px);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--c) 70%, var(--ink-2));
+  white-space: nowrap;
+}
+.neon-node__summary {
+  margin-top: 6px;
+  font-size: var(--text-tiny, 11px);
+  color: var(--ink-2);
+  font-style: italic;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.neon-node__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: var(--text-tiny, 11px);
+  color: var(--ink-2);
+}
+
+/* ---- RUNNING badge (D2): spinner + "ĐANG CHẠY" label + live elapsed clock ---- */
+.neon-node__running {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+}
+.neon-node__spinner {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  border: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-right-color: var(--accent);
+  border-radius: 50%;
+  animation: neon-spin 0.8s linear infinite;
+}
+.neon-node__running-label {
+  font-size: var(--text-tiny, 11px);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+  white-space: nowrap;
+}
+/* Planned step count ("N bước") next to the running badge — a static hint of how
+   many ops the agent will run (live op i/N needs per-op SSE; see SDD D9). */
+.neon-node__steps {
+  font-size: var(--text-tiny, 11px);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.neon-node__elapsed {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: var(--text-tiny, 11px);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+@keyframes neon-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---- SUCCEEDED result line (D3): prominent summary + output indicator ---- */
+.neon-node__result {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin-top: 7px;
+  font-size: var(--text-tiny, 11px);
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.35;
+}
+.neon-node__result-text {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.neon-node__output {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  color: var(--ink-2);
+}
+
+/* ---- FAILED classified error (D4): category + short reason + "Xem chi tiết" ---- */
+.neon-node__error {
+  margin-top: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.neon-node__error-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: var(--text-tiny, 11px);
+}
+.neon-node__error-cat {
+  flex: none;
+  font-weight: 700;
+  color: var(--status-err);
+  white-space: nowrap;
+}
+.neon-node__error-reason {
+  min-width: 0;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.neon-node__error-cta {
+  font-size: var(--text-tiny, 11px);
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* chip trạng thái — phân biệt thêm bằng HÌNH (a11y, không chỉ màu) */
+.neon-dot {
+  width: 10px;
+  height: 10px;
+  margin-left: auto;
+  flex: none;
+  background: var(--c);
+  color: var(--c);
+  box-shadow:
+    0 0 8px currentColor,
+    0 0 14px currentColor;
+}
+.neon-dot--succeeded {
+  border-radius: 50%;
+}
+.neon-dot--running {
+  background: transparent;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+.neon-dot--queued {
+  border-radius: 50%;
+}
+.neon-dot--pending {
+  border-radius: 50%;
+  opacity: 0.6;
+}
+.neon-dot--failed {
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.neon-dot--skipped,
+.neon-dot--cancelled {
+  border-radius: 1px;
+  opacity: 0.6;
+}
+
+/* ---------------- EDGE ---------------- */
+.neon-flow .neon-edge-base {
+  fill: none;
+  stroke: var(--line-soft);
+  stroke-width: 2;
+  opacity: 0.7;
+}
+.neon-flow .neon-edge-stream {
+  fill: none;
+  stroke: var(--edge-c, var(--line-soft));
+  stroke-width: 1.4;
+  stroke-dasharray: 5 10;
+  opacity: 0.75;
+  animation: neon-dash 1s linear infinite;
+}
+.neon-flow .neon-edge-dot {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 3 97; /* 1 dash ngắn trên path pathLength=100 */
+  animation: neon-move 2.2s linear infinite;
+}
+@keyframes neon-dash {
+  to {
+    stroke-dashoffset: -15;
+  }
+}
+@keyframes neon-move {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* chế độ lite cho đồ thị lớn: tắt animation edge */
+.neon-flow.nf-lite .neon-edge-stream,
+.neon-flow.nf-lite .neon-edge-dot {
+  animation: none;
+}
+.neon-flow.nf-lite .neon-edge-dot {
+  opacity: 0;
+}
+
+/* focus bàn phím rõ ràng */
+.neon-flow .react-flow__node:focus-visible {
+  outline: none;
+}
+.neon-flow .react-flow__node:focus-visible .neon-node {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .neon-node,
+  .neon-node__spinner,
+  .neon-flow .neon-edge-stream,
+  .neon-flow .neon-edge-dot {
+    animation: none !important;
+  }
+}

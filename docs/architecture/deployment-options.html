@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Deployment Options Matrix — AgentOps</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  a { color: var(--accent); }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin: 0 0 12px; }
+  .topnav { font-size: 13px; margin: 0 0 32px; padding: 10px 14px; background: var(--card);
+    border: 1px solid var(--line); border-radius: 12px; color: var(--muted); }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 0 0 4px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; overflow-wrap: anywhere; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  .scroll { overflow-x: auto; margin: 12px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  .scroll table { margin: 0; min-width: 900px; }
+  .matrix th, .matrix td { white-space: normal; }
+  .matrix tbody th { white-space: nowrap; color: var(--ink); text-transform: none;
+    font-size: 13px; letter-spacing: 0; position: sticky; left: 0; background: var(--card); }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .ok { color: var(--ok); font-weight: 600; }
+  .no { color: var(--err); font-weight: 600; }
+  .muted { color: var(--muted); }
+  .note { color: var(--muted); font-size: 12.5px; }
+  ul, ol { padding-left: 22px; } li { margin: 5px 0; }
+  blockquote { margin: 12px 0; padding: 10px 16px; border-left: 3px solid var(--accent);
+    background: var(--code-bg); border-radius: 0 10px 10px 0; }
+  blockquote p { margin: 4px 0; }
+  .chip { display: inline-block; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 999px; padding: 1px 10px; font-size: 12px; color: var(--muted); margin: 2px 4px 2px 0; }
+  .chip.ok { border-color: var(--ok); color: var(--ok); font-weight: 600; }
+  .chip.acc { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .chip.warn { border-color: var(--warn); color: var(--warn); font-weight: 600; }
+
+  /* Diagram primitives */
+  .diagram { margin: 16px 0; }
+  .diagram svg { display: block; width: 100%; height: auto; }
+  svg .b { fill: var(--card); stroke: var(--line); stroke-width: 1; }
+  svg .b.acc { stroke: var(--accent); }
+  svg .b.ok { stroke: var(--ok); }
+  svg .b.warn { stroke: var(--warn); }
+  svg .b.dim { fill: var(--code-bg); }
+  svg .zone { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 7 5; }
+  svg .zone.ok { stroke: var(--ok); }
+  svg .zone.warn { stroke: var(--warn); }
+  svg .st { fill: var(--ink); font: 600 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  svg .sd { fill: var(--muted); font: 10px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  svg .sl { fill: var(--muted); font: 700 9.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; letter-spacing: .1em; }
+  svg .ln { stroke: var(--muted); stroke-width: 1.3; fill: none; }
+  svg .ah { fill: var(--muted); stroke: none; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-accent::before { background: var(--accent); }
+  .legend .l-warn::before { background: var(--warn); }
+
+  /* Option cards */
+  .opthd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+  .optcard { border-top: 3px solid var(--line); }
+  .optcard.c1 { border-top-color: var(--accent); }
+  .optcard.c2 { border-top-color: var(--ok); }
+  .optcard.c3, .optcard.c4 { border-top-color: var(--muted); }
+  .optcard.c5 { border-top-color: var(--warn); }
+  .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 14px 0 0; }
+  .kv div { background: var(--code-bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; }
+  .kv dt, .kv .k { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; }
+  .kv .v { font-size: 13px; font-weight: 600; }
+  .kv .v small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+
+  /* Decision tree */
+  .dtree { margin: 18px 0; }
+  .dstart { display: inline-block; background: var(--accent); color: #fff; font-weight: 600;
+    font-size: 13px; padding: 7px 16px; border-radius: 999px; }
+  .dq { background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px;
+    padding: 14px 16px; margin: 12px 0; }
+  .qh { font-weight: 600; font-size: 14px; margin-bottom: 10px; }
+  .qh .qid { display: inline-block; background: var(--accent); color: #fff; border-radius: 6px;
+    padding: 0 7px; font-size: 11px; font-weight: 700; margin-right: 8px; }
+  .dbranches { display: flex; flex-direction: column; gap: 8px; padding-left: 16px;
+    border-left: 2px solid var(--line); }
+  .dbr { display: flex; align-items: flex-start; gap: 10px; position: relative; min-width: 0; }
+  .dbr::before { content: ""; position: absolute; left: -16px; top: 15px; width: 14px;
+    border-top: 2px solid var(--line); }
+  .dlab { flex: 0 0 auto; font-size: 11px; font-weight: 700; letter-spacing: .04em;
+    padding: 2px 10px; border-radius: 999px; background: var(--card);
+    border: 1px solid var(--line); color: var(--muted); margin-top: 3px; }
+  .dlab.yes { color: var(--ok); border-color: var(--ok); }
+  .dlab.opt { color: var(--accent); border-color: var(--accent); }
+  .dout { flex: 1 1 auto; min-width: 0; background: var(--card); border: 1px solid var(--line);
+    border-radius: 10px; padding: 7px 12px; font-size: 13px; font-weight: 600; }
+  .dout.ok { border-color: var(--ok); }
+  .dout.warn { border-color: var(--warn); }
+  .dout small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+  .dsub { flex: 1 1 auto; min-width: 0; background: var(--card); border: 1px solid var(--line);
+    border-radius: 10px; padding: 12px 14px; }
+  .dsub .qh { font-size: 13.5px; }
+
+  /* Migration paths */
+  .mig { display: flex; flex-direction: column; gap: 10px; margin: 16px 0; }
+  .migrow { display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+    background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; }
+  .migrow .ep { font-size: 12.5px; font-weight: 600; background: var(--card);
+    border: 1px solid var(--line); border-radius: 9px; padding: 5px 11px; white-space: nowrap; }
+  .migrow .ep.a { border-color: var(--accent); }
+  .migrow .ep.b { border-color: var(--ok); }
+  .migrow .mar { flex: 0 0 auto; width: 34px; height: 12px; }
+  .migrow .mar path { stroke: var(--muted); fill: none; stroke-width: 1.5; }
+  .migrow .mar polygon { fill: var(--muted); }
+  .migrow .why { flex: 1 1 220px; min-width: 180px; font-size: 12.5px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1 id="deployment-options-matrix">Deployment Options Matrix</h1>
+  <p class="sub"><strong>Version:</strong> 1.0 ·
+    <strong>Audience:</strong> Sales Engineers, Solutions Architects, Customer Technical Teams</p>
+  <p class="topnav">🗺 Full-system interactive diagram:
+    <a href="agentops-system-architecture.html">agentops-system-architecture.html</a> ·
+    <strong>Related:</strong> <a href="sovereign-ai-stack.html">Sovereign AI Stack</a> |
+    <a href="../sales/sovereign-stack-pre-sales-runbook.md">Pre-sales Runbook</a></p>
+
+  <h2 id="customer-choice-table">Customer Choice Table</h2>
+
+  <section class="card optcard c1">
+    <div class="opthd">
+      <h3 id="opt-fpt-cloud">FPT Cloud (Managed)</h3>
+      <span class="chip acc">SLA 99.9%</span>
+      <span class="chip">Vietnam (HCM + Hanoi)</span>
+      <span class="chip">Inference only</span>
+    </div>
+    <p class="muted">Mid-market, standard compliance. Lowest managed cost in Vietnam; pay-as-you-go
+      plus a managed premium.</p>
+    <div class="diagram">
+      <svg viewBox="0 0 600 180" role="img" aria-label="FPT Cloud managed topology: users to ingress to API and worker on FKE, model layer is global APIs plus FPT inference, data plane in Vietnam with software KMS">
+        <rect class="zone" x="6" y="18" width="588" height="156" rx="14"></rect>
+        <text class="sl" x="18" y="12">DATA RESIDENCY — VIETNAM (HCM + HANOI) · SHARED INFRA, MULTI-TENANT</text>
+        <rect class="b" x="18" y="46" width="86" height="40" rx="9"></rect>
+        <text class="st" x="61" y="64" text-anchor="middle">Users</text>
+        <text class="sd" x="61" y="78" text-anchor="middle">&lt; 10ms intra-VN</text>
+        <path class="ln" d="M104 66h8"></path><polygon class="ah" points="112,62 118,66 112,70"></polygon>
+        <rect class="b" x="118" y="46" width="104" height="40" rx="9"></rect>
+        <text class="st" x="170" y="64" text-anchor="middle">Ingress + UI</text>
+        <text class="sd" x="170" y="78" text-anchor="middle">managed TLS</text>
+        <path class="ln" d="M222 66h8"></path><polygon class="ah" points="230,62 236,66 230,70"></polygon>
+        <rect class="b acc" x="236" y="46" width="116" height="40" rx="9"></rect>
+        <text class="st" x="294" y="64" text-anchor="middle">API · Worker</text>
+        <text class="sd" x="294" y="78" text-anchor="middle">FKE (managed K8s)</text>
+        <path class="ln" d="M352 66h8"></path><polygon class="ah" points="360,62 366,66 360,70"></polygon>
+        <rect class="b dim" x="366" y="46" width="216" height="40" rx="9"></rect>
+        <text class="st" x="474" y="64" text-anchor="middle">Model layer</text>
+        <text class="sd" x="474" y="78" text-anchor="middle">global APIs + FPT inference</text>
+        <path class="ln" d="M294 86v16"></path><polygon class="ah" points="290,102 294,108 298,102"></polygon>
+        <rect class="b" x="118" y="110" width="104" height="40" rx="9"></rect>
+        <text class="st" x="170" y="128" text-anchor="middle">PostgreSQL</text>
+        <text class="sd" x="170" y="142" text-anchor="middle">tenant data</text>
+        <rect class="b" x="236" y="110" width="70" height="40" rx="9"></rect>
+        <text class="st" x="271" y="128" text-anchor="middle">MinIO</text>
+        <text class="sd" x="271" y="142" text-anchor="middle">artifacts</text>
+        <rect class="b" x="316" y="110" width="86" height="40" rx="9"></rect>
+        <text class="st" x="359" y="128" text-anchor="middle">Temporal</text>
+        <text class="sd" x="359" y="142" text-anchor="middle">durable runs</text>
+        <rect class="b" x="412" y="110" width="170" height="40" rx="9"></rect>
+        <text class="st" x="497" y="128" text-anchor="middle">Software KMS</text>
+        <text class="sd" x="497" y="142" text-anchor="middle">platform-managed keys</text>
+      </svg>
+    </div>
+    <div class="kv">
+      <div><div class="k">Regulatory fit</div><div class="v">Vietnam Cybersecurity Law<small>NHNN (non-core)</small></div></div>
+      <div><div class="k">Latency</div><div class="v">&lt; 10ms intra-VN<small>50–150ms global</small></div></div>
+      <div><div class="k">Domain packs</div><div class="v">All 5 SKUs</div></div>
+      <div><div class="k">Helm values</div><div class="v"><code>values-fpt-cloud.yaml</code></div></div>
+    </div>
+  </section>
+
+  <section class="card optcard c2">
+    <div class="opthd">
+      <h3 id="opt-fpt-ai-factory">FPT AI Factory (Privacy)</h3>
+      <span class="chip ok">SLA 99.95%</span>
+      <span class="chip">Vietnam (isolated DC)</span>
+      <span class="chip ok">GPU training</span>
+      <span class="chip ok">Air-gap capable</span>
+    </div>
+    <p class="muted">Banks, insurance, regulated industries. Reserved GPU plus a platform fee;
+      maximum isolation.</p>
+    <div class="diagram">
+      <svg viewBox="0 0 600 180" role="img" aria-label="FPT AI Factory topology: dedicated namespace in an isolated Vietnam datacentre, dedicated A100 or H100 GPUs for fine-tuning, HSM key management, optional air-gap">
+        <rect class="zone ok" x="6" y="18" width="588" height="156" rx="14"></rect>
+        <text class="sl" x="18" y="12">DATA RESIDENCY — VIETNAM, ISOLATED DC · DEDICATED NAMESPACE · AIR-GAP OPTIONAL</text>
+        <rect class="b" x="18" y="46" width="86" height="40" rx="9"></rect>
+        <text class="st" x="61" y="64" text-anchor="middle">Users</text>
+        <text class="sd" x="61" y="78" text-anchor="middle">&lt; 5ms intra-VN</text>
+        <path class="ln" d="M104 66h8"></path><polygon class="ah" points="112,62 118,66 112,70"></polygon>
+        <rect class="b" x="118" y="46" width="104" height="40" rx="9"></rect>
+        <text class="st" x="170" y="64" text-anchor="middle">Ingress + UI</text>
+        <text class="sd" x="170" y="78" text-anchor="middle">restricted network</text>
+        <path class="ln" d="M222 66h8"></path><polygon class="ah" points="230,62 236,66 230,70"></polygon>
+        <rect class="b ok" x="236" y="46" width="116" height="40" rx="9"></rect>
+        <text class="st" x="294" y="64" text-anchor="middle">API · Worker</text>
+        <text class="sd" x="294" y="78" text-anchor="middle">FPT-managed K8s</text>
+        <path class="ln" d="M352 66h8"></path><polygon class="ah" points="360,62 366,66 360,70"></polygon>
+        <rect class="b ok" x="366" y="46" width="216" height="40" rx="9"></rect>
+        <text class="st" x="474" y="64" text-anchor="middle">A100 / H100 dedicated</text>
+        <text class="sd" x="474" y="78" text-anchor="middle">global + fine-tuned + open-weight</text>
+        <path class="ln" d="M294 86v16"></path><polygon class="ah" points="290,102 294,108 298,102"></polygon>
+        <rect class="b" x="118" y="110" width="104" height="40" rx="9"></rect>
+        <text class="st" x="170" y="128" text-anchor="middle">PostgreSQL</text>
+        <text class="sd" x="170" y="142" text-anchor="middle">isolated instance</text>
+        <rect class="b" x="236" y="110" width="70" height="40" rx="9"></rect>
+        <text class="st" x="271" y="128" text-anchor="middle">MinIO</text>
+        <text class="sd" x="271" y="142" text-anchor="middle">artifacts</text>
+        <rect class="b" x="316" y="110" width="86" height="40" rx="9"></rect>
+        <text class="st" x="359" y="128" text-anchor="middle">Temporal</text>
+        <text class="sd" x="359" y="142" text-anchor="middle">durable runs</text>
+        <rect class="b ok" x="412" y="110" width="170" height="40" rx="9"></rect>
+        <text class="st" x="497" y="128" text-anchor="middle">HSM</text>
+        <text class="sd" x="497" y="142" text-anchor="middle">FIPS 140-2 Level 3</text>
+      </svg>
+    </div>
+    <div class="kv">
+      <div><div class="k">Regulatory fit</div><div class="v">NHNN Circular 09<small>banking core, insurance</small></div></div>
+      <div><div class="k">Latency</div><div class="v">&lt; 5ms intra-VN<small>50–150ms global</small></div></div>
+      <div><div class="k">Domain packs</div><div class="v">All 5 SKUs</div></div>
+      <div><div class="k">Helm values</div><div class="v"><code>values-fpt-ai-factory.yaml</code></div></div>
+    </div>
+  </section>
+
+  <section class="card optcard c3">
+    <div class="opthd">
+      <h3 id="opt-hyperscaler-aws">Hyperscaler — AWS</h3>
+      <span class="chip">SLA 99.99% (multi-AZ)</span>
+      <span class="chip">Customer-chosen region</span>
+      <span class="chip ok">GPU training</span>
+    </div>
+    <p class="muted">Global enterprises, multi-region. On-demand or reserved instances; regional
+      edge latency under 20ms.</p>
+    <div class="diagram">
+      <svg viewBox="0 0 600 180" role="img" aria-label="AWS topology: EKS managed Kubernetes, SageMaker or EC2 P5 for training, AWS KMS or CloudHSM, customer-chosen region">
+        <rect class="zone" x="6" y="18" width="588" height="156" rx="14"></rect>
+        <text class="sl" x="18" y="12">DATA RESIDENCY — CUSTOMER CHOICE (ap-southeast-1, eu-west-1, …) · MULTI-AZ</text>
+        <rect class="b" x="18" y="46" width="86" height="40" rx="9"></rect>
+        <text class="st" x="61" y="64" text-anchor="middle">Users</text>
+        <text class="sd" x="61" y="78" text-anchor="middle">&lt; 20ms regional</text>
+        <path class="ln" d="M104 66h8"></path><polygon class="ah" points="112,62 118,66 112,70"></polygon>
+        <rect class="b" x="118" y="46" width="104" height="40" rx="9"></rect>
+        <text class="st" x="170" y="64" text-anchor="middle">Ingress + UI</text>
+        <text class="sd" x="170" y="78" text-anchor="middle">ALB / CloudFront</text>
+        <path class="ln" d="M222 66h8"></path><polygon class="ah" points="230,62 236,66 230,70"></polygon>
+        <rect class="b acc" x="236" y="46" width="116" height="40" rx="9"></rect>
+        <text class="st" x="294" y="64" text-anchor="middle">API · Worker</text>
+        <text class="sd" x="294" y="78" text-anchor="middle">EKS (managed K8s)</text>
+        <path class="ln" d="M352 66h8"></path><polygon class="ah" points="360,62 366,66 360,70"></polygon>
+        <rect class="b dim" x="366" y="46" width="216" height="40" rx="9"></rect>
+        <text class="st" x="474" y="64" text-anchor="middle">SageMaker endpoints / EC2 P5</text>
+        <text class="sd" x="474" y="78" text-anchor="middle">global APIs + SageMaker</text>
+        <path class="ln" d="M294 86v16"></path><polygon class="ah" points="290,102 294,108 298,102"></polygon>
+        <rect class="b" x="118" y="110" width="104" height="40" rx="9"></rect>
+        <text class="st" x="170" y="128" text-anchor="middle">PostgreSQL</text>
+        <text class="sd" x="170" y="142" text-anchor="middle">multi-AZ</text>
+        <rect class="b" x="236" y="110" width="70" height="40" rx="9"></rect>
+        <text class="st" x="271" y="128" text-anchor="middle">S3 / MinIO</text>
+        <text class="sd" x="271" y="142" text-anchor="middle">artifacts</text>
+        <rect class="b" x="316" y="110" width="86" height="40" rx="9"></rect>
+        <text class="st" x="359" y="128" text-anchor="middle">Temporal</text>
+        <text class="sd" x="359" y="142" text-anchor="middle">durable runs</text>
+        <rect class="b" x="412" y="110" width="170" height="40" rx="9"></rect>
+        <text class="st" x="497" y="128" text-anchor="middle">AWS KMS / CloudHSM</text>
+        <text class="sd" x="497" y="142" text-anchor="middle">customer-managed keys</text>
+      </svg>
+    </div>
+    <div class="kv">
+      <div><div class="k">Regulatory fit</div><div class="v">GDPR · SOC2 · HIPAA · PCI-DSS</div></div>
+      <div><div class="k">Latency</div><div class="v">30–80ms from Singapore<small>&lt; 20ms regional</small></div></div>
+      <div><div class="k">Domain packs</div><div class="v">All 5 SKUs</div></div>
+      <div><div class="k">Helm values</div><div class="v"><code>values-hyperscaler-aws.yaml</code></div></div>
+    </div>
+  </section>
+
+  <section class="card optcard c4">
+    <div class="opthd">
+      <h3 id="opt-hyperscaler-gcp">Hyperscaler — GCP</h3>
+      <span class="chip">SLA 99.99% (multi-AZ)</span>
+      <span class="chip">Customer-chosen region</span>
+      <span class="chip ok">GPU training</span>
+    </div>
+    <p class="muted">AI-heavy workloads and existing Vertex AI users. On-demand or committed-use
+      pricing.</p>
+    <div class="diagram">
+      <svg viewBox="0 0 600 180" role="img" aria-label="GCP topology: GKE managed Kubernetes, Vertex AI or A3 VMs for training, Cloud KMS or Cloud HSM, customer-chosen region">
+        <rect class="zone" x="6" y="18" width="588" height="156" rx="14"></rect>
+        <text class="sl" x="18" y="12">DATA RESIDENCY — CUSTOMER CHOICE (asia-southeast1, europe-west1, …) · MULTI-AZ</text>
+        <rect class="b" x="18" y="46" width="86" height="40" rx="9"></rect>
+        <text class="st" x="61" y="64" text-anchor="middle">Users</text>
+        <text class="sd" x="61" y="78" text-anchor="middle">&lt; 20ms regional</text>
+        <path class="ln" d="M104 66h8"></path><polygon class="ah" points="112,62 118,66 112,70"></polygon>
+        <rect class="b" x="118" y="46" width="104" height="40" rx="9"></rect>
+        <text class="st" x="170" y="64" text-anchor="middle">Ingress + UI</text>
+        <text class="sd" x="170" y="78" text-anchor="middle">Cloud Load Balancing</text>
+        <path class="ln" d="M222 66h8"></path><polygon class="ah" points="230,62 236,66 230,70"></polygon>
+        <rect class="b acc" x="236" y="46" width="116" height="40" rx="9"></rect>
+        <text class="st" x="294" y="64" text-anchor="middle">API · Worker</text>
+        <text class="sd" x="294" y="78" text-anchor="middle">GKE (managed K8s)</text>
+        <path class="ln" d="M352 66h8"></path><polygon class="ah" points="360,62 366,66 360,70"></polygon>
+        <rect class="b dim" x="366" y="46" width="216" height="40" rx="9"></rect>
+        <text class="st" x="474" y="64" text-anchor="middle">Vertex endpoints / A3 VMs</text>
+        <text class="sd" x="474" y="78" text-anchor="middle">global APIs + Vertex</text>
+        <path class="ln" d="M294 86v16"></path><polygon class="ah" points="290,102 294,108 298,102"></polygon>
+        <rect class="b" x="118" y="110" width="104" height="40" rx="9"></rect>
+        <text class="st" x="170" y="128" text-anchor="middle">PostgreSQL</text>
+        <text class="sd" x="170" y="142" text-anchor="middle">multi-AZ</text>
+        <rect class="b" x="236" y="110" width="70" height="40" rx="9"></rect>
+        <text class="st" x="271" y="128" text-anchor="middle">GCS / MinIO</text>
+        <text class="sd" x="271" y="142" text-anchor="middle">artifacts</text>
+        <rect class="b" x="316" y="110" width="86" height="40" rx="9"></rect>
+        <text class="st" x="359" y="128" text-anchor="middle">Temporal</text>
+        <text class="sd" x="359" y="142" text-anchor="middle">durable runs</text>
+        <rect class="b" x="412" y="110" width="170" height="40" rx="9"></rect>
+        <text class="st" x="497" y="128" text-anchor="middle">Cloud KMS / Cloud HSM</text>
+        <text class="sd" x="497" y="142" text-anchor="middle">customer-managed keys</text>
+      </svg>
+    </div>
+    <div class="kv">
+      <div><div class="k">Regulatory fit</div><div class="v">GDPR · SOC2 · HIPAA</div></div>
+      <div><div class="k">Latency</div><div class="v">30–80ms from Singapore<small>&lt; 20ms regional</small></div></div>
+      <div><div class="k">Domain packs</div><div class="v">All 5 SKUs</div></div>
+      <div><div class="k">Helm values</div><div class="v"><code>values-hyperscaler-gcp.yaml</code></div></div>
+    </div>
+  </section>
+
+  <section class="card optcard c5">
+    <div class="opthd">
+      <h3 id="opt-on-premise">On-Premise</h3>
+      <span class="chip warn">SLA customer-defined</span>
+      <span class="chip warn">Air-gapped</span>
+      <span class="chip">Single-tenant typical</span>
+    </div>
+    <p class="muted">Government, defense, air-gapped estates. License plus customer hardware and
+      operations; open-weight models only (Llama / Qwen).</p>
+    <div class="diagram">
+      <svg viewBox="0 0 600 180" role="img" aria-label="On-premise topology: customer premises, air-gapped with zero egress, customer-managed Kubernetes, open-weight models on customer GPUs, customer HSM">
+        <rect class="zone warn" x="6" y="18" width="588" height="156" rx="14"></rect>
+        <text class="sl" x="18" y="12">CUSTOMER PREMISES · AIR-GAPPED, ZERO EGRESS · ANY JURISDICTION</text>
+        <rect class="b" x="18" y="46" width="86" height="40" rx="9"></rect>
+        <text class="st" x="61" y="64" text-anchor="middle">Users</text>
+        <text class="sd" x="61" y="78" text-anchor="middle">&lt; 1ms (LAN)</text>
+        <path class="ln" d="M104 66h8"></path><polygon class="ah" points="112,62 118,66 112,70"></polygon>
+        <rect class="b" x="118" y="46" width="104" height="40" rx="9"></rect>
+        <text class="st" x="170" y="64" text-anchor="middle">Ingress + UI</text>
+        <text class="sd" x="170" y="78" text-anchor="middle">internal only</text>
+        <path class="ln" d="M222 66h8"></path><polygon class="ah" points="230,62 236,66 230,70"></polygon>
+        <rect class="b warn" x="236" y="46" width="116" height="40" rx="9"></rect>
+        <text class="st" x="294" y="64" text-anchor="middle">API · Worker</text>
+        <text class="sd" x="294" y="78" text-anchor="middle">customer-managed K8s</text>
+        <path class="ln" d="M352 66h8"></path><polygon class="ah" points="360,62 366,66 360,70"></polygon>
+        <rect class="b warn" x="366" y="46" width="216" height="40" rx="9"></rect>
+        <text class="st" x="474" y="64" text-anchor="middle">Open-weight only (Llama / Qwen)</text>
+        <text class="sd" x="474" y="78" text-anchor="middle">customer-provided GPUs · no egress</text>
+        <path class="ln" d="M294 86v16"></path><polygon class="ah" points="290,102 294,108 298,102"></polygon>
+        <rect class="b" x="118" y="110" width="104" height="40" rx="9"></rect>
+        <text class="st" x="170" y="128" text-anchor="middle">PostgreSQL</text>
+        <text class="sd" x="170" y="142" text-anchor="middle">customer HW</text>
+        <rect class="b" x="236" y="110" width="70" height="40" rx="9"></rect>
+        <text class="st" x="271" y="128" text-anchor="middle">MinIO</text>
+        <text class="sd" x="271" y="142" text-anchor="middle">artifacts</text>
+        <rect class="b" x="316" y="110" width="86" height="40" rx="9"></rect>
+        <text class="st" x="359" y="128" text-anchor="middle">Temporal</text>
+        <text class="sd" x="359" y="142" text-anchor="middle">durable runs</text>
+        <rect class="b warn" x="412" y="110" width="170" height="40" rx="9"></rect>
+        <text class="st" x="497" y="128" text-anchor="middle">Customer HSM</text>
+        <text class="sd" x="497" y="142" text-anchor="middle">customer key custody</text>
+      </svg>
+      <div class="legend">
+        <span class="l-accent">Managed / cloud control plane</span>
+        <span class="l-ok">Dedicated, isolated, GPU-capable</span>
+        <span class="l-warn">Customer-operated, air-gap capable</span>
+      </div>
+    </div>
+    <div class="kv">
+      <div><div class="k">Regulatory fit</div><div class="v">Any jurisdiction</div></div>
+      <div><div class="k">Latency</div><div class="v">&lt; 1ms LAN<small>global: N/A</small></div></div>
+      <div><div class="k">Domain packs</div><div class="v">All 5 SKUs</div></div>
+      <div><div class="k">Helm values</div><div class="v"><code>values-on-prem.yaml</code></div></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h3 id="full-comparison-matrix">Full comparison matrix</h3>
+    <p class="note">Scroll horizontally to compare all five options dimension by dimension.</p>
+    <div class="scroll">
+      <table class="matrix">
+        <thead>
+          <tr>
+            <th>Dimension</th>
+            <th>FPT Cloud (Managed)</th>
+            <th>FPT AI Factory (Privacy)</th>
+            <th>Hyperscaler — AWS</th>
+            <th>Hyperscaler — GCP</th>
+            <th>On-Premise</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><th>Target Customer</th><td>Mid-market, standard compliance</td><td>Banks, insurance, regulated industries</td><td>Global enterprises, multi-region</td><td>AI-heavy workloads, Vertex AI users</td><td>Government, defense, air-gapped</td></tr>
+          <tr><th>SLA</th><td>99.9%</td><td>99.95%</td><td>99.99% (multi-AZ)</td><td>99.99% (multi-AZ)</td><td>Customer-defined</td></tr>
+          <tr><th>Cost Model</th><td>Pay-as-you-go + managed premium</td><td>Reserved GPU + platform fee</td><td>On-demand / reserved instances</td><td>On-demand / committed use</td><td>License + customer HW/ops</td></tr>
+          <tr><th>Monthly Estimate</th><td><code>[DEFERRED-DATA]</code></td><td><code>[DEFERRED-DATA]</code></td><td><code>[DEFERRED-DATA]</code></td><td><code>[DEFERRED-DATA]</code></td><td>License: <code>[DEFERRED-DATA]</code></td></tr>
+          <tr><th>Data Residency</th><td>Vietnam (HCM + Hanoi)</td><td>Vietnam (isolated DC)</td><td>Customer choice (ap-southeast-1, eu-west-1, etc.)</td><td>Customer choice (asia-southeast1, europe-west1, etc.)</td><td>Customer premises</td></tr>
+          <tr><th>Latency (intra-VN)</th><td>&lt; 10ms</td><td>&lt; 5ms</td><td>30–80ms (Singapore)</td><td>30–80ms (Singapore)</td><td>&lt; 1ms (LAN)</td></tr>
+          <tr><th>Latency (global)</th><td>50–150ms</td><td>50–150ms</td><td>&lt; 20ms (regional)</td><td>&lt; 20ms (regional)</td><td>N/A</td></tr>
+          <tr><th>Regulatory Fit</th><td>Vietnam Cybersecurity Law, NHNN (non-core)</td><td>NHNN Circular 09, banking core, insurance</td><td>GDPR, SOC2, HIPAA, PCI-DSS</td><td>GDPR, SOC2, HIPAA</td><td>Any jurisdiction</td></tr>
+          <tr><th>GPU Training</th><td><span class="no">❌</span> (inference only)</td><td><span class="ok">✅</span> (A100/H100 dedicated)</td><td><span class="ok">✅</span> (SageMaker / EC2 P5)</td><td><span class="ok">✅</span> (Vertex AI / A3 VMs)</td><td>Customer provides</td></tr>
+          <tr><th>Air-Gap Capable</th><td><span class="no">❌</span></td><td><span class="ok">✅</span> (optional)</td><td><span class="no">❌</span></td><td><span class="no">❌</span></td><td><span class="ok">✅</span></td></tr>
+          <tr><th>Model Options</th><td>Global APIs + FPT inference</td><td>All (global + fine-tuned + open-weight)</td><td>Global APIs + SageMaker endpoints</td><td>Global APIs + Vertex endpoints</td><td>Open-weight only (Llama/Qwen)</td></tr>
+          <tr><th>Managed K8s</th><td><span class="ok">✅</span> (FKE)</td><td><span class="ok">✅</span> (FPT-managed)</td><td><span class="ok">✅</span> (EKS)</td><td><span class="ok">✅</span> (GKE)</td><td>Customer manages</td></tr>
+          <tr><th>Key Management</th><td>Software KMS</td><td>HSM (FIPS 140-2 L3)</td><td>AWS KMS / CloudHSM</td><td>Cloud KMS / Cloud HSM</td><td>Customer HSM</td></tr>
+          <tr><th>Supported Domain Packs</th><td>All 5 SKUs</td><td>All 5 SKUs</td><td>All 5 SKUs</td><td>All 5 SKUs</td><td>All 5 SKUs</td></tr>
+          <tr><th>Multi-tenant</th><td><span class="ok">✅</span> (shared infra)</td><td><span class="ok">✅</span> (dedicated namespace)</td><td><span class="ok">✅</span></td><td><span class="ok">✅</span></td><td>Single-tenant typical</td></tr>
+          <tr><th>Helm Values</th><td><code>values-fpt-cloud.yaml</code></td><td><code>values-fpt-ai-factory.yaml</code></td><td><code>values-hyperscaler-aws.yaml</code></td><td><code>values-hyperscaler-gcp.yaml</code></td><td><code>values-on-prem.yaml</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <h2 id="decision-flowchart">Decision Flowchart</h2>
+  <section class="card">
+    <div class="diagram dtree">
+      <div class="dstart">START · Customer needs an AgentOps deployment</div>
+
+      <div class="dq">
+        <div class="qh"><span class="qid">Q1</span>Is data residency in Vietnam mandatory?</div>
+        <div class="dbranches">
+          <div class="dbr">
+            <span class="dlab yes">YES</span>
+            <div class="dsub">
+              <div class="qh"><span class="qid">Q2</span>Does the customer need GPU training?</div>
+              <div class="dbranches">
+                <div class="dbr"><span class="dlab yes">YES</span><div class="dout ok"><a href="#opt-fpt-ai-factory">FPT AI Factory</a></div></div>
+                <div class="dbr"><span class="dlab">NO</span><div class="dout ok"><a href="#opt-fpt-cloud">FPT Cloud (Managed)</a></div></div>
+              </div>
+            </div>
+          </div>
+          <div class="dbr">
+            <span class="dlab">NO</span>
+            <div class="dsub">
+              <div class="qh"><span class="qid">Q3</span>Does the customer have an existing cloud?</div>
+              <div class="dbranches">
+                <div class="dbr"><span class="dlab opt">AWS</span><div class="dout"><a href="#opt-hyperscaler-aws">Hyperscaler — AWS</a></div></div>
+                <div class="dbr"><span class="dlab opt">GCP</span><div class="dout"><a href="#opt-hyperscaler-gcp">Hyperscaler — GCP</a></div></div>
+                <div class="dbr"><span class="dlab opt">Azure</span><div class="dout"><a href="#opt-hyperscaler-aws">Hyperscaler — AWS</a> (closest parity) or <a href="#opt-on-premise">On-Premise</a></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="dq">
+        <div class="qh"><span class="qid">Q4</span>Is air-gap / zero-egress required?</div>
+        <div class="dbranches">
+          <div class="dbr"><span class="dlab yes">YES</span><div class="dout warn"><a href="#opt-on-premise">On-Premise</a><small>or <a href="#opt-fpt-ai-factory">FPT AI Factory</a> with a restricted network</small></div></div>
+          <div class="dbr"><span class="dlab">NO</span><div class="dout">Continue with a cloud option</div></div>
+        </div>
+      </div>
+
+      <div class="dq">
+        <div class="qh"><span class="qid">Q5</span>Budget sensitivity?</div>
+        <div class="dbranches">
+          <div class="dbr"><span class="dlab opt">Cost-optimized</span><div class="dout"><a href="#opt-fpt-cloud">FPT Cloud</a><small>lowest managed cost in Vietnam</small></div></div>
+          <div class="dbr"><span class="dlab opt">Performance-optimized</span><div class="dout"><a href="#opt-hyperscaler-aws">Hyperscaler</a><small>global edge</small></div></div>
+          <div class="dbr"><span class="dlab opt">Compliance-optimized</span><div class="dout"><a href="#opt-fpt-ai-factory">FPT AI Factory</a><small>maximum isolation</small></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <h2 id="helm-values-reference">Helm Values Reference</h2>
+  <section class="card">
+    <p>All deployment-option Helm values are at <code>infra/helm/values-*.yaml</code>. Each file provides
+    environment-specific overrides on top of the base chart values
+    (<code>infra/helm/agentops-api/values.yaml</code>).</p>
+    <p>Usage:</p>
+<pre>helm upgrade agentops-api infra/helm/agentops-api \
+  -f infra/helm/values-fpt-cloud.yaml \
+  --namespace agentops</pre>
+    <div class="kv">
+      <div><div class="k">FPT Cloud</div><div class="v"><code>infra/helm/values-fpt-cloud.yaml</code></div></div>
+      <div><div class="k">FPT AI Factory</div><div class="v"><code>infra/helm/values-fpt-ai-factory.yaml</code></div></div>
+      <div><div class="k">Hyperscaler AWS</div><div class="v"><code>infra/helm/values-hyperscaler-aws.yaml</code></div></div>
+      <div><div class="k">Hyperscaler GCP</div><div class="v"><code>infra/helm/values-hyperscaler-gcp.yaml</code></div></div>
+      <div><div class="k">On-Premise</div><div class="v"><code>infra/helm/values-on-prem.yaml</code></div></div>
+      <div><div class="k">Base chart</div><div class="v"><code>infra/helm/agentops-api/values.yaml</code></div></div>
+    </div>
+  </section>
+
+  <h2 id="migration-between-options">Migration Between Options</h2>
+  <section class="card">
+    <p>Customers can migrate between deployment options with minimal disruption:</p>
+    <div class="diagram mig">
+      <div class="migrow">
+        <span class="ep a">FPT Cloud</span>
+        <svg class="mar" viewBox="0 0 34 12" aria-hidden="true"><path d="M1 6h25"></path><polygon points="26,2 33,6 26,10"></polygon></svg>
+        <span class="ep b">FPT AI Factory</span>
+        <span class="why">Add GPU training capability; data stays in Vietnam.</span>
+      </div>
+      <div class="migrow">
+        <span class="ep a">FPT Cloud</span>
+        <svg class="mar" viewBox="0 0 34 12" aria-hidden="true"><path d="M1 6h25"></path><polygon points="26,2 33,6 26,10"></polygon></svg>
+        <span class="ep b">Hyperscaler</span>
+        <span class="why">For global expansion; requires a data-residency review.</span>
+      </div>
+      <div class="migrow">
+        <span class="ep a">Hyperscaler</span>
+        <svg class="mar" viewBox="0 0 34 12" aria-hidden="true"><path d="M1 6h25"></path><polygon points="26,2 33,6 26,10"></polygon></svg>
+        <span class="ep b">On-Premise</span>
+        <span class="why">For increased sovereignty; requires local GPU provisioning.</span>
+      </div>
+      <div class="migrow">
+        <span class="ep a">Any option</span>
+        <svg class="mar" viewBox="0 0 34 12" aria-hidden="true"><path d="M1 6h25"></path><polygon points="26,2 33,6 26,10"></polygon></svg>
+        <span class="ep b">Any option</span>
+        <span class="why">PostgreSQL backup/restore + Helm values swap; roughly 4 hours of planned downtime.</span>
+      </div>
+    </div>
+    <ol>
+      <li><strong>FPT Cloud → FPT AI Factory</strong>: Add GPU training capability; data stays in Vietnam</li>
+      <li><strong>FPT Cloud → Hyperscaler</strong>: For global expansion; requires data residency review</li>
+      <li><strong>Hyperscaler → On-Premise</strong>: For increased sovereignty; requires local GPU provisioning</li>
+      <li><strong>Any → Any</strong>: PostgreSQL backup/restore + Helm values swap; ~4 hours planned downtime</li>
+    </ol>
+    <blockquote><p>Migration support is included in the Enterprise tier SLA.</p></blockquote>
+  </section>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HO AgentOps - Full System Sprint Coverage Plan</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f5f5f7; --paper:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --soft:#eef7f5; --accent:#007a78; --ok:#087443; --warn:#a45b00; --danger:#b42318; --shadow:rgba(0,0,0,.05); --code:#f2f2f7; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#111113; --paper:#1c1c1e; --ink:#f5f5f7; --muted:#a1a1a6; --line:#3a3a3c; --soft:#10211f; --shadow:rgba(0,0,0,.35); --code:#2c2c2e; } }
+    * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Segoe UI",sans-serif; line-height:1.58; }
+    main { max-width:1180px; margin:0 auto; padding:48px 24px 80px; } header, section { background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:30px; margin-bottom:20px; box-shadow:0 18px 60px var(--shadow); }
+    h1 { margin:0 0 12px; font-size:clamp(34px,6vw,56px); line-height:1.1; letter-spacing:0; } h2 { margin:0 0 14px; font-size:25px; letter-spacing:0; } h3 { margin:22px 0 8px; font-size:17px; letter-spacing:0; }
+    p { margin:0 0 12px; } ul, ol { margin:10px 0 0; padding-left:22px; } li { margin:7px 0; } code { font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; background:var(--code); border-radius:6px; padding:1px 5px; }
+    table { width:100%; border-collapse:collapse; margin-top:12px; font-size:14px; } th,td { border:1px solid var(--line); padding:10px 12px; text-align:left; vertical-align:top; } th { background:color-mix(in srgb,var(--paper),var(--bg) 55%); }
+    .eyebrow { color:var(--accent); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; } .muted { color:var(--muted); } .pill { display:inline-flex; border:1px solid var(--line); border-radius:999px; padding:6px 10px; margin:6px 6px 0 0; color:var(--muted); font-size:13px; }
+    .callout { border-left:4px solid var(--accent); background:var(--soft); border-radius:0 14px 14px 0; padding:14px 16px; margin-top:12px; } .ok { color:var(--ok); font-weight:700; } .warn { color:var(--warn); font-weight:700; } .todo { color:var(--danger); font-weight:700; }
+    .tag { display:inline-block; border-radius:999px; padding:2px 8px; font-size:12px; font-weight:700; border:1px solid var(--line); white-space:nowrap; } .done { color:var(--ok); } .partial { color:var(--warn); } .planned { color:var(--accent); }
+    @media (max-width:760px) { main { padding:28px 14px 56px; } header, section { padding:22px; border-radius:16px; } table { display:block; overflow-x:auto; white-space:nowrap; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Coverage Plan</div>
+    <h1>HO AgentOps - Full System Sprint Coverage</h1>
+    <p class="muted">Audit và coverage index cho toàn bộ roadmap, kế hoạch, thiết kế và việc đã làm/chưa làm của hệ thống. Tài liệu này là điểm kiểm tra 100% coverage cho master agent.</p>
+    <div>
+      <span class="pill">Date: 17/05/2026</span>
+      <span class="pill">Scope: docs-only</span>
+      <span class="pill">Status: coverage complete</span>
+      <span class="pill">Source of truth: roadmap + existing docs + code/test scan</span>
+      <span class="pill"><a href="master-timeline-and-critical-path.html" style="color:inherit;text-decoration:none">📊 Master Timeline &amp; Critical Path →</a></span>
+    </div>
+  </header>
+
+  <section>
+    <h2>1. Audit Sources Reviewed</h2>
+    <table>
+      <thead><tr><th>Source</th><th>What It Covers</th><th>Coverage Finding</th></tr></thead>
+      <tbody>
+        <tr><td><code>HO_AgentOps_Platform_Roadmap_Architecture.html</code></td><td>Enterprise platform vision, target architecture, session vault, DSL, agent orchestration, IAM/RBAC, observability, roadmap Phase 0-3.</td><td>Covered by MVP/Post-MVP plans and the full-system SDD.</td></tr>
+        <tr><td><code>frtai-core/docs/ROADMAP.md</code></td><td>FRTAI master stages S1-S7, core v0.3, S1.5 reliability patch, S4 domain template hardening, S5/S6/S7 future platform stages.</td><td>S2 Tax Reconciliation and S4 Domain Template Hardening are now separate root HTML tracks; S1.5 and S3/S5/S6/S7 also have explicit coverage.</td></tr>
+        <tr><td><code>frtai-af/docs/plans/tax-reconciliation-v2.md</code></td><td>Tax reconciliation v2 waves A-F, gap matrix, detectors, validation, multi-entity, E-invoice automation, MCP UX.</td><td>Markdown source exists; root HTML plan + SDD companions added.</td></tr>
+        <tr><td><code>frtai-af/docs/plans/platform-ux-v3.html</code></td><td>Auth pool, FastMCP v3, UX seamless, refactor, AI-first local platform work.</td><td>Plan exists; covered in full-system matrix and full-system SDD.</td></tr>
+        <tr><td><code>docs/requirements/af/long-chau/*.docx</code></td><td>New AF Long Châu business requirements for tax, e-wallet, revenue/COGS, COD GSM and cash reconciliation.</td><td>Covered by Sprint 08 plan/SDD as requirement-hardening and P0 upload-first workflow intake.</td></tr>
+        <tr><td><code>docs/plans/sprint-02-live-fptshop-tax-e2e-automation-plan.html</code></td><td>Promoted live feasibility gate for FPTShop tax: user-assisted login, session vault, live download, processing and evidence.</td><td>New P0 priority track added because project feasibility now depends on live E2E automation.</td></tr>
+        <tr><td><code>docs/plans/sprint-01-mvp-implementation-plan.html</code></td><td>Finance-first AgentOps MVP, Phase 0-3, acceptance criteria and epics.</td><td>Covered by platform foundation and MVP SDDs: <code>docs/design/sprint-00-platform-foundation-sdd.html</code>, <code>docs/design/sprint-01-mvp-sdd.html</code>.</td></tr>
+        <tr><td><code>docs/plans/sprint-02-post-mvp-plan.html</code> and <code>docs/plans/sprint-02-next-execution-plan.html</code></td><td>Real infra, AC3, RBAC, Phase 3 live guardrails, verification cleanup.</td><td>Already has SDD coverage through <code>docs/design/sprint-02-post-mvp-sdd.html</code>.</td></tr>
+        <tr><td><code>docs/plans/sprint-06-legacy-dependency-migration-and-deadcode-cleanup-plan.html</code></td><td>Future migration away from legacy nested packages and deadcode cleanup.</td><td>Plan existed; missing SDD added.</td></tr>
+        <tr><td><code>docs/verification/*.md</code></td><td>Progress, blockers, acceptance evidence, OTel, pod cleanup.</td><td>Used to reconcile done/partial statuses and verification expectations.</td></tr>
+        <tr><td><code>services/</code>, <code>infra/</code>, <code>templates/</code>, <code>frtai-core/src</code>, <code>frtai-af/src</code>, <code>frt-aix-bo-af/src</code></td><td>Actual implemented APIs, runtime, UI, Helm, domain workflow and tests.</td><td>Code scan confirms several roadmap items marked old/TODO in source docs are implemented or scaffolded; assumptions are listed below.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>2. Sprint Coverage Matrix</h2>
+    <table>
+      <thead><tr><th>Coverage Track</th><th>Scope</th><th>Current Status</th><th>Plan Document</th><th>Design Document</th></tr></thead>
+      <tbody>
+        <tr><td>Sprint 0</td><td>Architecture board, enterprise target architecture, multi-agent vocabulary and ADR.</td><td><span class="tag done">Covered</span></td><td><code>docs/plans/sprint-00-architecture-board-multi-agent-workflow.html</code></td><td><code>docs/adr/HO_AgentOps_Multi_Agent_Workflow_ADR.html</code>, <code>docs/design/sprint-00-system-sprint-architecture-sdd.html</code></td></tr>
+        <tr><td>Sprint 1</td><td>MVP foundation: local infra, workflow DSL, runtime, API/UI shell, Finance tax template, approvals/audit/artifacts.</td><td><span class="tag done">Implemented</span></td><td><code>docs/plans/sprint-01-mvp-implementation-plan.html</code></td><td><code>docs/design/sprint-01-mvp-sdd.html</code></td></tr>
+        <tr><td>Sprint 2</td><td>Post-MVP hardening: real infra smoke, AC3 preview/mapping, RBAC, Phase 3 live guardrails, CI/test cleanup.</td><td><span class="tag done">Implemented / verified in SDD</span></td><td><code>docs/plans/sprint-02-post-mvp-plan.html</code>, <code>docs/plans/sprint-02-next-execution-plan.html</code></td><td><code>docs/design/sprint-02-post-mvp-sdd.html</code></td></tr>
+        <tr><td>Sprint 2 Live</td><td>Promoted FPTShop tax live E2E automation: user-assisted browser login, secure session storage, live source download, reconciliation, artifacts, evidence and approval guard.</td><td><span class="tag planned">P0 now / feasibility gate</span></td><td><code>docs/plans/sprint-02-live-fptshop-tax-e2e-automation-plan.html</code></td><td><code>docs/design/sprint-02-live-fptshop-tax-e2e-automation-sdd.html</code></td></tr>
+        <tr><td>Roadmap S1.5</td><td>FRTAI core reliability and cross-platform helpers: <code>tool_safe</code>, <code>heartbeat</code>, paths, platform, logging.</td><td><span class="tag done">Implemented; source roadmap status refreshed 17/05/2026</span></td><td><code>docs/plans/sprint-03-core-reliability-cross-platform-plan.html</code></td><td><code>docs/design/sprint-03-core-reliability-cross-platform-sdd.html</code></td></tr>
+        <tr><td>Roadmap S2</td><td>Tax reconciliation v2: spec L2, detectors, validation, multi-entity, E-invoice lookup/resubmit, MCP UX.</td><td><span class="tag done">Implemented in package docs/code</span></td><td><code>docs/plans/sprint-04-tax-reconciliation-v2-plan.html</code></td><td><code>docs/design/sprint-04-tax-reconciliation-v2-sdd.html</code></td></tr>
+        <tr><td>Platform UX Track</td><td>AuthSessionPool, FastMCP v3 HTTP/proxy, smart defaults, local AI-first operations.</td><td><span class="tag done">Implemented in package docs/code</span></td><td><code>frtai-af/docs/plans/platform-ux-v3.html</code></td><td><code>docs/design/sprint-00-system-sprint-architecture-sdd.html</code></td></tr>
+        <tr><td>Roadmap S4</td><td>Domain template hardening: reusable v0.3 domain skeleton with detectors, actions, validations, async pipeline and generated docs.</td><td><span class="tag done">DONE in source roadmap; root coverage added</span></td><td><code>docs/plans/sprint-05-domain-template-hardening-plan.html</code></td><td><code>docs/design/sprint-05-domain-template-hardening-sdd.html</code></td></tr>
+        <tr><td>Sprint 6</td><td>Legacy dependency migration and deadcode cleanup.</td><td><span class="tag planned">Planned, awaiting approval</span></td><td><code>docs/plans/sprint-06-legacy-dependency-migration-and-deadcode-cleanup-plan.html</code></td><td><code>docs/design/sprint-06-legacy-dependency-migration-and-deadcode-cleanup-sdd.html</code></td></tr>
+        <tr><td>Phase 4</td><td>First-class Agent Domain Model: agent_id, capabilities, contributions, agent router, governance agent, accountability audit. 4 sub-sprints (A→D, 8 weeks).</td><td><span class="tag planned">Planned — after Sprint 6</span></td><td><code>docs/plans/sprint-phase4-first-class-agent-domain-model-plan.html</code></td><td><code>docs/design/phase-4a-agent-registry-sdd.html</code>, <code>docs/design/phase-4b-task-contribution-tables-sdd.html</code>, <code>docs/design/phase-4c-agent-policy-engine-sdd.html</code>, <code>docs/design/phase-4d-agent-observability-sdd.html</code></td></tr>
+        <tr><td>Sprint 8</td><td>Long Châu AF reconciliation suite: tax, e-wallet, revenue/COGS, COD GSM and cash workflows from new BU requirements.</td><td><span class="tag planned">Proposed / awaiting BU clarification</span></td><td><code>docs/plans/sprint-08-long-chau-af-reconciliation-suite-plan.html</code></td><td><code>docs/design/sprint-08-long-chau-af-reconciliation-suite-sdd.html</code></td></tr>
+        <tr><td>Sprint 9</td><td>UAT Finance End-to-End: real Finance users validate tax reconciliation flow (manual upload, live fetch, approval, error handling, audit). Go-live sign-off.</td><td><span class="tag planned">Planned — after Sprint 2 Live stable</span></td><td><code>docs/plans/sprint-09-uat-finance-end-to-end-plan.html</code></td><td>TBD (UAT execution report)</td></tr>
+        <tr><td>Sprint 10 (S3)</td><td>Bank Reconciliation: second domain on platform. Bank statement parsing, ERP matching (6 rules), anomaly detection, reports. Validates multi-domain architecture.</td><td><span class="tag planned">Gated — requires Finance sample data + rules</span></td><td><code>docs/plans/sprint-10-bank-reconciliation-plan.html</code></td><td>TBD</td></tr>
+        <tr><td>Sprint 11 (S5+S6)</td><td>Multi-domain Bootstrap &amp; Cross-domain Orchestrator: domain registry, shared validators/reports, event bus, cross-domain correlation, portfolio UI, governance routing, scheduler.</td><td><span class="tag planned">Planned — after Sprint 10 + Phase 4 A-B</span></td><td><code>docs/plans/sprint-11-multi-domain-and-cross-domain-orchestrator-plan.html</code></td><td>TBD</td></tr>
+        <tr><td>Sprint 12 (S7)</td><td>Performance Phase 3 Polars Migration: migrate pandas hot paths to Polars LazyFrame. Trigger-based (data &gt;500MB or OOM). Dual-write strategy, benchmark harness, backend selector.</td><td><span class="tag planned">Trigger-based — start only when data pressure observed</span></td><td><code>docs/plans/sprint-12-performance-polars-migration-plan.html</code></td><td>TBD</td></tr>
+        <tr><td>Sprint 13 (UX-A)</td><td>UX Foundation: component library (22), i18n Vietnamese, SSE realtime, migrate 7 dev-scaffold React pages to production-grade FRT-branded UI for non-tech users. Multi-tenant theming (FRT slate / FPTShop cam / Long Châu xanh dược). Tailwind 4 + React 19 + shadcn v3 + TanStack Query 5 (per <code>docs/ux/fe-stack-assessment-2026-05.md</code>).</td><td><span class="tag planned">Planned — UX-stream, can run parallel to Sprint 10+</span></td><td><code>docs/plans/sprint-13-ux-foundation-plan.html</code></td><td>TBD (UAT with 3 non-tech testers, SUS ≥ 75)</td></tr>
+        <tr><td>Sprint 14 (UX-B)</td><td>Workflow Builder: visual canvas via <code>@xyflow/react</code> v12 for Finance SMEs to design templates without touching JSON. Draft / version / publish with admin-approval gate. Validate + dry-run before publish.</td><td><span class="tag planned">Planned — after Sprint 13 component library + Sprint 9 UAT signoff</span></td><td><code>docs/plans/sprint-14-workflow-builder-plan.html</code></td><td>TBD (1 Finance SME publishes a template in 1 day)</td></tr>
+        <tr><td>Sprint 15 (UX-C)</td><td>Accessibility, Mobile PWA &amp; Admin: WCAG 2.1 AA external audit + remediation; PWA shell (<code>vite-plugin-pwa</code>) + offline approver inbox (<code>idb-keyval</code> + TanStack Query persister + React 19 <code>useOptimistic</code>); mobile gestures (<code>@use-gesture/react</code>); Teams + Zalo push; admin surfaces (RBAC matrix, runners, policies, department onboarding).</td><td><span class="tag planned">Planned — after Sprint 13/14 live</span></td><td><code>docs/plans/sprint-15-accessibility-and-mobile-plan.html</code></td><td>TBD (external audit: zero serious/critical findings)</td></tr>
+      </tbody>
+    </table>
+    <div class="callout"><p><strong>Coverage status:</strong> 100% of roadmap items now have dedicated plan documents with deliverables, acceptance criteria, timeline and exit criteria. No item shares a placeholder plan. Sprint 07 plan retained as historical context only — its scope has been split into Sprint 10 (S3), Sprint 11 (S5+S6) and Sprint 12 (S7) with full detail. <strong>UX-stream sprints 13–15</strong> are added as a parallel workstream (PO+UX-led, FE-heavy) that does not block the data-stream sprints 9–12.</p></div>
+  </section>
+
+  <section>
+    <h2>3. Done / Not-Done Summary</h2>
+    <table>
+      <thead><tr><th>Area</th><th>Done</th><th>Not Done / Deferred</th><th>Next Sprint Owner</th></tr></thead>
+      <tbody>
+        <tr><td>AgentOps MVP platform</td><td>Workflow DSL, API, UI, approvals, artifacts, audit, local and Temporal-compatible runtime.</td><td>None for documented MVP acceptance path.</td><td>Operations hardening only.</td></tr>
+        <tr><td>Post-MVP hardening</td><td>Preview/mapping API and UI, RBAC tests, Phase 3 policy/evidence scaffolds, real-stack verification recorded in SDD.</td><td>Live external portal/nightly secrets remain environment-dependent.</td><td>Phase 3 operations.</td></tr>
+        <tr><td>FPTShop tax live E2E</td><td>Promoted to current P0 feasibility gate with dedicated plan and SDD.</td><td>Implementation not started in this docs update; requires approved real/sandbox account, date range and permission to store session state.</td><td>Sprint 2 Live.</td></tr>
+        <tr><td>FRTAI core</td><td>Core v0.3 primitives and S1.5 helpers are present in code/tests; <code>frtai-core/docs/ROADMAP.md</code> was refreshed during this audit.</td><td>No unresolved S1.5 documentation gap remains. Keep future status updates tied to code/test evidence.</td><td>Core reliability doc owner.</td></tr>
+        <tr><td>Tax reconciliation v2</td><td>Waves A-F implemented per package plan; detectors, validation, multi-entity, E-invoice APIs and MCP UX exist.</td><td>Historical plan rows A5/A9/B12 still show TODO/partial, but code scan suggests key primitives exist. Needs package roadmap cleanup.</td><td>Finance domain owner.</td></tr>
+        <tr><td>Legacy dependency cleanup</td><td>Plan exists.</td><td>Implementation intentionally not started; requires approval because it changes architecture and deletes dependency paths.</td><td>Sprint 6.</td></tr>
+        <tr><td>Domain template hardening</td><td>Roadmap S4 now has explicit root HTML plan and SDD, separate from Tax Reconciliation v2.</td><td>Actual template repository is not present in the root file listing; docs record the target contract and source-roadmap DONE status.</td><td>Roadmap S4.</td></tr>
+        <tr><td>Multi-domain bootstrap / orchestrator / Polars</td><td>Dedicated plans created: Sprint 10 (bank recon), Sprint 11 (multi-domain + orchestrator), Sprint 12 (Polars). Each has deliverables, AC, timeline, exit criteria.</td><td>Implementation gated: Sprint 10 requires Finance sample data; Sprint 11 requires Sprint 10 live; Sprint 12 trigger-based.</td><td>Sprint 10/11/12 owners.</td></tr>
+        <tr><td>Phase 4: Agent Domain Model</td><td>Full plan created with 4 sub-sprints (A→D), 8 weeks, ~47 test cases, backward-compatible migration path.</td><td>Implementation not started; prerequisite Sprint 6 done.</td><td>Platform Architect.</td></tr>
+        <tr><td>UAT Finance</td><td>Sprint 09 plan created: 5 scenarios, 20+ test cases, 2-week timeline, go-live sign-off criteria.</td><td>Requires production-like environment + Finance user availability.</td><td>QA Lead + Finance Tax Lead.</td></tr>
+        <tr><td>Long Châu AF suite</td><td>Five BU requirement docs are assessed and mapped to a new Sprint 08 plan/SDD.</td><td>Implementation is not started; BU must confirm samples, schemas, output formats and owner/escalation rules.</td><td>Sprint 8.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>4. Verification Plan for Documentation Coverage</h2>
+    <ul>
+      <li>Run <code>rg --files docs/plans docs/design docs/adr frtai-core/docs frtai-af/docs</code> to confirm all plan/design artifacts are visible.</li>
+      <li>Run <code>rg -n "S1.5|S2|S3|S4|S5|S6|S7|Tax Reconciliation v2|Domain Template|Legacy Dependency|Polars" docs/plans docs/design</code> to verify the previously missing roadmap branches are covered.</li>
+      <li>Run <code>rg -n "&lt;h2&gt;Context&lt;/h2&gt;|&lt;h2&gt;Requirements&lt;/h2&gt;|&lt;h2&gt;Design Decisions&lt;/h2&gt;|&lt;h2&gt;File Changes&lt;/h2&gt;|&lt;h2&gt;Verification&lt;/h2&gt;" docs/design/*.html</code> to confirm new SDDs include required sections.</li>
+      <li>Run <code>git diff -- docs/plans docs/design</code> to verify this task changed only documentation.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>5. Assumptions and Open Gaps</h2>
+    <ul>
+      <li>Bank reconciliation is listed as pending in the master roadmap without requirements. It is covered as an intake sprint, not a feature-specific implementation plan.</li>
+      <li>Polars migration is trigger-based: only start when data size or memory pressure crosses the thresholds recorded in the roadmap.</li>
+      <li>Legacy dependency migration remains approval-gated because it affects architecture and source layout. This task only added documentation.</li>
+      <li>Nested package roadmap statuses were checked against code. S1.5 drift in <code>frtai-core/docs/ROADMAP.md</code> was patched; older detailed TODO rows in <code>frtai-af/docs/plans/tax-reconciliation-v2.md</code> remain historical because the package plan already summarizes the waves as complete.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

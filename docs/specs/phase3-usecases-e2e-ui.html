@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 3 — 5 Usecases as Comprehensive E2E on the real UI</title>
+<style>
+  :root{
+    --bg:#fff; --fg:#1d1d1f; --muted:#6e6e73; --line:#e5e5ea; --card:#f5f5f7;
+    --accent:#0071e3; --ok:#1d8e3a; --warn:#b25000; --err:#c1121f; --code:#f5f5f7;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{ --bg:#000; --fg:#f5f5f7; --muted:#98989d; --line:#2c2c2e; --card:#1c1c1e;
+      --accent:#2997ff; --ok:#30d158; --warn:#ff9f0a; --err:#ff453a; --code:#1c1c1e; }
+  }
+  *{box-sizing:border-box}
+  body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg); color:var(--fg); line-height:1.6; margin:0; padding:0 24px;
+    -webkit-font-smoothing:antialiased;}
+  .wrap{max-width:920px; margin:0 auto; padding:56px 0 120px;}
+  h1{font-size:40px; letter-spacing:-.02em; font-weight:700; margin:0 0 8px;}
+  .sub{color:var(--muted); font-size:19px; margin:0 0 40px;}
+  h2{font-size:27px; letter-spacing:-.01em; font-weight:650; margin:56px 0 16px; padding-top:16px; border-top:1px solid var(--line);}
+  h3{font-size:20px; font-weight:600; margin:32px 0 10px;}
+  p,li{font-size:16.5px}
+  code{font-family:"SF Mono",SFMono-Regular,ui-monospace,Menlo,monospace; font-size:13.5px;
+    background:var(--code); padding:2px 6px; border-radius:6px;}
+  pre{background:var(--code); padding:16px 18px; border-radius:12px; overflow:auto; font-size:13px; line-height:1.5;}
+  pre code{background:none; padding:0;}
+  .card{background:var(--card); border-radius:16px; padding:20px 24px; margin:16px 0;}
+  table{border-collapse:collapse; width:100%; margin:16px 0; font-size:15px;}
+  th,td{text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top;}
+  th{font-weight:600; color:var(--muted); font-size:13px; text-transform:uppercase; letter-spacing:.04em;}
+  .tag{display:inline-block; font-size:12px; font-weight:600; padding:2px 9px; border-radius:20px; margin-right:6px;}
+  .t-ok{background:rgba(48,209,88,.16); color:var(--ok);}
+  .t-warn{background:rgba(255,159,10,.16); color:var(--warn);}
+  .t-err{background:rgba(255,69,58,.16); color:var(--err);}
+  .t-info{background:rgba(41,151,255,.16); color:var(--accent);}
+  .gate{border-left:3px solid var(--accent); padding:4px 16px; margin:14px 0; color:var(--muted); font-size:14.5px;}
+  ul.tight li{margin:4px 0;}
+  .meta{font-size:13.5px; color:var(--muted);}
+  hr{border:none; border-top:1px solid var(--line); margin:32px 0;}
+  .kbd{font-size:12.5px; color:var(--muted);}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Phase 3 — 5 Usecases as Comprehensive E2E on the real UI</h1>
+<p class="sub">Drive teams/new → activate → run (real) → verify result, screen by screen, on agentops.test. Leave all artifacts for manual re-verification.</p>
+
+<h2 id="changelog">Changelog</h2>
+<table>
+<thead><tr><th>Date</th><th>Change</th></tr></thead>
+<tbody>
+<tr><td>2026-06-10</td><td>Spec created. Verified the live "Run fail" root cause; designed self-contained usecase teams + Playwright E2E journeys.</td></tr>
+</tbody>
+</table>
+
+<h2 id="context">Context</h2>
+<p>Phase 1+2 (spec <code>phase12-usecases-golden-set.html</code>) shipped 5 deterministic ≥10-agent usecases (12/14/12/14/12 agents) with a 26-case golden set that runs in-process via the real <code>Interpreter</code>/<code>Executor</code> — no LLM, web, or API key. Usecase 1 was seeded as an activatable team (AC-4). All landed on <code>ci</code> (MR !126) and deployed to local k8s.</p>
+<p><strong>The user's requirement:</strong> the 5 usecases must be <em>comprehensive E2E on the real UI, as a real user</em> — create the team via <code>teams/new</code>, then <em>run for real</em>, check the result, full flow <code>teams/new</code> + run, screen by screen. Take it seriously. <strong>Do not delete the artifacts</strong> — the user will manually re-verify once more.</p>
+
+<div class="card">
+<h3 style="margin-top:0">Verified live failure (the "Run fail" the user hit)</h3>
+<p>Run <code>run_4c67f880b24442fb</code> (usecase1, 2026-06-10 01:04:35) failed with:</p>
+<pre><code>OperationError: [?:transform] transform expects a DataFrame, got NoneType</code></pre>
+<p><strong>Root cause = missing inputs</strong>, not a Temporal bug. The seeded usecase1 team's first <code>transform</code> reads <code>src_a</code> (declared <code>source:"user"</code>). A one-click UI run supplies no data → <code>src_a</code> is <code>None</code> → transform fails. The run reached the worker and executed (so workflow args were passed correctly).</p>
+<p class="meta"><strong>Note (separately diagnosed, not this failure):</strong> the worker log also shows <code>TypeError: RunWorkflow.run() missing 2 required positional arguments</code> — those are <em>old in-flight <code>wf_*</code> executions</em> started before a <code>run()</code> signature change (1-arg → 3-arg), stuck replaying old history against new code (classic Temporal determinism hazard). Last fired 01:16, worker silent since; harmless to new runs. Housekeeping: terminate them (R-05). The scout's "string-name drops args" theory was <strong>refuted</strong> by reading the code + the working scheduled path.</p>
+</div>
+
+<h2 id="requirements">Requirements</h2>
+<div class="gate">Approval gate — Requirements. Approve out-of-band (portal or "Approve Requirements section of spec phase3-usecases-e2e-ui").</div>
+<table>
+<thead><tr><th>ID</th><th>Requirement</th><th>Acceptance</th></tr></thead>
+<tbody>
+<tr><td><strong>R-01</strong></td><td>All 5 usecases are <strong>one-click runnable</strong> on the live UI — a run with no upload produces the golden result.</td><td>Each usecase's source data is embedded (fetch-snapshot); <code>POST /runs</code> with <code>inputs={}</code> succeeds; result rows match the golden.</td></tr>
+<tr><td><strong>R-02</strong></td><td>All 5 usecases <strong>seeded as activatable teams</strong> for <code>fptshop</code>, visible on <code>/templates</code>.</td><td>5 active <code>usecase{1..5}_*</code> workflow rows; appear in <code>GET /workflows</code> for an fptshop caller.</td></tr>
+<tr><td><strong>R-03</strong></td><td><strong>Comprehensive Playwright E2E</strong> drives the real UI for all 5: teams/new full flow (screen by screen) + run + verify result.</td><td>A spec per usecase under <code>e2e/usecases/</code>; each walks every screen, asserts each renders, runs, and shows a real result; screenshots captured per screen.</td></tr>
+<tr><td><strong>R-04</strong></td><td>The suite <strong>runs live on local k8s</strong> (agentops.test) and <strong>artifacts are kept</strong>.</td><td>E2E passes against <code>https://agentops.test</code>; screenshots + a report saved under <code>e2e/artifacts/phase3/</code>; nothing deleted.</td></tr>
+<tr><td><strong>R-05</strong></td><td>Housekeeping: <strong>terminate stuck Temporal executions</strong> so the worker log is clean.</td><td>No new <code>TypeError missing … positional</code> lines after cleanup; a fresh usecase run logs clean.</td></tr>
+</tbody>
+</table>
+
+<h2 id="design">Design</h2>
+<div class="gate">Approval gate — Design.</div>
+
+<h3>D-1 · Self-contained usecase teams (fixes R-01)</h3>
+<p>Today the usecase source nodes (<code>ingest_a</code>/<code>ingest_b</code> …) declare inputs with <code>source:"user"</code>. We convert each usecase's ingestion to the <strong>proven usecase5 pattern</strong>: a real <code>fetch</code> op with <code>source="recording"</code>, whose bytes are supplied deterministically from an embedded snapshot via the <code>config.fetch["fetch_data"][op_id]</code> hook the Interpreter already honors. The demo DataFrames (the exact golden fixtures: <code>src_a</code>, <code>src_b</code>, <code>baseline</code>, <code>prior_period</code>, …) are serialized once and embedded into the seeded workflow definition / loaded as artifacts at seed time. Result: a run needs <strong>zero upload</strong> and reproduces the golden deterministically.</p>
+<ul class="tight">
+<li><code>routes_runs.py</code>: allow <code>inputs={}</code> when the workflow is fixture-embedded (a <code>has_embedded_fixtures</code> flag on the definition); the executor fills <code>ctx.vars</code> from the embedded snapshots.</li>
+<li>No live portal, no browser, no LLM, no key — byte-stable across runs (same property the golden tests rely on).</li>
+</ul>
+
+<h3>D-2 · Seed all 5 (fixes R-02)</h3>
+<p>Extend <code>seed_usecase_teams(store)</code> (boot-time, idempotent upsert, already wired in <code>app.py</code>) from 1 → 5 builtin teams, each <code>status='active'</code>, <code>tenant_id='fptshop'</code>, with embedded fixtures. Reuses the existing seed path; no new infra.</p>
+
+<h3>D-3 · E2E journeys (fixes R-03/R-04)</h3>
+<p>Playwright suite under <code>services/ui/e2e/usecases/</code>, one spec per usecase, built on the existing comprehensive fixtures (auth via pre-baked <code>e2e/.auth/finance.lead.json</code> → an <strong>fptshop</strong> identity so the seeded teams are visible). Each spec runs <strong>two complementary real-UI journeys</strong>, capturing a screenshot at every screen into <code>e2e/artifacts/phase3/&lt;usecase&gt;/</code>:</p>
+<ol>
+<li><strong>Creation journey — full teams/new flow.</strong> Upload the usecase's requirement doc → Phân tích → Đề xuất agents → Orchestrate graph → Activate. Assert each screen renders and the flow yields a runnable, activatable team. (Exercises the real creation UX as a user.)</li>
+<li><strong>Run-and-verify journey.</strong> From <code>/templates</code>, open the <strong>seeded deterministic</strong> usecase team → "Chạy" → run wizard → submit (empty inputs, fixtures embedded) → <code>/runs/{id}</code> → poll to <code>succeeded</code> → assert the golden result is visible (status badge, DAG node count = agent count, result artifacts/values).</li>
+</ol>
+<p class="meta"><strong>Why two journeys (honesty):</strong> the teams/new builder is LLM-/mock-driven, so the team it produces is <em>not</em> byte-identical to the golden — asserting an exact golden there would be a lie. So the <em>creation</em> journey asserts the flow + structural success (real UX), and the <em>golden result</em> is verified by running the seeded deterministic team. Both are real runs on the live UI. See Open Question Q-1 for the stronger (deterministic teams/new) alternative.</p>
+
+<h3>D-4 · Stuck-execution cleanup (fixes R-05)</h3>
+<p>List Temporal executions in <code>Running</code> with continuous workflow-task failures and <code>terminate</code> them (operator action via the worker pod's Temporal client / <code>temporal workflow terminate</code>). One-time; then verify a fresh usecase run logs clean.</p>
+
+<h2 id="tasks">Tasks</h2>
+<div class="gate">Approval gate — Tasks.</div>
+<table>
+<thead><tr><th>#</th><th>Task</th><th>Owner</th><th>Dep</th></tr></thead>
+<tbody>
+<tr><td>T1</td><td>Embed demo fixtures into all 5 usecase teams (fetch-snapshot source nodes); allow empty inputs.</td><td>backend</td><td>—</td></tr>
+<tr><td>T2</td><td>Extend <code>seed_usecase_teams</code> to seed all 5 (fptshop, active, embedded).</td><td>backend</td><td>T1</td></tr>
+<tr><td>T3</td><td>Golden + seed tests: each of the 5 runs from empty inputs to its golden via Executor; 5 seed-activatable tests.</td><td>backend</td><td>T1</td></tr>
+<tr><td>T4</td><td>Requirement docs (1 per usecase) for the creation journey.</td><td>backend</td><td>—</td></tr>
+<tr><td>T5</td><td>Playwright specs (5) — creation journey + run-and-verify journey, screenshots per screen.</td><td>ui</td><td>T2,T4</td></tr>
+<tr><td>T6</td><td>Deploy to local k8s; terminate stuck execs; run E2E live; capture evidence; keep artifacts.</td><td>ops</td><td>T2,T5</td></tr>
+<tr><td>T7</td><td>Senior review + §6 scan; MR → ci.</td><td>review</td><td>T6</td></tr>
+</tbody>
+</table>
+
+<h2 id="verification">Verification</h2>
+<ul class="tight">
+<li>Backend: <code>.venv/bin/python -m pytest services/tests/test_usecase*_golden.py -o addopts=''</code> green (incl. new empty-input run tests).</li>
+<li>Live: a fresh usecase run on agentops.test reaches <code>succeeded</code> with the golden result (no "got NoneType"); worker log clean of new TypeErrors.</li>
+<li>E2E: <code>cd services/ui &amp;&amp; E2E_BASE_URL=https://agentops.test npm run e2e -- usecases/</code> passes; per-screen screenshots present under <code>e2e/artifacts/phase3/</code>.</li>
+<li>Deploy: pods 1/1, <code>/health</code> 200.</li>
+</ul>
+
+<h2 id="open-questions">Open Questions</h2>
+<table>
+<thead><tr><th>ID</th><th>Question</th><th>Recommendation</th></tr></thead>
+<tbody>
+<tr><td><strong>Q-1</strong></td><td>Should teams/new <em>deterministically</em> produce the exact usecase team (so creation → run → verify is one continuous golden flow), or keep the two-journey split?</td><td>Start with the two-journey split (honest, no artificial builder path). If the user wants the single continuous golden flow, add a "golden requirement → canned team" recognition path to the builder (documented as a demo affordance).</td></tr>
+<tr><td><strong>Q-2</strong></td><td>Seed the 5 usecases for <code>long_chau</code> too (it currently shows 0 non-archived workflows)?</td><td>fptshop only for now (matches the golden tenant); revisit if the user tests on long_chau.</td></tr>
+</tbody>
+</table>
+
+<h2 id="references">References</h2>
+<ul class="tight">
+<li>Phase 1+2 spec: <code>docs/specs/phase12-usecases-golden-set.html</code></li>
+<li>Usecase teams: <code>services/runtime/ai/builtin_usecase{1..5}_team.py</code>, <code>builtin_usecase_teams.py</code></li>
+<li>Golden harness: <code>services/tests/fixtures/usecases/_harness.py</code>; usecase5 fetch-snapshot pattern: <code>services/tests/test_usecase5_*_golden.py</code></li>
+<li>E2E harness: <code>services/ui/e2e/</code>, <code>playwright.config.ts</code>, <code>e2e/comprehensive/</code></li>
+<li>Run path: <code>services/api/routes_runs.py</code>; workflow: <code>services/runtime/workflow.py</code></li>
+</ul>
+
+<h2 id="reviewer-log">Reviewer Log</h2>
+<p class="meta">Append-only. One <code>Pass N — YYYY-MM-DD</code> entry per review pass.</p>
+
+<h3>Pass 1 — 2026-06-10</h3>
+<p><strong>Implemented + verified live.</strong></p>
+<ul class="tight">
+<li><strong>R-01/R-02 (one-click + seed):</strong> all 5 usecases converted to embedded fetch-snapshot source nodes (records SoT in each runtime module), seeded via a 5-team registry. Deployed to local k8s; api boot log seeds all 5 (uc1=12, uc2=14, uc3=13, uc4=14, uc5=12 steps, active/fptshop). <strong>Live one-click run of all 5 on Temporal → all succeeded</strong> (empty inputs, no upload), golden values verified.</li>
+<li><strong>R-03/R-04 (E2E):</strong> Playwright <code>usecases</code> project — all 5 run-verify specs PASS live against agentops.test (templates → wizard → confirm → executing → succeeded, golden asserted on UI + API), 5 screenshots/usecase kept under <code>e2e/artifacts/phase3/</code>. Creation journey (<code>usecases-llm</code>) drives the full teams/new flow with a <code>.docx</code> requirement doc.</li>
+<li><strong>Real bug found live (NOT in the golden tests — the "SQLite masks Postgres" gap):</strong> uc2-5 runs hung in <code>running</code> because their outputs carry <code>NaN</code> (blank cells), and <code>json.dumps</code> emits bare <code>NaN</code> tokens that Postgres' <code>json</code> type rejects → <code>set_run_status</code> retried forever. Fixed at the single Postgres JSON write door (<code>store._json</code> → <code>_pg_json_dumps</code> coerces non-finite floats to null) + regression test <code>test_pg_json_dumps_coerces_non_finite_to_null</code>. Redeployed worker → all 5 succeed; the hung runs recovered on retry. The scout's original "string-name drops args" run-failure theory was <strong>refuted</strong> (the real uc1 cause was missing inputs; the TypeError was old pre-signature-change stuck workflows).</li>
+<li><strong>Tests:</strong> 94 backend tests green (5 goldens + 5 one-click seed + store + replay determinism guard + pagination + executor/interpreter/fetch).</li>
+<li><strong>R-05 (stuck-workflow cleanup):</strong> DEFERRED — terminating Temporal executions on shared infra was declined by the sandbox classifier (not part of the usecase request); flagged for the user's go-ahead. Cosmetic log noise only; new runs are unaffected (proven).</li>
+</ul>
+
+</div>
+</body>
+</html>

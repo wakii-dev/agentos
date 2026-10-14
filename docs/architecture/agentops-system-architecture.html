@@ -1,0 +1,708 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentOps — Kiến trúc toàn hệ thống</title>
+<script>
+  (function () {
+    const saved = localStorage.getItem('theme');
+    const dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.classList.toggle('dark', dark);
+  })();
+</script>
+<style>
+  :root {
+    --bg: #F5F5F7; --surface: #FFFFFF; --surface2: #EFEFF2;
+    --ink: #1D1D1F; --body: #3A3A3C; --muted: #86868B;
+    --line: #D2D2D7; --line-soft: #E5E5EA;
+    --accent: #0071E3; --accent-soft: rgba(0,113,227,0.09);
+    --ok: #1D8A4E; --ok-soft: rgba(29,138,78,0.10);
+    --warn: #B25000; --warn-soft: rgba(178,80,0,0.10);
+    --zone: rgba(29,29,31,0.025); --zone-line: #D2D2D7;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  html.dark {
+    --bg: #000000; --surface: #1C1C1E; --surface2: #2C2C2E;
+    --ink: #F5F5F7; --body: #D1D1D6; --muted: #98989D;
+    --line: #3A3A3C; --line-soft: #2C2C2E;
+    --accent: #2997FF; --accent-soft: rgba(41,151,255,0.14);
+    --ok: #30D158; --ok-soft: rgba(48,209,88,0.13);
+    --warn: #FF9F0A; --warn-soft: rgba(255,159,10,0.13);
+    --zone: rgba(245,245,247,0.03); --zone-line: #3A3A3C;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body { background: var(--bg); color: var(--body); font-family: var(--sans);
+    -webkit-font-smoothing: antialiased; display: flex; flex-direction: column; overflow: hidden; }
+
+  .bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 10px 20px; border-bottom: 1px solid var(--line-soft); flex: none; }
+  .bar h1 { font-weight: 600; font-size: 18px; color: var(--ink); letter-spacing: -0.01em; }
+  .bar .sub { font-family: var(--mono); font-size: 10.5px; color: var(--muted); letter-spacing: 0.05em; text-transform: uppercase; }
+  .spacer { flex: 1; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font-family: var(--mono); font-size: 11px; padding: 5px 11px; border: 1px solid var(--line);
+    border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; transition: all .15s ease; }
+  .chip:hover { color: var(--ink); border-color: var(--muted); }
+  .chip.on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  .chip:focus-visible, #themeToggle:focus-visible, .node:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #themeToggle { font-family: var(--mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em;
+    padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+
+  .stage { flex: 1; position: relative; min-height: 0; }
+  .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  .zone rect { fill: var(--zone); stroke: var(--zone-line); stroke-width: 1; stroke-dasharray: 5 5; rx: 16; }
+  .zone .ztitle { font-family: var(--mono); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; fill: var(--muted); }
+  .zone .zsub { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); opacity: 0.75; }
+  .band rect { fill: none; stroke: var(--zone-line); stroke-width: 1; stroke-dasharray: 3 4; rx: 10; opacity: 0.8; }
+  .band .blbl { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.09em; text-transform: uppercase; fill: var(--muted); }
+
+  .node { cursor: pointer; }
+  .node rect { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; rx: 10; transition: stroke .15s ease; }
+  .node:hover rect { stroke: var(--muted); }
+  .node.sel rect { stroke: var(--accent) !important; stroke-width: 2; }
+  .node .t { font-size: 15px; font-weight: 600; fill: var(--ink); pointer-events: none; }
+  .node .m { font-family: var(--mono); font-size: 11px; fill: var(--muted); pointer-events: none; }
+  .node .k { font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; pointer-events: none; fill: var(--muted); }
+  .node.new rect { fill: var(--ok-soft); stroke: var(--ok); }
+  .node.new .k { fill: var(--ok); }
+  .node.gate rect { fill: var(--warn-soft); stroke: var(--warn); }
+  .node.gate .k { fill: var(--warn); }
+  .node.store rect { fill: var(--surface2); }
+  .node.later rect { stroke-dasharray: 6 3; }
+  .node.later { opacity: 0.72; }
+  .node.ext rect { stroke-dasharray: 6 3; }
+
+  .edge { stroke: var(--muted); stroke-width: 1.4; fill: none; marker-end: url(#a-mut); transition: opacity .2s ease, stroke .2s ease; }
+  .edge.dash { stroke-dasharray: 5 4; }
+  .elbl { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); transition: opacity .2s ease;
+    paint-order: stroke; stroke: var(--bg); stroke-width: 7px; stroke-linejoin: round; }
+
+  .stage.flowing .edge { opacity: 0.14; }
+  .stage.flowing .elbl { opacity: 0.26; }
+  .stage.flowing .node { opacity: 0.34; }
+  .stage.flowing .zone, .stage.flowing .band { opacity: 0.45; }
+  .stage.flowing .edge.lit { opacity: 1; stroke: var(--accent); marker-end: url(#a-acc);
+    stroke-dasharray: 7 5; animation: march 0.9s linear infinite; stroke-width: 2; }
+  .stage.flowing .elbl.lit { opacity: 1; fill: var(--accent); }
+  .stage.flowing .node.lit { opacity: 1; }
+  .stage.flowing .node.lit rect { stroke: var(--accent); }
+  @keyframes march { to { stroke-dashoffset: -12; } }
+  @media (prefers-reduced-motion: reduce) { .stage.flowing .edge.lit { animation: none; } }
+
+  .panel { flex: none; display: flex; gap: 12px; padding: 8px 16px 10px; border-top: 1px solid var(--line-soft); min-height: 118px; }
+  .card { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+    padding: 11px 14px; box-shadow: 0 6px 24px rgba(0,0,0,0.08); }
+  #detail { flex: 0 0 470px; margin-left: auto; }
+  #detail h3 { font-weight: 600; font-size: 15.5px; color: var(--ink); margin-bottom: 2px; }
+  #detail .meta { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-bottom: 7px; }
+  #detail p { font-size: 12.5px; line-height: 1.5; }
+  #detail code, #flowcap code { font-family: var(--mono); font-size: 11px; color: var(--accent); }
+  #flowcap { flex: 1 1 auto; max-width: 680px; visibility: hidden; }
+  #flowcap.show { visibility: visible; }
+  #flowcap .fname { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin-bottom: 5px; }
+  #flowcap ol { margin-left: 18px; }
+  #flowcap li { font-size: 12.5px; line-height: 1.5; }
+  .legend { position: absolute; top: 8px; left: 16px; display: flex; gap: 14px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; border: 1.5px solid var(--line); background: var(--surface); }
+  .legend .l-new::before { border-color: var(--ok); background: var(--ok-soft); }
+  .legend .l-gate::before { border-color: var(--warn); background: var(--warn-soft); }
+  .legend .l-later::before { border-style: dashed; }
+  .src { position: absolute; top: 8px; right: 16px; font-family: var(--mono); font-size: 10px; color: var(--muted); opacity: 0.8; }
+  @media (max-width: 1000px) {
+    body { overflow: auto; }
+    .stage { min-height: 78vh; }
+    .panel { flex-direction: column; }
+    #detail { flex: none; margin: 0; }
+    .legend, .src { position: static; padding: 8px 16px; flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <div>
+    <h1>AgentOps — kiến trúc toàn hệ thống</h1>
+    <div class="sub">kênh → biên → API → harness L3 (7 thành phần) → thực thi → dữ liệu</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="chips" id="chips">
+    <button class="chip on" data-flow="all">Toàn cảnh</button>
+    <button class="chip" data-flow="wizard">Dựng team</button>
+    <button class="chip" data-flow="run">Chạy WF</button>
+    <button class="chip" data-flow="browser">Ghi/phát lại</button>
+    <button class="chip" data-flow="kbingest">Nạp KB</button>
+    <button class="chip" data-flow="kbanswer">KB · T2</button>
+    <button class="chip" data-flow="kbscope">KB · phạm vi</button>
+    <button class="chip" data-flow="login">Đăng nhập</button>
+    <button class="chip" data-flow="llm">LLM gateway</button>
+    <button class="chip" data-flow="obs">Quan sát</button>
+  </div>
+  <button id="themeToggle" aria-label="Đổi giao diện sáng/tối">Theme</button>
+</div>
+
+<div class="stage" id="stage">
+<svg viewBox="0 0 1980 1000" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Sơ đồ kiến trúc toàn hệ thống AgentOps">
+  <defs>
+    <marker id="a-mut" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" style="fill: var(--muted)"/>
+    </marker>
+    <marker id="a-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" style="fill: var(--accent)"/>
+    </marker>
+  </defs>
+
+  <!-- ═══ zones ═══ -->
+  <g class="zone"><rect x="16" y="92" width="198" height="636"/>
+    <text class="ztitle" x="36" y="120">Kênh</text><text class="zsub" x="36" y="137">người dùng · client</text></g>
+  <g class="zone"><rect x="258" y="92" width="168" height="636"/>
+    <text class="ztitle" x="278" y="120">Biên</text><text class="zsub" x="278" y="137">ingress · định danh</text></g>
+  <g class="zone"><rect x="470" y="92" width="222" height="636"/>
+    <text class="ztitle" x="490" y="120">API · FastAPI</text><text class="zsub" x="490" y="137">route KHÔNG prefix /api</text></g>
+  <g class="zone"><rect x="736" y="92" width="744" height="636"/>
+    <text class="ztitle" x="756" y="120">Harness · L3</text><text class="zsub" x="900" y="120">AI Agent OS — 7 thành phần, mỗi ô là module thật trong services/runtime</text></g>
+  <g class="zone"><rect x="1512" y="92" width="452" height="268"/>
+    <text class="ztitle" x="1532" y="120">Mô hình · L2</text><text class="zsub" x="1700" y="120">chọn bằng config</text></g>
+  <g class="zone"><rect x="1512" y="372" width="452" height="356"/>
+    <text class="ztitle" x="1532" y="400">Dữ liệu · hạ tầng · L1</text></g>
+  <g class="zone"><rect x="258" y="744" width="1222" height="240"/>
+    <text class="ztitle" x="278" y="772">Thực thi</text></g>
+  <g class="zone"><rect x="1512" y="744" width="452" height="240"/>
+    <text class="ztitle" x="1532" y="772">Hệ thống ngoài</text></g>
+
+  <!-- ═══ harness bands (7 thành phần) ═══ -->
+  <g class="band"><rect x="744" y="134" width="726" height="74"/><text class="blbl" x="758" y="150">1 · Context</text></g>
+  <g class="band"><rect x="744" y="220" width="726" height="74"/><text class="blbl" x="758" y="236">2 · Tool</text></g>
+  <g class="band"><rect x="744" y="306" width="726" height="74"/><text class="blbl" x="758" y="322">3 · Validation</text></g>
+  <g class="band"><rect x="744" y="392" width="726" height="74"/><text class="blbl" x="758" y="408">4 · Security</text></g>
+  <g class="band"><rect x="744" y="478" width="726" height="74"/><text class="blbl" x="758" y="494">5 · Governance</text></g>
+  <g class="band"><rect x="744" y="564" width="726" height="74"/><text class="blbl" x="758" y="580">6 · AgentOps</text></g>
+  <g class="band"><rect x="744" y="650" width="726" height="74"/><text class="blbl" x="758" y="666">7 · Orchestration</text></g>
+
+  <!-- ═══ edges ═══ -->
+  <!-- kênh → ingress -->
+  <path class="edge" id="e-pv1-ing"    d="M198,191 C232,191 240,172 274,172"/>
+  <path class="edge" id="e-pv2-ing"    d="M198,285 C236,285 244,183 274,183"/>
+  <path class="edge" id="e-kbchat-ing" d="M198,379 C240,379 248,194 274,194"/>
+  <path class="edge" id="e-kbadm-ing"  d="M198,473 C244,473 252,205 274,205"/>
+  <path class="edge" id="e-mcp-ing"    d="M198,567 C248,567 256,216 274,216"/>
+  <path class="edge dash" id="e-fpt-ing" d="M198,661 C252,661 260,227 274,227"/>
+
+  <!-- ingress → API -->
+  <path class="edge" id="e-ing-auth"   d="M410,166 C448,166 452,187 486,187"/>
+  <path class="edge" id="e-ing-rteams" d="M410,177 C450,177 456,268 486,268"/>
+  <path class="edge" id="e-ing-rwf"    d="M410,188 C452,188 460,349 486,349"/>
+  <path class="edge" id="e-ing-rrec"   d="M410,199 C454,199 464,430 486,430"/>
+  <path class="edge" id="e-ing-rv2"    d="M410,210 C456,210 468,511 486,511"/>
+  <path class="edge" id="e-ing-rkb"    d="M410,221 C458,221 472,592 486,592"/>
+  <path class="edge" id="e-ing-rmcp"   d="M410,232 C460,232 476,673 486,673"/>
+
+  <!-- định danh -->
+  <path class="edge dash" id="e-auth-kc"  d="M486,205 C452,205 430,292 411,296"/>
+  <path class="edge dash" id="e-kc-ssoin" d="M342,382 L342,408"/>
+
+  <!-- API → harness -->
+  <path class="edge" id="e-rteams-ctx"      d="M676,268 C704,268 724,181 752,181"/>
+  <path class="edge" id="e-rkb-orckb"       d="M676,592 C706,592 726,697 752,697"/>
+  <path class="edge dash" id="e-rmcp-toolreg" d="M676,673 C700,673 714,267 752,267"/>
+  <path class="edge" id="e-valground-rkb"   d="M752,365 L700,365 L700,610 L676,610"/>
+
+  <!-- API → thực thi -->
+  <path class="edge" id="e-rwf-temporal"  d="M676,360 L706,360 L706,750 L368,750 L368,786"/>
+  <path class="edge" id="e-rv2-recon"     d="M676,520 L711,520 L711,754 L868,754 L868,924 L874,924"/>
+  <path class="edge" id="e-rrec-record"   d="M676,440 L716,440 L716,758 L468,758 L468,924 L474,924"/>
+  <path class="edge" id="e-rkb-kbingest"  d="M676,600 L726,600 L726,760 L1140,760 L1140,786"/>
+  <path class="edge" id="e-worker-govpolicy" d="M662,860 L668,860 L668,746 L720,746 L720,525 L752,525"/>
+
+  <!-- trong harness -->
+  <path class="edge" id="e-ctxchat-ctx"      d="M964,181 L944,181"/>
+  <path class="edge" id="e-ctx-secgw"        d="M942,181 L946,181 L946,439 L944,439"/>
+  <path class="edge" id="e-ctxanalyze-orccompose" d="M942,192 L961,192 L961,690 L963,690"/>
+  <path class="edge" id="e-ctxdsl-orcdag"    d="M1366,186 L1376,186 L1376,692 L1368,692"/>
+  <path class="edge" id="e-toolreg-toolhttp" d="M942,267 L962,267"/>
+  <path class="edge" id="e-secredact-secgw"  d="M964,439 L944,439"/>
+  <path class="edge" id="e-secgw-aopsaudit"  d="M870,462 L870,469 L951,469 L951,611 L944,611"/>
+  <path class="edge" id="e-secgw-llm"        d="M847,462 L847,475 L1420,475 L1420,171 L1530,171"/>
+  <path class="edge" id="e-valgolden-valground" d="M964,360 L944,360"/>
+  <path class="edge" id="e-valgolden-valcontract" d="M1154,353 L1174,353"/>
+  <path class="edge" id="e-govpolicy-govdeleg" d="M942,525 L962,525"/>
+  <path class="edge" id="e-govdeleg-govhitl" d="M1154,525 L1174,525"/>
+  <path class="edge" id="e-aopsaudit-aopsotel" d="M942,605 L962,605"/>
+  <path class="edge" id="e-aopsotel-aopsvalue" d="M1154,611 L1174,611"/>
+  <path class="edge" id="e-orccompose-orcdag" d="M1154,697 L1174,697"/>
+  <path class="edge" id="e-orckb-valground"  d="M942,708 L956,708 L956,353 L944,353"/>
+  <path class="edge" id="e-orckb-toolksearch" d="M930,674 L930,640 L1398,640 L1398,267 L1366,267"/>
+  <path class="edge dash" id="e-orckb-decide" d="M942,712 L948,712 L948,726 L1434,726 L1434,323 L1530,323"/>
+
+  <!-- harness → dữ liệu -->
+  <path class="edge" id="e-toolksearch-pg"  d="M1271,290 L1271,302 L1460,302 L1460,440 L1530,440"/>
+  <path class="edge" id="e-aopsaudit-pg"    d="M870,634 L870,644 L1442,644 L1442,466 L1530,466"/>
+  <path class="edge" id="e-aopsotel-otelc"  d="M1060,634 L1060,648 L1452,648 L1452,696 L1530,696"/>
+  <path class="edge" id="e-aopsvalue-pg"    d="M1366,600 L1456,600 L1456,506 L1530,506"/>
+  <path class="edge" id="e-orcdag-ops"      d="M1271,720 L1271,734 L768,734 L768,786"/>
+
+  <!-- thực thi -->
+  <path class="edge" id="e-temporal-worker" d="M462,828 L474,828"/>
+  <path class="edge" id="e-worker-ops"      d="M662,828 L674,828"/>
+  <path class="edge" id="e-ops-acts"        d="M862,828 L874,828"/>
+  <path class="edge" id="e-acts-report"     d="M968,870 L968,873 L1368,873 L1368,872"/>
+  <path class="edge" id="e-browser-record"  d="M462,924 L474,924"/>
+  <path class="edge" id="e-sandbox-ops"     d="M1168,882 L1168,876 L862,876 L862,872"/>
+  <path class="edge" id="e-sched-temporal"  d="M1368,966 L1368,982 L468,982 L468,850 L462,850"/>
+  <path class="edge" id="e-trialrun-valgolden" d="M768,966 L768,980 L1466,980 L1466,298 L1060,298 L1060,330"/>
+  <path class="edge dash" id="e-record-secvault" d="M568,966 L568,976 L1476,976 L1476,439 L1366,439"/>
+
+  <!-- thực thi → dữ liệu / mô hình -->
+  <path class="edge" id="e-report-minio"   d="M1462,810 L1490,810 L1490,555 L1530,555"/>
+  <path class="edge" id="e-acts-pg"        d="M1062,800 L1068,800 L1068,766 L1484,766 L1484,490 L1530,490"/>
+  <path class="edge" id="e-kbingest-embed" d="M1168,870 L1168,879 L1472,879 L1472,249 L1530,249"/>
+  <path class="edge" id="e-kbingest-pg"    d="M1262,800 L1268,800 L1268,764 L1488,764 L1488,470 L1530,470"/>
+  <path class="edge dash" id="e-pg-redis"  d="M1560,514 L1500,514 L1500,620 L1530,620"/>
+
+  <!-- hệ thống ngoài (planned) -->
+  <path class="edge dash" id="e-kong-toolhttp" d="M1530,815 L1508,815 L1508,730 L1171,730 L1171,267 L1154,267"/>
+  <path class="edge dash" id="e-qms-kbingest"  d="M1530,900 L1504,900 L1504,756 L1200,756 L1200,786"/>
+
+  <!-- ═══ edge labels ═══ -->
+  <text class="elbl" data-e="e-ing-auth" x="444" y="182" text-anchor="middle">JWT</text>
+  <text class="elbl" data-e="e-auth-kc" x="432" y="250">JWKS</text>
+  <text class="elbl" data-e="e-kc-ssoin" x="350" y="400">broker</text>
+  <text class="elbl" data-e="e-ing-rkb" x="276" y="540">ingress: /api → /</text>
+  <text class="elbl" data-e="e-rteams-ctx" x="680" y="205">analyze</text>
+  <text class="elbl" data-e="e-rkb-orckb" x="680" y="640">SSE</text>
+  <text class="elbl" data-e="e-valground-rkb" x="680" y="600">verdict</text>
+  <text class="elbl" data-e="e-secgw-llm" x="1000" y="480">redact → defend → LLM</text>
+  <text class="elbl" data-e="e-toolksearch-pg" x="1180" y="302">vector ∪ FTS · RRF</text>
+  <text class="elbl" data-e="e-aopsaudit-pg" x="1180" y="648">ai_invocations</text>
+  <text class="elbl" data-e="e-orckb-toolksearch" x="1372" y="420">knowledge.search</text>
+  <text class="elbl" data-e="e-rwf-temporal" x="380" y="742">start_run → Temporal</text>
+  <text class="elbl" data-e="e-rkb-kbingest" x="1000" y="742">KbIngestWorkflow</text>
+  <text class="elbl" data-e="e-report-minio" x="1480" y="690" text-anchor="end">artifact</text>
+  <text class="elbl" data-e="e-kbingest-embed" x="1372" y="150">passage: embed</text>
+  <text class="elbl" data-e="e-orckb-decide" x="1360" y="742" text-anchor="end">decision tier</text>
+  <text class="elbl" data-e="e-kong-toolhttp" x="1500" y="742" text-anchor="end">qua Kong</text>
+
+  <!-- ═══ nodes · kênh ═══ -->
+  <g class="node" data-k="pv1" tabindex="0"><rect x="32" y="152" width="166" height="78"/>
+    <text class="k" x="49" y="168">có sẵn</text><text class="t" x="49" y="187">Portal v1</text>
+    <text class="m" x="49" y="204">services/ui · React 19</text><text class="m" x="49" y="220">agentops.test</text></g>
+  <g class="node" data-k="pv2" tabindex="0"><rect x="32" y="246" width="166" height="78"/>
+    <text class="k" x="49" y="262">có sẵn</text><text class="t" x="49" y="281">Portal v2</text>
+    <text class="m" x="49" y="298">services/ui-v2</text><text class="m" x="49" y="314">agentops-v2.test</text></g>
+  <g class="node new" data-k="kbchat" tabindex="0"><rect x="32" y="340" width="166" height="78"/>
+    <text class="k" x="49" y="356">mới · KB</text><text class="t" x="49" y="375">Hỏi đáp</text>
+    <text class="m" x="49" y="392">/kb-chat · KbChat.tsx</text><text class="m" x="49" y="408">stream + citation</text></g>
+  <g class="node new" data-k="kbadmin" tabindex="0"><rect x="32" y="434" width="166" height="78"/>
+    <text class="k" x="49" y="450">mới · KB</text><text class="t" x="49" y="469">Quản trị KB</text>
+    <text class="m" x="49" y="486">/kb-admin</text><text class="m" x="49" y="502">upload · scope · ACL</text></g>
+  <g class="node" data-k="mcpcli" tabindex="0"><rect x="32" y="528" width="166" height="78"/>
+    <text class="k" x="49" y="544">có sẵn</text><text class="t" x="49" y="563">MCP client</text>
+    <text class="m" x="49" y="580">Kiro · Claude · IDE</text><text class="m" x="49" y="596">POST /v1/mcp</text></g>
+  <g class="node ext later" data-k="fptchat" tabindex="0"><rect x="32" y="622" width="166" height="78"/>
+    <text class="k" x="49" y="638">planned</text><text class="t" x="49" y="657">FPT Chat</text>
+    <text class="m" x="49" y="674">chỉ gửi đi được</text><text class="m" x="49" y="690">thiếu inbound hook</text></g>
+
+  <!-- ═══ nodes · biên ═══ -->
+  <g class="node" data-k="ingress" tabindex="0"><rect x="274" y="152" width="136" height="94"/>
+    <text class="k" x="291" y="170">có sẵn</text><text class="t" x="291" y="190">ingress-nginx</text>
+    <text class="m" x="291" y="208">/api(/|$) → /$2</text><text class="m" x="291" y="224">TLS · 2 host</text>
+    <text class="m" x="291" y="240">s3.agentops.test</text></g>
+  <g class="node gate" data-k="kc" tabindex="0"><rect x="274" y="272" width="136" height="110"/>
+    <text class="k" x="291" y="290">identity hub</text><text class="t" x="291" y="310">Keycloak</text>
+    <text class="m" x="291" y="328">realm ho-agentops</text><text class="m" x="291" y="344">RS256 · JWKS</text>
+    <text class="m" x="291" y="360">claim chain =</text><text class="m" x="291" y="374">tenant</text></g>
+  <g class="node ext later" data-k="ssoin" tabindex="0"><rect x="274" y="408" width="136" height="94"/>
+    <text class="k" x="291" y="426">planned</text><text class="t" x="291" y="446">SSO Inside</text>
+    <text class="m" x="291" y="464">ADR-0052/0056</text><text class="m" x="291" y="480">employee_id</text>
+    <text class="m" x="291" y="496">chưa có code</text></g>
+
+  <!-- ═══ nodes · API ═══ -->
+  <g class="node" data-k="auth" tabindex="0"><rect x="486" y="152" width="190" height="70"/>
+    <text class="k" x="503" y="169">có sẵn</text><text class="t" x="503" y="188">auth · Principal</text>
+    <text class="m" x="503" y="205">auth.py · tenant_of</text></g>
+  <g class="node" data-k="rteams" tabindex="0"><rect x="486" y="233" width="190" height="70"/>
+    <text class="k" x="503" y="250">có sẵn</text><text class="t" x="503" y="269">Wizard /v1/teams</text>
+    <text class="m" x="503" y="286">intake·propose·trial</text></g>
+  <g class="node" data-k="rwf" tabindex="0"><rect x="486" y="314" width="190" height="70"/>
+    <text class="k" x="503" y="331">có sẵn</text><text class="t" x="503" y="350">workflows · runs</text>
+    <text class="m" x="503" y="367">+ SSE /runs/{id}/events</text></g>
+  <g class="node" data-k="rrec" tabindex="0"><rect x="486" y="395" width="190" height="70"/>
+    <text class="k" x="503" y="412">có sẵn</text><text class="t" x="503" y="431">sessions · recording</text>
+    <text class="m" x="503" y="448">/v1/agents/../recordings</text></g>
+  <g class="node" data-k="rv2" tabindex="0"><rect x="486" y="476" width="190" height="70"/>
+    <text class="k" x="503" y="493">có sẵn</text><text class="t" x="503" y="512">BFF v2</text>
+    <text class="m" x="503" y="529">routes_v2_* · /v2</text></g>
+  <g class="node new" data-k="rkb" tabindex="0"><rect x="486" y="557" width="190" height="70"/>
+    <text class="k" x="503" y="574">mới · KB</text><text class="t" x="503" y="593">/kb/*</text>
+    <text class="m" x="503" y="610">chat SSE · documents</text></g>
+  <g class="node" data-k="rmcp" tabindex="0"><rect x="486" y="638" width="190" height="70"/>
+    <text class="k" x="503" y="655">có sẵn · 1 nửa</text><text class="t" x="503" y="674">MCP /v1/mcp</text>
+    <text class="m" x="503" y="691">tools/list · chưa call</text></g>
+
+  <!-- ═══ nodes · harness band 1 · Context ═══ -->
+  <g class="node" data-k="ctx-analyze" tabindex="0"><rect x="752" y="158" width="190" height="46"/>
+    <text class="t" x="768" y="178">Job analyzer · intake</text><text class="m" x="768" y="195">ai/job_analyzer.py</text></g>
+  <g class="node" data-k="ctx-chat" tabindex="0"><rect x="964" y="158" width="190" height="46"/>
+    <text class="t" x="980" y="178">Chat agent · memory</text><text class="m" x="980" y="195">ai/chat_agent.py</text></g>
+  <g class="node" data-k="ctx-dsl" tabindex="0"><rect x="1176" y="158" width="190" height="46"/>
+    <text class="t" x="1192" y="178">Ngữ cảnh DSL</text><text class="m" x="1192" y="195">workflow.py · dsl.py</text></g>
+
+  <!-- ═══ band 2 · Tool ═══ -->
+  <g class="node" data-k="tool-reg" tabindex="0"><rect x="752" y="244" width="190" height="46"/>
+    <text class="t" x="768" y="264">ToolRegistry</text><text class="m" x="768" y="281">tools/registry.py</text></g>
+  <g class="node" data-k="tool-http" tabindex="0"><rect x="964" y="244" width="190" height="46"/>
+    <text class="t" x="980" y="264">HTTP gw · sandbox</text><text class="m" x="980" y="281">tools/http_gateway.py</text></g>
+  <g class="node new" data-k="tool-ksearch" tabindex="0"><rect x="1176" y="244" width="190" height="46"/>
+    <text class="t" x="1192" y="264">knowledge.search</text><text class="m" x="1192" y="281">knowledge/hybrid.py</text></g>
+
+  <!-- ═══ band 3 · Validation ═══ -->
+  <g class="node gate" data-k="val-ground" tabindex="0"><rect x="752" y="330" width="190" height="46"/>
+    <text class="t" x="768" y="350">Grounding · verifier</text><text class="m" x="768" y="367">eval/grounding.py</text></g>
+  <g class="node gate" data-k="val-golden" tabindex="0"><rect x="964" y="330" width="190" height="46"/>
+    <text class="t" x="980" y="350">Golden gate</text><text class="m" x="980" y="367">_intake_golden.py</text></g>
+  <g class="node gate" data-k="val-contract" tabindex="0"><rect x="1176" y="330" width="190" height="46"/>
+    <text class="t" x="1192" y="350">Contract validator</text><text class="m" x="1192" y="367">ai/contract_validator.py</text></g>
+
+  <!-- ═══ band 4 · Security ═══ -->
+  <g class="node gate" data-k="sec-gw" tabindex="0"><rect x="752" y="416" width="190" height="46"/>
+    <text class="t" x="768" y="436">LLM gateway</text><text class="m" x="768" y="453">ai/gateway.py</text></g>
+  <g class="node" data-k="sec-redact" tabindex="0"><rect x="964" y="416" width="190" height="46"/>
+    <text class="t" x="980" y="436">Redact · injection</text><text class="m" x="980" y="453">ai/redactor.py</text></g>
+  <g class="node" data-k="sec-vault" tabindex="0"><rect x="1176" y="416" width="190" height="46"/>
+    <text class="t" x="1192" y="436">SessionVault</text><text class="m" x="1192" y="453">session_vault.py · Fernet</text></g>
+
+  <!-- ═══ band 5 · Governance ═══ -->
+  <g class="node" data-k="gov-policy" tabindex="0"><rect x="752" y="502" width="190" height="46"/>
+    <text class="t" x="768" y="522">Policy engine</text><text class="m" x="768" y="539">policy_dsl.py</text></g>
+  <g class="node" data-k="gov-deleg" tabindex="0"><rect x="964" y="502" width="190" height="46"/>
+    <text class="t" x="980" y="522">Delegation L0–L5</text><text class="m" x="980" y="539">agents/delegation_hint.py</text></g>
+  <g class="node gate" data-k="gov-hitl" tabindex="0"><rect x="1176" y="502" width="190" height="46"/>
+    <text class="t" x="1192" y="522">HITL · approvals</text><text class="m" x="1192" y="539">human_inbox.py</text></g>
+
+  <!-- ═══ band 6 · AgentOps ═══ -->
+  <g class="node" data-k="aops-audit" tabindex="0"><rect x="752" y="588" width="190" height="46"/>
+    <text class="t" x="768" y="608">Audit · cost LLM</text><text class="m" x="768" y="625">ai/audit.py · llm_cost.py</text></g>
+  <g class="node" data-k="aops-otel" tabindex="0"><rect x="964" y="588" width="190" height="46"/>
+    <text class="t" x="980" y="608">OTel · /metrics</text><text class="m" x="980" y="625">observability.py</text></g>
+  <g class="node" data-k="aops-value" tabindex="0"><rect x="1176" y="588" width="190" height="46"/>
+    <text class="t" x="1192" y="608">Giá trị · KB metric</text><text class="m" x="1192" y="625">metrics/value_queries.py</text></g>
+
+  <!-- ═══ band 7 · Orchestration ═══ -->
+  <g class="node new" data-k="orc-kb" tabindex="0"><rect x="752" y="674" width="190" height="46"/>
+    <text class="t" x="768" y="694">KB cascade S→T2</text><text class="m" x="768" y="711">ai/kb_answer.py</text></g>
+  <g class="node" data-k="orc-compose" tabindex="0"><rect x="964" y="674" width="190" height="46"/>
+    <text class="t" x="980" y="694">Team composer</text><text class="m" x="980" y="711">ai/team_compose.py</text></g>
+  <g class="node" data-k="orc-dag" tabindex="0"><rect x="1176" y="674" width="190" height="46"/>
+    <text class="t" x="1192" y="694">DAG · agent router</text><text class="m" x="1192" y="711">dag_scheduler.py</text></g>
+
+  <!-- ═══ nodes · mô hình ═══ -->
+  <g class="node" data-k="llm" tabindex="0"><rect x="1530" y="136" width="416" height="70"/>
+    <text class="k" x="1547" y="153">có sẵn · 4 tier</text><text class="t" x="1547" y="172">LLM sinh chữ — chọn bằng config</text>
+    <text class="m" x="1547" y="189">config_llm.py · anthropic | openai_compat (vLLM/Ollama)</text></g>
+  <g class="node" data-k="embed" tabindex="0"><rect x="1530" y="214" width="416" height="70"/>
+    <text class="k" x="1547" y="231">có sẵn · in-process</text><text class="t" x="1547" y="250">Embedding multilingual-e5-base</text>
+    <text class="m" x="1547" y="267">knowledge/embedding.py · 768d · query:/passage:</text></g>
+  <g class="node later" data-k="decide" tabindex="0"><rect x="1530" y="292" width="416" height="62"/>
+    <text class="k" x="1547" y="309">planned · ADR-0049</text><text class="t" x="1547" y="328">Decision model tier (self-host)</text>
+    <text class="m" x="1547" y="345">chưa có code — hiện dùng ngưỡng RRF deterministic</text></g>
+
+  <!-- ═══ nodes · dữ liệu ═══ -->
+  <g class="node store" data-k="pg" tabindex="0"><rect x="1530" y="418" width="416" height="96"/>
+    <text class="t" x="1547" y="444">PostgreSQL 16.4 + pgvector 0.8.2</text>
+    <text class="m" x="1547" y="464">system of record · psycopg · không ORM · TIMESTAMPTZ</text>
+    <text class="m" x="1547" y="480">runs · run_steps · agents · ai_invocations · approvals</text>
+    <text class="m" x="1547" y="496">kb_document · kb_chunk (HNSW + GIN tsv) · kb_scope · RLS</text></g>
+  <g class="node store" data-k="minio" tabindex="0"><rect x="1530" y="524" width="416" height="62"/>
+    <text class="t" x="1547" y="548">MinIO / S3</text>
+    <text class="m" x="1547" y="568">services/infra/s3_client.py · artifact · file gốc KB</text></g>
+  <g class="node store" data-k="redis" tabindex="0"><rect x="1530" y="596" width="416" height="62"/>
+    <text class="t" x="1547" y="620">Redis</text>
+    <text class="m" x="1547" y="640">serving-tier cache + SSE fan-out · degrade về in-DB</text></g>
+  <g class="node store" data-k="otelc" tabindex="0"><rect x="1530" y="668" width="416" height="56"/>
+    <text class="t" x="1547" y="692">OpenTelemetry Collector</text>
+    <text class="m" x="1547" y="710">ho-agentops-infra · trace + metric</text></g>
+
+  <!-- ═══ nodes · thực thi ═══ -->
+  <g class="node" data-k="temporal" tabindex="0"><rect x="274" y="786" width="188" height="84"/>
+    <text class="k" x="290" y="803">có sẵn</text><text class="t" x="290" y="822">Temporal</text>
+    <text class="m" x="290" y="839">RunWorkflow</text><text class="m" x="290" y="855">ScheduledRunWorkflow</text></g>
+  <g class="node" data-k="worker" tabindex="0"><rect x="474" y="786" width="188" height="84"/>
+    <text class="k" x="490" y="803">có sẵn</text><text class="t" x="490" y="822">Worker</text>
+    <text class="m" x="490" y="839">worker.py · queue</text><text class="m" x="490" y="855">agentops-default</text></g>
+  <g class="node" data-k="ops" tabindex="0"><rect x="674" y="786" width="188" height="84"/>
+    <text class="k" x="690" y="803">có sẵn</text><text class="t" x="690" y="822">Interpreter · 7 op</text>
+    <text class="m" x="690" y="839">specs/ · operations/</text><text class="m" x="690" y="855">expr_engine sandbox</text></g>
+  <g class="node" data-k="acts" tabindex="0"><rect x="874" y="786" width="188" height="84"/>
+    <text class="k" x="890" y="803">có sẵn</text><text class="t" x="890" y="822">Activities</text>
+    <text class="m" x="890" y="839">document_fetch·api_fetch</text><text class="m" x="890" y="855">dataset_* · db_insert</text></g>
+  <g class="node new" data-k="kbingest" tabindex="0"><rect x="1074" y="786" width="188" height="84"/>
+    <text class="k" x="1090" y="803">mới · KB</text><text class="t" x="1090" y="822">KB ingest</text>
+    <text class="m" x="1090" y="839">activities/kb_ingest.py</text><text class="m" x="1090" y="855">Part A → chunk → embed</text></g>
+  <g class="node" data-k="report" tabindex="0"><rect x="1274" y="786" width="188" height="84"/>
+    <text class="k" x="1290" y="803">có sẵn</text><text class="t" x="1290" y="822">Report delivery</text>
+    <text class="m" x="1290" y="839">report_delivery/</text><text class="m" x="1290" y="855">materialize · renderers</text></g>
+
+  <g class="node" data-k="browser" tabindex="0"><rect x="274" y="882" width="188" height="84"/>
+    <text class="k" x="290" y="899">có sẵn</text><text class="t" x="290" y="918">worker-browser</text>
+    <text class="m" x="290" y="935">browser_worker.py</text><text class="m" x="290" y="951">Chromium pool ws :9333</text></g>
+  <g class="node" data-k="record" tabindex="0"><rect x="474" y="882" width="188" height="84"/>
+    <text class="k" x="490" y="899">có sẵn</text><text class="t" x="490" y="918">Record · replay</text>
+    <text class="m" x="490" y="935">recording_engine.py</text><text class="m" x="490" y="951">replay_engine.py · diff</text></g>
+  <g class="node" data-k="trialrun" tabindex="0"><rect x="674" y="882" width="188" height="84"/>
+    <text class="k" x="690" y="899">có sẵn · in-process</text><text class="t" x="690" y="918">Trial runner</text>
+    <text class="m" x="690" y="935">ai/trial_runner.py</text><text class="m" x="690" y="951">mode A sample · mode B</text></g>
+  <g class="node" data-k="recon" tabindex="0"><rect x="874" y="882" width="188" height="84"/>
+    <text class="k" x="890" y="899">có sẵn</text><text class="t" x="890" y="918">Read model đối soát</text>
+    <text class="m" x="890" y="935">reconciliation/projector</text><text class="m" x="890" y="951">masking · provenance</text></g>
+  <g class="node later" data-k="sandbox" tabindex="0"><rect x="1074" y="882" width="188" height="84"/>
+    <text class="k" x="1090" y="899">chart có · chưa cài</text><text class="t" x="1090" y="918">Codegen sandbox</text>
+    <text class="m" x="1090" y="935">gVisor + deny-all netpol</text><text class="m" x="1090" y="951">specs/sandbox.py</text></g>
+  <g class="node" data-k="sched" tabindex="0"><rect x="1274" y="882" width="188" height="84"/>
+    <text class="k" x="1290" y="899">có sẵn</text><text class="t" x="1290" y="918">Lịch chạy</text>
+    <text class="m" x="1290" y="935">temporal_schedule.py</text><text class="m" x="1290" y="951">cron → ScheduledRun</text></g>
+
+  <!-- ═══ nodes · hệ thống ngoài ═══ -->
+  <g class="node ext later" data-k="kong" tabindex="0"><rect x="1530" y="786" width="416" height="86"/>
+    <text class="k" x="1547" y="803">planned · ADR-0056</text><text class="t" x="1547" y="822">Kong → hệ thống nội bộ FRT</text>
+    <text class="m" x="1547" y="839">HRM · ticket · BI — rate limit + service account ở gateway</text>
+    <text class="m" x="1547" y="855">chưa có code trong repo</text></g>
+  <g class="node ext later" data-k="qms" tabindex="0"><rect x="1530" y="884" width="416" height="86"/>
+    <text class="k" x="1547" y="901">planned · ADR-0055</text><text class="t" x="1547" y="920">Connector khai báo (QMS…)</text>
+    <text class="m" x="1547" y="937">hợp đồng list_changes(since) + fetch(id)</text>
+    <text class="m" x="1547" y="953">chưa có code — nay chỉ upload/URL</text></g>
+</svg>
+
+  <div class="legend">
+    <span class="l-exist">có sẵn</span><span class="l-new">mới · KB</span>
+    <span class="l-gate">cổng kiểm định</span><span class="l-later">planned / ngoài</span>
+  </div>
+  <div class="src">dựng từ code · c2a0b527 · 2026-10-08</div>
+
+</div>
+<div class="panel">
+  <div class="card" id="flowcap" aria-live="polite"><div class="fname" id="f-name"></div><ol id="f-steps"></ol></div>
+  <div class="card" id="detail" aria-live="polite">
+    <h3 id="d-title">Bấm vào bất kỳ ô nào</h3>
+    <div class="meta" id="d-meta">chi tiết thành phần · đường dẫn code</div>
+    <p id="d-body">58 ô, mỗi ô là một thành phần đã kiểm trong code (không lấy từ tài liệu cũ). Chip phía trên làm sáng từng luồng: dựng team, chạy workflow, ghi/phát lại trình duyệt, nạp tài liệu KB, KB trả lời ở T2, KB hỏi lại phạm vi, đăng nhập, gọi LLM qua gateway, quan sát. Ô viền nét đứt = <b>planned</b>, chưa có code.</p>
+  </div>
+</div>
+<script>
+const DETAIL = {
+  pv1:{t:"Portal v1",m:"services/ui · React 19 + Vite + Tailwind 4",b:"SPA gốc: <code>src/pages-next/*</code> (Builder, Runs, Sessions, Approvals, TeamCreation, ValueDashboard…). Wizard dựng team 5 bước sống ở <code>pages-next/teamCreation/draftReducer.ts</code> (single source of truth). Chart <code>agentops-ui</code>, host <code>agentops.test</code>."},
+  pv2:{t:"Portal v2",m:"services/ui-v2 · host agentops-v2.test",b:"Trải nghiệm rút gọn, gọi BFF <code>/v2/*</code>. Route trong <code>src/App.tsx</code>: <code>/overview</code> <code>/workflows</code> <code>/workflows/:id/run</code> <code>/runs</code> <code>/sessions</code> <code>/teams</code> <code>/kb-chat</code> <code>/kb-admin</code>. Chart <code>agentops-ui-v2</code>; nginx v2 proxy same-origin <code>/api</code>."},
+  kbchat:{t:"Hỏi đáp KB",m:"ui-v2/src/pages/KbChat.tsx · /kb-chat",b:"Màn chat nhân viên (MỚI). Nhận SSE <code>delta</code>; frame <code>done</code> mang <code>verdict · tier · citations[] · scope_options</code>. Khi <code>verdict ≠ answered</code> FE thay toàn bộ text đã stream bằng <code>done.data.reply</code>. Có <code>/kb-chat/:conversationId</code> để mở lại hội thoại."},
+  kbadmin:{t:"Quản trị KB",m:"ui-v2/src/pages/KbAdmin.tsx · /kb-admin",b:"Upload PDF/DOCX/MD + metadata (mã văn bản, hiệu lực, audience, scope), xem trạng thái job ingest và backlog <code>/kb/unanswered</code>. Yêu cầu quyền <code>kb.admin</code>."},
+  mcpcli:{t:"MCP client",m:"client của POST /v1/mcp",b:"Kiro / Claude / IDE gọi JSON-RPC 2.0. Hôm nay server CHỈ cài <code>tools/list</code> (kiểm trong <code>routes_mcp.py</code>) — <code>tools/call</code> là <b>planned</b>. <code>GET /v1/tools</code> trả catalog dạng REST."},
+  fptchat:{t:"FPT Chat",m:"planned (inbound) · services/integrations/fptchat/client.py",b:"Code hiện có CHỈ gửi đi: <code>send_message</code>, <code>send_photo</code> (POST, có circuit-breaker + rate limit). Không có inbound webhook ⇒ chưa thể hỏi bot trong FPT Chat. Khi có sẽ gọi đúng <code>/kb/chat</code>, không mở đường trả lời thứ hai."},
+
+  ingress:{t:"ingress-nginx",m:"infra/helm/agentops-*/templates/ingress.yaml",b:"Rewrite <code>/api(/|$)(.*)</code> → <code>/$2</code> ⇒ route backend PHẢI đăng ký KHÔNG có prefix <code>/api</code>, FE gọi với BASE=<code>/api</code>. Host: <code>agentops.test</code> (v1 + API), <code>agentops-v2.test</code> (v2), <code>s3.agentops.test</code> (MinIO). <code>/healthz</code> là ngoại lệ có path riêng."},
+  kc:{t:"Keycloak — identity hub",m:"infra/keycloak/realm-export.json · runtime/keycloak_client.py",b:"Realm <code>ho-agentops</code> (bootstrap local). API chỉ tin token Keycloak, verify RS256 qua JWKS. Tenant = claim <code>chain</code> (<code>tenant_of</code> fail-closed). <code>KeycloakAdminClient</code> + <code>KeycloakServiceClient</code> dùng cho quản trị user/role. Trên cluster CI realm là <code>ain-dev</code> (xem steering deploy §12.3)."},
+  ssoin:{t:"SSO Inside (broker)",m:"planned · ADR-0052 + ADR-0056",b:"<b>Chưa có code</b> trong repo (grep <code>sso_inside|inside_idp</code> → 0 kết quả). Thiết kế: Keycloak làm identity broker cho SSO FRT/FPT, khoá danh tính ổn định <code>employee_id</code>, IdP mapper đổ <code>chain</code> + <code>departments</code> vào token; <code>kb_scope</code> ánh xạ bộ phận → BU."},
+
+  auth:{t:"auth · Principal",m:"services/api/auth.py (519 LOC)",b:"Chuẩn hoá Bearer JWT → một <code>Principal</code> (roles, groups, chain). Prod: verify JWKS + issuer; <code>AGENTOPS_DEV_AUTH=1</code> chỉ dành debug. <code>tenant_of()</code> fail-closed khi thiếu <code>chain</code>. Phân quyền qua <code>permissions.py</code> + <code>authz_evaluator.py</code> (<code>require_permission</code>)."},
+  rteams:{t:"Wizard dựng team · /v1/teams",m:"routes_teams*.py + routes_intake.py",b:"Một workflow 5 bước, mỗi file một router cùng prefix: <code>POST /from-requirement</code>, <code>GET /{sid}/stream</code> (SSE), <code>POST /{sid}/refine</code>, <code>/{sid}/intake</code> + <code>/intake/confirm</code>, <code>/{sid}/propose</code>, <code>/{sid}/trial</code>, <code>/{sid}/validate</code>, <code>/{sid}/activate</code>, <code>/{sid}/agents/../spec</code>."},
+  rwf:{t:"workflows · runs",m:"routes_workflows.py · routes_runs*.py · routes_streams.py",b:"<code>/workflows</code> (CRUD + schedule), <code>/runs</code> + <code>/runs/{id}</code> views/reports/reconciliation/questions, SSE <code>GET /runs/{id}/events</code> và <code>/runs/stream</code> qua <code>sse_bus.py</code> (fan-out Redis)."},
+  rrec:{t:"sessions · recording",m:"routes_sessions*.py · routes_recording*.py",b:"Session trình duyệt (vault, probe, binding, WS <code>routes_sessions_ws.py</code> + ticket) và recording studio: <code>POST /v1/agents/{id}/recordings/start|stop</code>, library/versions/params/columns/discard."},
+  rv2:{t:"BFF v2",m:"routes_v2_*.py · _v2_bootstrap.py",b:"9 router prefix <code>/v2</code> và <code>/v2/setup</code>: workflows, runs, sessions(+actions), setup build/validation/recordings, recording. BFF <b>không</b> tự tính số đối soát — nó forward shape có cấu trúc từ engine (<code>ReconciliationResponse</code>)."},
+  rkb:{t:"API KB · /kb/*",m:"routes_kb_chat.py · routes_kb_admin.py (MỚI)",b:"Chat: <code>POST /kb/chat</code> (SSE), <code>/kb/conversations</code>, <code>/kb/messages/{id}/feedback</code>, <code>/kb/scopes/mine</code>. Admin: <code>/kb/collections</code>, <code>/kb/documents</code> (+<code>/source</code>), <code>/kb/jobs/{id}</code>, <code>/kb/scopes</code>, <code>/kb/unanswered</code>. Upload đi qua <code>_kb_upload.py</code> → MinIO → Temporal."},
+  rmcp:{t:"MCP · /v1/mcp",m:"services/api/routes_mcp.py",b:"JSON-RPC 2.0, hiện chỉ <code>tools/list</code> theo MCP shape 2025-11-25 (method khác → lỗi). <code>tools/call</code> <b>planned</b>. Descriptor lấy từ cùng <code>ToolRegistry</code> mà agent dùng ⇒ một nguồn công cụ, một nơi audit."},
+
+  "ctx-analyze":{t:"Job analyzer · intake extractor",m:"ai/job_analyzer.py · intake_extractor.py · work_chain.py",b:"Thành phần <b>Context</b>: ground yêu cầu người dùng thành cấu trúc máy đọc được. <code>job_analyzer</code> sinh <code>detailed_operations[]</code> bị giới hạn bởi vocabulary (không tự do), có repair pass; redaction TEXT strict-mode nằm tại đây (không đẩy qua gateway). <code>work_chain.CanonicalOpChain</code> là chuỗi op chuẩn hoá mà composer tiêu thụ."},
+  "ctx-chat":{t:"Chat agent · bộ nhớ typed",m:"ai/chat_agent.py · memory/typed_store.py",b:"Trợ lý thường trực trong wizard (refine yêu cầu, sửa spec qua directive). Dùng chung tầng cross-cutting với KB cascade: <code>gateway.stream_unredact</code>, <code>injection_defense</code>, <code>TurnRedaction</code>. <code>TypedMemoryStore</code> giữ bộ nhớ theo loại, có TTL/cap và redact khi ghi."},
+  "ctx-dsl":{t:"Ngữ cảnh DSL",m:"runtime/workflow.py · dsl.py · builder_dsl.py",b:"Biến định nghĩa workflow + biến template thành ngữ cảnh deterministic cho từng bước. <code>workflow.py</code> (2547 LOC) là thân <code>RunWorkflow</code>, chịu ràng buộc determinism của Temporal (mọi thay đổi phải patch-gated)."},
+
+  "tool-reg":{t:"ToolRegistry",m:"runtime/tools/registry.py · builtin_tools.py · mcp_schema.json",b:"Thành phần <b>Tool</b>: năng lực agent chỉ đến từ registry, không tự do vô hạn. Mỗi <code>ToolDescriptor</code> có schema MCP + <code>risk_level</code> + <code>delegation_level</code>, versioned. Catalog lưu DB (<code>tool_catalog_store.py</code>), seed khi boot API."},
+  "tool-http":{t:"HTTP gateway · sandbox",m:"runtime/tools/http_gateway.py · sandbox.py · binding.py",b:"Mọi tool gọi ra ngoài đi qua một cổng duy nhất (timeout, allowlist, SSRF). <code>activities/api_fetch.ssrf_check_url</code> + pinned request bổ sung lớp chặn ở tầng activity."},
+  "tool-ksearch":{t:"knowledge.search (MỚI)",m:"knowledge/search_tool.py · hybrid.py · retrieve.py · rls.py",b:"Tool L0 dùng CHUNG cho chatbot và MCP. Vector pgvector ∪ full-text Postgres, gộp bằng Reciprocal Rank Fusion (<code>RRF_K = 60</code>), lọc tenant + audience + status + hiệu lực NGAY trong SQL, bật <code>hnsw.iterative_scan</code>. Danh tính chỉ nhận từ <code>KbPrincipal</code> server-side — key danh tính do caller gửi bị bỏ qua và ghi log."},
+
+  "val-ground":{t:"Grounding · KB verifier",m:"ai/eval/grounding.py · ai/kb_answer_verify.py (MỚI)",b:"Thành phần <b>Validation</b>, deterministic: citation phải ⊆ tập retrieve của lượt; số/ngày trong câu trả lời phải xuất hiện trong chunk được trích. <code>DeltaFilter</code> chặn marker <code>[c:id]</code> rò ra UI. Fail ⇒ <code>verdict = verify_failed</code> + ghi <code>kb_unanswered</code> (đã redact)."},
+  "val-golden":{t:"Golden gate · expected-diff",m:"services/api/_intake_golden.py · ai/eval/harness.py",b:"Chặn silent-wrong ở wizard: so kết quả trial với kỳ vọng do người dùng khai, fail-loud chứ không xanh giả. Giữ GENERIC — không có nhánh theo use case (xem steering architecture-conformance §2)."},
+  "val-contract":{t:"Contract validator",m:"ai/contract_validator.py (634 LOC) · spec_fidelity.py",b:"Kiểm <code>agent_spec</code> trước khi chạy: input/output typed, op thuộc vocabulary, ref đã resolve, acceptance truy về business rule. Fail-closed: kind lạ / ref thiếu ⇒ dừng, không đoán."},
+
+  "sec-gw":{t:"LLM gateway",m:"runtime/ai/gateway.py",b:"Thành phần <b>Security</b> — một cửa duy nhất cho forced-tool call: <code>ensure policy → redact(payload, tenant) → injection-defend → complete_with_tool → unredact → gate sentinel còn sót</code>. Trước đây 7 call-site tự viết tay và đã drift (quên <code>unredact</code> làm rò «NAME_5» vào spec). <code>stream_unredact</code> làm cùng việc cho stream."},
+  "sec-redact":{t:"Redactor · injection defense",m:"ai/redactor.py · injection_defense.py · prompt_guardrail.py",b:"PII → sentinel theo <code>TokenMap</code> có phạm vi tenant, policy đăng ký trong <code>PolicyRegistry</code>. <code>defended_prompt</code> + <code>sanitize_input</code> đóng khung dữ liệu người dùng là DỮ LIỆU, không phải lệnh. <code>chat_turn_redaction.TurnRedaction</code> dùng cho chat/KB."},
+  "sec-vault":{t:"SessionVault",m:"runtime/session_vault.py · api_credentials.py",b:"Credential portal mã hoá Fernet, có catalog/binding/probe/metadata; browser worker tự khởi tạo vault (<code>browser_worker.main</code>). <code>log_redaction.py</code> chặn credential rơi vào log."},
+
+  "gov-policy":{t:"Policy engine · DSL",m:"runtime/policy_dsl.py · agents/policy_engine.py · executor_governance.py",b:"Thành phần <b>Governance</b>: allow / deny / escalate theo policy DSL, đánh giá tại <code>governance_gate</code> step và trước mỗi hành động ghi. <code>agents/governance_agent.py</code> là persona quản trị; <code>governance/nist_profile_loader.py</code> nạp profile NIST AI RMF theo ngành."},
+  "gov-deleg":{t:"Delegation L0–L5",m:"agents/delegation_hint.py · risk_gate.py · pre_action.py",b:"Mức tự chủ AI L0→L5 (Tool → Native). L3+ BẮT BUỘC human approval trước merge/thực thi (BMAD). <code>risk_gate</code> + <code>pre_action</code> chặn trước hành động, phát audit."},
+  "gov-hitl":{t:"HITL · approvals",m:"runtime/human_inbox.py · api/routes_approvals.py · routes_audit_inbox.py",b:"Cổng người-trong-vòng: approval step trong workflow (<code>record_governed_approval_step</code>, <code>finish_approval_step</code>), inbox nhiệm vụ cho người, SSE <code>/approvals/stream</code>."},
+
+  "aops-audit":{t:"Audit · chi phí LLM",m:"ai/audit.py · ai/llm_cost.py · bảng ai_invocations",b:"Thành phần <b>AgentOps</b>: mỗi lần gọi model ghi một dòng <code>ai_invocations</code> (model, token, cost, status — có CHECK constraint trạng thái). <code>estimate_cost_usd</code> tính tiền ngay trong gateway."},
+  "aops-otel":{t:"OTel · /metrics",m:"runtime/observability.py · agent_observability.py",b:"Trace + metric OpenTelemetry; API expose Prometheus <code>/metrics</code> (<code>Instrumentator().instrument(app).expose(...)</code> trong <code>app.py</code>), worker có endpoint metric riêng (<code>_start_metrics_endpoint</code>)."},
+  "aops-value":{t:"Giá trị · metric KB",m:"metrics/value_queries.py · knowledge/metrics.py · ai/metrics.py",b:"Đo giá trị thực (ROI, bottleneck) và cho KB: tỉ lệ lượt dừng ở T0/T1/T2 (<code>kb_answer_tier_total{tier,verdict}</code>), abstain-rate, grounding-violation, latency từng tầng — để tiết kiệm chi phí là SỰ THẬT ĐO ĐƯỢC chứ không phải ước lượng."},
+
+  "orc-kb":{t:"KB cascade S → T0 → T1 → T2 (MỚI)",m:"ai/kb_answer.py · kb_scope.py · kb_answer_router.py · kb_answer_frames.py",b:"Generator sync (route SSE chạy bằng <code>asyncio.to_thread</code>), dừng CÀNG SỚM CÀNG TỐT: <b>S</b> resolver phạm vi — &gt;1 phạm vi áp dụng ⇒ <code>needs_scope</code>, KHÔNG đoán; <b>T0</b> router intent bằng kNN embedding, không LLM; <b>T1</b> FAQ/dữ kiện đã published trả nguyên văn, hoặc evidence gate từ chối; <b>T2</b> composer + verifier. Evidence gate hôm nay là ngưỡng RRF deterministic (<code>MAX_EVIDENCE_RANK = 10</code>) — cố ý YẾU vì verifier vẫn phải chứng minh từng mệnh đề."},
+  "orc-compose":{t:"Team composer (một đường duy nhất)",m:"ai/team_compose.py · _agent_factory.py · spec_workflow.py · intake_builder.py",b:"Thành phần <b>Orchestration</b>: <code>_agent_factory.op_to_agent</code> là wrapper DUY NHẤT biến 1 op → spec + node cho CẢ hai lane (classic <code>compose_team_from_analysis</code> và intake <code>build_from_mapped</code>). <code>team_composer.propose_team</code> giờ chỉ là shim. <code>spec_workflow.build_workflow_definition</code> wire DAG. KHÔNG mở đường thứ hai qua <code>spec_generator</code>."},
+  "orc-dag":{t:"DAG scheduler · agent router",m:"runtime/dag_scheduler.py · agents/router.py · executor.py",b:"Xếp thứ tự topo, trạng thái node, dispatch theo kind qua registry. Step types: transform/rules/reconcile/report/fetch/approval/governance_gate/noop/action/ai_generated."},
+
+  llm:{t:"LLM sinh chữ — provider-agnostic",m:"services/api/config_llm.py · ai/llm_service.py",b:"4 tier (<code>light · standard · heavy · vision</code>), mỗi tier resolve ra <code>{provider, base_url, model}</code> nên đổi model KHÔNG cần sửa code: <code>LLM_PROVIDER_&lt;TIER&gt;</code> ∈ {<code>anthropic</code>, <code>openai_compat</code>} + <code>LLM_BASE_URL_&lt;TIER&gt;</code> + <code>LLM_MODEL_&lt;TIER&gt;</code>. Default prod-safe = Anthropic (light <code>claude-haiku-4-5</code>, standard <code>claude-sonnet-4-6</code>, heavy <code>claude-opus-4-7</code>); self-host (vLLM/Ollama qwen3) phải OPT-IN từng tier. Có circuit breaker (<code>llm_breaker.py</code>) + stream."},
+  embed:{t:"Embedding multilingual-e5-base",m:"runtime/knowledge/embedding.py",b:"Chạy in-process (<code>LocalSTProvider</code>) ⇒ dữ liệu không rời cluster. 768 chiều, L2-normalize, BẮT BUỘC tiền tố bất đối xứng <code>query:</code> / <code>passage:</code> (<code>instruction_prefix</code>) — thiếu là tụt chất lượng. <code>vector_backend.py</code> cho phép đổi pgvector → Qdrant bằng config."},
+  decide:{t:"Decision model tier",m:"planned · ADR-0049",b:"<b>Chưa có code</b> (grep <code>decision_model|LLM_PROVIDER_DECISION</code> → 0 kết quả). Thiết kế: model nhỏ tự host, đầu ra có kiểu (chọn 1/N, có/không + xác suất, logprobs) cho intent fallback và evidence gate. Hiện tại evidence gate dùng ngưỡng RRF deterministic trong <code>kb_answer.py</code>, intent fallback chưa có tầng 2."},
+
+  pg:{t:"PostgreSQL + pgvector",m:"infra/postgres/pgvector.Dockerfile · runtime/migrations/ · db_pool.py",b:"<b>Postgres-only</b> — không SQLite dưới mọi hình thức (steering infrastructure §1). Image Bitnami PG 16.4 + pgvector 0.8.2 build local. Driver <code>psycopg</code> sync, không ORM; migration idempotent (<code>IF NOT EXISTS</code>); soft-delete bằng status column; JSONB cho config linh hoạt. Bảng KB: <code>kb_document</code> (hiệu lực/status), <code>kb_chunk</code> (HNSW + GIN tsv), <code>kb_scope</code>, <code>kb_fact</code>, <code>kb_conflict</code>, hội thoại + <code>kb_unanswered</code>, có RLS."},
+  minio:{t:"MinIO / S3",m:"services/infra/s3_client.py · bootstrap/values/minio.values.yaml",b:"Artifact (Excel/PDF báo cáo) và file gốc KB — không bao giờ ghi local FS. Mọi client đi qua factory <code>get_s3_client()</code>. Expose ngoài qua <code>s3.agentops.test</code>; citation KB dùng presigned URL ngắn hạn sau khi kiểm audience."},
+  redis:{t:"Redis",m:"infra/k8s/local/redis.yaml · runtime/cache.py · api/sse_bus.py",b:"Serving-tier cache + fan-out SSE nhiều replica. Tách hot/cold theo ADR-0031: system-of-record vẫn là Postgres, mất Redis thì degrade về in-DB chứ không sập runtime."},
+  otelc:{t:"OpenTelemetry Collector",m:"bootstrap/values/otel.values.yaml · ns ho-agentops-infra",b:"Nhận trace/metric từ api + worker. Cài bằng chart <code>open-telemetry/opentelemetry-collector</code> trong <code>install-all.sh</code>."},
+
+  temporal:{t:"Temporal",m:"bootstrap/values/temporal.values.yaml · runtime/workflow.py",b:"Durable execution. Worker đăng ký <code>RunWorkflow</code>, <code>ScheduledRunWorkflow</code>, <code>*RESOLUTION_WORKFLOWS</code>, <code>*KB_INGEST_WORKFLOWS</code>. Dùng chung Postgres (role <code>temporal</code> tạo trong bootstrap). Thân workflow chịu ràng buộc determinism — thay đổi dispatch phải patch-gated."},
+  worker:{t:"Worker",m:"runtime/worker.py · worker_activities.py · chart agentops-worker",b:"Queue chính <code>agentops-default</code>; tuỳ chọn worker riêng cho fetch dài (<code>name_filter</code>) và price-crawler. Prewarm import nặng lúc startup để activity đầu tiên không cold-import 60s (từng gây liveness SIGKILL 137)."},
+  ops:{t:"Interpreter · 7 loại operation",m:"runtime/specs/ · runtime/operations/",b:"Đường thực thi GENERIC: không hard-code logic domain. <code>operations/</code>: merge · transform · reconcile · detect · report · fetch · aggregate (+ derive_column, pivot/unpivot, llm_generate, agentic_enrich). Predicate/derive/acceptance chạy trên <code>expr_engine</code> (simpleeval hardened, sandbox). Fail-closed khi kind lạ / ref chưa resolve."},
+  acts:{t:"Activities",m:"runtime/activities/ (REGISTRY)",b:"Đăng ký bằng <code>@register(name)</code>: <code>fetch_tax_sources</code>, <code>fetch_cqt_sources</code>, <code>fetch_bi_source</code>, <code>fetch_via_recording</code>, <code>db_insert</code>/<code>db_bulk_insert</code>, <code>dataset_register|persist|read|store</code>, <code>write_reports</code>, <code>policy_evaluate</code>, <code>noop</code>… cùng helper <code>document_fetch.py</code> (URL tài liệu) và <code>api_fetch.py</code> (OAuth2/login + SSRF check)."},
+  kbingest:{t:"KB ingest (MỚI)",m:"activities/kb_ingest.py · knowledge/ingest.py · structure.py",b:"Chạy trong Temporal (<code>KbIngestWorkflow</code> — vỏ durable tối thiểu: MỘT <code>execute_activity</code> có timeout + retry; workflow id = KB job id), KHÔNG bao giờ trong request API. Part A parse (<code>source_parse.py</code>, pypdf/python-docx) → Markdown → cắt theo Chương/Mục/Điều/Khoản (<code>structure.split_sections</code>, giữ <code>section_path</code> + <code>content_hash</code>) → embed <code>passage:</code> theo batch → <code>kb_chunk</code> + tsv."},
+  report:{t:"Report delivery",m:"runtime/report_delivery/ · operations/report.py",b:"Render báo cáo (<code>renderers.py</code>, template từ <code>template_source.py</code>) rồi <code>materialize_rendered_deliveries</code> → <code>upload_rendered_content</code> đẩy lên MinIO. Không có bucket/endpoint cấu hình thì bỏ qua một cách tường minh."},
+
+  browser:{t:"worker-browser (Chromium pool)",m:"helm agentops-worker/templates/browser-deployment.yaml · runtime/browser_worker.py",b:"Deployment riêng <code>agentops-worker-browser</code> trong cùng chart worker; Service expose <b>chỉ</b> port <code>9333</code> (<code>browserWorker.serverPort</code>) cho <code>playwright run-server</code>. Client <code>browser_pool_client.py</code> (<code>pool_endpoint</code>, health probe chủ động). Rootfs ghi được + chạy non-root; <code>/dev/shm</code> memory-backed. Sai port (<code>:80</code>) = timeout → fallback in-process → record lỗi (steering deploy §12.3)."},
+  record:{t:"Record · replay",m:"runtime/recording_engine.py · replay_engine.py · recording_diff.py",b:"Dạy thao tác trên portal (Telerik/aspx-aware), versioning + diff, <code>replay_settle.py</code> chờ ổn định, <code>session_recording_policy.py</code> giới hạn phạm vi. Credential lấy từ SessionVault lúc replay."},
+  trialrun:{t:"Trial runner",m:"runtime/ai/trial_runner.py · trial_activity.py · trial_verdict.py",b:"Chạy đề xuất team THẬT bằng CÙNG interpreter production (<code>contract_trial_runner → Interpreter.run_agent_spec</code>) — verdict trung thực pass/fail/error/simulated, không bao giờ xanh giả. Mode A: op-chain trên sample đã upload (hoặc fixture synth), không fetch trình duyệt. Mode B: fetch thật + replay recording thật. Giới hạn đã biết: mỗi agent vẫn chạy trên input của RIÊNG nó, chưa chain output upstream. Chạy <b>in-process</b>, không qua Temporal."},
+  recon:{t:"Read model đối soát",m:"runtime/reconciliation/projector.py · api/reconciliation_read_service.py",b:"Chiếu kết quả đối soát thành read model phân trang có <code>masking.py</code> (che PII) và <code>provenance.py</code> (lineage → <code>RowProvenance</code> công khai, id dòng dạng opaque). BFF v2 chỉ forward, không tự tính số."},
+  sandbox:{t:"Codegen sandbox (gVisor)",m:"infra/helm/agentops-codegen-sandbox · runtime/specs/sandbox.py",b:"RuntimeClass gVisor + NetworkPolicy deny-all cho code sinh ra. <b>Lưu ý đã kiểm:</b> chart TỒN TẠI nhưng <code>infra/helm/bootstrap/install-all.sh</code> KHÔNG cài nó ⇒ ở local kind mặc định sandbox chưa được deploy."},
+  sched:{t:"Lịch chạy",m:"runtime/temporal_schedule.py · api/routes_workflows_schedule.py",b:"Temporal Schedule → <code>ScheduledRunWorkflow</code>; parse biểu thức lịch tại <code>ai/schedule_parser.py</code>. Activate workflow từ wizard sẽ đặt lịch ở đây."},
+
+  kong:{t:"Kong → hệ thống nội bộ FRT",m:"planned · ADR-0056",b:"<b>Chưa có code</b> trong repo (grep <code>kong</code> chỉ khớp node_modules). Thiết kế: mọi call ra HRM/ticket/BI đi qua route Kong sẵn có của FRT (rate limit, allowlist, service account xác thực tại gateway), không gọi tắt backend. Hành động ghi ≥ L3 + HITL."},
+  qms:{t:"Connector khai báo (QMS…)",m:"planned · ADR-0055",b:"<b>Chưa có code</b> (grep <code>list_changes</code> → 0 kết quả). Thiết kế: connector là CẤU HÌNH (endpoint, phân trang, <code>updated_since</code>, ánh xạ trường, credential ref, phạm vi mặc định) cùng hợp đồng <code>list_changes(since)</code> + <code>fetch(id)</code>, chạy trong Temporal, hash từng mục. Hôm nay nguồn KB chỉ có upload file (và URL qua document-fetch)."},
+};
+
+const FLOWS = {
+  wizard:{name:"Dựng team qua wizard — intake → propose → trial → activate",
+    edges:["e-pv1-ing","e-ing-rteams","e-rteams-ctx","e-ctx-secgw","e-secgw-llm","e-ctxanalyze-orccompose","e-orccompose-orcdag","e-trialrun-valgolden","e-rwf-temporal"],
+    nodes:["pv1","ingress","rteams","ctx-analyze","sec-gw","llm","orc-compose","orc-dag","trialrun","val-golden","temporal"],
+    steps:["Upload tài liệu + chat → <code>POST /v1/teams/from-requirement</code>, tiến độ qua SSE <code>/{sid}/stream</code>",
+      "<code>job_analyzer</code> ground yêu cầu thành <code>detailed_operations[]</code> bị giới hạn vocabulary (LLM đi qua gateway: redact → defend → unredact)",
+      "<code>intake</code> + <code>propose</code>: mỗi op → một persona qua <b>một</b> wrapper <code>_agent_factory.op_to_agent</code>; <code>spec_workflow</code> wire DAG",
+      "<code>trial</code> chạy spec bằng CÙNG interpreter production → verdict thật; golden gate bắt sai lệch, fail-loud",
+      "<code>validate</code> + <code>activate</code> → ghi workflow definition, đặt lịch Temporal"]},
+
+  run:{name:"Chạy workflow — API → Temporal → activities → báo cáo → MinIO",
+    edges:["e-pv2-ing","e-ing-rwf","e-rwf-temporal","e-temporal-worker","e-worker-ops","e-ops-acts","e-acts-report","e-report-minio","e-acts-pg","e-worker-govpolicy","e-orcdag-ops"],
+    nodes:["pv2","ingress","rwf","temporal","worker","ops","acts","report","minio","pg","gov-policy","orc-dag"],
+    steps:["<code>POST /workflows/{id}/runs</code> (preflight session liveness) → <code>start_workflow(RunWorkflow)</code>",
+      "Worker <code>agentops-default</code> nhận; <code>dag_scheduler</code> xếp topo, dispatch theo kind",
+      "<code>governance_gate</code> gọi policy engine: allow / deny / escalate (L3+ cần người duyệt)",
+      "Activity fetch/transform/reconcile chạy qua interpreter generic + <code>expr_engine</code> sandbox; kết quả ghi <code>runs</code>/<code>run_steps</code>",
+      "<code>report_delivery.materialize</code> render rồi đẩy artifact lên MinIO; UI nhận SSE <code>/runs/{id}/events</code>"]},
+
+  browser:{name:"Ghi · phát lại trình duyệt",
+    edges:["e-pv1-ing","e-ing-rrec","e-rrec-record","e-browser-record","e-record-secvault","e-report-minio"],
+    nodes:["pv1","ingress","rrec","record","browser","sec-vault","minio"],
+    steps:["<code>POST /v1/agents/{id}/recordings/start</code> → recording studio mở phiên",
+      "<code>agentops-worker-browser</code> cấp Chromium từ pool qua <code>ws://…:9333</code> (sai port = timeout → fallback in-process → record lỗi)",
+      "<code>recording_engine</code> ghi thao tác (Telerik/aspx-aware), versioning + diff",
+      "Replay lấy credential từ <code>SessionVault</code> (Fernet), <code>replay_settle</code> chờ trang ổn định",
+      "File tải về thành artifact trên MinIO, feed vào activity <code>fetch_via_recording</code>"]},
+
+  kbingest:{name:"Nạp tài liệu KB",
+    edges:["e-kbadm-ing","e-ing-rkb","e-rkb-kbingest","e-kbingest-embed","e-kbingest-pg","e-qms-kbingest"],
+    nodes:["kbadmin","ingress","rkb","kbingest","embed","pg","qms"],
+    steps:["Quản trị upload file + metadata (mã văn bản, hiệu lực, audience, scope) → <code>POST /kb/documents</code>",
+      "API lưu file gốc vào MinIO (key theo tenant), tạo <code>kb_document status=processing</code>",
+      "<code>KbIngestWorkflow</code> (Temporal, workflow id = job id) gọi activity <code>kb_ingest</code> — KHÔNG parse trong request",
+      "Part A parse → Markdown → cắt theo Chương/Mục/Điều/Khoản, giữ <code>section_path</code> + <code>content_hash</code> → embed <code>passage:</code> theo batch",
+      "Ghi <code>kb_chunk</code> + tsv; bản mới cùng mã văn bản ⇒ bản cũ <code>superseded</code>; status → <code>ready</code>. Nguồn QMS tự động là <b>planned</b>"]},
+
+  kbanswer:{name:"KB trả lời ở T2 — RAG có kiểm định",
+    edges:["e-kbchat-ing","e-ing-rkb","e-rkb-orckb","e-orckb-toolksearch","e-toolksearch-pg","e-secgw-llm","e-orckb-valground","e-valground-rkb","e-aopsaudit-pg"],
+    nodes:["kbchat","ingress","rkb","orc-kb","tool-ksearch","pg","sec-gw","llm","val-ground","aops-audit"],
+    steps:["<code>POST /kb/chat</code> (SSE). <b>S</b>: phạm vi lấy từ token đã verify — một phạm vi áp dụng ⇒ đi tiếp",
+      "<b>T0</b>: router intent bằng kNN embedding e5, không gọi LLM. <b>T1</b> không có FAQ published khớp",
+      "<code>knowledge.search</code>: vector ∪ full-text, gộp RRF, lọc tenant + audience + hiệu lực ngay trong SQL",
+      "Evidence gate (ngưỡng RRF deterministic) đạt ⇒ <b>T2</b> composer đi qua gateway, bắt buộc marker <code>[c:id]</code>",
+      "Verifier: citation ⊆ tập retrieve, số/ngày phải có trong chunk → <code>done{verdict: answered, citations[]}</code>; <code>ai_invocations</code> ghi cost"]},
+
+  kbscope:{name:"KB hỏi lại phạm vi — không đoán",
+    edges:["e-kbchat-ing","e-ing-rkb","e-rkb-orckb","e-orckb-toolksearch","e-toolksearch-pg","e-valground-rkb"],
+    nodes:["kbchat","ingress","rkb","orc-kb","tool-ksearch","pg"],
+    steps:["Câu hỏi chung, không nêu ngành: “nghỉ phép được mấy ngày?”",
+      "Phạm vi người hỏi lấy từ token; <code>kb_scope.match_explicit_scopes</code> không thấy phạm vi nêu tường minh",
+      "Ứng viên trả lời thuộc &gt;1 phạm vi áp dụng, nội dung khác nhau (<code>resolve_from_candidates</code>)",
+      "Trả <code>verdict = needs_scope</code> + <code>scope_options</code> — chỉ các phạm vi người hỏi được xem",
+      "KHÔNG có quy tắc ưu tiên ngầm. Người dùng chọn ⇒ trả lời kèm “Áp dụng cho: …”"]},
+
+  login:{name:"Đăng nhập — Keycloak là nguồn tin duy nhất",
+    edges:["e-pv2-ing","e-ing-auth","e-auth-kc","e-kc-ssoin"],
+    nodes:["pv2","ingress","auth","kc","ssoin"],
+    steps:["Portal redirect sang Keycloak realm <code>ho-agentops</code> (local) — mật khẩu seed <code>demo</code>",
+      "API chỉ verify token Keycloak: RS256 qua JWKS + issuer; dev token chỉ dùng khi <code>AGENTOPS_DEV_AUTH=1</code> (debug, phải revert)",
+      "<code>tenant_of(principal)</code> lấy tenant từ claim <code>chain</code>, fail-closed nếu thiếu",
+      "<code>roles</code>/<code>groups</code> → <code>require_permission</code> và làm audience lọc tài liệu KB",
+      "<b>Planned</b>: Keycloak broker SSO Inside (<code>employee_id</code> làm khoá ổn định) — chưa có code trong repo"]},
+
+  llm:{name:"Gọi LLM qua gateway — không call-site nào tự viết tay",
+    edges:["e-ctx-secgw","e-secredact-secgw","e-secgw-llm","e-secgw-aopsaudit","e-aopsaudit-pg","e-ctxchat-ctx"],
+    nodes:["ctx-analyze","ctx-chat","sec-redact","sec-gw","llm","aops-audit","pg"],
+    steps:["Call-site đưa payload + tool schema cho <code>gateway.call_tool</code> — không tự gọi LLMService",
+      "<code>ensure policy</code> → <code>redact(payload, tenant)</code> (TokenMap có phạm vi tenant) → <code>injection_defense.defended_prompt</code>",
+      "<code>complete_with_tool</code> với forced <code>tool_choice</code>; tier chọn bằng config (<code>anthropic</code> | <code>openai_compat</code>)",
+      "<code>unredact</code> + gate sentinel còn sót (<code>LeftoverSentinelError</code>); stream dùng <code>stream_unredact</code>",
+      "Ghi <code>ai_invocations</code>: model, token, <code>estimate_cost_usd</code>, status"]},
+
+  obs:{name:"Quan sát — OTel · /metrics · audit",
+    edges:["e-aopsaudit-aopsotel","e-aopsotel-aopsvalue","e-aopsotel-otelc","e-aopsvalue-pg","e-aopsaudit-pg"],
+    nodes:["aops-audit","aops-otel","aops-value","otelc","pg"],
+    steps:["API expose Prometheus <code>/metrics</code>; worker có endpoint metric riêng khi khởi động",
+      "Trace + metric đẩy về OpenTelemetry Collector trong <code>ho-agentops-infra</code>",
+      "Mỗi lần gọi model ghi <code>ai_invocations</code> (cost/model/status) — chi phí là số đo, không phải ước lượng",
+      "KB metric: tỉ lệ lượt dừng ở T0/T1/T2, abstain-rate, grounding-violation, latency từng tầng",
+      "Giá trị/ROI + bottleneck step đọc từ <code>metrics/value_queries.py</code>"]},
+};
+
+const stage=document.getElementById('stage'), nodes=document.querySelectorAll('.node'),
+  edges=document.querySelectorAll('.edge'), elbls=document.querySelectorAll('.elbl'),
+  chips=document.querySelectorAll('.chip'), fcap=document.getElementById('flowcap');
+
+function setFlow(key){
+  chips.forEach(c=>c.classList.toggle('on',c.dataset.flow===key));
+  edges.forEach(e=>e.classList.remove('lit')); elbls.forEach(l=>l.classList.remove('lit')); nodes.forEach(n=>n.classList.remove('lit'));
+  if(key==='all'){stage.classList.remove('flowing');fcap.classList.remove('show');return;}
+  const f=FLOWS[key]; if(!f)return; stage.classList.add('flowing');
+  f.edges.forEach(id=>document.getElementById(id)?.classList.add('lit'));
+  elbls.forEach(l=>{if(f.edges.includes(l.dataset.e))l.classList.add('lit');});
+  f.nodes.forEach(k=>document.querySelector(`.node[data-k="${k}"]`)?.classList.add('lit'));
+  document.getElementById('f-name').textContent=f.name;
+  document.getElementById('f-steps').innerHTML=f.steps.map(s=>`<li>${s}</li>`).join('');
+  fcap.classList.add('show');
+}
+chips.forEach(c=>c.addEventListener('click',()=>setFlow(c.dataset.flow)));
+
+function showNode(n){
+  nodes.forEach(x=>x.classList.remove('sel')); n.classList.add('sel');
+  const d=DETAIL[n.dataset.k]; if(!d)return;
+  document.getElementById('d-title').textContent=d.t;
+  document.getElementById('d-meta').textContent=d.m;
+  document.getElementById('d-body').innerHTML=d.b;
+}
+nodes.forEach(n=>{
+  n.addEventListener('click',()=>showNode(n));
+  n.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showNode(n);}});
+});
+document.getElementById('themeToggle').addEventListener('click',()=>{
+  const dark=!document.documentElement.classList.contains('dark');
+  document.documentElement.classList.toggle('dark',dark);
+  localStorage.setItem('theme',dark?'dark':'light');
+});
+
+/* ── self-check: mọi id trong FLOWS và mọi data-k đều phải tồn tại ── */
+window.__selfCheck = function(){
+  const missEdge=[], missNode=[], missDetail=[], missFlow=[];
+  for(const [k,f] of Object.entries(FLOWS)){
+    if(!document.querySelector(`.chip[data-flow="${k}"]`)) missFlow.push(k);
+    f.edges.forEach(id=>{ if(!document.getElementById(id)) missEdge.push(`${k}:${id}`); });
+    f.nodes.forEach(n=>{ if(!document.querySelector(`.node[data-k="${n}"]`)) missNode.push(`${k}:${n}`); });
+  }
+  document.querySelectorAll('.chip').forEach(c=>{
+    const k=c.dataset.flow; if(k!=='all' && !FLOWS[k]) missFlow.push(`chip:${k}`);
+  });
+  nodes.forEach(n=>{ if(!DETAIL[n.dataset.k]) missDetail.push(n.dataset.k); });
+  const r={missingEdgeIds:missEdge,missingNodeKeys:missNode,missingDetail:missDetail,missingFlows:missFlow,
+    nodeCount:nodes.length,edgeCount:edges.length,labelCount:elbls.length,flowCount:Object.keys(FLOWS).length};
+  if(missEdge.length||missNode.length||missDetail.length||missFlow.length) console.error('SELFCHECK FAIL',r);
+  else console.info('SELFCHECK OK',r);
+  return r;
+};
+window.__selfCheck();
+</script>
+</body>
+</html>

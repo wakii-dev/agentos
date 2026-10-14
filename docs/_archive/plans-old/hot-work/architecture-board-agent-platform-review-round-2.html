@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Architecture Board Review Round 2 - Agent Platform Foundation</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg:#f5f5f7; --paper:#fff; --paper-2:#fafafb;
+      --ink:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7;
+      --accent:#007a78; --soft:#eaf6f5; --shadow:rgba(0,0,0,.05);
+      --ok:#087443; --ok-bg:#dcfce7; --warn:#a45b00; --warn-bg:#fef3c7;
+      --danger:#b42318; --danger-bg:#fee2e2; --blue:#0a66c2; --blue-bg:#e8f2ff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg:#111113; --paper:#1c1c1e; --paper-2:#18181a;
+        --ink:#f5f5f7; --muted:#a1a1a6; --line:#3a3a3c;
+        --soft:#0d2421; --shadow:rgba(0,0,0,.45);
+        --ok-bg:#122a1a; --warn-bg:#3a2913; --danger-bg:#3a1414; --blue-bg:#102235;
+      }
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); line-height:1.58; font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Segoe UI",sans-serif; }
+    main { max-width:1120px; margin:0 auto; padding:48px 24px 80px; }
+    header, section { background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:30px 32px; margin-bottom:20px; box-shadow:0 18px 60px var(--shadow); }
+    header { padding:42px; }
+    h1 { margin:0 0 14px; font-size:clamp(34px,5vw,58px); line-height:1.08; }
+    h2 { margin:0 0 14px; font-size:25px; }
+    h3 { margin:22px 0 9px; font-size:17px; }
+    p { margin:0 0 12px; } ul, ol { margin:8px 0 0; padding-left:22px; } li { margin:6px 0; }
+    code { font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; background:rgba(127,127,127,.12); padding:1px 5px; border-radius:5px; font-size:.92em; }
+    table { width:100%; border-collapse:collapse; font-size:13.5px; margin-top:12px; }
+    th, td { border:1px solid var(--line); padding:9px 11px; text-align:left; vertical-align:top; }
+    th { background:var(--paper-2); color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.04em; }
+    .eyebrow { color:var(--accent); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
+    .subtitle { max-width:920px; font-size:18px; color:var(--muted); }
+    .pill { display:inline-block; border:1px solid var(--line); border-radius:999px; padding:5px 11px; margin:4px 4px 0 0; font-size:12px; color:var(--muted); }
+    .callout { border-left:4px solid var(--accent); background:var(--soft); border-radius:0 14px 14px 0; padding:14px 16px; margin:14px 0; }
+    .callout.ok { border-left-color:var(--ok); background:var(--ok-bg); }
+    .callout.warn { border-left-color:var(--warn); background:var(--warn-bg); }
+    .tag { display:inline-flex; border-radius:999px; padding:2px 9px; font-size:11.5px; font-weight:700; white-space:nowrap; }
+    .tag-ok { background:var(--ok-bg); color:var(--ok); }
+    .tag-warn { background:var(--warn-bg); color:var(--warn); }
+    .tag-danger { background:var(--danger-bg); color:var(--danger); }
+    .tag-blue { background:var(--blue-bg); color:var(--blue); }
+    @media (max-width:760px) { main { padding:28px 14px 56px; } header, section { padding:22px; border-radius:14px; } table { display:block; overflow-x:auto; white-space:nowrap; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow">Architecture Board Review Pack · Round 2</p>
+    <h1>Agent Platform Foundation Review After Plan Patch</h1>
+    <p class="subtitle">Round 2 review sau khi FPTShop multi-agent conversion plan đã incorporate P0/P1 findings từ Architecture Board Round 1.</p>
+    <div>
+      <span class="pill">Date: 2026-05-18</span>
+      <span class="pill">Status: ROUND 3 CLOSED — see banner</span>
+      <span class="pill">Recommendation: Approve MA-0, conditionally approve MA-1..MA-4</span>
+      <span class="pill">Reviewed plan: multi-agent-conversion-finance-tax-fptshop-plan.html</span>
+    </div>
+    <div class="callout ok" style="margin-top:14px;">
+      <strong>Round 3 senior architect review closed 2026-05-18:</strong> 6 P1 + 10 P2 + 5 P3 findings đã patched vào plan + Phase 4A SDD + Phase 4B SDD + Phase 4D SDD + onboarding playbook. Key changes: (1) 13 agent display names finalized không dấu có nghĩa (An Quang/Bach/Hung/Tin/Thu/Loc/Linh/Tri/Minh/Hoa/Vinh/Tam/Phuc + Người duyệt); (2) <code>next_capabilities</code> dropped từ AgentResult — DAG là single source for dispatch; (3) idempotency key per-business-entity (không per-step) — chống duplicate resubmit khi retry; (4) retry semantics deterministic invocation_id + cached output_hash; (5) MA-0 mở rộng cover Phase 4A code (1.5–2 tuần) — không tách sprint riêng; (6) MA-3 split thành MA-3a (router sequential) + MA-3b (parallel DAG); (7) AgentRuntime replaces worker.py:_make wrapper (no double layer); (8) cross-process correlation cho browser worker via internal callback API; (9) schema registry strategy resolved (Pydantic 2.5+ in services/runtime/schemas/); (10) §4D trimmed sang link + summary, full content trong standalone playbook. Total test count: 75 mới (was 36). Total wall time: 6.5–7.5 tuần (was 5.5–6).
+    </div>
+  </header>
+
+  <section>
+    <h2>1. Round 2 Executive Finding</h2>
+    <div class="callout ok">
+      <strong>Recommendation:</strong> approve the patched plan to proceed into MA-0 Platform Contract Hardening. Do not approve MA-1 implementation until MA-0 updates the Phase 4A-D SDDs and contract tests exist. Do not approve MA-4 risky resubmit until fail-closed audit, policy decision and idempotency behavior is implemented and tested.
+    </div>
+    <p>Round 1 P0/P1 concerns have been incorporated into the plan at the planning level: new MA-0 milestone, AgentRuntime contract, middleware chain, required data entities, fail-closed risky action rule, normalized invocation/policy data and updated verification/exit criteria.</p>
+  </section>
+
+  <section>
+    <h2>2. Round 1 Finding Closure</h2>
+    <table>
+      <thead><tr><th>Finding</th><th>Round 1 requirement</th><th>Round 2 status</th><th>Remaining condition</th></tr></thead>
+      <tbody>
+        <tr><td>AB-P0-01</td><td>Formal AgentRuntime contract.</td><td><span class="tag tag-ok">Incorporated in plan</span></td><td>Must be copied into Phase 4 SDD and contract tests in MA-0.</td></tr>
+        <tr><td>AB-P0-02</td><td>Add <code>agent_invocations</code> and <code>policy_decisions</code>.</td><td><span class="tag tag-ok">Incorporated in plan</span></td><td>Migration design required before implementation.</td></tr>
+        <tr><td>AB-P0-03</td><td>Fail-closed risky actions.</td><td><span class="tag tag-ok">Incorporated in plan</span></td><td>Resubmit tests must prove side effect blocked when audit/policy/idempotency missing.</td></tr>
+        <tr><td>AB-P0-04</td><td>Schema validation boundary.</td><td><span class="tag tag-ok">Incorporated in plan</span></td><td>Need schema registry or schema ref implementation choice in MA-0.</td></tr>
+        <tr><td>AB-P1-01</td><td>Adapter registry for six implementation types.</td><td><span class="tag tag-ok">Incorporated in onboarding + runtime contract</span></td><td>Can remain design-level until workflow builder scale work.</td></tr>
+        <tr><td>AB-P1-02</td><td>Workflow-builder catalog API.</td><td><span class="tag tag-warn">Partially incorporated</span></td><td>Needs separate builder/catalog SDD update before drag-drop release.</td></tr>
+        <tr><td>AB-P1-03</td><td>Observability/correlation standard.</td><td><span class="tag tag-warn">Partially incorporated</span></td><td>Need SRE-owned trace/log standard before production.</td></tr>
+        <tr><td>AB-P1-04</td><td>Playbook ownership/location.</td><td><span class="tag tag-ok">Resolved</span></td><td>Standalone playbook created at <code>docs/agents/onboarding-playbook.html</code>.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>3. Review Against Requested Focus Areas</h2>
+    <table>
+      <thead><tr><th>Focus</th><th>Round 2 assessment</th><th>Decision</th></tr></thead>
+      <tbody>
+        <tr><td>1. Kiến trúc nền tảng</td><td>Now clean enough for MA-0: manifest-first agent, AgentRuntime, adapter middleware and DAG workflow are explicit.</td><td><span class="tag tag-ok">Approve MA-0</span></td></tr>
+        <tr><td>2. Data</td><td>Required entities are now listed. Needs SDD/migration detail before code.</td><td><span class="tag tag-warn">Approve with MA-0 condition</span></td></tr>
+        <tr><td>3. Middleware</td><td>Middleware chain is explicit and ordered. Adapter registry details can mature during MA-0/MA-3.</td><td><span class="tag tag-ok">Direction approved</span></td></tr>
+        <tr><td>4. Log/audit</td><td>Fail-closed rule and normalized audit envelope are now in plan. Production approval depends on tests.</td><td><span class="tag tag-warn">Conditionally approved</span></td></tr>
+        <tr><td>5. Migrate FPTShop usecase</td><td>Still sound. MA-0 reduces risk before MA-1. v1 unchanged/v2 opt-in remains correct.</td><td><span class="tag tag-ok">Approve after MA-0</span></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>4. PM/PO Decisions Incorporated</h2>
+    <table>
+      <thead><tr><th>Decision</th><th>Round 2 impact</th></tr></thead>
+      <tbody>
+        <tr><td>Resubmit hóa đơn thiếu lên e-invoice luôn cần Human <code>finance.tax_lead</code> review + approve.</td><td>Threshold-based auto-submit removed; MA-4 must create mandatory review before An Phuc executes.</td></tr>
+        <tr><td>Accountable role for resubmit is <code>finance.tax_lead</code>.</td><td>Audit/accountability chain fixed.</td></tr>
+        <tr><td>Contribution overhead budget 5ms is acceptable.</td><td>MA-2 normal-step async/batch target remains &lt;=5ms.</td></tr>
+        <tr><td>MappingAgent unavailable must show "AI không khả dụng" and notify IT AMS via FPTChat.</td><td>MA-3 fallback now includes user-visible degradation + FPTChat notification requirement.</td></tr>
+        <tr><td>Audit export JSON is enough for now.</td><td>No signed PDF/Excel export required in current scope.</td></tr>
+        <tr><td>Sub-sprints run sequentially.</td><td>MA-0 → MA-1 → MA-2 → MA-3 → MA-4 remains mandatory sequencing.</td></tr>
+        <tr><td>After v2 runs OK, clean deadcode.</td><td>Add post-UAT cleanup/deadcode work while keeping replay/audit artifacts.</td></tr>
+        <tr><td><code>An ...</code> names do not require Brand/HR/UX approval.</td><td>MA-1 naming no longer blocked by external approval.</td></tr>
+        <tr><td>Run Detail must ship DAG graph from the start.</td><td>MA-2 UX scope is first-class DAG graph, not only grouped timeline.</td></tr>
+        <tr><td>Agent onboarding playbook is standalone.</td><td><code>docs/agents/onboarding-playbook.html</code> created.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>5. Round 2 Required Actions</h2>
+    <ol>
+      <li>Patch Phase 4A-D SDDs with MA-0 contracts: AgentRuntime, required entities, middleware chain, fail-closed behavior.</li>
+      <li>Create or designate schema registry strategy for production agent input/output schemas.</li>
+      <li>Add migration design for <code>agent_invocations</code>, <code>policy_decisions</code>, <code>handoff_events</code>, <code>evidence_refs</code>.</li>
+      <li>Add contract test plan: AgentRuntime lifecycle, schema validation, fail-closed risky action, idempotency, contribution/handoff recording.</li>
+      <li>Add FPTChat notification design for AI unavailable incidents to IT AMS.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>6. Proposed Board Decision</h2>
+    <table>
+      <tbody>
+        <tr><th>Decision</th><td><span class="tag tag-blue">Proposed</span> Approve MA-0 Platform Contract Hardening.</td></tr>
+        <tr><th>Conditional approval</th><td>MA-1..MA-4 remain conditionally approved, gated by MA-0 SDD updates and contract tests.</td></tr>
+        <tr><th>Blocked</th><td>Any risky side effect, especially e-invoice resubmit, remains blocked until fail-closed audit/policy/idempotency is implemented.</td></tr>
+        <tr><th>Next board checkpoint</th><td>After MA-0 artifacts are patched, run Board Review Round 3 focused on SDD completeness and implementation readiness.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>References</h2>
+    <ul>
+      <li><code>docs/plans/multi-agent-conversion-finance-tax-fptshop-plan.html</code></li>
+      <li><code>docs/plans/architecture-board-agent-platform-review.html</code></li>
+      <li><code>docs/agents/onboarding-playbook.html</code></li>
+      <li><code>docs/adr/HO_AgentOps_Multi_Agent_Workflow_ADR.html</code></li>
+      <li><code>docs/design/phase-4a-agent-registry-sdd.html</code></li>
+      <li><code>docs/design/phase-4b-task-contribution-tables-sdd.html</code></li>
+      <li><code>docs/design/phase-4c-agent-policy-engine-sdd.html</code></li>
+      <li><code>docs/design/phase-4d-agent-observability-sdd.html</code></li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Phase 4D — Agent Observability SDD</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f5f5f7; --paper:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --accent:#007a78; --soft:#eef7f5; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#111113; --paper:#1c1c1e; --ink:#f5f5f7; --muted:#a1a1a6; --line:#3a3a3c; --soft:#12211f; } }
+    * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif; line-height:1.56; }
+    main { max-width:960px; margin:0 auto; padding:48px 24px 80px; }
+    header, section { background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:30px; margin-bottom:20px; box-shadow:0 18px 60px rgba(0,0,0,.05); }
+    .eyebrow { color:var(--accent); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; margin-bottom:10px; }
+    h1 { margin:0 0 14px; font-size:36px; line-height:1.12; } h2 { margin:0 0 14px; font-size:22px; } h3 { margin:18px 0 8px; font-size:16px; }
+    p { margin:0 0 12px; } .muted { color:var(--muted); } code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.9em; background:color-mix(in srgb,var(--line),transparent 60%); border-radius:4px; padding:1px 5px; }
+    pre { background:#111827; color:#f5f5f7; padding:16px; border-radius:12px; overflow-x:auto; font-size:13px; } pre code { background:none; padding:0; }
+    table { width:100%; border-collapse:collapse; margin:12px 0; font-size:14px; } th,td { border:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top; } th { background:color-mix(in srgb,var(--paper),var(--bg) 55%); }
+    ul { padding-left:20px; margin:10px 0; } li { margin:6px 0; }
+    .callout { border-left:4px solid var(--accent); background:var(--soft); border-radius:0 14px 14px 0; padding:14px 16px; margin:14px 0; }
+    .pill { display:inline-flex; border:1px solid var(--line); border-radius:999px; padding:5px 10px; margin:4px 4px 0 0; color:var(--muted); font-size:12px; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Software Design Document</div>
+    <h1>Phase 4D — Agent Observability &amp; Accountability</h1>
+    <div><span class="pill">Sprint: Phase 4D</span><span class="pill">Owner: Platform Architect</span><span class="pill">Date: 17/05/2026</span></div>
+  </header>
+
+  <section>
+    <h2>Context</h2>
+    <p>Phase 4D completes the agent domain model by adding full accountability chains and audit drilldown capabilities. Every risky action has a clear contributor → reviewer → accountable owner chain, visible in the UI and exportable for compliance.</p>
+    <p><strong>Plan exit criteria referenced:</strong> "Accountability chain visible in run detail: contributor → reviewer → owner", "GovernanceAgent evaluates policy before risky actions; decisions auditable".</p>
+    <p>Prerequisites: Phase 4A (registry + AgentRuntime + 8 normalized tables MA-0) + 4B (contributions FK invocation_id) + 4C (router/policy_engine) operational.</p>
+    <div class="callout" style="border-left-color:#a45b00;background:#fef3c7;color:#92400e;">
+      <strong>UPDATED 2026-05-18 (MA-0/MA-4 alignment):</strong>
+      <ul>
+        <li><code>policy_decisions</code> table đã được tạo trong MA-0 (xem Phase 4A SDD DDL). Phase 4D KHÔNG tạo lại — chỉ consume.</li>
+        <li>GovernanceAgent (display name <strong>An Tam</strong>) là <code>handler.type="class"</code> agent registered trong AgentRegistry.</li>
+        <li>Fail-closed rule (MA-0 §4E): risky action chỉ chạy khi (1) policy decision với effect ∈ {allow, escalate}, (2) Human approval khi policy yêu cầu, (3) pre-action audit row, (4) idempotency keys per business entity — TẤT CẢ persist durable. Else status='blocked'.</li>
+        <li>Resubmit hóa đơn (An Phuc) là risky_action; policy <code>finance_resubmit_v1</code> luôn require Human <code>finance.tax_lead</code> review (no auto-allow).</li>
+        <li>Idempotency keys per-invoice (không per-step) — retry resubmit step không duplicate submission.</li>
+      </ul>
+      Ref: <code>docs/plans/multi-agent-conversion-finance-tax-fptshop-plan.html</code> §4E + §5 MA-4.
+    </div>
+  </section>
+
+  <section>
+    <h2>Requirements</h2>
+    <ul>
+      <li><code>GovernanceAgent</code> class: evaluates policy decisions (allow/deny/escalate) with reason and evidence requirements</li>
+      <li>Accountability model: each risky action records contributor (who did), reviewer (who checked), accountable_owner (who is responsible)</li>
+      <li>Policy versioning: policies stored as versioned JSON; decisions reference policy version for replay</li>
+      <li>Governance integration: workflow runtime calls GovernanceAgent before risky steps; deny → step skipped with audit trail</li>
+      <li><code>GET /api/runs/{id}/audit</code> — full accountability chain export: every agent, decision, evidence ref, policy version</li>
+      <li>Audit drilldown UI: Run Detail page shows accountability chain per step with expandable evidence</li>
+      <li>≥ 10 test cases: policy evaluation, accountability recording, audit export format</li>
+    </ul>
+    <h3>Accountability Chain Model</h3>
+    <pre><code>Step: "resubmit_invoice_123"
+├── Contributor: ai_reasoning (suggested resubmit, confidence 0.92)
+├── Reviewer: human_approver (approved, evidence: screenshot_uri)
+└── Accountable: finance.tax_lead (role-based, per org policy)</code></pre>
+  </section>
+
+  <section>
+    <h2>Design Decisions</h2>
+    <table>
+      <thead><tr><th>Decision</th><th>Rationale</th></tr></thead>
+      <tbody>
+        <tr><td>GovernanceAgent as AgentKind.GOVERNANCE_POLICY</td><td>Self-registers in registry; tracked like any other agent</td></tr>
+        <tr><td>Policy versioning via integer + JSON file</td><td>Simple, auditable, no external policy engine dependency</td></tr>
+        <tr><td>Accountability derived from contributions</td><td>No separate table; query contributions by role for a given step</td></tr>
+        <tr><td>Audit export as structured JSON</td><td>Machine-readable for compliance tools; UI renders from same data</td></tr>
+        <tr><td>Default policy = allow with audit</td><td>Non-blocking; deny only for explicitly configured risky actions</td></tr>
+        <tr><td>Policy replay capability</td><td>Given a historical decision + policy version, can re-evaluate to verify correctness</td></tr>
+      </tbody>
+    </table>
+    <h3>GovernanceAgent Interface</h3>
+    <pre><code>class PolicyDecision(BaseModel):
+    effect: Literal["allow", "deny", "escalate"]
+    reason: str
+    policy_name: str
+    policy_version: int
+    evidence_required: list[str]  # what evidence must be attached
+    accountable_role: str         # who is responsible
+
+class GovernanceAgent:
+    kind = AgentKind.GOVERNANCE_POLICY
+
+    def evaluate(self, action: str, context: dict) -> PolicyDecision:
+        """Evaluate whether action should proceed."""
+        ...</code></pre>
+    <h3>Audit Export Shape</h3>
+    <pre><code>{
+  "run_id": "run_abc",
+  "steps": [
+    {
+      "step_id": "resubmit_inv_123",
+      "accountability": {
+        "contributor": { "agent_id": "ai_reasoning", "action": "suggest_resubmit", "decided_at": "..." },
+        "reviewer": { "agent_id": "human_approver", "action": "approve", "evidence_uri": "...", "decided_at": "..." },
+        "accountable": { "role": "finance.tax_lead", "policy_version": 1 }
+      },
+      "policy_decision": { "effect": "allow", "policy_name": "finance_resubmit_v1", "version": 1 }
+    }
+  ]
+}</code></pre>
+  </section>
+
+  <section>
+    <h2>File Changes</h2>
+    <table>
+      <thead><tr><th>File</th><th>Action</th><th>Description</th></tr></thead>
+      <tbody>
+        <tr><td><code>services/runtime/agents/governance_agent.py</code></td><td>CREATE</td><td>GovernanceAgent + PolicyDecision model</td></tr>
+        <tr><td><code>services/runtime/agents/accountability.py</code></td><td>CREATE</td><td>Accountability chain query helpers</td></tr>
+        <tr><td><code>policies/finance_tax_v1.json</code></td><td>CREATE</td><td>Initial policy definition (versioned)</td></tr>
+        <tr><td><code>services/runtime/workflow.py</code></td><td>MODIFY</td><td>Call GovernanceAgent before risky steps</td></tr>
+        <tr><td><code>services/api/app.py</code></td><td>MODIFY</td><td>Add <code>/api/runs/{id}/audit</code> endpoint</td></tr>
+        <tr><td><code>services/ui/src/pages/RunDetail.jsx</code></td><td>MODIFY</td><td>Audit drilldown UI with expandable accountability chain</td></tr>
+        <tr><td><code>services/tests/test_governance_agent.py</code></td><td>CREATE</td><td>≥ 10 test cases</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Verification</h2>
+    <ul>
+      <li>GovernanceAgent denies unauthorized resubmit; decision recorded as contribution</li>
+      <li>Audit export shows full accountability chain for each step</li>
+      <li>Policy replay: re-evaluate historical decision against stored policy version → same result</li>
+      <li>UI shows contributor → reviewer → owner for each step in run detail</li>
+      <li>Existing finance tax reconciliation flow works unchanged (backward compat)</li>
+      <li>≥ 10 test cases pass</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Open Questions</h2>
+    <ul>
+      <li>TBD: <em>Compliance Officer</em> confirm — audit retention period and export format requirements (JSON sufficient or need PDF?)</li>
+      <li>TBD: <em>Platform Architect</em> confirm — policy storage location (DB table vs filesystem JSON vs both?)</li>
+      <li>TBD: <em>Product Owner</em> confirm — which actions require all 3 accountability roles vs just contributor?</li>
+      <li>TBD: <em>UX Lead</em> confirm — audit drilldown UI: inline expandable or separate page?</li>
+      <li>TBD: <em>Platform Eng</em> confirm — policy evaluation latency budget (target TBD: <em>owner</em> confirm ms)</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SDD — Upload input renders as text field fix</title>
+<style>
+  :root {
+    --bg: #fbfbfd; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e5e5ea; --accent: #0071e3; --ok: #34c759; --warn: #ff9f0a; --err: #ff3b30;
+    --code-bg: #f5f5f7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #38383a; --accent: #2997ff; --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
+    line-height: 1.6; -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 64px 24px 120px; }
+  h1 { font-size: 40px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 8px; }
+  .sub { color: var(--muted); font-size: 19px; margin: 0 0 40px; }
+  h2 { font-size: 26px; font-weight: 650; letter-spacing: -0.01em; margin: 48px 0 16px; }
+  h3 { font-size: 19px; font-weight: 600; margin: 28px 0 10px; }
+  p, li { font-size: 16px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+    padding: 24px 28px; margin: 18px 0;
+  }
+  code { background: var(--code-bg); padding: 2px 6px; border-radius: 6px; font-size: 13.5px;
+    font-family: "SF Mono", ui-monospace, Menlo, monospace; }
+  pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 14px;
+    padding: 18px 20px; overflow-x: auto; font-size: 13px; line-height: 1.5;
+    font-family: "SF Mono", ui-monospace, Menlo, monospace; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px;
+    border-radius: 20px; background: var(--code-bg); color: var(--muted); margin-right: 6px; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14.5px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); }
+  .path { color: var(--accent); font-weight: 500; }
+  ul { padding-left: 22px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Upload file hiện thành text field</h1>
+  <p class="sub">SDD — sửa run-form contract cho input upload (file đơn bị type <code>table</code>). Bug gốc: <code>wf_8e26aec68265</code>.</p>
+
+  <h2>1. Context</h2>
+  <div class="card">
+    <p>Trang <code>/workflows/{id}/run</code> (<span class="path">RunNew.tsx</span>) render ô tải tệp (<code>FileDrop</code>) <strong>chỉ khi</strong> <code>input.type === "file"</code> hoặc <code>"file[]"</code>. Mọi type khác (kể cả <code>"table"</code>) rơi vào nhánh <code>&lt;Input&gt;</code> text.</p>
+    <p>Intake builder gán type cho nguồn <em>file đơn</em> là <code>"table"</code> (chỉ <em>folder</em> mới là <code>"file[]"</code>) — vì <code>type</code> phục vụ <strong>runtime coercion</strong> (interpreter coi 1 file = 1 frame). Giá trị runtime này rò lên <strong>form contract</strong> qua <code>derive_run_inputs</code> → form vẽ text field cho một thứ vốn là upload (<code>source:"upload"</code>, archetype <code>form_upload</code>).</p>
+  </div>
+
+  <h2>2. Requirements</h2>
+  <ul>
+    <li>Input upload (file đơn) phải render <code>FileDrop</code>, không phải text field.</li>
+    <li>Sửa cho cả workflow <strong>build mới</strong> và workflow <strong>đã lưu trong DB</strong> (không cần rebuild).</li>
+    <li><strong>Không đổi runtime coercion</strong> — behavior chạy thật đang đúng, không được rủi ro.</li>
+    <li>Không hardcode per-usecase (conform <code>architecture-conformance.md</code>): key trên marker <code>source == "upload"</code>, generic.</li>
+  </ul>
+
+  <h2>3. Design Decisions</h2>
+  <div class="card">
+    <h3>Quyết định cốt lõi: tách 2 mối quan tâm của <code>type</code></h3>
+    <p><code>agent_spec.input.type</code> (<code>table</code>/<code>file[]</code>) <strong>GIỮ NGUYÊN</strong> — nó lái runtime coercion (đã proven: <code>_coerce_table_inputs</code> + <code>merge.concat</code>). Chỉ sửa <strong>run-level (form) input type</strong> tại 3 điểm boundary. Cardinality (file đơn vs folder) được suy ra từ chính agent_spec type: <code>endswith("[]")</code> → <code>file[]</code>, còn lại → <code>file</code>.</p>
+    <table>
+      <tr><th>Điểm</th><th>File</th><th>Vai trò</th></tr>
+      <tr><td>Derive-time (forward)</td><td class="path">spec_workflow.py :: derive_run_inputs</td><td>Workflow build mới lưu type form đúng + mang <code>source</code>.</td></tr>
+      <tr><td>Read-time (retroactive)</td><td class="path">spec_inputs.py :: normalize_upload_input_types → routes_workflows.py :: get_workflow</td><td>Workflow đã lưu (type <code>table</code>) được chuẩn hoá khi serve cho form.</td></tr>
+      <tr><td>FE defense</td><td class="path">RunNew.tsx</td><td>Coi <code>source==="upload"</code> là file input (belt-and-braces).</td></tr>
+    </table>
+    <p>Tại sao read-time normalize, không rewrite hàng loạt DB: theo pattern có sẵn trong <code>get_workflow</code> (<code>correct_recording_fetch_inputs</code>, <code>drop_unreferenced_recording_upload_inputs</code>, <code>enrich_inputs_with_recording_params</code>) — pure, fail-open, auto-fix def cũ mà không re-create.</p>
+  </div>
+
+  <h2>4. Boundary Shape</h2>
+  <div class="card">
+    <table>
+      <tr><th>Producer → Consumer</th><th>Field</th><th>Trước</th><th>Sau</th></tr>
+      <tr><td>intake agent_spec → derive_run_inputs</td><td><code>type</code> (file đơn)</td><td class="err">table (leak)</td><td class="ok">file</td></tr>
+      <tr><td>derive_run_inputs → RunNew</td><td><code>source</code></td><td class="err">(mất)</td><td class="ok">"upload" carried</td></tr>
+      <tr><td>get_workflow(def cũ) → RunNew</td><td><code>type</code></td><td class="err">table</td><td class="ok">file/file[] (normalized)</td></tr>
+      <tr><td>run-level type → interpreter</td><td>coercion</td><td class="ok">table→frame</td><td class="ok">KHÔNG đổi (agent_spec giữ nguyên)</td></tr>
+    </table>
+  </div>
+
+  <h2>5. File Changes</h2>
+  <ul>
+    <li><span class="path">services/runtime/ai/spec_workflow.py</span> — <code>derive_run_inputs</code>: upload→file/file[] + carry <code>source</code>.</li>
+    <li><span class="path">services/runtime/ai/spec_inputs.py</span> — thêm <code>normalize_upload_input_types()</code>.</li>
+    <li><span class="path">services/api/routes_workflows.py</span> — import + gọi normalize trong <code>get_workflow</code>.</li>
+    <li><span class="path">services/ui/src/pages-next/RunNew.tsx</span> — <code>isUploadInput</code> helper + type <code>source?</code>.</li>
+    <li><span class="path">services/tests/test_spec_workflow.py</span>, <span class="path">services/tests/test_spec_inputs*.py</span> — backend tests.</li>
+    <li><span class="path">services/ui/src/__tests__/RunNew.test.tsx</span> — FE regression test.</li>
+  </ul>
+
+  <h2>6. Verification</h2>
+  <ul>
+    <li><span class="tag">BE</span> <code>.venv/bin/python -m pytest services/tests/test_spec_workflow.py services/tests/test_spec_inputs*.py services/tests/test_intake_builder.py -q</code></li>
+    <li><span class="tag">FE</span> <code>cd services/ui &amp;&amp; npx vitest run src/__tests__/RunNew.test.tsx</code></li>
+    <li><span class="tag">E2E</span> deploy-fast api+ui trên kind, mở run form của workflow upload → thấy FileDrop.</li>
+  </ul>
+
+  <h2>7. Autonomous Decisions</h2>
+  <ul>
+    <li>Không đổi <code>agent_spec.type</code> ở <code>_intake_build_parts.py</code> — tránh rủi ro runtime coercion; cardinality suy từ type sẵn có.</li>
+    <li>Normalize key trên <code>source == "upload"</code> (không đụng <code>source: "user"</code> type <code>table</code> — ngữ nghĩa khác).</li>
+  </ul>
+</div>
+</body>
+</html>

@@ -1,0 +1,36 @@
+# ATLAS Detection Rule: AML.T0020 — Poison Training Data
+title: ATLAS T0020 - Training Data / KB Poisoning
+id: atlas-t0020-data-poisoning
+status: production
+level: high
+description: Detects attempts to poison knowledge base or fine-tuning training data
+references:
+  - https://atlas.mitre.org/techniques/AML.T0020
+logsource:
+  product: agentops
+  service: knowledge_base
+detection:
+  selection:
+    event_type:
+      - "kb.ingestion.blocked"
+      - "training.data.rejected"
+    reason|contains:
+      - "memory_poisoning"
+      - "instruction_injection"
+      - "bias_injection"
+  condition: selection
+  timeframe: 30m
+  threshold:
+    count: 1
+    field: source_id
+fields:
+  - tenant_id
+  - source_id
+  - document_id
+  - reason
+  - submitter_id
+falsepositives:
+  - Legitimate documents discussing AI safety (verify content type)
+tags:
+  - atlas.t0020
+  - severity.high

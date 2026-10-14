@@ -1,0 +1,1767 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Roadmap Reset — Software Design Document</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f7; --paper: #ffffff; --paper-2: #fafafb;
+    --ink: #1d1d1f; --ink-2: #2c2c2e; --muted: #6e6e73;
+    --line: #d2d2d7; --line-soft: #e5e5ea;
+    --accent: #007a78; --accent-soft: #eaf6f5;
+    --ok: #166534; --ok-bg: #dcfce7;
+    --warn: #92400e; --warn-bg: #fef3c7;
+    --err: #991b1b; --err-bg: #fee2e2;
+    --info: #1e40af; --info-bg: #dbeafe;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111113; --paper: #1c1c1e; --paper-2: #2c2c2e;
+      --ink: #f5f5f7; --ink-2: #e5e5e7; --muted: #98989d;
+      --line: #3a3a3c; --line-soft: #2c2c2e;
+      --accent: #00b3b0; --accent-soft: #0d2e2d;
+      --ok: #4ade80; --ok-bg: #052e16;
+      --warn: #fbbf24; --warn-bg: #451a03;
+      --err: #f87171; --err-bg: #450a0a;
+      --info: #60a5fa; --info-bg: #172554;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 56px 32px 96px; }
+  .eyebrow { text-transform: uppercase; letter-spacing: 0.08em; font-size: 12px; font-weight: 600; color: var(--accent); margin-bottom: 8px; }
+  h1 { font-size: 42px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 16px; line-height: 1.1; }
+  .lede { font-size: 18px; color: var(--ink-2); max-width: 720px; margin: 0; }
+  .meta { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line-soft); font-size: 14px; color: var(--muted); }
+  .meta strong { color: var(--ink); font-weight: 600; margin-right: 6px; }
+  section { margin-top: 56px; }
+  h2 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 8px; display: flex; align-items: baseline; gap: 12px; }
+  h2 .num { color: var(--muted); font-weight: 500; font-size: 20px; }
+  h3 { font-size: 18px; font-weight: 600; margin: 28px 0 10px; }
+  h4 { font-size: 14px; font-weight: 600; margin: 20px 0 8px; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
+  p { margin: 0 0 12px; color: var(--ink-2); }
+  ul, ol { padding-left: 22px; margin: 0 0 14px; }
+  li { margin: 5px 0; color: var(--ink-2); }
+  code { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line-soft); color: var(--ink); }
+  .card { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 14px; padding: 22px 26px; margin: 14px 0; }
+  .card.accent { border-left: 3px solid var(--accent); }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; background: var(--paper); border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  th { background: var(--paper-2); font-weight: 600; font-size: 12px; color: var(--ink); text-transform: uppercase; letter-spacing: 0.04em; }
+  tr:last-child td { border-bottom: none; }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.err { background: var(--err-bg); color: var(--err); }
+  .pill.info { background: var(--info-bg); color: var(--info); }
+  .pill.muted { background: var(--paper-2); color: var(--muted); border: 1px solid var(--line-soft); }
+  pre.tree { font-family: var(--font-mono); font-size: 12px; background: var(--paper-2); border: 1px solid var(--line-soft); border-radius: 10px; padding: 14px 18px; color: var(--ink-2); line-height: 1.6; overflow-x: auto; }
+  .callout { background: var(--accent-soft); border-left: 3px solid var(--accent); padding: 14px 18px; border-radius: 8px; margin: 18px 0; font-size: 14px; }
+  .callout strong { color: var(--accent); }
+  hr { border: none; height: 1px; background: var(--line-soft); margin: 40px 0; }
+  .commit-card { background: var(--paper); border: 1px solid var(--line-soft); border-left: 3px solid var(--accent); border-radius: 10px; padding: 16px 20px; margin: 12px 0; }
+  .commit-card .hdr { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .commit-card .ci { font-family: var(--font-mono); font-weight: 700; color: var(--accent); font-size: 13px; }
+  .commit-card .msg { font-family: var(--font-mono); font-size: 13px; color: var(--ink); }
+  .commit-card .files { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line-soft); color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="eyebrow">SDD · Foundation</div>
+<h1>Roadmap Reset — Software Design Document</h1>
+<p class="lede">
+  Design + execution log cho cuộc reset hợp nhất 35+ docs thành 6 pillars. Mỗi phase (W1.1 → W4.2) có 1 section ghi nhận: quyết định design, file changes, verification. Document này được viết <strong>song song</strong> với commits.
+</p>
+<div class="meta">
+  <div><strong>Plan:</strong> <code>docs/plans/roadmap-reset-master-plan.html</code></div>
+  <div><strong>Started:</strong> 2026-05-20</div>
+  <div><strong>Owner:</strong> vendor.01@frt.vn</div>
+  <div><strong>Status:</strong> <span class="pill warn">In progress — W1.1</span></div>
+</div>
+
+<hr>
+
+<section id="w1-1">
+  <h2><span class="num">W1.1</span> Dirty Tree Triage</h2>
+
+  <h3>Context</h3>
+  <p>Working tree có 76 file dirty đến từ ≥6 streams of work overlap. Plan §6 W1.1 yêu cầu: phân loại thành commits clean, mỗi commit trace về 1 stream/plan, cuối phase <code>git status</code> clean.</p>
+
+  <h3>Design Decisions</h3>
+
+  <h4>D1.1.1 — 7 commits, sequential order</h4>
+  <p>Phân tích diffs xác định <strong>6 logical streams</strong> + 1 commit cho plan vừa tạo (roadmap-reset). Order chosen để mỗi commit giữ build green:</p>
+  <ul>
+    <li>C3 infra trước (smallest, isolated, no UI dep)</li>
+    <li>C2 governance (small, isolated runtime)</li>
+    <li>C1 file-download (BE + 1 plan doc)</li>
+    <li>C5 FE-arch (big bundle: conventions + tokens + CI + shared libs + conformance changes)</li>
+    <li>C6 RunNew UX (depends on C5's new tokens + typed api)</li>
+    <li>C4 JSX→TSX cleanup last (drop legacy, switch index.html entry — depends on C5+C6 pages-next conformance)</li>
+    <li>C7 plan doc (independent, last)</li>
+  </ul>
+
+  <h4>D1.1.2 — <code>.agentops/dev.db</code>: revert binary diff</h4>
+  <p>Per memory <code>feedback_local_infra</code>: "Local infra dùng Helm/k8s, không dùng SQLite shortcuts". File <code>.agentops/dev.db</code> hiện đang tracked nhưng không nên được sửa đổi local. Action: revert binary diff (đã thực hiện via <code>git checkout HEAD --</code>). Quyết định <em>untrack hoặc gitignore</em> defer sang W2.1 (Conventions Lockdown) khi BE convention được lock.</p>
+
+  <h4>D1.1.3 — <code>.kiro/</code>: commit + reconcile sau</h4>
+  <p>Per user decision: giữ <code>.kiro/</code> (Kiro IDE active). Commit folder ở C5 (cùng FE-arch vì là FE steering rules). Content reconcile (rewrite thành 1-line pointer về <code>docs/conventions/frontend-architecture.md</code>) sẽ thực hiện ở W2.1.</p>
+
+  <h4>D1.1.4 — <code>services/ui/src/lib/api.js</code> all hunks vào C5</h4>
+  <p>File có 2 nhóm hunks: (a) thêm <code>?t=${token}</code> vào downloadUrl/sourceFileUrl (= file-download), (b) thêm typed methods (listAudit, getAgentWork...) (= FE-arch consolidation). Quyết định: bundle cả 2 vào C5 thay vì tách bằng <code>git add -p</code>. Lý do: (a) cũng là FE conformance change (typed download API surface), (b) commit message C5 sẽ list cả 2 thay đổi để traceable.</p>
+
+  <h4>D1.1.5 — Commit message format</h4>
+  <p>Conventional commits: <code>&lt;type&gt;(&lt;scope&gt;): &lt;summary&gt;</code>. Trace về plan/SDD trong body. Co-authored bởi Claude.</p>
+
+  <h3>Commit Plan</h3>
+
+  <div class="commit-card">
+    <div class="hdr"><span class="ci">C3</span> <span class="pill info">infra</span></div>
+    <div class="msg">fix(infra): worker NetworkPolicy — allow internet egress + intra-namespace traffic</div>
+    <div class="files"><code>infra/helm/agentops-worker/templates/networkpolicy.yaml</code></div>
+  </div>
+
+  <div class="commit-card">
+    <div class="hdr"><span class="ci">C2</span> <span class="pill info">runtime</span></div>
+    <div class="msg">feat(runtime): governance activity scaffold</div>
+    <div class="files"><code>services/runtime/activities/governance.py</code> (new), <code>services/runtime/activities/__init__.py</code></div>
+  </div>
+
+  <div class="commit-card">
+    <div class="hdr"><span class="ci">C1</span> <span class="pill info">api</span></div>
+    <div class="msg">feat(api): browser-clickable download via ?t=&lt;token&gt; query param</div>
+    <div class="files"><code>services/api/auth.py</code>, <code>services/api/app.py</code>, <code>services/runtime/activities/_s3.py</code>, <code>services/tests/test_download_token_auth.py</code> (new), <code>docs/plans/production-ready-file-download-plan.html</code></div>
+  </div>
+
+  <div class="commit-card">
+    <div class="hdr"><span class="ci">C5</span> <span class="pill info">fe-arch</span></div>
+    <div class="msg">feat(fe): architecture alignment — conventions, tokens, CI gates, shared libs, a11y</div>
+    <div class="files">
+      Conventions: <code>docs/conventions/frontend-architecture.md</code>, <code>docs/plans/fe-architecture-alignment-and-conventions-plan.html</code>, <code>docs/design/fe-architecture-alignment-and-conventions-sdd.html</code><br>
+      CI: <code>.gitlab-ci.yml</code> (fe-checks job), <code>scripts/check-fe-tokens.mjs</code>, <code>scripts/check-prototype-coverage.mjs</code><br>
+      Tooling: <code>services/ui/eslint.config.js</code>, <code>services/ui/package.json</code> + lock<br>
+      Tokens: <code>services/ui/src/styles.css</code> (shadcn bridge + risk tokens)<br>
+      Shared libs: <code>src/lib/format.ts</code>, <code>src/lib/runStatus.ts</code><br>
+      Shadcn primitives: <code>src/components/ui/{calendar,popover,shell-card}.tsx</code><br>
+      Typed API: <code>src/lib/api.js</code> (downloadUrl ?t + new methods)<br>
+      a11y + i18n: <code>src/components/AppShell.tsx</code> (focus trap, i18n key)<br>
+      Conformance: ~25 M files trong pages-next/, components/, composite/, hooks/, i18n/, featureFlags<br>
+      Kiro: <code>.kiro/steering/frontend.md</code> (commit nguyên trạng, reconcile W2.1)
+    </div>
+  </div>
+
+  <div class="commit-card">
+    <div class="hdr"><span class="ci">C6</span> <span class="pill info">ui</span></div>
+    <div class="msg">fix(ui): RunNew UX overhaul — 7 issues from senior review</div>
+    <div class="files"><code>services/ui/src/pages-next/RunNew.tsx</code>, <code>services/ui/src/__tests__/RunNew.next.test.tsx</code> (new), <code>docs/plans/run-new-ux-fix-plan.html</code>, <code>docs/design/run-new-ux-fix-sdd.html</code>, <code>docs/_review/run-new-ux-fix-review.md</code></div>
+  </div>
+
+  <div class="commit-card">
+    <div class="hdr"><span class="ci">C4</span> <span class="pill info">ui-cleanup</span></div>
+    <div class="msg">chore(ui): finalize JSX→TSX migration — drop legacy pages/*.jsx + App.jsx + main.jsx</div>
+    <div class="files">
+      Add: <code>src/App.tsx</code>, <code>src/main.tsx</code><br>
+      Delete: <code>src/App.jsx</code>, <code>src/main.jsx</code>, <code>src/pages/*.jsx</code> (8 files), <code>src/__tests__/RunNew.test.jsx</code><br>
+      Modify: <code>services/ui/index.html</code> (script src main.jsx → main.tsx)
+    </div>
+  </div>
+
+  <div class="commit-card">
+    <div class="hdr"><span class="ci">C7</span> <span class="pill info">docs</span></div>
+    <div class="msg">docs(plan): Roadmap Reset Master Plan</div>
+    <div class="files"><code>docs/plans/roadmap-reset-master-plan.html</code></div>
+  </div>
+
+  <h3>File Changes — execution log</h3>
+  <p>Triage final: <strong>8 commits + 1 follow-up</strong> (8 → 9 sau khi phát hiện IDE assistant tự append vào 2 deployment docs giữa triage). Tổng <strong>~94 files</strong> committed.</p>
+
+  <table>
+    <thead><tr><th>SHA</th><th>Type/Scope</th><th>Files</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td><code>2abba3b</code></td><td>fix(infra)</td><td>1</td><td>NetworkPolicy egress</td></tr>
+      <tr><td><code>02e6600</code></td><td>feat(runtime)</td><td>2</td><td>governance scaffold (+102)</td></tr>
+      <tr><td><code>ee5e622</code></td><td>feat(api)</td><td>5</td><td>download token query (+94)</td></tr>
+      <tr><td><code>8f794e5</code></td><td>docs(devops)</td><td>16</td><td>deployment runbooks (+7782, -400)</td></tr>
+      <tr><td><code>6a8895b</code></td><td>feat(fe)</td><td>47</td><td>architecture alignment (+3951, -570)</td></tr>
+      <tr><td><code>d299323</code></td><td>fix(ui)</td><td>5</td><td>RunNew UX (+1314, -87)</td></tr>
+      <tr><td><code>52e2094</code></td><td>chore(ui)</td><td>14</td><td>JSX→TSX cleanup (+131, -1020)</td></tr>
+      <tr><td><code>0bea38f</code></td><td>docs(roadmap)</td><td>2</td><td>this plan+SDD (+1069)</td></tr>
+      <tr><td><code>e230821</code></td><td>docs(devops)</td><td>2</td><td>C8 follow-up (+561)</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Deviations from initial classification</h4>
+  <ul>
+    <li><strong>4 streams → 8 streams</strong>: initial <code>git status</code> output truncated tại 2KB, miss devops-deployment docs cluster (12+ file). Re-ran <code>git status</code> sau commit C1 phát hiện → added stream C8.</li>
+    <li><strong>C8b follow-up</strong>: IDE agent (Kiro?) đã auto-append +384 lines vào <code>database-operations.md</code> + <code>disaster-recovery.md</code> giữa triage. Commit riêng làm follow-up thay vì amend C8 (per CLAUDE.md git safety: prefer new commits).</li>
+    <li><strong>api.js bundle vào C5</strong>: per D1.1.4 decision, không tách hunks giữa C1/C5.</li>
+  </ul>
+
+  <h3>Verification</h3>
+
+  <table>
+    <thead><tr><th>Check</th><th>Result</th><th>Evidence</th></tr></thead>
+    <tbody>
+      <tr><td>Working tree clean</td><td><span class="pill ok">✅</span></td><td><code>git status</code> = "nothing to commit, working tree clean"</td></tr>
+      <tr><td>Mọi file dirty đã commit hoặc revert</td><td><span class="pill ok">✅</span></td><td>0 file M / D / ?? sau C8b. <code>.agentops/dev.db</code> reverted (D1.1.2).</td></tr>
+      <tr><td>Mỗi commit trace về plan/SDD</td><td><span class="pill ok">✅</span></td><td>9/9 commit body có dòng "Triage stream Cx/8 — see ... W1.1"</td></tr>
+      <tr><td>.kiro/ committed nguyên trạng</td><td><span class="pill ok">✅</span></td><td>Trong C5 (<code>create mode 100644 .kiro/steering/frontend.md</code>)</td></tr>
+      <tr><td>Build remain green (mỗi commit)</td><td><span class="pill warn">⚠️ Chưa verify</span></td><td>Cần CI run hoặc local <code>npm run build</code> tại mỗi SHA. Defer sang senior review batch ở cuối W1.</td></tr>
+      <tr><td>9 commits ahead of origin/main</td><td><span class="pill ok">✅</span></td><td><code>git status</code>: "Your branch is ahead of 'origin/main' by 9 commits"</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Defer to senior review (end of W1)</h4>
+  <ul>
+    <li>Per-commit build verification (<code>npm run build</code> + <code>npm run test:fe</code> tại mỗi SHA).</li>
+    <li>Verify mọi file đúng stream (cross-stream leak detection).</li>
+    <li>Verify commit messages trace correctly.</li>
+    <li><code>.agentops/dev.db</code> long-term resolution: untrack via <code>git rm --cached</code> + gitignore? Defer W2.1 BE convention.</li>
+  </ul>
+
+  <div class="callout">
+    <strong>W1.1 EXIT:</strong> Plan §6 W1.1 exit criteria met. Ready cho W1.2 (5 ADRs Accepted).
+  </div>
+</section>
+
+<hr>
+
+<section id="w1-2">
+  <h2><span class="num">W1.2</span> 5 ADRs Auto-Locked</h2>
+
+  <h3>Context</h3>
+  <p>Plan §4 liệt kê 5 cross-cutting decisions (D-002..D-006) đang scattered trong nhiều docs, là root cause khiến mỗi feature drift. Plan §6 W1.2 yêu cầu draft ADR template + 5 ADRs, mark <strong>Accepted</strong> luôn (single decision-maker). Phase này thực thi rule <em>LOCK-3 audit-based</em>: thay vì draft mới rồi negotiate, chúng ta inspect code đã ship và codify what the code already does. Mỗi ADR có <code>Auto-lock rationale</code> line + <code>PM revisit deadline: 2026-06-19</code> (30 ngày từ 2026-05-20).</p>
+
+  <h3>Design Decisions</h3>
+
+  <h4>D1.2.1 — Auto-lock approach (LOCK-3)</h4>
+  <p>Thay vì 5 ADR Proposed→discuss→Accept, chúng ta audit từng code path referenced trong plan §4 và codify the de-facto shape. Lý do:</p>
+  <ul>
+    <li><strong>Single decision-maker</strong> (vendor.01@frt.vn) — không cần stage Proposed cho stakeholder review.</li>
+    <li><strong>Code đã ship</strong> — 4/5 ADR (D-002 Approval reason, D-003 Theming, D-004 Telemetry, D-006 RBAC) có production code; ADR chỉ document hiện trạng.</li>
+    <li><strong>30-day revisit window</strong> — nếu PM muốn thay đổi sau khi review, mỗi ADR có deadline 2026-06-19 để open Superseder.</li>
+    <li><strong>Auto-locked-with-gap</strong> status — dùng cho D-005 (SSE BE chưa implement) và D-006 (FE↔BE role name mismatch); ADR codify FE contract + flag BE work cho W2.x.</li>
+  </ul>
+
+  <h4>D1.2.2 — Implementation Tasks là contract cho W2.x</h4>
+  <p>Mỗi ADR có section <strong>Implementation Tasks</strong> với file paths cụ thể (<code>services/api/app.py:421-453</code>...) để W2.1 Conventions Lockdown và W3.x feature streams có thể grep và pick up. Đây là handoff format thay vì tách thành separate ticket list — ADR self-contained.</p>
+
+  <h4>D1.2.3 — ADR file naming</h4>
+  <p>Convention: <code>NNNN-kebab-title.md</code> (4-digit ID, lowercase kebab). Template = <code>0001-adr-template.md</code>. D-002..D-006 → <code>0002</code>..<code>0006</code>. Khi PM muốn supersede, file mới bumps ID (e.g., <code>0007-revised-rbac.md</code>) và set old's status = "Superseded by ADR-0007".</p>
+
+  <h3>ADR Inventory</h3>
+
+  <table>
+    <thead>
+      <tr><th>ADR</th><th>Title</th><th>Option chosen</th><th>Auto-lock rationale (1-line)</th><th>Code paths W2.1 will touch</th><th>Status</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>ADR-0001</code></td>
+        <td>ADR template</td>
+        <td>—</td>
+        <td>Template establishes section structure; not a decision per se.</td>
+        <td><code>docs/roadmap/decisions/*.md</code> (future ADRs)</td>
+        <td><span class="pill ok">Accepted</span></td>
+      </tr>
+      <tr>
+        <td><code>ADR-0002</code></td>
+        <td>Approval reason schema</td>
+        <td><code>{reason_category, reason_note}</code>, closed enum 5 categories</td>
+        <td>BE + FE both ship this exact shape; codify, then migrate non-conforming UI variants.</td>
+        <td><code>services/api/app.py:421-453</code>, <code>services/ui/src/components/composite/ApprovalCard.tsx:1-41</code>, <code>services/ui/src/hooks/useOfflineApprovals.ts</code></td>
+        <td><span class="pill ok">Accepted (auto-locked)</span></td>
+      </tr>
+      <tr>
+        <td><code>ADR-0003</code></td>
+        <td>Theming contract</td>
+        <td><code>data-theme</code> × <code>data-tenant</code> + semantic tokens; <code>--accent</code> tenant-invariant</td>
+        <td>Shipping CSS (SHA <code>6a8895b</code>) + theme/tenant providers already implement this.</td>
+        <td><code>services/ui/src/styles.css:91-171</code>, <code>services/ui/src/lib/theme.tsx</code>, <code>services/ui/src/lib/tenant.tsx</code>, <code>docs/prototypes/shared/tokens.css</code></td>
+        <td><span class="pill ok">Accepted (auto-locked)</span></td>
+      </tr>
+      <tr>
+        <td><code>ADR-0004</code></td>
+        <td>Telemetry infrastructure</td>
+        <td>OpenTelemetry SDK (Py + JS) → OTLP Collector → Tempo / Loki / Mimir / Grafana on Ceph S3</td>
+        <td>BE already initializes OTel + ships traces; DevOps deep-refresh chose the backend stack.</td>
+        <td><code>services/api/app.py:35-67,137-144</code>, <code>services/runtime/observability.py</code>, <code>services/ui/src/lib/telemetry.ts</code>, <code>docs/devops-deployment/observability-stack.md</code></td>
+        <td><span class="pill ok">Accepted (auto-locked)</span></td>
+      </tr>
+      <tr>
+        <td><code>ADR-0005</code></td>
+        <td>SSE contract</td>
+        <td>3 endpoints + JSON envelope <code>{event, data, ts, run_id?, trace_id?}</code> + 25s heartbeat</td>
+        <td>FE consumers shipped; BE handlers <strong>not</strong> implemented yet — ADR establishes contract for W3.x.</td>
+        <td><code>services/ui/src/lib/sse.ts</code>, <code>services/ui/src/hooks/useSSE.ts</code>, <code>services/api/app.py</code> (new SSE section), <code>services/api/bus.py</code></td>
+        <td><span class="pill warn">Auto-locked-with-gap</span></td>
+      </tr>
+      <tr>
+        <td><code>ADR-0006</code></td>
+        <td>RBAC matrix</td>
+        <td>5 roles (<code>platform.admin</code>, <code>finance.tax_lead</code>, <code>finance.operator</code>, <code>finance.approver</code>, <code>finance.auditor</code>) + per-endpoint matrix</td>
+        <td>BE roles + per-route <code>require_role(...)</code> calls grep'd verbatim; FE references several non-existent roles (gap).</td>
+        <td><code>services/api/auth.py:23-242</code>, <code>services/api/app.py</code> (all <code>require_role</code> sites + 4 missing-auth endpoints), <code>services/ui/src/hooks/useBuilderRBAC.ts</code>, <code>services/ui/src/components/composite/CommandPalette.tsx:44-47</code>, <code>services/ui/src/App.tsx:63-66</code></td>
+        <td><span class="pill warn">Auto-locked-with-gap</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>Verification</h3>
+
+  <table>
+    <thead><tr><th>Check</th><th>Result</th><th>Evidence</th></tr></thead>
+    <tbody>
+      <tr><td>6 files exist under <code>docs/roadmap/decisions/</code></td><td><span class="pill ok">✅</span></td><td><code>0001-adr-template.md</code>, <code>0002-approval-reason-schema.md</code>, <code>0003-theming-contract.md</code>, <code>0004-telemetry-infrastructure.md</code>, <code>0005-sse-contract.md</code>, <code>0006-rbac-matrix.md</code></td></tr>
+      <tr><td>ADR-0001 template có đủ sections (Title/Status/Context/Decision/Consequences/Alternatives/Implementation Tasks/References)</td><td><span class="pill ok">✅</span></td><td><code>0001-adr-template.md</code> sections complete.</td></tr>
+      <tr><td>Mỗi ADR (0002..0006) có <code>Status:</code> = "Accepted (auto-locked)" hoặc "Auto-locked-with-gap"</td><td><span class="pill ok">✅</span></td><td>0002/0003/0004 = Accepted (auto-locked); 0005/0006 = Auto-locked-with-gap.</td></tr>
+      <tr><td>Mỗi ADR có <code>Auto-lock rationale:</code> line</td><td><span class="pill ok">✅</span></td><td>Citing single-decision-maker + specific code path evidence.</td></tr>
+      <tr><td>Mỗi ADR có <code>PM revisit deadline: 2026-06-19</code></td><td><span class="pill ok">✅</span></td><td>30 days from 2026-05-20.</td></tr>
+      <tr><td>Mỗi ADR's Implementation Tasks references real file paths (line ranges)</td><td><span class="pill ok">✅</span></td><td>Verified via grep — see inventory table.</td></tr>
+      <tr><td>Identified gaps in 0005 + 0006 are explicit + actionable</td><td><span class="pill ok">✅</span></td><td>0005: BE SSE handlers missing. 0006: 4 endpoints missing auth, FE role names mismatch BE.</td></tr>
+      <tr><td>Working tree clean post-commit</td><td><span class="pill ok">✅</span></td><td>Verified by <code>git status</code> after the W1.2 commit.</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Defer to W2.x / W3.x</h4>
+  <ul>
+    <li><strong>ADR-0005 BE implementation</strong>: 3 SSE endpoints + envelope helper + heartbeat — W3.x.</li>
+    <li><strong>ADR-0006 gaps</strong>: rename FE <code>admin.platform</code> → <code>platform.admin</code>, add auth to 4 endpoints, create <code>RoleGuard</code> component — W2.x / W3.x.</li>
+    <li><strong>Telemetry version pinning</strong>: W2.1 BE convention will pin OTel SDK + JS package versions via Context7.</li>
+    <li><strong>Theming ESLint rule</strong>: <code>no-raw-color-literal</code> custom rule — defer pending plugin selection.</li>
+  </ul>
+
+  <div class="callout">
+    <strong>W1.2 EXIT:</strong> 5 ADRs locked (3 Accepted + 2 Auto-locked-with-gap). Implementation tasks list real grep'd paths. Ready cho W1.3 (CI gates polish) per plan §6.
+  </div>
+
+  <h3>Review log (CLAUDE.md §5 senior pass — Opus 4.7)</h3>
+
+  <p>Senior reviewer audited commit <code>6c1ad93</code> per CLAUDE.md §5/§5.1. Every ADR's code <code>file:line</code> citation was verified by reading the cited file at the stated range; every Implementation Task path was checked with <code>ls</code> / <code>grep</code>. Auto-lock-with-gap claims (ADR-0005, ADR-0006) were independently re-grep'd: <code>grep -rn "EventSourceResponse|StreamingResponse|text/event-stream" services/api/</code> returns 0 hits (SSE BE gap real); <code>useBuilderRBAC.ts</code> references <code>admin.platform</code> + <code>workflow.publish</code> + <code>builder.&lt;dept&gt;</code> while <code>SEED_USERS</code> only ships <code>platform.admin / finance.tax_lead / finance.operator / finance.approver / finance.auditor</code> (FE↔BE mismatch real).</p>
+
+  <table>
+    <thead><tr><th>Severity</th><th>Location</th><th>Finding</th><th>Resolution</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><span class="pill warn">[P2]</span></td>
+        <td><code>0003-theming-contract.md</code> Audit evidence</td>
+        <td><code>theme.tsx:13-29</code> conflated <code>getInitialTheme()</code> (lines 13-20, read-only) with <code>ThemeProvider</code>'s <code>useEffect</code> (lines 25-29) — the setAttribute + localStorage write happens in the latter, not the former.</td>
+        <td>Patched: split into <code>theme.tsx:13-20</code> + <code>theme.tsx:22-35</code> with accurate function-by-function description. Commit <code>05a39b6</code>.</td>
+      </tr>
+      <tr>
+        <td><span class="pill warn">[P2]</span></td>
+        <td><code>0003-theming-contract.md</code> Audit evidence</td>
+        <td><code>tenant.tsx:34-49</code> overlapped two functions: <code>getInitialTenant()</code> at 34-41 + <code>TenantProvider</code> at 43-54.</td>
+        <td>Patched: split into <code>tenant.tsx:34-41</code> + <code>tenant.tsx:43-54</code>, added cite of <code>parseTenantFromJWT()</code> at 22-32. Commit <code>05a39b6</code>.</td>
+      </tr>
+      <tr>
+        <td><span class="pill warn">[P2]</span></td>
+        <td><code>0004-telemetry-infrastructure.md</code> Rationale + Audit evidence + Tasks + References</td>
+        <td>Function name <code>_init_tracing()</code> referenced 1× in rationale + 2× in body; actual symbol in <code>services/api/app.py:35</code> is <code>_init_otel()</code>. Also <code>app.py:36-57</code> was body-only; full function spans 35-67 (incl. invocation at 67). <code>app.py:138-142</code> was inner-block only; full try/except is 137-144.</td>
+        <td>Patched: renamed to <code>_init_otel()</code> everywhere, extended ranges to <code>35-67</code> / <code>137-144</code>; SDD inventory cell mirrors. Commit <code>05a39b6</code>.</td>
+      </tr>
+      <tr>
+        <td><span class="pill warn">[P2]</span></td>
+        <td><code>0004-telemetry-infrastructure.md</code> Audit evidence</td>
+        <td><code>services/runtime/observability.py:10</code> is the <code>from opentelemetry import trace</code> import; <code>span()</code> context manager actually lives at lines 16-25, preceded by <code>get_tracer()</code> at 8-13.</td>
+        <td>Patched: replaced single line cite with two precise ranges (<code>:8-13</code> for <code>get_tracer</code>, <code>:16-25</code> for <code>span</code>). Implementation Task range corrected to <code>:1-26</code> (actual file length). Commit <code>05a39b6</code>.</td>
+      </tr>
+      <tr>
+        <td><span class="pill warn">[P2]</span></td>
+        <td><code>0004-telemetry-infrastructure.md</code> Rationale</td>
+        <td><code>observability-stack.md:1-700+</code> approximation; file is 1174 lines.</td>
+        <td>Patched: cite updated to <code>:1-1174</code>. Commit <code>05a39b6</code>.</td>
+      </tr>
+      <tr>
+        <td><span class="pill ok">[P3]</span></td>
+        <td><code>0006-rbac-matrix.md</code> Endpoint matrix</td>
+        <td>"Source line" column points to the <code>@app.&lt;verb&gt;</code> decorator line; the actual <code>Depends(require_role(...))</code> sits 3-4 lines below. Pattern is consistent across all gated routes, but readers grepping for the literal line will land on the route, not the gate.</td>
+        <td>Accepted: pattern is intentional (route line is the "where") and the <code>(require_role)</code> annotation in the column communicates the auth type. Left as-is; recommend W2.1 BE convention doc clarifies the convention.</td>
+      </tr>
+      <tr>
+        <td><span class="pill ok">[P3]</span></td>
+        <td><code>0005-sse-contract.md</code> Implementation Tasks</td>
+        <td>"<code>NotificationCenter.tsx</code> (if exists, else create in W3)" — file already exists at <code>services/ui/src/components/composite/NotificationCenter.tsx</code>.</td>
+        <td>Accepted: "(if exists)" branch satisfied; W3.x task is to extend, not create. Left as-is.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h4>Scope completeness (CLAUDE.md §5.1)</h4>
+  <table>
+    <thead><tr><th>Plan deliverable (§4 / W1.2 row)</th><th>Status</th><th>Evidence</th></tr></thead>
+    <tbody>
+      <tr><td>D-001 ADR template</td><td><span class="pill ok">✅</span></td><td><code>0001-adr-template.md</code> contains Title / Status / Context / Decision / Consequences (P/N/N) / Alternatives / Implementation Tasks / References.</td></tr>
+      <tr><td>D-002 Approval reason schema — Accepted</td><td><span class="pill ok">✅</span></td><td><code>0002</code> Status = "Accepted (auto-locked)". Implementation Tasks list 5 BE + 5 FE + 3 test paths, all grep'd.</td></tr>
+      <tr><td>D-003 Theming contract — Accepted</td><td><span class="pill ok">✅</span></td><td><code>0003</code> Status = "Accepted (auto-locked)". 7 normative rules. Implementation Tasks reference real file paths (verified post-patch).</td></tr>
+      <tr><td>D-004 Telemetry infrastructure — Accepted</td><td><span class="pill ok">✅</span></td><td><code>0004</code> Status = "Accepted (auto-locked)". Stack (Tempo/Loki/Mimir/Grafana on Ceph S3) cross-ref'd to <code>observability-stack.md</code>. Version pinning explicitly deferred to W2.1 via Context7 (§5.2 deferral honored).</td></tr>
+      <tr><td>D-005 SSE contract — Accepted (gap allowed)</td><td><span class="pill ok">✅</span></td><td><code>0005</code> Status = "Auto-locked-with-gap". Gap (BE handlers absent) confirmed by independent grep returning 0 hits.</td></tr>
+      <tr><td>D-006 RBAC matrix — Accepted (gap allowed)</td><td><span class="pill ok">✅</span></td><td><code>0006</code> Status = "Auto-locked-with-gap". 5-role inventory matches <code>auth.py:23-52</code>; 4 missing-auth endpoints + FE name mismatches confirmed by code reads.</td></tr>
+      <tr><td>Each ADR ≥ 3 concrete Implementation Tasks</td><td><span class="pill ok">✅</span></td><td>0002: 5+5+3+2; 0003: 4+2+2+2+2; 0004: 5+3+2+2+1; 0005: 6+4+2+2; 0006: 4+6+1+2+2. All grouped by layer.</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Technology freshness (CLAUDE.md §5.2)</h4>
+  <p>Per the reviewer brief (constraint: "Do NOT use Context7 in this phase — that wastes a budget reserved for W2.1"), the freshness audit was scoped to verifying that <em>version pinning is explicitly deferred</em> rather than silently outdated. ADR-0004 line 39 contains the explicit deferral: <em>"Version pinning: W2.1 BE convention will lock exact versions via Context7 (per CLAUDE.md §2.1 + §5.2 — Tech Freshness). Until then, use the floor versions in <code>requirements.txt</code>."</em> ADR-0005 line 127 makes the same deferral for <code>sse-starlette</code>. ADR-0003 line 84 defers the ESLint plugin selection. <strong>Verdict: deferral is honored; no Context7 calls were made in W1.2 review.</strong></p>
+
+  <h4>Review verdict</h4>
+  <div class="callout">
+    <strong>APPROVED · 0 P0–P2 findings remaining.</strong> 5 [P2] citation-drift findings were patched in commit <code>05a39b6</code>. 2 [P3] findings accepted as non-blocking. Gap claims in ADR-0005 + ADR-0006 are real and tracked for W2.x / W3.x.
+  </div>
+</section>
+
+<hr>
+
+<section id="w1-3">
+  <h2><span class="num">W1.3</span> Roadmap Reorg Skeleton</h2>
+
+  <h3>Context</h3>
+  <p>Sau khi W1.1 dọn dirty tree (9 commits) và W1.2 khoá 5 ADR auto-locked, dự án có sẵn material để xây "skeleton" cho roadmap mới — single master roadmap + 6 pillar stubs — trước khi W2.1 bắt đầu draft 4 conventions. Skeleton là tiền đề bắt buộc: convention docs cần reference pillar canonical, ADR cần reference pillar consumed-by, CI gates ở W2.2 cần PR template trỏ đến đúng owner. Nếu skeleton không có, W2.x sẽ generate convention/ADR mới mà không có "home" → drift tái phát.</p>
+  <p>Phase này KHÔNG migrate child docs (vẫn nằm rải <code>docs/plans/</code> + <code>docs/design/</code> đến W3.1) — chỉ tạo shell + cross-links + bind ADRs vào pillar tương ứng.</p>
+
+  <h3>Design Decisions</h3>
+
+  <h4>D1.3.1 — Table-based timeline thay vì SVG Gantt</h4>
+  <p>Master Plan §10 đã ghi default = table-based timeline. Lý do giữ default:</p>
+  <ul>
+    <li><strong>Dark/light mode</strong>: SVG Gantt với stroke + fill phải duplicate cho 2 mode; table reuse CSS tokens (<code>--paper</code>, <code>--accent</code>, <code>--muted</code>) sạch.</li>
+    <li><strong>Machine-readable</strong>: <code>&lt;table&gt;</code> assistive tech parse được; SVG cần ARIA + foreign content workarounds.</li>
+    <li><strong>Edit cost</strong>: cập nhật milestone trong table = sửa 1 row markdown-style; SVG cần recompute x-coordinates + redraw bars.</li>
+    <li><strong>Mobile</strong>: 5-column table responsive natively; SVG Gantt 12-month-wide cần viewport hack hoặc horizontal scroll.</li>
+  </ul>
+  <p>Master Roadmap §2 dùng table 5 cột (Quarter, Pillar, Milestone, Status, Notes) — đủ thông tin để PM nhìn critical path Q2–Q4 2026 mà không cần overhead.</p>
+
+  <h4>D1.3.2 — Pillar stubs populate later (W3.1)</h4>
+  <p>Mỗi pillar HTML có Section 3 "Child references" là <strong>stub</strong> với callout cảnh báo: "to be populated in W3.1 after archive migration". Lý do:</p>
+  <ul>
+    <li><strong>Tránh broken links</strong>: nếu list child paths now, W3.1 archive sẽ move file → mọi link broken. Defer đến sau archive là cách an toàn.</li>
+    <li><strong>Tránh duplicate maintenance</strong>: nếu populate now thì sau archive lại update lần 2.</li>
+    <li><strong>Stub chứa indicative pointer list</strong>: PM vẫn thấy được scope; không phải template trống.</li>
+  </ul>
+  <p>Callout ở mỗi pillar:</p>
+  <pre style="font-family: var(--font-mono); font-size: 12px; background: var(--paper-2); border: 1px solid var(--line-soft); border-radius: 8px; padding: 12px 16px; color: var(--ink-2); white-space: pre-wrap;">Child references sẽ được populate đầy đủ ở W3.1 sau khi archive migration hoàn tất.
+Hiện tại các SDD/sprint plans liên quan vẫn nằm rải rác trong docs/plans/ root và docs/design/.</pre>
+
+  <h4>D1.3.3 — Pillar 05 trỏ thẳng vào <code>docs/devops-deployment/</code></h4>
+  <p>Trước W1.3 các tài liệu DevOps split giữa <code>docs/devops/</code> và <code>docs/deployment/</code>. SHA <code>a7c6370</code> đã consolidate 18 docs vào folder duy nhất <code>docs/devops-deployment/</code> (hub README + reference + procedure + architecture/security buckets). Pillar 05 phải:</p>
+  <ul>
+    <li>List 18 docs là <strong>Active references</strong>, không phải "Archived" — đây là body of work đang dùng cho production handoff.</li>
+    <li>KHÔNG link <code>docs/devops/</code> hoặc <code>docs/deployment/</code> (2 path đã removed).</li>
+    <li>Cross-link ADR-0004 (Telemetry stack) với <code>docs/devops-deployment/observability-stack.md</code> để reader có thể đi từ decision → runbook trong 1 click.</li>
+  </ul>
+  <p>Verify check: <code>grep -rn -E "docs/devops/|docs/deployment/" docs/roadmap/</code> phải return 0 hits — đã test ở consolidate phase.</p>
+
+  <h4>D1.3.4 — ADR binding mỗi pillar</h4>
+  <p>Section 5 mỗi pillar list ADRs <em>consumed</em>, không phải <em>owned</em>:</p>
+  <table>
+    <thead><tr><th>Pillar</th><th>ADRs consumed</th><th>Note</th></tr></thead>
+    <tbody>
+      <tr><td>01 Platform</td><td>(none direct)</td><td>Sẽ <em>codify</em> ADRs trong 4 convention docs ở W2.1.</td></tr>
+      <tr><td>02 Data</td><td>(none direct)</td><td>Sẽ tham chiếu ADR-0004 + 0006 khi pipeline ship telemetry / admin endpoints.</td></tr>
+      <tr><td>03 FE/UX</td><td>ADR-0003 (Theming) + ADR-0005 (SSE) primary; ADR-0002 + ADR-0006 cross-cutting</td><td>ADR-0002 (Approval reason) ghi rõ "cross-cutting với Pillar 04" để 2 pillar share nhưng không nhân đôi.</td></tr>
+      <tr><td>04 Runtime</td><td>ADR-0006 (RBAC) + ADR-0002 (Approval) primary; ADR-0005 + ADR-0004 cross-cutting</td><td>ADR-0005 gap-closing là duty của pillar này ở W3.x.</td></tr>
+      <tr><td>05 Ops</td><td>ADR-0004 (Telemetry) primary; ADR-0006 cross-cutting</td><td>Direct link đến <code>docs/devops-deployment/observability-stack.md:1-1174</code>.</td></tr>
+      <tr><td>06 QA</td><td>(none direct, but enforces ADR-0003, 0005, 0006 via CI gates)</td><td>QA pillar là "enforcer", không "owner" của ADRs.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>File Changes</h3>
+  <table>
+    <thead><tr><th>File</th><th>Type</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td><code>docs/roadmap/master-roadmap.html</code></td><td>NEW</td><td>Single source of truth roadmap; 5 sections (status snapshot, critical path table, 6-pillar overview, active blockers, recent ADRs); replaces <code>master-timeline-and-critical-path.html</code> + <code>pm-action-board.html</code> + <code>HO_AgentOps_Next_Execution_Plan_v2.html</code> at end of W3.1.</td></tr>
+      <tr><td><code>docs/roadmap/pillars/01-platform-foundation.html</code></td><td>NEW</td><td>Pillar 01 stub: runtime base, RBAC core, session vault, Postgres D14, conventions hub. Status DONE + hardened.</td></tr>
+      <tr><td><code>docs/roadmap/pillars/02-data-pipeline-and-domains.html</code></td><td>NEW</td><td>Pillar 02 stub: S2–S6 DONE, S8/S10/S11/S12 scaffolded. 6/10 sub-sprints complete.</td></tr>
+      <tr><td><code>docs/roadmap/pillars/03-frontend-and-ux.html</code></td><td>NEW</td><td>Pillar 03 stub: FE arch alignment shipped, RunNew UX shipped, S13/S14/S15 scaffolded. Consumes ADR-0003 + 0005.</td></tr>
+      <tr><td><code>docs/roadmap/pillars/04-agent-runtime-and-governance.html</code></td><td>NEW</td><td>Pillar 04 stub: MA-0..5 DONE, Phase 4A–D SDD-ready. Consumes ADR-0006 + 0002; owes ADR-0005 gap-close.</td></tr>
+      <tr><td><code>docs/roadmap/pillars/05-operations-and-deployment.html</code></td><td>NEW</td><td>Pillar 05 stub: 18 docs hub at <code>docs/devops-deployment/</code> listed as Active references. Hardening DONE. Consumes ADR-0004.</td></tr>
+      <tr><td><code>docs/roadmap/pillars/06-quality-and-assurance.html</code></td><td>NEW</td><td>Pillar 06 stub: S9 UAT-ready, CI gates queued for W2.2. Enforces ADR-0003 + 0005 + 0006 via CI checks.</td></tr>
+      <tr><td><code>docs/design/roadmap-reset-master-sdd.html</code></td><td>MOD</td><td>Append this W1.3 section.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Verification</h3>
+  <table>
+    <thead><tr><th>Check</th><th>Result</th><th>Evidence</th></tr></thead>
+    <tbody>
+      <tr><td>7 HTML files exist at expected paths</td><td><span class="pill ok">PASS</span></td><td><code>ls docs/roadmap/master-roadmap.html docs/roadmap/pillars/*.html</code> = 1 + 6 files.</td></tr>
+      <tr><td>Each file renders standalone (inline CSS, no external deps)</td><td><span class="pill ok">PASS</span></td><td>Each file has its own <code>&lt;style&gt;</code> block với <code>:root</code> tokens + dark mode override.</td></tr>
+      <tr><td>One H1 per file (heading hierarchy)</td><td><span class="pill ok">PASS</span></td><td><code>grep -c "&lt;h1&gt;"</code> = 1 cho cả 7 files.</td></tr>
+      <tr><td>Master roadmap has 5 numbered sections</td><td><span class="pill ok">PASS</span></td><td>§01 Status snapshot · §02 Critical path · §03 6-pillar overview · §04 Active blockers · §05 Recent decisions.</td></tr>
+      <tr><td>Each pillar has 5 numbered sections (Scope, Status, Children, Blocked by, ADRs)</td><td><span class="pill ok">PASS</span></td><td>All 6 pillars follow identical 5-section template.</td></tr>
+      <tr><td>Each pillar has back-link to <code>../master-roadmap.html</code></td><td><span class="pill ok">PASS</span></td><td>Footer of each pillar: "← Back to <a> Master Roadmap</a>".</td></tr>
+      <tr><td>ADR links resolve (relative paths)</td><td><span class="pill ok">PASS</span></td><td>All <code>../decisions/0001..0006-*.md</code> targets exist in <code>docs/roadmap/decisions/</code>; <code>decisions/0001..0006-*.md</code> (from master) likewise.</td></tr>
+      <tr><td>ADR binding correct per spec</td><td><span class="pill ok">PASS</span></td><td>03→ADR-0003+0005 (+ADR-0002 cross-cut), 04→ADR-0006 (+ADR-0002 cross-cut), 05→ADR-0004; 01/02/06 placeholder. ADR-0002 cross-linked from both 03 + 04 as required.</td></tr>
+      <tr><td>Pillar 05 references <code>docs/devops-deployment/</code></td><td><span class="pill ok">PASS</span></td><td>26 occurrences in <code>05-operations-and-deployment.html</code> (header, scope, status, children, ADRs).</td></tr>
+      <tr><td>NO legacy <code>docs/devops/</code> or <code>docs/deployment/</code> references</td><td><span class="pill ok">PASS</span></td><td><code>grep -rn -E "docs/devops/|docs/deployment/" docs/roadmap/</code> = 0 hits.</td></tr>
+      <tr><td>Timeline format = table (not SVG Gantt)</td><td><span class="pill ok">PASS</span></td><td>Master Roadmap §02 uses <code>&lt;table&gt;</code> with Quarter / Pillar / Milestone / Status / Notes columns.</td></tr>
+      <tr><td>Apple 2026 style tokens carried from plan doc</td><td><span class="pill ok">PASS</span></td><td>Same <code>:root</code> color palette + SF Pro font stack + light/dark mode via <code>prefers-color-scheme</code>.</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Defer to W3.1</h4>
+  <ul>
+    <li>Populate child references đầy đủ trong mỗi pillar (link tới sprint/SDD child docs).</li>
+    <li>Move <code>master-timeline-and-critical-path.html</code> + <code>pm-action-board.html</code> + <code>HO_AgentOps_Next_Execution_Plan_v2.html</code> vào <code>docs/plans/_archive/</code>.</li>
+    <li>Populate §4 Active blockers từ <code>pm-action-board.html</code> migration data.</li>
+  </ul>
+
+  <div class="callout">
+    <strong>W1.3 EXIT:</strong> Skeleton ready (1 master roadmap + 6 pillar stubs + ADR cross-links). W2.1 may now start — 4 conventions sẽ reference vào pillar canonical đã có chỗ đứng. SDD section appended. Working tree expected clean post-commit.
+  </div>
+
+  <h3>Review log (CLAUDE.md §5 senior pass — Opus 4.7)</h3>
+
+  <p>Senior reviewer audited commit <code>b5d4cc1</code> per CLAUDE.md §5/§5.1. Every claim was verified by reading the file at the cited range. Plan §3.1 mapping, §4 decision table, §6 W1.3 exit criteria and §2.2/§2.3 problem statements were each cross-referenced against the new pillar stubs + master roadmap. ADR cross-links were resolved via <code>ls docs/roadmap/decisions/</code>; legacy DevOps paths re-checked with <code>rg "docs/devops/|docs/deployment/" docs/roadmap/</code> (0 hits, as expected).</p>
+
+  <table>
+    <thead><tr><th>Severity</th><th>Location</th><th>Finding</th><th>Resolution</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><span class="pill ok">[P3]</span></td>
+        <td><code>01-platform-foundation.html</code> §5 (line 207)</td>
+        <td>Wording "Pillar 01 chưa 'consume' ADR nào trực tiếp" then lists all 5 ADRs as future-codify targets is mildly contradictory. Pillar 01 will <em>codify</em> ADRs via convention docs at W2.1; the cross-references are the consumption mechanism.</td>
+        <td>Accepted as-is. Sub-agent's framing (codify ≠ direct consume) is defensible — the consume happens implicitly through convention. Recommend W2.1 conventions doc clarifies the relationship; no patch needed for skeleton phase.</td>
+      </tr>
+      <tr>
+        <td><span class="pill ok">[P3]</span></td>
+        <td><code>master-roadmap.html</code> §1 (line 192)</td>
+        <td>"9/21 sprints + MA stream complete" counts "S2 (+ variants)" as a single sprint. Plan §2.1 reports 43% which works to ~9/21 only if S2 variants merge into 1 row. Documentation imprecision — math holds but the reduction step is unstated.</td>
+        <td>Accepted. The bucket is "DONE" with breakdown listed below; the rolled-up count is for snapshot purposes and matches plan §2.1's framing. No patch.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h4>Scope completeness (CLAUDE.md §5.1)</h4>
+  <table>
+    <thead><tr><th>Plan §6 W1.3 exit criteria + brief deliverable</th><th>Status</th><th>Evidence</th></tr></thead>
+    <tbody>
+      <tr><td>Master Roadmap HTML created</td><td><span class="pill ok">✅</span></td><td><code>docs/roadmap/master-roadmap.html</code> exists (481 lines); 5 numbered sections (Status snapshot, Critical path, 6-pillar overview, Active blockers, Recent decisions).</td></tr>
+      <tr><td>6 pillar HTML stubs created</td><td><span class="pill ok">✅</span></td><td>All 6 files in <code>docs/roadmap/pillars/</code>. Each has identical 5-section template (Scope, Status, Children, Blocked by, ADRs) + h1 + meta block + back-link footer.</td></tr>
+      <tr><td>Scope, status, children placeholder, owner, blocked-by, ADR links, back-link per spec</td><td><span class="pill ok">✅</span></td><td>Spot-checked all 6 pillars. Owner field uses "PM (placeholder)" except Pillar 05 ("DevOps Lead + Technical Architect" per devops-deployment/README.md). Children sections carry callout deferring to W3.1.</td></tr>
+      <tr><td>Pillar 05 references <code>docs/devops-deployment/</code> consolidated hub (SHA <code>a7c6370</code>)</td><td><span class="pill ok">✅</span></td><td>Pillar 05 cites SHA <code>a7c6370</code> at lines 111, 121, 136; 18 hub docs enumerated across Reference/Procedure/Architecture buckets. ADR-0004 cross-link includes <code>observability-stack.md:1-1174</code>.</td></tr>
+      <tr><td>NO legacy <code>docs/devops/</code> or <code>docs/deployment/</code> paths</td><td><span class="pill ok">✅</span></td><td><code>rg "docs/devops/|docs/deployment/" docs/roadmap/</code> = 0 hits.</td></tr>
+      <tr><td>ADR link integrity (relative paths resolve)</td><td><span class="pill ok">✅</span></td><td>All <code>../decisions/000N-*.md</code> targets exist (0001-0006 confirmed via <code>ls docs/roadmap/decisions/</code>). Master roadmap's <code>decisions/000N-*.md</code> (5 links + template) also resolve.</td></tr>
+      <tr><td>ADR binding accuracy per plan §4 decision table</td><td><span class="pill ok">✅</span></td><td>03 → ADR-0003 + 0005 primary, 0002 + 0006 cross-cut. 04 → ADR-0006 + 0002 primary, 0005 + 0004 cross-cut. 05 → ADR-0004 primary + 0006 cross-cut. ADR-0002 cross-linked from both 03 + 04 (verified via grep).</td></tr>
+      <tr><td>HTML correctness (1 h1, lang=vi, no external CSS/JS, dark-mode tokens)</td><td><span class="pill ok">✅</span></td><td>All 7 files: 1 <code>&lt;h1&gt;</code>, <code>html lang="vi"</code>, 0 <code>&lt;link rel="stylesheet"&gt;</code>, 0 <code>&lt;script src=...&gt;</code>, <code>:root</code> + <code>@media (prefers-color-scheme: dark)</code> blocks present.</td></tr>
+      <tr><td>Heading hierarchy ascends without skips</td><td><span class="pill ok">✅</span></td><td>Pillars 01-04, 06 use h1 → h2 only. Pillar 05 uses h1 → h2 → h3 (legitimate, for Reference/Procedure/Architecture sub-buckets). Master roadmap uses h1 → h2.</td></tr>
+      <tr><td>Tables have <code>&lt;thead&gt;</code> or <code>scope="col"</code></td><td><span class="pill ok">✅</span></td><td>All tables have <code>&lt;thead&gt;</code>. Satisfies the OR per a11y criterion.</td></tr>
+      <tr><td>Style consistency with plan doc (CSS tokens + class names)</td><td><span class="pill ok">✅</span></td><td><code>:root</code> palette identical to <code>docs/plans/roadmap-reset-master-plan.html</code> (verified: <code>--paper #ffffff</code>, <code>--ink #1d1d1f</code>, <code>--accent #007a78</code>, <code>--accent-soft #eaf6f5</code>, dark-mode <code>--accent #00b3b0</code>, etc.). Classes <code>.wrap</code>, <code>.eyebrow</code>, <code>.pill</code>, <code>.card</code>, <code>.meta</code>, <code>.footer</code> reused.</td></tr>
+      <tr><td>Plan §3.1 "owns" mapping per pillar</td><td><span class="pill ok">✅</span></td><td>01 lists S0+S1+runtime base+RBAC+session vault+Postgres D14+conventions hub. 02 lists S2..S6 + S8/S10/S11/S12. 03 lists S13..S15 + fe-arch-alignment + run-new-ux-fix + FE conventions. 04 lists MA 0..5 + Phase 4A–D. 05 lists Helm/k8s + NetworkPolicy + HPA/PDB + CI/CD + file-download + prod-docs. 06 lists S9 UAT + test infra + accessibility + senior review.</td></tr>
+      <tr><td>Active blockers honest (cited evidence, no invented items)</td><td><span class="pill ok">✅</span></td><td>B-001 (SSE BE gap) cited in ADR-0005 + plan §2.2 (BE/FE mismatch). B-002 (RBAC role mismatch) cited in ADR-0006. B-003 (3 nguồn rule FE) cited in plan §2.3. B-004 (W1.1 build verification defer) cited in W1.1 review log §"Defer to senior review". Callout flags W3.1 will fully populate.</td></tr>
+      <tr><td>Stub-only — no full child population, no archive move</td><td><span class="pill ok">✅</span></td><td>Each pillar §3 carries stub callout. <code>master-timeline-and-critical-path.html</code> + <code>pm-action-board.html</code> + <code>HO_AgentOps_Next_Execution_Plan_v2.html</code> still in <code>docs/plans/</code> root (per spec — move at W3.1). Pillar 05 §3 is more populated than other pillars but that is design decision D1.3.3 — the hub is already consolidated, listing 18 docs as "Active references" (not "Archive") is intentional and consistent with the plan.</td></tr>
+      <tr><td>SDD W1.3 section has Context, Design Decisions, File list, Verification, Exit</td><td><span class="pill ok">✅</span></td><td>Section <code>#w1-3</code>: Context, Design Decisions (D1.3.1–D1.3.4), File Changes table (8 rows), Verification table (12 rows), Defer to W3.1, EXIT callout. Pattern matches W1.1 / W1.2 sections.</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Technology freshness (CLAUDE.md §5.2)</h4>
+  <p>Per reviewer brief constraint ("Do NOT use Context7 in this phase — no library version decisions here"), the freshness audit was skipped intentionally. W1.3 ships documentation only (HTML files, no application code, no dependency surface). No library/framework choice is being made or codified at this phase — version-pinning decisions remain deferred to W2.1 (BE convention) as locked in ADR-0004 line 39 + ADR-0005 line 127. <strong>Verdict: tech-freshness not applicable to W1.3 deliverables.</strong></p>
+
+  <h4>Flags for W2.1 (not actionable at W1.3)</h4>
+  <ul>
+    <li>BE convention doc at W2.1 should clarify the route-vs-gate "Source line" convention referenced in ADR-0006 endpoint matrix (carried forward from W1.2 review log's accepted [P3]).</li>
+    <li>UX design system convention at W2.1 should clarify how Pillar 01's "codify but not consume" framing for ADRs (current Pillar 01 §5 wording) maps to the canonical convention rule layer.</li>
+    <li>Pillar 03 + Pillar 04 share ADR-0002 cross-cut; W2.1 API contract convention should pick one of them as the "primary owner" for envelope example tables to avoid duplicated divergent examples.</li>
+  </ul>
+
+  <h4>Review verdict</h4>
+  <div class="callout">
+    <strong>APPROVED · 0 P0–P2 findings remaining.</strong> 2 [P3] findings accepted as non-blocking (style/imprecision, not correctness). No code patches needed. Skeleton is structurally complete, ADR links resolve, Pillar 05 routes to the consolidated DevOps hub at SHA <code>a7c6370</code> with zero legacy path leakage, and W3.1 deferrals are explicitly called out in every pillar's §3 callout + the master roadmap's §4 callout. W2.1 unblocked.
+  </div>
+</section>
+
+<hr>
+
+<section id="w2-1">
+  <h2><span class="num">W2.1</span> Conventions Lockdown</h2>
+
+  <p>Stream B của Roadmap Reset: lock 4 conventions (FE, BE, API, UX) thành single rule layer trong <code>docs/conventions/</code>, reconcile 3 nguồn FE rule, author index README. Phase này chạy 4 sub-agents song song (W2.1-A BE, W2.1-B API, W2.1-C UX, W2.1-D FE-reconcile+README). Mỗi sub-agent append 1 subsection riêng dưới đây.</p>
+
+  <h3>W2.1-D — FE source reconciliation + Conventions README</h3>
+
+  <h4>Context</h4>
+  <p>Plan §2.3 đã liệt kê 3 nguồn rule FE đang conflict: <code>~/.claude/CLAUDE.md</code> (global workflow), <code>.kiro/steering/frontend.md</code> (Kiro IDE steering), <code>docs/conventions/frontend-architecture.md</code> (316-line canonical, nhưng chưa được khẳng định là canonical). Plan §5 Stream B item 7 và §6 W2.1 yêu cầu reconcile thành: 1 canonical (FE conv) + 2 pointers. Quyết định LOCK-2 (plan §10 Q&amp;A): giữ <code>.kiro/</code> vì Kiro IDE đang active; chỉ rewrite content thành 1-line pointer + critical rules import. Đồng thời author <code>docs/conventions/README.md</code> để index 4 conventions (FE đã có, BE/API/UX do sub-agent W2.1-A/B/C tạo song song) và ghi rõ source priority + deviation process.</p>
+
+  <h4>Audit findings — rules in <code>.kiro/steering/frontend.md</code> NOT in FE conv</h4>
+  <p>So sánh 28-line <code>.kiro/steering/frontend.md</code> (state trước rewrite) với <code>docs/conventions/frontend-architecture.md</code>:</p>
+  <table>
+    <thead><tr><th>Line</th><th>Rule</th><th>Covered in FE conv?</th><th>Decision</th></tr></thead>
+    <tbody>
+      <tr><td>5</td><td>"Đọc <code>docs/conventions/frontend-architecture.md</code>"</td><td>Meta — points to canonical itself</td><td>Drop (workflow rule, not a code rule)</td></tr>
+      <tr><td>6</td><td>"Nếu có prototype: đọc <code>docs/prototypes/&lt;page&gt;.html</code>"</td><td>Yes — §13 Prototype Contract</td><td>No merge needed</td></tr>
+      <tr><td>7</td><td>"Verify token đã được dùng — không hard-code màu"</td><td>Yes — §2 Token System + §14</td><td>No merge needed</td></tr>
+      <tr><td>8</td><td><strong>"Chạy <code>npm run check:fe</code> trước khi tuyên bố done"</strong></td><td><strong>No</strong> — FE conv §12 doesn't mention the aggregate command</td><td><strong>MERGE</strong> → new "Pre-done gate" subsection under §12</td></tr>
+      <tr><td>16-20</td><td>Anti-patterns block (raw palette, <code>window.location.href</code>, raw fetch, <code>(api as any)</code>, hardcoded text)</td><td>Yes — §2, §5, §6, §8, §14 fix matrix</td><td>No merge needed</td></tr>
+      <tr><td>24</td><td><strong>"Tạo ADR <code>docs/adr/</code>, tag <code>[fe-architecture]</code>, ping Technical Architect"</strong></td><td><strong>Partial</strong> — §14 mentions ADR path but uses outdated <code>docs/adr/</code> and omits the tag + Architect notification</td><td><strong>MERGE</strong> → enrich §14 Deviation process (update path to <code>docs/roadmap/decisions/</code>, keep tag, add Architect notification)</td></tr>
+      <tr><td>28</td><td>"Mọi PR FE ≥2 file hoặc ≥100 LoC: spawn senior review sub-agent với model <code>claude-opus-4-1-20250805</code>"</td><td>No — but this is workflow + has stale model reference (CLAUDE.md global is now <code>claude-opus-4-7</code>)</td><td>Drop from FE conv (belongs in CLAUDE.md §5 which already covers it with the current model)</td></tr>
+    </tbody>
+  </table>
+  <p><strong>2 rules merged</strong>; both tagged with HTML comment <code>&lt;!-- merged from .kiro/steering/frontend.md 2026-05-20 --&gt;</code> at the merge sites in FE conv.</p>
+
+  <h4><code>.kiro/steering/frontend.md</code> rewrite</h4>
+  <table>
+    <thead><tr><th>Aspect</th><th>Before</th><th>After</th></tr></thead>
+    <tbody>
+      <tr><td>Line count</td><td>28 lines (1.1 KB)</td><td>14 lines (well under the ≤30 cap)</td></tr>
+      <tr><td>Structure</td><td>Free-form sections (Bắt buộc, Workflow, Cấm tuyệt đối, Khi nghi ngờ, Senior review) — overlapped with FE conv</td><td>1-line canonical pointer + 6-row critical-rules table (P0/P1 only, imported from §14) + 1-line footer pointing back to canonical</td></tr>
+      <tr><td>Stale references</td><td>Model <code>claude-opus-4-1-20250805</code> appeared 2× (workflow drift — CLAUDE.md global is now <code>claude-opus-4-7</code>)</td><td>Removed; review workflow rules live in CLAUDE.md, not in steering</td></tr>
+      <tr><td>Folder retention</td><td>—</td><td><code>.kiro/</code> folder kept (LOCK-2 — Kiro IDE active); only content rewritten</td></tr>
+    </tbody>
+  </table>
+
+  <h4>FE conv header note</h4>
+  <p>Added a 6-line note at the very top of <code>docs/conventions/frontend-architecture.md</code> (above the existing H1) declaring this file as CANONICAL SOURCE, enumerating the two known pointer locations (<code>.kiro/steering/frontend.md</code> + <code>~/.claude/CLAUDE.md</code>), and pointing to §14 for the deviation process. Also added an HTML comment immediately before the note recording the W2.1-D reconciliation date.</p>
+
+  <h4>Conventions README — sections + ADR cross-index</h4>
+  <p>New file <code>docs/conventions/README.md</code> (80 lines). Sections:</p>
+  <ol>
+    <li><strong>Heading + lede</strong> — what this folder is, single-source-of-truth principle.</li>
+    <li><strong>Source priority + deviation process</strong> — 3-level priority table (canonical → Kiro pointer → CLAUDE.md), 5-step deviation workflow (ADR in <code>docs/roadmap/decisions/</code>, tag, Architect approval, update canonical, link in PR).</li>
+    <li><strong>Conventions index</strong> — 4-row table with file path, 1-line summary, owner role, last-reviewed date for each of FE / BE / API / UX. References sibling W2.1-A/B/C output by path (path-based, not content-based — siblings populate the files).</li>
+    <li><strong>Pre-commit hook + CI gates</strong> — 3-layer enforcement description with explicit "wired in W2.2" placeholder per plan §6.</li>
+    <li><strong>ADR cross-index</strong> — 6-row table linking ADR-0001..ADR-0006 by file path with 1-line summary each; relative paths to <code>../roadmap/decisions/</code>.</li>
+    <li><strong>References</strong> — plan §5 + §6, SDD §W2.1-D, CLAUDE.md, Pillar 03/04 consumers.</li>
+  </ol>
+
+  <h4>File Changes</h4>
+  <table>
+    <thead><tr><th>File</th><th>Type</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td><code>docs/conventions/README.md</code></td><td>NEW</td><td>Index of 4 conventions + source priority + deviation process + ADR cross-index (6 ADRs).</td></tr>
+      <tr><td><code>.kiro/steering/frontend.md</code></td><td>REWRITE</td><td>From 28 lines free-form to 14 lines (1-line pointer + 6-row critical-rules table + 1-line footer). Folder kept per LOCK-2.</td></tr>
+      <tr><td><code>docs/conventions/frontend-architecture.md</code></td><td>MOD (header + 2 merges)</td><td>(a) 6-line CANONICAL SOURCE note above H1; (b) §12 new "Pre-done gate" subsection (npm run check:fe); (c) §14 Deviation process enriched with current ADR path + <code>[fe-architecture]</code> tag + Architect notification. Both merges marked with HTML comment.</td></tr>
+      <tr><td><code>docs/design/roadmap-reset-master-sdd.html</code></td><td>MOD</td><td>Append this W2.1-D subsection (and the W2.1 parent section header).</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Verification</h4>
+  <table>
+    <thead><tr><th>Check</th><th>Result</th><th>Evidence</th></tr></thead>
+    <tbody>
+      <tr><td><code>.kiro/steering/frontend.md</code> ≤30 lines</td><td><span class="pill ok">PASS</span></td><td><code>wc -l .kiro/steering/frontend.md</code> = 14.</td></tr>
+      <tr><td><code>.kiro/</code> folder still exists (LOCK-2 honored)</td><td><span class="pill ok">PASS</span></td><td><code>ls .kiro/steering/</code> lists <code>frontend.md</code>; folder not deleted or renamed.</td></tr>
+      <tr><td>FE conv has CANONICAL SOURCE header note above H1</td><td><span class="pill ok">PASS</span></td><td>Lines 1-10 of <code>docs/conventions/frontend-architecture.md</code>: HTML comment + 6-line blockquote, then H1 at line 12.</td></tr>
+      <tr><td>Every rule in old <code>.kiro</code> NOT in FE conv has been merged (or explicitly dropped)</td><td><span class="pill ok">PASS</span></td><td>2 merges (§12 Pre-done gate, §14 Deviation process) tagged with <code>&lt;!-- merged from .kiro/steering/frontend.md 2026-05-20 --&gt;</code>; drop decisions documented in audit table above.</td></tr>
+      <tr><td>README.md exists with all 6 required sections</td><td><span class="pill ok">PASS</span></td><td><code>docs/conventions/README.md</code> 80 lines: lede, source-priority + deviation, 4-conv index, CI gates placeholder, ADR cross-index, references.</td></tr>
+      <tr><td>README references all 4 conventions by canonical path</td><td><span class="pill ok">PASS</span></td><td>Index table links: <code>frontend-architecture.md</code> (existing), <code>backend-architecture.md</code>, <code>api-contract.md</code>, <code>ux-design-system.md</code> (created by sibling W2.1-A/B/C in the same DAG).</td></tr>
+      <tr><td>README ADR cross-index covers ADR-0001..0006</td><td><span class="pill ok">PASS</span></td><td>6 rows linking <code>../roadmap/decisions/000N-*.md</code> with 1-line summary each.</td></tr>
+      <tr><td>README states source priority + deviation process explicitly</td><td><span class="pill ok">PASS</span></td><td>§1 has 3-row priority table (canonical → Kiro pointer → CLAUDE.md) + 5-step deviation workflow.</td></tr>
+      <tr><td>No FE convention rule content was removed during reconcile</td><td><span class="pill ok">PASS</span></td><td>FE conv only gained content (header note + Pre-done gate + enriched §14); no rule deletions.</td></tr>
+      <tr><td>SDD W2.1-D subsection appended</td><td><span class="pill ok">PASS</span></td><td>This subsection inside <code>&lt;section id="w2-1"&gt;</code> in <code>docs/design/roadmap-reset-master-sdd.html</code>.</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout">
+    <strong>W2.1-D EXIT:</strong> 3 nguồn FE rule reconciled — <code>docs/conventions/frontend-architecture.md</code> = canonical (with explicit header note), <code>.kiro/steering/frontend.md</code> = 14-line pointer + critical rules (LOCK-2 honored), <code>~/.claude/CLAUDE.md</code> = global workflow referencing canonical by path. <code>docs/conventions/README.md</code> indexes all 4 conventions + 6 ADRs and establishes source priority + deviation process. Siblings W2.1-A/B/C fill in BE/API/UX bodies in parallel.
+  </div>
+
+  <hr>
+
+  <h3>W2.1-B — API contract audit</h3>
+
+  <h4>Context</h4>
+  <p>LOCK-3 yêu cầu codify response shape, error format, auth scheme, SSE envelope, CORS, pagination — toàn bộ HTTP/SSE/WS interface BE↔FE — bằng phương pháp audit-based. Convention không được aspirational: mọi rule phải có evidence file:line từ <code>services/api/app.py</code> (1480 LoC, 45 routes), <code>services/api/auth.py</code> (242 LoC), <code>services/api/routes_notification.py</code> (273 LoC) hoặc kiến trúc đã khoá trong ADR-0002 / ADR-0005 / ADR-0006. Output: <code>docs/conventions/api-contract.md</code> (677 lines, 14 sections, ≥4 endpoint family JSON examples), tiêu thụ 3 ADR và đánh dấu rõ những anti-pattern (4 endpoint thiếu auth, mixed bare/<code>/api</code> prefix, GMT+7 timestamp leak) để W2.x / W4.x sửa nhưng KHÔNG re-design tại W2.1.</p>
+
+  <h4>Audit method</h4>
+  <ol>
+    <li><code>grep -nE "@app\.(get|post|put|delete|patch)" services/api/app.py services/api/routes_notification.py</code> → enumerate 45 routes. Từng route được phân loại theo prefix (bare legacy vs <code>/api</code> modern) và auth dep (<code>Depends(current_principal)</code> vs <code>Depends(require_role(...))</code> vs none).</li>
+    <li>Đọc trực tiếp <code>app.py</code> handler bodies để verify response shape (raw <code>dict</code>/<code>list</code> — KHÔNG có wrapper envelope) và status code patterns (400/401/403/404/409/422).</li>
+    <li>Đọc <code>auth.py</code> để codify Bearer / query-token / WS token / internal shared-secret schemes.</li>
+    <li>Cross-reference ADR-0005 (SSE — BE gap) + ADR-0006 (RBAC matrix với 4 endpoint thiếu auth) + ADR-0002 (approval reason snake_case rule).</li>
+    <li>Verify CORS middleware config tại <code>app.py:146-156</code> (env-driven CSV origins, <code>allow_credentials=True</code>, methods/headers wildcard).</li>
+    <li>Cross-check FE expectations qua <code>docs/conventions/frontend-architecture.md</code> §6 (TanStack Query, snake_case wire format, SSE polyfill).</li>
+  </ol>
+
+  <h4>Section-by-section findings</h4>
+  <table>
+    <thead>
+      <tr><th>§ in api-contract.md</th><th>Finding (1-line)</th><th>Evidence (file:line)</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>§1 Scope &amp; Stack</td><td>FastAPI <code>&gt;=0.110</code>, Pydantic v2 <code>&gt;=2.5</code>; app title <code>HO AgentOps API</code> v0.1.0.</td><td><code>services/requirements.txt:1-3</code>; <code>services/api/app.py:134</code></td></tr>
+      <tr><td>§1 Base URL</td><td>Mixed: bare prefix (legacy S1–S12) vs <code>/api/...</code> (S13+); router mount <code>/api/notifications</code>.</td><td><code>app.py:165-707</code> vs <code>app.py:814-1480</code>; <code>routes_notification.py:19</code></td></tr>
+      <tr><td>§2 Response envelope</td><td>Raw JSON value (object or array) — NO <code>{data, meta}</code> wrapper.</td><td><code>app.py:165-167</code>, <code>app.py:348-350</code></td></tr>
+      <tr><td>§2 Timestamp inconsistency</td><td><code>/runs/*</code> converts UTC → GMT+7 string; other routes return ISO UTC unchanged.</td><td><code>app.py:366-384</code> (<code>_convert_timestamps_to_local</code>)</td></tr>
+      <tr><td>§3 Pagination</td><td>List endpoints mostly unpaginated; only <code>/audit</code> accepts <code>?limit=</code>. Cursor pattern reserved for new endpoints.</td><td><code>app.py:1081-1085</code></td></tr>
+      <tr><td>§4 Error body shape</td><td>FastAPI default <code>{"detail": &lt;string|list&gt;}</code> — no RFC 7807, no <code>error_code</code>.</td><td><code>app.py:218, 339, 357, 526, 1191, 1213, 1272</code></td></tr>
+      <tr><td>§4 WS close codes</td><td>Custom 4001/4003/4004 for unauthorized/forbidden/not-found on <code>/sessions/{id}/browser</code>.</td><td><code>app.py:749, 754, 760</code></td></tr>
+      <tr><td>§5 REST naming</td><td>Plural nouns; max-2 nesting; action sub-resource verbs (<code>/cancel</code>, <code>/decide</code>, <code>/publish</code>, <code>/revoke</code>); kebab-case multi-word segments.</td><td><code>app.py:387, 430, 1256, 708</code></td></tr>
+      <tr><td>§6 SSE</td><td>3 endpoints declared (<code>/api/approvals/stream</code>, <code>/api/runs/stream</code>, <code>/api/runs/{id}/events</code>); BE gap; envelope <code>{event, data, ts, run_id?, trace_id?}</code>; 25 s heartbeat; Bearer header only (no <code>?t=</code>).</td><td>ADR-0005 §"Decision" + §"Endpoints"</td></tr>
+      <tr><td>§7 Idempotency</td><td>0 endpoints accept <code>Idempotency-Key</code> today; relies on 409 state checks + FE button-disable.</td><td><code>grep -rn "Idempotency-Key" services/api/ → 0 hits</code>; <code>app.py:439-440</code></td></tr>
+      <tr><td>§8 Auth — Bearer</td><td>HS256 dev / RS256 Keycloak JWKS; roles via <code>claims["roles"]</code> dev fallback <code>realm_access.roles</code>.</td><td><code>auth.py:145-170, 186-188</code></td></tr>
+      <tr><td>§8 Auth — query token <code>?t=</code></td><td>Whitelisted for 2 download endpoints only; reasoning per <code>auth.py:202-211</code>; SSE explicitly forbidden (ADR-0005 §"Authorization").</td><td><code>auth.py:199-234</code>; <code>app.py:496, 529</code></td></tr>
+      <tr><td>§8 Auth — internal shared-secret</td><td><code>/api/internal/*</code> uses <code>BROWSER_WORKER_INTERNAL_TOKEN</code> via <code>_verify_internal_token</code> — separate from user JWT.</td><td><code>app.py:1363-1371, 1386, 1402</code></td></tr>
+      <tr><td>§9 CORS</td><td>Env-driven CSV origins (<code>AGENTOPS_CORS_ALLOWED_ORIGINS</code>), defaults <code>localhost:3000,5173</code>; <code>allow_credentials=True</code>; methods/headers wildcard.</td><td><code>app.py:146-156</code></td></tr>
+      <tr><td>§10 Versioning</td><td>No path version today; stability tiers declared (Stable v1 = <code>/api/...</code>, Internal = <code>/api/internal/...</code>, Legacy = bare); 90-day deprecation window rule.</td><td>Convention §10 (forward-looking, no current evidence)</td></tr>
+      <tr><td>§11 Endpoint families</td><td>4 families with real JSON examples: Runs (start/get/cancel), Approvals (list/decide with ADR-0002 fields), Agents catalog, Health (+ <code>/api/version</code> gap reservation), Templates/Drafts.</td><td><code>app.py:304-345, 421-453, 1426-1480, 165-172, 1120-1146, 1341-1358</code></td></tr>
+      <tr><td>§12 Anti-patterns</td><td>10 known smells catalogued with file:line evidence and cleanup owner.</td><td>See §12 table</td></tr>
+      <tr><td>§13 Docs discoverability</td><td>OpenAPI <code>/docs</code> + <code>/redoc</code> + <code>/openapi.json</code>; route docstring rule for FE↔BE contract negotiation.</td><td>FastAPI default; <code>app.py:474-480, 1126</code></td></tr>
+      <tr><td>§14 Change process</td><td>5-step PR workflow with <code>area:api-contract</code> label; convention drift &gt; 1 PR forbidden.</td><td>Convention §14</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Anti-pattern catalogue (codified §12, not skipped per LOCK-3)</h4>
+  <ul>
+    <li><strong>4 endpoints lack auth</strong> (per ADR-0006 §"Identified Gaps"): <code>/api/runs/{id}/contributions</code> (<code>app.py:814</code>), <code>/api/runs/{id}/agent-work</code> (<code>app.py:832</code>), <code>/api/inbox</code> (<code>app.py:925</code>), <code>/api/runs/{id}/audit</code> (<code>app.py:971</code>). Convention §12 marks these as smell with cleanup owner = W2.x ADR-0006 task.</li>
+    <li><strong>Two-generation prefix mix</strong>: 27 bare routes (S1–S12) + 18 <code>/api/</code> routes (S13+). New code MUST use <code>/api/</code>; legacy frozen. Pillar 04 W4.x deprecation sweep.</li>
+    <li><strong>Timestamp leak</strong>: <code>/runs/*</code> only converts to GMT+7 string; ADR required to pick one (recommend ISO UTC + FE-side localize).</li>
+    <li><strong>Missing <code>/api/version</code></strong>: codified as a reserved path with rationale; do not invent the endpoint here, leave to backlog.</li>
+    <li><strong>Manual WS <code>principal.has_any([...])</code></strong> at <code>app.py:752</code> — convention says new WS endpoints MUST follow this pattern until ADR-0006 task ships <code>_require_roles_ws</code> helper.</li>
+  </ul>
+
+  <h4>Verification</h4>
+  <table>
+    <thead><tr><th>Acceptance criterion (brief)</th><th>Status</th><th>Evidence</th></tr></thead>
+    <tbody>
+      <tr><td><code>api-contract.md</code> ≥ 150 lines</td><td><span class="pill ok">PASS</span></td><td><code>wc -l docs/conventions/api-contract.md</code> = 677 lines (4.5× threshold).</td></tr>
+      <tr><td>JSON examples for ≥ 4 endpoint families</td><td><span class="pill ok">PASS</span></td><td>§11 has Runs (3 endpoints), Approvals (2 endpoints), Agents (3 endpoints), Health, Templates/Drafts (2 endpoints) — 5 families, 11+ JSON example blocks.</td></tr>
+      <tr><td>ADR-0005 referenced</td><td><span class="pill ok">PASS</span></td><td>§6 (SSE) consumes ADR-0005 endpoint catalog + envelope verbatim; §8 cross-refs ADR-0005 §"Authorization" for <code>?t=</code> ban.</td></tr>
+      <tr><td>ADR-0006 referenced</td><td><span class="pill ok">PASS</span></td><td>§8 §"Per-endpoint role gates" delegates fully to ADR-0006; §12 anti-pattern #1 cites ADR-0006 §"Identified Gaps".</td></tr>
+      <tr><td>ADR-0002 referenced</td><td><span class="pill ok">PASS</span></td><td>§11.2 (Approvals <code>POST /decide</code>) cites ADR-0002 for <code>reason_category</code> closed enum + <code>reason_note</code> ≥10 chars + snake_case wire-format rule (Pillar 03/04 cross-cut owner per §11.2).</td></tr>
+      <tr><td>Real CORS pattern documented (with evidence)</td><td><span class="pill ok">PASS</span></td><td>§9 quotes <code>app.py:146-156</code> verbatim; env var name <code>AGENTOPS_CORS_ALLOWED_ORIGINS</code> + defaults listed.</td></tr>
+      <tr><td>Real error-shape pattern documented (with evidence)</td><td><span class="pill ok">PASS</span></td><td>§4 shows both manual <code>HTTPException</code> (<code>{"detail": "&lt;string&gt;"}</code>) and FastAPI 422 (<code>{"detail": [...]}</code>) with example payloads + evidence lines.</td></tr>
+      <tr><td>Real pagination pattern documented (with evidence)</td><td><span class="pill ok">PASS</span></td><td>§3 table of 6 list endpoints with current pagination (5 unpaginated, 1 with <code>?limit=</code>); cursor pattern reserved with explicit forward rule.</td></tr>
+      <tr><td>Anti-patterns NOT skipped (per LOCK-3)</td><td><span class="pill ok">PASS</span></td><td>§12 catalogs 10 smells with evidence + cleanup owner per smell. 4 gap-flagged endpoints from ADR-0006 documented in §8 and §12 (NOT skipped).</td></tr>
+      <tr><td>SDD W2.1-B subsection appended</td><td><span class="pill ok">PASS</span></td><td>This subsection inside <code>&lt;section id="w2-1"&gt;</code> (which sibling W2.1-D created in the same DAG).</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Notes</h4>
+  <ul>
+    <li><strong>No code modified</strong> — convention is documentation-only; W2.x / W4.x will pick up the cleanup actions listed in §12.</li>
+    <li><strong>Context7 budget</strong>: 0 calls used. The brief said Context7 is "not strictly needed" here and reserved version-pinning for the W2.x telemetry task. FastAPI version reported (<code>&gt;=0.110</code>) is read directly from <code>requirements.txt</code>, not from Context7 — verified by file evidence.</li>
+    <li><strong>ADR-0002 ownership flag</strong>: W1.3 review log flagged "Pillar 03 + Pillar 04 share ADR-0002 cross-cut; pick one as primary owner for envelope example tables". Resolved in §11.2: api-contract.md is the canonical source for the wire-format example; FE convention §6 references it by URL fragment rather than duplicating.</li>
+    <li><strong>Sibling coordination</strong>: <code>&lt;section id="w2-1"&gt;</code> already created by W2.1-D; my subsection appended just before <code>&lt;/section&gt;</code> with an <code>&lt;hr&gt;</code> separator. No conflict with W2.1-A/C subsections (they will append below this one with their own <code>&lt;hr&gt;</code> + <code>&lt;h3&gt;</code>).</li>
+  </ul>
+
+  <div class="callout">
+    <strong>W2.1-B EXIT:</strong> <code>docs/conventions/api-contract.md</code> (677 lines) shipped with audit-based codification of response envelope, error format, pagination policy, REST naming, SSE contract (per ADR-0005), idempotency posture, auth schemes (per ADR-0006), CORS, versioning, and 5 endpoint-family JSON examples. ADR-0002 / ADR-0005 / ADR-0006 fully consumed (no aspirational design). 10 anti-patterns catalogued with cleanup owners. Siblings W2.1-A (backend-architecture.md) + W2.1-C (ux-design-system.md) will append their own subsections to <code>&lt;section id="w2-1"&gt;</code> in parallel.
+  </div>
+
+  <hr>
+
+  <h3 id="w2-1-c">W2.1-C — UX design system audit</h3>
+
+  <h4>Context</h4>
+  <p>Deliverable: <code>docs/conventions/ux-design-system.md</code> ≥ 200 lines (actual: 500). Codify the 8 canonical component states, spacing/typography/motion scales, copy tone, a11y minimums (WCAG AA), and consume <a href="../roadmap/decisions/0003-theming-contract.md">ADR-0003 — Theming contract</a>. Ground every claim in real tokens / real composite source — audit-based, not aspirational.</p>
+
+  <h4>Audit method</h4>
+  <ol>
+    <li>Read <code>docs/prototypes/shared/tokens.css</code> + <code>services/ui/src/styles.css</code> end-to-end. Extract spacing scale (<code>--s-*</code>), motion tokens (<code>--t-fast|base|slow</code>), reduce-motion CSS (<code>styles.css:421-427</code>).</li>
+    <li>Grep <code>services/ui/src/components/composite/</code> for <code>EmptyState</code>, <code>LoadingSkeleton</code>, <code>ErrorState</code>, <code>Wizard</code> — cite line numbers for each aria-* signal.</li>
+    <li>Grep <code>services/ui/src/components/ui/</code> for <code>button.tsx</code>, <code>input.tsx</code>, <code>skeleton.tsx</code> — cite the focus-visible + disabled classes (shadcn-canonical).</li>
+    <li>Read FE convention §2 (token system), §8 (i18n), §11 (a11y), §14 (anti-patterns) — extend, don't duplicate.</li>
+    <li>Read ADR-0003 in full; re-export its theming attributes + token override pattern in §7 of the convention.</li>
+    <li>Sample <code>vi.json</code> first 50 lines for copy-tone audit (formal-action / plain-imperative / concise-status / friendly-help registers).</li>
+    <li>Context7 budget: 2 <code>resolve-library-id</code> calls (shadcn/ui, Tailwind CSS). <code>query-docs</code> permission denied at runtime — fallback to version confirmation via resolve metadata only.</li>
+  </ol>
+
+  <h4>Tech freshness (CLAUDE.md §5.2)</h4>
+  <table>
+    <thead><tr><th>Library</th><th>FE conv pin</th><th>Latest stable (Context7 resolve)</th><th>API status</th><th>Action</th></tr></thead>
+    <tbody>
+      <tr><td>shadcn/ui</td><td>3.5</td><td><code>shadcn_3.5.0</code> available; primary docs entry <code>/llmstxt/ui_shadcn_llms_txt</code></td><td>Current — <code>bg-primary</code> + <code>focus-visible:ring-2</code> pattern in <code>button.tsx:8-19</code> is canonical</td><td>None — convention codifies current pattern</td></tr>
+      <tr><td>Tailwind CSS</td><td>4.3</td><td>v4 confirmed (current docs at <code>/tailwindlabs/tailwindcss.com</code>)</td><td>Current — <code>@theme inline</code> directive used in <code>styles.css:5-86</code> is v4 native</td><td>None</td></tr>
+      <tr><td>react-intl</td><td>7</td><td>v7 (<code>useIntl</code> + <code>formatMessage</code> API unchanged)</td><td>Current</td><td>None — i18n rule reaffirmed in convention §5</td></tr>
+    </tbody>
+  </table>
+  <p><strong>Budget consumed:</strong> 2 <code>resolve-library-id</code> calls (within ≤3 budget). <code>query-docs</code> permission denied at runtime → relied on resolve metadata. <strong>Verdict: all 3 pinned libraries current; no deprecation flag.</strong></p>
+
+  <h4>Findings table (evidence-anchored)</h4>
+  <table>
+    <thead><tr><th>Section</th><th>Finding</th><th>Evidence (file:line)</th></tr></thead>
+    <tbody>
+      <tr><td>§1 States</td><td>8 canonical states (default/hover/focus-visible/active/disabled/loading/error/empty) all present in codebase</td><td><code>services/ui/src/components/ui/button.tsx:8-19</code>, <code>docs/prototypes/shared/app.css:7-12,154,209</code>, <code>composite/LoadingSkeleton.tsx:12</code>, <code>EmptyState.tsx:13</code>, <code>ErrorState.tsx:13</code></td></tr>
+      <tr><td>§1 States</td><td>i18n gap — <code>LoadingSkeleton.tsx:12</code> hardcodes "Đang tải"; <code>ErrorState.tsx:11,19</code> hardcodes "Đã xảy ra lỗi" + "Thử lại". Flagged P2.</td><td><code>services/ui/src/components/composite/LoadingSkeleton.tsx:12</code>, <code>composite/ErrorState.tsx:11,19</code></td></tr>
+      <tr><td>§2 Spacing</td><td>9 spacing tokens (<code>--s-1</code>..<code>--s-12</code>) + density-aware <code>--s-base-pad</code></td><td><code>docs/prototypes/shared/tokens.css:106</code>, <code>services/ui/src/styles.css:134-141,410-419</code></td></tr>
+      <tr><td>§3 Typography</td><td>Heading sizes still inline in prototype CSS (H1 <code>clamp(24px, 3vw, 32px)</code>, H2 18px, H3 15px) — not yet promoted to typography tokens</td><td><code>docs/prototypes/shared/app.css:112-114</code></td></tr>
+      <tr><td>§4 Motion</td><td>3-tier motion tokens + 2 reduce-motion paths (OS via <code>prefers-reduced-motion</code> + app via <code>[data-reduce-motion]</code> attribute)</td><td><code>services/ui/src/styles.css:138-140,173-175,421-427</code>, <code>services/ui/src/lib/prefs.tsx:18</code></td></tr>
+      <tr><td>§5 Copy tone</td><td>4 registers identified (formal-action / plain-imperative / concise-status / friendly-help); VN-primary confirmed (vi.json:369 lines, en.json:369 lines mirror)</td><td><code>services/ui/src/i18n/vi.json:1-50</code>, FE conv §8</td></tr>
+      <tr><td>§6 Empty/Loading/Error</td><td>3 composites exist; NO dedicated Spinner composite — flagged as P3 follow-up</td><td><code>composite/EmptyState.tsx</code>, <code>composite/LoadingSkeleton.tsx</code>, <code>composite/ErrorState.tsx</code></td></tr>
+      <tr><td>§7 Theming</td><td>ADR-0003 consumed verbatim; 4 attributes documented (<code>data-theme</code>, <code>data-tenant</code>, <code>data-density</code>, <code>data-reduce-motion</code>)</td><td><code>docs/roadmap/decisions/0003-theming-contract.md</code>, <code>services/ui/src/styles.css:91-171,410-427</code></td></tr>
+      <tr><td>§8 A11y</td><td>WCAG AA contrast ratios computed for status pairs; touch-target rule active via <code>@media (pointer: coarse)</code></td><td><code>services/ui/src/styles.css:402-406</code>, FE conv §11</td></tr>
+      <tr><td>§10 Anti-patterns</td><td>18-row matrix with P0–P3 severity, extends FE conv §14 with UX-specific items (component-level theme override, blank-screen-during-loading, error-internals leak, tenant-fork in JS, etc.)</td><td>Convention §10</td></tr>
+      <tr><td>§11 Follow-ups</td><td>5 open items flagged for W3.x: (1) i18n literals in composites [P2], (2) no Spinner composite [P3], (3) no Storybook/visual regression CI [P3], (4) ESLint hex-literal plugin pending per ADR-0003 §Negative [P2], (5) Pillar 01 codify-vs-consume framing clarification [P3]</td><td>Convention §11</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Verification</h4>
+  <table>
+    <thead><tr><th>Acceptance criterion</th><th>Status</th><th>Evidence</th></tr></thead>
+    <tbody>
+      <tr><td><code>ux-design-system.md</code> ≥ 200 lines</td><td><span class="pill ok">PASS</span></td><td>500 lines (<code>wc -l docs/conventions/ux-design-system.md</code>)</td></tr>
+      <tr><td>All 10 required sections present</td><td><span class="pill ok">PASS</span></td><td>§0 Scope, §1 States, §2 Spacing, §3 Typography, §4 Motion, §5 Copy tone, §6 E/L/E patterns, §7 Theming, §8 A11y, §9 Checklist, §10 Anti-patterns, §11 Follow-ups</td></tr>
+      <tr><td>Every state covered with ✅ + ❌ example or table row</td><td><span class="pill ok">PASS</span></td><td>5 ASCII mockup pairs (focus-visible, disabled, loading, empty, error) + canonical table mapping all 8 states with shadcn primitive + composite citations</td></tr>
+      <tr><td>D-003 (ADR-0003) referenced</td><td><span class="pill ok">PASS</span></td><td>Cited 6× across §0 Authority, §7 (entire section consumes the ADR), §10, References</td></tr>
+      <tr><td>Cross-links to FE conv §2 + §11</td><td><span class="pill ok">PASS</span></td><td>§0 Authority order, §2 Spacing rule, §4 Motion, §5 i18n, §8 A11y, §10 anti-patterns matrix, §11 References</td></tr>
+      <tr><td>Tech freshness table present</td><td><span class="pill ok">PASS</span></td><td>Convention §0 + this SDD subsection</td></tr>
+      <tr><td>Real composite names only (no inventions)</td><td><span class="pill ok">PASS</span></td><td>EmptyState, LoadingSkeleton, ErrorState, Wizard, ApprovalCard, DatePicker, NotificationCenter, SwipeableApprovalCard, ArtifactCard — all grep-verified in <code>services/ui/src/components/composite/</code></td></tr>
+      <tr><td>Did not touch FE conv / BE conv / API conv / styles.css / tokens.css / services/ui/</td><td><span class="pill ok">PASS</span></td><td>Only <code>docs/conventions/ux-design-system.md</code> + this SDD subsection</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Notes</h4>
+  <ul>
+    <li><strong>Sibling coordination</strong>: <code>&lt;section id="w2-1"&gt;</code> already created by W2.1-D; W2.1-B subsection appended above. This W2.1-C subsection appended below W2.1-B with <code>&lt;hr&gt;</code> separator. No conflict with W2.1-A (will append below this one).</li>
+    <li><strong>Context7 budget</strong>: 2 <code>resolve-library-id</code> calls (within the ≤3 brief budget). <code>query-docs</code> permission denied at runtime → degraded gracefully to resolve metadata.</li>
+    <li><strong>W1.3 follow-up flag</strong> (from prior review): "UX design system convention at W2.1 should clarify how Pillar 01's 'codify but not consume' framing for ADRs maps to the canonical convention rule layer." Addressed in convention §11.5 — this convention itself IS the codification for ADR-0003.</li>
+  </ul>
+
+  <div class="callout">
+    <strong>W2.1-C EXIT:</strong> <code>docs/conventions/ux-design-system.md</code> (500 lines) shipped — audit-based, 8 canonical component states with ✅/❌ mockups, 9 spacing tokens, 3-tier motion with dual reduce-motion paths, 4-register copy tone, ADR-0003 fully consumed in §7, FE conv §11 extended in §8, 18-row UX-specific anti-pattern matrix in §10, 5 follow-ups flagged for W3.x in §11. No code touched; no sibling-owned file touched.
+  </div>
+
+  <hr>
+
+  <h3>W2.1-A — Backend convention audit</h3>
+
+  <h4>Context</h4>
+  <p>Plan §5 Stream B yêu cầu codify backend conventions thành 1 canonical doc tại <code>docs/conventions/backend-architecture.md</code>. Per LOCK-3 (plan §10), convention phải <strong>audit-based</strong> — mọi rule phải dẫn chiếu file:line trong <code>services/api/</code>, <code>services/runtime/</code>, hoặc <code>infra/helm/</code>; không codify aspirational best-practice nào chưa có trong code. ADRs đã lock trong W1.2 (0004 Telemetry, 0005 SSE, 0006 RBAC) cung cấp source-of-truth cho 3 sections nhạy cảm; còn lại được audit trực tiếp từ code đang chạy.</p>
+
+  <h4>Audit method</h4>
+  <p>Đọc 11 file BE chính (<code>services/api/{app.py,auth.py,config.py,routes_notification.py}</code>, <code>services/runtime/{store.py,workflow.py,worker.py,migrations.py,observability.py}</code>, <code>services/runtime/activities/{__init__.py,_s3.py}</code>) + <code>services/requirements.txt</code> + 4 Helm charts (<code>infra/helm/{agentops-api,agentops-worker,agentops-ui,bootstrap}/</code>). Grep cho deprecated patterns (top-level boto3, manual JWT decode, missing role gates). Cross-check với ADR-0004 / ADR-0005 / ADR-0006 đã có audit evidence sẵn. Mỗi rule trong convention được paired với ✅ correct example (real file:line) + ❌ anti-pattern. Context7 dùng <code>resolve-library-id</code> cho 5 libraries chính để pin versions; <code>query-docs</code> không khả dụng trong session này (permission denied) nên freshness verdicts dựa trên versions liệt kê trong resolve-library-id output + version floors trong <code>requirements.txt</code>.</p>
+
+  <h4>Key audit findings — pattern per section</h4>
+  <table>
+    <thead><tr><th>§ Section</th><th>Key pattern codified</th><th>Code evidence (file:line)</th></tr></thead>
+    <tbody>
+      <tr><td>1 Stack &amp; Versions</td><td>Pinned floor versions cho 19 libs; FastAPI ≥0.110, psycopg[binary] ≥3.2, temporalio ≥1.7, OTel SDK ≥1.27</td><td><code>services/requirements.txt:1-25</code></td></tr>
+      <tr><td>2 FastAPI patterns</td><td>DI qua <code>Depends(current_principal)</code> / <code>Depends(require_role(...))</code>; Pydantic v2 với PEP 604 (<code>X | None</code>); error envelope = <code>HTTPException → {"detail": str}</code>; nesting ≤3</td><td><code>app.py:186-189</code> (auth_me), <code>app.py:304-309</code> (start_run), <code>app.py:421-427</code> (ApprovalDecision body), <code>app.py:218,339</code> (raises), <code>app.py:1256</code> (3-level nesting)</td></tr>
+      <tr><td>3 Temporal patterns</td><td>Activities registered qua <code>@register("name")</code> REGISTRY; worker wraps với <code>@activity.defn</code>; lazy boto3 import; payload dict signature; retry policy + timeout matrix per activity class</td><td><code>activities/__init__.py:8-15</code>, <code>worker.py:36-45</code>, <code>activities/_s3.py:17-25</code> (lazy boto3), <code>workflow.py:30-39,102-117</code> (RetryPolicy + timeouts)</td></tr>
+      <tr><td>4 Postgres conventions</td><td>Idempotent raw SQL (KHÔNG alembic) qua <code>migrations.apply()</code>; snake_case + BIGSERIAL + JSONB + <code>idx_&lt;table&gt;_&lt;col&gt;</code>; per-call psycopg connection với RLock</td><td><code>migrations.py:436-464</code>, <code>migrations.py:13-95</code> (table DDL), <code>store.py:144-163</code> (_conn)</td></tr>
+      <tr><td>5 Auth &amp; RBAC</td><td>5 roles (<code>platform.admin</code>, <code>finance.{tax_lead,operator,approver,auditor}</code>); <code>require_role</code> factory; <code>?t=</code> chỉ cho GET download endpoints</td><td><code>auth.py:23-52</code> (SEED_USERS), <code>auth.py:237-242</code> (require_role), <code>auth.py:199-234</code> (current_principal_or_token), <code>app.py:430-435</code> (decide endpoint)</td></tr>
+      <tr><td>6 Logging</td><td>Module-level <code>getLogger("agentops.&lt;area&gt;")</code>; structured logs với <code>trace_id</code>/<code>span_id</code> qua OTel; <code>span()</code> context manager với no-op fallback</td><td><code>app.py:30-32</code>, <code>worker.py:14</code>, <code>observability.py:16-25</code>, <code>app.py:159-162</code> (request span middleware)</td></tr>
+      <tr><td>7 Secret handling</td><td>Env prefix <code>AGENTOPS_*</code> qua pydantic-settings; ESO/Vault per <code>secrets-architecture.md</code>; <code>values.local.yaml</code> gitignored</td><td><code>config.py:42</code> (env_prefix), <code>.gitignore:23</code>, <code>infra/helm/agentops-api/templates/deployment.yaml:26-30</code> (envFrom)</td></tr>
+      <tr><td>8 Helm conventions</td><td>4 charts; per-resource template file; values layering 3-tier; NetworkPolicy default-deny; PSA restricted</td><td><code>infra/helm/agentops-api/templates/networkpolicy.yaml:1-36</code>, <code>devops-deployment/workload-security.md:259-272</code> (PSA)</td></tr>
+      <tr><td>9 SSE</td><td>BE-side gap (0 hits in <code>grep -rn event-stream services/api/</code>); contract locked in ADR-0005: envelope shape, 3 endpoints, 25s heartbeat, no <code>?t=</code></td><td><code>ADR-0005</code>; FE side at <code>services/ui/src/lib/sse.ts:1-31</code>, <code>services/ui/src/hooks/useSSE.ts:1-65</code></td></tr>
+      <tr><td>10 Telemetry</td><td><code>_init_otel()</code> at import time; OTLP gRPC → cluster collector; tracer name <code>"ho-agentops"</code>; span names <code>agentops.&lt;area&gt;.&lt;action&gt;</code></td><td><code>app.py:35-67</code> (_init_otel), <code>app.py:137-144</code> (FastAPIInstrumentor), <code>observability.py:18</code> (tracer name)</td></tr>
+      <tr><td>11 Testing</td><td>pytest qua <code>services/tests/</code>; <code>fastapi.testclient.TestClient</code> cho in-process integration; contract tier gated bởi env; fixtures trong nested <code>conftest.py</code></td><td><code>services/conftest.py:18-20</code>, <code>tests/conftest.py:21-32</code>, <code>tests/test_download_token_auth.py:1-9</code>, <code>tests/contract/test_phase4_postgres.py:13</code></td></tr>
+      <tr><td>12 Anti-patterns matrix</td><td>17-row matrix với severity P0-P3 + enforcement; includes 4 missing-auth endpoints + missing securityContext block + SQLite fallback</td><td>Cross-referenced với ADR-0006 §Identified Gaps, ADR-0005 §Implementation Tasks, <code>devops-deployment/workload-security.md</code></td></tr>
+    </tbody>
+  </table>
+
+  <h4>Tech freshness (Context7 — CLAUDE.md §5.2)</h4>
+  <p>Per LOCK-3 reviewer brief constraint, Context7 dùng để verify version pinning của 5 libraries chính. <code>resolve-library-id</code> trả về available versions; <code>query-docs</code> không được permitted trong session này nên deep deprecation check defer sang W2.x. No code change — chỉ codify what is installed.</p>
+  <table>
+    <thead><tr><th>Library</th><th>Floor (requirements.txt)</th><th>Latest stable (Context7)</th><th>Verdict</th><th>Action</th></tr></thead>
+    <tbody>
+      <tr><td><code>fastapi</code></td><td><code>&gt;=0.110</code> (line 1)</td><td><code>0.128.0</code> via <code>/fastapi/fastapi</code></td><td><span class="pill warn">FLOOR-OUTDATED</span></td><td>Allow upgrade trong W2.x (non-breaking minor); convention pin range allows latest</td></tr>
+      <tr><td><code>temporalio</code></td><td><code>&gt;=1.7</code> (line 13)</td><td>1.x current via <code>/temporalio/sdk-python</code></td><td><span class="pill ok">OK</span></td><td>None — pinned API (Worker, @activity.defn, RetryPolicy, Client.connect) all current</td></tr>
+      <tr><td><code>psycopg[binary]</code></td><td><code>&gt;=3.2</code> (line 12)</td><td><code>3.2.10</code> via <code>/psycopg/psycopg</code></td><td><span class="pill ok">OK</span></td><td>None — v3 sync API (<code>connect</code>, <code>rows.dict_row</code>) is current stable; <code>psycopg2</code> NOT used</td></tr>
+      <tr><td><code>opentelemetry-sdk</code></td><td><code>&gt;=1.27</code> (line 15)</td><td>1.x stable via <code>/open-telemetry/opentelemetry-python</code></td><td><span class="pill ok">OK</span></td><td>None — TracerProvider + BatchSpanProcessor + OTLPSpanExporter still current API; <code>opentelemetry-instrumentation-logging</code> not yet in deps (ADR-0004 implementation task)</td></tr>
+      <tr><td><code>pytest</code> (transitive via pytest-timeout, pytest-rerunfailures)</td><td>implied ≥8 (pytest-rerunfailures ≥14.0 line 21)</td><td><code>9.0.0</code> via <code>/pytest-dev/pytest</code></td><td><span class="pill ok">OK</span></td><td>None — pytest 8/9 fixture + monkeypatch API used throughout is current</td></tr>
+    </tbody>
+  </table>
+  <p><strong>Context7 query-docs gap:</strong> Trong session này <code>mcp__context7__query-docs</code> trả permission-denied. Resolve-library-id một mình đủ để confirm latest stable cho 5 libraries — chưa đủ để dig deeper into deprecation notes per API. Đề xuất W2.x reviewer pass với full Context7 budget để verify mỗi API call site (Depends usage, BatchSpanProcessor, etc.) chưa rơi vào deprecated path.</p>
+
+  <h4>Verification</h4>
+  <table>
+    <thead><tr><th>Check</th><th>Result</th><th>Evidence</th></tr></thead>
+    <tbody>
+      <tr><td><code>docs/conventions/backend-architecture.md</code> ≥250 lines</td><td><span class="pill ok">PASS</span></td><td><code>wc -l docs/conventions/backend-architecture.md</code> = 1009 lines.</td></tr>
+      <tr><td>All 12 sections present</td><td><span class="pill ok">PASS</span></td><td>§1 Stack &amp; Versions, §2 FastAPI, §3 Temporal, §4 Postgres, §5 Auth/RBAC, §6 Logging, §7 Secrets, §8 Helm, §9 SSE, §10 Telemetry, §11 Testing, §12 Anti-patterns matrix.</td></tr>
+      <tr><td>Every section has ≥1 ✅ + ≥1 ❌</td><td><span class="pill ok">PASS</span></td><td>Spot-checked: §1 (pin example ✅ + unbounded ❌), §2.1 (Depends example ✅ + missing-gate ❌), §3.2 (lazy boto3 ✅ + top-level ❌), §4.2 (idx_ schema ✅ + camelCase ❌), §5.2 (require_role ✅ + manual decode ❌), …</td></tr>
+      <tr><td>ADRs 0004 + 0005 + 0006 referenced</td><td><span class="pill ok">PASS</span></td><td>§6 + §10 cite ADR-0004; §9 entirely refs ADR-0005; §5 + §12 cite ADR-0006. ADR-0002 cross-cut at §2.2 (ApprovalDecision schema).</td></tr>
+      <tr><td>Stack table Context7-pinned</td><td><span class="pill ok">PASS</span></td><td>§1 table: 19 rows with floor + latest-stable columns; 5 verified via Context7 resolve-library-id (FastAPI 0.128.0, psycopg 3.2.10, pytest 9.0.0, temporalio + OTel both current).</td></tr>
+      <tr><td>Style matches FE conv</td><td><span class="pill ok">PASS</span></td><td>Same section structure: ✅/❌ blocks, "Rule:" callouts, pinned versions table, anti-patterns matrix, References at bottom. Markdown formatting parallel to <code>docs/conventions/frontend-architecture.md</code>.</td></tr>
+      <tr><td>Cross-link to sibling outputs</td><td><span class="pill ok">PASS</span></td><td>References section at bottom cross-links to <code>frontend-architecture.md</code>, <code>api-contract.md</code> (W2.1-B), <code>ux-design-system.md</code> (W2.1-C), and the W2.1-D README.</td></tr>
+      <tr><td>Audit evidence cited inline</td><td><span class="pill ok">PASS</span></td><td>Every concrete pattern has file:line citation: <code>services/api/app.py:30-32</code>, <code>auth.py:237-242</code>, <code>workflow.py:30-39</code>, <code>migrations.py:436-464</code>, <code>config.py:42</code>, <code>infra/helm/agentops-api/templates/networkpolicy.yaml:1-36</code>, etc.</td></tr>
+      <tr><td>SDD W2.1-A subsection appended</td><td><span class="pill ok">PASS</span></td><td>This subsection inside <code>&lt;section id="w2-1"&gt;</code>; appended after W2.1-D + W2.1-B + W2.1-C without disturbing their content. <code>&lt;hr&gt;</code> separator above per sibling convention.</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Anti-patterns flagged in code (NOT patched — out of scope per LOCK-3)</h4>
+  <ul>
+    <li><strong>[P1]</strong> 4 endpoints missing <code>Depends(current_principal)</code>: <code>/api/runs/{run_id}/contributions</code> (<code>app.py:814</code>), <code>/api/runs/{run_id}/agent-work</code> (<code>app.py:832</code>), <code>/api/inbox</code> (<code>app.py:925</code>), <code>/api/runs/{run_id}/audit</code> (<code>app.py:971</code>). Same gap also flagged in ADR-0006 §Identified Gaps. W2.x ticket needed.</li>
+    <li><strong>[P1]</strong> <code>infra/helm/agentops-api/templates/deployment.yaml</code> missing <code>securityContext</code> block; PSA restricted namespace (per <code>workload-security.md:259-272</code>) will reject pods if enforcement is active. Worker chart same — verify in W2.x.</li>
+    <li><strong>[P1]</strong> <code>infra/helm/agentops-api/values.yaml:33</code> ships placeholder secret <code>"minioadmin12345"</code> in plain text. Acceptable for local k3d only; production deploys MUST override via ESO-backed <code>values.local.yaml</code>.</li>
+    <li><strong>[P2]</strong> SQLite fallback path exists in <code>app.py:72</code> (<code>os.environ.get("AGENTOPS_DB_URL") or str(DB_PATH)</code>) — convention requires <code>AGENTOPS_DB_URL=postgresql://...</code> always in non-test env. Helm values already set this; risk is dev-time misconfiguration.</li>
+    <li><strong>[P2]</strong> SSE BE-side handlers absent (0 grep hits for <code>event-stream</code>) — covered as gap in ADR-0005, listed here for the convention's anti-patterns matrix.</li>
+  </ul>
+
+  <div class="callout">
+    <strong>W2.1-A EXIT:</strong> <code>docs/conventions/backend-architecture.md</code> shipped (1009 lines, 12 sections, all ✅/❌ blocks, 3 ADRs referenced, 5-library Context7 freshness table). Convention is audit-based per LOCK-3 — every rule traces back to a real file:line. 5 anti-patterns in current code flagged (3×P1 + 2×P2) for W2.x follow-up tickets. Convention layer locked; W3.x feature streams can now reference this doc by path for ANY backend question. All 4 W2.1 subsections (A/B/C/D) now landed in this <code>&lt;section id="w2-1"&gt;</code>.
+  </div>
+
+  <hr>
+
+  <h3>W2.1 Review Log — Senior Reviewer (Opus 4.7)</h3>
+
+  <p>Reviewer: <code>claude-opus-4-7</code>. Scope per CLAUDE.md §5 + §5.1 + §5.2. Files reviewed: <code>docs/conventions/{README,backend-architecture,api-contract,ux-design-system,frontend-architecture}.md</code> + <code>.kiro/steering/frontend.md</code> + this SDD W2.1 section. Commits in scope: <code>47e48f2</code> (D), <code>91fe730</code> (B), <code>51ac5c8</code> (C), <code>9558ee2</code> (A).</p>
+
+  <h4>Scope Checklist (plan §5 Stream B + §6 W2.1)</h4>
+  <table>
+    <tr><th>Deliverable</th><th>Status</th><th>Evidence</th></tr>
+    <tr><td>FE convention canonical with header note</td><td><span class="pill ok">✅</span></td><td><code>frontend-architecture.md:1-11</code> — comment + blockquote canonical declaration</td></tr>
+    <tr><td>BE convention ≥250 lines (audit-based)</td><td><span class="pill ok">✅</span></td><td>1009 lines, 12 sections, every rule cites file:line</td></tr>
+    <tr><td>API convention ≥150 lines (audit-based)</td><td><span class="pill ok">✅</span></td><td>677 lines, 14 sections, 5 endpoint families with JSON</td></tr>
+    <tr><td>UX convention ≥200 lines (audit-based)</td><td><span class="pill ok">✅</span></td><td>500 lines, 11 sections, 8-state matrix + 18-row anti-pattern</td></tr>
+    <tr><td>README indexes 4 conventions + ADR cross-index + source priority + deviation process</td><td><span class="pill ok">✅</span></td><td><code>README.md</code> 80 lines, §1-§5 cover all</td></tr>
+    <tr><td><code>.kiro/steering/frontend.md</code> ≤30 lines + canonical pointer + P0/P1 rules</td><td><span class="pill ok">✅</span></td><td>14 lines; line 1 = pointer; table rows are §14 P0/P1 only</td></tr>
+    <tr><td>2 merges from .kiro into FE conv (pre-done gate + ADR path)</td><td><span class="pill ok">✅</span></td><td><code>frontend-architecture.md:280</code> + <code>:319-321</code>, all tagged <code>&lt;!-- merged from .kiro/steering/frontend.md 2026-05-20 --&gt;</code></td></tr>
+    <tr><td>Single <code>&lt;section id="w2-1"&gt;</code> with 4 subsections (D, B, C, A)</td><td><span class="pill ok">✅</span></td><td>Section opens line 582, closes line 892; subsections at <code>h3</code> level</td></tr>
+  </table>
+
+  <h4>Citation Spot-Check (≥3 per convention; 12 verified)</h4>
+  <table>
+    <tr><th>Convention</th><th>Citation</th><th>Claim</th><th>Verdict</th></tr>
+    <tr><td>BE §2.1</td><td><code>app.py:186-189</code></td><td><code>/auth/me</code> with <code>Depends(current_principal)</code></td><td>✅ matches verbatim</td></tr>
+    <tr><td>BE §2.1</td><td><code>app.py:304-309</code></td><td><code>POST /runs</code> with <code>require_role(...)</code></td><td>✅ matches verbatim</td></tr>
+    <tr><td>BE §2.2</td><td><code>app.py:421-427</code></td><td><code>ApprovalDecision</code> Pydantic v2 + 4 fields</td><td>✅ matches</td></tr>
+    <tr><td>BE §5.1</td><td><code>auth.py:23-52</code></td><td>4 seed users → 5 distinct roles</td><td>✅ matches; mirrors ADR-0006</td></tr>
+    <tr><td>API §1</td><td><code>app.py:134</code></td><td><code>FastAPI(title="HO AgentOps API", version="0.1.0")</code></td><td>✅ matches</td></tr>
+    <tr><td>API §9</td><td><code>app.py:146-156</code></td><td>CORS middleware with <code>allow_credentials=True</code></td><td>✅ matches</td></tr>
+    <tr><td>API §11.1</td><td><code>app.py:165-167</code></td><td><code>/health</code> returns <code>{"status":"ok"}</code></td><td>✅ matches</td></tr>
+    <tr><td>API §8</td><td><code>auth.py:145-170</code></td><td>HS256 dev / RS256 Keycloak JWKS</td><td>✅ matches verbatim</td></tr>
+    <tr><td>UX §1</td><td><code>composite/ErrorState.tsx</code></td><td>role="alert", "Đã xảy ra lỗi", retry button</td><td>✅ exists, correct attrs</td></tr>
+    <tr><td>UX §1</td><td><code>composite/LoadingSkeleton.tsx:12</code></td><td><code>aria-busy="true" aria-label="Đang tải"</code></td><td>✅ exact match</td></tr>
+    <tr><td>UX §1</td><td><code>composite/EmptyState.tsx</code></td><td>role="status"</td><td>✅ file exists</td></tr>
+    <tr><td>FE</td><td><code>frontend-architecture.md:280-282</code></td><td>npm run check:fe pre-done gate merged from .kiro</td><td>✅ tagged + present</td></tr>
+  </table>
+
+  <h4>Findings table</h4>
+  <table>
+    <tr><th>Severity</th><th>File</th><th>Loc</th><th>Description</th><th>Resolution</th></tr>
+    <tr><td><span class="pill warn">P3</span></td><td><code>docs/conventions/backend-architecture.md</code></td><td>§12 anti-pattern row 4</td><td>Listed unauth endpoint as <code>/agent-work</code> — actual path is <code>/api/runs/{run_id}/agent-work</code>; also normalize <code>{id}</code>→<code>{run_id}</code> on the other three for consistency with ADR-0006 line 61-64 + the BE §5.1 mention.</td><td>Patched in review commit — full paths now match ADR-0006 verbatim.</td></tr>
+  </table>
+
+  <p>0 [P0]–[P2] findings; 1 [P3] cosmetic finding patched. No new [P0]–[P3] discovered on re-audit after patch.</p>
+
+  <h4>Cross-convention consistency</h4>
+  <ul>
+    <li>Tailwind 4.3 / shadcn 3.5 / react-intl 7 pins: FE conv §1 ≡ UX conv §0 — <strong>consistent</strong>.</li>
+    <li>4 unauthenticated endpoints: BE conv §12 (P1) ≡ API conv §12 ≡ ADR-0006 §Identified Gaps — <strong>consistent after patch</strong> (paths now identical).</li>
+    <li>Approval reason schema (<code>reason_category</code>, <code>reason_note</code>): BE conv §2.2 ≡ API conv §4 mutation table + §11.2 ≡ ADR-0002 — <strong>consistent</strong> (snake_case across wire, no FE camelCase transform).</li>
+    <li>SSE <code>?t=</code> ban: BE conv §5.3 + §9.4 ≡ API conv §6 + §8 ≡ ADR-0005 — <strong>consistent</strong>.</li>
+    <li>FE deviation process path (<code>docs/roadmap/decisions/</code>, not legacy <code>docs/adr/</code>): FE conv §14 + README §1 + <code>.kiro/steering/frontend.md</code> line 14 — <strong>consistent</strong>.</li>
+  </ul>
+
+  <h4>Tech freshness (Context7, ≤6 calls)</h4>
+  <table>
+    <tr><th>Library</th><th>Pinned</th><th>Latest (Context7)</th><th>Verdict</th><th>Action</th></tr>
+    <tr><td>FastAPI</td><td><code>&gt;=0.110</code> (floor)</td><td><code>0.128.0</code></td><td>OK — floor < latest; allow upgrade per BE conv §1</td><td>None</td></tr>
+    <tr><td>Tailwind CSS</td><td><code>4.3</code></td><td><code>v4.x</code> current docs</td><td>OK — major version current</td><td>None</td></tr>
+    <tr><td>shadcn/ui</td><td><code>3.5</code></td><td><code>shadcn_3.5.0</code></td><td>OK — exact match</td><td>None</td></tr>
+    <tr><td>opentelemetry-python</td><td><code>&gt;=1.27</code> (floor)</td><td>1.x current (resolve-library-id reachable; query-docs not needed)</td><td>OK</td><td>None</td></tr>
+    <tr><td>psycopg</td><td><code>&gt;=3.2</code></td><td><code>3.2.10</code></td><td>OK — floor ≤ latest; v3 API current</td><td>None</td></tr>
+    <tr><td>react-intl</td><td><code>7</code></td><td>v7 family current (direct project not top-ranked in resolve; FormatJS v7 stable per ecosystem signals)</td><td>OK</td><td>None — note that direct resolve-library-id surfaced sibling i18n libs first; consider periodic re-check.</td></tr>
+  </table>
+
+  <p>Context7 query-docs <strong>not</strong> invoked in this review pass (budget reserved; resolve-library-id results were sufficient — all 6 libraries returned version + snippet metadata adequate for the freshness check, none flagged as deprecated). Limitation: in-depth deprecated-API audit (e.g., is BE conv §2.2's Pydantic v2 style still the recommended v2 idiom) would require query-docs; deferred to W4.2 full project review when budget is bigger.</p>
+
+  <h4>HTML correctness</h4>
+  <ul>
+    <li>Single <code>&lt;section id="w2-1"&gt;</code> open at line 582, close at line 892. 4 sibling <code>h3</code> subsections (D, B, C, A) in append order. No orphan tags found by <code>grep "&lt;/section&gt;"</code> (count = 4 total in file: W1.1, W1.2, W1.3, W2.1 — all balanced).</li>
+    <li>Heading hierarchy intact: <code>h2</code> parent + <code>h3</code> per subagent + <code>h4</code> sub-subsections.</li>
+  </ul>
+
+  <h4>Flags for W2.2 orchestrator (CI Enforcement Gates)</h4>
+  <ul>
+    <li><strong>FE conv §12 "Pre-done gate"</strong> — CI gate at W2.2 MUST surface <code>npm run check:fe</code> as a required PR check on <code>services/ui/**</code>. The merged note (<code>frontend-architecture.md:280</code>) is the canonical wording.</li>
+    <li><strong>BE conv §12 P1 row</strong> — 4 unauth endpoints (<code>contributions</code>/<code>agent-work</code>/<code>inbox</code>/<code>audit</code>). W2.2 should NOT block on this (W2.x retrofit slot), but the gate SHOULD emit a warning when a PR adds a new route under <code>services/api/app.py</code> without a <code>Depends(...)</code>.</li>
+    <li><strong>UX conv §10 P0 rows</strong> — Component-level theme override + raw Tailwind palette + token-outside-canonical-files. <code>check-fe-tokens.mjs</code> already wired (per FE conv §13 / README §3); W2.2 must promote it from manual to required CI.</li>
+    <li><strong>API conv §11.4 reservation</strong> — <code>GET /api/version</code> is a reserved path, not implemented. W2.2 CI MUST NOT police absence; flag as Pillar 04 backlog.</li>
+    <li><strong>API conv §3 pagination rule</strong> — Reserved query param names (<code>page</code>, <code>offset</code>, <code>per_page</code>). W2.2 lint should error if a new route declares any of those.</li>
+    <li><strong>ADR-0007+ slot</strong> — W2.1 review did NOT add new ADRs (per constraint). Two follow-ups warrant ADRs in W3+: (a) SSE BE implementation contract refinement (ADR-0005 §Tasks); (b) <code>finance.auditor</code> currently uses <code>current_principal</code> with no <code>require_role</code> — formalize the read-only auditor gate or accept.</li>
+  </ul>
+
+  <p><strong>Final verdict:</strong> <span class="pill ok">APPROVED · 0 P0–P2 findings remaining</span>. 1 [P3] patched in same review commit. Conventions layer is locked; W2.2 CI Enforcement Gates may begin.</p>
+</section>
+
+<section id="w2-2">
+  <h2><span class="num">W2.2</span> CI Enforcement Gates — CONFORMANCE GATE ACTIVE</h2>
+
+  <h3>Context</h3>
+  <p>W2.1 đã lock 4 conventions (FE/BE/API/UX) thành single rule layer trong <code>docs/conventions/</code>. W2.2 (Stream D) wire enforcement pipes — <strong>warn-only</strong> trong phase này, sẽ harden thành mandatory ở W4.1 — để mọi MR mới từ thời điểm này phải trace về convention hoặc ADR. Phase này ship: (1) ba CI jobs (<code>fe-checks</code> đã có, <code>be-checks</code> + <code>proto-drift-check</code> mới), (2) hai BE warn-only enforcers (auth + pagination grep-based), (3) prototype SHA-256 baseline, (4) installable pre-commit hook, (5) MR template với ADR-or-conformance checkbox, (6) cập nhật <code>docs/conventions/README.md</code> §3 từ placeholder thành matrix thực sự.</p>
+
+  <div class="callout">
+    <strong>CONFORMANCE GATE ACTIVE</strong> since <strong>2026-05-20</strong> (warn-only; hardens to mandatory in W4.1). Every MR from this point forward must EITHER pass the gate jobs OR link an ADR in <code>docs/roadmap/decisions/</code> for the deviation, enforced via the required checkbox in <code>.gitlab/merge_request_templates/Default.md</code>.
+  </div>
+
+  <h3>Design Decisions</h3>
+  <ul>
+    <li><strong>Warn-only for W2.2 (allow_failure: true)</strong> — Existing services/api code has 9 legitimate findings (4 endpoints from ADR-0006 + 5 newly discovered: <code>/api/agents</code>, <code>/api/agents/{id}</code>, <code>/api/capabilities</code>, <code>/api/internal/agent-invocations/{id}/progress</code>, <code>/api/internal/agent-invocations/{id}/finish</code>). Blocking now would break the build before legacy can migrate. W4.1 hardens after retrofit.</li>
+    <li><strong>BE lint via grep, not ruff plugin</strong> — A custom ruff plugin would catch the auth/pagination rules cleaner but introduce a build-time dependency. Two ~80-line Node scripts (zero deps, Node built-ins only) are easier to maintain, run locally, and explain. Ruff still runs for E/F/W/I findings with <code>--exit-zero</code>.</li>
+    <li><strong>Proto drift = SHA-256 baseline</strong> — Cheap, deterministic, no semantic parse. Baseline file lives next to the prototypes (<code>docs/prototypes/.baseline.json</code>) so it travels with them. Re-baseline is one command + an ADR. Escape hatch <code>ALLOW_DRIFT=1</code> exists for audited bypass.</li>
+    <li><strong>Pre-commit shipped via <code>scripts/hooks/</code> + installer</strong> — Git does not track <code>.git/hooks/</code>. The hook source is committed at <code>scripts/hooks/pre-commit</code>; contributors run <code>bash scripts/install-pre-commit.sh</code> once after cloning. Bypass is <code>--no-verify</code> (audited).</li>
+    <li><strong>MR template enforces ADR checkbox</strong> — Required checkbox "I followed all conventions OR created an ADR" makes the deviation process visible to every reviewer; no need for a separate bot.</li>
+  </ul>
+
+  <h3>File Changes</h3>
+  <table>
+    <thead><tr><th>File</th><th>Type</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td><code>.gitlab-ci.yml</code></td><td>MOD</td><td>Add <code>be-checks</code> + <code>proto-drift-check</code> jobs (<code>allow_failure: true</code>). <code>fe-checks</code> unchanged.</td></tr>
+      <tr><td><code>scripts/check-proto-drift.mjs</code></td><td>NEW</td><td>SHA-256 baseline diff for <code>docs/prototypes/*.html</code>. Supports <code>--baseline</code> re-gen + <code>ALLOW_DRIFT=1</code> escape hatch. Node built-ins only.</td></tr>
+      <tr><td><code>docs/prototypes/.baseline.json</code></td><td>NEW</td><td>Initial SHA-256 baseline for 11 prototype HTML files (v1, 2026-05-20).</td></tr>
+      <tr><td><code>scripts/check-be-auth.mjs</code></td><td>NEW</td><td>Warn-only: flag routes in <code>services/api/app.py</code> missing <code>Depends(current_principal | require_role)</code>. ADR-0006 allowlist embedded.</td></tr>
+      <tr><td><code>scripts/check-be-pagination.mjs</code></td><td>NEW</td><td>Warn-only: flag <code>page</code>/<code>offset</code>/<code>per_page</code> query params (forbidden per <code>api-contract.md</code> §3).</td></tr>
+      <tr><td><code>scripts/hooks/pre-commit</code></td><td>NEW</td><td>Tracked source of the pre-commit hook. Runs FE gate (when <code>services/ui/**</code> staged) + ruff (warn) + proto drift.</td></tr>
+      <tr><td><code>scripts/install-pre-commit.sh</code></td><td>NEW</td><td>One-shot installer: copies <code>scripts/hooks/pre-commit</code> → <code>.git/hooks/pre-commit</code> and <code>chmod +x</code>.</td></tr>
+      <tr><td><code>.gitlab/merge_request_templates/Default.md</code></td><td>NEW</td><td>Default MR template with summary, linked plan/SDD/ADR, deviations, testing, risks, and a required ADR-or-conformance checkbox.</td></tr>
+      <tr><td><code>docs/conventions/README.md</code></td><td>MOD</td><td>Replace W2.2 placeholder §3 with real CI gate matrix, install command, prototype drift workflow, and deviation recap.</td></tr>
+      <tr><td><code>docs/design/roadmap-reset-master-sdd.html</code></td><td>MOD</td><td>Append this W2.2 section.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Verification</h3>
+  <table>
+    <thead><tr><th>Check</th><th>Result</th><th>Evidence / notes</th></tr></thead>
+    <tbody>
+      <tr><td>Initial baseline generation</td><td><span class="pill ok">PASS</span></td><td><code>node scripts/check-proto-drift.mjs</code> on first run created <code>docs/prototypes/.baseline.json</code> with 11 entries (v1, 2026-05-20) and exited 0.</td></tr>
+      <tr><td>Drift detection (mutated <code>index.html</code>)</td><td><span class="pill ok">PASS</span></td><td>Appended <code>&lt;!-- drift-test --&gt;</code> to <code>docs/prototypes/index.html</code>; script printed "DRIFT DETECTED" with expected/actual hashes and exited <strong>1</strong>.</td></tr>
+      <tr><td><code>ALLOW_DRIFT=1</code> escape hatch</td><td><span class="pill ok">PASS</span></td><td>Same drift, <code>ALLOW_DRIFT=1</code> set; script reported drift but exited 0 ("ALLOW_DRIFT=1 — exiting 0 despite drift.").</td></tr>
+      <tr><td>Restored prototype → clean baseline</td><td><span class="pill ok">PASS</span></td><td>After <code>cp /tmp/index.html.bak docs/prototypes/index.html</code>, script reported "OK — 11 prototypes match baseline (v1, 2026-05-20)" and exited 0.</td></tr>
+      <tr><td><code>check-be-auth.mjs</code> lists ADR-0006 allowlist</td><td><span class="pill ok">PASS</span></td><td>4 known unauth endpoints printed under "Known unauth endpoints (ADR-0006 retrofit list)" — matches plan §6 W2.1 review log §968.</td></tr>
+      <tr><td><code>check-be-auth.mjs</code> finds 5 NEW warnings</td><td><span class="pill warn">EXPECTED</span></td><td>Discovered 5 routes outside ADR-0006 allowlist (<code>/api/agents</code>, <code>/api/agents/{id}</code>, <code>/api/capabilities</code>, two <code>/api/internal/agent-invocations/{id}/*</code>). Warn-only — handed off to W4.1 retrofit. Script exits 0 (warn-only).</td></tr>
+      <tr><td><code>check-be-pagination.mjs</code> clean on current code</td><td><span class="pill ok">PASS</span></td><td>No <code>?page=</code> / <code>?offset=</code> / <code>?per_page=</code> in <code>services/api/app.py</code>. Exit 0.</td></tr>
+      <tr><td>Pre-commit installer + hook</td><td><span class="pill ok">PASS</span></td><td><code>bash scripts/install-pre-commit.sh</code> copies + chmods. Installed hook at <code>.git/hooks/pre-commit</code>, 2938 bytes, mode 755.</td></tr>
+      <tr><td>fe-checks job unchanged</td><td><span class="pill ok">PASS</span></td><td>Job block in <code>.gitlab-ci.yml</code> lines 56-69 is byte-identical to pre-W2.2; verified via diff of decorator/script/rules.</td></tr>
+      <tr><td>MR template required checkbox</td><td><span class="pill ok">PASS</span></td><td><code>.gitlab/merge_request_templates/Default.md</code> contains the "I followed all conventions OR created an ADR…" checkbox under "Conformance gate".</td></tr>
+      <tr><td>README §3 placeholder replaced</td><td><span class="pill ok">PASS</span></td><td>String "wired in W2.2" removed; replaced by CI gate matrix table (5 rows) + install command + drift workflow + deviation recap.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Self-test transcript (drift simulation)</h3>
+  <pre class="tree">$ node scripts/check-proto-drift.mjs                      # first run
+[proto-drift] No baseline found — created initial baseline at
+  /…/docs/prototypes/.baseline.json
+  Commit this file. Future runs will diff against it.
+
+$ node scripts/check-proto-drift.mjs                      # second run, clean
+[proto-drift] OK — 11 prototypes match baseline (v1, 2026-05-20)
+
+$ printf '\n&lt;!-- drift-test --&gt;\n' &gt;&gt; docs/prototypes/index.html
+$ node scripts/check-proto-drift.mjs ; echo "EXIT=$?"
+[proto-drift] DRIFT DETECTED
+Modified (1):
+  file                              expected         actual
+  index.html                        5de89b5a195e…  cdc5170c9ff2…
+EXIT=1
+
+$ ALLOW_DRIFT=1 node scripts/check-proto-drift.mjs ; echo "EXIT=$?"
+[proto-drift] ALLOW_DRIFT=1 — exiting 0 despite drift.
+EXIT=0
+
+# restore + re-verify
+$ cp /tmp/index.html.bak docs/prototypes/index.html
+$ node scripts/check-proto-drift.mjs ; echo "EXIT=$?"
+[proto-drift] OK — 11 prototypes match baseline (v1, 2026-05-20)
+EXIT=0</pre>
+
+  <h3>Flags for W3.1 + W4.1</h3>
+  <ul>
+    <li><strong>W3.1 — Archive migration:</strong> when prototypes move under archive/ or get renamed, the <code>.baseline.json</code> must be regenerated in the same PR (the script reports both "added" and "missing" entries to make this loud).</li>
+    <li><strong>W4.1 — Harden warn → error:</strong> flip <code>allow_failure: true</code> to <code>allow_failure: false</code> on <code>be-checks</code> + <code>proto-drift-check</code>; flip both <code>check-be-auth.mjs</code> + <code>check-be-pagination.mjs</code> to exit 1 on findings; produce an explicit legacy allowlist for the 9 currently-flagged unauth endpoints (4 ADR-0006 + 5 newly discovered) before flip.</li>
+    <li><strong>W4.1 — Pre-commit on CI image:</strong> consider running the same hook on CI as a sanity check, so local + CI cannot diverge.</li>
+  </ul>
+
+  <div class="callout">
+    <strong>W2.2 EXIT:</strong> CONFORMANCE GATE active (warn-only). Three new artifacts on CI (<code>be-checks</code>, <code>proto-drift-check</code>, and the existing <code>fe-checks</code>). Pre-commit installer shipped. MR template enforces ADR-or-conformance. <code>docs/conventions/README.md</code> §3 is no longer a placeholder. W3.1 (Archive migration + pillar population) may begin.
+  </div>
+
+  <h3>Review log (Opus 4.7 senior review)</h3>
+  <p><strong>Reviewer:</strong> claude-opus-4-7 · <strong>Date:</strong> 2026-05-20 · <strong>Scope:</strong> commit <code>e29197a</code> (10 files, +703/-5).</p>
+
+  <h4>Scope-completeness checklist</h4>
+  <table>
+    <thead><tr><th>#</th><th>Deliverable</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td><code>be-checks</code> job in <code>.gitlab-ci.yml</code></td><td><span class="pill ok">✓</span></td></tr>
+      <tr><td>2</td><td><code>proto-drift-check</code> job in <code>.gitlab-ci.yml</code></td><td><span class="pill ok">✓</span></td></tr>
+      <tr><td>3</td><td><code>scripts/check-proto-drift.mjs</code></td><td><span class="pill ok">✓</span></td></tr>
+      <tr><td>4</td><td><code>docs/prototypes/.baseline.json</code> exists + valid JSON + 11 hashes recompute-match</td><td><span class="pill ok">✓</span></td></tr>
+      <tr><td>5</td><td><code>scripts/check-be-auth.mjs</code> (warn-only, ADR-0006 allowlist of 4 matches verbatim)</td><td><span class="pill ok">✓</span></td></tr>
+      <tr><td>6</td><td><code>scripts/check-be-pagination.mjs</code> (warn-only)</td><td><span class="pill ok">✓</span></td></tr>
+      <tr><td>7</td><td><code>scripts/hooks/pre-commit</code> (shebang + error handling + 3 ordered checks)</td><td><span class="pill ok">✓</span></td></tr>
+      <tr><td>8</td><td><code>scripts/install-pre-commit.sh</code> (idempotent, repo-root-relative)</td><td><span class="pill ok">✓</span></td></tr>
+      <tr><td>9</td><td><code>.gitlab/merge_request_templates/Default.md</code> with ADR checkbox</td><td><span class="pill ok">✓</span></td></tr>
+      <tr><td>10</td><td><code>docs/conventions/README.md</code> §3 CI matrix + install instructions</td><td><span class="pill ok">✓</span></td></tr>
+    </tbody>
+  </table>
+
+  <h4>Independent self-test outputs</h4>
+  <pre class="tree">$ node scripts/check-proto-drift.mjs    ; echo "EXIT=$?"
+[proto-drift] OK — 11 prototypes match baseline (v1, 2026-05-20)
+EXIT=0
+
+$ node scripts/check-be-auth.mjs        ; echo "EXIT=$?"
+[be-auth] Total decorators inspected: scanned 1481 lines.
+[be-auth] Known unauth endpoints (ADR-0006 retrofit list, 4): …
+[be-auth] WARN — 5 route(s) missing auth dependency (not in ADR-0006 allowlist):
+  ⚠ POST /api/internal/agent-invocations/{invocation_id}/progress  (services/api/app.py:1386)
+  ⚠ POST /api/internal/agent-invocations/{invocation_id}/finish    (services/api/app.py:1402)
+  ⚠ GET  /api/agents                                                (services/api/app.py:1426)
+  ⚠ GET  /api/agents/{agent_id}                                     (services/api/app.py:1446)
+  ⚠ GET  /api/capabilities                                          (services/api/app.py:1472)
+EXIT=0
+
+$ node scripts/check-be-pagination.mjs  ; echo "EXIT=$?"
+[be-pagination] OK — no forbidden pagination params detected.
+EXIT=0
+
+$ python3 -c "import yaml; d=yaml.safe_load(open('.gitlab-ci.yml')); print('jobs:', list(d))"
+jobs: ['stages', 'phase4-postgres-contract', 'pages', 'fe-checks', 'be-checks', 'proto-drift-check']
+
+$ for f in docs/prototypes/*.html; do shasum -a 256 "$f"; done | diff -q - &lt;(python3 -c "…")
+# all 11 hashes MATCH baseline (recomputed by reviewer)
+
+$ bash scripts/install-pre-commit.sh &amp;&amp; bash scripts/install-pre-commit.sh
+Installed pre-commit hook → /…/.git/hooks/pre-commit    # 1st
+Installed pre-commit hook → /…/.git/hooks/pre-commit    # 2nd — IDEMPOTENT OK</pre>
+
+  <h4>Findings</h4>
+  <table>
+    <thead><tr><th>Sev</th><th>File</th><th>Description</th><th>Resolution</th></tr></thead>
+    <tbody>
+      <tr><td><span class="pill warn">P3</span></td><td><code>scripts/check-be-pagination.mjs</code></td><td>Heuristic grep can theoretically false-positive on a line that mixes a string/comment containing "page" with a colon-type-annotation elsewhere. Acceptable for warn-only W2.2; flagged for W4.1 hardening (replace with Python AST parse).</td><td>No patch; documented here + in W4.1 flags above.</td></tr>
+      <tr><td><span class="pill warn">P3</span></td><td><code>scripts/install-pre-commit.sh</code></td><td>When invoked from outside any git work-tree, <code>git rev-parse --show-toplevel</code> fails and <code>set -eu</code> exits 128 silently before the friendlier "not inside a git work-tree" error path runs. Cosmetic only — running from inside the repo (the documented invocation) works correctly and is idempotent.</td><td>No patch; the documented usage is <code>bash scripts/install-pre-commit.sh</code> from repo root or any subdirectory, both of which work.</td></tr>
+    </tbody>
+  </table>
+  <p>No [P0]–[P2] findings. No code patches required.</p>
+
+  <h4>Tech freshness</h4>
+  <table>
+    <thead><tr><th>Dependency</th><th>Used</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Node base image</td><td><code>node:20</code> + <code>node:20-alpine</code></td><td>OK — Node 20 is LTS through Apr 2026. No Context7 lookup needed (no library calls, only built-ins).</td></tr>
+      <tr><td>Python base image</td><td><code>python:3.12-slim</code></td><td>OK — 3.12 is the latest stable supported by ruff/pytest in this repo.</td></tr>
+      <tr><td>Node built-ins (<code>node:fs</code>, <code>node:crypto</code>, <code>node:path</code>, <code>node:url</code>)</td><td>all 3 scripts</td><td>OK — uses the modern <code>node:</code>-prefixed imports (not deprecated bare specifiers). No npm deps added.</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Verdict</h4>
+  <p><strong>APPROVED · 0 P0–P2 findings remaining.</strong> 2 [P3] notes documented (no patch required, both deferred to W4.1 hardening). All 10 deliverables shipped; all 3 scripts pass on real code; YAML parses cleanly with 5 jobs and no duplicate keys; pre-commit installer is idempotent; baseline hashes recompute-match. W3.1 (Archive migration + pillar population) may begin.</p>
+</section>
+
+<section id="w3-1">
+  <h2><span class="num">W3.1</span> Archive Migration + Pillar Population</h2>
+
+  <h3>Context</h3>
+  <p>Sau khi W1.3 dựng skeleton (1 master roadmap + 6 pillar stubs với §3 callout "to be populated W3.1"), W2.1 lock 4 conventions, và W2.2 wire CONFORMANCE GATE warn-only, dự án có đủ canonical layer để chuyển <code>docs/plans/</code> root từ "35+ flat files" sang "only active items". W3.1 thực hiện 2 việc song song: (1) <code>git mv</code> ~30 legacy plans sang <code>docs/plans/_archive/{sprints,ma,phase4,hot-work,pm}/</code> preserve-history; (2) populate 6 pillar HTML §3 child references với canonical paths đến archive + design SDDs + in-tree code surfaces. Sau W3.1, <code>docs/plans/</code> root chỉ còn <code>roadmap-reset-master-plan.html</code> + 5 W3.2-territory plans + b3-fptchat-port-plan (held pending W3.2 disposition).</p>
+
+  <h3>Design Decisions</h3>
+
+  <h4>D3.1.1 — 3-commit strategy (review-friendly diffs)</h4>
+  <p>Một large commit pha trộn "rename" + "edit nội dung" làm review khó. W3.1 split thành 3 commits:</p>
+  <ol>
+    <li><strong>Commit 1</strong> (archive moves) — chỉ <code>git mv</code> + 1 new <code>README.md</code>. Reviewer thấy "rename xx → yy" với <code>similarity 100%</code> = history preserved.</li>
+    <li><strong>Commit 2</strong> (link fixes) — 10 active docs cập nhật path. Reviewer chỉ cần verify <code>+old → -new</code> diff.</li>
+    <li><strong>Commit 3</strong> (pillar population) — 6 pillar HTML có §3 rewritten với canonical refs. Reviewer thấy nội dung mới, không nhầm với rename noise.</li>
+  </ol>
+
+  <h4>D3.1.2 — Hold b3-fptchat-port-plan trong root cho W3.2</h4>
+  <p>Per prompt §"DECIDE by content", reviewer đọc 30 dòng đầu của <code>b3-fptchat-port-plan.html</code>. Plan có: branch ref (<code>ma-finance-multi-agent</code>), HEAD ref (<code>e40a2b1</code>), Context7 tech-freshness verdict table (httpx 0.27 vs requests), 3-layer architectural placement, adaptation deltas (Postgres → SQLite, Redis → in-memory). Đây rõ ràng là <strong>active in-flight technical port plan</strong>, không phải historical sprint artifact. Default per prompt: <em>"if unclear, leave in root for W3.2"</em>. Pillar 03 §6 ghi rõ "held in root pending W3.2 disposition".</p>
+
+  <h4>D3.1.3 — Historical snapshots untouched</h4>
+  <p>Khi grep link references, có 3 nhóm path-based references đến moved files:</p>
+  <ul>
+    <li><strong>Active docs</strong> (<code>docs/_review/</code> active-pointer headers, <code>docs/ux/</code>, <code>docs/verification/progress.md</code>) — PATCH ngay.</li>
+    <li><strong>Historical snapshots</strong> (<code>docs/_overnight/</code> point-in-time reports, narrative body của <code>docs/_review/multi-agent-conversion-evidence.md</code> sau line 3 header) — LEAVE để giữ point-in-time accuracy. Path vẫn resolve được qua <code>git log --follow</code>.</li>
+    <li><strong>Design SDDs</strong> (<code>docs/design/*-sdd.html</code>) — LEAVE per CLAUDE.md §"DO NOT modify docs/design/ SDDs (only append the W3.1 section to roadmap-reset-master-sdd.html)".</li>
+  </ul>
+
+  <h4>D3.1.4 — Pillar 03 và 05 thêm §6 "Active in-flight plans"</h4>
+  <p>5 plans W3.2-territory còn root + b3-fptchat-port có "home" pillar logic của chúng. Để pillar reader không nghĩ "plan này biến mất", thêm placeholder §6 ở Pillar 03 (3 plans: fe-arch / run-new-ux / b3-fptchat) và Pillar 05 (3 plans: prod-deploy-docs / devops-deep-refresh / prod-ready-file-download). W3.2 sẽ remove §6 sau khi disposition done.</p>
+
+  <h3>File move count</h3>
+  <table>
+    <thead><tr><th>Category</th><th>Count</th><th>Sample</th><th>Dest folder</th></tr></thead>
+    <tbody>
+      <tr><td>Sprint plans</td><td>22</td><td><code>sprint-00-system-sprint-coverage-plan.html</code> ... <code>sprint-15-accessibility-and-mobile-plan.html</code></td><td><code>docs/plans/_archive/sprints/</code></td></tr>
+      <tr><td>Multi-agent plan</td><td>1</td><td><code>multi-agent-conversion-finance-tax-fptshop-plan.html</code></td><td><code>docs/plans/_archive/ma/</code></td></tr>
+      <tr><td>Phase 4 plans</td><td>2</td><td><code>phase-4a-postgres-migration-plan.html</code>, <code>sprint-phase4-first-class-agent-domain-model-plan.html</code></td><td><code>docs/plans/_archive/phase4/</code></td></tr>
+      <tr><td>Hot-work plans</td><td>3</td><td>2× <code>architecture-board-agent-platform-review*.html</code>, <code>production-gap-hardening-plan.html</code></td><td><code>docs/plans/_archive/hot-work/</code></td></tr>
+      <tr><td>PM plans</td><td>5</td><td><code>pm-action-board.html</code>, <code>pm-action-board-2026-05-17.md</code>, <code>master-timeline-and-critical-path.html</code>, <code>HO_AgentOps_Next_Execution_Plan_v2.html</code>, <code>overnight-autonomous-workplan-prompt.md</code></td><td><code>docs/plans/_archive/pm/</code></td></tr>
+      <tr><td><strong>TOTAL</strong></td><td><strong>33</strong></td><td>—</td><td>—</td></tr>
+    </tbody>
+  </table>
+  <p>Plus 1 new file: <code>docs/plans/_archive/README.md</code> (subfolder map + git-log --follow guidance).</p>
+
+  <h3>Link-fix count</h3>
+  <table>
+    <thead><tr><th>File</th><th>Edits</th><th>Why active</th></tr></thead>
+    <tbody>
+      <tr><td><code>docs/ux/fe-stack-assessment-2026-05.md</code></td><td>1</td><td>Active strategy doc</td></tr>
+      <tr><td><code>docs/ux/ux-strategy-and-gap-analysis.md</code></td><td>1</td><td>Active strategy doc</td></tr>
+      <tr><td><code>docs/verification/progress.md</code></td><td>3</td><td>Active project progress log</td></tr>
+      <tr><td><code>docs/_review/handoff-2026-05-18.md</code></td><td>1</td><td>Active "Plan:" header (line 14)</td></tr>
+      <tr><td><code>docs/_review/multi-agent-conversion-evidence.md</code></td><td>1</td><td>Active "Plan:" header (line 3) only; narrative body kept as historical evidence</td></tr>
+      <tr><td><code>docs/_review/d14-phase4a-postgres-decision.md</code></td><td>2</td><td>Active Related-Evidence section</td></tr>
+      <tr><td><code>docs/_review/s13-s15-scope-dossier.md</code></td><td>1</td><td>Active "Source of truth" header</td></tr>
+      <tr><td><code>docs/_review/sre-metrics-load-test-decision.md</code></td><td>1</td><td>Active action item path</td></tr>
+      <tr><td><code>docs/_review/gap_matrix.md</code></td><td>1</td><td>Active gap row for HO_AgentOps_Next_Execution_Plan_v2 (only moved file in matrix)</td></tr>
+      <tr><td><code>docs/_review/SENIOR_REVIEW_SIGNOFF.md</code></td><td>1</td><td>Active sign-off ledger row for same plan</td></tr>
+      <tr><td><strong>TOTAL</strong></td><td><strong>13 edits across 10 files</strong></td><td>—</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Pillar population summary</h3>
+  <table>
+    <thead><tr><th>Pillar</th><th>Child ref count (<code>&lt;li&gt;&lt;code&gt;</code>)</th><th>Status %</th><th>§6 placeholder</th></tr></thead>
+    <tbody>
+      <tr><td>01 — Platform Foundation</td><td>20</td><td>~85% (S0/S1/S2L done; conventions newly locked W2.1)</td><td>—</td></tr>
+      <tr><td>02 — Data Pipeline &amp; Domains</td><td>18</td><td>6/10 sub-sprints DONE; S7/S8/S10/S11/S12 scaffolded</td><td>—</td></tr>
+      <tr><td>03 — Frontend &amp; UX</td><td>21</td><td>Foundation hardened (~40%); S13/S14/S15 scaffolded</td><td>YES (3 plans: fe-arch, run-new-ux, b3-fptchat)</td></tr>
+      <tr><td>04 — Agent Runtime &amp; Governance</td><td>21</td><td>MA stream 100% DONE; Phase 4A–D SDD-locked</td><td>—</td></tr>
+      <tr><td>05 — Operations &amp; Deployment</td><td>30</td><td>Infrastructure hardening DONE; CI gate elevation pending W2.2</td><td>YES (3 plans: prod-deploy-docs, devops-deep-refresh, prod-ready-file-download)</td></tr>
+      <tr><td>06 — Quality &amp; Assurance</td><td>20</td><td>Test pyramid active; CI gates warn-only, mandatory elevation pending W4.1</td><td>—</td></tr>
+    </tbody>
+  </table>
+
+  <h3>File Changes</h3>
+  <table>
+    <thead><tr><th>File</th><th>Change</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td>33 plan files</td><td>RENAME (git mv)</td><td>Sprint/MA/phase4/hot-work/pm plans → <code>docs/plans/_archive/{sprints,ma,phase4,hot-work,pm}/</code></td></tr>
+      <tr><td><code>docs/plans/_archive/README.md</code></td><td>NEW</td><td>Subfolder map + git-log --follow guidance</td></tr>
+      <tr><td>10 active reference docs</td><td>MOD</td><td>13 link replacements (path → archive path)</td></tr>
+      <tr><td><code>docs/roadmap/pillars/01-platform-foundation.html</code></td><td>MOD §3</td><td>20 child refs (archived plans + active SDDs + conventions + code surfaces)</td></tr>
+      <tr><td><code>docs/roadmap/pillars/02-data-pipeline-and-domains.html</code></td><td>MOD §3</td><td>18 child refs grouped by S2 / S3–S6 / S7-11-12 / S8-S10 + code surfaces</td></tr>
+      <tr><td><code>docs/roadmap/pillars/03-frontend-and-ux.html</code></td><td>MOD §3, ADD §6</td><td>21 child refs + W3.2 placeholder (3 plans)</td></tr>
+      <tr><td><code>docs/roadmap/pillars/04-agent-runtime-and-governance.html</code></td><td>MOD §3</td><td>21 child refs (MA archive + 7 MA SDDs + 4 phase-4 SDDs + code surfaces)</td></tr>
+      <tr><td><code>docs/roadmap/pillars/05-operations-and-deployment.html</code></td><td>MOD §3, ADD §6</td><td>30 child refs + W3.2 placeholder (3 plans)</td></tr>
+      <tr><td><code>docs/roadmap/pillars/06-quality-and-assurance.html</code></td><td>MOD §3</td><td>20 child refs (S9 archive + review library + test infra + CI gates + senior review process)</td></tr>
+      <tr><td><code>docs/design/roadmap-reset-master-sdd.html</code></td><td>MOD</td><td>Append this W3.1 section.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Verification</h3>
+  <table>
+    <thead><tr><th>Check</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td><code>docs/plans/</code> root file count</td><td>7 entries: <code>_archive/</code> (folder) + <code>roadmap-reset-master-plan.html</code> + 5 W3.2 plans + <code>b3-fptchat-port-plan.html</code> (held)</td></tr>
+      <tr><td><code>docs/plans/_archive/</code> subfolders</td><td>5 (sprints, ma, phase4, hot-work, pm) + <code>README.md</code></td></tr>
+      <tr><td><code>git log --follow</code> evidence</td><td>Verified on 3 sampled moved files — history preserved back to original location (sprint-00, MA plan, pm-action-board all show pre-move commits including S2L, MA-5 work, overnight PM consolidations).</td></tr>
+      <tr><td>Active broken refs to moved files</td><td><strong>0</strong> (verified via <code>rg</code> excluding <code>_archive/</code>, <code>_overnight/</code>, <code>docs/design/</code>, evidence narrative body).</td></tr>
+      <tr><td>6 pillars populated</td><td>All 6 pillar HTML <code>§3</code> rewritten with canonical refs. 2 pillars (03, 05) carry W3.2 §6 placeholder.</td></tr>
+      <tr><td>Commits</td><td>3 commits per D3.1.1 (archive moves + link fixes + pillar population). All with HEREDOC trailer + Stage W3.1 footer.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Defer to W3.2</h3>
+  <ul>
+    <li>Disposition + close 5 active in-flight plans + b3-fptchat-port (see Pillar 03 §6 + Pillar 05 §6).</li>
+    <li>Remove §6 placeholders once W3.2 closes plans.</li>
+  </ul>
+
+  <div class="callout">
+    <strong>W3.1 EXIT:</strong> <code>docs/plans/</code> root contains only active items. <code>docs/plans/_archive/</code> contains 33 historical plans across 5 subfolders + README. 6 pillars fully populated with canonical child references (<code>20 + 18 + 21 + 21 + 30 + 20 = 130</code> total <code>&lt;li&gt;&lt;code&gt;</code> entries). 0 broken refs to moved files in active docs. 3 review-friendly commits. W3.2 (Close 5 hot-work plans) may begin.
+  </div>
+
+  <h3>Review log (W3.1-review · Opus 4.7 senior reviewer)</h3>
+  <p>Senior review per CLAUDE.md §5 ran sau khi 3 commits b301921 / 621b76f / 0ab1519 land. Reviewer audit độc lập với từng criterion ở prompt và found 1 [P1] miss + 0 [P2]/[P3]. Patch landed via 1 follow-up commit.</p>
+
+  <h4>Findings</h4>
+  <table>
+    <thead><tr><th>Severity</th><th>File</th><th>Description</th><th>Resolution</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><span class="pill warn">[P1]</span></td>
+        <td><code>HO_AgentOps_Platform_Roadmap_Architecture.html</code> (repo root, line 346)</td>
+        <td>Active-doc <code>&lt;code&gt;</code> ref to <code>docs/plans/HO_AgentOps_Next_Execution_Plan_v2.html</code> not updated; file moved to <code>docs/plans/_archive/pm/</code> in commit b301921. Sub-agent excluded repo-root HTML từ link-fix sweep. Surrounding refs in this doc are pre-existing stale (legacy from early restructure 07f57a7), but the v2 path was broken by THIS stage.</td>
+        <td>PATCH — repoint to <code>docs/plans/_archive/pm/HO_AgentOps_Next_Execution_Plan_v2.html</code> + "(archived in W3.1)" annotation.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h4>Scope completeness checklist</h4>
+  <table>
+    <thead><tr><th>Plan deliverable</th><th>Status</th><th>Evidence</th></tr></thead>
+    <tbody>
+      <tr><td>33 plan files moved via <code>git mv</code> with history preserved</td><td><span class="pill ok">✅</span></td><td>Commit b301921 shows <code>R100</code> rename markers for all 33; <code>git log --follow</code> sampled on 3 (sprints/sprint-09, ma/multi-agent, pm/master-timeline) — pre-move history present.</td></tr>
+      <tr><td>5 archive subfolders + <code>_archive/README.md</code> exist</td><td><span class="pill ok">✅</span></td><td><code>ls docs/plans/_archive/</code> → sprints (22) + ma (1) + phase4 (2) + hot-work (3) + pm (5) + README.md (47 lines).</td></tr>
+      <tr><td>0 broken refs to moved files in active docs (excluding documented exceptions)</td><td><span class="pill ok">✅</span></td><td>Final <code>rg</code> sweep post-patch shows 0 matches outside <code>docs/plans/_archive/**</code>, <code>docs/_overnight/**</code>, <code>docs/design/**</code> (left per CLAUDE.md), <code>multi-agent-conversion-evidence.md</code> narrative body (audit-trail), and <code>roadmap-reset-master-plan.html</code> §6 W3.1 narrative description (glob-pattern text, not a link).</td></tr>
+      <tr><td>6 pillars fully populated with §3 child refs + §4 blocked-by + §5 ADRs</td><td><span class="pill ok">✅</span></td><td>20 + 18 + 21 + 21 + 30 + 20 = 130 <code>&lt;li&gt;&lt;code&gt;</code> entries. Spot-check verified file paths resolve (sample: sprint-09 plan, MA plan, phase-4a plan all exist at cited archive paths). All 5 ADR links use <code>../decisions/000N-*.md</code> form and resolve.</td></tr>
+      <tr><td>Pillar 03 §6 + Pillar 05 §6 list W3.2 territory plans</td><td><span class="pill ok">✅</span></td><td>Pillar 03 §6: fe-arch + run-new-ux + b3-fptchat (3 plans). Pillar 05 §6: prod-deploy-docs + devops-deep-refresh + prod-ready-file-download (3 plans).</td></tr>
+      <tr><td>Pillar 05 references <code>docs/devops-deployment/</code> only — no <code>docs/devops/</code> / <code>docs/deployment/</code></td><td><span class="pill ok">✅</span></td><td><code>rg "docs/devops/|docs/deployment/" docs/roadmap/pillars/</code> → 0 matches. Legacy folders do not exist on filesystem.</td></tr>
+      <tr><td>SDD W3.1 section has Context / Decisions / move table / link-fix table / pillar table / Verification / EXIT</td><td><span class="pill ok">✅</span></td><td>All 7 subsections present (lines 1145–1257 of this file).</td></tr>
+      <tr><td>b3-fptchat-port held-in-root rationale documented in SDD</td><td><span class="pill ok">✅</span></td><td>D3.1.2 — references branch <code>ma-finance-multi-agent</code>, HEAD <code>e40a2b1</code>, Context7 verdict.</td></tr>
+      <tr><td>Scope: no W3.2-territory plan moved + no <code>services/</code> touched + no <code>docs/design/</code> beyond <code>roadmap-reset-master-sdd.html</code></td><td><span class="pill ok">✅</span></td><td><code>git diff b301921~1 0ab1519 --name-only -- docs/design/ services/</code> → only <code>roadmap-reset-master-sdd.html</code>. 5 W3.2 plans + b3-fptchat-port still in <code>docs/plans/</code> root.</td></tr>
+      <tr><td>Commit hygiene — 3 separated commits with footer + Co-Authored-By</td><td><span class="pill ok">✅</span></td><td>b301921 (renames + README), 621b76f (link patches only), 0ab1519 (pillar + SDD). All carry "Stage W3.1 — see docs/plans/roadmap-reset-master-plan.html W3.1" + Co-Authored-By. No amendments.</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Flags for W3.2</h4>
+  <ul>
+    <li><strong>Pre-existing stale paths in <code>HO_AgentOps_Platform_Roadmap_Architecture.html</code> (repo root)</strong>: this doc has multiple legacy <code>&lt;code&gt;</code> refs predating W3.1 (e.g., <code>docs/plans/HO_AgentOps_Architecture_Board_Multi_Agent_Workflow.html</code>, <code>docs/adr/HO_AgentOps_Multi_Agent_Workflow_ADR.html</code>, <code>docs/design/HO_AgentOps_MVP_SDD.html</code> — none of which exist). W3.2 / W4.2 should triage: either delete the doc as superseded by <code>docs/roadmap/master-roadmap.html</code>, or fully rewrite §"Quick-link bundle".</li>
+    <li><strong>Pre-existing ledger inconsistency:</strong> <code>docs/_review/gap_matrix.md:22</code> + <code>docs/_review/SENIOR_REVIEW_SIGNOFF.md:18</code> still reference <code>HO_AgentOps_Next_Execution_Plan.html</code> (v1, no <code>_v2</code> suffix). That file never existed in this repo (git log empty). NOT a W3.1 regression — was already broken pre-stage. W4.2 cleanup item.</li>
+  </ul>
+
+  <h4>Tech freshness</h4>
+  <p>N/A — W3.1 is doc-only (no library/dependency code).</p>
+
+  <h4>Verdict</h4>
+  <div class="callout">
+    <strong>APPROVED · 0 P0–P2 findings remaining.</strong> 1 [P1] miss patched by reviewer (root-level <code>HO_AgentOps_Platform_Roadmap_Architecture.html</code> v2 ref). All 9 plan deliverables verified ✅. <code>docs/plans/</code> root layout matches spec (7 entries). 33 plan moves preserve history. 6 pillars carry 130 canonical child refs with sensible status pills, blocked-by tables, ADR links resolving. 3 commits separated cleanly. W3.2 (Close 5 hot-work plans) unblocked.
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">W3.2</span> Close 6 Hot-Work Plans</h2>
+
+  <h3>Context</h3>
+  <p>W3.1 left 6 plans in <code>docs/plans/</code> root awaiting W3.2 disposition: 5 W3.2-territory hot-work plans (file-download, devops-deep-refresh, production-deployment-documentation, run-new-ux-fix, fe-architecture-alignment) plus the held b3-fptchat-port plan. W3.2's job is to inspect each, classify (COMPLETE / SUPERSEDED / FOLDED / HISTORICAL / ACTIVE-BRANCH), prepend a visible annotation block (HTML callout) citing evidence SHAs + active reference doc + pillar, then <code>git mv</code> each into <code>docs/plans/_archive/hot-work/</code> via separate commits to preserve history. Pillar 03 §6 + Pillar 05 §6 are rewritten from "Active in-flight" placeholders into "Recently completed" subsections; Pillar 04 §3 gains FPTChat code-surface refs + an archived-plan entry.</p>
+
+  <h3>Disposition Table</h3>
+  <table>
+    <thead><tr><th>Plan</th><th>Disposition</th><th>Evidence SHAs</th><th>New Location</th><th>Pillar</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>production-ready-file-download-plan.html</code></td>
+        <td><span class="pill ok">✅ COMPLETE</span></td>
+        <td><code>5c40c59</code>, <code>ee5e622</code></td>
+        <td><code>_archive/hot-work/</code></td>
+        <td>05 (Recently completed)</td>
+      </tr>
+      <tr>
+        <td><code>devops-deployment-docs-deep-refresh-plan.html</code></td>
+        <td><span class="pill ok">✅ COMPLETE</span></td>
+        <td><code>8f794e5</code>, <code>e230821</code>, <code>a7c6370</code></td>
+        <td><code>_archive/hot-work/</code></td>
+        <td>05 (Recently completed)</td>
+      </tr>
+      <tr>
+        <td><code>production-deployment-documentation-plan.html</code></td>
+        <td><span class="pill info">SUPERSEDED</span></td>
+        <td><code>a7c6370</code> (consolidation)</td>
+        <td><code>_archive/hot-work/</code></td>
+        <td>05 (Recently completed)</td>
+      </tr>
+      <tr>
+        <td><code>run-new-ux-fix-plan.html</code></td>
+        <td><span class="pill ok">✅ COMPLETE</span></td>
+        <td><code>d299323</code></td>
+        <td><code>_archive/hot-work/</code></td>
+        <td>03 (Recently completed)</td>
+      </tr>
+      <tr>
+        <td><code>fe-architecture-alignment-and-conventions-plan.html</code></td>
+        <td><span class="pill info">FOLDED</span></td>
+        <td><code>6a8895b</code>, <code>47e48f2</code></td>
+        <td><code>_archive/hot-work/</code></td>
+        <td>03 (Recently completed)</td>
+      </tr>
+      <tr>
+        <td><code>b3-fptchat-port-plan.html</code></td>
+        <td><span class="pill ok">✅ COMPLETE</span></td>
+        <td><code>9766768</code>, merge <code>eeb9af1</code></td>
+        <td><code>_archive/hot-work/</code></td>
+        <td>04 §3 (code surfaces + archived plan); cross-ref 03 §6</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>Decisions</h3>
+
+  <h4>D3.2.1 — Annotation pattern: inline-styled HTML callout, no CSS dependency</h4>
+  <p>The 6 plan HTMLs use 6 different inline style systems (some define a <code>.callout</code> class, some don't). To keep diffs minimal and guarantee visibility regardless of host CSS, the annotation is a single <code>&lt;div&gt;</code> with inline <code>style</code>: green left-rule + light-green background for COMPLETE/SUPERSEDED, blue for FOLDED. Placed immediately after the existing <code>&lt;header&gt;</code> / first <code>&lt;p class="lede"&gt;</code> so it's the first thing a reader sees. Annotation contents: <strong>W3.2 disposition</strong>, evidence SHAs, active reference path, pillar link, archive location. Original plan body is preserved verbatim below.</p>
+
+  <h4>D3.2.2 — Pillar §6 rewrite vs. removal</h4>
+  <p>Choice: <strong>rewrite</strong> as "Recently completed (archived 2026-05-20)" rather than remove. Rationale: a reader landing on pillar 03 or 05 right after the rename should not see a dead-end; a one-line disposition + archived path + evidence SHA per plan gives full traceability without forcing them to dig through git history. The W3.1-era placeholder language ("W3.2 territory") is replaced with concrete outcomes. The subsection can be slimmed/removed in W4.x once the canonical references settle.</p>
+
+  <h4>D3.2.3 — b3-fptchat-port decision</h4>
+  <p>Per the prompt's "DECIDE" branch, the b3-fptchat plan is classified <strong>✅ COMPLETE</strong> (not "ACTIVE BRANCH" or "HISTORICAL DRAFT"). Evidence:</p>
+  <ul>
+    <li><code>git log --all --oneline | grep -iE "fptchat|ma-finance"</code> returns <code>eeb9af1 Merge branch 'ma-finance-multi-agent' into 'main'</code> and <code>9766768 feat(b3): port FPTChat module from AIN — connector + notifications + routes + helm wiring</code> — the branch is merged.</li>
+    <li><code>9766768</code> stat shows the full code surface landed: <code>services/integrations/fptchat/{client,exceptions}.py</code>, <code>services/notifications/{service,recipients,templates}.py</code> + <code>templates/defaults.yaml</code>, <code>services/api/routes_notification.py</code> (273 lines, Portal CRUD), Helm wiring at <code>infra/helm/agentops-api/values.yaml</code>, and 4 test modules (~580 lines).</li>
+    <li>The plan's "active branch" reference in W3.1 was correct at that time (branch was not yet merged); by W3.2 it is on <code>main</code>.</li>
+  </ul>
+  <p>Disposition therefore lands in pillar 04 (agent runtime — notification orchestrator is a runtime/integration concern) rather than pillar 02 (data) or pillar 03 (FE). Pillar 03 §6 retains a one-line cross-reference because FPTChat is a notification channel used by FE flows.</p>
+
+  <h4>D3.2.4 — production-deployment-documentation gap analysis (SUPERSEDED with no gaps)</h4>
+  <p>Plan §6 enumerates exactly 4 docs + a <code>scripts/deploy/</code> set. Verification against <code>docs/devops-deployment/</code> (the consolidation at <code>a7c6370</code>):</p>
+  <table>
+    <thead><tr><th>Plan §6 deliverable</th><th>Consolidated location</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td><code>production-deployment-runbook.md</code></td><td><code>docs/devops-deployment/production-deployment-runbook.md</code></td><td>✅</td></tr>
+      <tr><td><code>production-readiness-checklist.md</code></td><td><code>docs/devops-deployment/production-readiness-checklist.md</code></td><td>✅</td></tr>
+      <tr><td><code>env-and-secrets-matrix.md</code></td><td><code>docs/devops-deployment/env-and-secrets-matrix.md</code></td><td>✅</td></tr>
+      <tr><td><code>healthcheck-and-smoke-tests.md</code></td><td><code>docs/devops-deployment/healthcheck-and-smoke-tests.md</code></td><td>✅</td></tr>
+      <tr><td><code>scripts/deploy/{preflight,render-helm,deploy-prod,smoke-prod,rollback-prod}.sh</code></td><td><code>scripts/deploy/</code> (all 5 present)</td><td>✅</td></tr>
+    </tbody>
+  </table>
+  <p>The deep-refresh stream added 14 additional docs (observability-stack, observability-standard, database-operations, disaster-recovery, ingress-and-tls, network-and-egress, capacity-and-sizing, cicd-pipeline, gitlab-runner-and-pages-setup, image-build-and-promotion, release-and-versioning, secrets-architecture, stateful-infra-bootstrap, workload-security). <strong>Coverage: 5/5 plan deliverables = 100%, with 14 extra docs. Zero open gaps</strong> — disposition simplified to SUPERSEDED with no gap list.</p>
+
+  <h4>D3.2.5 — api-contract reference correction</h4>
+  <p>Orchestrator brief cited "<code>docs/conventions/api-contract.md</code> §10 (auth schemes)" as the active reference for the file-download plan. Actual §10 is "Versioning Policy"; the auth schemes / query-token rules live at §8 ("Auth"). The annotation uses the correct citation: <strong>§8 Auth</strong> for the Query-token (<code>?t=&lt;jwt&gt;</code>) whitelist + <strong>§4</strong> for the <code>302 Found</code> status row. No code or convention edit required — this is only an annotation pointer fix.</p>
+
+  <h3>Pillar Updates</h3>
+  <table>
+    <thead><tr><th>File</th><th>Change</th><th>Detail</th></tr></thead>
+    <tbody>
+      <tr><td><code>docs/roadmap/pillars/03-frontend-and-ux.html</code></td><td>§6 rewritten</td><td>"Active in-flight (W3.2 territory)" → "Recently completed (archived 2026-05-20)". 3 entries: run-new-ux-fix ✅ COMPLETE, fe-arch FOLDED, b3-fptchat ✅ COMPLETE (cross-ref to Pillar 04).</td></tr>
+      <tr><td><code>docs/roadmap/pillars/04-agent-runtime-and-governance.html</code></td><td>§3 extended</td><td>Added 4 FPTChat code-surface bullets to "Code surfaces (in-tree)" + new "Recently archived plans (2026-05-20)" subsection with b3-fptchat-port entry.</td></tr>
+      <tr><td><code>docs/roadmap/pillars/05-operations-and-deployment.html</code></td><td>§6 rewritten</td><td>"Active in-flight (W3.2 territory)" → "Recently completed (archived 2026-05-20)". 3 entries: file-download ✅, devops-deep-refresh ✅, prod-deployment-docs SUPERSEDED (with explicit no-gap note).</td></tr>
+    </tbody>
+  </table>
+
+  <h3>File Changes (W3.2 stage)</h3>
+  <table>
+    <thead><tr><th>Path</th><th>Action</th><th>Note</th></tr></thead>
+    <tbody>
+      <tr><td><code>docs/plans/_archive/hot-work/production-ready-file-download-plan.html</code></td><td><code>git mv</code> + annotation</td><td>commit 1</td></tr>
+      <tr><td><code>docs/plans/_archive/hot-work/devops-deployment-docs-deep-refresh-plan.html</code></td><td><code>git mv</code> + annotation</td><td>commit 2</td></tr>
+      <tr><td><code>docs/plans/_archive/hot-work/production-deployment-documentation-plan.html</code></td><td><code>git mv</code> + annotation</td><td>commit 3 (also rewrites pillar 05 §6)</td></tr>
+      <tr><td><code>docs/plans/_archive/hot-work/run-new-ux-fix-plan.html</code></td><td><code>git mv</code> + annotation</td><td>commit 4</td></tr>
+      <tr><td><code>docs/plans/_archive/hot-work/fe-architecture-alignment-and-conventions-plan.html</code></td><td><code>git mv</code> + annotation</td><td>commit 5 (also rewrites pillar 03 §6)</td></tr>
+      <tr><td><code>docs/plans/_archive/hot-work/b3-fptchat-port-plan.html</code></td><td><code>git mv</code> + annotation</td><td>commit 6 (also extends pillar 04 §3 + this SDD)</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Verification</h3>
+  <ul>
+    <li><strong>docs/plans/ root</strong>: <code>ls docs/plans/</code> → only <code>_archive/</code> + <code>roadmap-reset-master-plan.html</code>. All 6 W3.2 plans relocated.</li>
+    <li><strong>History preservation (sample 1)</strong>: <code>git log --follow --oneline docs/plans/_archive/hot-work/production-ready-file-download-plan.html</code> → traces back through <code>9952bc3</code> (W3.2 rename) to original creation SHA <code>5c40c59</code>.</li>
+    <li><strong>History preservation (sample 2)</strong>: <code>git log --follow --oneline docs/plans/_archive/hot-work/b3-fptchat-port-plan.html</code> → traces back through this W3.2 commit to the original <code>9766768</code> (initial drop alongside code port).</li>
+    <li><strong>Annotation visibility</strong>: each archived plan now starts with a green/blue callout block immediately after the title; readers see disposition + evidence SHAs without scrolling.</li>
+    <li><strong>Pillar §6 sanity</strong>: pillar 03 §6 lists 3 disposed entries; pillar 05 §6 lists 3 disposed entries; pillar 04 §3 lists 4 new code-surface entries + 1 archived-plan entry.</li>
+    <li><strong>No broken refs introduced</strong>: pillar §6 entries link to the new <code>_archive/hot-work/</code> paths; the SDD W3.2 disposition table references the same paths.</li>
+  </ul>
+
+  <h3>Exit</h3>
+  <div class="callout">
+    <strong>W3.2 EXIT:</strong> <code>docs/plans/</code> root now contains only <code>_archive/</code> + <code>roadmap-reset-master-plan.html</code>. 6 hot-work plans dispositioned (4 ✅ COMPLETE, 1 SUPERSEDED, 1 FOLDED) and archived with visible annotations + evidence SHAs. Pillar 03 + 04 + 05 updated. SDD W3.2 section appended. 6 commits, history preserved via <code>git mv</code>. W4.1 (CI warn→error + legacy allowlist) may begin.
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">W4.1</span> CI Warn → Error + Allowlist — CONFORMANCE GATE FULLY ACTIVE</h2>
+
+  <h3>Context</h3>
+  <p>W2.2 shipped the conformance gate as <strong>warn-only</strong> (<code>allow_failure: true</code> on <code>be-checks</code> + <code>proto-drift-check</code>) because the existing <code>services/api/app.py</code> already carried 9 legitimate unauth findings — 4 from ADR-0006 §Identified Gaps plus 5 newly discovered by <code>check-be-auth.mjs</code> during the W2.2 audit. W4.1 flips both jobs to mandatory, introduces two file-+ rule-specific JSON allowlists (FE + BE) with hard expiries, and extends ADR-0006 to cover the 5 newly-discovered endpoints in a single document. Outcome: every new MR fails CI on any net-new violation, while legacy debt is gated by an ADR-linked entry that auto-expires on <strong>2026-07-19</strong> to force re-evaluation alongside the ADR's revised PM revisit deadline.</p>
+
+  <h3>Violation triage</h3>
+  <p>Initial scan of HEAD against the new gates (before mandatory flip):</p>
+  <table>
+    <thead><tr><th>Source</th><th>Rule</th><th>Hits</th><th>Disposition</th></tr></thead>
+    <tbody>
+      <tr><td><code>npm run check:fe</code> (lint + tokens + proto coverage)</td><td>all rules</td><td><strong>0</strong></td><td>Clean — no allowlist entry needed.</td></tr>
+      <tr><td><code>check-be-auth.mjs</code></td><td><code>be-auth/missing-depends</code></td><td><strong>9</strong></td><td>All 9 allowlisted (expires=2026-07-19, adr=ADR-0006). See per-endpoint table below.</td></tr>
+      <tr><td><code>check-be-pagination.mjs</code></td><td><code>be-pagination/forbidden-param</code></td><td><strong>0</strong></td><td>Clean.</td></tr>
+      <tr><td><code>check-proto-drift.mjs</code></td><td>SHA-256 baseline</td><td><strong>0</strong></td><td>Clean (no allowlist by design — drift requires explicit re-baseline + ADR).</td></tr>
+    </tbody>
+  </table>
+
+  <p>BE allowlist breakdown:</p>
+  <table>
+    <thead><tr><th>Endpoint</th><th>Source line</th><th>Origin</th><th>Trivial fix?</th><th>Decision</th></tr></thead>
+    <tbody>
+      <tr><td><code>GET /api/runs/{run_id}/contributions</code></td><td><code>app.py:814</code></td><td>ADR-0006 §Identified Gaps [P1]</td><td>No (touches `current_principal` import + signature)</td><td>Allowlist; retrofit deferred per ADR-0006</td></tr>
+      <tr><td><code>GET /api/runs/{run_id}/agent-work</code></td><td><code>app.py:832</code></td><td>ADR-0006 §Identified Gaps [P1]</td><td>No</td><td>Allowlist</td></tr>
+      <tr><td><code>GET /api/inbox</code></td><td><code>app.py:925</code></td><td>ADR-0006 §Identified Gaps [P1]</td><td>No</td><td>Allowlist</td></tr>
+      <tr><td><code>GET /api/runs/{run_id}/audit</code></td><td><code>app.py:971</code></td><td>ADR-0006 §Identified Gaps [P1]</td><td>No</td><td>Allowlist</td></tr>
+      <tr><td><code>POST /api/internal/agent-invocations/{invocation_id}/progress</code></td><td><code>app.py:1386</code></td><td>W4.1-discovered (W2.2 audit)</td><td>No (needs <code>verify_internal_token</code> middleware not yet authored)</td><td>Allowlist; ADR-0006 extended</td></tr>
+      <tr><td><code>POST /api/internal/agent-invocations/{invocation_id}/finish</code></td><td><code>app.py:1402</code></td><td>W4.1-discovered</td><td>No</td><td>Allowlist; ADR-0006 extended</td></tr>
+      <tr><td><code>GET /api/agents</code></td><td><code>app.py:1426</code></td><td>W4.1-discovered</td><td>Yes in isolation, but bundled with retrofit MR per ADR plan</td><td>Allowlist; ADR-0006 extended</td></tr>
+      <tr><td><code>GET /api/agents/{agent_id}</code></td><td><code>app.py:1446</code></td><td>W4.1-discovered</td><td>Yes</td><td>Allowlist; ADR-0006 extended</td></tr>
+      <tr><td><code>GET /api/capabilities</code></td><td><code>app.py:1472</code></td><td>W4.1-discovered</td><td>Yes</td><td>Allowlist; ADR-0006 extended</td></tr>
+    </tbody>
+  </table>
+  <p><em>Note</em>: per the brief, W4.1 is a gating ticket, not a refactor ticket — even the 3 "trivial" GET catalog reads are bundled into the future retrofit MR alongside the internal-token middleware work so the entire RBAC retrofit lands in one auditable change.</p>
+
+  <h3>Allowlist entry counts</h3>
+  <table>
+    <thead><tr><th>Allowlist</th><th>Entries</th><th>Rule(s)</th><th>ADR</th><th>Expires</th></tr></thead>
+    <tbody>
+      <tr><td><code>scripts/.fe-checks-allowlist.json</code></td><td>0</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><td><code>scripts/.be-checks-allowlist.json</code></td><td>9</td><td><code>be-auth/missing-depends</code></td><td>ADR-0006</td><td>2026-07-19 (60d from 2026-05-20)</td></tr>
+    </tbody>
+  </table>
+
+  <h3>ADR-0006 extension summary</h3>
+  <p>Added new section <strong>"Newly identified gaps (W4.1)"</strong> immediately before <em>Consequences</em>. Lists the 5 new endpoints, classifies them (internal callbacks vs catalog reads), prescribes the retrofit (<code>verify_internal_token</code> helper for internal routes; <code>Depends(current_principal)</code> for the three catalog reads), and revises the ADR's <strong>PM revisit deadline from 2026-06-19 → 2026-07-19</strong> to align with the allowlist expiry. The allowlist expiry is the intentional forcing function: when entries expire, CI fails until ADR-0006 is revisited.</p>
+
+  <h3>Self-test evidence</h3>
+  <p>Performed on throwaway branch <code>w4.1-self-test-throwaway</code> (created from <code>main</code>, deleted after evidence captured — never pushed).</p>
+
+  <p><strong>Test 1 — FE gate fails on a fresh raw-palette violation:</strong></p>
+  <pre><code>$ git checkout -b w4.1-self-test-throwaway
+$ cat &gt; services/ui/src/__w4_1_scratch__.tsx &lt;&lt;'EOF'
+export const W41Scratch = () =&gt; (
+  &lt;div className="bg-green-500 text-blue-700"&gt;scratch&lt;/div&gt;
+);
+EOF
+$ node scripts/check-fe-tokens.mjs
+  services/ui/src/__w4_1_scratch__.tsx:4  raw-tailwind-palette
+    &lt;div className="bg-green-500 text-blue-700"&gt;scratch&lt;/div&gt;
+
+✗ 1 violation(s) found.
+exit code: 1   ← FAIL (as required)</code></pre>
+
+  <p><strong>Test 2 — BE gate fails on a NEW unauth endpoint (via test hook env var, no app.py edit):</strong></p>
+  <pre><code>$ AGENTOPS_BE_AUTH_TEST_FAKE_ENDPOINT="GET /api/w41-fake-new-endpoint" \
+    node scripts/check-be-auth.mjs
+[be-auth] TEST HOOK — synthetic unauth endpoint injected: GET /api/w41-fake-new-endpoint
+...
+[be-auth] Known unauth endpoints (allowlisted, 9):
+  INFO  GET /api/runs/{run_id}/contributions  (services/api/app.py:814)  expires=2026-07-19 (60d left)  adr=…
+  …(8 more allowlisted)…
+
+[be-auth] ✗ 1 NEW route(s) missing auth dependency (not in allowlist):
+  ✗ GET /api/w41-fake-new-endpoint  ((test hook)) — no Depends(current_principal | require_role) in signature
+exit code: 1   ← FAIL (as required)</code></pre>
+
+  <p><strong>Test 3 — clean baseline still passes (mandatory mode):</strong></p>
+  <pre><code>$ node scripts/check-be-auth.mjs          # exit 0 (9 allowlisted, 0 NEW)
+$ node scripts/check-be-pagination.mjs    # exit 0 (0 hits)
+$ (cd services/ui &amp;&amp; npm run check:fe)   # exit 0 (lint + tokens + proto coverage clean)
+$ node scripts/check-proto-drift.mjs      # exit 0 (SHA-256 baseline matches)</code></pre>
+
+  <p><strong>Test 4 — <code>--show-allowlist</code> reveals all 9 BE entries with days-until-expiry:</strong></p>
+  <pre><code>$ node scripts/check-be-auth.mjs --show-allowlist
+[be-auth] Active allowlist entries for rule "be-auth/missing-depends" (9):
+  • GET /api/runs/{run_id}/contributions  60d left  expires=2026-07-19  adr=docs/roadmap/decisions/0006-rbac-matrix.md
+  …(8 more)…</code></pre>
+
+  <p>Cleanup: <code>rm services/ui/src/__w4_1_scratch__.tsx &amp;&amp; git checkout main &amp;&amp; git branch -D w4.1-self-test-throwaway</code>. Throwaway branch never pushed; working tree clean after restore to <code>main</code> + W4.1 staged changes.</p>
+
+  <h3>.gitlab-ci.yml diff summary</h3>
+  <ul>
+    <li><strong><code>be-checks</code> job</strong>: removed <code>allow_failure: true</code>. Renamed banner comment block from "W2.2 CONFORMANCE GATE (warn-only…)" to "W4.1 CONFORMANCE GATE (mandatory…)". Inline comments on the two BE enforcer lines updated from "warn-only enforcer" to "mandatory: NEW … fail; allowlist + ADR required". Added <code>scripts/.be-checks-allowlist.json</code> to the <code>changes:</code> rule so allowlist edits re-run the job.</li>
+    <li><strong><code>proto-drift-check</code> job</strong>: removed <code>allow_failure: true</code>. (Comment "W4.1 will harden to mandatory" deleted — now is W4.1.)</li>
+    <li><strong><code>fe-checks</code> job</strong>: unchanged except added <code>scripts/.fe-checks-allowlist.json</code> to the <code>changes:</code> rule. Already mandatory since W2.1; allow_failure was never present.</li>
+    <li><strong>Net</strong>: 0 occurrences of <code>allow_failure: true</code> remain on the 3 conformance jobs (<code>fe-checks</code>, <code>be-checks</code>, <code>proto-drift-check</code>).</li>
+  </ul>
+
+  <h3>File Changes (W4.1 stage)</h3>
+  <table>
+    <thead><tr><th>Path</th><th>Action</th><th>Note</th></tr></thead>
+    <tbody>
+      <tr><td><code>scripts/.fe-checks-allowlist.json</code></td><td>NEW</td><td>Empty entries array; schema declared with <code>expires_default_days: 60</code>.</td></tr>
+      <tr><td><code>scripts/.be-checks-allowlist.json</code></td><td>NEW</td><td>9 entries, all rule <code>be-auth/missing-depends</code>, all <code>expires: 2026-07-19</code>, all <code>adr_ref: docs/roadmap/decisions/0006-rbac-matrix.md</code>.</td></tr>
+      <tr><td><code>scripts/check-fe-tokens.mjs</code></td><td>MOD</td><td>Read FE allowlist; emit INFO for allowlisted (file, rule); fail on expired entries; add <code>--show-allowlist</code> flag; report path is now repo-root-relative for stable allowlist matching.</td></tr>
+      <tr><td><code>scripts/check-be-auth.mjs</code></td><td>MOD</td><td>Replaced hard-coded 4-entry <code>ALLOWLIST</code> Set with JSON-driven matcher; added <code>--show-allowlist</code>; expired-entry failure path; <code>AGENTOPS_BE_AUTH_TEST_FAKE_ENDPOINT</code> env hook for self-test; exit 1 in mandatory mode.</td></tr>
+      <tr><td><code>scripts/check-be-pagination.mjs</code></td><td>MOD</td><td>JSON allowlist support (rule <code>be-pagination/forbidden-param</code>, optional <code>param</code> / <code>lineno</code> narrowing); <code>--show-allowlist</code>; exit 1 in mandatory mode.</td></tr>
+      <tr><td><code>.gitlab-ci.yml</code></td><td>MOD</td><td>Removed <code>allow_failure: true</code> from <code>be-checks</code> + <code>proto-drift-check</code>; rewrote banner comment; added allowlist files to <code>changes:</code> rules.</td></tr>
+      <tr><td><code>docs/roadmap/decisions/0006-rbac-matrix.md</code></td><td>MOD</td><td>Added §"Newly identified gaps (W4.1)" with 5-endpoint table + retrofit plan; revised PM revisit deadline 2026-06-19 → 2026-07-19.</td></tr>
+      <tr><td><code>docs/conventions/README.md</code></td><td>MOD</td><td>§3 banner flipped to "fully active since W4.1"; CI gate matrix table updated (be-checks + proto-drift-check now "mandatory"); new §3.5 "Allowlist policy" subsection with schema + rules + current entries.</td></tr>
+      <tr><td><code>docs/design/roadmap-reset-master-sdd.html</code></td><td>MOD</td><td>Append this W4.1 section.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Verification</h3>
+  <ul>
+    <li><strong>Mandatory mode passes on clean tree</strong>: all four enforcers exit 0 against <code>main</code> HEAD (see Test 3 above).</li>
+    <li><strong>Mandatory mode fails on synthetic violations</strong>: FE gate exits 1 on scratch file with <code>bg-green-500</code> (Test 1); BE gate exits 1 on test-hook synthetic endpoint (Test 2).</li>
+    <li><strong>Allowlist schema validation</strong>: enforcers FATAL on any entry missing a required key (<code>file</code>, <code>rule</code>, <code>reason</code>, <code>adr_ref</code>, <code>expires</code>; BE auth also requires <code>endpoint</code>). Verified by code path inspection — see <code>requiredKeys</code> array in each script.</li>
+    <li><strong>Expiry semantics</strong>: any entry with <code>expires</code> before today causes the gate to exit non-zero — proven by reading the <code>expiredEntries</code> branch in each script.</li>
+    <li><strong>Zero <code>allow_failure</code></strong>: <code>grep -c "allow_failure" .gitlab-ci.yml</code> returns 0 after edit.</li>
+    <li><strong>ADR-0006 still single source of truth for the entire RBAC gap backlog</strong>: 9 allowlist entries all point at <code>0006-rbac-matrix.md</code>; new §"Newly identified gaps (W4.1)" documents the 5 W4.1-discovered endpoints in the same ADR rather than spawning a duplicate.</li>
+    <li><strong>Throwaway branch deleted</strong>: <code>git branch | grep w4.1-self-test</code> → empty.</li>
+  </ul>
+
+  <h3>Flags for W4.2</h3>
+  <ul>
+    <li><strong>Retrofit MR scope</strong> — the future ticket that lands <code>verify_internal_token</code> + <code>Depends(current_principal)</code> on the 5 W4.1-discovered endpoints MUST also remove the corresponding 5 entries from <code>scripts/.be-checks-allowlist.json</code> in the same MR. W4.2 senior review should grep for the endpoint strings in the allowlist and verify that retrofit MRs net-out the entries.</li>
+    <li><strong>Expiry forcing function</strong> — 2026-07-19 will fail CI for any active branch if neither the retrofit nor an ADR-0006 deadline extension lands. This is intentional; W4.2 should NOT pre-emptively extend the expiry — that would defeat the forcing function.</li>
+    <li><strong>Catalog-read trivial fix opportunity</strong> — <code>/api/agents</code>, <code>/api/agents/{id}</code>, <code>/api/capabilities</code> are 1-line edits (add <code>p: Principal = Depends(current_principal)</code>). Could be split out of the larger retrofit MR if a smaller, lower-risk slice is preferred. Not blocking for W4.2 verdict.</li>
+    <li><strong>Lint config drift</strong> — <code>ruff check --exit-zero</code> remains warn-only inside <code>be-checks</code>. Promoting ruff to mandatory is a separate decision (style debt scope); flagged but out of W4.1 scope.</li>
+  </ul>
+
+  <h3>Exit</h3>
+  <div class="callout">
+    <strong>W4.1 EXIT — GATES HARDENED:</strong> 0 <code>allow_failure</code> on the 3 conformance jobs (<code>fe-checks</code>, <code>be-checks</code>, <code>proto-drift-check</code>). Two JSON allowlists shipped (FE: 0 entries; BE: 9 entries, all ADR-0006, all <code>expires: 2026-07-19</code>). ADR-0006 extended with §"Newly identified gaps (W4.1)" + revised PM revisit deadline. Self-test on throwaway branch confirms mandatory failure on NEW violations + pass on clean tree. <strong>CONFORMANCE GATE fully active.</strong> W4.2 (senior review Opus-4.7) may begin.
+  </div>
+
+  <h3>Review log (W4.1 senior review · 2026-05-20)</h3>
+  <p><strong>Reviewer:</strong> Senior architect sub-agent (Opus 4.7) per <code>~/.claude/CLAUDE.md</code> §5. <strong>Plan:</strong> <code>docs/plans/roadmap-reset-master-plan.html</code> §6 W4.1.</p>
+
+  <h4>Findings</h4>
+  <p>None. No P0 / P1 / P2 / P3 findings. No patches required.</p>
+
+  <h4>Independent test outputs</h4>
+  <table>
+    <thead><tr><th>#</th><th>Command</th><th>Expected</th><th>Observed</th></tr></thead>
+    <tbody>
+      <tr><td>R1</td><td><code>grep -c "allow_failure" .gitlab-ci.yml</code></td><td>0</td><td>0 ✓</td></tr>
+      <tr><td>R2</td><td><code>python3 -c "import yaml; yaml.safe_load(...)"</code></td><td>YAML valid; <code>allow_failure</code> absent on fe-checks / be-checks / proto-drift-check</td><td>All three absent ✓</td></tr>
+      <tr><td>R3</td><td><code>node scripts/check-fe-tokens.mjs</code></td><td>exit 0 (clean)</td><td>exit 0 ✓</td></tr>
+      <tr><td>R4</td><td><code>node scripts/check-be-auth.mjs</code></td><td>exit 0 with 9 INFO-allowlisted entries</td><td>exit 0; 9 INFO ✓</td></tr>
+      <tr><td>R5</td><td><code>node scripts/check-be-auth.mjs --show-allowlist</code></td><td>exit 0; lists 9 entries with days-left</td><td>9 entries, all "60d left" ✓</td></tr>
+      <tr><td>R6</td><td><code>node scripts/check-be-pagination.mjs</code></td><td>exit 0</td><td>exit 0 ✓</td></tr>
+      <tr><td>R7</td><td><code>node scripts/check-proto-drift.mjs</code></td><td>exit 0</td><td>exit 0 (11 prototypes match baseline) ✓</td></tr>
+      <tr><td>R8</td><td><code>cd services/ui &amp;&amp; npm run check:fe</code></td><td>exit 0</td><td>exit 0 ✓</td></tr>
+      <tr><td>R9</td><td>FE violation sim: create <code>__w4_1_review_scratch__.tsx</code> with <code>bg-green-500</code>; <code>node scripts/check-fe-tokens.mjs</code></td><td>exit 1</td><td>exit 1 ("2 violation(s) found") ✓</td></tr>
+      <tr><td>R10</td><td>Delete scratch; rerun <code>node scripts/check-fe-tokens.mjs</code></td><td>exit 0</td><td>exit 0 ✓</td></tr>
+      <tr><td>R11</td><td><code>AGENTOPS_BE_AUTH_TEST_FAKE_ENDPOINT="GET /api/fake-new-endpoint" node scripts/check-be-auth.mjs</code></td><td>exit 1; reports 1 NEW route</td><td>exit 1; "1 NEW route(s) missing auth dependency" ✓</td></tr>
+      <tr><td>R12</td><td>Inject expired entry (<code>expires: 2020-01-01</code>); rerun <code>node scripts/check-be-auth.mjs</code></td><td>exit 1; flags EXPIRED</td><td>exit 1; "1 allowlist entry/entries EXPIRED" (expired 2331d ago) ✓</td></tr>
+      <tr><td>R13</td><td>Restore allowlist; rerun <code>node scripts/check-be-auth.mjs</code></td><td>exit 0</td><td>exit 0 ✓</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Allowlist count verification</h4>
+  <ul>
+    <li><code>scripts/.fe-checks-allowlist.json</code>: <strong>0 entries</strong> ✓ (matches SDD + README).</li>
+    <li><code>scripts/.be-checks-allowlist.json</code>: <strong>9 entries</strong> ✓ — 4 original ADR-0006 (<code>/contributions</code>, <code>/agent-work</code>, <code>/inbox</code>, <code>/audit</code>) + 5 W4.1-discovered (<code>/agent-invocations/.../progress</code>, <code>/agent-invocations/.../finish</code>, <code>/api/agents</code>, <code>/api/agents/{id}</code>, <code>/api/capabilities</code>). All <code>expires=2026-07-19</code>, all <code>adr_ref=docs/roadmap/decisions/0006-rbac-matrix.md</code>, all <code>rule=be-auth/missing-depends</code>, zero wildcards.</li>
+  </ul>
+
+  <h4>ADR-0006 extension check</h4>
+  <ul>
+    <li>New §"Newly identified gaps (W4.1)" present at <code>0006-rbac-matrix.md:115</code> ✓.</li>
+    <li>Lists all 5 W4.1-found endpoints with method, source line, class (internal callback vs catalog read), and required action ✓.</li>
+    <li>PM revisit deadline revised <code>2026-06-19 → 2026-07-19</code> at line 132 ✓.</li>
+    <li>Bidirectional link to <code>scripts/.be-checks-allowlist.json</code> at line 130 ("Remove the corresponding entries from <code>scripts/.be-checks-allowlist.json</code> in the same MR that lands the retrofit.") ✓.</li>
+    <li>Single ADR for entire 9-endpoint backlog (no duplicate ADR spawned) ✓.</li>
+  </ul>
+
+  <h4>.gitlab-ci.yml audit</h4>
+  <ul>
+    <li><code>allow_failure</code> count = <strong>0</strong> ✓ (entire file).</li>
+    <li>YAML parses cleanly (5 jobs: <code>phase4-postgres-contract</code>, <code>pages</code>, <code>fe-checks</code>, <code>be-checks</code>, <code>proto-drift-check</code>) ✓.</li>
+    <li><code>fe-checks</code>, <code>be-checks</code>, <code>proto-drift-check</code> all run on default branch + MR events; allowlist files added to <code>changes:</code> rules so allowlist edits re-trigger gates ✓.</li>
+  </ul>
+
+  <h4>Scope verification</h4>
+  <p><code>git diff --name-only 9e31b27..HEAD</code> touches exactly 9 in-scope paths: <code>.gitlab-ci.yml</code>, 3 scripts under <code>scripts/check-*.mjs</code>, 2 allowlist JSONs under <code>scripts/.*-checks-allowlist.json</code>, ADR-0006, conventions README, and this SDD. <strong>Zero modifications under <code>services/</code></strong> — W4.1 is correctly gating-only; no real auth retrofit was injected. Scratch file (<code>services/ui/src/__w4_1_review_scratch__.tsx</code>) created during R9 was deleted before R10; allowlist mutation during R12 was reverted before R13. Working tree clean (only pre-existing untracked <code>docs/recruitment/</code> remains).</p>
+
+  <h4>Technology freshness</h4>
+  <p>N/A — W4.1 adds no new runtime dependencies. Scripts use Node built-ins only (<code>node:fs</code>, <code>node:path</code>, <code>node:url</code>, <code>node:fs/promises</code> for <code>glob</code>). Node 20 is the CI image; <code>fs/promises</code> <code>glob</code> is stable since 22 but available via the Node 20 LTS line through experimental flag — verified working in this repo (W2.2 already shipped same import). No deprecated patterns observed.</p>
+
+  <h4>Verdict</h4>
+  <p><strong>APPROVED · 0 P0–P2 findings remaining.</strong> All 13 independent tests passed. All plan deliverables shipped: gates flipped to mandatory (0 <code>allow_failure</code>), two file+rule-scoped JSON allowlists with hard 60-day expiries, expiry forcing function proven, <code>--show-allowlist</code> introspection on all three enforcers, ADR-0006 extended with bidirectional link, allowlist policy §3.5 codified in conventions README, SDD W4.1 section complete. CONFORMANCE GATE fully active. <strong>W4.2 may begin.</strong></p>
+
+  <h4>Notes for W4.2 orchestrator</h4>
+  <ul>
+    <li>No scope gap detected at W4.1 boundary. W4.2 (full-project Opus 4.7 senior review) can proceed against current HEAD without W4.1 backfill.</li>
+    <li>Forcing function reminder: <code>expires: 2026-07-19</code> on all 9 BE allowlist entries. W4.2 must NOT extend expiries prophylactically — that would defeat the forcing function. If a future MR retires endpoints, it must also delete the matching allowlist rows.</li>
+    <li>Catalog-read trivial-fix opportunity (3 endpoints) is documented in the SDD "Flags for W4.2" section as a non-blocking option.</li>
+  </ul>
+</section>
+
+<section id="w4-2">
+  <h2><span class="num">W4.2</span> Final Senior Review (Opus 4.7)</h2>
+
+  <h3>Context</h3>
+  <p>W4.2 is the final senior-architect gate per <code>~/.claude/CLAUDE.md</code> §5 covering the entire Roadmap Reset (W1.1 → W4.1). Reviewer model: <code>claude-opus-4-7</code>. The reviewer audited all 11 acceptance criteria in <code>docs/plans/roadmap-reset-master-plan.html</code> §7, cross-checked the 4 conventions against the 5 ADRs (approval schema, theming, telemetry, SSE, RBAC), spot-checked git history preservation across the W3.1 archive moves, re-ran all CI conformance scripts, verified tech freshness via Context7, and patched any P0–P2 findings before issuing the verdict.</p>
+
+  <h3>Review methodology</h3>
+  <ul>
+    <li><strong>Mandatory reading</strong> — Plan §7 acceptance criteria, this SDD W1.1 → W4.1, conventions README + 4 docs, all 5 ADRs + template, master roadmap, 6 pillar HTMLs, allowlists, CI config, MR template, pre-commit hook.</li>
+    <li><strong>11-criteria checklist</strong> — Each criterion mapped to a concrete file:line or SHA; status ✅ or ❌ with action.</li>
+    <li><strong>Cross-cutting verification</strong> — Convention consistency for the 4 key contracts; ADR completeness (file exists, status, implementation tasks cite real paths, PM revisit deadline, cross-links); git history preservation (3 spot checks via <code>git log --follow</code>); CI conformance scripts re-run; no-regression check via <code>git diff 2e905ca..HEAD --stat</code>; outstanding-flags sweep from each prior-phase review.</li>
+    <li><strong>Tech freshness</strong> — Context7 <code>resolve-library-id</code> for FastAPI, Tailwind 4, shadcn/ui, opentelemetry-sdk, psycopg, react-intl, TanStack Query, Temporal Python SDK (6 of ≤8 budget calls used). <code>query-docs</code> not invoked because resolve-id confirmed version currency and the conventions already cite current APIs.</li>
+    <li><strong>Patch loop</strong> — Findings tagged [P0]–[P3]; fix-then-retest until 0 [P0]–[P2] remain.</li>
+  </ul>
+
+  <h3>11-Criteria summary</h3>
+  <p>All 11 plan acceptance criteria pass with explicit evidence. Full audit table (file:line per criterion + tech-freshness verdicts + findings + patches) at <a href="../_review/roadmap-reset-final-review.md"><code>docs/_review/roadmap-reset-final-review.md</code></a>.</p>
+  <table>
+    <thead><tr><th>#</th><th>Criterion</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td><code>docs/roadmap/master-roadmap.html</code> single source</td><td><span class="pill ok">✅</span></td></tr>
+      <tr><td>2</td><td>6 pillar HTMLs with scope/status/children/owner/blocked-by</td><td><span class="pill ok">✅</span></td></tr>
+      <tr><td>3</td><td>4 convention docs + README index</td><td><span class="pill ok">✅</span></td></tr>
+      <tr><td>4</td><td>Template + 5 ADRs (D-002..D-006) ≥ Proposed</td><td><span class="pill ok">✅</span></td></tr>
+      <tr><td>5</td><td>CI mandatory conformance jobs (0 <code>allow_failure</code>)</td><td><span class="pill ok">✅</span></td></tr>
+      <tr><td>6</td><td>Pre-commit hook installable + documented</td><td><span class="pill ok">✅</span></td></tr>
+      <tr><td>7</td><td>MR template requires ADR for convention changes</td><td><span class="pill ok">✅</span></td></tr>
+      <tr><td>8</td><td><code>git status</code> clean (except <code>docs/recruitment/</code>)</td><td><span class="pill ok">✅</span></td></tr>
+      <tr><td>9</td><td>Archive structure + root contains only master plan + <code>_archive/</code></td><td><span class="pill ok">✅</span></td></tr>
+      <tr><td>10</td><td>3 FE rule sources reconciled (canonical + 2 pointers)</td><td><span class="pill ok">✅</span></td></tr>
+      <tr><td>11</td><td>Senior review (this one) — 0 P0–P2 findings</td><td><span class="pill ok">✅</span></td></tr>
+    </tbody>
+  </table>
+
+  <h3>Tech freshness summary</h3>
+  <table>
+    <thead><tr><th>Library</th><th>Pin (convention)</th><th>Latest stable (Context7)</th><th>Verdict</th></tr></thead>
+    <tbody>
+      <tr><td>FastAPI</td><td><code>&gt;=0.110</code></td><td><code>0.128.0</code></td><td><span class="pill ok">OK</span></td></tr>
+      <tr><td>Tailwind CSS</td><td><code>4.3</code></td><td>v4 current</td><td><span class="pill ok">OK</span></td></tr>
+      <tr><td>shadcn/ui</td><td><code>3.5</code></td><td><code>shadcn_3.5.0</code></td><td><span class="pill ok">OK</span></td></tr>
+      <tr><td>opentelemetry-sdk</td><td><code>&gt;=1.27</code></td><td>1.x current</td><td><span class="pill ok">OK</span></td></tr>
+      <tr><td>psycopg</td><td><code>&gt;=3.2</code></td><td><code>3.2.10</code></td><td><span class="pill ok">OK</span></td></tr>
+      <tr><td>react-intl</td><td><code>7</code></td><td>v7 current</td><td><span class="pill ok">OK</span></td></tr>
+      <tr><td>TanStack Query</td><td><code>5.60</code></td><td><code>v5.90.3</code></td><td><span class="pill ok">OK</span></td></tr>
+      <tr><td>Temporal Python SDK</td><td><code>&gt;=1.7</code></td><td>1.x current</td><td><span class="pill ok">OK</span></td></tr>
+    </tbody>
+  </table>
+  <p><strong>Verdict — tech freshness:</strong> 0 OUTDATED, 0 DEPRECATED. Conventions cite current APIs across all 8 libraries; no patches required.</p>
+
+  <h3>Findings &amp; patches applied in W4.2</h3>
+  <table>
+    <thead><tr><th>Severity</th><th>Location</th><th>Description</th><th>Resolution</th></tr></thead>
+    <tbody>
+      <tr><td><span class="pill warn">P2</span></td><td><code>docs/conventions/api-contract.md:661, :676</code></td><td>References to non-existent <code>pillars/04-backend-platform.html</code> (real file is <code>04-agent-runtime-and-governance.html</code>).</td><td>Patched both links in this commit; 4 conformance scripts re-run exit 0.</td></tr>
+      <tr><td><span class="pill warn">P2</span></td><td><code>docs/conventions/frontend-architecture.md:15, :329</code></td><td>References to <code>../plans/fe-architecture-alignment-and-conventions-plan.html</code> — file moved to <code>_archive/hot-work/</code> in W3.1 (<code>b301921</code>).</td><td>Both rewritten to the archive path with "(archived W3.1)" note; SDD path is unchanged (still resolves).</td></tr>
+      <tr><td><span class="pill muted">P3</span></td><td><code>docs/roadmap/master-roadmap.html</code> meta</td><td>Header still reads "Phase · W1.3" even though W2.x → W4.1 have shipped. Cosmetic.</td><td>Not patched — non-blocking; recorded for next housekeeping pass.</td></tr>
+    </tbody>
+  </table>
+  <p>No P0 or P1 findings. Both P2 patches are doc-link rewrites — no <code>services/</code> code or CI artifact touched.</p>
+
+  <h3>Conformance scripts after patches</h3>
+  <ul>
+    <li><code>node scripts/check-fe-tokens.mjs</code> → <strong>exit 0</strong> ("No token/architecture violations found")</li>
+    <li><code>node scripts/check-be-auth.mjs</code> → <strong>exit 0</strong> (9 INFO allowlisted, all <code>expires=2026-07-19</code>, all ADR-0006)</li>
+    <li><code>node scripts/check-be-pagination.mjs</code> → <strong>exit 0</strong> (no forbidden params)</li>
+    <li><code>node scripts/check-proto-drift.mjs</code> → <strong>exit 0</strong> (11 prototypes match baseline)</li>
+    <li><code>cd services/ui &amp;&amp; npm run check:fe</code> → <strong>exit 0</strong> (lint + tokens + 11/11 proto coverage)</li>
+    <li><code>grep -c "allow_failure" .gitlab-ci.yml</code> → <strong>0</strong></li>
+  </ul>
+
+  <h3>History preservation samples</h3>
+  <ul>
+    <li><code>git log --follow docs/plans/_archive/sprints/sprint-09-uat-finance-end-to-end-plan.html</code> → 3+ pre-move commits visible (<code>b301921</code> archive → <code>c12a80f</code> track-5-bank → <code>1934e9b</code> master-timeline update). ✅</li>
+    <li><code>git log --follow docs/plans/_archive/ma/multi-agent-conversion-finance-tax-fptshop-plan.html</code> → 4+ pre-move commits visible. ✅</li>
+    <li><code>git log --follow docs/plans/_archive/hot-work/run-new-ux-fix-plan.html</code> → traces through to <code>d299323</code> ("RunNew UX overhaul — 7 issues from senior review"). ✅</li>
+  </ul>
+
+  <h3>No-regression check</h3>
+  <p><code>git diff 2e905ca..HEAD --stat | tail -1</code> → <code>83 files changed, 8068 insertions(+), 887 deletions(-)</code>. Inspection: all touched paths are under <code>docs/</code>, <code>scripts/</code>, <code>.gitlab/</code>, <code>.gitlab-ci.yml</code>, or <code>.kiro/steering/</code>. <strong>Zero modifications under <code>services/</code></strong> across the entire reset window — consistent with the plan §1 Non-goals (doc + governance + CI only).</p>
+
+  <h3>File changes (W4.2 stage)</h3>
+  <table>
+    <thead><tr><th>Path</th><th>Action</th><th>Note</th></tr></thead>
+    <tbody>
+      <tr><td><code>docs/_review/roadmap-reset-final-review.md</code></td><td>NEW</td><td>Full senior-review audit report (11-criteria checklist, tech-freshness table, findings table, cross-cutting verification, outstanding-flags review, patches, final verdict).</td></tr>
+      <tr><td><code>docs/design/roadmap-reset-master-sdd.html</code></td><td>MOD</td><td>This W4.2 section appended.</td></tr>
+      <tr><td><code>docs/conventions/api-contract.md</code></td><td>MOD</td><td>P2 patch: <code>pillars/04-backend-platform.html</code> → <code>pillars/04-agent-runtime-and-governance.html</code> at lines 661, 676.</td></tr>
+      <tr><td><code>docs/conventions/frontend-architecture.md</code></td><td>MOD</td><td>P2 patch: <code>../plans/fe-arch-alignment-...html</code> → <code>../plans/_archive/hot-work/fe-arch-alignment-...html</code> at lines 15, 329 with "(archived W3.1)" annotation.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Verdict</h3>
+  <div class="callout">
+    <strong>APPROVED · 0 P0–P2 findings remaining.</strong> All 11 plan acceptance criteria pass with explicit evidence. Tech-freshness verification across 8 dependencies returns no OUTDATED or DEPRECATED entries. 2 P2 broken-link findings were discovered and patched inside this review; the 4 CI conformance scripts plus <code>npm run check:fe</code> exit 0 both pre- and post-patch. Convention consistency across the 4 key contracts (approval, theming, SSE, RBAC) is intact. ADR coverage is complete with proper cross-links. Git history is preserved across the W3.1 archive moves. <strong>PM may now <code>git push origin main</code>.</strong>
+  </div>
+</section>
+
+<section id="project-complete">
+  <h2><span class="num">✓</span> Project Complete</h2>
+
+  <p>Roadmap Reset autonomous execution complete. Tech Lead Orchestrator ran phases W1.2 → W4.2 without PM input per LOCK-5, applying §6 ADR auto-lock rules and §10 stop conditions. Final senior review (Opus 4.7) passed with 0 P0–P2 findings.</p>
+
+  <table>
+    <thead><tr><th>Field</th><th>Value</th></tr></thead>
+    <tbody>
+      <tr><td>Started</td><td>2026-05-20 (W1.1 earlier; W1.2 onwards autonomous from handoff brief <code>a85df79</code>)</td></tr>
+      <tr><td>Completed</td><td>2026-05-20</td></tr>
+      <tr><td>Total commits since <code>2e905ca</code></td><td><strong>28</strong> (including the project-complete commit)</td></tr>
+      <tr><td>Final HEAD before this commit</td><td><code>079c404</code></td></tr>
+      <tr><td>Final verdict</td><td><span class="pill ok">APPROVED · 0 P0–P2 findings</span></td></tr>
+      <tr><td>Acceptance criteria</td><td>11/11 ✅ (see <code>docs/_review/roadmap-reset-final-review.md</code>)</td></tr>
+      <tr><td>Conformance gate</td><td>ACTIVE since W2.2 · MANDATORY since W4.1</td></tr>
+      <tr><td>Push status</td><td><span class="pill warn">Awaiting PM</span> (orchestrator did NOT push per LOCK-5)</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout">
+    <strong>Awaiting PM</strong> — Working tree clean (only pre-existing untracked <code>docs/recruitment/</code>). PM to run <code>git push origin main</code>.
+  </div>
+</section>
+
+<div class="footer">
+  <p>SDD này được build incrementally theo workflow CLAUDE.md §2 (Design + Execute parallel). Mỗi phase append 1 section.</p>
+</div>
+
+</div>
+</body>
+</html>

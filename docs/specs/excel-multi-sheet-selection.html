@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chọn đúng sheet cho file Excel nhiều sheet (DAA-157)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; overflow-x: auto; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node.act { border-color: var(--accent); }
+  .node.good { border-color: var(--ok); }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Chọn đúng sheet cho file Excel nhiều sheet</h1>
+  <div class="sub">Spec slug <code>excel-multi-sheet-selection</code> · Jira <code>DAA-157</code> (parent <code>DAA-152</code>) · Owner <code>hungnt49@fpt.com</code> · Born 2026-09-14 · Branch <code>feat/DAA-157-excel-multi-sheet</code> (tách từ <code>fix/excel-header-preamble-detection</code>, MR!427)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-09-14</td><td>Initial draft từ mô tả DAA-157 + trace code. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-09-14</td><td>Chốt OQ-1 (tách N producer), OQ-2 (đề xuất pattern, user xác nhận), OQ-3 (ghi vào sheet có sẵn của template <strong>thuộc DAA-157</strong> → R-9 nâng Must, thêm R-13/R-14), OQ-4 (flow cũ giữ sheet đầu + WARNING). Bổ sung thiết kế ghi template (tầng Output). Mở OQ-7/OQ-8. <span class="gate">Gates vẫn CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-09-14</td><td><span class="lock">APPROVED — Requirements / Design / Tasks</span> (hungnt49). Chốt OQ-6, OQ-8 theo đề xuất; OQ-5: không có file thật → dùng fixture tổng hợp; OQ-7 theo đề xuất mặc định. Bắt đầu implement.</td></tr>
+      <tr><td>2026-09-14</td><td>Backend T-0..T-7 xong (sheet inventory, binding + sheet_choice, N producer, dry-run, run path). Lệch/chi tiết so với Design: (1) key <code>params_report.template</code> cấp trên cùng (string, dead) được GIỮ để spec cũ không lỗi validate — template object đặt ở TỪNG deliverable; (2) portal nhiều sheet = 1 fetch agent N op, <code>recording_fetch</code> nhớ replay theo recording_id (1 lần tải); upload nhiều sheet = N ingest agent cùng 1 upload input; (3) sheet facet của upload nằm trên khai báo input (<code>agent_spec.inputs[].sheet</code>) vì ingest dùng merge, không phải fetch.</td></tr>
+      <tr><td>2026-09-14</td><td>T-8/T-9/T-11/T-12/T-13 xong (UI sheet_choice + notice, guide VN/EN, template_writer + wiring, dry-run template). Lệch/chi tiết: (1) T-13 — form report (per-agent) không có danh sách nguồn/sheet nên KHÔNG có picker nguồn: template sinh từ intake <code>output.template</code>, form chỉ sửa Sheet đích hoặc bỏ template (xuất file mới); (2) R-14 portal — template lấy workbook DUY NHẤT tải từ portal trong artifact của run (<code>…/browser/…</code>), 0 hoặc ≥2 ⇒ fail-loud, thay cho sidecar <code>workbook_ref</code>; (3) trial (Mode A/B) chưa cấp workbook mẫu cho template ⇒ agent report template báo lỗi rõ ở trial, dry-run thì có. T-10/T-14 (E2E trên hạ tầng thật) đang chờ: Postgres test/Colima đang tắt.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><strong>Vấn đề.</strong> Mọi đường đọc Excel của nền tảng — column picker (<code>POST /intake/sample-columns</code>), dry-run (<code>_intake_dry_run_read._read_capped_frame</code>), run upload (<code>upload_data._read_one_ref</code> → <code>artifact_data.load_download_frame</code>), run portal (<code>recording_fetch</code>, <code>trial_recording</code>) — đều gọi <code>csv_io.read_excel_robust(source)</code> <strong>không có tham số sheet</strong>, nên luôn đọc <em>sheet đầu tiên</em>. Một workbook nhiều sheet có vai trò khác nhau (VD BRD tăng ca: <code>Danh bạ</code> / <code>Tăng ca Tháng [X]</code> / <code>Biểu mẫu</code>) bị đọc sai sheet <strong>im lặng</strong> — đúng anti-pattern <em>silent-wrong</em> của <code>harness-first.md §2</code>.</p>
+    <p><strong>Nguyên nhân gốc (trace 2026-09-14).</strong></p>
+    <ul>
+      <li>Không có khái niệm sheet ở bất kỳ tầng nào: intake schema <code>sources[]</code> (<code>intake_schema_defs.py</code>) chỉ có <code>name/kind/auth/role/description/match/content_kind</code>; <code>params_fetch</code> (<code>operation_kinds.schema.json</code>) <code>additionalProperties:false</code>, không có <code>sheet</code>.</li>
+      <li>Sample upload trả <code>{columns, row_sample, column_meta}</code> — không cho biết workbook có mấy sheet, nên cả UI lẫn builder không thể hỏi user.</li>
+      <li>Cơ chế "Cần bạn xác nhận" (<code>_intake_resolvable.py</code> + <code>UnresolvedPanel</code>) chỉ biết gap gắn với <em>transform</em> (<code>source_choice / op_param / join_inputs</code>); lựa chọn sheet là gap gắn với <em>source</em>.</li>
+    </ul>
+    <p><strong>Định vị Harness</strong> (<code>harness-first.md §0</code>): <strong>Context</strong> — ground lựa chọn sheet bằng <em>inventory sheet thật</em> của file (không tin tên do LLM trích); <strong>Validation</strong> — đối chiếu deterministic tên user nêu ↔ sheet thật, fail-loud ở run khi sheet cấu hình không tồn tại; <strong>Governance/HITL</strong> — nhiều sheet mà user không chỉ định ⇒ <em>degrade-to-resolvable</em> (<code>sheet_choice</code>), chặn activate tới khi chọn. Case BRD tăng ca là <strong>test case nghiệm thu</strong>, không phải nghiệp vụ riêng (<code>architecture-conformance §1</code>).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><strong>Sheet inventory (Context).</strong> Mỗi file Excel mẫu (upload trực tiếp hoặc tải từ portal trong trial) được liệt kê sheet trước khi đọc dữ liệu.</td><td>Response sample-columns có <code>sheets: [{name, index, visible}]</code> theo thứ tự workbook; sheet ẩn/very-hidden được đánh dấu <code>visible:false</code> và KHÔNG nằm trong options chọn. CSV / file 1 sheet vẫn trả đúng shape (1 phần tử hoặc rỗng với CSV). Không đọc toàn bộ dữ liệu mọi sheet (chỉ metadata + header scan của sheet được hỏi).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><strong>User nêu tên sheet → dùng đúng (các) sheet đó.</strong></td><td>Khi <code>sources[i].sheets</code> có giá trị, mỗi tên được đối chiếu <em>deterministic</em> với inventory (chuẩn hoá NFC, trim, gộp khoảng trắng, không phân biệt hoa thường/dấu). Khớp đúng 1 sheet ⇒ bind; không khớp hoặc khớp ≥2 ⇒ KHÔNG đoán, degrade <code>sheet_choice</code> (R-3) kèm lý do. Không fuzzy-match im lặng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><strong>Không nêu tên, file nhiều sheet → hỏi user.</strong></td><td>Builder phát unresolved <code>kind:"sheet_choice"</code> cho đúng source đó, options = sheet visible; KHÔNG mặc định sheet đầu; draft ok nhưng activate bị chặn tới khi chọn (kế thừa <code>intake-resolvable-inputs</code> R-5). Resume session khôi phục gap.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><strong>Không nêu tên, file 1 sheet → dùng + thông báo.</strong></td><td>Tự bind sheet duy nhất vào cấu hình source; UI hiển thị <em>"Đã dùng sheet ‘X’"</em> cạnh file mẫu; tên sheet được persist vào op (<code>params.sheet</code>) để run deterministic. Không phát unresolved.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><strong>Nhiều source, mỗi source nhiều sheet → không lẫn.</strong></td><td>Lựa chọn sheet gắn theo <em>source</em> (index + slot <code>intake:&lt;source&gt;</code>), mỗi op fetch mang <code>params.sheet</code> riêng. Test: 2 source cùng có sheet trùng tên nhưng khác dữ liệu ⇒ mỗi producer đọc đúng file + đúng sheet của mình.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><strong>Một đường đọc cho mọi lane (Validation).</strong> Picker, dry-run, trial portal, run upload, run portal đọc cùng sheet đã cấu hình qua MỘT reader.</td><td><code>read_excel_robust(..., sheet_name=)</code> + header/footer detection chạy trên đúng sheet. Ở run, sheet cấu hình không tồn tại ⇒ <code>OperationError</code> fail-loud nêu danh sách sheet hiện có; KHÔNG fallback sheet đầu.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><strong>Tên sheet thay đổi theo kỳ.</strong> File định kỳ đổi tên sheet (<code>Tăng ca Tháng 8</code> → <code>Tăng ca Tháng 9</code>).</td><td>Binding lưu được dạng <em>mẫu</em> (phần thay đổi theo kỳ → wildcard) bên cạnh tên chính xác; ở run mẫu phải khớp <strong>đúng 1</strong> sheet, 0 hoặc ≥2 ⇒ fail-loud. Theo OQ-2 (đã chốt): hệ thống đề xuất mẫu deterministic (cụm số → <code>*</code>), user xác nhận/sửa trong row chọn sheet; không xác nhận ⇒ chỉ lưu tên chính xác.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><strong>Một source dùng ≥2 sheet</strong> (VD đọc <code>Tăng ca</code>, đối chiếu <code>Danh bạ</code> trong cùng file).</td><td>Mỗi sheet được chọn trở thành một producer/đầu ra riêng để transform tham chiếu (join/lookup) như hai nguồn; không concat ngầm. Theo OQ-1 (đã chốt): expand thành N logical source <code>&lt;source&gt; · &lt;sheet&gt;</code>, dùng chung 1 file upload trên run form / 1 lần tải portal (không replay N lần).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><strong>Ghi kết quả vào sheet có sẵn của workbook template</strong> (VD <code>Biểu mẫu</code> nằm ngay trong file input) — OQ-3 đã chốt thuộc DAA-157.</td><td>Output khai báo <code>template: {source, sheet}</code>. Op report mở <strong>bản sao</strong> workbook template, ghi dữ liệu vào đúng sheet đích: map theo tên cột của header có sẵn trong sheet (bố cục theo OQ-7); cột kết quả không có trong header ⇒ fail-loud liệt kê; cột header không có dữ liệu ⇒ để trống; mọi sheet khác giữ nguyên. Xuất file MỚI (không bao giờ ghi đè file input). Sheet đích không tồn tại ⇒ <code>sheet_choice</code> lúc build, fail-loud lúc run.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><strong>Generic tier, không per-case</strong> + guardrail code health.</td><td>Không tên file/hàm/nhánh theo use case (<code>tang_ca</code>, <code>danh_ba</code>…) ngoài test/fixture; logic sheet ở module mới (không nhồi thêm vào <code>csv_io.py</code> 1112 LOC / <code>intake_builder.py</code> 656 LOC); không endpoint mới — mở rộng <code>/intake/sample-columns</code> + <code>/intake/confirm</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><strong>Tương thích ngược, không hồi quy.</strong></td><td>Flow/draft 1 sheet và CSV build byte-identical như trước (<code>_stable</code> determinism test giữ); golden usecases pass. Flow đã activate trước tính năng (không có <code>params.sheet</code>): hành vi theo OQ-4.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td><strong>UI + docs.</strong></td><td>Row <code>sheet_choice</code> trong <code>UnresolvedPanel</code> (chọn 1 hoặc nhiều sheet), notice R-4, i18n <code>vi</code>=<code>en</code> balanced, token/a11y theo <code>frontend.md</code>; cập nhật <code>docs/guide/user-guide.html</code> + <code>agentops-user-guide.html</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-13</td><td><strong>An toàn nội dung khi ghi template.</strong></td><td>Mọi ô ghi đi qua <code>_neutralize_csv_injection</code> (OWASP formula/DDE) như export hiện có; chỉ nhận template <code>.xlsx</code> (macro theo OQ-8); openpyxl bỏ shape/ảnh/biểu đồ khi mở-rồi-lưu (Context7) ⇒ nếu workbook template có các thành phần đó, run trace phải có WARNING nêu rõ, không im lặng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-14</td><td><strong>Template lấy từ upload hoặc portal.</strong></td><td>Upload: report agent đọc bytes gốc qua run inputs <code>_inputs[&lt;upload field&gt;]</code> (đã được thread tới mọi step — <code>workflow.py</code> <code>resolved.setdefault("_inputs", inputs)</code>), không thêm field run form. Portal: fetch agent phát kèm <code>workbook_ref</code> (artifact id + filename của file tải) cho report agent. Cả hai đọc qua <code>artifact_data.resolve_artifact_bytes</code>; không tìm được ⇒ fail-loud.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng quyết định sheet (per source)</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">Sheet inventory</span><span class="d">list sheet + visible từ file mẫu / download (R-1)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Resolve binding</span><span class="d">sources[i].sheets ↔ inventory, deterministic (R-2/R-7)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Bound</span><span class="d">params.sheet (+ sheet_pattern) trên op fetch</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode"><span class="t">1 sheet, không nêu tên</span><span class="d">auto-bind + notice (R-4)</span></div>
+        <span class="farrow">·</span>
+        <div class="fnode bad"><span class="t">≥2 sheet, không nêu / không khớp</span><span class="d">unresolved sheet_choice, chặn activate (R-3)</span></div>
+        <span class="farrow">·</span>
+        <div class="fnode bad"><span class="t">Run: sheet không tồn tại</span><span class="d">OperationError fail-loud (R-6)</span></div>
+      </div>
+      <div class="legend">
+        <span class="l-accent">Changed / new logic</span>
+        <span class="l-ok">Kết quả bind</span>
+        <span class="l-err">Degrade / fail-loud</span>
+      </div>
+    </div>
+
+    <h3>Định vị theo component Harness + canonical path</h3>
+    <div class="diagram">
+      <div class="layers">
+        <div class="layer"><span class="label">Context</span><div class="nodes">
+          <div class="node good"><span class="t">runtime/excel_sheets.py</span><span class="d">MỚI: list_sheets(), match_sheet_names(), sheet_pattern()</span></div>
+          <div class="node act"><span class="t">csv_io.read_excel_robust</span><span class="d">+ sheet_name → header/footer detect trên đúng sheet</span></div>
+          <div class="node act"><span class="t">_intake_sampling</span><span class="d">sample-columns trả sheets + sheet_used</span></div>
+        </div></div>
+        <div class="layer"><span class="label">Validation</span><div class="nodes">
+          <div class="node good"><span class="t">ai/_intake_sheet_binding.py</span><span class="d">MỚI: bind sources→sheet, phát sheet_choice</span></div>
+          <div class="node act"><span class="t">upload_data / artifact_data / recording_fetch</span><span class="d">đọc params.sheet, fail-loud khi thiếu</span></div>
+        </div></div>
+        <div class="layer"><span class="label">Governance</span><div class="nodes">
+          <div class="node act"><span class="t">_intake_resolvable.py</span><span class="d">+ KIND_SHEET_CHOICE (contract additive)</span></div>
+          <div class="node act"><span class="t">UnresolvedPanel + controller</span><span class="d">row sheet_choice, stage vào sources[i].sheets</span></div>
+        </div></div>
+        <div class="layer"><span class="label">Output</span><div class="nodes">
+          <div class="node good"><span class="t">report_delivery/template_writer.py</span><span class="d">MỚI: ghi frame vào sheet đích của bản sao workbook (R-9/R-13)</span></div>
+          <div class="node act"><span class="t">capabilities + operations/report.py</span><span class="d">DeliveryRequest.template; bytes qua _inputs / workbook_ref (R-14)</span></div>
+        </div></div>
+      </div>
+    </div>
+
+    <h3>Data model / API changes (additive)</h3>
+    <table>
+      <tr><th>Chỗ</th><th>Thay đổi</th></tr>
+      <tr><td>Intake schema <code>sources[i]</code></td><td>+ <code>sheets?: string[]</code> (tên user nêu, giữ nguyên chữ). Extractor prompt: chỉ điền khi user NÊU RÕ tên sheet; đây là <em>gợi ý</em> — correctness đến từ đối chiếu R-2, không từ prompt.</td></tr>
+      <tr><td><code>sample_columns[slot]</code> + response <code>/intake/sample-columns</code></td><td>+ <code>sheets: [{name, index, visible}]</code>, <code>sheet_used: string|null</code>, <code>sheet_columns?: {name: string[]}</code> (header của các sheet visible, cap số sheet) để picker/grounding dùng cột của sheet đã chọn mà không cần upload lại.</td></tr>
+      <tr><td>Unresolved contract</td><td>+ <code>kind:"sheet_choice"</code>, <code>field:"sheets"</code>, <code>source_index:int</code>, <code>step_id:"S{n}"</code>, <code>transform_index:-1</code>, <code>options</code> = sheet visible, <code>multi:true</code>. Các kind cũ không đổi (FE cũ bỏ qua kind lạ theo nhánh fallback hiện có).</td></tr>
+      <tr><td><code>params_fetch</code> schema</td><td>+ <code>sheet: string</code>, + <code>sheet_pattern: string</code> (R-7). Builder set cho op <code>source:"upload"</code> và <code>source:"recording"</code>.</td></tr>
+      <tr><td><code>read_excel_robust</code></td><td>+ <code>sheet_name: int|str = 0</code>, truyền xuống <code>detect_excel_header_row</code> / <code>read_merged_ranges</code> / <code>read_row_styles</code> (đã nhận <code>sheet_name</code>).</td></tr>
+      <tr><td>Intake schema <code>output[i]</code></td><td>+ <code>template?: {source: string, sheet: string}</code> — <code>source</code> là display-name của nguồn input chứa workbook (vocabulary giống <code>from_ref</code>).</td></tr>
+      <tr><td><code>params_report</code> schema + <code>DeliveryRequest</code></td><td>Key <code>template: string</code> hiện có trong schema nhưng <strong>không có code nào đọc</strong> (dead key) → thay bằng object <code>{input, sheet, sheet_pattern?}</code> trên deliverable xlsx; <code>DeliveryRequest</code> + <code>template</code>; <code>render_delivery</code> rẽ sang <code>template_writer</code> khi có template.</td></tr>
+      <tr><td><code>OpContext.extra</code> (run path)</td><td>+ <code>store</code> để report op đọc bytes template (docstring <code>OpContext.extra</code> đã coi store là passthrough hợp lệ); run inputs lấy từ <code>_inputs</code>.</td></tr>
+      <tr><td>Fetch portal</td><td>Khi source có template consumer: output sidecar <code>workbook_ref: {artifact_id, filename}</code> cạnh frame, report agent nhận qua edge sẵn có.</td></tr>
+      <tr><td>Endpoint</td><td>Không thêm. Tái dùng <code>/intake/sample-columns</code>, <code>/intake/confirm</code> (<code>teams-wizard-architecture §2</code>).</td></tr>
+    </table>
+
+    <h3>Technology verification (Context7)</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>API đã verify</th><th>Status</th></tr>
+      <tr><td>pandas</td><td>3.0.5</td><td><code>read_excel(sheet_name=str|int|list|None)</code> (None → dict mọi sheet); <code>ExcelFile.sheet_names</code>; engine <code>calamine</code> (từ 2.2)</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>python-calamine</td><td>0.8.2</td><td><code>CalamineWorkbook.sheet_names</code>, <code>sheets_metadata</code> (visible / hidden / very-hidden — Rust <code>SheetVisible</code>), <code>from_filelike</code></td><td><span class="ok">OK</span> · latest trên PyPI verify lại lúc implement</td></tr>
+      <tr><td>openpyxl</td><td>3.1.5</td><td>Đọc: fallback khi calamine không có (<code>.xls</code> chỉ qua calamine). Ghi template: <code>load_workbook(file-like, keep_vba, keep_links)</code> → ghi ô → <code>save(BytesIO)</code>; <code>read_only</code> không ghi được; <strong>shape/ảnh/biểu đồ bị bỏ khi mở-rồi-lưu</strong> (tutorial "Loading from a file") ⇒ R-13 WARNING</td><td><span class="ok">OK</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td>Fixture tổng hợp: workbook 3 sheet vai trò khác nhau (+ 1 sheet ẩn, 1 bản đổi tên theo kỳ, 2 source trùng tên sheet). File thật từ user nếu có (OQ-5).</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-1</td><td><code>runtime/excel_sheets.py</code>: inventory (calamine metadata, fallback openpyxl), chuẩn hoá + match tên, sinh/khớp pattern. Unit test.</td><td>M</td><td>T-0</td><td>✅</td></tr>
+      <tr><td>T-2</td><td><code>read_excel_robust(sheet_name=)</code> + propagate tới detect/merge/style; sheet không tồn tại ⇒ lỗi rõ.</td><td>M</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>Sample-columns: trả <code>sheets / sheet_used / sheet_columns</code>; persist trong slot.</td><td>M</td><td>T-2</td><td>✅</td></tr>
+      <tr><td>T-4</td><td>Intake schema <code>sources[].sheets</code> + extractor prompt (gợi ý) + <code>KIND_SHEET_CHOICE</code>.</td><td>M</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-5</td><td><code>ai/_intake_sheet_binding.py</code>: bind trong <code>build_from_mapped</code> (R-2/3/4/5/8), set <code>params.sheet(+pattern)</code>; schema <code>params_fetch</code>.</td><td>M</td><td>T-3, T-4</td><td>✅</td></tr>
+      <tr><td>T-6</td><td>Dry-run + grounding cột dùng sheet đã bind.</td><td>M</td><td>T-5</td><td>✅</td></tr>
+      <tr><td>T-7</td><td>Run path: <code>upload_data</code>, <code>artifact_data.load_download_frame</code>, <code>recording_fetch</code>, <code>trial_recording</code> đọc <code>params.sheet</code>; fail-loud (R-6).</td><td>M</td><td>T-2, T-5</td><td>✅</td></tr>
+      <tr><td>T-8</td><td>FE: type <code>Unresolved</code> + <code>gapFilled</code> cho <code>sheet_choice</code>, row chọn sheet, <code>stageGap</code> ghi <code>sources[i].sheets</code>, notice R-4; i18n vi/en.</td><td>M</td><td>T-3, T-5</td><td>✅</td></tr>
+      <tr><td>T-9</td><td>Docs guide VN + EN.</td><td>M</td><td>T-8</td><td>✅</td></tr>
+      <tr><td>T-10</td><td>Regression: determinism, golden usecases, test lane Excel/intake trên PG; E2E local (upload fixture → chọn sheet → dry-run → run).</td><td>M</td><td>T-6, T-7, T-8</td><td>✅ <span class="muted">(2026-09-15: 322 passed / 3 skipped trên PG cho 15 file lane Excel/intake/report; E2E trên kind — xem T-14)</span></td></tr>
+      <tr><td>T-11</td><td><code>report_delivery/template_writer.py</code>: mở bản sao workbook, map header theo tên, ghi, neutralize, phát hiện shape/ảnh/biểu đồ ⇒ WARNING. Unit test.</td><td>M</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-12</td><td>Schema <code>params_report.template</code> (object) + <code>DeliveryRequest.template</code> + intake <code>output[].template</code>; builder wire report agent (upload qua <code>_inputs</code>, portal qua <code>workbook_ref</code>); <code>extra.store</code>.</td><td>M</td><td>T-5, T-11</td><td>✅</td></tr>
+      <tr><td>T-13</td><td>FE: chọn nguồn + sheet đích cho output trong form output hiện có (không editor mới); i18n + docs guide.</td><td>M</td><td>T-8, T-12</td><td>✅</td></tr>
+      <tr><td>T-14</td><td>E2E case BRD tăng ca: đọc <code>Tăng ca Tháng X</code> + đối chiếu <code>Danh bạ</code> → ghi <code>Biểu mẫu</code> của bản sao; file input không đổi.</td><td>M</td><td>T-10, T-13</td><td>✅ <span class="muted">(2026-09-15: E2E trên kind <code>agentops.test</code>, auth Keycloak thật — <strong>22/22 PASS</strong>, xem Reviewer Log Pass 2)</span></td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1: unit inventory trên fixture (thứ tự, visible/hidden, CSV, .xls).</li>
+      <li>R-2 / R-7: bảng case match (hoa thường, dấu, khoảng trắng, không khớp, khớp ≥2, đổi tên theo kỳ) — không có đường fuzzy im lặng.</li>
+      <li>R-3 / R-4: <code>build_from_mapped</code> trên fixture nhiều sheet ⇒ đúng 1 <code>sheet_choice</code>/source; 1 sheet ⇒ 0 unresolved + <code>params.sheet</code> set.</li>
+      <li>R-5 / R-8: 2 source × sheet trùng tên; 1 source × 2 sheet ⇒ 2 producer, join đúng hai nhánh.</li>
+      <li>R-6: run với sheet cấu hình bị xoá ⇒ <code>OperationError</code> liệt kê sheet hiện có.</li>
+      <li>R-11: <code>_stable</code> determinism + golden + lane Excel/intake (PG) xanh; CSV/1 sheet byte-identical.</li>
+      <li>R-12: E2E UI local theo case BRD tăng ca (3 sheet): nêu tên → bind đúng; không nêu → panel hỏi; eslint diff-scoped + i18n balanced.</li>
+      <li>R-9: ghi vào sheet đích của bản sao — các sheet khác byte-equal về giá trị ô; cột thiếu trong header ⇒ fail-loud; file input không thay đổi (so hash).</li>
+      <li>R-13: ô bắt đầu bằng <code>= + - @</code> được ghi dạng literal; workbook có ảnh/shape ⇒ WARNING trong run trace.</li>
+      <li>R-14: template từ upload (<code>_inputs</code>) và từ portal (<code>workbook_ref</code>) cùng ra file đúng; thiếu tham chiếu ⇒ fail-loud.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Một source chọn ≥2 sheet: tách thành N producer thế nào?</td><td><span class="lock">Chốt</span> Expand thành N logical source (<code>&lt;source&gt; · &lt;sheet&gt;</code>), mỗi cái một ingest/fetch op có <code>params.sheet</code>; upload dùng chung 1 file run-form; portal dùng chung 1 lần download (không replay N lần).</td><td>2026-09-14</td></tr>
+      <tr><td>OQ-2</td><td>Sinh <code>sheet_pattern</code> cho tên đổi theo kỳ: tự suy hay user xác nhận?</td><td><span class="lock">Chốt</span> Hệ thống đề xuất pattern deterministic (cụm số → <code>*</code>), user xác nhận/sửa trong row chọn sheet; không xác nhận ⇒ chỉ lưu tên chính xác.</td><td>2026-09-14</td></tr>
+      <tr><td>OQ-3</td><td>Ghi kết quả vào sheet có sẵn của template (<code>Biểu mẫu</code>) có thuộc DAA-157?</td><td><span class="lock">Chốt</span> <strong>Làm trong DAA-157</strong> → R-9 (Must), R-13, R-14, T-11..T-14.</td><td>2026-09-14</td></tr>
+      <tr><td>OQ-4</td><td>Flow đã activate trước tính năng, file run có nhiều sheet, không có <code>params.sheet</code>: fail-loud hay giữ sheet đầu?</td><td><span class="lock">Chốt</span> Giữ sheet đầu + log WARNING có tên sheet đã dùng; draft mới luôn theo R-3.</td><td>2026-09-14</td></tr>
+      <tr><td>OQ-7</td><td>Bố cục sheet đích <code>Biểu mẫu</code>: header ở dòng nào (có tiêu đề văn bản phía trên không)? Ghi nối dưới header, hay xoá dữ liệu cũ rồi ghi? Có dòng mẫu định dạng cần nhân bản xuống không?</td><td><span class="lock">Chốt</span> Dò header bằng detector hiện có trên sheet đích; xoá vùng dữ liệu cũ dưới header rồi ghi; giữ định dạng của dòng dữ liệu đầu làm mẫu.</td><td>2026-09-14</td></tr>
+      <tr><td>OQ-8</td><td>Template <code>.xlsm</code> (có macro) có hỗ trợ?</td><td><span class="lock">Chốt</span> Không — chỉ <code>.xlsx</code>, gặp <code>.xlsm</code> ⇒ fail-loud rõ lý do.</td><td>2026-09-14</td></tr>
+      <tr><td>OQ-5</td><td>Có file Excel thật <code>Tăng ca tháng [X]_[Năm].xlsx</code> (đã che dữ liệu) để nghiệm thu?</td><td><span class="lock">Chốt</span> Không có file thật — nghiệm thu bằng fixture tổng hợp T-0 mô phỏng cấu trúc BRD.</td><td>2026-09-14</td></tr>
+      <tr><td>OQ-6</td><td>Sheet ẩn có được chọn không?</td><td><span class="lock">Chốt</span> Không hiện trong options; nếu user nêu đúng tên sheet ẩn thì cho bind (có ghi chú).</td><td>2026-09-14</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Jira <code>DAA-157</code> + BRD đính kèm <code>Quy_trinh_ghi_nhan_gio_cong_tang_ca.docx</code>.</li>
+      <li>Steering: <code>.kiro/steering/rules.md §0</code>, <code>architecture-conformance.md</code>, <code>teams-wizard-architecture.md</code>, <code>working-model.md</code>, <code>frontend.md</code>, <code>techdebt.md</code>.</li>
+      <li>Spec liên quan: <code>intake-resolvable-inputs.html</code> (mô hình unresolved), <code>intake-source-binding.html</code> (binding deterministic), <code>teams-intake-durable-upload-source.html</code>, <code>intake-column-provenance-picker.html</code>.</li>
+      <li>Code: <code>services/runtime/csv_io.py</code>, <code>services/api/_intake_sampling.py</code>, <code>services/api/_intake_dry_run_read.py</code>, <code>services/runtime/specs/{upload_data,artifact_data}.py</code>, <code>services/runtime/activities/recording_fetch.py</code>, <code>services/runtime/ai/{intake_builder,_intake_build_parts,_intake_resolvable}.py</code>, <code>services/ui/src/pages-next/teamCreation/{UnresolvedPanel*,useIntakePanelController,IntakeOpExtras}</code>.</li>
+      <li>Tech-debt liên quan: TD-0173 (picker vs run lệch cột), TD-0174 (footer heuristic), TD-0175 (<code>csv_io.py</code> &gt; 500 LOC).</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-09-14</h3>
+    <p class="muted">Chưa review.</p>
+  </section>
+  <section class="card">
+    <h3>Pass 3 — 2026-09-17 — finding từ manual test trên dữ liệu thật</h3>
+    <p><strong>UX bổ sung (R-2):</strong> user hỏi "ngay sau khi upload có thể chọn sheet được
+      không?" — trước đó uploader chỉ hiện <em>"Tệp có 2 sheet — hệ thống sẽ hỏi bạn chọn sheet khi
+      dựng bản nháp"</em> và tệp đứng ở <em>0 cột</em> cho tới bước dựng nháp. Header của MỌI sheet
+      đã nằm trong session (<code>sheet_columns</code>, tối đa 20 sheet) nên đổi sheet KHÔNG cần
+      upload lại. Thêm <code>POST /{session_id}/intake/sample-columns/sheet</code> +
+      <code>apply_sheet_choice</code>: ghi lựa chọn vào CẢ HAI nơi sở hữu nó —
+      <code>intake.sources[i].sheets</code> (builder bind từ đây) và slot
+      (<code>columns</code>/<code>sheet_used</code> — picker cột đọc từ đây); slot/sheet không
+      resolve được ⇒ <strong>400</strong> liệt kê sheet hiện có, không đoán. FE: dropdown chọn sheet
+      ngay trong <code>SampleUploader</code> (label + <code>htmlFor</code>, semantic token,
+      <code>role="status"</code>), gọi qua <code>api.intakeChooseSampleSheet</code> +
+      <code>useSlotSamples.chooseSheet</code> (hook đã sở hữu slot state — không rải logic).
+      Verify trên session thật: <code>Trang tính1</code> → 0 cột (sheet rỗng thật) ·
+      <code>Thông tin giao dịch</code> → 9 cột · sheet lạ → 400. 4 test mới; token check
+      <strong>net-zero</strong> (145 = base), eslint 0 warning, i18n 2299 = 2299.</p>
+    <p>Session thật <code>ts_f536206c0e00</code> (sao kê giao dịch, workbook 2 sheet). Bug
+      <strong>[P1] silent-wrong</strong>: workbook được sample TRƯỚC khi chọn sheet ⇒ slot lưu
+      <code>columns: []</code> + <code>sheet_columns</code> (đúng R-3, reader không đoán sheet). User
+      chọn sheet ở panel ⇒ pick ghi vào <code>intake.sources[i].sheets</code>. NHƯNG mọi consumer cột
+      (<code>known_sample_columns</code>, <code>sample_columns_by_source</code>) vẫn chỉ đọc
+      <code>columns</code> rỗng, nên:</p>
+    <ul>
+      <li><strong>gate fidelity mất hiệu lực</strong> — <code>column_fidelity_issue</code> thấy
+        "chưa có sample nào" ⇒ trả <code>(None, [])</code> ⇒ op <code>aggregate</code> với
+        <code>group_by: []</code> và <code>field: "&lt;UNKNOWN&gt;"</code> lọt qua với
+        <code>readiness.ok=true</code>, <code>unresolved: []</code> — UI báo sẵn sàng;</li>
+      <li><strong>gate ACTIVATE nói sai</strong> — <code>sample_preflight_issue</code> báo
+        "chưa tải tệp mẫu" cho tệp user ĐÃ tải ⇒ bế tắc UX;</li>
+      <li>from_ref inference mất source (không có entry trong <code>sample_columns_by_source</code>).</li>
+    </ul>
+    <p><strong>Vá:</strong> <code>effective_slot_columns</code> — cột hiệu lực của một file-entry là
+      <code>columns</code>, hoặc header của SHEET ĐÃ CHỌN lấy từ <code>sheet_columns</code> (header
+      đã có sẵn trong session, không cần upload lại). Dùng chung cho cả hai hàm gate, cộng
+      <code>promote_sheet_columns</code> chiếu ở read path (<code>GET /intake</code>) để picker hiện
+      cột khi mở lại. Không mutate spec. Chưa chọn sheet ⇒ vẫn rỗng (giữ R-3).</p>
+    <p><strong>Verify trên chính session đó</strong> (deploy rồi gọi API thật, không mock):
+      <code>columns</code> <code>[]</code> → <strong>9 cột thật</strong> của
+      <code>Thông tin giao dịch</code> · <code>sheet_used</code> <code>None</code> →
+      <code>'Thông tin giao dịch'</code> · <code>readiness.ok</code> <code>true</code> →
+      <strong><code>false</code></strong> kèm issue chỉ đúng <code>'&lt;UNKNOWN&gt;'</code>. 3 test
+      mới, RED-when-removed; 167 passed / 7 skipped trên 6 file lane intake/column.</p>
+  </section>
+  <section class="card">
+    <h3>Pass 2 — 2026-09-15 — self-review trước MR (<code>.kiro/mr-self-review.md</code>)</h3>
+    <p>Chạy sau khi branch rebase lên head MR!427 (<code>78b03e64</code>). Verdict:
+      <strong>2 finding P1 đã vá + 1 test stale đã sửa</strong>; phần còn lại vào ledger.
+      <strong>T-10 / T-14 đã đóng</strong> (E2E trên kind, 22/22 PASS) và code-health gate đã chốt
+      (batch ratchet, TD-0188).</p>
+    <h4>E2E trên kind — T-10 / T-14 (2026-09-15, <code>agentops.test</code>, 22/22 PASS)</h4>
+    <p>Fixture MỘT workbook 3 sheet mô phỏng case BRD tăng ca: <code>Tăng ca T8</code> (40 dòng data,
+      có preamble dạng văn bản + footer <code>TỔNG</code> và dòng ký tên) · <code>Danh bạ</code> ·
+      <code>Biểu mẫu</code> (sheet template có tiêu đề văn bản + header ở dòng 2 + 1 dòng data cũ).
+      Chạy qua stack thật: ingress → Keycloak password-grant (<code>AGENTOPS_DEV_AUTH=0</code>,
+      KHÔNG bật dev-auth) → api pod → PG. Verify pod có fix bằng introspect TRƯỚC khi test.</p>
+    <ul>
+      <li><strong>R-1 / R-3</strong> — upload chưa chọn sheet ⇒ trả inventory đủ 3 sheet +
+        <code>sheet_columns</code> header từng sheet, <code>sheet_used=None</code>,
+        <code>columns=[]</code> — KHÔNG tự đọc sheet đầu.</li>
+      <li><strong>R-2 / R-5</strong> — chọn <code>Tăng ca T8</code> ⇒ đúng 5 cột của SHEET ĐÓ (vượt
+        preamble); chọn <code>Danh bạ</code> ⇒ 3 cột riêng của nó, không lẫn. Sheet không tồn tại ⇒
+        <strong>400</strong> <code>SAMPLE_UNREADABLE</code>, không im lặng đọc sheet khác.</li>
+      <li><strong>R-6</strong> — RUN reader trong pod đọc CÙNG sheet và CÙNG cột với picker
+        (invariant picker == run); sheet cấu hình bị xoá ⇒ <code>SheetNotFoundError</code> liệt kê
+        sheet hiện có. <strong>OQ-4</strong>: không cấu hình ⇒ vẫn đọc sheet đầu (tương thích ngược).</li>
+      <li><strong>R-7</strong> — <code>sheet_pattern</code> <code>Tăng ca T*</code> khớp đúng 1 sheet và
+        resolve ra cùng sheet như tên exact.</li>
+      <li><strong>R-9</strong> — ghi vào <code>Biểu mẫu</code>: 2 sheet còn lại nguyên vẹn (giá trị ô
+        byte-equal), tiêu đề văn bản + header của template giữ nguyên, dòng data cũ
+        (<code>NV999</code>) bị thay bằng data mới.</li>
+      <li><strong>R-13</strong> — ô <code>=SUM(A1:A9)</code> được ghi dạng literal (prefix
+        <code>'</code>); workbook zip-bomb 199 KB nén / 200 MB giải nén bị <strong>từ chối</strong>
+        trước khi <code>load_workbook</code> chạy (guard thêm ở Pass 2).</li>
+      <li><strong>Phát hiện thêm — đã vá ở MR!427:</strong> lần chạy ĐẦU footer không bị cắt hết
+        (<code>rows=42</code> thay vì 40). Đo được nguyên nhân: <code>csv_io._table_end</code> dừng vòng
+        cắt ở dòng ĐẦU TIÊN (từ dưới lên) đạt ngưỡng, nên dòng ký tên trải đúng 2/4 cột core
+        (<code>core_filled=[4,1,2]</code>, <code>n_core=4</code>) <em>che</em> dòng <code>TỔNG</code> bên
+        trên. Không mất data nhưng footer lọt vào bảng ⇒ op <code>sum</code>/<code>join</code> downstream
+        tính nhân đôi — chế độ hỏng thứ hai của TD-0174. <strong>Đã vá</strong> tại MR!427
+        (<code>84cc465b</code>): quét trọn vùng trailing, chốt dừng ở dòng fill đủ mọi cột core; 3 test,
+        cả hai nhánh RED-when-removed. E2E chạy lại sau fix: <code>rows=40</code>, 22/22 PASS với assert
+        nghiêm. Chiều hỏng thứ nhất (cắt oan dòng data thưa) vẫn mở trong TD-0174.</li>
+    </ul>
+    <h4>Đã vá trong vòng này</h4>
+    <ul>
+      <li><strong>[P1] Zip-bomb trên workbook template (R-13).</strong>
+        <code>template_writer.fill_template_sheet</code> nạp template UNTRUSTED bằng
+        <code>openpyxl.load_workbook</code> — dựng element tree của MỌI sheet — mà không có
+        ceiling nào: một .xlsx nhỏ nén tỉ lệ ~1000× có thể OOM pod trước khi ghi dòng đầu.
+        Thêm <code>_guard_decompressed_size</code>: stream từng member theo chunk 1 MiB, abort
+        tại ceiling <code>max(32 MB, 25 × bytes nén)</code>, KHÔNG tin declared size (bomb khai
+        báo sai). Cùng lớp guard đã có cho <code>.docx</code> (<code>doc_parser</code>, MR!423)
+        và cho metadata xlsx (MR!427). +2 test, RED-when-removed.</li>
+      <li><strong>[P1] Dry-run âm thầm kiểm trên sheet SAI.</strong>
+        <code>_intake_dry_run._sheet_frame</code> trả <code>None</code> cả khi input CÓ cấu hình
+        sheet nhưng không khớp tệp mẫu nào ⇒ caller fallback về frame first-sheet ⇒ dry-run xanh
+        trên sheet đầu trong khi RUN đọc sheet đã cấu hình, không dấu hiệu nào. Vi phạm
+        <code>harness-first.md §2</code> (no silent-wrong ở boundary). Thêm
+        <code>logger.warning</code> nêu input + sheet (không log nội dung ô); hành vi giữ nguyên
+        để không đổi kết quả dry-run — nâng thành fail-loud/surface cho user là quyết định
+        thiết kế, ghi TD-0185.</li>
+      <li><strong>[P2] Test stale sau khi đổi signature (T-3).</strong>
+        <code>detect_columns</code> nhận thêm <code>sheet_name=</code>, nhưng test double
+        <code>_boom(_path)</code> trong <code>test_routes_intake.py</code> vẫn 1 tham số ⇒
+        <code>TypeError</code> (không thuộc <code>(ValueError, ImportError)</code>) lọt ra ngoài
+        ⇒ endpoint trả <strong>500</strong> thay vì 400 như test assert. Verify: test này PASS
+        trên base <code>78b03e64</code> ⇒ regression của DAA-157. Đã sửa double thành
+        <code>**_kw</code>.</li>
+    </ul>
+    <h4>Kết quả kiểm</h4>
+    <ul>
+      <li><strong>Kiến trúc:</strong> <code>_intake_sheet_binding</code> không có nhánh
+        per-use-case; mọi resolve đi qua <code>find_sheet</code>/<code>match_sheet_pattern</code>
+        generic; tên use case chỉ ở fixture ⇒ đạt <code>architecture-conformance.md §3</code>.
+        Harness component: Context (inventory sheet) + Validation (fail-loud
+        <code>SheetNotFoundError</code>) + Governance (<code>sheet_choice</code> chặn activate).</li>
+      <li><strong>Boundary shape:</strong> đã so field-by-field 6 cặp — sample-columns response
+        ↔ <code>intakeTypes.ts</code> (<code>sheets</code>/<code>sheet_used</code>/<code>sheet_columns</code>,
+        optional đúng vì CSV không trả), <code>sheet_choice</code> unresolved ↔ FE union
+        (<code>reason</code> cover đủ 3 giá trị), <code>inputs[].sheet</code> ↔
+        <code>agent_spec.schema.json</code>, <code>params.sheet</code> ↔
+        <code>operation_kinds.schema.json</code>, deliverable
+        <code>template{input,sheet}</code> ↔ schema. <strong>Lưu ý shape dịch tên:</strong> LLM
+        schema dùng <code>template.source</code> (display name), builder đổi thành
+        <code>template.input</code> = <code>&lt;slug&gt;_upload</code> — đã có test pin
+        (<code>test_output_template_builds_xlsx_deliverable_naming_source_upload</code>).</li>
+      <li><strong>Frontend:</strong> i18n en/vi balanced (2296 = 2296, 52 key sheet/template đủ
+        cả hai); không raw palette, không <code>window.location</code>, không <code>fetch</code>
+        thô, không <code>as any</code>; component mới ≤ 300 LOC. <strong>Đã chạy đủ FE checks</strong> (sau khi
+        <code>npm install</code> chạy được — 864 package, 1 phút): <code>eslint src
+        --max-warnings=0</code> <strong>PASS</strong> 0 warning · <code>vitest</code> file test mới
+        <strong>5/5 PASS</strong> · <code>tsc --noEmit</code> <strong>2 lỗi</strong> và
+        <code>check:tokens</code> <strong>145 violation + 34 expired allowlist</strong> — cả hai
+        <strong>PRE-EXISTING</strong>, đã đo hai phía: base có 22 file/304 test đỏ, DAA-157 cũng đúng
+        22/304 và chỉ THÊM 1 file test mới 5 passed (1541→1546 test); không file nào của DAA-157 nằm
+        trong danh sách token violation. Phát hiện kèm theo: job CI <code>fe-checks</code> (mandatory)
+        hiện <strong>không thể xanh</strong> trên <code>ci</code> — ghi <strong>TD-0189 (P1)</strong>,
+        cần MR riêng dọn FE gate; không được coi <code>fe-checks</code> là bằng chứng xanh cho MR nào
+        đến khi dọn xong.</li>
+      <li><strong>Test:</strong> 322 passed / 3 skipped trên PG (excel_sheets, sheet_run_path,
+        dry_run_sheets, sample_sheets, sheet_binding, report_template, csv_io ×4, dry_run_autobind,
+        routes_intake, upload_data, artifact_data, report_delivery) → sau khi vá: 106 passed cho
+        3 file liên quan. <code>ruff check services/ scripts/</code> sạch.
+        <code>secret-scan.sh</code> trên toàn diff: <strong>CLEAN</strong>.</li>
+      <li><strong>Code-health:</strong> gate còn 6 BLOCKED (đã đỏ TRƯỚC rebase, không do rebase):
+        <code>draftReducer.ts</code> 503, <code>csv_io.py</code> 1236 &gt; 1226 (DAA-157 thêm
+        +17/−7 khi thread <code>sheet_name</code>), <code>intake_schema_defs</code>,
+        <code>intake_builder</code>, <code>_intake_dry_run</code>, <code>routes_intake</code> —
+        TD-0176..0178 đã ghi; phải chốt trước khi mở MR cho DAA-157.</li>
+    </ul>
+    <h4>Còn nợ (ledger)</h4>
+    <p>TD-0184 (gate <code>sheet_choice</code> degrade im lặng khi mất inventory) ·
+      TD-0185 (dry-run/sheet mismatch nên surface cho user, không chỉ log) ·
+      TD-0186 (ceiling giải nén 25× là phỏng đoán, cần đo p99 workbook thật; bytes NÉN vẫn nạp
+      full vào RAM) · TD-0187 (nhóm silent-drop nhỏ trong <code>_intake_sheet_binding</code> +
+      <code>SheetInfo.index</code> đánh lại sau khi lọc chart sheet).</p>
+  </section>
+
+</div>
+</body>
+</html>

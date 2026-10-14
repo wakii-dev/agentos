@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Multi-user Browser Record/Replay Isolation · AgentOps</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f7; --paper: #ffffff; --paper-2: #fafafb;
+    --ink: #1d1d1f; --ink-2: #2c2c2e; --muted: #6e6e73;
+    --line: #d2d2d7; --line-soft: #e5e5ea;
+    --accent: #007a78; --accent-soft: #eaf6f5;
+    --ok: #166534; --ok-bg: #dcfce7; --warn: #92400e; --warn-bg: #fef3c7;
+    --err: #991b1b; --err-bg: #fee2e2; --info: #1e40af; --info-bg: #dbeafe;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111113; --paper: #1c1c1e; --paper-2: #2c2c2e;
+      --ink: #f5f5f7; --ink-2: #e5e5e7; --muted: #98989d;
+      --line: #3a3a3c; --line-soft: #2c2c2e;
+      --accent: #00b3b0; --accent-soft: #0d2e2d;
+      --ok: #4ade80; --ok-bg: #052e16; --warn: #fbbf24; --warn-bg: #451a03;
+      --err: #f87171; --err-bg: #450a0a; --info: #60a5fa; --info-bg: #172554;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 56px 32px 96px; }
+  .eyebrow { text-transform: uppercase; letter-spacing: 0.08em; font-size: 12px; font-weight: 600; color: var(--accent); margin-bottom: 8px; }
+  h1 { font-size: 40px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 16px; line-height: 1.1; }
+  .lede { font-size: 18px; color: var(--ink-2); max-width: 880px; margin: 0; }
+  .meta { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line-soft); font-size: 14px; color: var(--muted); }
+  .meta strong { color: var(--ink); font-weight: 600; margin-right: 6px; }
+  section { margin-top: 56px; }
+  h2 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 8px; display: flex; align-items: baseline; gap: 12px; }
+  h2 .num { color: var(--muted); font-weight: 500; font-size: 20px; }
+  h3 { font-size: 18px; font-weight: 600; margin: 28px 0 10px; }
+  h4 { font-size: 14px; font-weight: 600; margin: 18px 0 6px; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
+  p { margin: 0 0 12px; color: var(--ink-2); }
+  ul, ol { padding-left: 22px; margin: 0 0 14px; }
+  li { margin: 5px 0; color: var(--ink-2); }
+  code { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line-soft); color: var(--ink); }
+  pre { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 16px 18px; border-radius: 10px; border: 1px solid var(--line-soft); overflow-x: auto; line-height: 1.5; }
+  pre code { background: transparent; border: none; padding: 0; }
+  .card { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 14px; padding: 20px 24px; margin: 14px 0; }
+  .card.accent { border-left: 3px solid var(--accent); }
+  .card.warn { border-left: 3px solid var(--warn); background: var(--warn-bg); }
+  .card.warn p, .card.warn li { color: var(--warn); }
+  .card.err { border-left: 3px solid var(--err); background: var(--err-bg); }
+  .card.err p, .card.err li, .card.err strong { color: var(--err); }
+  .card.ok { border-left: 3px solid var(--ok); background: var(--ok-bg); }
+  .card.ok p, .card.ok li, .card.ok strong { color: var(--ok); }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; background: var(--paper); border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  th { background: var(--paper-2); font-weight: 600; font-size: 12px; color: var(--ink); text-transform: uppercase; letter-spacing: 0.04em; }
+  tr:last-child td { border-bottom: none; }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.err { background: var(--err-bg); color: var(--err); }
+  .pill.out { background: var(--paper-2); color: var(--muted); border: 1px solid var(--line-soft); }
+  .pill.p0 { background: var(--err-bg); color: var(--err); }
+  .pill.p1 { background: var(--warn-bg); color: var(--warn); }
+  .pill.p2 { background: var(--info-bg); color: var(--info); }
+  .req { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--accent); }
+  .decision-rationale { background: var(--accent-soft); border-radius: 10px; padding: 12px 16px; margin: 12px 0; font-size: 14px; }
+  details { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 10px; padding: 12px 16px; margin: 10px 0; }
+  details summary { font-weight: 600; cursor: pointer; color: var(--ink); }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 4px; font-family: var(--font-mono); font-size: 11px; font-weight: 600; background: var(--paper-2); border: 1px solid var(--line-soft); color: var(--ink-2); margin-right: 6px; }
+  .ascii { font-family: var(--font-mono); font-size: 12px; background: var(--paper-2); padding: 14px; border-radius: 10px; border: 1px solid var(--line-soft); white-space: pre; overflow-x: auto; line-height: 1.4; }
+  .toc { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 12px; padding: 16px 20px; margin-bottom: 32px; font-size: 14px; }
+  .toc a { color: var(--accent); text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="eyebrow">Spec · Architecture · Recording / Sessions · Scale</div>
+  <h1>Multi-user Browser Record/Replay Isolation</h1>
+  <p class="lede">Cho phép <strong>nhiều user đồng thời</strong> record (dạy) và replay agent browser-recording. Hôm nay browser chạy <strong>in-process trên 1 pod API duy nhất</strong> với cap cứng 1 phiên record toàn hệ thống — user thứ 2 bị 429. Spec này tách Chromium ra khỏi event-loop API sang một lớp browser cô lập theo phiên, có thể scale ngang. <strong>Phần auth/ownership đã xong</strong> (recording-session-auth-model.html); đây là nửa <strong>compute-isolation</strong> còn lại.</p>
+  <div class="meta">
+    <span><strong>Slug:</strong> <code>browser-record-multiuser-isolation</code></span>
+    <span><strong>Date:</strong> 2026-06-15</span>
+    <span><strong>Owner:</strong> BE (routes_recording, browser_session, browser_worker) · Platform (helm chart, k8s RBAC) · FE (RecordingStudio WS)</span>
+    <span><strong>Risk:</strong> High — credential-bearing browsers + tenant isolation + new k8s surface</span>
+    <span><strong>Status:</strong> <span class="pill ok">IMPLEMENTED + LIVE-VERIFIED (T-1..T-10, MR !219–!223)</span> · flag OFF default · pre-prod-enable gates in §8</span>
+  </div>
+</header>
+
+<div class="toc">
+  <strong>Mục lục:</strong>
+  <a href="#changelog">Changelog</a> ·
+  <a href="#context">Context</a> ·
+  <a href="#requirements">Requirements</a> ·
+  <a href="#design">Design</a> ·
+  <a href="#tasks">Tasks</a> ·
+  <a href="#verification">Verification</a> ·
+  <a href="#open-questions">Open Questions</a> ·
+  <a href="#references">References</a> ·
+  <a href="#reviewer-log">Reviewer Log</a>
+</div>
+
+<section id="changelog">
+<h2><span class="num">§0</span> Changelog</h2>
+<ul>
+  <li><b>2026-06-15 (sau)</b> — User chốt <b>OQ-1 = Design A (Pool)</b>; OQ-2/3/4 lock theo default (cap 3 record+5 test-run/tenant, registry Postgres, R-03 tách). Design §3 lock sang A; B hạ xuống Phase-2 hardening note. Chờ approve 3 gates để implement.</li>
+  <li><b>2026-06-15</b> — Spec tạo. Nguồn: workflow <b>Understand 5-agent</b> map toàn bộ record/replay arch (capture path, replay path, session/vault/RBAC, deployment/concurrency, prior-art/ADR) + Context7-verify Playwright Python remote-browser (<code>connect</code>/<code>bind</code>) và Kubernetes Python client (<code>create_namespaced_pod</code> + RBAC). Tracked task #42. <b>2 phát hiện lớn đính chính giả định ban đầu</b> (xem Context).</li>
+</ul>
+</section>
+
+<section id="context">
+<h2><span class="num">§1</span> Context — hiện trạng (đã verify trong code)</h2>
+
+<div class="card err">
+<p><b>Đính chính #1 — pod <code>agentops-worker-browser</code> là VESTIGIAL (chết).</b> Nó KHÔNG xử lý record lẫn replay. Không có k8s Service, không bind port, queue là <code>asyncio.Queue</code> in-process không ai feed được từ ngoài (<code>fetch_agent.py</code> ghi rõ "NO production submitter — test only"). Pod này boot Chromium rồi idle vĩnh viễn. Đừng tốn công "scale browser-worker replicas" — nó vô tác dụng.</p>
+<p><b>Đính chính #2 — "RBAC is the blocker" = KUBERNETES RBAC, không phải app-RBAC.</b> App-auth (ai được record, ownership per-user, tenant per-chain, agent-binding, R-03 service-principal replay) <b>ĐÃ XONG</b> trong <code>recording-session-auth-model.html</code> (Pass 8 APPROVED, 85 tests). Blocker thật: để spawn pod-per-session cần ServiceAccount + Role (create/get/delete pods+jobs+logs) + RoleBinding + <code>serviceAccountName</code> trên api Deployment — <b>hiện ZERO object RBAC trong mọi helm chart</b> (grep-confirmed). Primitive spawn duy nhất là gVisor codegen-Job (<code>_k8s_client.py</code>/<code>sandbox.py</code>), locked-down, không hợp cho browser tương tác.</p>
+</div>
+
+<h3>Ba nơi launch Chromium hôm nay</h3>
+<table>
+<thead><tr><th>Đường</th><th>Chạy ở đâu</th><th>Giới hạn đồng thời</th><th>Vấn đề</th></tr></thead>
+<tbody>
+<tr><td><b>Record (dạy)</b> — live capture qua WS</td><td><b>Pod API</b>, in-process, 1 event-loop (<code>routes_recording.py:141</code> → <code>BrowserSession.start</code>)</td><td>Cap cứng <code>max_concurrent_recordings=1</code> → 429 RECORDING_BUSY toàn hệ thống (không per-user/tenant)</td><td>Browser ngốn event-loop API; 2 phiên "freeze nhau" (comment PHASE-0); state sống trong RAM 1 pod (<code>_active_recordings</code>) → WS phải về đúng pod đó</td></tr>
+<tr><td><b>Test-run</b> — replay kiểm tra recording</td><td><b>Pod API</b>, in-process asyncio task</td><td>Cap <code>max_concurrent_test_runs=2</code> → 429 TEST_RUN_BUSY (global, không per-user)</td><td>Chromium nặng trong pod API; cùng chia event-loop với mọi REST/SSE</td></tr>
+<tr><td><b>Run-path replay</b> — workflow fetch step</td><td><b>Pod Temporal default-worker</b>, in-process per-invocation Chromium (<code>recording_fetch.py:122</code>)</td><td><code>max_concurrent_activities=20</code> + RAM</td><td>Ít vỡ nhất (đã activity-side, worker có HPA); nhưng N Chromium chen 1 pod → OOM là trần thật</td></tr>
+</tbody>
+</table>
+
+<h3>Đã có sẵn (không phải xây lại)</h3>
+<ul>
+  <li><span class="req">PHASE 0</span> cap đồng thời (MR !148) — chặn 429 thay vì crash/leak.</li>
+  <li><span class="req">App-auth</span> per-user ownership + agent-binding + R-03 service-principal replay + tenant-from-chain fail-closed (<code>recording-session-auth-model.html</code>, shipped).</li>
+  <li><span class="req">Vault key parity</span> — <code>AGENTOPS_VAULT_KEY</code> Fernet giống nhau trên api+worker+browser pods (verified-live 2026-06-05).</li>
+  <li><span class="req">Protocol</span> record = CDP screencast (JPEG frames) qua WS + input injection; capture → storage_state + JWT scrape → SessionVault (Postgres, mã hoá Fernet).</li>
+</ul>
+
+<h3>Sơ đồ hiện tại (vấn đề)</h3>
+<div class="ascii">  User A ─ws─┐                          ┌─ 1 Chromium (A) ┐
+  User B ─ws─┤  ┌──────────────────┐   │                 │ tất cả trong
+  User C ─ws─┴─▶│  POD API (1 only) │──▶├─ (B) 429 BUSY!  │ MỘT event-loop,
+              │  uvicorn 1 process │   │                 │ MỘT pod
+              │  _active_recordings│   └─ (C) 429 BUSY!  ┘
+              └──────────────────┘
+  → record cap = 1 toàn hệ thống; WS sticky tới pod RAM; không scale được.</div>
+</section>
+
+<section id="requirements">
+<h2><span class="num">§2</span> Requirements <span class="pill warn">Gate 1 — chờ approve</span></h2>
+<table>
+<thead><tr><th>ID</th><th>Yêu cầu (acceptance)</th><th>P</th></tr></thead>
+<tbody>
+<tr><td><span class="req">R-1</span></td><td><b>N user record đồng thời.</b> ≥ 3 user (khác/ cùng tenant) cùng dạy một lúc, mỗi người có browser riêng, không ai bị 429 cho tới khi chạm trần dung lượng cấu hình (per-pool/per-tenant cap, KHÔNG phải global=1).</td><td>P0</td></tr>
+<tr><td><span class="req">R-2</span></td><td><b>N user test-run/replay đồng thời</b> tương tự — cap theo dung lượng, đếm per-user/tenant, không global=2.</td><td>P1</td></tr>
+<tr><td><span class="req">R-3</span></td><td><b>Cô lập compute.</b> Một phiên crash/treo/ngốn-RAM KHÔNG kéo các phiên khác chậm/chết; mỗi phiên có browser context riêng (cookie jar/storage tách biệt).</td><td>P0</td></tr>
+<tr><td><span class="req">R-4</span></td><td><b>Browser rời khỏi event-loop API.</b> Pod API không còn host Chromium tương tác — REST/SSE không bị stutter khi có người record.</td><td>P0</td></tr>
+<tr><td><span class="req">R-5</span></td><td><b>Giữ nguyên mọi invariant bảo mật:</b> vault key parity; tenant từ <code>chain</code> claim fail-closed; per-user ownership; agent-binding replay; gate <code>recording.manage</code> tại điểm spawn (không chỉ HTTP edge); internal bearer <code>BROWSER_WORKER_INTERNAL_TOKEN</code>. Cross-tenant đọc session → 403.</td><td>P0</td></tr>
+<tr><td><span class="req">R-6</span></td><td><b>WS routing đúng phiên.</b> Live <code>/stream</code> + <code>/sessions/{id}/browser</code> WS phải tới đúng browser đang giữ phiên, kể cả khi API scale &gt;1 replica về sau (sticky qua registry, không dựa RAM 1 pod).</td><td>P1</td></tr>
+<tr><td><span class="req">R-7</span></td><td><b>Feature-flag, fallback an toàn.</b> Cờ <code>recording_isolation_enabled</code> mặc định OFF → giữ nguyên đường in-process cũ. Bật per-tenant. Tắt cờ = về hành vi PHASE-0 hiện tại, zero regression.</td><td>P0</td></tr>
+<tr><td><span class="req">R-8</span></td><td><b>Vòng đời + dọn rác.</b> Browser/pod/context bị teardown khi stop / WS disconnect / crash / idle-timeout; không leak (đếm active = 0 sau khi mọi phiên đóng). Giới hạn tài nguyên mỗi phiên (mem/cpu).</td><td>P0</td></tr>
+<tr><td><span class="req">R-9</span></td><td><b>Observability.</b> Metric Prometheus: số phiên active (record/replay), spawn latency, teardown, lỗi, theo tenant. Vào <code>/metrics</code> sẵn có.</td><td>P2</td></tr>
+<tr><td><span class="req">R-10</span></td><td><b>Không phá Temporal determinism.</b> Run-path replay vẫn ở activity-side (không đưa browser-connect vào workflow body trừ khi qua <code>execute_activity(task_queue=…)</code> đã có route-flag).</td><td>P0</td></tr>
+</tbody>
+</table>
+</section>
+
+<section id="design">
+<h2><span class="num">§3</span> Design <span class="pill warn">Gate 2 — chờ approve (kèm OQ-1)</span></h2>
+
+<p>Cốt lõi: tách Chromium ra <b>browser-execution layer</b> riêng, định địa chỉ theo <code>session_id</code>. Hai kiến trúc, khác nhau ở <b>đơn vị cô lập</b> và <b>chi phí vận hành</b>. Context7 đã verify cả hai khả thi.</p>
+
+<h3>Design A — Browser-server POOL <span class="pill ok">Recommended (Phase 1)</span></h3>
+<div class="card accent">
+<p><b>Tái sinh pod <code>agentops-worker-browser</code> đang chết</b> thành một Playwright <b>browser-server pool</b>: Deployment <code>replicas=N</code>, mỗi pod chạy browser-server expose ws endpoint, đứng sau một k8s <b>Service</b>. API/worker <b>không launch Chromium nữa</b> mà <code>p.chromium.connect(ws://browser-pool)</code> theo từng phiên → mỗi phiên một <b>browser context cô lập</b>. API <b>proxy</b> WS screencast/input tới context đó (không giữ browser trong loop). Registry <code>session_id → pool-endpoint</code> (Postgres/Redis) cho sticky routing (R-6).</p>
+</div>
+<div class="ascii">  User A ─ws─┐    ┌─────────────┐  connect()  ┌──────────────────────┐
+  User B ─ws─┼───▶│  POD API    │────────────▶│ browser-pool Service  │
+  User C ─ws─┘    │ (proxy WS,  │   per-sess  │  ┌pod1┐ ┌pod2┐ ┌pod3┐ │
+                  │  no Chromium)│   context   │  │ctxA│ │ctxB│ │ctxC│ │
+                  └─────────────┘             │  └────┘ └────┘ └────┘ │
+                       │ registry            └──────────────────────┘
+                  session→endpoint (sticky)   N pods, scale ngang, HPA</div>
+<table>
+<thead><tr><th>Ưu</th><th>Nhược</th></tr></thead>
+<tbody>
+<tr><td>✓ <b>Né đúng blocker</b> — pool là Deployment thường, KHÔNG cần k8s pod-spawn RBAC.<br>✓ Tái dùng pod đã có (chỉ đổi entrypoint thành browser-server).<br>✓ Không có spin-up latency mỗi phiên (pool nóng sẵn).<br>✓ Chuẩn công nghiệp (Playwright grid / browserless).<br>✓ Scale ngang bằng HPA.</td><td>✗ Cô lập mức <b>context</b>, không phải OS — N context chia 1 browser-server process/pod. Exploit browser cấp process (hiếm) có thể chạm context khác cùng pod.<br>✗ Cần cap per-pod để 1 pod không ôm quá nhiều context.</td></tr>
+</tbody>
+</table>
+
+<h3>Design B — Pod-per-session (ephemeral k8s pod)</h3>
+<div class="card">
+<p>API dùng kubernetes-client <code>create_namespaced_pod</code> spawn <b>một pod browser riêng mỗi phiên record</b>, chờ Ready, đẩy storage_state qua control-channel (không qua env/Secret), proxy WS tới pod, teardown khi stop. Cô lập <b>OS-level</b> tuyệt đối.</p>
+</div>
+<table>
+<thead><tr><th>Ưu</th><th>Nhược</th></tr></thead>
+<tbody>
+<tr><td>✓ Cô lập OS mạnh nhất — blast-radius = 1 phiên; resource limit cứng/pod; hợp ranh giới bảo mật credential.<br>✓ Là lựa chọn user đã chọn trước đây ("FULL pod-per-session").</td><td>✗ <b>Cần k8s RBAC mới</b> (SA + Role pods/jobs/logs + RoleBinding + <code>serviceAccountName</code>) — surface bảo mật mới, hiện chưa có.<br>✗ Spin-up latency ~2–5s/phiên.<br>✗ Control-plane phức tạp (lifecycle, leak-GC, readiness, pod→WS proxy).<br>✗ Pod browser tương tác cần rootfs ghi được — KHÁC gVisor Job locked-down hiện có.</td></tr>
+</tbody>
+</table>
+
+<h3>Khuyến nghị (đưa vào OQ-1 để chốt)</h3>
+<div class="decision-rationale">
+<b>Phase 1 = Design A (pool)</b> vì né đúng blocker (k8s-RBAC), tái sinh pod chết, ship nhanh, cô lập-context đủ cho tenant (Playwright context tách cookie/storage; mỗi context chỉ giữ 1 phiên credential tại một thời điểm). <b>Phase 2 = Design B</b> như hardening tuỳ chọn (spec riêng) nếu cần ranh giới OS cho tenant nhạy cảm nhất — lúc đó mới thêm k8s-RBAC. <b>Lưu ý tradeoff bảo mật cho user quyết (OQ-1):</b> credential là dữ liệu nhạy cảm + dự án có hard-tenant-isolation → nếu ưu tiên ranh giới OS hơn tốc độ, có thể chọn B ngay (chấp nhận thêm k8s-RBAC + latency). Record là phiên tương tác dài (phút) nên 2–5s spin-up không đáng kể — đây là lý do hợp lệ để chọn B nếu muốn.</div>
+
+<h3>Cross-cutting (chung cả A/B)</h3>
+<ul>
+  <li><b>Cap mới:</b> bỏ global=1; đếm per-tenant + per-pool-capacity. <code>config.py</code> Settings (KHÔNG <code>os.getenv</code> rải rác).</li>
+  <li><b>Registry phiên:</b> <code>session_id → {endpoint/pod, tenant, owner, started_at}</code> ngoài RAM (Postgres bảng mới <code>recording_sessions_live</code> hoặc Redis TTL) → WS sticky + GC.</li>
+  <li><b>WS proxy:</b> API nhận WS client → mở WS nội bộ tới browser-execution (connect/CDP) → bơm 2 chiều; re-check <code>recording.manage</code> + tenant tại điểm proxy (R-5).</li>
+  <li><b>storage_state:</b> đẩy vào browser-execution qua kênh điều khiển sau Ready; vault.get giữ nguyên gate (service principal + binding + tenant).</li>
+  <li><b>Run-path replay:</b> đổi <code>recording_fetch.py</code> launch-in-worker → <code>connect()</code> tới pool (giữ activity-side, R-10).</li>
+  <li><b>Flag:</b> <code>recording_isolation_enabled</code> (per-tenant, default OFF) — ON dùng pool/pod, OFF dùng in-process cũ.</li>
+</ul>
+</section>
+
+<section id="tasks">
+<h2><span class="num">§4</span> Tasks (DAG) <span class="pill warn">Gate 3 — chờ approve (sau khi chốt OQ-1)</span></h2>
+<p>Giả định OQ-1 = Design A (pool). Nếu chọn B, T-3/T-4 thay bằng k8s-RBAC + pod-controller (ghi nhánh B bên dưới).</p>
+<table>
+<thead><tr><th>ID</th><th>Task</th><th>Phụ thuộc</th><th>Owner</th></tr></thead>
+<tbody>
+<tr><td><span class="req">T-1</span></td><td>Settings + flag: <code>recording_isolation_enabled</code>, per-tenant caps, pool endpoint config (vào <code>config.py</code> Settings).</td><td>—</td><td>BE</td></tr>
+<tr><td><span class="req">T-2</span></td><td>Registry phiên live (bảng <code>recording_sessions_live</code> + migration idempotent, tenant-scoped) + GC idle-timeout.</td><td>T-1</td><td>BE</td></tr>
+<tr><td><span class="req">T-3</span></td><td>Browser-server pool: đổi entrypoint <code>agentops-worker-browser</code> → Playwright browser-server; thêm k8s <b>Service</b> + readiness; helm values (replicas, HPA, resources, VAULT_KEY envFrom).</td><td>T-1</td><td>Platform</td></tr>
+<tr><td><span class="req">T-4</span></td><td>Connect-layer: module <code>browser_pool_client</code> — <code>chromium.connect(ws://pool)</code> + new_context cô lập + map session→endpoint; thay <code>BrowserSession.start</code> in-process bằng connect khi flag ON.</td><td>T-3, T-2</td><td>BE</td></tr>
+<tr><td><span class="req">T-5</span></td><td>WS proxy: <code>routes_recording.py</code> /stream + <code>routes_sessions.py</code> /browser proxy tới pool thay vì giữ browser in-loop; re-check RBAC+tenant tại proxy.</td><td>T-4</td><td>BE</td></tr>
+<tr><td><span class="req">T-6</span></td><td>Bỏ global cap=1/2 → per-tenant + per-pool-capacity (giữ 429 khi thật sự đầy).</td><td>T-2</td><td>BE</td></tr>
+<tr><td><span class="req">T-7</span></td><td>Run-path replay: <code>recording_fetch.py</code> dùng connect-to-pool (activity-side, R-10).</td><td>T-4</td><td>BE</td></tr>
+<tr><td><span class="req">T-8</span></td><td>Teardown/GC: đóng context khi stop/disconnect/crash/idle; metric active=0 sau cùng (R-8).</td><td>T-4</td><td>BE</td></tr>
+<tr><td><span class="req">T-9</span></td><td>Metrics R-9 + dashboard; load-test 3+ phiên đồng thời (E2E thật trên kind).</td><td>T-5,T-7,T-8</td><td>BE/Platform</td></tr>
+<tr><td><span class="req">T-10</span></td><td>Senior review (Fable5) + §6 scan (Opus) + cập nhật <code>recording-session-auth-model.html</code> cross-link.</td><td>tất cả</td><td>—</td></tr>
+</tbody>
+</table>
+<details><summary>Nhánh B (nếu OQ-1 = pod-per-session) — thay T-3/T-4</summary>
+<ul>
+  <li>T-3b: k8s RBAC — ServiceAccount cho api + Role (create/get/delete pods, pods/log; jobs nếu Job-based) + RoleBinding + <code>serviceAccountName</code> trên api Deployment. (Đây là surface bảo mật mới — cần §6 scan kỹ.)</li>
+  <li>T-4b: Pod controller — mở rộng <code>_k8s_client.py</code>: build pod manifest browser tương tác (rootfs ghi được, resource limit, VAULT_KEY, label tenant/owner), <code>create_namespaced_pod</code> + watch Ready + push storage_state + teardown + leak-GC (reconcile orphan pods theo nhãn).</li>
+</ul>
+</details>
+</section>
+
+<section id="verification">
+<h2><span class="num">§5</span> Verification</h2>
+<ul>
+  <li><b>R-1/R-2 thật:</b> script Playwright/k6 mở 3 phiên record + 3 test-run đồng thời trên kind → tất cả Ready, không 429, frames chạy đều (đo p95 frame latency không degrade khi tăng từ 1→3).</li>
+  <li><b>R-3 cô lập:</b> kill 1 context giữa chừng → 2 phiên còn lại không bị ảnh hưởng (frames tiếp tục).</li>
+  <li><b>R-4:</b> trong lúc 3 phiên record, đo latency REST/SSE của API không tăng (browser không còn trên loop API).</li>
+  <li><b>R-5 bảo mật:</b> user tenant X không proxy được vào phiên tenant Y (403); reuse session_ref sai owner → 403; vault.get vẫn gate service-principal+binding+tenant. <b>§6-style adversarial.</b></li>
+  <li><b>R-7:</b> flag OFF → hành vi PHASE-0 y nguyên (regression suite recording cũ pass).</li>
+  <li><b>R-8:</b> sau khi đóng mọi phiên + WS disconnect đột ngột → đếm context/pod active = 0 (không leak); idle-timeout teardown.</li>
+  <li><b>R-10:</b> usecase6-style real-Temporal run với recording-fetch qua pool — replay đúng, determinism không vỡ.</li>
+  <li>Toàn bộ qua: per-wave gate (unit/integration + E2E kind) → senior review Fable5 → §6 scan Opus → branch→MR→merge ci.</li>
+</ul>
+</section>
+
+<section id="open-questions">
+<h2><span class="num">§6</span> Open Questions</h2>
+<table>
+<thead><tr><th>ID</th><th>Câu hỏi</th><th>Đề xuất</th></tr></thead>
+<tbody>
+<tr><td><span class="req">OQ-1</span> <span class="pill ok">RESOLVED</span></td><td><b>Kiến trúc cô lập: Pool (A) hay Pod-per-session (B)?</b></td><td><b>= A (Pool)</b> — user chọn 2026-06-15. B → Phase-2 hardening (spec riêng, ngoài scope này). Design §3 đã lock theo A.</td></tr>
+<tr><td><span class="req">OQ-2</span> <span class="pill ok">LOCKED</span></td><td><b>Cap per-tenant + trần pool.</b></td><td><b>Chốt khởi điểm:</b> 3 record + 5 test-run/tenant; pool 3 pod × 8 context (Settings, tinh chỉnh theo load-test R-9).</td></tr>
+<tr><td><span class="req">OQ-3</span> <span class="pill ok">LOCKED</span></td><td><b>Registry phiên ở đâu?</b></td><td><b>= Postgres</b> (SoT đã có; record không cao tần). Redis để dành nếu cần TTL/throughput.</td></tr>
+<tr><td><span class="req">OQ-4</span> <span class="pill ok">LOCKED</span></td><td><b>Gộp R-03 cutover vào đây?</b></td><td><b>= Tách.</b> R-03 là app-layer replay-auth, không chặn pool isolation; làm song song nếu tiện.</td></tr>
+</tbody>
+</table>
+</section>
+
+<section id="references">
+<h2><span class="num">§7</span> References</h2>
+<ul>
+  <li><b>Sibling spec (auth half, SHIPPED):</b> <code>docs/specs/recording-session-auth-model.html</code> — ownership/binding/R-03.</li>
+  <li><b>Prior-art (deferred):</b> <code>docs/_archive/plans-completed/agent-browser-recording-plan.html</code> §7 (risk "1 pod = 1 active session", P3 out-of-scope); <code>docs/devops-deployment/production-deployment-runbook.md</code> §2.7 (browser-worker SPOF).</li>
+  <li><b>Code anchors:</b> <code>routes_recording.py:57,71-85,141-148,296-372</code> · <code>routes_sessions.py:381-460</code> · <code>browser_session.py:52-92,231-261</code> · <code>browser_worker.py:155,300-366,490-495</code> · <code>recording_fetch.py:95-128</code> · <code>session_vault.py:54-185</code> · <code>_k8s_client.py</code> + <code>sandbox.py</code> · <code>infra/helm/agentops-worker/</code>.</li>
+  <li><b>Context7-verified:</b> Playwright Python <code>chromium.connect(ws_endpoint)</code> / <code>connect_options.wsEndpoint</code> / <code>browser.bind()</code> (remote browser, isolated contexts); Kubernetes Python client <code>CoreV1Api.create_namespaced_pod</code> + <code>read_namespaced_pod_log</code> + <code>load_incluster_config</code> + RBAC Role/RoleBinding.</li>
+  <li><b>Memory:</b> <code>project_browser_record_multiuser_debt</code> (task #42), <code>project_three_issues_2026_06_11</code> (Issue #1, Phase-0 MR !148), <code>project_browser_worker_vault_key</code> (key parity).</li>
+</ul>
+</section>
+
+<section id="reviewer-log">
+<h2><span class="num">§8</span> Reviewer Log</h2>
+<p><b>Pass 0 — 2026-06-15</b> — Spec drafted từ 5-agent Understand map + Context7. Chưa review code (chưa implement). Chờ user approve Gate 1 (Requirements) → Gate 2 (Design + OQ-1) → Gate 3 (Tasks).</p>
+<p><b>Pass 1 — 2026-06-15</b> — User chốt OQ-1=A (Pool) + OQ-2/3/4 lock. Design lock sang A; Tasks T-1..T-10 (nhánh B → Phase-2 note). Sẵn sàng implement khi user approve 3 gates.</p>
+<p><b>Pass 2 — 2026-06-15</b> — <b>IMPLEMENTED + LIVE-VERIFIED</b> (MR !219–!222 + T-10 fix). T-1..T-9 + T-6b done; flag OFF default = zero regression (11 recording tests green). Live proofs: registry store PG-tested; pool 3 concurrent isolated browsers; record path <code>_pooled=True</code>; load-test 3 concurrent + per-tenant cap; api boots clean. <b>T-10 = 3-agent review</b> (scan CLEAN; senior+security NEEDS_CHANGES). <b>FIXED:</b> [P0] pool NetworkPolicy (unauth run-server was reachable cluster-wide → ingress restricted to API only); [P1] least-privilege (pool stops mounting vault secret); [P2] atomic per-tenant admission (advisory-lock <code>try_admit</code>, verified 5-concurrent/cap-3→3 no overshoot); [P3] partial-failure rollback + WS touch await.</p>
+<div class="card warn">
+<p><b>PRE-PROD-ENABLE GATES (deferred from T-10 review — required BEFORE flipping <code>recording_isolation_enabled</code> ON in a shared/prod namespace; harmless while OFF):</b></p>
+<ul>
+  <li><b>[P1] Non-root pool.</b> The pool runs <code>run-server</code> as ROOT (browsers live in root's <code>/root/.cache</code> on the worker image) in a hardened container (drop ALL caps, seccomp, writable-rootfs-only). Restore non-root via <code>PLAYWRIGHT_BROWSERS_PATH</code> to a UID-1000-readable path in <code>worker.Dockerfile</code> (affects replay too → test).</li>
+  <li><b>[P1/P2] R-2 test-run + login-capture WS per-tenant cap.</b> Test-run/login-capture browsers DO move to the pool, but the test-run cap stays the global=2 (<code>_MAX_CONCURRENT_TEST_RUNS</code>); wire them through <code>try_admit(kind='test_run')</code> + registry for true per-tenant limits.</li>
+  <li><b>[P2] R-6 sticky WS across API replicas.</b> <code>set_routing</code>/<code>context_ref</code> recorded but the live WS still keys off in-RAM <code>_active_recordings</code> → only correct at api <code>replicaCount=1</code> (the current SSE-bus pin). Implement WS re-attach via <code>live.get</code> on a local miss before scaling api &gt;1.</li>
+  <li><b>[P2] R-9 metrics.</b> Add Prometheus active-sessions / connect-latency / GC-reap / error metrics to <code>/metrics</code> before load-testing at scale.</li>
+  <li><b>[P3] Closing-row sweep.</b> Rows can stick at <code>status='closing'</code> if the reaper dies between mark + close; add a stale-closing sweep (or DELETE…RETURNING in <code>gc_idle</code>).</li>
+</ul>
+</div>
+</section>
+
+</div>
+</body>
+</html>

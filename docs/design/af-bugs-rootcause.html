@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>SDD — AF-team root-cause fixes (2.1–2.4)</title>
+<style>
+:root{--bg:#f5f5f7;--card:#fff;--ink:#1d1d1f;--sub:#5a5a60;--line:#e3e3e8;--acc:#0066cc;--ok:#1d8a4e;--warn:#9a5800;--bad:#b32218;--code:#f0f0f3}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#161618;--ink:#f5f5f7;--sub:#9b9ba1;--line:#28282c;--acc:#3a9bff;--ok:#30d158;--warn:#ff9f0a;--bad:#ff453a;--code:#161618}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.62 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:980px;margin:0 auto;padding:44px 26px 90px}
+h1{font-size:29px;font-weight:680;letter-spacing:-.02em;margin-bottom:4px}
+h2{font-size:20px;font-weight:640;margin:30px 0 10px;padding-top:18px;border-top:1px solid var(--line)}
+h3{font-size:15.5px;font-weight:620;margin:16px 0 6px}
+p,li{color:var(--ink)}.sub{color:var(--sub)}
+code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:.84em;background:var(--code);padding:1px 6px;border-radius:6px;border:1px solid var(--line)}
+pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:13px 15px;overflow:auto;font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:12.5px;line-height:1.5;margin:10px 0}
+ul,ol{margin:8px 0 8px 22px}li{margin:5px 0}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px}
+th,td{border:1px solid var(--line);padding:8px 11px;text-align:left;vertical-align:top}
+th{background:color-mix(in srgb,var(--acc) 6%,var(--card));font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--sub)}
+.tldr{background:color-mix(in srgb,var(--acc) 7%,var(--card));border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:0 14px 14px 0;padding:16px 18px;margin:14px 0}
+.ok{color:var(--ok);font-weight:600}.bad{color:var(--bad);font-weight:600}.warn{color:var(--warn);font-weight:600}
+.done::before{content:"✅ ";}.todo::before{content:"☐ ";}.gate::before{content:"⏳ ";}
+.muted{color:var(--sub);font-size:13px}
+</style></head>
+<body><div class="wrap">
+
+<h1>SDD — AF-team root-cause fixes (2.1–2.4)</h1>
+<p class="sub">Software Design Document · <code>frt-aix-bo</code> · 2026-06-30 · slug <code>af-bugs-rootcause</code> · generic / kiến-trúc / root-cause, no per-case hardcode</p>
+
+<div class="tldr">
+4 bug do team AF phát hiện, đều root-cause tầng code. Sửa <b>generic tier</b> (không adhoc): 2.1 bind newest-wins (1 hàm), 2.4 docx tables qua shared helper, 2.3 taught-status single-source qua shared resolver, 2.2 session liveness 3 lớp. Tests <b>109 passed</b>; lớp browser-probe của 2.2 <b>E2E-gated</b> (cluster, không mock được — đúng như team note).
+</div>
+
+<h2>2.1 — Đổi phiên nhưng vẫn dùng phiên cũ</h2>
+<p><b>Root cause:</b> <code>session_vault.bind_agent</code> dùng <code>ON CONFLICT (session_key, agent_id) DO NOTHING</code> → re-bind không cập nhật <code>bound_at</code>. Resolver "newest wins" (<code>ORDER BY b.bound_at DESC</code> ở <code>session_preflight.browser_recording_bindings</code> + <code>session_vault</code>) → phiên chọn lại giữ bound_at cũ → thua.</p>
+<p><b>Fix (generic, 1 hàm):</b> <code>DO UPDATE SET bound_at = NOW(), bound_by = EXCLUDED.bound_by</code>. Mọi thao tác gán phiên bump thời điểm → đúng hợp đồng newest-wins cho mọi agent/UC.</p>
+<p><b>Verify:</b> SQL thật trên CI PG (bind A,B → newest=B; re-bind A → newest=A, bound_by=u2; cleaned up). Đồng thời sửa test double <code>conftest.TestSessionVault</code> (trước chỉ là <code>set[agent_id]</code>, không có bound_at — <b>chính là lý do bug lọt test</b>) thành faithful (bind-order + <code>newest_session_for</code>).</p>
+
+<h2>2.4 — .docx toàn bảng → phân tích 0 điểm nhưng vẫn ra công thức</h2>
+<p><b>Root cause:</b> <code>routes_teams.create_from_requirement</code> (lane phân tích) đọc <b>chỉ</b> <code>content["text"]</code> — bỏ <code>content["tables"]</code>. .docx có nội dung trong bảng → text rỗng → grounded-confidence 0, nhưng LLM vẫn đoán ra công thức "trông đúng" (silent wrong). Lane intake (<code>parse_uploaded_doc</code>) đã flatten bảng nhưng lane phân tích lệch.</p>
+<p><b>Fix (DRY, generic):</b> tách <code>flatten_doc_content(content)</code> trong <code>_intake_helpers</code> (text + <code>_render_doc_tables</code>), dùng ở <b>cả hai</b> lane; thêm <b>fail-loud 422 EMPTY_DOCUMENT</b> khi text rỗng sau parse → không bao giờ âm thầm chấm 0. Cho mọi định dạng/UC.</p>
+
+<h2>2.3 — "Đã dạy" mâu thuẫn (Đề xuất vs Đặc tả)</h2>
+<p><b>Root cause:</b> <code>get_draft</code> (<code>routes_teams_drafts</code>) chỉ chạy <code>_hydrate_recording_bindings</code> (stamp <code>config_draft.recording_id</code>) NHƯNG không rewrite op → badge (config_draft, hydrated) "Đã dạy" vs detail (<code>op.params.recording_id</code> còn <code>rec_pending_*</code>) "Cần dạy". Hai nguồn khác nhau (vi phạm single-source <code>DraftState</code> / teams-wizard INV-2).</p>
+<p><b>Fix (single-source, DRY, không thêm code):</b> <code>get_draft</code> nay gọi <code>bind_recordings_into_proposal</code> — chính <b>cơ chế shared</b> mà build/trial dùng (hydrate config_draft + <code>_resolve_recording_id_for_spec</code> rewrite op) → cả badge lẫn detail đọc <b>một nguồn đã resolve</b>. Không component/resolver mới.</p>
+<p class="muted"><b>Residual (cần quyết định kiến trúc):</b> nếu <code>agent_id</code> của team mới TRÙNG một agent đã activate global, <code>_hydrate</code> (lookup theo agent_id toàn cục) vẫn có thể kéo recording chéo-team vào config_draft → giờ hiển thị <b>nhất quán</b> trên cả 2 surface nhưng có thể là recording của team khác. Fix triệt để cần <b>lưu taught-recording theo session</b> (đổi storage wizard) — theo steering teams-wizard §5 phải confirm trước khi đổi. Đã flag, chưa làm.</p>
+
+<h2>2.2 — Phiên hết hạn không phát hiện (replay 401 + record chọn phiên chết)</h2>
+<p><b>Root cause:</b> hệ thống chỉ tin <code>expires_at</code> (có thể NULL) + thiếu kiểm tra "thực sự còn đăng nhập".</p>
+<table>
+<tr><th>Lớp</th><th>Fix</th><th>State</th></tr>
+<tr><td>L1 — nguồn expires_at</td><td><code>_session_ttl_seconds</code> (đổi tên từ <code>_jwt_ttl_seconds</code>, giữ alias back-compat) derive TTL từ JWT exp <b>hoặc</b> cookie <code>expires</code> → ít NULL hơn.</td><td class="done"></td></tr>
+<tr><td>L2 — NULL = "chưa biết"</td><td><code>check_liveness</code>: NULL+captured → reason <code>unknown</code> (không coi là sống mãi). <code>list_sessions</code>: thêm cờ <code>expiry_unknown</code> để picker cảnh báo.</td><td class="done"></td></tr>
+<tr><td>L3 — login-probe (decision)</td><td><code>session_probe.is_login_redirect</code> (pure, reuse <code>smart_detection._is_auth_callback_url</code> — một định nghĩa auth-URL chung). Wired vào <code>replay_engine</code>: sau navigate, nếu target KHÔNG phải login-URL nhưng <code>page.url</code> đáp vào login-URL → <b>SESSION_EXPIRED</b> phân loại (thay 401 thô) + audit. Precise: không false-hit khi replay phase login.</td><td class="done"></td></tr>
+<tr><td>L3 — browser probe (record-confirm)</td><td><code>probe_session_alive</code> (mở context, navigate, fail-open). Dùng cho probe phiên đã chọn khi record.</td><td class="gate">E2E-gated (cluster)</td></tr>
+</table>
+<p class="muted">Lớp browser-probe + redirect-detection chạy thật <b>bắt buộc verify trên cluster (E2E)</b> với portal sống — không mock được (đúng team note). Phần <i>decision</i> (<code>is_login_redirect</code>) + L1/L2 đã unit-test. FE cảnh báo <code>expiry_unknown</code> trên picker là follow-up.</p>
+
+<h2>File changes</h2>
+<table>
+<tr><th>File</th><th>Bug</th></tr>
+<tr><td><code>services/runtime/session_vault.py</code></td><td>2.1</td></tr>
+<tr><td><code>services/tests/conftest.py</code> (faithful vault double)</td><td>2.1</td></tr>
+<tr><td><code>services/api/_intake_helpers.py</code> (flatten_doc_content)</td><td>2.4</td></tr>
+<tr><td><code>services/api/routes_teams.py</code> (analysis lane + fail-loud)</td><td>2.4</td></tr>
+<tr><td><code>services/api/routes_teams_drafts.py</code> (get_draft → shared resolver)</td><td>2.3</td></tr>
+<tr><td><code>services/api/routes_sessions.py</code> (_session_ttl_seconds + expiry_unknown)</td><td>2.2</td></tr>
+<tr><td><code>services/runtime/session_preflight.py</code> (NULL=unknown)</td><td>2.2</td></tr>
+<tr><td><code>services/runtime/session_probe.py</code> (new — probe)</td><td>2.2</td></tr>
+<tr><td><code>services/runtime/replay_engine.py</code> (login-redirect → SESSION_EXPIRED)</td><td>2.2</td></tr>
+<tr><td><code>services/runtime/smart_detection.py</code> (isinstance-str hardening)</td><td>2.2</td></tr>
+<tr><td><code>services/tests/test_af_bugs_rootcause.py</code> (new — 19 tests)</td><td>all</td></tr>
+</table>
+
+<h2>Verification</h2>
+<ul>
+<li class="done"><b>109 passed</b>: test_af_bugs_rootcause (19) + replay_engine + smart_detection + session_preflight + intake + routes_teams + service_session + vault_policy.</li>
+<li class="done">2.1 real SQL verified on CI PG.</li>
+<li class="gate">2.2 browser-probe + replay redirect-detection: E2E on cluster against a live portal (cannot mock).</li>
+<li class="todo">2.3 cross-team session-scoped storage: needs architecture confirmation (teams-wizard §5).</li>
+</ul>
+
+<p class="muted" style="margin-top:22px">Generic-tier theo architecture-conformance + teams-wizard INV-2: mọi fix ở shared/generic tier (1 hàm bind, 1 shared flatten helper, 1 shared resolver, 1 shared auth-URL definition) — không file/branch per-case.</p>
+
+</div></body></html>

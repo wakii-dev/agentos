@@ -1,0 +1,25 @@
+# Code-gen sandbox chart values (agent-fidelity R-08).
+namespace: ho-agentops
+
+runtimeClass:
+  # Apply the gVisor RuntimeClass. handler MUST exist on the node
+  # (runsc + containerd-shim-runsc-v1). On a cluster without runsc, leave the
+  # object in place (harmless) — pods that reference it simply won't schedule,
+  # which keeps code-gen fail-closed.
+  enabled: true
+  name: gvisor
+  handler: runsc
+  # Only schedule sandbox pods onto nodes explicitly labelled gVisor-capable.
+  nodeSelector:
+    sandbox.gke.io/runtime: gvisor
+
+networkPolicy:
+  # Deny-all ingress + egress for sandbox Job pods. REQUIRES a CNI that enforces
+  # NetworkPolicy (Calico/Cilium). The default kind CNI (kindnet) does NOT
+  # enforce it — which is exactly why the runner harness self-checks the network
+  # at runtime and refuses to run if it is reachable.
+  enabled: true
+  podSelectorLabel: agentops-codegen-sandbox
+
+runner:
+  image: agentops-codegen-runner:dev

@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Portal v2 Engine — ER-3 Unverified Resolution</title>
+<style>
+  :root{--bg:#f5f5f7;--card:#fff;--ink:#1d1d1f;--muted:#6e6e73;--line:#e3e3e6;--accent:#0071e3;--ok:#1d8a4e;--warn:#b25000;--err:#c4264a;--code-bg:#f2f2f4;font-synthesis:none;-webkit-font-smoothing:antialiased}
+  @media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--ink:#f5f5f7;--muted:#98989d;--line:#2c2c2e;--accent:#2997ff;--ok:#30d158;--warn:#ff9f0a;--err:#ff453a;--code-bg:#2c2c2e}}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;line-height:1.6;padding:48px 20px}.wrap{max-width:940px;margin:0 auto}h1{font-size:32px;letter-spacing:-.02em;margin:0 0 4px}.sub{color:var(--muted);font-size:15px;margin-bottom:32px}h2{font-size:22px;letter-spacing:-.01em;margin:40px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}h3{font-size:17px;margin:24px 0 8px}section.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px 28px;margin-bottom:20px}code,pre{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace}code{background:var(--code-bg);padding:1px 6px;border-radius:5px;font-size:13px}pre{background:var(--code-bg);padding:14px 16px;border-radius:10px;overflow-x:auto;font-size:12.5px;line-height:1.5}table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}.pill,.gate{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600}.p1,.gate{background:rgba(178,80,0,.14);color:var(--warn)}.p2{background:rgba(0,113,227,.12);color:var(--accent)}.ok{color:var(--ok);font-weight:600}.warn{color:var(--warn);font-weight:600}.muted{color:var(--muted)}ul,ol{padding-left:22px}li{margin:4px 0}.diagram{margin:20px 0}.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:0;margin:16px 0}.fnode{flex:1 1 0;min-width:130px;background:var(--code-bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px}.fnode .t{font-weight:600;display:block;margin-bottom:2px}.fnode .d{color:var(--muted);font-size:12px}.fnode.good{border-color:var(--ok)}.fnode.act{border-color:var(--accent)}.farrow{align-self:center;color:var(--muted);font-size:20px;padding:0 10px;flex:0 0 auto}.legend{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0;font-size:12px;color:var(--muted)}.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:middle}.legend .l-ok::before{background:var(--ok)}.legend .l-accent::before{background:var(--accent)}
+</style>
+</head>
+<body><div class="wrap">
+  <h1>Portal v2 Engine — ER-3 Unverified Resolution</h1>
+  <div class="sub">Spec slug <code>portal-v2-engine-er3-unverified-resolution</code> · Owner <code>M / Agent D2</code> · Approver <code>KhoiPD (B)</code> · Born 2026-09-10</div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-09-11</td><td>B approved Requirements, Design và Tasks; chốt OQ-16 giữ <code>temporalio==1.30</code> và <code>pydantic&gt;=2.5</code>. B đồng thời approve các boundary bổ sung: permission resolve chỉ approver+admin; generic protected-payload gateway dùng crypto infrastructure hiện có; POST rate-limit fail-closed; SSE actor opaque; ER-2 có <code>projection_revision</code> riêng và latest-ready publication; unsupported scoped step fail-closed; Temporal dispatch qua transactional outbox. Cho phép M implement tới trước deploy T-10.</td></tr>
+    <tr><td>2026-09-11</td><td>Context7 technology verification (chỉ verify — KHÔNG implement, KHÔNG sửa production code/test): xác minh qua Context7 official docs bốn nền tảng ER-3 chạm — FastAPI/Pydantic (discriminated typed answers, batch validate-before-side-effect, custom 422 errors, 202 async), psycopg 3 (atomic <code>conn.transaction()</code>, parameterized <code>%(name)s</code>, <code>Jsonb</code>, ON CONFLICT/optimistic-version qua SQL), Temporal SDK (RetryPolicy exponential + <code>non_retryable</code>, deterministic sandbox, child workflow/continue-as-new, <code>workflow_id_reuse_policy</code> idempotency, ApplicationError no-partial-publish). Điền bảng Design → Technology verification (Context7 id · latest stable · repo range · APIs verified · deprecated · verdict). Verdict: 4/4 nhóm COMPATIBLE, không dùng API deprecated; không cần nâng dependency cho ER-3. Latest-stable của <code>temporalio</code> và <code>pydantic</code> không có version tag trả về từ Context7 → đánh dấu <code>UNVERIFIED</code> (không suy đoán), thêm OQ-16 cho B/Driver confirm ở deploy. Design vẫn CHỜ B APPROVE (gate ngoài tài liệu).</td></tr>
+    <tr><td>2026-09-10</td><td>Initial draft; B chốt OQ-1→OQ-15: hai question kinds; typed actions; human-confirmed offered value; atomic batch; async 202; producing-step + downstream closure; immutable revisions; optimistic concurrency; retain latest success on failure; dedicated permission; protected raw values; run-scoped crosswalk; ER-2 dependency; bounded/rate-limited execution. <span class="gate">Requirements / Design / Tasks — CHỜ B APPROVE</span></td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Grounding validation hiện fail-loud bằng cách đặt field không xác minh được thành <code>null</code>, giữ riêng <code>offered_value/offered_quote/reason</code> và liệt kê <code>validation.unverified_fields[]</code>. Reconcile cũng phát hiện unmatched/mismatch rows. Hệ thống chưa có action-model biến các tín hiệu này thành question bền vững, nhận quyết định user, áp correction có scope và chạy lại downstream để tạo reconciliation revision mới.</p>
+    <p>ER-3 bổ sung capability <strong>Governance/HITL + Orchestration</strong>: deterministic question projection → typed human answer → immutable correction revision → durable scoped re-execution → ER-2 projection mới. Đây không phải chatbot và không dùng free-text/LLM để điều khiển logic.</p>
+    <p><strong>BMAD.</strong> B/Approver: KhoiPD chốt WHAT/WHY, permission, failure/retention policy. M: Agent D2 implement sau ba approval gates. B là Driver, tự build/deploy và chạy kind E2E theo checklist. Đây là L3 harness change; human approval bắt buộc trước merge.</p>
+  </section>
+
+  <h2>Requirements <span class="pill ok">B APPROVED · 2026-09-11</span></h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+    <tr><td>R-1</td><td><strong>Opt-in zero-impact.</strong> ER-3 chỉ hoạt động khi run snapshot có <code>unverified_resolution=true</code> và ER-2 projection được bật.</td><td>Default false: không tạo question/answer/revision, không thêm Temporal work, v1 giữ path/output hiện tại; run không opt-in trả typed <code>not_available</code>.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2</td><td><strong>Question projection.</strong> Chỉ tạo <code>field_verification</code> từ grounding unverified và <code>entity_mapping</code> từ ER-2 unmatched evidence.</td><td>Deterministic/idempotent fingerprint; retry không tạo trùng; system/schema/config error không bị biến thành question; không LLM.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3</td><td><strong>Questions read API.</strong> Thêm <code>GET /runs/{run_id}/questions</code> với filter/status/kind/cursor.</td><td><code>runs.read_details</code> + <code>require_run_access</code>; bounded pagination; counts theo state; redacted public values; route không prefix <code>/api</code>.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-4</td><td><strong>Typed answers API.</strong> Thêm <code>POST /runs/{run_id}/answers</code>, atomic batch, async <code>202 Accepted</code>.</td><td>Dùng permission mới <code>runs.resolve_unverified</code> + run access; validate toàn batch trước write; free-text comment không điều khiển logic; trả resolution id/status.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-5</td><td><strong>Typed action vocabulary.</strong> Field: <code>accept_offered|provide_value|mark_unknown|defer</code>; entity: <code>map|keep_separate|defer</code>.</td><td>Action ngoài allowlist bị 422; payload validate theo question field type; <code>accept_offered</code> ghi provenance <code>human_confirmed</code>, không giả là source-verified.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-6</td><td><strong>Concurrency/idempotency.</strong> Client gửi batch idempotency key và <code>question_version</code>.</td><td>Cùng key+payload trả cùng resolution; key khác payload conflict; stale version trả 409; first valid writer thắng, không last-write-wins.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-7</td><td><strong>Immutable correction revisions.</strong> Không ghi đè original run outputs/projections/invocations.</td><td>Mỗi accepted batch tạo revision; ER-2 mặc định đọc latest completed; failed revision không thay active revision; audit trace before/after bằng ids/hash, không raw data.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-8</td><td><strong>Scoped durable re-execution.</strong> Áp correction tại producing step và chạy downstream dependency closure.</td><td>Không rerun upstream source nếu persisted snapshot còn hợp lệ; không chỉ rerun một agent khi downstream phụ thuộc; new invocation attempts; Temporal durable/idempotent; không mutate history.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-9</td><td><strong>Atomic resolution outcome.</strong> Một batch là một resolution transaction về mặt domain.</td><td>Một answer invalid ⇒ không answer nào được accepted/applied; apply/reconcile tạo projection ready toàn vẹn hoặc failed, không publish partial projection.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-10</td><td><strong>Run-scoped corrections.</strong> Crosswalk/override chỉ áp dụng cho run + revision hiện tại.</td><td>Không thay tenant/workflow/global mapping; promotion scope rộng là capability/approval khác ngoài ER-3.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-11</td><td><strong>Protected values.</strong> Raw offered/answer values không lộ qua body/log/audit/metric ngoài policy.</td><td>Encrypted/protected persistence qua gateway hiện hành; GET masked; logs/metrics chỉ ids/counts/status; no object/path/quote leak.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-12</td><td><strong>Bounded abuse controls.</strong> Giới hạn question/run, answer/batch, attempts, concurrency và request rate từ config tập trung.</td><td>Max one active resolution/run; duplicate question fingerprint bị suppress; terminal <code>mark_unknown/keep_separate</code> không tự sinh lại cùng source revision.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-13</td><td><strong>Observable lifecycle.</strong> Question/resolution transitions có audit, SSE và metrics không PII.</td><td>Metrics latency/error/count/attempt; audit actor/action/status/id hashes; SSE queued/running/resolved/failed; external calls có latency/error.</td><td><span class="pill p2">Should</span></td></tr>
+    <tr><td>R-14</td><td><strong>Generic proof.</strong> Không hardcode use case/entity/business rule.</td><td>Hai dataset khác domain cover field + mapping; grep production ER-3 code 0 <code>zalopay</code>; cùng canonical path cho mọi workflow.</td><td><span class="pill p1">Must</span></td></tr>
+  </table></section>
+
+  <h2>Design <span class="pill ok">B APPROVED · 2026-09-11</span></h2>
+  <section class="card">
+    <h3>Architecture / lifecycle</h3>
+    <div class="diagram"><div class="flow">
+      <div class="fnode"><span class="t">Grounding + ER-2</span><span class="d">Unverified fields · unmatched entities</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">Question projector</span><span class="d">Deterministic · idempotent · durable</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">Human answer</span><span class="d">Typed atomic batch · version gate</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">Resolution orchestrator</span><span class="d">Correction overlay · downstream closure</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">ER-2 revision</span><span class="d">Latest completed projection</span></div>
+    </div><div class="legend"><span class="l-ok">New ER-3 component</span><span class="l-accent">Governed boundary</span></div></div>
+
+    <h3>State model</h3>
+    <table>
+      <tr><th>Entity</th><th>States</th><th>Authority</th></tr>
+      <tr><td>Question</td><td><code>open → answered → applying → resolved</code>; failure/replacement: <code>failed | superseded</code>; user terminal: <code>unknown | kept_separate | deferred</code></td><td>PostgreSQL row + optimistic version</td></tr>
+      <tr><td>Resolution</td><td><code>queued → running → resolved | failed</code></td><td>PostgreSQL + durable orchestration execution id</td></tr>
+      <tr><td>Projection revision</td><td><code>building → ready | failed</code></td><td>ER-2 projection store; latest ready remains active</td></tr>
+    </table>
+
+    <h3>Question contract</h3>
+<pre>{
+  "run_id": "run_123",
+  "status": "available",
+  "items": [{
+    "question_id": "q_opaque",
+    "version": 2,
+    "kind": "field_verification",
+    "step_id": "extract_1",
+    "field": {"name":"company_name","label":"Tên đơn vị","type":"string"},
+    "offered_value": {"display":"ABC ***","masked":true},
+    "reason_code": "source_quote_mismatch",
+    "allowed_actions": ["accept_offered","provide_value","mark_unknown","defer"],
+    "state": "open"
+  }],
+  "counts": {"open":1,"applying":0,"resolved":0,"failed":0},
+  "next_cursor": null
+}</pre>
+    <p>Question fingerprint được tạo từ opaque tenant/run/step/source-revision + kind + field/entity identity; không chứa raw PII. <code>entity_mapping</code> dùng opaque candidate ids + masked displays, không dùng fuzzy mapping làm quyết định.</p>
+
+    <h3>Answers contract</h3>
+<pre>POST /runs/{run_id}/answers
+{
+  "idempotency_key": "client-generated-opaque-key",
+  "answers": [
+    {"question_id":"q_1","question_version":2,"action":"provide_value","value":"ABC Trading"},
+    {"question_id":"q_2","question_version":1,"action":"map","target_entity_id":"entity_opaque"}
+  ]
+}
+
+202 Accepted
+{
+  "resolution_id": "res_opaque",
+  "status": "queued",
+  "accepted_question_ids": ["q_1","q_2"]
+}</pre>
+    <p>Validate toàn bộ batch trước transaction. Validation error trả 422 theo từng question nhưng ghi 0 answer. Version conflict trả 409 và ghi 0 answer. Duplicate idempotency key với cùng canonical payload trả lại resolution cũ.</p>
+
+    <h3>Correction overlay và scoped DAG</h3>
+    <ul>
+      <li><code>field_verification</code> tạo typed field override tại output boundary của producing step; <code>accept_offered</code> đánh dấu nguồn xác minh là human.</li>
+      <li><code>entity_mapping</code> tạo run-scoped crosswalk overlay dùng bởi reconcile step/revision; không ghi vào workflow/team/global catalog.</li>
+      <li>Orchestrator đọc immutable workflow definition, tìm producing step và tính downstream closure theo canonical DAG edges. Source snapshots ngoài closure được reuse nếu còn tồn tại/checksum hợp lệ.</li>
+      <li>Mỗi step chạy lại tạo invocation attempt mới. Original inputs/outputs/audit giữ nguyên; resolution revision liên kết tất cả attempts và resulting ER-2 projection revision.</li>
+      <li>Existing per-agent rerun route chỉ là pattern/bookkeeping nền, không được coi là scoped orchestration hoàn chỉnh nếu chưa thực sự execute closure + publish projection.</li>
+    </ul>
+
+    <h3>Failure behavior</h3>
+    <p>Apply/rerun/projection lỗi ⇒ resolution và questions liên quan chuyển <code>failed</code>; latest successful ER-2 revision vẫn active; không publish partial result và không fallback tự đoán. Retry dùng cùng resolution id với attempt tăng, bounded theo Settings. Core run status không bị ghi đè.</p>
+
+    <h3>Persistence</h3>
+    <ul>
+      <li>Các bảng/domain stores riêng cho questions, answers và resolutions; không dùng approvals/audit làm SoT. Tái sử dụng patterns về tenant gate, terminal transition, idempotency và durable signal.</li>
+      <li>Migration PostgreSQL idempotent, TIMESTAMPTZ/JSONB phù hợp, unique constraints cho fingerprint/idempotency/version; soft-delete/status lifecycle.</li>
+      <li>Raw offered/answer payload dùng protected/encrypted storage gateway hiện hành; public projection chỉ masked. Không tự viết cryptography mới.</li>
+    </ul>
+    <p><strong>Approved boundary addendum (2026-09-11).</strong> Raw values đi qua một generic protected-payload gateway tách từ crypto infrastructure hiện hành; không dùng SessionVault làm domain store và không viết crypto mới. ER-2 giữ <code>schema_version=1</code> làm contract version, bổ sung <code>projection_revision</code> làm data revision; reader chỉ chuyển sang latest ready revision sau atomic publication. Answer acceptance ghi transactional outbox cùng transaction và dispatcher khởi chạy Temporal idempotently. POST fail-closed khi rate limiter unavailable. SSE không phát username mà chỉ actor hash/opaque id. Permission <code>runs.resolve_unverified</code> mặc định chỉ <code>finance.approver</code> + <code>platform.admin</code>. Scoped executor fail-closed với step chưa có canonical execution semantics.</p>
+
+    <h3>Technology verification <span class="ok">Context7 verified · 2026-09-11</span></h3>
+    <p class="muted">Verified qua Context7 (<code>resolve-library-id</code> → <code>query-docs</code>, official docs). Ngày kiểm tra <strong>2026-09-11</strong>. Không package nào BLOCKED; không dùng API deprecated; không cần nâng dependency cho ER-3. Các cột "latest stable" đánh dấu <code>UNVERIFIED</code> khi Context7 không trả version tag — KHÔNG suy đoán số phiên bản.</p>
+    <table>
+      <tr><th>Library/platform</th><th>Context7 id</th><th>Latest stable</th><th>Repo range</th><th>APIs/pattern verified (ER-3 use)</th><th>Deprecated / cảnh báo</th><th>Verdict</th></tr>
+      <tr>
+        <td>FastAPI</td>
+        <td><code>/websites/fastapi_tiangolo</code> (High) — cross-check ER-2 cùng session-family</td>
+        <td>0.141.1 (2026-07-29, verify ER-2)</td>
+        <td><code>fastapi&gt;=0.110</code> (float)</td>
+        <td>202-async endpoint qua <code>status_code=202</code> trên decorator; error qua <code>HTTPException(status_code=...)</code> + <code>fastapi.status</code> (409 stale-version, 422 invalid-action); typed query filter qua <code>Annotated[T, Query(...)]</code>; auth route-level <code>Depends()</code> (default-deny). Cùng primitive đã verify ở ER-2 §Technology verification.</td>
+        <td>Không deprecated cho các pattern trên. Dạng <code>Annotated</code> là khuyến nghị hiện hành. 0.x pre-1.0 nhưng production-stable, float an toàn.</td>
+        <td><span class="ok">COMPATIBLE</span></td>
+      </tr>
+      <tr>
+        <td>Pydantic</td>
+        <td><code>/pydantic/pydantic</code> (High, 83.37)</td>
+        <td><span class="warn">UNVERIFIED</span> (Context7 không trả version tag; là dòng v2 hiện hành)</td>
+        <td><code>pydantic&gt;=2.5</code> + <code>pydantic-settings&gt;=2.5</code></td>
+        <td><strong>Discriminated (tagged) union</strong> qua <code>Field(discriminator='action')</code> với <code>Literal[...]</code> tag trên mỗi member — chính là vocabulary typed action (<code>accept_offered|provide_value|mark_unknown|defer</code> / <code>map|keep_separate|defer</code>); callable <code>Discriminator</code>+<code>Tag</code> cho mixed shape; <strong>batch validate-before-side-effect</strong> qua <code>model_validator(mode='after')</code> (raise <code>ValueError</code> → cross-item domain rule) chạy sau khi từng item validate; <strong>custom 422</strong> qua <code>Discriminator(custom_error_type/message/context=...)</code> và <code>PydanticCustomError</code>/<code>InitErrorDetails</code>.</td>
+        <td>Không deprecated: <code>Field(discriminator=)</code>, <code>Discriminator</code>/<code>Tag</code> là API v2 hiện hành (KHÔNG phải v1 <code>Config</code>/<code>@validator</code> cũ). ER-3 dùng dạng v2.</td>
+        <td><span class="ok">COMPATIBLE</span></td>
+      </tr>
+      <tr>
+        <td>psycopg 3</td>
+        <td><code>/websites/psycopg_psycopg3</code> (High, 86.21)</td>
+        <td>3.3.x (verify ER-2 cùng session-family)</td>
+        <td><code>psycopg[binary]&gt;=3.2</code> + <code>psycopg_pool&gt;=3.2</code></td>
+        <td>Atomic transaction qua <code>with conn.transaction():</code> (BEGIN/COMMIT tự động, rollback khi exception) — nền cho atomic batch R-9; parameterized <code>%(name)s</code> named / <code>%s</code> positional (KHÔNG f-string) — R-11 SQL an toàn; JSONB write qua <code>psycopg.types.json.Jsonb(obj)</code>; explicit <code>conn.rollback()</code>/<code>await conn.rollback()</code>. Idempotency <code>ON CONFLICT ... DO UPDATE</code> + keyset pagination đã verify ở ER-2 (cùng adapter, tái dùng).</td>
+        <td>Không deprecated cho các pattern trên. Range <code>&gt;=3.2</code> float tới 3.3 an toàn (DB-API 2.0 giữ nguyên).</td>
+        <td><span class="ok">COMPATIBLE</span></td>
+      </tr>
+      <tr>
+        <td>Temporal (temporalio)</td>
+        <td><code>/temporalio/sdk-python</code> (High, 77.91)</td>
+        <td><span class="warn">UNVERIFIED</span> (Context7 không trả version tag)</td>
+        <td><code>temporalio==1.30</code> (pin cứng)</td>
+        <td><strong>Durable scoped re-execution R-8</strong>: workflow phải deterministic (SDK sandbox enforce); <code>workflow.execute_activity(..., retry_policy=RetryPolicy(...), start_to_close_timeout=...)</code>; <code>RetryPolicy(initial_interval, backoff_coefficient=2.0, maximum_interval, maximum_attempts, non_retryable_error_types)</code> = exponential backoff bounded (R-8/R-12 attempts). <strong>Downstream closure</strong>: <code>workflow.execute_child_workflow</code> (+ <code>ChildWorkflowError.cause</code>) hoặc <code>workflow.continue_as_new(...)</code> chống history-growth. <strong>Idempotency R-6</strong>: stable <code>id=</code> + <code>workflow_id_reuse_policy</code> (<code>REJECT_DUPLICATE</code>/<code>ALLOW_DUPLICATE_FAILED_ONLY</code>) + <code>workflow_id_conflict_policy</code> dedupe. <strong>No-partial-publish R-9/R-10</strong>: <code>ApplicationError(..., non_retryable=True)</code> fail vĩnh viễn không retry → resolution <code>failed</code>, không mutate history. <strong>Lifecycle</strong> R-13: <code>@workflow.query</code> (read-only, không mutate) cho polling state.</td>
+        <td>Không deprecated cho các pattern trên. Pin cứng <code>==1.30</code>: patterns verified ổn định xuyên 1.x. Không tự nâng (ngoài scope ER-3) — xem OQ-16.</td>
+        <td><span class="ok">COMPATIBLE</span></td>
+      </tr>
+      <tr>
+        <td>PostgreSQL constructs</td>
+        <td>SQL-native (thực thi qua psycopg parameterized; không phải Context7 library lookup)</td>
+        <td>—</td>
+        <td>Cluster PG (infrastructure.md)</td>
+        <td>Immutable revisions = append-only row + <code>status</code> lifecycle (R-7); optimistic concurrency first-writer = <code>UPDATE ... WHERE version=%(expected)s RETURNING</code> → 0 rows ⇒ 409 (R-6); one-active-resolution/run = partial unique index <code>WHERE status IN ('queued','running')</code> (R-12); idempotency = unique constraint trên fingerprint/idempotency-key + <code>ON CONFLICT</code> (R-2/R-6); <code>TIMESTAMPTZ</code>/<code>JSONB</code>/idempotent migration theo infrastructure.md. Là SQL/DDL chuẩn PostgreSQL, thực thi qua psycopg đã verify — KHÔNG đòi dependency mới.</td>
+        <td>—</td>
+        <td><span class="ok">REUSE canonical path</span></td>
+      </tr>
+      <tr>
+        <td>Canonical auth/audit/SSE/protected-value</td>
+        <td>Repo-native (reuse; không phải Context7 lookup)</td>
+        <td>—</td>
+        <td>—</td>
+        <td>Tái dùng governance patterns hiện hành (<code>require_run_access</code>, permission registration, audit, SSE, protected/encrypted value gateway) — không tự viết cryptography mới (R-11).</td>
+        <td>—</td>
+        <td><span class="ok">REUSE canonical path</span></td>
+      </tr>
+    </table>
+    <p class="muted">Kết luận verification: các pattern thiết kế (discriminated typed answers, validate-before-side-effect atomic batch, 202/409/422, optimistic-version first-writer, ON CONFLICT idempotency, durable bounded-retry no-partial-publish) đều khớp API hiện hành, không deprecated. Đây là điều kiện gỡ block Context7 cho §Design. <strong>Design approval vẫn là gate ngoài tài liệu (CHƯA approve tại đây).</strong> Latest-stable <code>temporalio</code>/<code>pydantic</code> chưa confirm số phiên bản qua Context7 (đánh dấu UNVERIFIED) — không đề xuất nâng cho ER-3; B/Driver confirm runtime version ở deploy theo OQ-16.</p>
+  </section>
+
+  <h2>Tasks <span class="pill ok">B APPROVED · 2026-09-11</span></h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+    <tr><td>T-1</td><td>Hoàn tất Context7; B approve Requirements; pin dependency/contract với ER-2 revisions.</td><td>B + M</td><td>ER-2 Design</td><td>✅</td></tr>
+    <tr><td>T-2</td><td>Pin typed question/answer/resolution schemas, state transitions, error codes, config limits và permissions.</td><td>M</td><td>T-1</td><td>✅ code + review</td></tr>
+    <tr><td>T-3</td><td>Implement idempotent PostgreSQL migrations + stores/repositories, protected value boundary.</td><td>M</td><td>T-2</td><td>✅ code + static review; PG run pending T-9</td></tr>
+    <tr><td>T-4</td><td>Implement opt-in deterministic question projector từ grounding + ER-2 unmatched; dedupe/supersede rules.</td><td>M</td><td>T-3, ER-2</td><td>✅ code + unit</td></tr>
+    <tr><td>T-5</td><td>Implement run-scoped correction overlay, canonical DAG downstream-closure planner và immutable revision model.</td><td>M</td><td>T-2,T-3</td><td>✅ code + unit</td></tr>
+    <tr><td>T-6</td><td>Implement durable resolution executor + attempts/retry + ER-2 projection publish; no partial activation.</td><td>M</td><td>T-4,T-5,ER-2</td><td>✅ code + unit; live Temporal pending T-10</td></tr>
+    <tr><td>T-7</td><td>Implement thin questions/answers routes, permission registration, auth/access/redaction/pagination/202.</td><td>M</td><td>T-3,T-4,T-6</td><td>✅ code + unit</td></tr>
+    <tr><td>T-8</td><td>Audit/SSE/metrics/rate limits; ensure no raw values or PII labels.</td><td>M</td><td>T-6,T-7</td><td>✅ code + review</td></tr>
+    <tr><td>T-9</td><td>Unit/contract/concurrency/idempotency/durability/security/generic tests + v1 zero-impact regression.</td><td>M</td><td>T-4→T-8</td><td>✅ 36 non-PG + 4 ER-3 PG + 10 ER-2 PG regression pass</td></tr>
+    <tr><td>T-10</td><td>B tự build/deploy API và chạy kind E2E: question → atomic answer → scoped rerun → ER-2 revision.</td><td>B (Driver)</td><td>T-9</td><td>✅ authenticated ingress full-flow pass</td></tr>
+    <tr><td>T-11</td><td>Senior review loop: scope, boundary shape, freshness, auth/security, race/replay, failure recovery.</td><td>Reviewer</td><td>T-10</td><td>✅ no open P0/P1</td></tr>
+    <tr><td>T-12</td><td>Cập nhật HANDOFF §5 shape thật + README; chỉ đánh dấu D2 done khi ER-1/2/3 đều done.</td><td>M</td><td>T-11</td><td>✅</td></tr>
+  </table><p class="muted">Không implement trước khi ER-2 contract dependency và ba gate ER-3 được approve ngoài tài liệu.</p></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li>V1/default-off: không question/answer/revision/Temporal work; existing outputs byte-shape compatible.</li>
+    <li>Grounding → question: unverified becomes one idempotent field question; verified/empty/system error không tạo question.</li>
+    <li>ER-2 unmatched → entity question; ambiguous candidates không auto-map; run-scoped correction không leak sang run khác.</li>
+    <li>GET: typed filters/counts/cursor; 401/403/404/not-available đúng; masked values and filenames.</li>
+    <li>POST: action/payload type validation, atomic batch rollback, 202, idempotency replay, stale version 409, concurrent first-writer.</li>
+    <li>DAG: correction tại producing step chạy đúng downstream closure, không chạy nhầm/unneeded upstream, invocation history immutable.</li>
+    <li>Failure: activity/Temporal/DB/MinIO lỗi không publish partial revision; latest success giữ active; bounded retry.</li>
+    <li>Boundary: grounding/ER-2 → question → answer overlay → executor → ER-2 revision → D-wrap, field-by-field.</li>
+    <li>Security: encrypted/protected raw values; audit/log/metrics/SSE không PII; cross-tenant mutation fail-closed.</li>
+    <li>Generic: hai domain synthetic; no per-case production identifiers; no LLM/free-text control.</li>
+    <li>E2E chỉ qua kind ingress, dùng authenticated principal có/không có <code>runs.resolve_unverified</code>.</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Question</th><th>Decision</th><th>Status</th></tr>
+    <tr><td>OQ-1</td><td>Question kinds?</td><td><code>field_verification</code> + <code>entity_mapping</code>; không biến system/schema/config errors thành question.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-2</td><td>Allowed actions?</td><td>Typed allowlists theo kind; comment optional không điều khiển logic.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-3</td><td>Cho accept offered value?</td><td>Có, explicit user action; provenance là <code>human_confirmed</code>, không source-verified.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-4</td><td>Single hay batch answers?</td><td>Batch.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-5</td><td>Sync hay async?</td><td>Async <code>202 Accepted</code>; polling/SSE lifecycle.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-6</td><td>Rerun scope?</td><td>Producing step + downstream closure; reuse valid upstream source snapshots.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-7</td><td>Overwrite original?</td><td>Không; immutable revisions, ER-2 đọc latest completed.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-8</td><td>Concurrent answers?</td><td>Optimistic <code>question_version</code>; first valid writer, stale=409.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-9</td><td>Invalid item trong batch?</td><td>Atomic: validate toàn batch; một invalid ⇒ ghi/apply 0 answers.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-10</td><td>Scoped rerun failed?</td><td>Giữ latest successful revision; resolution/questions failed; retry bounded; không partial publish.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-11</td><td>Permissions?</td><td>GET: <code>runs.read_details</code>; POST: permission mới <code>runs.resolve_unverified</code>; cả hai dùng run access gate.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-12</td><td>Raw offered/answer storage?</td><td>Protected/encrypted gateway; GET masked; audit/log/metrics không raw values.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-13</td><td>Crosswalk scope?</td><td>Run-scoped; promotion rộng hơn ngoài scope và cần approval riêng.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-14</td><td>Dependency ER-2?</td><td>ER-3 phụ thuộc ER-2 projection/revision contract; field questions có thể project độc lập nhưng dùng chung resolution lifecycle.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-15</td><td>Abuse/rerun-loop limits?</td><td>Config limits cho question/run, answer/batch, attempts, one active resolution/run, idempotency window và POST rate.</td><td class="ok">ĐÃ CHỐT · 2026-09-10</td></tr>
+    <tr><td>OQ-16</td><td>Latest-stable pin của <code>temporalio</code> (đang <code>==1.30</code>) và <code>pydantic</code> (<code>&gt;=2.5</code>)? Context7 không trả version tag để confirm số latest-stable (đánh dấu UNVERIFIED); các API/pattern ER-3 đã verify là hiện hành, không deprecated.</td><td>Giữ nguyên <code>temporalio==1.30</code> và <code>pydantic&gt;=2.5</code> trong scope ER-3; không nâng dependency. B/Driver xác nhận runtime version thực tế khi deploy.</td><td class="ok">B CHỐT · 2026-09-11</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li><code>docs/specs/portal_v2/HANDOFF-D-D2.md</code> — B.4 / ER-3.</li>
+    <li><code>docs/specs/portal_v2/portal-v2-bff-facade.html</code> — §(c), §(e) source contract.</li>
+    <li><code>docs/specs/portal_v2/portal-v2-engine-er2-reconciliation-read-model.html</code> — projection/revision dependency.</li>
+    <li><code>services/runtime/ai/eval/extraction_validation.py</code> — canonical unverified evidence.</li>
+    <li><code>services/api/routes_approvals.py</code>, <code>app.py</code> — tenant/idempotent terminal decision + durable signal patterns.</li>
+    <li><code>services/api/routes_runs.py</code>, <code>_run_lifecycle_service.py</code> — current per-agent rerun boundary.</li>
+    <li><code>.kiro/steering/rules.md §0</code>, <code>architecture-conformance.md</code>, <code>infrastructure.md</code>, <code>deploy.md</code>, <code>review-quality.md</code>, <code>security-precommit.md</code>.</li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card"><h3>Pass 1 — 2026-09-10 (M planning self-review + B decisions)</h3>
+    <p>Scope chỉ ER-3; không implement ER-1/ER-2 hoặc D-wrap. Đã đọc grounding producer, approvals decision/signal pattern và per-agent rerun bookkeeping. Kết luận primitives hiện có là nền tái sử dụng nhưng chưa cung cấp question SoT, correction overlay, downstream-closure execution hay immutable reconciliation revision. B chấp thuận OQ-1→OQ-15. Thiết kế giữ v1 default-off, fail-closed tenant mutation, immutable history và deterministic/no-LLM logic. Context7 pending nên Design chưa đủ điều kiện approve. Chưa implement.</p>
+    <h3>Pass 2 — 2026-09-11 (Context7 technology verification only — no code)</h3>
+    <p>Chỉ chạy technology verification qua Context7; KHÔNG sửa production code/test/handoff/README, KHÔNG implement ER-3, KHÔNG commit/push/MR. Verify bốn nhóm nền ER-3 chạm và đối chiếu với thiết kế hiện tại:</p>
+    <ul>
+      <li><strong>FastAPI</strong> (<code>/websites/fastapi_tiangolo</code>): 202-async qua <code>status_code</code> trên decorator, 409/422 qua <code>HTTPException</code>+<code>fastapi.status</code>, <code>Annotated[T, Query()]</code>, route-level <code>Depends()</code> default-deny — cùng primitive verify ở ER-2. Khớp R-3/R-4. <strong>COMPATIBLE</strong>.</li>
+      <li><strong>Pydantic</strong> (<code>/pydantic/pydantic</code>): discriminated union qua <code>Field(discriminator=...)</code>+<code>Literal</code> khớp typed action vocabulary R-5; <code>model_validator(mode='after')</code> hỗ trợ validate-toàn-batch-trước-side-effect (R-4/R-9); custom union error (<code>custom_error_type</code>/<code>PydanticCustomError</code>) map 422 R-5. Là API v2 hiện hành, không deprecated. <strong>COMPATIBLE</strong>.</li>
+      <li><strong>psycopg 3</strong> (<code>/websites/psycopg_psycopg3</code>): <code>conn.transaction()</code> atomic + rollback, parameterized <code>%(name)s</code>, <code>Jsonb</code> wrapper — nền atomic-batch/no-partial-write R-9 và protected SQL R-11; ON CONFLICT/keyset đã verify ER-2. <strong>COMPATIBLE</strong>.</li>
+      <li><strong>Temporal SDK</strong> (<code>/temporalio/sdk-python</code>): deterministic sandbox, <code>RetryPolicy</code> exponential + <code>non_retryable_error_types</code>, <code>ApplicationError(non_retryable=True)</code> (no-partial-publish R-9/R-10), child workflow + <code>continue_as_new</code> (downstream closure R-8), <code>id=</code>+<code>workflow_id_reuse_policy</code>/<code>conflict_policy</code> (idempotency R-6), <code>@workflow.query</code> (lifecycle R-13). Khớp R-6/R-8/R-9/R-10/R-13. <strong>COMPATIBLE</strong>.</li>
+    </ul>
+    <p><strong>Boundary-shape (verify-only):</strong> typed answer contract (discriminated action) ↔ Pydantic discriminator, atomic-batch validate ↔ psycopg transaction, durable rerun/failure ↔ Temporal RetryPolicy+non_retryable, đọc/ghi JSONB/TIMESTAMPTZ ↔ psycopg adapter + PG-native — không phát hiện API mismatch giữa thiết kế và docs hiện hành.</p>
+    <p><strong>Freshness:</strong> không có API deprecated trong thiết kế. Không đề xuất nâng dependency cho ER-3. <code>UNVERIFIED</code>: số latest-stable của <code>temporalio</code>/<code>pydantic</code> (Context7 không trả version tag) → OQ-16 cho B/Driver confirm ở deploy; đây là quyết định deploy-time, KHÔNG block Design về mặt kỹ thuật.</p>
+      <p><strong>Verdict Design (khía cạnh tech-verification): PASS</strong> — thiết kế khớp API hiện hành, không deprecated, không blocker kỹ thuật; đủ điều kiện trình B cho Design approval gate. <strong>KHÔNG tự tuyên bố B approved</strong>: ba gate Requirements/Design/Tasks vẫn CHỜ B approve ngoài tài liệu. Chưa implement, chưa commit.</p>
+      <h3>Pass 3 — 2026-09-11 (B approval + boundary addendum)</h3>
+      <p>B approved Requirements, Design, Tasks và OQ-16; đồng thời chốt permission, protected-payload, fail-closed rate limit, PII-safe SSE, ER-2 projection revision/latest-ready, unsupported-step failure và transactional-outbox boundaries. M được phép implement tới trước T-10; B/Driver tự build/deploy/kind E2E.</p>
+      <h3>Pass 4 — 2026-09-11 (implementation senior review, pre-deploy)</h3>
+      <p>Đã patch các finding P1/P2 về entity candidates, bounded reason codes, typed value validation trong locked transaction, terminal states, bounded outbox retry, failed-revision cleanup, question ceiling, applying lifecycle và sanitized observability. 36 test khả dụng không cần PostgreSQL pass; Ruff, compileall và diff-check pass. Không còn P0/P1 đã biết. Verdict: <strong>chưa CODE-READY-FOR-T10</strong> cho tới khi PostgreSQL persistence/concurrency + ER-2 regression pass; không deploy trong lượt M.</p>
+      <h3>Pass 5 — 2026-09-11 (post-rebuild PostgreSQL verification)</h3>
+      <p>API/worker rollout healthy; ingress health 200 và deployed OpenAPI có questions/answers routes. PostgreSQL thật qua kind: ER-3 persistence 3/3 pass, ER-2 projection/read regression 10/10 pass. Authenticated full-flow chưa chạy được vì seeded <code>finance.approver</code> password grant trả <code>Account is not fully set up</code>; không bật dev-auth và không mutate Keycloak. T-10 còn chờ principal approver hợp lệ.</p>
+      <h3>Pass 6 — 2026-09-11 (authenticated kind E2E closeout)</h3>
+      <p>Tạo principal <code>platform.admin</code> và workflow reconciliation synthetic tạm, chạy hoàn toàn qua kind ingress với cả hai opt-in flags. GET trả 2 entity questions đã mask; POST map trả 202 và transactional outbox dispatch Temporal. Vòng đầu phát hiện revision allocator chọn 1 trùng ER-2 revision 1; sửa allocator lấy max của cả ER-2/ER-3 + thêm PG regression (4/4 pass), rebuild lại. Vòng cuối pass: resolution revision 2 <code>resolved</code>, ER-2 revisions 1 và 2 đều <code>ready</code>, latest output từ 3 rows xuống 2 <code>match</code>, question <code>resolved</code>, replay cùng idempotency key trả cùng resolution id. Audit acceptance lưu opaque actor id, lifecycle không chứa raw values. Đã xóa toàn bộ user/workflow/run/audit fixture và đóng port-forward. Verdict: <strong>ER-3 DONE; D2 DONE</strong>.</p>
+  </section>
+</div></body></html>

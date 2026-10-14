@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UC10-Succeed Hardening — make a real file-based run complete on the cluster</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--mut:#6e6e73;--line:#e5e5ea;--accent:#0071e3;--ok:#1a7f37;--warn:#9a6700;--bad:#b3261e;--card:#f5f5f7}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--fg:#f5f5f7;--mut:#a1a1a6;--line:#2c2c2e;--accent:#2997ff;--card:#1c1c1e}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;color:var(--fg);background:var(--bg)}
+.wrap{max-width:940px;margin:0 auto;padding:64px 24px}
+h1{font-size:38px;letter-spacing:-.02em;margin:0 0 8px}h2{font-size:25px;margin:44px 0 12px;padding-top:16px;border-top:1px solid var(--line)}h3{font-size:18px;margin:22px 0 8px}
+.sub{color:var(--mut);font-size:19px;margin:0 0 8px}
+.card{background:var(--card);border-radius:14px;padding:18px 20px;margin:14px 0}
+code{font:13.5px/1.5 "SF Mono",ui-monospace,Menlo,monospace;background:var(--card);padding:1px 6px;border-radius:5px}
+pre{background:var(--card);border-radius:12px;padding:16px;overflow:auto;font:13px/1.5 "SF Mono",ui-monospace,Menlo,monospace}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14.5px}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:600}
+.p0{color:var(--bad);font-weight:700}.p1{color:var(--warn);font-weight:700}
+.tag{display:inline-block;font-size:12px;padding:2px 9px;border-radius:20px;background:var(--card);color:var(--mut);border:1px solid var(--line)}
+ul{margin:6px 0;padding-left:22px}li{margin:3px 0}
+</style></head><body><div class="wrap">
+
+<h1>UC10-Succeed Hardening</h1>
+<p class="sub">Make a real, file-based UC10 (FAF001 đối-soát) run complete to <code>succeeded</code> on the deployed cluster — root-cause, architecture-respecting.</p>
+<p><span class="tag">Plan · 2026-06-19</span> <span class="tag">branch: harden/uc10-succeed off ci</span> <span class="tag">exit = a real UC10 run reaches succeeded with the correct đối-soát result</span></p>
+
+<h2>1 · Context — proven so far</h2>
+<div class="card">
+<ul>
+<li>Reconcile LOGIC is correct on real UC10 data (product <code>TaxReconciler</code>: 10108 matched, 1 discrepancy = the shipped <code>DS_HD_Lech.xlsx</code>).</li>
+<li>Two real "works-as-root-in-tests / unusable-in-deployed" bugs already FIXED + committed (<code>harden/runtime-reliability</code> <code>0402164</code>): hardcoded <code>/root</code> workspace → <code>WORKSPACE_DIR</code>; 30s heartbeat / 10min start-to-close → 15min/30min for data activities.</li>
+<li>A real deployed run progressed <b>fail&lt;3s → fail&lt;3min → running</b> through those fixes, then stalled on three infra walls below.</li>
+</ul>
+</div>
+
+<h2>2 · Root causes to fix (so a real run completes)</h2>
+<table>
+<tr><th>#</th><th>Pri</th><th>Root cause (evidence)</th><th>Architecture-respecting fix</th></tr>
+<tr><td>R1</td><td class="p0">P0</td><td><b>Worker destabilized by orphan scheduled-run activations.</b> Pre-bootstrap schedules start <code>RunWorkflow</code> with <code>args=[payload]</code> (1 dict) vs the real 3-arg <code>run(run_id, workflow_def_id, inputs)</code> (<code>workflow.py:1738,1924</code>) → endless <code>TypeError: RunWorkflow.run() missing 2 required positional arguments</code> activation failures → flood → liveness probe times out → worker restart loop → no real run completes.</td><td>(a) Purge the legacy orphan schedules + their stuck executions (idempotent ops script). (b) Defensive arity shim in <code>RunWorkflow.run</code> for the legacy 1-dict payload so a stray legacy firing fails fast/cleanly instead of crashing activation. (c) Periodic reaper for the arity class (extend the existing <code>_reap_orphan_schedule</code> idea).</td></tr>
+<tr><td>R2</td><td class="p0">P0</td><td><b>Uploaded source files don't reach a multi-replica worker.</b> HPA forces ≥2 worker replicas; the run reads <code>inputs.bi_file/cqt_files</code> as LOCAL paths (<code>resolve_tax_inputs</code>), but the fetch step only uploads to S3 (<code>runs/{run_id}/sources/</code>) — there is NO download-from-S3 to the local workspace on the consuming worker, so a file present on one pod is absent on the pod that runs <code>transform</code>.</td><td>Add S3 source-materialization: the run persists uploaded sources to S3 (<code>runs/{id}/sources/</code>) and the transform/resolve activity DOWNLOADS them to the local workspace if absent (reuse the existing <code>s3.get_object</code> seam in <code>artifact_data.py</code>). Then any worker replica can read them — the product's intended file-delivery shape.</td></tr>
+<tr><td>R3</td><td class="p1">P1</td><td><b>Worker under-resourced / liveness too tight for real-volume CPU work.</b> HPA memory 97%/80% on a 1Gi limit; a 35MB CSV transform spikes memory + (GIL) can starve the <code>/health</code> coroutine → liveness fail → restart mid-run.</td><td>Helm (<code>infra/helm/agentops-worker/templates/{deployment,hpa}.yaml</code>): raise worker memory request/limit for the data lane; widen liveness <code>timeoutSeconds</code>/<code>failureThreshold</code>; ensure CPU-heavy activities stay off the event loop (verify <code>_to_thread</code> + the health server is a separate task). Keep changes in helm values (not a runtime <code>kubectl set</code>).</td></tr>
+</table>
+
+<h2>3 · Exit criteria (verifiable)</h2>
+<div class="card">
+<ul>
+<li>The legacy arity-orphan flood is gone: worker <code>RESTARTS</code> stable (0 over a 10-min window), no <code>RunWorkflow.run() missing 2</code> in worker logs.</li>
+<li>A real UC10 run (workflow <code>finance.tax_reconciliation.v2</code>, real FAF001 files via S3, multi-replica worker) reaches a terminal that delivers the đối-soát result: the <code>transform → detect → reconcile → report</code> steps SUCCEED and the report artifact (<code>DS_HD_Lech</code>) is produced; a final <code>blocked</code> at the resubmit-approval HITL is acceptable (correct gating). Discrepancy count matches the shipped expectation (≈1 lệch on the 17/05/2026 dataset).</li>
+<li>No silent green: a missing/empty source still fails loud.</li>
+<li>SDD at <code>docs/design/uc10-succeed-hardening.html</code>; senior review APPROVED (0 P0/P1); security scan clean; on a new branch off <code>ci</code> with an MR.</li>
+</ul>
+</div>
+
+<h3>Non-goals</h3>
+<p>Not record/replay live-portal fetch (needs real CQT credentials); UC10 here runs from provided files. Not a PVC redesign (S3 is the existing artifact transport).</p>
+
+</div></body></html>

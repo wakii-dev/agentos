@@ -1,0 +1,179 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+node_modules/
+services/ui/dist/
+services/ui/node_modules/
+# Also match a symlink form of the same path (a trailing-slash rule only matches
+# real directories, so a `services/ui/node_modules -> …` symlink used for local FE
+# tooling would otherwise be committable by a blanket `git add`).
+services/ui/node_modules
+.DS_Store
+*.egg-info/
+build/
+dist/
+.agent-status.md
+docs/verification/demo_e2e_result.json
+public/
+# Stage 6 (2026-05-25): allow PWA static assets that live under
+# services/ui/public/ — the broad `public/` rule above accidentally
+# caught them and kept icon-512-maskable.png out of the build artifacts.
+!services/ui/public/
+!services/ui/public/**
+
+# Agent / IDE metadata
+.claude/
+
+# Office app lock files (Word/Excel/PowerPoint create ~$<filename> while open)
+~$*
+
+# Runtime / cache directories (agent type proposals JSON store, finetuning artifacts)
+data/
+
+# Local Helm overrides — contain secrets, never commit
+infra/helm/**/values.local.yaml
+
+# Filled-in local k8s Secret (copy of *.example.yaml) — never commit
+infra/k8s/local/infra-local-secrets.yaml
+
+# Local scratch dir — smoke-test SQLite DBs and ad-hoc artifacts.
+# Never commit; SQLite fallback was removed in Wave 1-H (commit ae3cdf3).
+tmp/
+sample_data/test_input.docx
+sample_data/test_download_read_sendchat.docx
+# Export THẬT của khách hàng dùng cho quy trình đối soát sổ phụ ngân hàng (~31MB).
+# KHÔNG commit: chứa số tài khoản + toàn bộ giao dịch. Script e2e tìm theo pattern.
+sample_data/Bảng kết quả giao dịch*.xlsx
+sample_data/MB *.xlsx
+sample_data/Đối soát sổ phụ ngân hàng.docx
+# Runtime state + demo run artifacts — generated locally and may hold REAL
+# customer/financial data (stashed DataFrames, reconciliation output xlsx,
+# SQLite). Never commit. Previously-tracked copies were a data leak (2026-05-22).
+.agentops/
+.agentops-demo/
+
+# Fine-tuning training data (generated)
+data/finetuning/
+
+# Vite dev cache (services/ui/.vite/ + workspace root .vite/)
+.vite/
+**/.vite/
+
+# stray local sqlite artifacts (test/CLI default DSNs)
+sqlite:/
+sqlite:
+*.sqlite
+
+# Helm chart secret overrides — real values, NEVER commit.
+# Copy infra/helm/<chart>/secret.yaml.example → secret.yaml and fill in.
+# Auto-loaded by scripts/deploy.sh + scripts/deploy-fast.sh (helm upgrade -f secret.yaml).
+infra/helm/**/secret.yaml
+
+# ── §6: REAL customer PII / financial datasets under docs/requirements/af/ ──────────
+# AF dropped real production data (BaoCaoQuy = ~19.6k real payment rows w/ names/phones/
+# bank accounts, DanhsachGDRutTien, Check_FRT_Bravo, BC_113, OP_ALP_Import*, cqt e-invoices)
+# for LOCAL intake testing only — NEVER commit (scan 2026-06-13). Block the raw data +
+# archives; the .docx BRDs already tracked stay as-is.
+docs/requirements/af/**/*.xlsx
+docs/requirements/af/**/*.xls
+docs/requirements/af/**/*.csv
+docs/requirements/af/**/*.rar
+docs/requirements/af/**/*.zip
+docs/requirements/af/**/*.crdownload
+docs/requirements/af/fptshop/ALEPAY/
+docs/requirements/af/**/*.docx
+docs/architecture/_discovery-map.json
+
+# CI cluster kubeconfig (prod credential — never commit)
+env-ci/
+
+# Real customer chat data (PII) — never commit
+docs/requirements/ecom/
+*.golden.json
+qa_bakeoff_report*.json
+
+# External copyrighted reference PDFs (keep local, do NOT commit)
+docs/vision/references/
+.env
+
+# ── Secrets & certificate material (rules.md §9.8) ────────────────
+# Added by MR!394 Package 4B.0: this repository now carries a certificate-evidence
+# directory whose documented workflow is "copy the template and populate it", so a
+# populated copy must never be committable. Verified at the time of adding: no tracked
+# file matches any pattern below.
+*.pem
+*.key
+*.crt
+*.cert
+*.csr
+*.p12
+*.pfx
+*.jks
+*.kdbx
+*.gpg
+*.asc
+**/service-account*.json
+**/credentials.json
+# The evidence directory is for SCHEMAS AND TEMPLATES ONLY — populated runtime evidence
+# lives out-of-band. Everything else under it is ignored so a filled copy cannot be
+# staged by accident.
+docs/evidence/**
+!docs/evidence/**/
+!docs/evidence/**/evidence-template.json
+!docs/evidence/**/evidence-schema.json
+# 2026-07-27 audit (TD-0127): the blanket rule above also hid ordinary documentation placed
+# in this tree — `git check-ignore` confirmed a README there was invisible to `git add -A`,
+# which is how a required evidence bundle would go missing. Documentation is allowed back;
+# POPULATED evidence (evidence.json and friends) stays ignored, which is the point of the rule.
+!docs/evidence/**/README.md
+!docs/evidence/**/*-guide.md
+
+# TypeScript incremental build state — a build artifact, never a source of truth (TD-0136a).
+*.tsbuildinfo
+
+# ── Cloud / IaC state (rules.md §9.8) ─────────────────────────────
+# Terraform/Serverless state can embed provider creds, resource ARNs and secret
+# outputs in plaintext — never commit. Example tfvars stay allowed.
+.terraform/
+*.tfstate
+*.tfstate.backup
+*.tfvars
+# Both spellings of the "this one is a committed sample" convention. `*.example.tfvars`
+# alone misses `terraform.tfvars.example` / `prod.tfvars.example`, which is the form the
+# Terraform docs use — without the second negation a repo's only committed sample file
+# silently stops being tracked.
+!*.example.tfvars
+!*.tfvars.example
+.serverless/
+
+# ── Logs (rules.md §9.8) ──────────────────────────────────────────
+# Runtime logs frequently capture PII, tokens and internal hostnames.
+*.log
+logs/
+
+# -- Local agent scratch (never shared) --------------------------------------
+# Untracked per-developer notes / review scratch dirs; keeps `git add -A`
+# from sweeping them into a commit. Unrelated to any feature - commit alone.
+AGENT.md
+AGENTS.md
+review/
+
+
+# --- local junk / customer data dropped in working tree (never commit) ---
+.kiro/settings/
+/bug/
+docs/brd-templates.zip
+docs/specs/*.html.zip
+# separate experimental app, not part of this repo (has its own git/.gitignore)
+/neon-flow-app/
+perf/k6/out/
+perf/**/out/
+.playwright-mcp/
+docs/**/*.html.zip
+
+# Local credential drops (API keys etc.) — never commit
+credential/
+
+# Local doc drops shared by teammates (binary archives, not repo content)
+member-doc/

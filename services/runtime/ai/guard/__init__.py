@@ -1,0 +1,52 @@
+"""Platform content-guardrail layer (spec ``docs/specs/llm-guardrails.html``).
+
+Harness component: **Security** + **Validation** + **Governance**. A single
+module every conversational surface (KB chat, teams chat, chat_agent, …) calls so
+topic safety is enforced in ONE place, not per-surface (R-1, rules.md §4.5).
+
+Stage 1 (this package so far):
+
+* :mod:`policy_store` — ``guard_policy`` is DATA (categories × action × surface ×
+  tenant), seeded from :data:`default_policy.json`, resolved tenant-override →
+  platform-default → fixture, cached via ``sot_cache`` (R-2).
+* :mod:`prompt` — the guard-model system/user prompts are GENERATED from the
+  policy categories + allow examples (not hand-written elsewhere), plus a
+  fail-closed JSON verdict parser (R-11/R-12).
+
+``check_input`` / ``check_output`` (the ``GuardVerdict`` contract in the spec
+§Design) are the engine entry points every conversational surface calls; they
+sit on top of the policy store + prompt modules above.
+"""
+
+from .engine import GuardVerdict, check_input, check_output
+
+#: Surface identifiers passed to ``check_input`` / ``check_output`` — the policy
+#: lookup key, the metric label and the ``guard_event.surface`` value. Centralised
+#: here so a surface name is spelled ONCE (no stray string literals per caller).
+SURFACE_KB_CHAT = "kb_chat"
+#: The team-building assistant (``services.runtime.ai.chat_agent``; its
+#: ``CHAT_FEATURE`` is ``"teams_chat"``) — ONE engine serving both the "teams chat"
+#: route and what the spec calls the ``chat_agent`` surface (R-1).
+SURFACE_TEAMS_CHAT = "teams_chat"
+
+#: The registry of conversational surfaces that MUST run the input guard (R-1,
+#: rules.md §4.5: topic safety lives in ONE layer every surface calls, never
+#: per-surface). Maps the surface id → the importable module that owns the call,
+#: so a contract test (``services/tests/test_guard_surfaces.py``) can assert each
+#: entry really calls ``guard.check_input`` — a new surface cannot silently skip
+#: the guard. ``teams_chat`` (the spec's ``chat_agent`` surface) routes through the
+#: ``chat_agent_guard`` adapter module (split out of the ``chat_agent`` engine for
+#: the 500-LOC guardrail), which is where its guard calls live.
+CONVERSATIONAL_SURFACES: dict[str, str] = {
+    SURFACE_KB_CHAT: "services.runtime.ai.kb_answer",
+    SURFACE_TEAMS_CHAT: "services.runtime.ai.chat_agent_guard",
+}
+
+__all__ = [
+    "CONVERSATIONAL_SURFACES",
+    "GuardVerdict",
+    "SURFACE_KB_CHAT",
+    "SURFACE_TEAMS_CHAT",
+    "check_input",
+    "check_output",
+]

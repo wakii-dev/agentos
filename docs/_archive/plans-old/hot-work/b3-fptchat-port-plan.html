@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>B3 — FPTChat Port từ AIN/ai-context-engine sang frt-aix-bo</title>
+<style>
+  :root {
+    --bg: #fbfbfd;
+    --fg: #1d1d1f;
+    --muted: #6e6e73;
+    --accent: #0071e3;
+    --accent-soft: #e8f1fc;
+    --rule: #d2d2d7;
+    --card: #ffffff;
+    --code-bg: #f5f5f7;
+    --ok: #1e8e3e;
+    --warn: #b25e09;
+    --err: #c5221f;
+    --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000;
+      --fg: #f5f5f7;
+      --muted: #a1a1a6;
+      --accent: #2997ff;
+      --accent-soft: #102236;
+      --rule: #2c2c2e;
+      --card: #1c1c1e;
+      --code-bg: #1c1c1e;
+      --ok: #30d158;
+      --warn: #ff9f0a;
+      --err: #ff453a;
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.3);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 17px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 920px; margin: 0 auto; padding: 64px 28px 96px; }
+  h1 { font-size: 40px; line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 8px; font-weight: 700; }
+  h2 { font-size: 24px; letter-spacing: -0.01em; margin: 56px 0 12px; font-weight: 600; }
+  h3 { font-size: 19px; margin: 28px 0 8px; font-weight: 600; }
+  p, li { color: var(--fg); }
+  .lede { color: var(--muted); font-size: 19px; margin: 0 0 32px; }
+  .meta {
+    display: flex; flex-wrap: wrap; gap: 12px;
+    color: var(--muted); font-size: 14px; margin-bottom: 40px;
+  }
+  .meta span { background: var(--card); border: 1px solid var(--rule); padding: 4px 10px; border-radius: 999px; }
+  hr { border: 0; border-top: 1px solid var(--rule); margin: 32px 0; }
+  code { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; font-size: 14px; background: var(--code-bg); padding: 1px 6px; border-radius: 4px; }
+  pre { background: var(--code-bg); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; overflow-x: auto; font-size: 13.5px; line-height: 1.5; }
+  pre code { background: transparent; padding: 0; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0 24px; font-size: 14.5px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .card { background: var(--card); border: 1px solid var(--rule); border-radius: 14px; padding: 20px 24px; box-shadow: var(--shadow); margin: 16px 0; }
+  .pill { display: inline-block; font-size: 12px; padding: 2px 10px; border-radius: 999px; font-weight: 500; }
+  .pill.ok { background: rgba(30,142,62,.12); color: var(--ok); }
+  .pill.warn { background: rgba(178,94,9,.12); color: var(--warn); }
+  .pill.err { background: rgba(197,34,31,.12); color: var(--err); }
+  .pill.info { background: var(--accent-soft); color: var(--accent); }
+  ul, ol { padding-left: 22px; }
+  li { margin: 4px 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } }
+  .check { color: var(--ok); font-weight: 600; }
+  .cross { color: var(--err); font-weight: 600; }
+  .arrow { color: var(--muted); }
+  blockquote { margin: 0; padding: 12px 16px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; color: var(--fg); }
+</style>
+</head>
+<body>
+<main>
+
+<h1>B3 — FPTChat Port</h1>
+<p class="lede">Port module nhắn tin FPTChat (HTTP client + notification orchestrator + portal CRUD) từ <code>AIN/ai-context-engine</code> sang <code>frt-aix-bo</code>. Adapt sang stack hiện tại: <code>httpx</code> + SQLite + FastAPI 0.110, drop Redis/Keycloak group lookup. Resolve Blocker B3 trong handoff.</p>
+
+<div class="card" style="border-color:#1e8e3e; border-left:5px solid #1e8e3e; background:rgba(30,142,62,.08);">
+  <strong>W3.2 disposition — ✅ COMPLETE · 2026-05-20</strong><br />
+  Branch <code>ma-finance-multi-agent</code> merged into <code>main</code> at SHA <code>eeb9af1</code>; the FPTChat port itself landed at SHA <code>9766768</code> (<code>feat(b3): port FPTChat module from AIN — connector + notifications + routes + helm wiring</code>). Code surfaces on <code>main</code> verified: <code>services/integrations/fptchat/{client,exceptions}.py</code>, <code>services/notifications/{service,recipients,templates}.py</code>, <code>services/api/routes_notification.py</code>, <code>services/runtime/agents/router.py</code> (FptChatNotifier wired), <code>infra/helm/agentops-api/values.yaml</code> (FPTChat env block), plus 4 test modules (<code>test_fptchat_client</code>, <code>test_fptchat_wiring</code>, <code>test_notifications_service</code>, <code>test_routes_notification</code>).<br />
+  <strong>Active reference:</strong> SDD <code>docs/design/b3-fptchat-port-sdd.html</code> (untouched per CLAUDE.md). Code at <code>services/integrations/fptchat/</code> + <code>services/notifications/</code>.<br />
+  <strong>Pillar:</strong> <a href="../roadmap/pillars/04-agent-runtime-and-governance.html">04 · Agent Runtime &amp; Governance</a> §3 (integration code surfaces). Cross-referenced from <a href="../roadmap/pillars/03-frontend-and-ux.html">03 · Frontend &amp; UX</a> §6 (FPTChat is a notification channel used by FE).<br />
+  Original plan archived under <code>docs/plans/_archive/hot-work/</code>. Plan content preserved below verbatim.
+</div>
+
+<div class="meta">
+  <span>Branch: <code>ma-finance-multi-agent</code></span>
+  <span>Base HEAD: <code>e40a2b1</code></span>
+  <span>Workflow: <a href="../../.kiro/steering/workflow.md">plan-first, sub-agent DAG, senior review</a></span>
+  <span>Plan size: 3 sub-sprints</span>
+</div>
+
+<hr />
+
+<h2>1. Bối cảnh & lý do</h2>
+<p>Handoff <code>2026-05-18</code> liệt kê <strong>Blocker B3 — FPTChat IT-AMS channel ID + webhook URL TBD</strong>. Tại thời điểm đó destination chỉ có 1 stub <code>FptChatNotifier</code> trong <code>services/runtime/agents/router.py</code> với payload <code>{channel, text}</code> không khớp FPT Chat bot external API thật.</p>
+<p>Repo <code>~/Documents/AIN/ai-context-engine</code> đã có module FPTChat hoàn chỉnh (đã production trên dự án ai-context-engine), kèm token thật trong <code>k8s/local/secret-local.yaml</code> + base URL/escalation group trong <code>configmap-local.yaml</code>. Quyết định: port nguyên scope sang frt-aix-bo, không build lại.</p>
+
+<blockquote>
+<strong>Yêu cầu PM:</strong> "chỉ copy code, không chỉnh sửa gì code của người ta". Hiểu là source AIN giữ nguyên 100% — bản copy bên frt-aix-bo được tự do adapt theo stack mới (httpx, SQLite).
+</blockquote>
+
+<h2>2. Tech freshness verdict (Context7)</h2>
+<table>
+  <thead><tr><th>Library</th><th>Source dùng</th><th>Latest stable</th><th>Verdict</th><th>Action</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><code>requests</code></td>
+      <td>2.x sync, manual retry loop, urllib3 backoff</td>
+      <td>Active (515 snippets Context7, score 85.7)</td>
+      <td><span class="pill warn">LEGACY</span> sync-only, không async, không retry transport built-in</td>
+      <td>Port sang <code>httpx</code> (destination đã chốt <code>httpx&gt;=0.27</code>)</td>
+    </tr>
+    <tr>
+      <td><code>httpx</code></td>
+      <td>—</td>
+      <td>0.27.x active (208 snippets, score 87.85), <code>httpx.HTTPTransport(retries=N)</code> built-in</td>
+      <td><span class="pill ok">RECOMMENDED</span></td>
+      <td>Dùng cho connector mới; dùng <code>HTTPTransport(retries=3)</code> thay vì manual loop AIN</td>
+    </tr>
+    <tr>
+      <td>FastAPI</td>
+      <td>—</td>
+      <td>0.110+ (đã có)</td>
+      <td><span class="pill ok">OK</span></td>
+      <td>Routes mount nguyên</td>
+    </tr>
+    <tr>
+      <td>FPT Chat bot API</td>
+      <td><code>POST /bot/{token}/send-message</code></td>
+      <td>Không deprecated (2026-05)</td>
+      <td><span class="pill ok">OK</span></td>
+      <td>Endpoint giữ nguyên 1:1</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>3. Architectural placement</h2>
+<p>3 layers, đặt ở <code>services/</code> root để mọi layer (api / runtime / domain) đều import được:</p>
+
+<pre><code>services/
+├─ integrations/                  ← <span class="pill info">NEW</span> namespace cho 3rd-party API clients
+│  └─ fptchat/
+│     ├─ __init__.py
+│     ├─ client.py                ← port app/connectors/fpt_chat.py (httpx)
+│     └─ exceptions.py
+├─ notifications/                 ← <span class="pill info">NEW</span> orchestrator layer
+│  ├─ __init__.py
+│  ├─ service.py                  ← port app/tasks/notification_service.py
+│  ├─ templates.py                ← template loader + safe formatter
+│  ├─ recipients.py               ← resolve_recipients (no Keycloak)
+│  └─ templates/
+│     └─ defaults.yaml            ← copy config/notification_templates.yaml
+├─ api/
+│  ├─ app.py                      ← MOD: mount notifications router
+│  └─ routes_notification.py      ← <span class="pill info">NEW</span> port app/api/routes_notification.py (SQLite-adapted)
+├─ runtime/
+│  ├─ agents/router.py            ← MOD: FptChatNotifier delegate to notifications.service.notify()
+│  └─ migrations.py               ← MOD: thêm migration cho 3 bảng notification_*
+└─ tests/
+   ├─ test_fptchat_client.py      ← <span class="pill info">NEW</span> unit + retry/circuit-breaker tests
+   ├─ test_notifications_service.py  ← <span class="pill info">NEW</span> render + recipients + notify
+   └─ test_routes_notification.py ← <span class="pill info">NEW</span> CRUD + test-send via TestClient</code></pre>
+
+<h3>Lý do chọn split này</h3>
+<ul>
+  <li><code>integrations/</code> = thin adapter trên external API. Future-proof: thêm Slack/email/SMS chỉ thêm 1 sibling folder.</li>
+  <li><code>notifications/</code> = business orchestration trên integrations. Templates + recipient resolution + retry policy.</li>
+  <li>Cả hai ở top-level <code>services/</code> → runtime gọi trực tiếp, api mount router, domain emit event — không vòng lặp import.</li>
+  <li>Stub <code>FptChatNotifier</code> trong <code>router.py</code> giữ nguyên class name (test_ma3a_router không break) nhưng <code>.notify()</code> delegate xuống <code>notifications.service.notify(NotificationEvent(...))</code>.</li>
+</ul>
+
+<h2>4. Adaptation deltas (source → destination)</h2>
+<table>
+  <thead><tr><th>Aspect</th><th>Source (AIN)</th><th>Destination (frt-aix-bo)</th><th>Strategy</th></tr></thead>
+  <tbody>
+    <tr><td>HTTP lib</td><td><code>requests</code> sync + manual retry loop</td><td><code>httpx</code> 0.27</td><td><code>httpx.Client(transport=httpx.HTTPTransport(retries=3))</code> — drop manual loop</td></tr>
+    <tr><td>DB</td><td>Postgres (TEXT[], TIMESTAMPTZ)</td><td>SQLite (<code>.agentops/dev.db</code>)</td><td><code>emails</code> JSON-serialized; <code>updated_at</code> ISO string; reuse <code>services.runtime.store</code> connection</td></tr>
+    <tr><td>Rate limit</td><td>Redis sliding window</td><td>không có Redis</td><td>In-memory time bucket per pod (đủ với 150 RPM)</td></tr>
+    <tr><td>Group lookup</td><td>Keycloak <code>get_group_members</code></td><td>Keycloak chỉ dùng auth</td><td>Drop. <code>resolve_recipients</code> chỉ explicit emails + DB role_overrides</td></tr>
+    <tr><td>Settings prefix</td><td><code>AI_CONTEXT_V2_FPTCHAT_*</code></td><td><code>AGENTOPS_*</code> convention</td><td>Đổi sang <code>AGENTOPS_FPTCHAT_*</code> trong <code>services/api/config.py</code></td></tr>
+    <tr><td>Migration</td><td>Alembic + Postgres DDL</td><td><code>services/runtime/migrations.py</code> SQLite DDL</td><td>Append migration step (<code>CREATE TABLE IF NOT EXISTS</code>); idempotent</td></tr>
+    <tr><td>Token storage</td><td><code>k8s/local/secret-local.yaml</code> (ai-context-engine)</td><td><code>infra/helm/agentops-api/values.yaml</code> + secret</td><td>Inject qua env <code>AGENTOPS_FPTCHAT_BOT_TOKEN</code>; <strong>không commit token</strong></td></tr>
+  </tbody>
+</table>
+
+<h2>5. Sub-sprint DAG (sub-agent execution)</h2>
+
+<div class="card">
+<h3>B3.1 — Core: connector + notification service + tests</h3>
+<p><strong>Files (NEW):</strong> <code>services/integrations/fptchat/{__init__,client,exceptions}.py</code>, <code>services/notifications/{__init__,service,templates,recipients}.py</code>, <code>services/notifications/templates/defaults.yaml</code>, <code>services/tests/test_fptchat_client.py</code>, <code>services/tests/test_notifications_service.py</code>.</p>
+<p><strong>Scope:</strong></p>
+<ul>
+  <li>Port <code>FPTChatClient.send_message / send_photo / health_check</code> sang httpx, dùng <code>HTTPTransport(retries=3)</code>.</li>
+  <li>Giữ circuit breaker (in-memory threading.Lock per pod), giữ truncation 2000 chars.</li>
+  <li>In-memory rate limit (drop Redis dep).</li>
+  <li>Port <code>NotificationEvent / NotificationResult / notify / notify_group / notify_photo</code>.</li>
+  <li>Port <code>render_template</code> (SafeFormatter, missing keys → empty string, max 2000 chars, DB override → YAML → custom fallback).</li>
+  <li>Simplify <code>resolve_recipients</code>: explicit emails → DB role_overrides → empty (drop Keycloak path).</li>
+  <li>Templates yaml copy y nguyên 10 templates.</li>
+  <li>Tests: 12+ unit tests (truncation pbt, circuit breaker, rate limit, retry, render template với missing keys, JSON DB override, empty recipients).</li>
+</ul>
+<p><strong>Dependencies:</strong> none — independent track.</p>
+<p><strong>SDD:</strong> <code>docs/design/b3-fptchat-port-sdd.html</code> § B3.1 section.</p>
+</div>
+
+<div class="card">
+<h3>B3.2 — API routes + DB migration</h3>
+<p><strong>Files (NEW):</strong> <code>services/api/routes_notification.py</code>; <strong>(MOD):</strong> <code>services/runtime/migrations.py</code>, <code>services/api/app.py</code>.</p>
+<p><strong>Scope:</strong></p>
+<ul>
+  <li>Port <code>routes_notification.py</code>: <code>GET /api/notifications/health</code>, <code>GET /stats</code> (ELK placeholder), <code>GET /recent</code>, <code>GET /report</code>, <code>GET/PUT /templates</code>, <code>POST /templates/{name}/reset</code>, <code>POST /test-send</code>, <code>GET /config</code>, <code>GET /bot-info</code>, <code>GET/PUT /escalation-groups</code>, <code>GET/PUT /role-overrides</code>.</li>
+  <li>Convert async <code>asyncio.to_thread(_db_query, …)</code> → sync SQLite calls qua <code>services.runtime.store.get_connection()</code>.</li>
+  <li>Migration step thêm 3 bảng SQLite-compatible:
+    <pre><code>CREATE TABLE IF NOT EXISTS notification_templates (
+  name TEXT PRIMARY KEY, content TEXT NOT NULL,
+  updated_by TEXT DEFAULT '', updated_at TEXT DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS notification_escalation_groups (
+  chain_id TEXT PRIMARY KEY, group_id TEXT NOT NULL,
+  updated_by TEXT DEFAULT '', updated_at TEXT DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS notification_role_overrides (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  chain_id TEXT NOT NULL, role TEXT NOT NULL,
+  emails TEXT NOT NULL,  -- JSON array
+  updated_by TEXT DEFAULT '', updated_at TEXT DEFAULT '',
+  UNIQUE(chain_id, role)
+);</code></pre>
+  </li>
+  <li>Mount router trong <code>app.py</code>: <code>app.include_router(routes_notification.router, prefix="/api")</code>.</li>
+  <li>Tests: <code>test_routes_notification.py</code> 8+ tests (CRUD templates, role overrides, test-send dry-run, config GET, bot-info mock).</li>
+</ul>
+<p><strong>Dependencies:</strong> B3.1 (cần <code>notifications.service.notify</code> + <code>notifications.templates._load_templates</code>).</p>
+</div>
+
+<div class="card">
+<h3>B3.3 — Wiring + config + helm + demo</h3>
+<p><strong>Files (MOD):</strong> <code>services/api/config.py</code>, <code>services/runtime/agents/router.py</code> (refactor stub), <code>infra/helm/agentops-api/values.yaml</code> + <code>templates/secret.yaml</code> hoặc env-mount; <strong>(NEW):</strong> <code>scripts/demo_fptchat_send.py</code>.</p>
+<p><strong>Scope:</strong></p>
+<ul>
+  <li>Add to <code>config.py</code>: <code>AGENTOPS_FPTCHAT_ENABLED / BASE_URL / BOT_TOKEN / ESCALATION_GROUP / RATE_LIMIT_RPM / TIMEOUT_S / MAX_RETRIES</code>.</li>
+  <li>Refactor <code>FptChatNotifier.notify(message)</code> trong <code>router.py</code>: thay vì <code>httpx.post(webhook_url, {channel, text})</code> → gọi <code>from services.notifications import notify; notify(NotificationEvent(event_type='custom', data={'message': message}, recipients=[settings.fptchat_escalation_email]))</code>.</li>
+  <li>Helm values: thêm env block cho <code>AGENTOPS_FPTCHAT_*</code> trong agentops-api deployment. Token vào secret (k8s Secret) — không commit literal value.</li>
+  <li><code>scripts/demo_fptchat_send.py</code>: standalone script set env + import client + send-message tới <code>khoipd@fpt.com</code> với text <code>"🧪 Test send từ frt-aix-bo @ {timestamp} — B3 RESOLVED"</code>. Dùng để verify token + base URL hoạt động.</li>
+  <li>Test wiring: <code>test_ma3a_router.py::test_fpt_chat_notification_payload</code> phải pass (existing test) — kiểm <code>FptChatNotifier.notify</code> vẫn callable.</li>
+</ul>
+<p><strong>Dependencies:</strong> B3.1, B3.2.</p>
+</div>
+
+<h2>6. Test send tới khoipd@fpt.com</h2>
+<p>Verification cuối cùng (sau khi consolidate + senior review):</p>
+<pre><code># Set env
+export AGENTOPS_FPTCHAT_ENABLED=true
+export AGENTOPS_FPTCHAT_BASE_URL="https://api-chat.fpt.com/bot-external-api/ext-bot"
+export AGENTOPS_FPTCHAT_BOT_TOKEN="$(cat ~/.secrets/fptchat-bot-token)"  # redacted — token lives in AIN/k8s/local/secret-local.yaml
+
+# Run demo
+python scripts/demo_fptchat_send.py --recipient khoipd@fpt.com \
+  --text "🧪 [frt-aix-bo] B3 FPTChat port verification — $(date -u +%Y-%m-%dT%H:%M:%SZ)"</code></pre>
+<p>Expected: HTTP 200 từ FPT Chat API, message_id trong response, message hiển thị trong inbox FPT Chat của <code>khoipd@fpt.com</code>.</p>
+<p><strong>Fallback nếu khoipd@fpt.com không nhận được:</strong> dùng <code>health_check</code> (<code>GET /bot/{token}/get-me</code>) để xác nhận token hợp lệ; nếu token bị revoke → log + đánh dấu B3 partial-fail trong handoff (cần PM xin token mới).</p>
+
+<h2>7. Definition of Done</h2>
+<table>
+  <thead><tr><th>#</th><th>Criterion</th><th>Verification</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>3 layer mới <code>services/integrations/fptchat</code>, <code>services/notifications</code>, <code>services/api/routes_notification.py</code> tồn tại + import được</td><td><code>python -c "from services.integrations.fptchat import FPTChatClient; from services.notifications import notify"</code></td></tr>
+    <tr><td>2</td><td><code>FPTChatClient.send_message</code> dùng <code>httpx.Client(transport=HTTPTransport(retries=3))</code></td><td>Code review + grep loại trừ <code>requests</code></td></tr>
+    <tr><td>3</td><td>3 bảng SQLite <code>notification_templates / escalation_groups / role_overrides</code> tạo được</td><td>Run migration → query schema</td></tr>
+    <tr><td>4</td><td>10 templates yaml load được + render <code>hitl_approval_request</code> với data thật ra string &lt;2000 chars</td><td>Unit test</td></tr>
+    <tr><td>5</td><td>API routes <code>/api/notifications/*</code> mount trong <code>app.py</code> + smoke test qua <code>TestClient</code></td><td>pytest <code>test_routes_notification.py</code></td></tr>
+    <tr><td>6</td><td><code>FptChatNotifier</code> trong <code>router.py</code> delegate xuống <code>notifications.notify()</code> — old test <code>test_fpt_chat_notification_payload</code> vẫn pass</td><td>pytest <code>test_ma3a_router.py</code></td></tr>
+    <tr><td>7</td><td>Regression: tất cả tests cũ vẫn pass (baseline 206 → target ≥206 + ~30 tests mới = ~236)</td><td><code>pytest services/tests/ --ignore=… -q</code></td></tr>
+    <tr><td>8</td><td>Senior architect review (claude-sonnet-4) verdict APPROVED, 0 finding P0–P2</td><td>Review report trong evidence doc</td></tr>
+    <tr><td>9</td><td>Demo script gửi message thật tới <code>khoipd@fpt.com</code> nhận được</td><td>PM xác nhận inbox FPT Chat</td></tr>
+    <tr><td>10</td><td>Token không commit vào repo; helm values mount qua k8s Secret</td><td><code>git diff</code> + grep token literal</td></tr>
+    <tr><td>11</td><td>Handoff doc update: B3 RESOLVED + commit hash mới</td><td>file <code>docs/_review/handoff-2026-05-18.md</code></td></tr>
+  </tbody>
+</table>
+
+<h2>8. Risks &amp; mitigations</h2>
+<table>
+  <thead><tr><th>Risk</th><th>Severity</th><th>Mitigation</th></tr></thead>
+  <tbody>
+    <tr><td>Token đã revoke phía FPT Chat → demo fail</td><td><span class="pill warn">P2</span></td><td>health_check trước khi send; nếu fail báo PM xin token mới; code vẫn ship</td></tr>
+    <tr><td>Email <code>khoipd@fpt.com</code> không có trong directory FPT Chat → bot không gửi được</td><td><span class="pill warn">P2</span></td><td>Fallback: gửi vào escalation group <code>6905f2d34b47b091a38b5b6b</code> (đã có sẵn) thay vì user email</td></tr>
+    <tr><td>SQLite không có <code>SERIAL</code>/<code>NOW()</code> → migration fail</td><td><span class="pill warn">P2</span></td><td>Đã adapt: <code>INTEGER PRIMARY KEY AUTOINCREMENT</code>, <code>updated_at TEXT</code> set bằng <code>datetime.utcnow().isoformat()</code></td></tr>
+    <tr><td>Source dùng asyncio.to_thread cho DB → nếu copy mù sang sync SQLite gây race trên cùng connection</td><td><span class="pill warn">P2</span></td><td>Reuse <code>services.runtime.store</code> connection pattern (file-based, per-call connection); drop <code>asyncio.to_thread</code></td></tr>
+    <tr><td>FPT Chat API rate limit 150 RPM bị vượt nếu nhiều agent fallback cùng lúc</td><td><span class="pill info">P3</span></td><td>In-memory bucket per pod (~50 RPM/pod với 3 pods = 150 RPM tổng). Có thể tighten sau.</td></tr>
+    <tr><td>Existing test <code>test_fpt_chat_notification_payload</code> mock httpx.post — refactor làm break</td><td><span class="pill warn">P2</span></td><td>Giữ nguyên class name <code>FptChatNotifier</code> + signature <code>.notify(message: str) -&gt; bool</code>. Mock target update sang <code>services.notifications.notify</code> nếu cần.</td></tr>
+  </tbody>
+</table>
+
+<h2>9. Out of scope</h2>
+<ul>
+  <li>UI portal cho <code>/api/notifications/*</code> CRUD — dành cho sprint sau (chỉ ship API + curl-able).</li>
+  <li>ELK stats integration — port nguyên placeholder (return 0). Wire ELK sau khi B2 OTel collector lên.</li>
+  <li>Photo / group send qua API endpoint — code có sẵn trong client + service nhưng không expose REST endpoint mới (chỉ qua Python import).</li>
+  <li>Webhook receive (set-webhook) — không cần cho use case hiện tại (push từ frt-aix-bo → FPT Chat, không pull).</li>
+</ul>
+
+<h2>10. Plan approval</h2>
+<p>Plan này lock các điểm sau:</p>
+<ul>
+  <li>3-layer split <code>integrations/</code> + <code>notifications/</code> + <code>api/routes_notification.py</code></li>
+  <li>Adapt sang httpx + SQLite + drop Redis/Keycloak group lookup</li>
+  <li>3 sub-sprint song song (B3.1, B3.2 phụ thuộc B3.1, B3.3 phụ thuộc cả hai)</li>
+  <li>Test cuối: send tới <code>khoipd@fpt.com</code> với token thật từ AIN secret</li>
+  <li>Token KHÔNG commit; helm values mount qua k8s Secret</li>
+</ul>
+<p class="lede"><strong>PM approval:</strong> đã approve trong message <code>2026-05-18T15:59</code> — "OK, implement fptchat này theo workflow nhé, xong test nhắn tin cho khoipd@fpt.com".</p>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Session Liveness Probe — SDD (TD-0052 + TD-0056)</title>
+<style>
+  :root{
+    --bg:#fbfbfd; --paper:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#e5e5ea;
+    --accent:#0071e3; --ok:#1a7f37; --warn:#9a6700; --err:#c4314b; --code:#f5f5f7;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{ --bg:#000; --paper:#1c1c1e; --ink:#f5f5f7; --muted:#98989d; --line:#2c2c2e;
+      --accent:#0a84ff; --code:#161617; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .wrap{max-width:860px;margin:0 auto;padding:56px 24px 96px}
+  h1{font-size:34px;letter-spacing:-.02em;margin:0 0 6px}
+  .sub{color:var(--muted);margin:0 0 32px}
+  h2{font-size:22px;letter-spacing:-.01em;margin:44px 0 12px;padding-top:18px;border-top:1px solid var(--line)}
+  h3{font-size:16px;margin:22px 0 8px}
+  p,li{color:var(--ink)}
+  code{background:var(--code);border-radius:5px;padding:1px 6px;font:13.5px/1.5 "SF Mono",ui-monospace,Menlo,monospace}
+  pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:16px 18px;overflow:auto}
+  pre code{background:none;padding:0}
+  .pill{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;margin-right:6px}
+  .p1{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+  .tag{background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent)}
+  .done{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+  table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14.5px}
+  th,td{border:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top}
+  th{background:var(--code);font-weight:600}
+  .flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+  .fnode{border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:8px 12px;font-size:13.5px}
+  .arrow{color:var(--muted)}
+  .note{background:color-mix(in srgb,var(--accent) 7%,transparent);border:1px solid color-mix(in srgb,var(--accent) 25%,transparent);border-radius:12px;padding:14px 16px;margin:14px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Session Liveness Probe</h1>
+<div class="note" id="superseded-2026-07-27" style="border-left:4px solid #d97706;background:rgba(217,119,6,.08);padding:.9rem 1.1rem;margin:1.2rem 0;border-radius:.5rem">
+  <b>Superseded contract — updated 2026-07-27.</b> The probe response no longer carries a boolean <code>alive</code>.
+  <p style="margin:.5rem 0 0">MR !394 package 2B replaced it with the typed producer: <code>data:{session_key, status, reason, checked_at, target_source, evidence_kind}</code> where <code>status</code> is <code>alive|dead|unknown</code> and <code>reason</code> is always a non-null uppercase enum (<code>VERIFIED</code>, <code>EXPIRED</code>, <code>REVOKED</code>, <code>AUTH_REQUIRED</code>, <code>TIMEOUT</code>, <code>PROBE_UNAVAILABLE</code>, <code>NAVIGATION_ERROR</code>, <code>SETTLE_CAP_EXHAUSTED</code>, <code>INVALID_POLICY</code>, <code>UNPROBEABLE</code>). A client that reads <code>data.alive</code> gets <code>undefined</code> and will report a healthy session as dead — that exact bug was found in the UI during the pre-deploy audit.</p>
+  <p style="margin:.5rem 0 0">Current source of truth: <code>services/api/error_registry.py</code>, <code>services/runtime/session_probe_types.py</code> and <code>services/ui/src/lib/sessionContracts.ts</code>. Recorded because a pre-deploy audit found these three specs still describing the dead shape (ledger TD-0134).</p>
+</div>
+
+  <p class="sub">SDD · closes <b>TD-0052</b> (probe verdict correctness) + <b>TD-0056</b> (on-demand per-tile badge truth) · branch <code>feat/khoipd-session-liveness-probe</code> · Owner KhoiPD</p>
+
+  <h2>Context</h2>
+  <p>The <code>/sessions</code> badge is computed from DB metadata (expiry) only — a session that is active-in-DB but <b>dead at the portal</b> still shows “Ready”. The run-start path already probes liveness (<code>probe_liveness</code>) and, after MR!391, surfaces the real death reason. But (a) the probe’s <i>alive</i> verdict concluded from the first non-auth URL sample — blind to a live SPA that paints an app shell then bounces to login (<b>TD-0052</b>); and (b) there was no way for a user to verify a single session’s portal truth on demand (<b>TD-0056</b>).</p>
+
+  <h2>Requirements</h2>
+  <table>
+    <tr><th>ID</th><th>Requirement</th><th>Sev</th></tr>
+    <tr><td><span class="pill tag">R-1</span></td><td><code>probe_session_alive</code> uses the portal <code>success_pattern</code> as a POSITIVE alive signal: conclude alive only on a pattern match (or cap-hit fail-open), so an app-shell→login bounce is caught as dead.</td><td><span class="pill p1">P2</span></td></tr>
+    <tr><td><span class="pill tag">R-2</span></td><td>On-demand per-session probe endpoint reusing the canonical <code>probe_liveness</code> path (browser-pool-aware; marks dead sessions expired).</td><td><span class="pill p1">P2</span></td></tr>
+    <tr><td><span class="pill tag">R-3</span></td><td>Rate-limited (each probe launches Chromium); revoked sessions answer from metadata without spinning a browser.</td><td><span class="pill p1">P2</span></td></tr>
+    <tr><td><span class="pill tag">R-4</span></td><td>FE per-tile action → probe → alive/dead toast; on dead, invalidate the list so the metadata badge converges. Fail-open never blocks.</td><td><span class="pill p1">P2</span></td></tr>
+  </table>
+
+  <h2>Design</h2>
+  <h3>Probe verdict (TD-0052)</h3>
+  <p>Thread <code>success_pattern</code> (from session meta) into <code>probe_session_alive(…, success_pattern=None)</code>. In the settle loop, when the URL is a non-auth app URL:</p>
+  <div class="flow">
+    <span class="fnode">URL matches <code>success_pattern</code></span><span class="arrow">→ alive ✓</span>
+    <span class="fnode">no pattern given</span><span class="arrow">→ alive (prior weak signal)</span>
+    <span class="fnode">pattern given, no match</span><span class="arrow">→ keep polling → bounce=dead / cap=fail-open alive</span>
+  </div>
+  <p><code>_matches_success_pattern</code> is regex-safe (invalid/empty → <code>False</code> → falls back to the weak heuristic). Fail-open preserved everywhere.</p>
+  <h3>Endpoint + FE (TD-0056)</h3>
+  <div class="flow">
+    <span class="fnode">Sessions tile · “Kiểm tra trạng thái cổng”</span><span class="arrow">→</span>
+    <span class="fnode"><code>api.probeSession(key)</code></span><span class="arrow">→</span>
+    <span class="fnode"><code>POST /sessions/{id}/probe</code></span><span class="arrow">→</span>
+    <span class="fnode"><code>probe_liveness([key])</code> (pool)</span><span class="arrow">→</span>
+    <span class="fnode">{alive, reason, checked_at}</span>
+  </div>
+  <p>Dead → server marks expired; FE invalidates <code>['sessions']</code> so the metadata badge converges. Rate-limit: <code>check_tenant_limit(tid, "session_probe:{key}", 1, 20s)</code>. Revoked short-circuits to a metadata verdict (no browser). TLS bridge (TD-0055) already applied in the probe context.</p>
+  <div class="note"><b>Boundary (API ↔ FE):</b> BE <code>data:{session_key,alive,reason,checked_at}</code> ⇄ FE <code>probeSession</code> return type ⇄ tile consumer — matched field-by-field; <code>reason</code> reuses the 5-value vocabulary from <code>check_liveness</code>.</div>
+
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Layer</th><th>Result</th></tr>
+    <tr><td>BE <code>test_session_liveness_probe.py</code> (--noconftest)</td><td>5/5 — pattern match→alive, no-pattern→fallback, bounce→dead, no-match-no-bounce→cap fail-open</td></tr>
+    <tr><td>FE <code>Sessions.probe.test.tsx</code> + regression <code>Sessions.relogin-degate</code></td><td>10/10 (probe 3 + degate 7)</td></tr>
+    <tr><td><code>tsc --noEmit</code> · i18n en==vi</td><td>0 errors · balanced (+4 <code>sessions.probe.*</code>)</td></tr>
+    <tr><td>E2E on CI (deploy.md)</td><td>pending — probe a real portal session through the pool (local can’t reproduce the TLS proxy)</td></tr>
+  </table>
+
+  <h2>Notes</h2>
+  <ul>
+    <li>Harness-first: no new probe logic — reuses <code>probe_liveness</code> (Orchestration/Validation component). Fail-open preserved; fail-loud reason surfaced.</li>
+    <li>Auto-probe on page-load intentionally NOT done (N browser spins); probe is user-initiated per tile (bounded cost) + rate-limited.</li>
+  </ul>
+</div>
+</body>
+</html>

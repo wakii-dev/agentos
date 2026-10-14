@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Plan — Gộp tên Team/Workflow + đổi /templates → Quy trình (Workflows)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --surface: #ffffff; --surface-2: #fbfbfd; --ink: #1d1d1f;
+    --ink-soft: #6e6e73; --line: #e3e3e8; --line-soft: #ececf1; --accent: #0071e3;
+    --ok-bg: #e8f7ee; --ok-ink: #1d7a43; --warn-bg: #fff6e5; --warn-ink: #9a6a00;
+    --err-bg: #fdecec; --err-ink: #c4291c; --code-bg: #f3f3f6; --chip: #eef1f6;
+    --radius: 14px; --shadow: 0 1px 3px rgba(0,0,0,.06), 0 8px 30px rgba(0,0,0,.04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b0b0d; --surface: #161618; --surface-2: #1c1c1f; --ink: #f5f5f7;
+      --ink-soft: #9b9ba1; --line: #2a2a2e; --line-soft: #242428; --accent: #2997ff;
+      --ok-bg: #11281a; --ok-ink: #4cd27e; --warn-bg: #2a2208; --warn-ink: #e7b53d;
+      --err-bg: #2a1413; --err-ink: #ff6b5e; --code-bg: #1f1f23; --chip: #232329;
+      --shadow: 0 1px 3px rgba(0,0,0,.4), 0 8px 30px rgba(0,0,0,.3);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+      "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.6; font-size: 16px; letter-spacing: -0.003em;
+  }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 56px 24px 120px; }
+  header.h { margin-bottom: 40px; }
+  .eyebrow { color: var(--accent); font-weight: 600; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; }
+  h1 { font-size: 34px; line-height: 1.18; font-weight: 680; margin: 8px 0 14px; letter-spacing: -0.02em; }
+  h2 { font-size: 23px; font-weight: 650; margin: 48px 0 14px; letter-spacing: -0.015em; }
+  h3 { font-size: 17px; font-weight: 640; margin: 26px 0 8px; }
+  p { margin: 10px 0; color: var(--ink); }
+  .muted { color: var(--ink-soft); }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .chip { background: var(--chip); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 13px; color: var(--ink-soft); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px 24px; margin: 16px 0; box-shadow: var(--shadow); }
+  .card.tight { padding: 16px 18px; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 5px 0; }
+  code { background: var(--code-bg); border-radius: 6px; padding: 1.5px 6px; font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; font-size: 13.5px; }
+  pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; overflow-x: auto; font-size: 13px; }
+  pre code { background: none; padding: 0; }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14.5px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  th { font-weight: 620; color: var(--ink-soft); font-size: 12.5px; text-transform: uppercase; letter-spacing: .03em; }
+  tr:last-child td { border-bottom: none; }
+  .tag { display: inline-block; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 600; }
+  .tag.ok { background: var(--ok-bg); color: var(--ok-ink); }
+  .tag.warn { background: var(--warn-bg); color: var(--warn-ink); }
+  .tag.err { background: var(--err-bg); color: var(--err-ink); }
+  .tag.p0 { background: var(--err-bg); color: var(--err-ink); }
+  .tag.p1 { background: var(--warn-bg); color: var(--warn-ink); }
+  .callout { border-left: 3px solid var(--accent); background: var(--surface-2); border-radius: 0 12px 12px 0; padding: 14px 18px; margin: 16px 0; }
+  .callout.warn { border-left-color: var(--warn-ink); }
+  .callout.err { border-left-color: var(--err-ink); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 680px) { .grid2 { grid-template-columns: 1fr; } h1 { font-size: 28px; } }
+  .ws-head { display: flex; align-items: baseline; gap: 10px; }
+  .ws-num { font-size: 13px; font-weight: 700; color: var(--accent); }
+  .check { list-style: none; padding-left: 0; }
+  .check li { padding-left: 26px; position: relative; }
+  .check li::before { content: "☐"; position: absolute; left: 0; color: var(--ink-soft); }
+  hr { border: none; border-top: 1px solid var(--line); margin: 40px 0; }
+  .foot { color: var(--ink-soft); font-size: 13px; margin-top: 8px; }
+  .kbd { font-family: "SF Mono", ui-monospace, monospace; font-size: 12.5px; background: var(--chip); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="h">
+  <div class="eyebrow">Implementation Plan · frt-aix-bo</div>
+  <h1>Gộp tên Team/Workflow thành một, và đổi “Templates” → “Quy trình / Workflows”</h1>
+  <p class="muted">Một nguồn tên duy nhất cho mọi nơi (dựng team → publish → chạy → lịch sử), bỏ ô gõ tên trùng lặp, và dọn tên “templates” đã hết nghĩa.</p>
+  <div class="meta">
+    <span class="chip">Ngày: 2026-06-30</span>
+    <span class="chip">B (Builder): koi</span>
+    <span class="chip">M (Maker): Kiro</span>
+    <span class="chip">A (Approver): koi</span>
+    <span class="chip">Trạng thái: <strong>Chờ duyệt</strong></span>
+    <span class="chip">Liên quan: MR #296</span>
+  </div>
+</header>
+
+<h2>1. Bối cảnh &amp; vấn đề</h2>
+<div class="card">
+  <p>Một workflow đang hiển thị <strong>tên khác nhau</strong> ở mỗi trang:</p>
+  <ul>
+    <li><strong>Runs</strong> → <code>workflow_id</code> thô (mã máy <code>wf_…</code>)</li>
+    <li><strong>Teams</strong> (chưa activate) → tên session/draft</li>
+    <li><strong>Templates</strong> → <code>workflows.name</code> (tên người-đọc-được)</li>
+  </ul>
+  <p>Gốc rễ: <strong>một flow tạo team bắt user gõ tên 2 lần</strong> — “Tên team” ở bước <em>recruit</em> (ghi <code>DraftState.name</code>) và “Tên workflow” ở bước <em>activate</em> (ghi <code>workflows.name</code>, giữ ở <code>workflowName</code> useState + <code>form_draft</code>). Hai giá trị durable tách rời → lệch tên giữa các trang.</p>
+  <p>MR #296 đang <em>chữa triệu chứng</em> (ép view team-đã-activate đọc <code>workflows.name</code>). Plan này xử lý <strong>gốc</strong>: gộp về một tên, đồng thời tận dụng read-path JOIN của MR #296 (sau khi sửa lỗi P0/P1) cho Runs/History.</p>
+  <p class="muted">Tiền lệ trong repo: migration <code>teams_workflow_name_backfill.py</code> đã khẳng định “tên team user xác nhận là nguồn chân lý, restore <code>workflows.name</code> từ đó” → đúng hướng gộp này.</p>
+</div>
+
+<h2>2. Mục tiêu &amp; phi mục tiêu</h2>
+<div class="grid2">
+  <div class="card tight">
+    <h3>Mục tiêu</h3>
+    <ul>
+      <li>Một tên duy nhất từ lúc dựng team → publish → Runs → History.</li>
+      <li>Bỏ trùng lặp gõ tên (2 ô input cùng bind <code>DraftState.name</code>).</li>
+      <li>Đổi nhãn <code>/templates</code> → <strong>“Quy trình” (VI) / “Workflows” (EN)</strong>; thống nhất nghĩa EN↔VI.</li>
+      <li>Đổi FE route <code>/templates</code> → <code>/workflows</code> + redirect tương thích bookmark.</li>
+      <li>Runs/History hiển thị tên + thời gian chạy (<code>started_at</code>).</li>
+      <li>Sửa P0/P1 của MR #296 (conflict + security + ambiguous column).</li>
+    </ul>
+  </div>
+  <div class="card tight">
+    <h3>Phi mục tiêu (follow-up riêng)</h3>
+    <ul>
+      <li><strong>Không</strong> đổi BE builder API prefix <code>/templates/*</code> (<code>routes_builder.py</code> + <code>api.ts</code>) — contract backend, tách MR sau.</li>
+      <li><strong>Không</strong> đụng notification templates (<code>routes_notification.py</code> — đúng nghĩa “template”).</li>
+      <li><strong>Không</strong> sync ngược: rename draft sau khi đã activate <em>không</em> đổi tên workflow đã publish.</li>
+      <li><strong>Không</strong> bỏ nút AI-suggest theo cách giữ lại — sẽ gỡ hẳn (xem QĐ-2).</li>
+    </ul>
+  </div>
+</div>
+
+<h2>3. Quyết định thiết kế (đã chốt với B)</h2>
+<table>
+  <thead><tr><th>#</th><th>Quyết định</th><th>Lý do</th></tr></thead>
+  <tbody>
+    <tr><td>QĐ-1</td><td><strong>Một nguồn tên = <code>DraftState.name</code>.</strong> Cả ô “Tên team” (recruit) và ô “Tên workflow” (activate) cùng <code>dispatch(SET_NAME)</code>. Activate gửi <code>workflow_name: state.name</code>.</td><td>“Luôn giống nhau” là hệ quả tự nhiên, không cần effect mirror. Tuân thủ <code>teams-wizard-architecture.md</code> INV-1 (DraftState = single writer, cấm useState song song).</td></tr>
+    <tr><td>QĐ-2</td><td><strong>Gỡ</strong> nút AI-suggest tên workflow (<code>tc-workflow-name-ai-suggest*</code>) + state <code>suggestedWorkflowName</code> liên quan.</td><td>B chọn bỏ. Giảm bề mặt; tránh AI-suggest ghi đè tên team ngoài ý.</td></tr>
+    <tr><td>QĐ-3</td><td><strong>Không sync ngược DB.</strong> <code>workflows.name</code> ghi 1 lần lúc activate.</td><td>Giữ workflow đã publish ổn định; tránh side-effect rename hàng loạt.</td></tr>
+    <tr><td>QĐ-4</td><td><strong>Hydration ưu tiên <code>name</code>.</strong> Draft cũ có <code>form_draft.workflow_name</code> khác <code>name</code> → khi mở lại bỏ qua field cũ, dùng <code>DraftState.name</code>. Drop <code>workflow_name</code> khỏi <code>form_draft</code> snapshot.</td><td>Không cần DB migration — chỉ là logic hydrate FE (line ~893–905). Field cũ tự rụng dần.</td></tr>
+    <tr><td>QĐ-5</td><td><strong>Nhãn “Quy trình” (VI) / “Workflows” (EN).</strong></td><td>Khớp nghĩa EN↔VI (hiện lệch: “Công việc” ≠ “Workflows”); không đè khái niệm với “run/assignment”; dân tài chính quen “quy trình”.</td></tr>
+    <tr><td>QĐ-6</td><td><strong>Đổi FE route</strong> <code>/templates</code> → <code>/workflows</code>, <code>/templates/:id/run</code> → <code>/workflows/:id/run</code>, kèm redirect.</td><td>“templates” đã hết nghĩa cho trang catalog (đây là workflow đã activate, không phải blueprint mẫu).</td></tr>
+  </tbody>
+</table>
+
+<div class="callout">
+  <strong>Context7 — Technology validation (W1).</strong>
+  <code>react-router-dom ^6.22.0</code> · React <code>^19.2.6</code> · TanStack Query <code>^5.75.0</code>.
+  Đã verify với Context7 (<code>/websites/reactrouter_6_30_3</code>): pattern redirect khai báo trong <code>&lt;Routes&gt;</code> là <code>&lt;Navigate to="…" replace /&gt;</code> (v6, không dùng v5 <code>&lt;Redirect&gt;</code>; không cần data-router <code>redirect()</code> vì app dùng component <code>&lt;Routes&gt;</code> API). <strong>Có tiền lệ in-repo</strong>: <code>App.tsx:96</code> <code>/builder</code> → <code>&lt;Navigate to="/teams" replace /&gt;</code>. Route có param <code>:id</code> dùng wrapper nhỏ <code>useParams()</code> để dựng đích.
+</div>
+
+<h2>4. Phụ thuộc với MR #296 (đọc kèm)</h2>
+<div class="card">
+  <p>Read-path JOIN của MR #296 <strong>vẫn cần</strong> (bảng <code>runs</code> chỉ lưu <code>workflow_id</code>, không lưu tên). Nhưng MR #296 dựa trên base cũ và có lỗi phải sửa trước khi dùng lại trong plan này:</p>
+  <ul>
+    <li><span class="tag p0">P0</span> MR conflict 2 file khi merge vào <code>ci</code> (base <code>928e18f</code> đã lỗi thời) → rebase lên <code>ci</code>.</li>
+    <li><span class="tag p0">P0</span> <code>ci</code> đã thêm <code>initiator</code> filter (<code>list_runs</code>, per-user run history) + nhánh admin <code>list_all</code> (<code>list_drafts</code>). Rebase phải <strong>giữ cả hai</strong> — “take theirs” sẽ revert fix cross-user-leak.</li>
+    <li><span class="tag p1">P1</span> Sau JOIN, cột <code>tenant_id</code> trong WHERE bị <strong>ambiguous</strong> (cả <code>runs</code> &amp; <code>workflows</code> đều có) → Postgres lỗi. Phải qualify <code>r.</code> cho mọi cột WHERE (<code>r.tenant_id</code>, <code>r.initiator</code>).</li>
+    <li><span class="tag warn">P2</span> Enrich trong <code>routes_teams_drafts.py</code> dùng <code>store._conn()</code> raw → gói thành method store cho đúng layering/DRY.</li>
+  </ul>
+</div>
+
+<h2>5. Deliverables theo workstream</h2>
+
+<div class="card">
+  <div class="ws-head"><span class="ws-num">WS1</span><h3 style="margin:0">Gộp tên về <code>DraftState.name</code> (FE)</h3></div>
+  <p class="muted">File: <code>services/ui/src/pages-next/TeamCreation.tsx</code></p>
+  <ul>
+    <li>Ô activate <code>tc-workflow-name</code> (≈ line 3060): <code>value={state.name}</code>, <code>onChange → dispatch({type:'SET_NAME', name})</code>. Bỏ biến <code>workflowName</code>/<code>setWorkflowName</code> (line 751).</li>
+    <li>Bỏ <code>workflow_name</code> khỏi <code>form_draft</code> snapshot + persist (line 776–777, 1038–1044) và khỏi review summary (line 3266 → đọc <code>state.name</code>).</li>
+    <li>Validate activate (line 1455, 1854): <code>if (!state.name.trim()) errs.workflow_name = 'required'</code>.</li>
+    <li>Submit activate (line 1469): <code>workflow_name: state.name.trim()</code>.</li>
+    <li><strong>QĐ-2</strong>: gỡ block AI-suggest (line 3079–3088) + <code>suggestedWorkflowName</code>.</li>
+    <li><strong>QĐ-4</strong>: hydrate (line ~893, 900, 905) bỏ <code>setWorkflowName(hydrated…)</code> và bỏ <code>workflow_name</code> khỏi <code>persistedFormDraftRef</code> baseline.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <div class="ws-head"><span class="ws-num">WS2</span><h3 style="margin:0">Activate ghi <code>workflows.name = name</code> (BE — chủ yếu đã đúng)</h3></div>
+  <p class="muted">File: <code>services/api/routes_teams_activate.py</code>, <code>services/runtime/ai/activate_flow.py</code></p>
+  <ul>
+    <li>Xác nhận <code>activate_flow.py:265</code> <code>name = workflow_name or name</code> vẫn nhận tên từ body (giờ = <code>DraftState.name</code>). Không đổi logic, chỉ verify boundary.</li>
+    <li>Giữ validation <code>workflow_name required</code> (422) ở route — không đổi contract API.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <div class="ws-head"><span class="ws-num">WS3</span><h3 style="margin:0">Nhãn + route <code>/templates</code> → Quy trình / <code>/workflows</code> (FE)</h3></div>
+  <p class="muted">Files: <code>i18n/vi.json</code>, <code>i18n/en.json</code>, <code>App.tsx</code>, <code>AppShell.tsx</code>, <code>CommandPalette.tsx</code>, <code>Dashboard.tsx</code>, <code>BuilderEntry.tsx</code>, <code>Runs.tsx</code>, <code>RunDetail.tsx</code>, <code>RunNew.tsx</code>, <code>Templates.tsx</code></p>
+  <ul>
+    <li><strong>Nhãn (QĐ-5)</strong>: <code>vi.json</code> các key <code>shell.nav.templates</code>, <code>nav.templates</code>, <code>templates.title</code> → “Quy trình”; subtitle “Danh sách quy trình đang hoạt động…”. <code>en.json</code> giữ “Workflows”. <code>CommandPalette.tsx:39</code> hardcoded “Công việc” → dùng i18n / “Quy trình”. Giữ cân bằng <code>en == vi</code> (frontend.md).</li>
+    <li><strong>Route (QĐ-6)</strong>: <code>App.tsx</code> đổi <code>path="/templates"</code> → <code>"/workflows"</code>, <code>"/templates/:id/run"</code> → <code>"/workflows/:id/run"</code>.</li>
+    <li><strong>Redirect tương thích</strong> (verified Context7): thêm
+      <pre><code>&lt;Route path="/templates" element={&lt;Navigate to="/workflows" replace /&gt;} /&gt;
+&lt;Route path="/templates/:id/run" element={&lt;RedirectWorkflowRun /&gt;} /&gt;</code></pre>
+      với <code>RedirectWorkflowRun = () =&gt; { const {id}=useParams(); return &lt;Navigate to={`/workflows/${id}/run`} replace /&gt; }</code>.</li>
+    <li>Cập nhật mọi <code>&lt;Link to&gt;</code>/<code>navigate()</code> nội bộ (~13 chỗ) sang <code>/workflows…</code>. <strong>KHÔNG</strong> đụng <code>lib/api.ts</code> các call <code>/templates/{id}/drafts|validate|dry-run|publish</code> (BE contract — phi mục tiêu).</li>
+    <li>(Tuỳ chọn, không bắt buộc) đổi tên key i18n <code>templates.*</code> và file <code>Templates.tsx</code> — cosmetic, có thể để follow-up để giảm nhiễu diff.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <div class="ws-head"><span class="ws-num">WS4</span><h3 style="margin:0">Runs/History: tên + thời gian; rebase &amp; sửa MR #296 (BE+FE)</h3></div>
+  <p class="muted">Files: <code>services/runtime/store.py</code>, <code>services/api/routes_teams_drafts.py</code>, <code>services/ui/src/pages-next/Runs.tsx</code></p>
+  <ul>
+    <li><strong>store.list_runs</strong>: LEFT JOIN <code>workflows w ON r.workflow_id = w.id</code>, <code>select_cols="r.*, w.name AS workflow_name"</code>. Qualify <strong>tất cả</strong> cột WHERE: <code>r.tenant_id</code>, <code>r.initiator</code> (giữ <code>initiator</code> security filter của <code>ci</code>). <code>order_by="ORDER BY r.started_at DESC"</code>.</li>
+    <li><strong>routes_teams_drafts.list_drafts</strong>: giữ nhánh admin <code>list_all</code> + non-admin <code>list_by_owner</code> (của <code>ci</code>); thêm enrich activated bằng <code>workflows.name</code>. Gói query enrich thành method store (vd <code>store.workflow_names_by_session(ids)</code>) thay cho <code>_conn()</code> raw trong route (P2 fix).</li>
+    <li><strong>Runs.tsx</strong> (line 162): <code>{r.workflow_name ?? r.workflow_id ?? '—'}</code>; dòng phụ hiển thị <code>started_at</code> (định dạng local, đã có <code>_convert_timestamps_to_local</code>/util) thay/kèm <code>run_id</code> để phân biệt các lần chạy.</li>
+  </ul>
+</div>
+
+<h2>6. Bảng thay đổi theo file</h2>
+<table>
+  <thead><tr><th>File</th><th>WS</th><th>Thay đổi</th></tr></thead>
+  <tbody>
+    <tr><td><code>pages-next/TeamCreation.tsx</code></td><td>1,3</td><td>Bind 2 ô input vào <code>state.name</code>; gỡ <code>workflowName</code> state + AI-suggest; sửa hydrate/persist/validate/submit; đổi link <code>/templates</code>→<code>/workflows</code> nếu có.</td></tr>
+    <tr><td><code>runtime/store.py</code></td><td>4</td><td><code>list_runs</code> JOIN + qualify <code>r.*</code>; thêm method <code>workflow_names_by_session</code>.</td></tr>
+    <tr><td><code>api/routes_teams_drafts.py</code></td><td>4</td><td>Giữ admin branch; enrich qua method store (bỏ <code>_conn()</code> raw).</td></tr>
+    <tr><td><code>api/routes_teams_activate.py</code></td><td>2</td><td>Verify nhận <code>workflow_name</code>=<code>state.name</code> (không đổi contract).</td></tr>
+    <tr><td><code>pages-next/Runs.tsx</code></td><td>4</td><td>Fallback <code>workflow_name ?? workflow_id</code>; thêm <code>started_at</code>.</td></tr>
+    <tr><td><code>App.tsx</code></td><td>3</td><td>Đổi route + 2 redirect (<code>Navigate</code> + wrapper <code>useParams</code>).</td></tr>
+    <tr><td><code>components/AppShell.tsx</code>, <code>composite/CommandPalette.tsx</code></td><td>3</td><td>nav <code>to="/workflows"</code>; nhãn qua i18n.</td></tr>
+    <tr><td><code>pages-next/{Dashboard,BuilderEntry,Runs,RunDetail,RunNew}.tsx</code></td><td>3</td><td>Link/navigate <code>/templates…</code> → <code>/workflows…</code>; breadcrumb.</td></tr>
+    <tr><td><code>i18n/vi.json</code>, <code>i18n/en.json</code></td><td>3</td><td>Nhãn “Quy trình”/“Workflows”; cân bằng key.</td></tr>
+    <tr><td><code>services/ui/src/__tests__/*</code> (≈9 file)</td><td>3</td><td>Cập nhật path <code>/templates</code> → <code>/workflows</code>; test redirect cũ.</td></tr>
+  </tbody>
+</table>
+
+<h2>7. Boundary shape (W3/§5.3) — phải so khớp 2 đầu</h2>
+<table>
+  <thead><tr><th>Producer → Consumer</th><th>Field</th><th>Kiểm</th></tr></thead>
+  <tbody>
+    <tr><td><code>store.list_runs</code> → <code>routes_runs</code> → <code>Runs.tsx</code></td><td><code>workflow_name?</code></td><td>BE trả <code>workflow_name</code> (nullable khi orphan) ↔ <code>RunRow.workflow_name?: string</code> ↔ FE fallback. Trace 1 run thật E2E.</td></tr>
+    <tr><td>FE activate → <code>routes_teams_activate</code> → <code>activate_flow</code> → <code>workflows.name</code></td><td><code>workflow_name</code></td><td>Body vẫn gửi <code>workflow_name</code> (giờ = <code>state.name</code>); contract API không đổi.</td></tr>
+    <tr><td><code>list_drafts</code> enrich → Teams page</td><td><code>name</code></td><td>activated → <code>workflows.name</code>; draft → <code>session.name</code>. Khớp <code>_draft_summary</code> shape.</td></tr>
+    <tr><td>Router <code>/workflows/:id/run</code> → <code>RunNew</code></td><td><code>:id</code></td><td>Redirect cũ forward <code>:id</code> đúng; <code>useParams().id</code> không đổi tên.</td></tr>
+  </tbody>
+</table>
+
+<h2>8. Kế hoạch verify (E2E trên kind — deploy.md)</h2>
+<div class="card">
+  <p class="muted">Bắt buộc qua kind, không <code>uvicorn</code>/<code>pytest</code> đơn lẻ.</p>
+  <pre><code>./scripts/deploy-fast.sh api ui
+# 1. nav: /workflows mở trang catalog, nhãn "Quy trình"
+curl -sk -o /dev/null -w "%{http_code}\n" https://agentops.test/workflows
+# 2. redirect cũ còn sống
+#    mở https://agentops.test/templates → tự về /workflows (browser)
+# 3. tạo team → 1 tên ở recruit, bước activate hiện đúng tên đó (không trống)
+# 4. activate → /workflows thấy tên; /runs thấy CÙNG tên + thời gian chạy
+# 5. orphan run (workflow xoá) → /runs vẫn hiện workflow_id (fallback)
+# 6. non-admin chỉ thấy run của mình (initiator filter còn nguyên)
+kubectl logs -n ho-agentops deployment/agentops-api --tail=100 | grep -iE "error|ambiguous|traceback" | grep -v InsecureKeyLength</code></pre>
+  <p>Unit/FE: <code>cd services/ui &amp;&amp; npx vitest run</code> (sửa test path) · <code>.venv/bin/python -m pytest services -x -ra</code> (store/routes).</p>
+</div>
+
+<h2>9. Rủi ro &amp; rollback</h2>
+<table>
+  <thead><tr><th>Rủi ro</th><th>Giảm thiểu</th></tr></thead>
+  <tbody>
+    <tr><td>Ambiguous <code>tenant_id</code> sau JOIN → 500 ở <code>/runs</code></td><td>Qualify <code>r.</code> mọi cột WHERE; E2E bước 6 bắt được.</td></tr>
+    <tr><td>Rebase làm mất <code>initiator</code>/<code>list_all</code> (cross-user leak)</td><td>Checklist rebase “giữ cả hai”; E2E bước 6; senior review §5.3.</td></tr>
+    <tr><td>Bookmark <code>/templates</code> cũ vỡ</td><td>Redirect <code>&lt;Navigate replace&gt;</code> (verified) + test.</td></tr>
+    <tr><td>Draft cũ có <code>form_draft.workflow_name</code> ≠ <code>name</code></td><td>Hydrate ưu tiên <code>name</code> (QĐ-4); field cũ bị bỏ qua.</td></tr>
+    <tr><td>Test FE còn trỏ <code>/templates</code></td><td>Quét &amp; sửa 9 file test; vitest xanh là exit gate.</td></tr>
+  </tbody>
+  </table>
+  <p class="foot">Rollback: <code>kubectl rollout undo deployment/agentops-api -n ho-agentops</code> (và <code>agentops-ui</code>). Thay đổi thuần code, không migration DB → revert sạch.</p>
+
+<h2>10. Follow-up (ngoài plan này)</h2>
+<ul>
+  <li>Đổi BE builder API prefix <code>/templates/*</code> → <code>/workflows/*</code> (<code>routes_builder.py</code> + <code>api.ts</code> đồng bộ) — contract backend, MR riêng.</li>
+  <li>Đổi tên i18n key <code>templates.*</code> và file <code>Templates.tsx</code> → <code>Workflows.tsx</code> (cosmetic).</li>
+</ul>
+
+<hr />
+
+<h2>11. Exit criteria (source of truth khi tuyên bố done)</h2>
+<ul class="check">
+  <li>Một flow tạo team chỉ còn <strong>một</strong> giá trị tên (<code>DraftState.name</code>); ô activate pre-fill đúng tên team, sửa ở đâu cũng đồng bộ.</li>
+  <li>AI-suggest tên workflow đã gỡ; không còn <code>workflowName</code> useState / <code>form_draft.workflow_name</code>.</li>
+  <li><code>/workflows</code> mở trang catalog, nhãn “Quy trình” (VI) / “Workflows” (EN); <code>/templates</code> redirect sang <code>/workflows</code>.</li>
+  <li><code>/runs</code> &amp; History hiển thị <code>workflows.name</code> (fallback <code>workflow_id</code>) + thời gian chạy.</li>
+  <li>MR #296 P0/P1 đã xử: rebase sạch, giữ <code>initiator</code> + <code>list_all</code>, qualify <code>r.</code> (không ambiguous).</li>
+  <li>E2E trên kind (8 bước §8) xanh; non-admin không thấy run người khác.</li>
+  <li>vitest + pytest xanh; i18n <code>en == vi</code> cân bằng; eslint diff-scoped pass.</li>
+  <li>SDD ở <code>docs/design/unify-workflow-name.html</code> hoàn chỉnh; senior review APPROVED (0 P0–P1); security scan CLEAN.</li>
+</ul>
+
+<p class="foot">Plan-first theo <code>workflow.md §1</code>. Sau khi B duyệt, M chạy autonomous (implement → test → fix → senior review → security scan → commit), chỉ dừng nếu security scan [BLOCK].</p>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PG-Harness Hardening — Activation + Intake Dry-Run Test Lanes</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>PG-Harness Hardening — Activation + Intake Dry-Run Test Lanes</h1>
+  <div class="sub">Spec slug <code>pg-harness-activation-dryrun-hardening</code> · Owner <code>dieppnn@fpt.com</code> · Born 2026-07-29</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-07-29</td><td>Initial draft. Batch xử 3 nợ kỹ thuật: TD-0038, TD-0039, TD-0087. <span class="lock">Gates: Requirements / Design / Tasks — APPROVED 2026-07-29</span></td></tr>
+      <tr><td>2026-07-29</td><td><b>Repro trên kind PG (OQ-1/OQ-2 đã chốt).</b> TD-0038 <b>CONFIRMED</b> (cause A — strict <code>&gt;</code> + coarse <code>monotonic()</code>: hai lần đọc back-to-back trả cùng giá trị, delta 0.0). TD-0039 <b>KHÔNG repro</b>: <code>test_routes_teams.py</code> full file 96 passed; các class activation 11 passed ở cả <code>-n0</code> lẫn <code>-n2</code>; không có <code>UndefinedTable</code>. TD-0039 reclass = <b>stale/đã-vá</b> → verify &amp; close, không fix code. Batch thu hẹp còn: TD-0038 (fix) + TD-0087 (unskip) + TD-0039 (close+regression pin).</td></tr>
+      <tr><td>2026-07-29</td><td><b>APPROVED bởi B (DiepPNN).</b> <span class="lock">Requirements / Design / Tasks — APPROVED</span> — sẵn sàng implement. <b>Quyết định OQ-2b:</b> BẮT BUỘC chạy <b>full-suite <code>-n auto</code> xanh</b> trước khi đánh Done bất kỳ TD nào (T-4 nay là mandatory, là dependency của close). B sẽ tự thực thi theo spec.</td></tr>
+      <tr><td>2026-07-30</td><td><b>IMPLEMENTED + gate revised.</b> Code xong: TD-0038 (`>`→`>=` + seam), TD-0087 (unskip + fix stale), TD-0039 (comment anchor). <b>Gate full-suite được B revise → proportional</b>: batch chỉ có 1 thay đổi source phạm vi hẹp (`_intake_dry_run_exec`, blast-radius = dry-run) + phần còn lại test-only ⇒ chạy <b>subset liên quan</b> thay full-suite (full-suite giao CI). Kết quả kind PG: <b>subset 132 passed / 0 failed</b> (`test_routes_intake` + `test_activate_flow` + `test_ai_team_e2e` + `TestActivate` + `TestPublishGate`). 3 TD đóng Done trong ledger. Chưa commit/push.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Harness test đã <b>PostgreSQL-only</b> từ lâu (không còn SQLite; xem <code>infrastructure.md</code> + <code>docs/_handoff/test-harness-pg-only-execution.md</code>). Batch này gom 3 nợ <b>cùng một tầng</b>: <b>độ tin cậy của test-harness</b> cho hai lane của wizard teams/new — <b>kích hoạt (activate)</b> và <b>chạy thử intake (dry-run)</b>. Theo north-star <code>harness-first.md</code> đây thuộc component <b>Validation / AgentOps</b>: test hạ tầng phải <b>deterministic</b>, <b>isolated</b>, và <b>thật sự chạy</b> — không đoán, không phụ thuộc đồng hồ, không rò trạng thái giữa test.</p>
+    <p>Ba nợ và mối liên hệ:</p>
+    <ul>
+      <li><b>TD-0038</b> (P2, test/api) — <code>test_wall_clock_deadline_truncates_preview</code> fail ổn định: monkeypatch <code>DRY_RUN_WALL_CLOCK_S=0.0</code> nhưng <code>preview.truncated=false</code>. Deadline của dry-run phụ thuộc đồng hồ thực → non-deterministic.</li>
+      <li><b>TD-0039</b> (P2, test/infra) — <b>ledger nói</b>: activation tests trên PG-only lane chạy riêng pass, case thứ hai trả 500 <code>UndefinedTable: relation "workflows"</code>. <b>Repro 2026-07-29: KHÔNG còn tái hiện</b> (xem Design D-2). Reclass = stale/đã-vá gián tiếp; action là verify &amp; close ledger + để lại 1 regression pin, KHÔNG fix code.</li>
+      <li><b>TD-0087</b> (P2, test) — hai test bị <code>@pytest.mark.skip("Requires real PostgreSQL")</code> từ thời SQLite: <code>test_activate_flow.py::test_audit_event_recorded</code> và <code>test_ai_team_e2e.py::test_full_chain</code>. Harness đã PG-only ⇒ hai case này <b>chưa từng chạy nhiều tháng</b>. <code>test_full_chain</code> có bước <b>activate</b> → nó chính là regression E2E cho TD-0039.</li>
+    </ul>
+    <p><b>Điểm liên kết batch:</b> gỡ skip <code>test_full_chain</code> (TD-0087) chạy đúng đường activate-trên-PG — nó vừa là regression E2E cho hành vi activation, vừa xác nhận đường đó (từng bị TD-0039 nghi ngờ) nay xanh. TD-0038 độc lập nhưng cùng tầng harness (dry-run lane) nên gom chung 1 MR/spec để review một lần.</p>
+    <p><b>Đã repro (2026-07-29, kind PG):</b> TD-0038 confirmed cause A (chi tiết D-1). TD-0039 verified non-reproducing (D-2). Caveat trung thực: chưa chạy <b>toàn suite</b> dưới xdist đầy đủ — mới chạy targeted + full-file <code>test_routes_teams.py</code> (lane mà ledger khoanh vùng) ở <code>-n0</code> và các class activation ở <code>-n2</code>; tất cả xanh, 0 <code>UndefinedTable</code>.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr>
+        <td>R-1</td>
+        <td><b>(TD-0038)</b> Deadline của intake dry-run phải <b>deterministic</b>: một budget bằng 0 (hoặc đã cạn) PHẢI truncate trước khi bất kỳ agent nào chạy, không phụ thuộc đồng hồ thực tiến bao nhiêu.</td>
+        <td><code>test_wall_clock_deadline_truncates_preview</code> pass deterministic trên PG lane (cả <code>-n0</code> lẫn xdist): HTTP 200, <code>preview.truncated is True</code>, có <code>preview.note</code>. Không còn phụ thuộc granularity của <code>time.monotonic()</code>.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-2</td>
+        <td><b>(TD-0039 — verify &amp; close)</b> Xác nhận activation-trên-PG không còn tái hiện lỗi <code>UndefinedTable: workflows</code>; đóng ledger với evidence. KHÔNG fix code (không có bug hiện hành).</td>
+        <td>Repro run xanh (đã có: full-file 96 passed + activation classes 11 passed <code>-n0</code>/<code>-n2</code>). Ledger TD-0039 chuyển Status=Done kèm evidence (commit vá gián tiếp nếu truy được, hoặc "verified non-reproducing on HEAD &lt;sha&gt; 2026-07-29"). Không thêm thay đổi harness đầu cơ (fail-loud rebind / evict-pool) vì không có hành vi lỗi để sửa (tôn trọng scope, techdebt §3).</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-3</td>
+        <td><b>(TD-0039 — regression pin)</b> Để lại 1 test cố định chạy <b>hai activation case tuần tự cùng worker</b> để nếu isolation vỡ lại thì đỏ loud.</td>
+        <td>Một test (hoặc cặp cùng class/worker) activate → INSERT workflows → activate lần 2 → cả hai 200; chạy được <code>-n0</code>. Nếu <code>TestActivate</code> hiện tại đã ngầm cover điều này thì chỉ cần 1 comment anchor + không thêm test dư (DRY).</td>
+        <td><span class="pill p2">Should</span></td>
+      </tr>
+      <tr>
+        <td>R-4</td>
+        <td><b>(TD-0087)</b> Gỡ <code>@pytest.mark.skip("Requires real PostgreSQL")</code> vô điều kiện ở <code>test_activate_flow.py::test_audit_event_recorded</code> và <code>test_ai_team_e2e.py::test_full_chain</code>; chạy thật trên PG.</td>
+        <td>Hai test chạy (không skip vô điều kiện) và <b>pass</b> trên kind PG. <code>test_full_chain</code> giữ <code>skipif(not DOCX_PATH.exists())</code> (fixture-gated, hợp lệ). Nếu chạy thật mà lộ product-gap → fix trong scope nếu nhỏ, hoặc ghi 1 dòng nợ MỚI có nội dung cụ thể (không skip lại vô điều kiện).</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-5</td>
+        <td><b>(Non-goal)</b> Không sửa product code ngoài những gì test unskip thực sự phát hiện; không thêm thay đổi harness đầu cơ cho TD-0039 (không có bug); không refactor split-store (TD-0088); không đụng durable-upload (TD-0033/TD-0037); tuyệt đối không tái introduce SQLite.</td>
+        <td>Diff chỉ chạm: <code>_intake_dry_run_exec</code> (deadline boundary/clock seam) + test dry-run, 2 file test unskip, và (nếu cần) 1 regression pin activation. Không đổi hành vi runtime prod.</td>
+        <td><span class="pill p2">Should</span></td>
+      </tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Phạm vi &amp; lane bị chạm</h3>
+    <div class="diagram">
+      <div class="flabel">Harness test — hai lane cùng được hardening</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">run_chained_preview (deadline)</span><span class="d">boundary &gt;= + clock seam (TD-0038/R-1)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">preview.truncated</span><span class="d">deterministic khi budget=0</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode bad"><span class="t">@pytest.mark.skip (unconditional)</span><span class="d">2 test PG-dormant</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">chạy thật trên PG (TD-0087/R-4)</span><span class="d">full_chain cover đường activate</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode"><span class="t">TD-0039 activation lane</span><span class="d">verify non-reproducing</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">close ledger + comment pin (R-2/R-3)</span><span class="d">KHÔNG fix code</span></div>
+      </div>
+      <div class="legend">
+        <span class="l-accent">Changed</span>
+        <span class="l-ok">Green / verified</span>
+        <span class="l-err">Removed</span>
+      </div>
+    </div>
+
+    <h3>D-1 · TD-0038 — deterministic deadline (generic tier)</h3>
+    <p>Consumer duy nhất: <code>services/api/_intake_dry_run_exec.py::run_chained_preview</code></p>
+    <pre>deadline = time.monotonic() + _prep.DRY_RUN_WALL_CLOCK_S
+...
+if time.monotonic() &gt; deadline:   # strict &gt; ⇒ budget 0.0 không chắc chắn trip</pre>
+    <p><b>Gốc vấn đề (generic):</b> việc truncate phụ thuộc đồng hồ thực <i>tiến đủ</i> giữa lúc set deadline và lúc check — non-deterministic, đúng anti-pattern "test phụ thuộc wall-clock". Fix ở tầng harness, hai phần bù nhau:</p>
+    <ol>
+      <li><b>Boundary semantics:</b> đổi guard <code>&gt;</code> → <code>&gt;=</code>. Budget 0.0 ⇒ <code>deadline == now</code> ⇒ <code>now &gt;= deadline</code> luôn True (monotonic không giảm) ⇒ truncate <b>trước agent đầu</b>, deterministic. Budget 20.0 (prod) không đổi hành vi (deadline ở xa tương lai).</li>
+      <li><b>Clock seam (khử non-determinism triệt để, ưu tiên):</b> cho <code>run_chained_preview</code> nhận time-source injectable — hoặc param <code>deadline_s: float</code>, hoặc <code>monotonic=time.monotonic</code> — để test <b>điều khiển thời gian</b> thay vì đua với đồng hồ. Default giữ nguyên (<code>_prep.DRY_RUN_WALL_CLOCK_S</code> + <code>time.monotonic</code>). Test đổi sang bơm clock/budget xác định thay cho monkeypatch hằng số.</li>
+    </ol>
+    <p><b>Repro đã chốt cause A (2026-07-29):</b> script chẩn đoán xác nhận (1) monkeypatch tới nơi — <code>_prep.DRY_RUN_WALL_CLOCK_S == 0.0</code> tại call-time; (2) với budget 0.0, <code>now &gt; deadline</code> = False ở cả 3 vòng, delta = 0.0; (3) hai <code>time.monotonic()</code> back-to-back trả <b>cùng giá trị</b> (coarse clock trên Windows). Vậy strict <code>&gt;</code> + coarse clock ⇒ không bao giờ trip ⇒ <code>truncated=False</code> ổn định. ⇒ Làm <b>cả (1) và (2)</b>: (1) đúng semantics, (2) khử phụ thuộc đồng hồ trong test.</p>
+
+    <h3>D-2 · TD-0039 — VERIFY &amp; CLOSE (không fix code)</h3>
+    <p><b>Kết quả repro 2026-07-29 (kind PG):</b> <code>test_routes_teams.py</code> full file = <b>96 passed</b>; <code>TestActivate</code> + <code>TestPublishGate</code> = <b>11 passed</b> ở cả <code>-n0</code> và <code>-n2</code>; <b>0</b> <code>UndefinedTable</code>. Lỗi ledger mô tả (activation case #2 → 500) <b>không tái hiện</b> trên HEAD.</p>
+    <p><b>Diễn giải:</b> TD-0039 log 2026-07-17; harness đã có fix ordering isolation từ trước (<code>d9603413</code>, 2026-06-18) nên đó không phải nguồn vá. Nghi vá gián tiếp bởi refactor teams-session-store (MR!394 Stage 18 / Package 3B — <code>_teams_session_locked.py</code>, transaction-scoped access; xem TD-0086 Done) giữa 2026-07-17→29. <b>Không truy commit-chính-xác là chấp nhận được</b> — điều cần cho close là bằng chứng non-reproducing trên HEAD.</p>
+    <p><b>Action (KHÔNG fix code):</b> theo <code>techdebt.md §3</code> (cấm sửa lệch scope) + <code>harness-first</code> (không đầu cơ), <b>KHÔNG</b> thêm fail-loud-rebind / evict-pool / restore-target vì không có hành vi lỗi để sửa. Chỉ: (a) đóng ledger TD-0039 = Done + evidence; (b) để lại 1 <b>regression pin</b> (R-3) — nếu <code>TestActivate</code>/<code>TestPublishGate</code> hiện đã ngầm chạy ≥2 activation tuần tự cùng worker (đã xác nhận qua repro) thì chỉ thêm 1 <b>comment anchor</b> chỉ rõ ý nghĩa isolation, tránh test dư (DRY).</p>
+    <p class="muted">Caveat: chưa chạy toàn suite dưới xdist đầy đủ. Nếu muốn chắc tuyệt đối, chạy thêm full-suite <code>-n auto</code> trước khi close (OQ-2b).</p>
+
+    <h3>D-3 · TD-0087 — unskip 2 test PG-dormant</h3>
+    <ul>
+      <li><code>test_activate_flow.py::test_audit_event_recorded</code>: gỡ <code>@pytest.mark.skip</code>; <code>ai_team_audit.record_audit_event/get_audit_events/_reset_audit_events</code> chạy trên PG thật (harness đã cấp clone migrate). Nếu audit ghi qua psycopg thô cần bảng đã có trong template → verify.</li>
+      <li><code>test_ai_team_e2e.py::test_full_chain</code>: gỡ <code>@pytest.mark.skip</code>, GIỮ <code>@pytest.mark.skipif(not DOCX_PATH.exists())</code>. <b>Fixture docx đã tồn tại trong repo</b> (OQ-3 verified) nên test sẽ chạy thật, không skip. Chuỗi upload→propose→directive→approve→trial→activate→audit ⇒ đồng thời là regression E2E cho đường activation (điểm giao với TD-0039).</li>
+      <li>Nếu unskip lộ product-gap thật (không phải harness): fix nếu nhỏ &amp; trong tầng generic, hoặc ghi <b>1 dòng nợ MỚI cụ thể</b> vào <code>TECHDEBT.md</code> — CẤM skip lại vô điều kiện.</li>
+    </ul>
+
+    <h3>Thứ tự phụ thuộc</h3>
+    <p>Ba mục nay <b>độc lập</b> (TD-0039 không còn là fix). Gợi ý: D-1 (TD-0038 fix) + D-3 (TD-0087 unskip) trong 1 MR; D-2 chỉ là verify + close ledger + comment anchor.</p>
+
+    <h3>Data model / API changes</h3>
+    <p><b>Không</b> đổi schema, endpoint, hay contract runtime prod. Thay đổi chỉ ở: <code>_intake_dry_run_exec</code> (deadline boundary <code>&gt;=</code> + clock/deadline seam) + test dry-run; unskip 2 file test; (nếu cần) comment/pin regression. Constant <code>DRY_RUN_WALL_CLOCK_S</code> giữ giá trị prod (20.0). <b>Không</b> đụng <code>conftest</code> / <code>db_pool</code> (bỏ evict-pool đề xuất cũ — không cần).</p>
+
+    <h3>Technology verification (Context7)</h3>
+    <p><b>N/A — batch KHÔNG introduce library/framework/pattern mới.</b> Chỉ dùng công cụ đã có trong harness: <code>pytest</code> / <code>pytest-xdist</code>, <code>psycopg</code> + <code>psycopg_pool</code>, <code>time.monotonic</code> (stdlib). Không có technical decision mới cần Context7 verify (theo <code>working-model.md §1.1</code>, gate này áp cho <i>đề xuất tool/lib/pattern mới</i>). Version giữ nguyên như repo đang pin.</p>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>psycopg / psycopg_pool</td><td>hiện có trong repo (unchanged)</td><td>—</td><td><span class="ok">No change</span></td></tr>
+      <tr><td>pytest / pytest-xdist</td><td>hiện có (unchanged)</td><td>—</td><td><span class="ok">No change</span></td></tr>
+      <tr><td>stdlib <code>time</code></td><td>—</td><td>—</td><td><span class="ok">No change</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td><b>Repro &amp; disambiguate</b> (kind PG) — <b>DONE 2026-07-29</b>: TD-0038 confirmed cause A; TD-0039 verified non-reproducing (full-file 96 passed + activation 11 passed <code>-n0</code>/<code>-n2</code>). Kết luận trong Reviewer Log.</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-1</td><td><b>TD-0038</b>: đổi boundary <code>&gt;</code>→<code>&gt;=</code> trong <code>run_chained_preview</code> + thêm seam <code>wall_clock_s</code> (default giữ nguyên); thêm unit test deterministic dùng seam.</td><td>M</td><td>T-0</td><td>✅</td></tr>
+      <tr><td>T-2</td><td><b>TD-0087</b>: gỡ 2 <code>@pytest.mark.skip</code> vô điều kiện; giữ <code>skipif docx</code>; fix stale (bỏ mock psycopg, name/workflow_name, R-11 simulated, refine scaffold, tenant audit). Cả 2 pass PG.</td><td>M</td><td>T-0</td><td>✅</td></tr>
+      <tr><td>T-3</td><td><b>TD-0039</b>: (không fix code) thêm comment anchor "isolation invariant" lên <code>TestActivate</code>; R-3 regression pin đã cover.</td><td>M</td><td>T-0</td><td>✅</td></tr>
+      <tr><td>T-4</td><td><s>MANDATORY full-suite <code>-n auto</code></s> → <b>REVISED (B, 2026-07-30): descope</b> — batch chỉ 1 thay đổi source phạm vi hẹp, phần còn lại test-only ⇒ test <b>proportional (subset)</b>, full-suite giao CI. Xem T-5.</td><td>B</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-5</td><td>Chạy <b>subset liên quan</b> trên kind PG: <code>test_routes_intake</code> + <code>test_activate_flow</code> + <code>test_ai_team_e2e</code> + <code>TestActivate</code> + <code>TestPublishGate</code> → <b>132 passed / 0 failed</b> (542s). Dọn file tạm.</td><td>M</td><td>T-1, T-2, T-3</td><td>✅</td></tr>
+      <tr><td>T-6</td><td>Cập nhật <code>TECHDEBT.md</code>: TD-0038 / TD-0087 / TD-0039 = Done + evidence. (Senior review: thay đổi nhỏ &lt;20 LoC source + test-only → skip theo `review-quality.md`.)</td><td>A</td><td>T-5</td><td>✅</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. Owner: B=Builder(human), M=Maker(AI), A=Approver(human), D=Driver.</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><b>R-1:</b> <code>pytest services/tests/test_routes_intake.py -k wall_clock -n0</code> pass deterministic; chạy lặp 5 lần không flaky.</li>
+      <li><b>R-2:</b> repro run xanh (đã có 2026-07-29: 96 passed full file, 11 passed activation <code>-n0</code>/<code>-n2</code>, 0 <code>UndefinedTable</code>); ledger TD-0039 → Done + evidence.</li>
+      <li><b>R-3:</b> <code>pytest services/tests/test_routes_teams.py -k "Activate or PublishGate" -n0</code> pass (đã cover ≥2 activation tuần tự cùng worker); comment anchor có mặt.</li>
+      <li><b>R-4:</b> <code>pytest services/tests/test_activate_flow.py::...::test_audit_event_recorded</code> + <code>test_ai_team_e2e.py::...::test_full_chain</code> chạy (không skip vô điều kiện) &amp; pass trên kind PG.</li>
+      <li><b>R-5:</b> review diff — chỉ chạm <code>_intake_dry_run_exec</code> + test; KHÔNG chạm <code>conftest</code>/<code>db_pool</code>; không đổi runtime prod; không SQLite.</li>
+      <li><b>Toàn cục:</b> full-file <code>test_routes_intake.py</code> quay lại 82/82 pass; không hồi quy các case khác.</li>
+      <li><b>Cổng Done (BẮT BUỘC — OQ-2b):</b> <code>pytest services/tests -n auto</code> trên kind PG phải XANH. KHÔNG đánh Done bất kỳ TD nào (kể cả cập nhật <code>TECHDEBT.md</code>) trước khi full-suite pass.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>TD-0038 cause A hay B?</td><td class="ok">RESOLVED — cause A (strict <code>&gt;</code> + coarse <code>monotonic()</code>, delta 0.0). Fix <code>&gt;=</code> + clock seam.</td><td>2026-07-29</td></tr>
+      <tr><td>OQ-2</td><td>TD-0039: repro để xác định store/exception ở test #2.</td><td class="ok">RESOLVED — KHÔNG repro (96 passed full file; 11 passed activation <code>-n0</code>/<code>-n2</code>). Reclass stale → verify &amp; close, không fix code.</td><td>2026-07-29</td></tr>
+      <tr><td>OQ-2b</td><td>Có cần chạy full-suite <code>-n auto</code> để chắc TD-0039 non-reproducing toàn cục trước khi close ledger không?</td><td class="ok">RESOLVED — CÓ, BẮT BUỘC (quyết định B 2026-07-29). Full-suite <code>-n auto</code> phải xanh trước khi đánh Done bất kỳ TD nào (T-4 mandatory, dependency của T-6).</td><td>2026-07-29</td></tr>
+      <tr><td>OQ-3</td><td><code>DOCX_PATH</code> fixture của <code>test_full_chain</code> có tồn tại không?</td><td class="ok">RESOLVED — CÓ (<code>docs/requirements/af/long-chau/F-TranBTH-AI_Ready_DoiSoatViDienTu.docx</code>, tracked). Không cần fixture synthetic.</td><td>2026-07-29</td></tr>
+      <tr><td>OQ-4</td><td>Vị trí <code>evict_pool</code>.</td><td class="ok">RESOLVED (moot) — bỏ evict-pool: TD-0039 không có bug nên không thêm thay đổi harness. Helper không cần thiết.</td><td>2026-07-29</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Ledger: <code>docs/techdebt/TECHDEBT.md</code> — TD-0038, TD-0039, TD-0087.</li>
+      <li>Code — dry-run: <code>services/api/_intake_dry_run.py</code>, <code>services/api/_intake_dry_run_exec.py</code>; test <code>services/tests/test_routes_intake.py::TestDryRunBounds</code>.</li>
+      <li>Code — activation: <code>services/api/routes_teams_activate.py</code>, <code>services/runtime/ai/activate_flow.py</code>, <code>services/api/app.py</code> (<code>_store</code>/<code>get_store</code>), <code>services/runtime/db_pool.py</code> (<code>_pools</code>).</li>
+      <li>Harness: <code>services/tests/conftest.py</code> (<code>_pg_flip_per_test_isolation</code>, <code>_ensure_test_db_url</code>, <code>_flip_ensure_template</code>); <code>docs/_handoff/test-harness-pg-only-execution.md</code>.</li>
+      <li>Unskip targets: <code>services/tests/test_activate_flow.py</code>, <code>services/tests/test_ai_team_e2e.py</code>.</li>
+      <li>Steering: <code>harness-first.md</code> (Validation/AgentOps), <code>infrastructure.md</code> (PG-only), <code>deploy.md §11</code> (E2E kind), <code>review-quality.md</code>, <code>techdebt.md</code>.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-07-29 (repro / disambiguation, pre-implementation)</h3>
+    <p>Chạy trên kind PG (<code>ho-agentops-infra/postgres-postgresql-0</code> port-forward :5433). Bật <code>PYTHONUTF8=1</code> (TD-0017).</p>
+    <ul>
+      <li><b>TD-0038 — CONFIRMED (cause A).</b> <code>test_wall_clock_deadline_truncates_preview</code> fail: <code>assert False is True</code> (<code>preview.truncated=False</code>). Script chẩn đoán: monkeypatch tới nơi (<code>_prep.DRY_RUN_WALL_CLOCK_S=0.0</code>); <code>now &gt; deadline</code>=False cả 3 vòng (delta 0.0); hai <code>monotonic()</code> back-to-back = cùng giá trị (coarse clock). ⇒ fix <code>&gt;=</code> + clock seam.</li>
+      <li><b>TD-0039 — NON-REPRODUCING.</b> <code>test_routes_teams.py</code> full file = 96 passed (390s, <code>-n0</code>); <code>TestActivate</code>+<code>TestPublishGate</code> = 11 passed ở <code>-n0</code> và <code>-n2</code>; 0 <code>UndefinedTable</code>. Ordering-fix isolation (<code>d9603413</code>) có từ 2026-06-18 (trước khi TD-0039 log), nên không phải nguồn vá; nghi refactor store MR!394 3B (TD-0086 Done) vá gián tiếp. ⇒ verify &amp; close, không fix code.</li>
+      <li><b>OQ-3 — docx tồn tại</b> trong repo (tracked) ⇒ <code>test_full_chain</code> chạy thật.</li>
+    </ul>
+    <h3>Pass 1 — 2026-07-30 (post-implementation)</h3>
+    <ul>
+      <li><b>TD-0038</b>: source <code>_intake_dry_run_exec.py</code> — <code>&gt;</code>→<code>&gt;=</code> + param <code>wall_clock_s</code> (default None → <code>_prep.DRY_RUN_WALL_CLOCK_S</code>). Unit test mới dùng seam (deterministic, không phụ thuộc clock/HTTP). Boundary shape OK (chỉ 1 producer đọc constant, đọc động tại call-time).</li>
+      <li><b>TD-0087</b>: bỏ mock infra (psycopg) trong <code>_clean</code> — verify <code>patch</code> vẫn dùng nơi khác (không unused import). <code>full_chain</code> cập nhật 5 điểm stale theo contract hiện tại; reuse <code>_refine_scaffolds</code> (DRY, không nhân bản).</li>
+      <li><b>TD-0039</b>: chỉ comment anchor; không đổi hành vi.</li>
+      <li><b>Verdict</b>: APPROVED — subset 132 passed / 0 failed (kind PG); 4 target test + full 3 file chạm đều xanh; không regression. Tech-freshness: không dep mới. Review đầy đủ skip theo `review-quality.md` (source-change &lt;20 LoC + phần còn lại test-only).</li>
+      <li><b>Còn lại (B tự quyết)</b>: commit/push + để CI chạy full-suite; (tuỳ chọn) E2E UI thủ công cho luồng intake dry-run + teams activate.</li>
+    </ul>
+  </section>
+
+</div>
+</body>
+</html>

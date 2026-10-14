@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Spec — pgvector Image Enablement</title>
+<style>
+  :root{--bg:#fbfbfd;--fg:#1d1d1f;--muted:#6e6e73;--line:#e3e3e6;--card:#fff;--accent:#0071e3;
+    --p0:#d70015;--p1:#c93400;--p2:#b25000;--p3:#6e6e73;--ok:#1d8a4e;--chip:#f2f2f4;--code:#f5f5f7;}
+  @media (prefers-color-scheme:dark){:root{--bg:#000;--fg:#f5f5f7;--muted:#98989d;--line:#2a2a2d;
+    --card:#1c1c1e;--chip:#2a2a2d;--code:#1c1c1e;--accent:#2997ff;}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font:16px/1.62 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1000px;margin:0 auto;padding:64px 28px 120px}
+  h1{font-size:40px;line-height:1.1;letter-spacing:-.02em;margin:0 0 6px}
+  h2{font-size:26px;letter-spacing:-.01em;margin:60px 0 14px;padding-top:16px;border-top:1px solid var(--line)}
+  h3{font-size:19px;margin:32px 0 8px}
+  h4{font-size:15px;margin:20px 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  p,li{color:var(--fg)}
+  .sub{color:var(--muted);font-size:18px;margin:0 0 8px}
+  .meta{color:var(--muted);font-size:13px;margin:18px 0 0}
+  code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:13px;background:var(--code);padding:1px 6px;border-radius:5px}
+  pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow:auto;
+    font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:12.5px;line-height:1.5}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px;margin:14px 0}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+  .chip{display:inline-block;background:var(--chip);border-radius:20px;padding:3px 11px;font-size:12.5px;margin:3px 4px 3px 0}
+  .gate{display:inline-block;border:1px dashed var(--accent);color:var(--accent);border-radius:8px;padding:2px 10px;font-size:12px;font-weight:600}
+  .ok{color:var(--ok);font-weight:600}
+  .rec{background:var(--chip);border-left:3px solid var(--accent);border-radius:0 10px 10px 0;padding:10px 16px;margin:12px 0}
+  ul{padding-left:22px}
+  .tag{font-size:12px;color:var(--muted)}
+  .pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px;color:#fff}
+  .b-accent{background:var(--accent)} .b-ok{background:var(--ok)} .b-muted{background:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>pgvector Image Enablement</h1>
+  <p class="sub">Enable the <code>vector</code> extension so the knowledge-layer (KB / semantic memory) migration can run</p>
+  <p class="meta">Spec · Kiro-style consolidated · Owner: data/platform · Created 2026-06-07 ·
+    Source-validated via Context7 (/pgvector/pgvector, /bitnami/charts) ·
+    Roadmap: Phase 3b of <code>docs/architecture/data-architecture-review.html</code></p>
+
+  <div style="margin-top:22px">
+    <span class="gate">Gate · Requirements</span>
+    <span class="gate">Gate · Design</span>
+    <span class="gate">Gate · Tasks</span>
+    <span class="tag">— approve out-of-band (portal / agent prompt); state not stored here</span>
+  </div>
+
+  <h2>Changelog</h2>
+  <table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-06-07</td><td>Initial spec. Context7-validated pgvector v0.8.2 + Bitnami chart enablement options.</td></tr>
+  </table>
+
+  <h2>Context</h2>
+  <p>The knowledge-layer migration <code>services/runtime/migrations/knowledge_layer.py</code> is <strong>already fully
+  pgvector-ready</strong> — it issues <code>CREATE EXTENSION IF NOT EXISTS vector</code>, creates <code>kb_collection</code> /
+  <code>kb_document</code> / <code>kb_chunk(embedding vector(dim))</code> with a config-driven dimension
+  (<code>Settings.embedding_dim</code>, default 768 for <code>multilingual-e5-base</code>) and an <strong>HNSW</strong> index
+  (<code>vector_cosine_ops</code>, m=16, ef_construction=64). It runs fail-safe: on every boot it logs
+  <em>"pgvector extension unavailable — skipping knowledge-layer migration"</em> and the platform continues without KB
+  vector search.</p>
+  <p>The <strong>only</strong> gap is infrastructure: the live Postgres
+  (<code>bitnamilegacy/postgresql:16.4.0-debian-12-r0</code>, installed via <code>helm upgrade --install postgres
+  bitnami/postgresql</code>) does not ship the <code>vector</code> extension —
+  <code>SELECT count(*) FROM pg_available_extensions WHERE name='vector'</code> returns <strong>0</strong>. So
+  <code>CREATE EXTENSION vector</code> fails and the KB feature is dormant. This was deferred as Phase 3b of the
+  data-architecture remediation because it requires an image/infra change, not a code change.</p>
+
+  <div class="rec"><strong>Scope of this spec:</strong> make <code>vector</code> available in every deployment target so the
+  existing migration succeeds. <em>No application code change is required</em> — the DDL, HNSW params, dim config, and
+  fail-safe guard already exist and are Context7-correct.</div>
+
+  <h2>Requirements <span class="gate">Gate · Requirements</span></h2>
+  <table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance</th></tr>
+    <tr><td>R-1</td><td>The <code>vector</code> extension (pgvector ≥ 0.8.0) is available + creatable in the AgentOps database on
+      every deployment target.</td><td><code>pg_available_extensions</code> lists <code>vector</code>; <code>CREATE EXTENSION vector</code> succeeds.</td></tr>
+    <tr><td>R-2</td><td>The knowledge-layer migration runs to completion on boot (no "extension unavailable" skip).</td>
+      <td>Boot log shows the KB tables created; <code>kb_chunk.embedding</code> is <code>vector(768)</code>; HNSW index exists.</td></tr>
+    <tr><td>R-3</td><td>Enablement works across all environment profiles: kind/local, on-prem, fpt-cloud, fpt-ai-factory
+      (self-hosted Bitnami chart) AND hyperscaler AWS RDS / GCP CloudSQL (managed).</td>
+      <td>Each profile's values reference a pgvector-capable Postgres; documented per profile.</td></tr>
+    <tr><td>R-4</td><td>No regression: existing data preserved; the change is idempotent and reversible (kill-switch).</td>
+      <td>Existing tables intact post-upgrade; reverting the image tag + leaving KB tables is safe (migration self-heals).</td></tr>
+    <tr><td>R-5</td><td>Pinned, reproducible versions (5-year horizon) — pgvector version pinned, image digest-pinned in prod.</td>
+      <td>Dockerfile pins <code>v0.8.2</code>; prod values pin an image tag/digest.</td></tr>
+  </table>
+
+  <h2>Design <span class="gate">Gate · Design</span></h2>
+
+  <h3>Technology validation (Context7)</h3>
+  <table>
+    <tr><th>Item</th><th>Validated</th><th>Source</th></tr>
+    <tr><td>pgvector version</td><td><strong>v0.8.2</strong> (latest stable; adds iterative scans, halfvec/sparsevec)</td><td>/pgvector/pgvector</td></tr>
+    <tr><td>Official image</td><td><code>pgvector/pgvector:pg16</code> (per-PG-major tags; based on the <em>official</em> postgres image)</td><td>/pgvector/pgvector</td></tr>
+    <tr><td>Custom build</td><td><code>docker build --build-arg PG_MAJOR=16</code> from the pgvector repo @ <code>v0.8.2</code></td><td>/pgvector/pgvector</td></tr>
+    <tr><td>HNSW params</td><td><code>vector_cosine_ops</code>, m=16, ef_construction=64 — <span class="ok">matches the existing migration exactly</span></td><td>/pgvector/pgvector</td></tr>
+    <tr><td>Bitnami chart</td><td>custom image via <code>image.repository</code>/<code>image.tag</code>; init SQL via <code>primary.initdb.scripts</code></td><td>/bitnami/charts</td></tr>
+  </table>
+  <p class="tag">Note: the Bitnami <code>postgresql</code> image does NOT bundle <code>vector</code> (confirmed live). Swapping the chart to the
+  official <code>pgvector/pgvector</code> image is <strong>not recommended</strong> — that image uses the upstream-postgres layout, not the
+  Bitnami layout (<code>/opt/bitnami</code>, uid 1001, custom entrypoint/init), so the chart's lifecycle scripts would break.</p>
+
+  <h3>Decision — two tracks by deployment type</h3>
+
+  <h4>Track A — Self-hosted (Bitnami chart): kind/local · on-prem · fpt-cloud · fpt-ai-factory</h4>
+  <p><strong>Recommended: a custom image built FROM the Bitnami Postgres base + pgvector compiled in.</strong> This preserves the
+  Bitnami image layout the chart depends on while adding the extension. Build once, push to the FRT registry, pin by tag/digest, and
+  override the chart's <code>image.*</code> in <code>infra/helm/bootstrap/values/postgres.values.yaml</code>.</p>
+  <pre># infra/postgres/pgvector.Dockerfile
+ARG BITNAMI_TAG=16.4.0-debian-12-r0
+FROM bitnami/postgresql:${BITNAMI_TAG}
+USER root
+ARG PGVECTOR_VERSION=v0.8.2
+RUN install_packages git build-essential \
+ && git clone --branch ${PGVECTOR_VERSION} --depth 1 https://github.com/pgvector/pgvector.git /tmp/pgvector \
+ && cd /tmp/pgvector \
+ && make OPTFLAGS="" \
+ && make install \
+ && rm -rf /tmp/pgvector \
+ && install_packages --remove git build-essential || true
+USER 1001
+# Image: registry.fptshop.com.vn/agentops/postgresql-pgvector:16.4-pgvector0.8.2</pre>
+  <pre># infra/helm/bootstrap/values/postgres.values.yaml  (added)
+image:
+  registry: registry.fptshop.com.vn
+  repository: agentops/postgresql-pgvector
+  tag: 16.4-pgvector0.8.2   # prod: pin by @sha256 digest
+# CREATE EXTENSION is handled by the knowledge_layer migration; optionally also:
+# primary:
+#   initdb:
+#     scripts:
+#       00-pgvector.sql: "CREATE EXTENSION IF NOT EXISTS vector;"</pre>
+  <p class="tag">The base tag <code>bitnamilegacy/...</code> reflects Bitnami's namespace move; pin whatever base the cluster currently
+  trusts and bump deliberately. Building <em>FROM the exact running base tag</em> keeps every other Bitnami behavior identical.</p>
+
+  <h4>Track B — Managed Postgres: hyperscaler AWS RDS · GCP CloudSQL</h4>
+  <p>pgvector is a <strong>natively-supported managed extension</strong> (RDS PostgreSQL ≥ 15.2; CloudSQL PG ≥ 14) — no image to build.
+  It only needs to be allow-listed/enabled, then the migration's <code>CREATE EXTENSION vector</code> succeeds. No values change beyond
+  ensuring the parameter group / flags permit the extension (pgvector needs <em>no</em> <code>shared_preload_libraries</code> entry).</p>
+
+  <h3>Why not other options</h3>
+  <ul>
+    <li><strong>Swap chart image → official <code>pgvector/pgvector</code>:</strong> layout mismatch breaks the Bitnami chart lifecycle. ✗</li>
+    <li><strong>Wait for Bitnami to bundle pgvector:</strong> not bundled today; couples us to their roadmap. ✗</li>
+    <li><strong>pgvectorscale / pgvecto.rs:</strong> stronger ANN at scale, but a heavier dependency; pgvector + HNSW meets current KB needs and the code already targets it. Revisit only if recall/scale demands it. ↺</li>
+  </ul>
+
+  <h2>Tasks <span class="gate">Gate · Tasks</span></h2>
+  <table>
+    <tr><th>#</th><th>Task</th><th>Target</th></tr>
+    <tr><td>T-1</td><td>Add <code>infra/postgres/pgvector.Dockerfile</code> (FROM the exact running Bitnami base tag, pgvector v0.8.2 pinned).</td><td>Track A</td></tr>
+    <tr><td>T-2</td><td>Build + push <code>agentops/postgresql-pgvector:16.4-pgvector0.8.2</code> to the FRT registry; for kind, <code>kind load</code> it.</td><td>Track A</td></tr>
+    <tr><td>T-3</td><td>Override <code>image.*</code> in <code>postgres.values.yaml</code> (+ the on-prem / fpt-cloud / fpt-ai-factory profiles); pin by digest in prod.</td><td>Track A</td></tr>
+    <tr><td>T-4</td><td>Roll the Postgres StatefulSet (data persists on the PVC; extension is a binary add, not a data change).</td><td>Track A</td></tr>
+    <tr><td>T-5</td><td>AWS/GCP profiles: allow-list/enable pgvector in the RDS parameter group / CloudSQL flags; document in the hyperscaler values.</td><td>Track B</td></tr>
+    <tr><td>T-6</td><td>Restart api/worker so the knowledge-layer migration runs; confirm KB tables + HNSW index created.</td><td>Both</td></tr>
+    <tr><td>T-7</td><td>Update the architecture docs (DB schema §4.1, infra §5.1, tech stack) to reflect the pgvector-enabled image + KB layer.</td><td>Docs</td></tr>
+  </table>
+
+  <h2>Verification</h2>
+  <ul>
+    <li><code>kubectl exec … psql -c "SELECT extversion FROM pg_extension WHERE extname='vector'"</code> → ≥ 0.8.0.</li>
+    <li>Boot log: KB migration completes (no "extension unavailable" skip).</li>
+    <li><code>\d kb_chunk</code> → <code>embedding vector(768)</code>; HNSW index <code>idx_kb_chunk_embedding</code> present.</li>
+    <li>Smoke: insert a chunk + an embedding, run a cosine ANN query, get an ordered result.</li>
+    <li>Idempotency: a second boot is a no-op; reverting the image tag leaves KB tables intact (migration self-heals).</li>
+  </ul>
+
+  <h2>Open Questions</h2>
+  <ul>
+    <li>Registry path/credentials for the custom image (FRT registry namespace) — confirm with platform.</li>
+    <li>Embedding model + dim: stay at 768 (<code>multilingual-e5-base</code>) or move to a larger model? Dim is config-driven; changing it triggers the migration's resize-and-clear path (vectors rebuilt via <code>reembed_all()</code>).</li>
+    <li>Is the KB / semantic-memory feature on the near-term roadmap, or is enabling pgvector purely to unblock the dormant migration? (Affects T-2 urgency.)</li>
+  </ul>
+
+  <h2>References</h2>
+  <ul>
+    <li><code>services/runtime/migrations/knowledge_layer.py</code> — the already-pgvector-ready migration (HNSW, config dim, fail-safe skip).</li>
+    <li>Context7: <code>/pgvector/pgvector</code> (v0.8.2, docker images, HNSW), <code>/bitnami/charts</code> (image override, initdb scripts).</li>
+    <li><code>docs/architecture/data-architecture-review.html</code> — Phase 3b deferred item this spec resolves.</li>
+    <li><code>infra/helm/bootstrap/install-all.sh</code>, <code>infra/helm/bootstrap/values/postgres.values.yaml</code>.</li>
+  </ul>
+
+  <h2>Reviewer Log</h2>
+  <p class="tag">Append-only. Each review pass adds a <code>Pass N — YYYY-MM-DD</code> entry; history is not overwritten.</p>
+  <div class="card"><strong>Pass 0 — 2026-06-07.</strong> Drafted from the data-architecture review; technology validated via Context7
+  (pgvector v0.8.2; Bitnami chart image-override + initdb mechanisms). Awaiting Requirements/Design/Tasks gate approval before build.</div>
+  <div class="card"><strong>Pass 1 — 2026-06-07. <span class="pill b-ok">GATES APPROVED · BUILT · DEPLOYED · VERIFIED (local kind)</span></strong>
+  All three gates approved. Track A executed: built <code>agentops/postgresql-pgvector:16.4-pgvector0.8.2</code> from
+  <code>infra/postgres/pgvector.Dockerfile</code> (FROM the exact Bitnami base, pgvector v0.8.2, OPTFLAGS="" portable), kind-loaded,
+  StatefulSet image patched, Postgres rolled (PVC preserved). <strong>Gotcha resolved:</strong> pgvector is not a trusted extension →
+  the app user can't <code>CREATE EXTENSION</code>; created once as the <code>postgres</code> superuser + added a
+  <code>primary.initdb.scripts</code> entry for fresh installs (the migration's <code>IF NOT EXISTS</code> then no-ops as the app user).
+  <strong>Verified live:</strong> <code>vector 0.8.2</code> installed; KB tables <code>kb_collection/document/chunk/citation</code> created;
+  <code>kb_chunk.embedding = vector(768)</code>; HNSW index <code>vector_cosine_ops (m=16, ef_construction=64)</code>; cosine-distance
+  query returns. R-1…R-5 met on the local cluster. <strong>Prod remaining:</strong> push the image to the FRT registry (pin by digest)
+  + per-env values (on-prem/fpt-cloud/fpt-ai-factory) + enable the managed extension on RDS/CloudSQL (T-5).</div>
+  <div class="card"><strong>Pass 2 — 2026-06-07. <span class="pill b-accent">PER-ENV WIRING DONE</span></strong>
+  T-3 + T-5 wired for every environment under <code>infra/helm/postgres/</code>: a shared
+  <code>pgvector.base.values.yaml</code> + 7 Track-A overlays (on-prem · fpt-cloud · fpt-ai-factory · region eu/us/vn/jp),
+  each setting that env's image <code>registry</code>/<code>repository</code> and a <code>fullnameOverride</code> that makes the
+  Postgres service DNS match the env's <code>AGENTOPS_DB_URL</code> host. Track B (managed): <code>enable-pgvector.sql</code> (one-time,
+  rds_superuser / cloudsqlsuperuser) + pointer comments in the AWS/GCP app values + a <code>README.md</code> mapping every env→track.
+  The migration warning now names the managed insufficient-privilege case. Build/push of the per-env image + the actual managed
+  one-time SQL run remain per-environment operational steps (executed during each env's release).</div>
+
+</div>
+</body>
+</html>

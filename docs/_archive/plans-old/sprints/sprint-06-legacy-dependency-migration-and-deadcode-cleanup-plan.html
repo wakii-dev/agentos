@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HO AgentOps - Legacy Dependency Migration & Deadcode Cleanup Plan</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f5f5f7;
+      --paper: #ffffff;
+      --ink: #1d1d1f;
+      --muted: #6e6e73;
+      --line: #d2d2d7;
+      --soft: #f0f7f5;
+      --accent: #007a78;
+      --ok: #087443;
+      --warn: #a45b00;
+      --danger: #b42318;
+      --code: #f2f2f7;
+      --shadow: rgba(0, 0, 0, 0.05);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111113;
+        --paper: #1c1c1e;
+        --ink: #f5f5f7;
+        --muted: #a1a1a6;
+        --line: #3a3a3c;
+        --soft: #10211f;
+        --code: #2c2c2e;
+        --shadow: rgba(0, 0, 0, 0.35);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+      line-height: 1.58;
+    }
+    main { max-width: 1120px; margin: 0 auto; padding: 48px 24px 80px; }
+    header, section {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 30px;
+      margin-bottom: 20px;
+      box-shadow: 0 18px 60px var(--shadow);
+    }
+    h1 { margin: 0 0 12px; font-size: clamp(34px, 6vw, 56px); line-height: 1.1; letter-spacing: 0; }
+    h2 { margin: 0 0 14px; font-size: 25px; letter-spacing: 0; }
+    h3 { margin: 22px 0 8px; font-size: 17px; letter-spacing: 0; }
+    p { margin: 0 0 12px; }
+    ul, ol { margin: 10px 0 0; padding-left: 22px; }
+    li { margin: 7px 0; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: var(--code);
+      border-radius: 6px;
+      padding: 1px 5px;
+    }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+    th, td { border: 1px solid var(--line); padding: 10px 12px; text-align: left; vertical-align: top; }
+    th { background: color-mix(in srgb, var(--paper), var(--bg) 55%); }
+    .muted { color: var(--muted); }
+    .eyebrow { color: var(--accent); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; font-size: 12px; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 6px 10px;
+      margin: 6px 6px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .callout {
+      border-left: 4px solid var(--accent);
+      background: var(--soft);
+      border-radius: 0 14px 14px 0;
+      padding: 14px 16px;
+      margin-top: 12px;
+    }
+    .tag {
+      display: inline-block;
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid var(--line);
+    }
+    .keep { color: var(--ok); }
+    .move { color: var(--accent); }
+    .drop { color: var(--danger); }
+    .warn { color: var(--warn); }
+    @media (max-width: 760px) {
+      main { padding: 28px 14px 56px; }
+      header, section { padding: 22px; border-radius: 16px; }
+      table { display: block; overflow-x: auto; white-space: nowrap; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Execution Plan</div>
+    <h1>HO AgentOps - Legacy Dependency Migration &amp; Deadcode Cleanup</h1>
+    <p class="muted">
+      Plan để chuyển AgentOps khỏi cách tiếp cận cũ của <code>frtai-core</code>,
+      <code>frtai-af</code> và <code>frt-aix-bo-af</code> trong một lượt có kiểm soát,
+      đồng thời clean deadcode sau khi e2e mới vẫn xanh.
+    </p>
+    <div>
+      <span class="pill">Date: 16/05/2026</span>
+      <span class="pill">Owner: AgentOps platform</span>
+      <span class="pill">Scope: architecture refactor + deadcode cleanup</span>
+      <span class="pill">Status: awaiting approval</span>
+    </div>
+  </header>
+
+  <section>
+    <h2>1. Context</h2>
+    <p>
+      AgentOps hiện là orchestration platform mới, nhưng Finance tax reconciliation vẫn đang chạy bằng
+      domain code và framework primitives từ các repo cũ. Điều này làm platform khó tiến hóa độc lập:
+      Docker image phải copy ba repo con, pytest root phải thêm nhiều <code>pythonpath</code>, tests bị ràng
+      vào package layout cũ, và root repo phải xử lý gitlink/nested repo trong mỗi thay đổi.
+    </p>
+    <div class="callout">
+      <p>
+        Quyết định định hướng: AgentOps sẽ sở hữu runtime, workflow DSL, policy, approval, evidence,
+        UI/API và một bounded Finance domain module đủ để demo/run e2e. Các repo cũ chỉ được giữ làm
+        reference bên ngoài runtime path, hoặc loại bỏ khỏi workspace nếu không còn cần.
+      </p>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Current Dependency Map</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Legacy Repo</th>
+          <th>AgentOps đang dùng ở đâu</th>
+          <th>Vai trò thực tế</th>
+          <th>Migration decision</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>frtai-core</code></td>
+          <td><code>services/runtime/activities/tax.py</code>, root <code>conftest.py</code>, tests</td>
+          <td>Framework cũ: <code>ChainRegistry</code>, base classes, runner, validation helpers.</td>
+          <td><span class="tag drop">Replace</span> bằng AgentOps-native registry/contracts hoặc loại bỏ nếu không còn cần sau khi domain code được port.</td>
+        </tr>
+        <tr>
+          <td><code>frtai-af</code></td>
+          <td><code>activities/tax.py</code>, <code>scripts/demo_e2e.py</code>, <code>scripts/generate_sample_data.py</code>, tests</td>
+          <td>Finance workflow cũ: detectors, chains, e-invoice portal/session/resubmit, sample fixtures.</td>
+          <td><span class="tag move">Extract</span> phần domain cần giữ vào AgentOps Finance module; phần chain/CLI/test harness cũ thành reference hoặc bỏ.</td>
+        </tr>
+        <tr>
+          <td><code>frt-aix-bo-af</code></td>
+          <td><code>services/runtime/preview.py</code>, <code>activities/tax.py</code></td>
+          <td>BO-specific transformer, reconciler, report writer.</td>
+          <td><span class="tag move">Move</span> vào AgentOps domain package vì đây là phần trực tiếp phục vụ product demo.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>3. Target Architecture</h2>
+    <p>
+      Sau migration, AgentOps root repo phải chạy e2e mà không cần import package từ
+      <code>frtai-core</code>, <code>frtai-af</code> hoặc <code>frt-aix-bo-af</code>.
+    </p>
+    <table>
+      <thead>
+        <tr><th>Target path</th><th>Nội dung</th><th>Ghi chú</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>services/domain/tax_reconciliation/</code></td>
+          <td>Transformer, detector, reconciler, report writer, fixture/sample generator, e-invoice action contracts.</td>
+          <td>Bounded domain module owned by AgentOps, callable by runtime activities.</td>
+        </tr>
+        <tr>
+          <td><code>services/domain/tax_reconciliation/contracts.py</code></td>
+          <td>Minimal dataclasses/protocols replacing old <code>BaseAction</code>, <code>ActionResult</code>, registry assumptions.</td>
+          <td>Keep only what AgentOps needs.</td>
+        </tr>
+        <tr>
+          <td><code>services/runtime/activities/tax.py</code></td>
+          <td>Thin orchestration wrapper over AgentOps-owned domain functions.</td>
+          <td>No imports from legacy repos.</td>
+        </tr>
+        <tr>
+          <td><code>services/runtime/preview.py</code></td>
+          <td>Preview and mapping helpers using AgentOps-owned transformers.</td>
+          <td>No dependency on <code>frt_aix_bo_af</code>.</td>
+        </tr>
+        <tr>
+          <td><code>legacy-reference/</code> or external archive</td>
+          <td>Optional read-only copy or pointer to old repos.</td>
+          <td>Not in Docker build, pytest path, or runtime import path.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>4. Scope</h2>
+    <h3>In Scope</h3>
+    <ul>
+      <li>Port only the Finance tax reconciliation code needed by current AgentOps e2e: CQT/BI transforms, mismatch/error detection, reconciliation, report generation, e-invoice lookup/resubmit guard, sample data generation.</li>
+      <li>Replace direct imports from <code>frtai.core</code>, <code>frtai_af</code>, and <code>frt_aix_bo_af</code> in AgentOps runtime, scripts, tests, Dockerfiles, CI and docs.</li>
+      <li>Remove root pytest dependency on legacy repo test suites.</li>
+      <li>Remove legacy repo gitlinks from AgentOps root once no runtime/test reference remains.</li>
+      <li>Clean Python caches, generated build artifacts and now-unused compatibility glue.</li>
+      <li>Update SDD and verification evidence after full e2e passes.</li>
+    </ul>
+    <h3>Out of Scope</h3>
+    <ul>
+      <li>Rewriting the business rules themselves unless required to preserve behavior.</li>
+      <li>Changing the AgentOps public API/DSL semantics beyond replacing implementation dependencies.</li>
+      <li>Committing or deleting the original upstream legacy repositories outside this workspace without explicit instruction.</li>
+      <li>Expanding Phase 3 live portal behavior beyond the guardrails already planned.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>5. Migration Strategy</h2>
+    <p>
+      Do the migration in one coordinated implementation pass, but with internal checkpoints so the blast radius is visible.
+    </p>
+    <table>
+      <thead>
+        <tr><th>Step</th><th>Action</th><th>Done When</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1. Freeze baseline</td>
+          <td>Record current green commands and dirty workspace state. Preserve current e2e evidence.</td>
+          <td>Baseline SDD entry exists before code movement starts.</td>
+        </tr>
+        <tr>
+          <td>2. Create AgentOps Finance domain module</td>
+          <td>Copy/extract the minimal required code into <code>services/domain/tax_reconciliation/</code>, replacing old framework base classes with local contracts.</td>
+          <td>Domain unit tests pass without adding legacy repos to <code>PYTHONPATH</code>.</td>
+        </tr>
+        <tr>
+          <td>3. Rewire runtime and preview</td>
+          <td>Update <code>services/runtime/activities/tax.py</code> and <code>services/runtime/preview.py</code> to use the new domain module.</td>
+          <td><code>rg "frtai_af|frtai\\.core|frt_aix_bo_af" services/runtime services/api</code> returns no runtime imports.</td>
+        </tr>
+        <tr>
+          <td>4. Rewire scripts/tests</td>
+          <td>Move fixture generation into AgentOps; update tests and mocks away from legacy package paths.</td>
+          <td><code>pytest services/tests -q</code> passes without legacy repo paths.</td>
+        </tr>
+        <tr>
+          <td>5. Rewire Docker/CI</td>
+          <td>Remove legacy repo <code>COPY</code>, editable installs and <code>PYTHONPATH</code> entries from Dockerfiles and CI.</td>
+          <td>API/worker/browser-worker images build using AgentOps root only.</td>
+        </tr>
+        <tr>
+          <td>6. Remove root legacy wiring</td>
+          <td>Update root <code>pyproject.toml</code>, <code>conftest.py</code>, docs and testpaths so full repo means AgentOps-owned tests.</td>
+          <td><code>pytest -ra</code> no longer collects or imports legacy repo tests.</td>
+        </tr>
+        <tr>
+          <td>7. Delete or archive gitlinks</td>
+          <td>Remove <code>frtai-core</code>, <code>frtai-af</code>, <code>frt-aix-bo-af</code> from root tracking, or move references to documentation/archive metadata.</td>
+          <td>Root <code>git status</code> has no dirty legacy gitlinks after cleanup.</td>
+        </tr>
+        <tr>
+          <td>8. Deadcode cleanup</td>
+          <td>Delete unused compatibility code, stale docs that describe old dependency model, caches, generated dist if policy says not tracked.</td>
+          <td>Deadcode scan and tests are green.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>6. Deadcode Removal Checklist</h2>
+    <ul>
+      <li>Remove legacy import glue from root <code>conftest.py</code>.</li>
+      <li>Remove legacy package entries from root <code>pyproject.toml</code> <code>pythonpath</code> and <code>testpaths</code>.</li>
+      <li>Remove editable installs for legacy repos from <code>.github/workflows/ci.yml</code>.</li>
+      <li>Remove <code>COPY frtai-core</code>, <code>COPY frtai-af</code>, <code>COPY frt-aix-bo-af</code> from Dockerfiles.</li>
+      <li>Remove runtime comments claiming activities are wrappers over legacy repos.</li>
+      <li>Remove stale verification docs that say full repo pytest depends on legacy package collection, or mark them as historical.</li>
+      <li>Remove Python <code>__pycache__</code>, UI <code>dist</code> if generated output should not be tracked, and local lock/runtime artifacts from the commit set.</li>
+      <li>Update docs to say old repos are reference-only, with links/commit SHAs if needed.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>7. Verification Plan</h2>
+    <table>
+      <thead>
+        <tr><th>Command / Check</th><th>Expected Result</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>rg "frtai_af|frtai\\.core|frt_aix_bo_af|frtai-core|frtai-af|frt-aix-bo-af" services scripts infra .github pyproject.toml conftest.py</code></td>
+          <td>No runtime/build/test dependency remains, except explicit historical docs if intentionally kept.</td>
+        </tr>
+        <tr>
+          <td><code>pytest services/tests -q</code></td>
+          <td>All AgentOps service tests pass.</td>
+        </tr>
+        <tr>
+          <td><code>pytest -ra</code></td>
+          <td>Full AgentOps-owned repo test set passes without collecting legacy repo tests.</td>
+        </tr>
+        <tr>
+          <td><code>npm --prefix services/ui run build</code></td>
+          <td>UI production build passes.</td>
+        </tr>
+        <tr>
+          <td><code>docker build -t agentops-api:dev -f infra/docker/api.Dockerfile .</code></td>
+          <td>Build passes without copying or installing legacy repos.</td>
+        </tr>
+        <tr>
+          <td><code>docker build -t agentops-worker:dev -f infra/docker/worker.Dockerfile .</code></td>
+          <td>Build passes without copying or installing legacy repos.</td>
+        </tr>
+        <tr>
+          <td><code>python scripts/demo_e2e.py</code></td>
+          <td>AC1-AC6 pass against real stack after rebuilt images are rolled out.</td>
+        </tr>
+        <tr>
+          <td>Manual code review / senior review</td>
+          <td>No hidden legacy import, no behavior regression in reports, approval gate, audit evidence or preview mapping.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>8. Risks &amp; Mitigations</h2>
+    <table>
+      <thead>
+        <tr><th>Risk</th><th>Mitigation</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Copying domain code loses subtle behavior from old framework base classes.</td>
+          <td>Port focused tests for transformer, reconciler, reports and resubmit guard before deleting legacy paths.</td>
+        </tr>
+        <tr>
+          <td>Reports differ byte-for-byte after migration.</td>
+          <td>Verify artifact names, row counts and key columns; add deterministic workbook/content assertions where possible.</td>
+        </tr>
+        <tr>
+          <td>Docker images pass locally but real stack still uses cached old image.</td>
+          <td>Rebuild, load into kind, rollout restart and run e2e with fresh run id.</td>
+        </tr>
+        <tr>
+          <td>Deleting gitlinks removes useful reference for future comparison.</td>
+          <td>Record legacy repo SHAs in a reference doc before removal, or keep an external archive path outside runtime/test tree.</td>
+        </tr>
+        <tr>
+          <td>All-at-once migration becomes too large to review.</td>
+          <td>Keep commits logically grouped: domain extraction, runtime rewiring, build/test cleanup, docs/evidence.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>9. Exit Criteria</h2>
+    <ul>
+      <li>No AgentOps runtime/build/test path imports <code>frtai.core</code>, <code>frtai_af</code> or <code>frt_aix_bo_af</code>.</li>
+      <li><code>frtai-core</code>, <code>frtai-af</code> and <code>frt-aix-bo-af</code> are removed from the root runtime workspace or explicitly documented as reference-only outside execution paths.</li>
+      <li>Finance tax reconciliation e2e still passes AC1-AC6 and produces the three expected reports.</li>
+      <li>Full AgentOps tests, UI build and Docker image builds pass.</li>
+      <li>SDD under <code>docs/design/</code> records final design decisions, file changes and verification results.</li>
+      <li>Deadcode and generated local artifacts are excluded from the final commit set.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>10. Approval Needed</h2>
+    <p>
+      This is a major architecture cleanup. Implementation should start only after approval of this plan.
+      Recommended approval decision: migrate required Finance domain code into AgentOps, remove legacy repos from runtime/build/test paths,
+      and keep old repositories only as external reference with recorded commit SHAs.
+    </p>
+  </section>
+
+  <section>
+    <h2>Status (post-overnight 2026-05-17)</h2>
+    <p><strong>AUDIT COMPLETE — Sprint 6 Legacy Cleanup closed out.</strong></p>
+    <table>
+      <thead><tr><th>Check</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td>Legacy imports in live code (<code>services/</code>, <code>scripts/</code>, <code>infra/</code>, <code>.github/</code>)</td><td>✅ ZERO — all removed by prior commits</td></tr>
+        <tr><td>Legacy references in docs</td><td>✅ All documented as historical (see audit doc)</td></tr>
+        <tr><td>Provenance docstrings in ported code</td><td>✅ Kept intentionally for traceability</td></tr>
+        <tr><td><code>sys.path</code> hacks (legacy)</td><td>✅ ZERO legacy hacks; 3 legitimate repo-root patterns remain</td></tr>
+        <tr><td>Dead code (vulture scan)</td><td>✅ 2 findings — both out-of-scope or ambiguous (documented)</td></tr>
+        <tr><td>Test suite (85 non-Postgres tests)</td><td>✅ 85 passed, 1 skipped</td></tr>
+      </tbody>
+    </table>
+    <p><strong>Implementation commits (prior):</strong></p>
+    <ul>
+      <li><code>3b282be</code> — Domain extraction into <code>services/domain/tax_reconciliation/</code></li>
+      <li><code>bfe1880</code> — Legacy package removal from repo</li>
+      <li><code>6d5c043</code> — Final import rewiring and cleanup</li>
+    </ul>
+    <p><strong>Overnight audit commits:</strong> None required — codebase already clean.</p>
+    <p><strong>Audit artifacts:</strong></p>
+    <ul>
+      <li><code>docs/_overnight/track-2-legacy-cleanup-audit.md</code> — full audit table</li>
+      <li><code>docs/_overnight/track-2-deadcode-scan.txt</code> — vulture scan output</li>
+    </ul>
+    <p class="muted">Audited 2026-05-17 22:55 UTC+7 by track-2-legacy-cleanup agent.</p>
+  </section>
+</main>
+</body>
+</html>

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Plan — Cấu hình fetch theo nguồn (per-source config UI)</title>
+<style>
+:root{--bg:#f5f5f7;--card:#fff;--ink:#1d1d1f;--sub:#5a5a60;--line:#e3e3e8;--acc:#0066cc;--ok:#1d8a4e;--warn:#9a5800;--bad:#b32218;--code:#f0f0f3}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#161618;--ink:#f5f5f7;--sub:#9b9ba1;--line:#28282c;--acc:#3a9bff;--ok:#30d158;--warn:#ff9f0a;--bad:#ff453a;--code:#161618}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:880px;margin:0 auto;padding:48px 26px 90px}
+h1{font-size:32px;font-weight:680;letter-spacing:-.02em;margin-bottom:6px}
+h2{font-size:21px;font-weight:640;letter-spacing:-.01em;margin:34px 0 12px;padding-top:18px;border-top:1px solid var(--line)}
+h3{font-size:16px;font-weight:620;margin:16px 0 6px}
+p,li{color:var(--ink)}.sub{color:var(--sub)}
+code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:.85em;background:var(--code);padding:1px 6px;border-radius:6px;border:1px solid var(--line)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:12px 0}
+ul,ol{margin:8px 0 8px 22px}li{margin:4px 0}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14.5px}
+th,td{border:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top}
+th{background:color-mix(in srgb,var(--acc) 6%,var(--card));font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--sub)}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px}
+.t-have{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.t-gap{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
+.t-part{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.q{border-left:3px solid var(--acc);background:color-mix(in srgb,var(--acc) 6%,var(--card));border-radius:0 12px 12px 0;padding:12px 16px;margin:10px 0}
+.q b{color:var(--acc)}
+.ok{color:var(--ok);font-weight:600}
+.lede{font-size:18px;color:var(--sub);margin-bottom:10px}
+</style></head>
+<body><div class="wrap">
+
+<h1>Cấu hình fetch theo nguồn — Per-source config UI</h1>
+<p class="lede">Khi đổi nguồn dữ liệu của agent fetch, panel cấu hình bên dưới đổi theo cho cả 4 nguồn (hiện chỉ <code>api</code> có).</p>
+<p class="sub">Plan · 2026-06-28 · workspace frt-aix-bo · tuân thủ workflow.md (plan-first) + teams-wizard-architecture.md (INV-2)</p>
+
+<h2>1. Hiện trạng (đã đọc code)</h2>
+<table>
+<tr><th>Thành phần</th><th>Trạng thái</th><th>Ghi chú</th></tr>
+<tr><td>Dropdown chọn nguồn</td><td><span class="tag t-have">ĐÃ CÓ</span></td><td><code>FetchSourcePicker.tsx</code> — 4 nguồn (recording/upload/api/live) + hint mỗi loại; đổi → <code>api.setFetchSource</code> → BE rewrite op + reload.</td></tr>
+<tr><td>Config <code>api</code></td><td><span class="tag t-have">ĐÃ CÓ</span></td><td><code>ApiSourceConfig.tsx</code> — url/method/format/query/headers/auth/secret(vault).</td></tr>
+<tr><td>Config <code>recording</code></td><td><span class="tag t-part">RỜI</span></td><td>Có flow dạy riêng (<code>recording_id</code>, <code>STAMP_RECORDING</code>, <code>isTaught</code>, <code>needsTeaching</code>) nhưng KHÔNG hiện trong vùng config theo-nguồn.</td></tr>
+<tr><td>Config <code>upload</code></td><td><span class="tag t-part">RỜI</span></td><td>Có per-source uploader (R-4) ở bước intake; chưa hiện ở vùng config theo-nguồn.</td></tr>
+<tr><td>Config <code>live</code></td><td><span class="tag t-gap">CHƯA CÓ</span></td><td>BE chỉ trả <code>{source:"live"}</code> (fetch_sources.py:72). Không panel, không schema config, không thực thi (price_intel hardcode live riêng).</td></tr>
+<tr><td>BE nhận config</td><td><span class="tag t-part">CHỈ api</span></td><td><code>routes_teams_specs.py</code>: <code>if body.config and body.source == "api"</code>. <code>apply_fetch_config</code> mới validate cho api.</td></tr>
+</table>
+<p><b>Khoảng trống:</b> chỉ <code>api</code> đổi config theo nguồn. <code>recording</code>/<code>upload</code> có flow nhưng không gắn vào vùng này; <code>live</code> chưa có gì.</p>
+
+<h2>2. Mục tiêu</h2>
+<p>Một <b>dispatcher cấu hình theo nguồn</b>: khi dropdown đổi, render đúng panel cấu hình cho nguồn đang chọn — nhất quán cho cả 4. Friendly-first, đúng kiến trúc (đây là “data-source switch”, không phải op-chain param edit).</p>
+
+<h2>3. Thiết kế</h2>
+<h3>Frontend (tầng shared)</h3>
+<ul>
+<li><b>Mới <code>FetchSourceConfig.tsx</code></b> (dispatcher): nhận <code>(sessionId, agentId, op, onSaved)</code>, switch theo <code>op.params.source</code>:
+  <ul>
+    <li><code>api</code> → <code>ApiSourceConfig</code> (giữ nguyên).</li>
+    <li><code>recording</code> → <b>mới <code>RecordingSourceConfig</code></b>: hiện trạng thái đã-dạy (<code>recording_id</code>) + CTA “Dạy agent (ghi lại thao tác)” mở Recording Studio sẵn có (KHÔNG dựng lại flow ghi).</li>
+    <li><code>upload</code> → <b>mới <code>UploadSourceConfig</code></b>: giải thích “người chạy tải tệp mỗi lượt” + tái dùng uploader mẫu (R-4) để dò cột cho downstream.</li>
+    <li><code>live</code> → <b>mới <code>LiveSourceConfig</code></b> (xem Quyết định Q1).</li>
+  </ul>
+</li>
+<li><b>Sửa <code>AgentOperationsList.tsx</code></b>: thay khối inline <code>source==='api' && &lt;ApiSourceConfig&gt;</code> bằng <code>&lt;FetchSourceConfig&gt;</code> (1 chỗ duy nhất → nhất quán, DRY).</li>
+<li>i18n: thêm chuỗi <code>en</code> == <code>vi</code> cân bằng.</li>
+</ul>
+<h3>Backend</h3>
+<ul>
+<li><code>fetch_sources.py</code>: <code>apply_fetch_config</code> nhận + validate config cho <code>recording</code> (recording_id/dynamic_params/session_phase_end), <code>upload</code> (name/expected), <code>live</code> (theo Q1) — không chỉ api. Mỗi nguồn 1 schema rõ ràng (fail-loud nếu sai).</li>
+<li><code>routes_teams_specs.py</code>: bỏ điều kiện <code>== "api"</code> → áp config cho nguồn tương ứng (validate theo nguồn).</li>
+<li>Giữ secret (vault) chỉ qua <code>setFetchSecret</code> như hiện tại.</li>
+</ul>
+<h3>Không đụng</h3>
+<p class="sub">Không thêm endpoint mới (tái dùng <code>/operations/{op}/fetch-source</code> + <code>fetch-secret</code>). Không dựng op-chain editor mới. Không đổi <code>fetch.py</code> trừ khi Q1 = “live thật”.</p>
+
+<h2>4. Conformance gate (teams-wizard-architecture §3)</h2>
+<ol>
+<li>Op-chain edit qua shared core? <span class="ok">✓</span> — param edits vẫn qua <code>AgentOpChainContainer</code>; đây là affordance nguồn-dữ-liệu (như <code>ApiSourceConfig</code> sẵn có), đặt cạnh core.</li>
+<li>DraftState là SoT? <span class="ok">✓</span> — persist qua PATCH + reload; <code>recording_id</code> ở <code>config_draft</code>.</li>
+<li>Chain từng-step giữ? <span class="ok">✓</span> — đổi nguồn rewrite op canonically + reload.</li>
+<li>Friendly-first? <span class="ok">✓</span> — dropdown + hint + panel; kỹ thuật trong panel.</li>
+<li>Tái dùng endpoint? <span class="ok">✓</span> — fetch-source + fetch-secret, không mint mới.</li>
+<li>So canonical refs? <span class="ok">✓</span> — theo đúng mẫu ApiSourceConfig.</li>
+</ol>
+
+<h2>5. Quyết định cần xác nhận</h2>
+<div class="q"><b>Q1 — Mô hình <code>live</code> (ĐÃ SOI CODE — khác bản plan đầu):</b> <code>live</code> trong hệ này KHÔNG phải endpoint generic. <code>live</code> = <b>bind tới một live-capability nền tảng</b> (activity runtime) qua <code>access_method</code>. <code>live_fetch.py</code> đã có sẵn các capability domain: thuế CQT/BI/HĐĐT (<code>fetch_cqt_sources</code>/<code>fetch_bi_source</code>/<code>fetch_einvoice_sources</code> — qua login session) + giá đối thủ (<code>fetch_competitor_prices</code>). <code>canonical_fetch_params("live")</code> hiện trả <code>{source:"live"}</code>, chưa mang config.
+  <br/>→ <b>(A) khuyến nghị — capability picker:</b> LiveSourceConfig = dropdown chọn capability đã đăng ký + form tham số của capability; capability cần đăng nhập → link sang flow bind session (tái dùng, như Q2). Executor route <code>source=live + access_method</code> → activity (resolver generic). Extensible, đúng kiến trúc.
+  <br/>→ <b>(B) nhẹ hơn:</b> chỉ hiện capability đang bind + vài tham số, không cho thêm capability mới.</div>
+<div class="q"><b>Q2 — recording &amp; upload:</b> tái dùng flow sẵn có (Recording Studio + uploader R-4) bằng cách surface CTA/summary trong panel — đồng ý? (khuyến nghị: có, không dựng lại.)</div>
+<div class="q"><b>Q3 — Phạm vi nơi hiển thị:</b> chỉ trong <code>AgentOperationsList</code> (bước Đề xuất) như hiện tại, hay cả Đặc tả (AgentSpecForm)? (khuyến nghị: dùng dispatcher chung, gắn vào nơi fetch đang render — hiện là AgentOperationsList.)</div>
+
+<h2>6. File changes (dự kiến)</h2>
+<ul>
+<li><span class="tag t-gap">new</span> <code>services/ui/src/pages-next/teamCreation/FetchSourceConfig.tsx</code> (dispatcher)</li>
+<li><span class="tag t-gap">new</span> <code>RecordingSourceConfig.tsx</code>, <code>UploadSourceConfig.tsx</code>, <code>LiveSourceConfig.tsx</code></li>
+<li><span class="tag t-part">edit</span> <code>AgentOperationsList.tsx</code> (dùng dispatcher)</li>
+<li><span class="tag t-part">edit</span> <code>services/runtime/specs/fetch_sources.py</code> (apply_fetch_config per source + schema)</li>
+<li><span class="tag t-part">edit</span> <code>services/api/routes_teams_specs.py</code> (bỏ điều kiện chỉ-api)</li>
+<li><span class="tag t-part">edit</span> i18n <code>en</code>/<code>vi</code></li>
+<li><span class="tag t-gap">new</span> tests: dispatcher render đúng panel theo source; BE validate config per source</li>
+</ul>
+
+<h2>7. Verification</h2>
+<ul>
+<li>Đổi dropdown qua 4 nguồn → panel đổi đúng; <code>api</code> giữ nguyên hành vi cũ.</li>
+<li>E2E qua kind (deploy-fast): PATCH fetch-source nhận config cho recording/upload/(live) không 4xx.</li>
+<li><code>npx vitest run</code> (FE) + <code>pytest services</code> (BE) xanh; ruff/eslint sạch.</li>
+<li>Senior review + security scan trước commit.</li>
+</ul>
+
+<h2>8. Sau khi duyệt</h2>
+<p class="sub">Sub-agent DAG: Stage 1 (BE apply_fetch_config per source + schema + tests) → Stage 2 (FE dispatcher + 3 panel + wire + i18n + tests) → Stage 3 (senior review + security scan) → deploy-fast E2E → commit/MR.</p>
+
+</div></body></html>

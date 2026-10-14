@@ -1,0 +1,1 @@
+{"id":"mkt.hr_payroll_anomaly.v1","name":"HR Payroll Anomaly Agent","version":"1.0.0","vertical":"hr","description":"Payroll anomaly detection.","pricing_model":"subscription","price":349,"publisher":"FPT AI Center","region_code":"vn","steps":[{"id":"s1","type":"action","title":"Detect"}],"tags":["hr","payroll"]}

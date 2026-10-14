@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec — Đặc tả per-agent "chuỗi-phép" (round-trip-safe redo)</title>
+<style>
+:root{--bg:#fbfbfd;--fg:#1d1d1f;--muted:#6e6e73;--line:#e3e3e8;--card:#fff;--accent:#0071e3;--ok:#1a7f37;--warn:#9a6700;--err:#b3261e;--code:#f5f5f7;}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--fg:#f5f5f7;--muted:#98989d;--line:#2a2a2e;--card:#1c1c1e;--accent:#2997ff;--ok:#30d158;--warn:#ffd60a;--err:#ff453a;--code:#161618;}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:920px;margin:0 auto;padding:48px 24px 96px}
+h1{font-size:30px;font-weight:680;letter-spacing:-.02em;margin:0 0 6px}
+h2{font-size:21px;margin:40px 0 12px;font-weight:640;padding-top:16px;border-top:1px solid var(--line)}
+h3{font-size:16px;margin:20px 0 6px;font-weight:620}
+.sub{color:var(--muted);font-size:17px;margin:0 0 8px}
+code{background:var(--code);padding:2px 6px;border-radius:6px;font:13px/1.5 "SF Mono",ui-monospace,Menlo,monospace}
+pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow:auto;font:12.5px/1.5 "SF Mono",ui-monospace,Menlo,monospace}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin:14px 0}
+table{border-collapse:collapse;width:100%;margin:8px 0;font-size:14.5px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted)}
+.pill{display:inline-block;font-size:12px;font-weight:640;padding:3px 10px;border-radius:999px;border:1px solid var(--line)}.ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--err)}
+ul{padding-left:20px}li{margin:5px 0}.tag{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 7px;margin-right:6px}
+.muted{color:var(--muted)}
+</style></head><body><div class="wrap">
+
+<h1>Đặc tả per-agent — "chuỗi-phép" redo (round-trip-safe)</h1>
+<p class="sub">Tab "Đặc tả" của từng agent hiển thị các bước xử lý cột dưới dạng thẻ thân thiện; chỉ mở picker chỉnh-sửa khi adapter chứng minh được round-trip IDENTITY, còn lại read-only + trình soạn thảo nâng cao. PER-AGENT, lưu qua PATCH /spec — không đụng tới chuỗi của cả team, không /intake/confirm.</p>
+<p><span class="tag">slug: teams-agent-spec-per-agent-opchain</span><span class="tag">FE-only</span><span class="tag">branch: revert/agent-spec-opchain-editor</span></p>
+
+<h2>Changelog</h2>
+<div class="card"><table>
+<tr><th>Ngày</th><th>Thay đổi</th></tr>
+<tr><td>2026-06-17</td><td>Bản đầu: adapter lowered⇄verb + cổng an toàn round-trip; view per-agent; i18n vi+en; 31 unit + 23 component test (round-trip xanh).</td></tr>
+</table></div>
+
+<h2>Context</h2>
+<div class="card">
+<p>Tab "Đặc tả" cũ là <code>AgentSpecForm</code> + raw-JSON I→T→O — quá kỹ thuật với người dùng cuối. MR <b>!248-class</b> trước đó cố nhúng nguyên <i>chuỗi-phép của cả team</i> (intake "Cổng vào") vào tab Đặc tả qua <code>getIntake</code> + <code>POST /intake/confirm</code> + <code>agentStepMatch</code> — tạo MỘT surface chỉnh sửa thứ hai, phân kỳ, và có thể ép một edit MẤT thông tin (lossy). MR đó đã bị <b>revert</b> (commit 1f18855).</p>
+<p>Bản redo này sửa đúng gốc: chỉ làm việc trên <code>spec.operations[]</code> của <b>CHÍNH agent này</b>, lưu qua endpoint sẵn có <code>PATCH /v1/teams/&#123;session&#125;/agents/&#123;id&#125;/spec</code> (<code>api.updateAgentSpec</code>). Không endpoint mới, không thay BE, không <code>/intake/confirm</code>, không <code>agentStepMatch</code>, không chuỗi cả-team.</p>
+<p><b>Tài liệu liên quan:</b> golden fixture <code>services/tests/fixtures/an_khoa_agent_spec.json</code> (chứng minh op_clean drop_rows + op_normalize rename/cast = lossy → read-only); BE lowerer <code>services/runtime/ai/_intake_build_transforms.py</code> (nguồn sự thật cho byte-mirror).</p>
+</div>
+
+<h2>Requirements</h2>
+<div class="card"><table>
+<tr><th>ID</th><th>Yêu cầu</th><th></th></tr>
+<tr><td>R-1</td><td>Tab Đặc tả render <b>các bước của chính agent này</b> (<code>spec.operations[]</code>) thành thẻ thân thiện (mô tả VN qua <code>describeOp</code>), KHÔNG bao giờ render chuỗi cả-team.</td><td><span class="pill ok">done</span></td></tr>
+<tr><td>R-2</td><td>Mở picker chỉnh-sửa CHỈ khi adapter round-trip về IDENTITY (<code>canEditAsPicker</code>): normalize (1 rule), derive_column, aggregate (as=func_field), merge mode=join (same-name key, không key_normalize/left_on), reconcile (không compare_fields/tolerance/key_normalize), pivot.</td><td><span class="pill ok">done</span></td></tr>
+<tr><td>R-3</td><td>Mọi op còn lại → thẻ read-only thân thiện + nút mở "Chi tiết kỹ thuật (nâng cao)" chứa <code>OperationRowEditor</code> hiện hữu (raw edit đầy đủ).</td><td><span class="pill ok">done</span></td></tr>
+<tr><td>R-4</td><td>filter (keep_rows/drop_rows) LUÔN read-only (predicate <code>expr:</code> không có nghịch đảo trung thực) — không bao giờ hiện FilterPicker.</td><td><span class="pill ok">done</span></td></tr>
+<tr><td>R-5</td><td>Lưu CHỈ qua <code>api.updateAgentSpec</code> (PATCH /spec) — không <code>/intake/confirm</code>, không <code>getIntake</code>, không thêm endpoint.</td><td><span class="pill ok">done</span></td></tr>
+<tr><td>R-6</td><td>Cột gợi ý cho picker lấy từ chính spec của agent (inputs/outputs schema ∪ cột đã tham chiếu trong ops) — không upload mẫu, không <code>/intake/sample-columns</code>.</td><td><span class="pill ok">done</span></td></tr>
+<tr><td>R-7</td><td>Agent fetch/report/detect-only → ghi chú thân thiện "không có công thức xử lý cột" + tóm tắt read-only; fetch giữ surface ở tab Hồ sơ (không surface thứ hai).</td><td><span class="pill ok">done</span></td></tr>
+<tr><td>R-8</td><td>i18n vi+en cho các nhãn mới; tái dùng key <code>team_creation.intake.*</code> của picker.</td><td><span class="pill ok">done</span></td></tr>
+</table></div>
+
+<h2>Design</h2>
+<div class="card">
+<h3>Adapter — <code>agentOpAdapter.ts</code> (pure TS, no I/O, &lt;300 LOC mục tiêu)</h3>
+<ul>
+<li><b><code>raiseOp(op)</code></b> → <code>RaisedOp[]</code>: một transform op nổ thành 1 row/rule (nên transform dị-chủng = nhiều row, mỗi row read-only); kind khác = 1 row. Mỗi <code>RaisedOp</code> = <code>&#123;verb, intake: IntakeTransform, editable, ruleIndex?&#125;</code>.</li>
+<li><b><code>canEditAsPicker(op, rule?)</code></b>: cổng IDENTITY theo từng mapping. Quan trọng: aggregate yêu cầu mọi <code>agg.as === `$&#123;func&#125;_$&#123;field&#125;`</code> (BE LUÔN ghi as này khi re-lower; thiếu/khác = read-only).</li>
+<li><b><code>lowerVerbBack(verb, params, original?)</code></b>: byte-mirror <code>_build_transform_op</code> — filter/normalize→<code>&#123;type,…&#125;</code> rule; derive→<code>derivations</code>; group→<code>&#123;group_by,aggregations&#125;</code> (sort by field, as=func_field); join→<code>&#123;mode:'join',join_how,join_key&#125;</code>; reconcile→<code>&#123;left_ref,right_ref,key&#125;</code>; pivot→<code>&#123;index,columns,values,aggfunc&#125;</code>.</li>
+<li><b><code>applyPickerEditToLowered(op, verb, params, ruleIndex?)</code></b>: splice lại <code>rules[ruleIndex]</code> cho transform, hoặc thay nguyên params; giữ id/input_ref/description/source_br.</li>
+<li><b><code>agentSpecColumns(spec)</code></b>: cột gợi ý từ inputs/outputs schema ∪ cột tham chiếu trong ops (deduped, order-stable).</li>
+<li><b><code>roundTripCheck(op)</code></b>: assert DEV-only (<code>import.meta.env.DEV</code>) lower(raise(op))===op.params; <code>console.warn</code> nếu lệch (bắt BE drift); no-op ở production.</li>
+<li>Tái dùng <code>asStringList/asAggMap/firstDerivation</code> từ <code>pickerShared.ts</code> — không nhân bản.</li>
+</ul>
+<h3>View — <code>AgentOpChainView.tsx</code></h3>
+<ul>
+<li>Render thẻ editable (picker) hoặc read-only (<code>describeOp</code> + KindBadge) cho TỪNG op của agent. Tái dùng picker từ <code>OpChainPickers/OpChainPickers2</code> NGUYÊN TRẠNG (PickerProps <code>&#123;index,op,columns,onPatch&#125;</code>). FilterPicker KHÔNG nằm trong map → filter luôn read-only.</li>
+<li><b>Verdict ổn định</b> (snapshot theo <code>op.id</code> qua <code>useRef</code> cache): quyết định editable/read-only được CHỐT khi card mount, KHÔNG tính lại mỗi keystroke — nên xóa rỗng một cột giữa chừng không "giật" picker khỏi DOM (bug đã gặp lúc test). Verb + ruleIndex là snapshot cố định ⇒ re-lower xác định.</li>
+<li>JoinSuggest KHÔNG render per-agent (cần 2 file mẫu + <code>/intake/infer-join</code> — chỉ có ở intake).</li>
+</ul>
+<h3>Form — <code>AgentSpecForm.tsx</code> (chỉ sửa section Operations)</h3>
+<ul>
+<li>Thay map <code>OperationRowEditor</code> phẳng bằng <code>&lt;AgentOpChainView&gt;</code> + một <code>&lt;details data-testid="agent-spec-advanced"&gt;</code> "Chi tiết kỹ thuật (nâng cao)" chứa danh sách <code>OperationRowEditor</code> CŨ nguyên trạng (raw edit + add/remove).</li>
+<li>State spec, <code>handleSave</code> (PATCH /spec), validation, identity/inputs/outputs/tools/acceptance — KHÔNG đổi.</li>
+</ul>
+<h3>Verify qua Context7</h3>
+<p class="muted">Không thêm dependency mới (FE-only, tái dùng React + react-intl + picker hiện có). Round-trip an toàn được chứng minh bằng dump trực tiếp <code>_build_transform_op</code> của BE (6/6 kind editable = IDENTITY), không dựa kiến thức cũ.</p>
+</div>
+
+<h2>Tasks</h2>
+<div class="card"><table>
+<tr><th>#</th><th>Task</th><th></th></tr>
+<tr><td>T-1</td><td>NEW <code>agentOpAdapter.ts</code> — raise/lower/gate/columns/roundTripCheck.</td><td><span class="pill ok">done</span></td></tr>
+<tr><td>T-2</td><td>NEW <code>AgentOpChainView.tsx</code> — thẻ editable/read-only + verdict ổn định.</td><td><span class="pill ok">done</span></td></tr>
+<tr><td>T-3</td><td>MODIFY <code>AgentSpecForm.tsx</code> — section Operations → view + advanced details.</td><td><span class="pill ok">done</span></td></tr>
+<tr><td>T-4</td><td>i18n <code>vi.json</code> + <code>en.json</code> — section/advanced/readonly_note/empty/no_formula.</td><td><span class="pill ok">done</span></td></tr>
+<tr><td>T-5</td><td>NEW <code>agentOpAdapter.test.ts</code> — round-trip IDENTITY 6 kind + non-editable + edge cases.</td><td><span class="pill ok">done</span></td></tr>
+<tr><td>T-6</td><td>EXTEND <code>AgentSpecForm.test.tsx</code> — editable normalize, read-only filter/het, aggregate as-gate, fetch-only note, save ≠ /intake/confirm.</td><td><span class="pill ok">done</span></td></tr>
+</table></div>
+
+<h2>Verification</h2>
+<div class="card">
+<p><code>npx tsc --noEmit</code> → <span class="pill ok">PASS</span>. <code>npx eslint</code> (changed files) → <span class="pill ok">PASS</span> (0 warning).</p>
+<p><code>npx vitest run agentOpAdapter.test.ts AgentSpecForm.test.tsx</code> → <span class="pill ok">54/54 PASS</span> (31 adapter + 23 component).</p>
+<p>Round-trip IDENTITY chứng minh: với mỗi kind editable, BE-produced op → raise → no-op edit → lower === op.params gốc (deep-equal). Các op không round-trip → <code>canEditAsPicker=false</code> → rơi về read-only.</p>
+<p>Full suite: 637 passed / 640. <b>3 đỏ là <code>OpChainEditor.test.tsx</code> "derive" STALE có từ TRƯỚC</b> (xác minh bằng <code>git stash -u</code> chạy trên cây pristine — vẫn đỏ; tôi không sửa <code>OpChainEditor</code>/test của nó; ngoài scope).</p>
+</div>
+
+<h2>Open Questions</h2>
+<div class="card"><ul>
+<li>Stale <code>OpChainEditor</code> derive test (3) cần refresh ở một follow-up test-only riêng (đã ghi trong commit message của MR bị revert) — không thuộc scope task này.</li>
+<li>Agent schema thưa (input type 'table' không schema map) ⇒ ít cột gợi ý hơn tab intake (vốn có cột từ file upload). Chấp nhận: ColumnCombobox là choose-OR-type nên người dùng luôn gõ được; gợi ý là best-effort, không phải cổng chặn.</li>
+</ul></div>
+
+<h2>References</h2>
+<div class="card"><ul>
+<li>BE lowerer (byte-mirror SoT): <code>services/runtime/ai/_intake_build_transforms.py</code>, <code>_intake_normalize_rules.py</code>, <code>_intake_filter_rules.py</code>, <code>intake_schema.py</code> (<code>TRANSFORM_OP_TO_PRIMITIVE</code>).</li>
+<li>Golden lossy proof: <code>services/tests/fixtures/an_khoa_agent_spec.json</code> (op_clean 2× drop_rows; op_normalize rename+cast+cast).</li>
+<li>Picker tái dùng nguyên trạng: <code>services/ui/src/pages-next/teamCreation/OpChainPickers.tsx</code> (Join/Group/Reconcile/Filter), <code>OpChainPickers2.tsx</code> (Normalize/Derive/Pivot), <code>pickerShared.ts</code>.</li>
+<li>Revert chứng cứ !248-class: commit 69c8791 (feat) → 1f18855 (revert).</li>
+</ul></div>
+
+<h2>Reviewer Log</h2>
+<div class="card">
+<h3>Pass 1 — 2026-06-17</h3>
+<p class="muted">Implement + self-verify. Bug bắt được trong lúc test: verdict editable bị tính lại mỗi keystroke → xóa rỗng cột giữa chừng làm picker unmount (field về ""). Fix: snapshot verdict theo op.id (useRef cache), verb/ruleIndex cố định ⇒ picker giữ mount, round-trip vẫn xác định. tsc/eslint/54-test xanh. §5 senior review + §6 secret scan chạy trước commit.</p>
+</div>
+
+</div></body></html>

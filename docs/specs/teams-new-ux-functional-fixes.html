@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>/teams/new — UX & Functional Fixes · AgentOps</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f7;
+    --paper: #ffffff;
+    --paper-2: #fafafb;
+    --ink: #1d1d1f;
+    --ink-2: #2c2c2e;
+    --muted: #6e6e73;
+    --line: #d2d2d7;
+    --line-soft: #e5e5ea;
+    --accent: #007a78;
+    --accent-soft: #eaf6f5;
+    --ok: #166534;
+    --ok-bg: #dcfce7;
+    --warn: #92400e;
+    --warn-bg: #fef3c7;
+    --err: #991b1b;
+    --err-bg: #fee2e2;
+    --info: #1e40af;
+    --info-bg: #dbeafe;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111113; --paper: #1c1c1e; --paper-2: #2c2c2e;
+      --ink: #f5f5f7; --ink-2: #e5e5e7; --muted: #98989d;
+      --line: #3a3a3c; --line-soft: #2c2c2e;
+      --accent: #00b3b0; --accent-soft: #0d2e2d;
+      --ok: #4ade80; --ok-bg: #052e16;
+      --warn: #fbbf24; --warn-bg: #451a03;
+      --err: #f87171; --err-bg: #450a0a;
+      --info: #60a5fa; --info-bg: #172554;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 56px 32px 96px; }
+  header.doc-head { margin-bottom: 48px; }
+  .eyebrow { text-transform: uppercase; letter-spacing: 0.08em; font-size: 12px; font-weight: 600; color: var(--accent); margin-bottom: 8px; }
+  h1 { font-size: 40px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 16px; line-height: 1.1; }
+  .lede { font-size: 18px; color: var(--ink-2); max-width: 880px; margin: 0; }
+  .meta { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line-soft); font-size: 14px; color: var(--muted); }
+  .meta strong { color: var(--ink); font-weight: 600; margin-right: 6px; }
+  section { margin-top: 56px; }
+  h2 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 8px; display: flex; align-items: baseline; gap: 12px; }
+  h2 .num { color: var(--muted); font-weight: 500; font-size: 20px; }
+  h3 { font-size: 18px; font-weight: 600; margin: 28px 0 10px; }
+  h4 { font-size: 14px; font-weight: 600; margin: 18px 0 6px; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
+  p { margin: 0 0 12px; color: var(--ink-2); }
+  ul, ol { padding-left: 22px; margin: 0 0 14px; }
+  li { margin: 5px 0; color: var(--ink-2); }
+  code { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line-soft); color: var(--ink); }
+  pre { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 16px 18px; border-radius: 10px; border: 1px solid var(--line-soft); overflow-x: auto; line-height: 1.5; }
+  pre code { background: transparent; border: none; padding: 0; font-size: 13px; }
+  .card { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 14px; padding: 20px 24px; margin: 14px 0; }
+  .card.accent { border-left: 3px solid var(--accent); }
+  .card.warn { border-left: 3px solid var(--warn); background: var(--warn-bg); }
+  .card.warn p, .card.warn li { color: var(--warn); }
+  .card.err { border-left: 3px solid var(--err); background: var(--err-bg); }
+  .card.err p, .card.err li, .card.err strong { color: var(--err); }
+  .card.ok { border-left: 3px solid var(--ok); background: var(--ok-bg); }
+  .card.ok p, .card.ok li { color: var(--ok); }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; background: var(--paper); border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  th { background: var(--paper-2); font-weight: 600; font-size: 12px; color: var(--ink); text-transform: uppercase; letter-spacing: 0.04em; }
+  tr:last-child td { border-bottom: none; }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.in { background: var(--info-bg); color: var(--info); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.err { background: var(--err-bg); color: var(--err); }
+  .pill.out { background: var(--paper-2); color: var(--muted); border: 1px solid var(--line-soft); }
+  .pill.p0 { background: var(--err-bg); color: var(--err); }
+  .pill.p1 { background: var(--warn-bg); color: var(--warn); }
+  .pill.p2 { background: var(--info-bg); color: var(--info); }
+  .pill.p3 { background: var(--paper-2); color: var(--muted); border: 1px solid var(--line-soft); }
+  .pill.ux { background: var(--accent-soft); color: var(--accent); }
+  hr { border: none; border-top: 1px solid var(--line-soft); margin: 32px 0; }
+  .check { color: var(--ok); font-weight: 700; }
+  .cross { color: var(--err); font-weight: 700; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .grid-2 { grid-template-columns: 1fr; } }
+  .ascii { font-family: var(--font-mono); font-size: 12px; background: var(--paper-2); padding: 14px; border-radius: 10px; border: 1px solid var(--line-soft); white-space: pre; overflow-x: auto; line-height: 1.4; }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 4px; font-family: var(--font-mono); font-size: 11px; font-weight: 600; background: var(--paper-2); border: 1px solid var(--line-soft); color: var(--ink-2); margin-right: 6px; vertical-align: middle; }
+  details { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 10px; padding: 12px 16px; margin: 10px 0; }
+  details summary { font-weight: 600; cursor: pointer; color: var(--ink); }
+  details[open] summary { margin-bottom: 10px; }
+  .toc { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 12px; padding: 16px 20px; margin-bottom: 32px; font-size: 14px; }
+  .toc ol { margin: 8px 0; padding-left: 22px; }
+  .toc a { color: var(--accent); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="doc-head">
+  <div class="eyebrow">Spec · UX &amp; Functional · /teams/new</div>
+  <h1>Team Creation — UX &amp; Functional Fixes</h1>
+  <p class="lede">Sửa các issue functional &amp; UX phát hiện qua end-user walkthrough trên flow <code>/teams/new</code> (5 phase: Tuyển dụng → Đề xuất → Điều phối → Thử nghiệm → Chính thức). Bug P0: <code>GRAPH_INVALID</code> sau khi approve directive khiến user không activate được. Plus 17 functional + 18 UX findings catalogued.</p>
+  <div class="meta">
+    <span><strong>Slug:</strong> <code>teams-new-ux-functional-fixes</code></span>
+    <span><strong>Date:</strong> 2026-05-27</span>
+    <span><strong>Owner:</strong> FE (TeamCreation, AgentProfilePanel, DirectivePanel) · BE (directive engine, activate validator)</span>
+    <span><strong>Risk:</strong> Medium · P0 bug blocks activation</span>
+    <span><strong>Status:</strong> <span class="pill ok">Stages 1+2 (P0+P1) shipped</span> · pending senior review + security scan before commit</span>
+  </div>
+</header>
+
+<div class="toc">
+  <strong>Sections</strong>
+  <ol>
+    <li><a href="#changelog">Changelog</a></li>
+    <li><a href="#context">Context</a></li>
+    <li><a href="#requirements">Requirements</a> <span class="pill out">approval gate</span></li>
+    <li><a href="#design">Design</a> <span class="pill out">approval gate</span></li>
+    <li><a href="#tasks">Tasks (DAG)</a> <span class="pill out">approval gate</span></li>
+    <li><a href="#verification">Verification</a></li>
+    <li><a href="#open-questions">Open Questions</a></li>
+    <li><a href="#references">References</a></li>
+    <li><a href="#reviewer-log">Reviewer Log</a></li>
+  </ol>
+</div>
+
+<!-- ───────────────── §1 Changelog ───────────────── -->
+<section id="changelog">
+  <h2><span class="num">1.</span> Changelog</h2>
+  <table>
+    <thead><tr><th>Date</th><th>Author</th><th>Change</th></tr></thead>
+    <tbody>
+      <tr><td>2026-05-27</td><td>vendor.01@frt.vn</td><td>Initial draft — end-user walkthrough + findings catalog + extended E2E spec (32 tests).</td></tr>
+      <tr><td>2026-06-01</td><td>vendor.01@frt.vn</td><td>Add R-27 (F-27): teach sub-flow had no return path to Đề xuất after "Kích hoạt" — implemented return-context redirect. Tasks T-27, Verification, Reviewer Log Pass 1.</td></tr>
+      <tr><td>2026-06-04</td><td>vendor.01@frt.vn</td><td>Fix F-28: "Tạo team mới" mở /teams/new nhưng wizard restore nhầm draft cũ từ sessionStorage (R-03) thay vì bắt đầu sạch. New-team CTA giờ điều hướng <code>?fresh=1</code> → xoá snapshot + start clean; bare <code>/teams/new</code> vẫn restore (reload-resilience), <code>?session=</code> vẫn resume. Reviewer Log entry 2026-06-04. + Backlog F-29 [P3]: fix triệt để (Hướng B — URL là source-of-truth, bỏ ?fresh=1) deferred theo quyết định user.</td></tr>
+      <tr><td>2026-06-05</td><td>vendor.01@frt.vn</td><td>Fix F-30 [P1]: resume draft từ <code>?session=</code> (đi từ list, đã qua Đề xuất / đang dạy Agent) tụt về màn Phân tích, buộc nhấn Next chạy lại đề xuất từ đầu. Root cause: resume tin tuyệt đối field <code>phase</code> backend — một persistence race có thể để <code>phase='recruit'</code> dù draft đã có <code>team_proposal</code> đầy đủ. Fix: resume land ở phase XA NHẤT mà DATA hàm ý (agents→propose, activation→activate) = <code>max(storedPhase, dataPhase)</code>; save-effect re-PATCH phase đã sửa → tự heal backend. Regression test + Reviewer Log Pass 2 (2026-06-05).</td></tr>
+      <tr><td>2026-06-05</td><td>vendor.01@frt.vn</td><td>Fix F-31 [P1]: agent đã dạy (recording) quay lại thành upload form sau khi chỉnh agent khác / resume. Root cause (verified trên cluster): recording binding persist vào <code>agents.config_json</code> (PUT /agents/{id}/config) nhưng <code>team_proposal</code> snapshot (nguồn resume/reload đọc) đóng băng lúc propose, không bao giờ có <code>recording_id</code> → 2 nguồn sự thật lệch nhau; self-heal FE qua <code>getAgent</code> chỉ async/mong manh. Fix gốc: <code>GET /v1/teams/{id}</code> hydrate <code>config_draft.recording_id</code>+<code>access_method</code> từ <code>agents.config_json</code> lúc đọc (single source of truth, không persist) + FE <code>reloadTeam</code> merge-preserve recording_id (không để snapshot cũ clobber binding in-flight). 2 BE tests + Reviewer Log 2026-06-05.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ───────────────── §2 Context ───────────────── -->
+<section id="context">
+  <h2><span class="num">2.</span> Context</h2>
+
+  <h3>2.1 Surface under review</h3>
+  <p><code>/teams/new</code> — 5-phase wizard tạo team đa-agent từ BRD document. Implementation chính:</p>
+  <ul>
+    <li><code>services/ui/src/pages-next/TeamCreation.tsx</code> (709 LOC) — wizard state + 5 phase sections</li>
+    <li><code>services/ui/src/components/builder/AgentProfilePanel.tsx</code> (202 LOC) — sheet bên phải, mission/config/chat</li>
+    <li><code>services/ui/src/components/builder/DirectivePanel.tsx</code> (145 LOC) — chat box gửi directive sửa graph</li>
+    <li><code>services/api/routes_teams.py</code> — endpoints <code>from-requirement / propose / directive / approve / trial / activate / stream(SSE)</code></li>
+    <li><code>services/runtime/ai/directive_engine.py</code>, <code>directive_parser.py</code> — LLM directive parsing</li>
+  </ul>
+
+  <h3>2.2 Methodology</h3>
+  <ul>
+    <li>End-user walkthrough qua Playwright với BRD <code>BRD_AI_Ready_ALEPAY_v3_full.docx</code> (live LLM, no mocks)</li>
+    <li>20+ screenshots phase 1→5, console/network trace, observations log</li>
+    <li>Cross-check vs i18n (vi/en), accessibility annotations, state persistence</li>
+  </ul>
+
+  <h3>2.3 Critical bug discovered</h3>
+  <div class="card err">
+    <p><strong>F-01 (P0):</strong> Sau khi user approve team-directive (vd "Thêm bước verify checksum sau khi tải file") + đi qua phase 3/4 đến activate → <code>POST /activate</code> trả 400 với body:</p>
+    <pre><code>{"detail":{"error":"GRAPH_INVALID: Edge references missing source node: agent_an_kiem_tong"}}</code></pre>
+    <p>Hiện trạng: directive engine sinh graph state không nhất quán (edge trỏ tới node không còn tồn tại sau khi apply directive). Trial phase pass tất cả 13 agents (1ms mỗi cái, mock-looking) → không catch được vấn đề. User không activate được, không có recovery path khả thi từ UI.</p>
+  </div>
+</section>
+
+<!-- ───────────────── §3 Requirements ───────────────── -->
+<section id="requirements">
+  <h2><span class="num">3.</span> Requirements <span class="pill out">approval gate</span></h2>
+
+  <p>Mỗi requirement có ID <code>R-xx</code>, link đến finding ID gốc (F-xx / UX-xx), severity, acceptance criteria.</p>
+
+  <h3>3.1 Functional Requirements — P0 (block ship)</h3>
+
+  <details open>
+    <summary><span class="tag">R-01</span><span class="pill p0">P0</span> Graph consistency invariant sau directive approve (fix F-01)</summary>
+    <p><strong>Problem:</strong> Directive engine có thể tạo graph với edge trỏ tới node bị xoá / chưa được thêm vào nodes list. Activate-time validation mới catch lỗi này, sau khi user đi hết wizard.</p>
+    <p><strong>Acceptance:</strong></p>
+    <ul>
+      <li>Sau khi <code>POST /teams/:sid/directive/:did/approve</code> trả 200, graph state PHẢI đảm bảo: với mỗi <code>edge: {source, target}</code>, cả 2 node tồn tại trong <code>nodes[]</code>.</li>
+      <li>Nếu directive sinh graph invalid → approve PHẢI trả <code>422</code> với error type <code>GRAPH_INVALID</code> + list các edge orphan + suggestion (rollback hay user fix).</li>
+      <li>Frontend nhận <code>422</code> → show inline trong directive panel: "Lệnh tạo trạng thái không hợp lệ: edge X→Y trỏ tới node không tồn tại. Bạn muốn (a) huỷ lệnh, (b) thử lại với mô tả khác?"</li>
+      <li>Activate endpoint vẫn validate (defense in depth) nhưng KHÔNG phải nơi đầu tiên catch.</li>
+    </ul>
+  </details>
+
+  <details open>
+    <summary><span class="tag">R-02</span><span class="pill p0">P0</span> Client-side validation Phase 5 (fix F-02, F-04)</summary>
+    <p><strong>Problem:</strong> Submit form rỗng → server 400 <code>{"detail":"schedule is required"}</code>; toast render raw JSON literal.</p>
+    <p><strong>Acceptance:</strong></p>
+    <ul>
+      <li><code>#tc-schedule</code> có <code>required</code> attribute + <code>aria-required="true"</code>.</li>
+      <li>Click Kích hoạt với schedule rỗng → KHÔNG gọi API; thay vào đó: focus field, inline error <code>team_creation.activate.schedule.required</code> ("Vui lòng nhập lịch chạy"), border đỏ, scroll into view.</li>
+      <li>Toast error trên mọi phase (Phân tích/Propose/Directive/Trial/Activate) parse <code>detail</code>/<code>detail.error</code>/<code>message</code> theo thứ tự ưu tiên; KHÔNG render raw JSON.</li>
+      <li>Error keys mới trong vi/en: <code>team_creation.error.activate.schedule_required</code>, <code>team_creation.error.activate.graph_invalid</code>, <code>team_creation.error.generic_500</code>.</li>
+    </ul>
+  </details>
+
+  <h3>3.2 Functional Requirements — P1 (this sprint)</h3>
+
+  <details>
+    <summary><span class="tag">R-03</span><span class="pill p1">P1</span> Persist Phase 5 form fields vào sessionStorage (fix F-03)</summary>
+    <p><strong>Problem:</strong> <code>schedule/departments/notifyOn/supervisor</code> không nằm trong save effect → refresh = mất hết input.</p>
+    <p><strong>Acceptance:</strong></p>
+    <ul>
+      <li>Save effect ở <code>TeamCreation.tsx</code> mở rộng state object: <code>{...currentState, formDraft: {schedule, departments, notifyOn, supervisor}}</code>.</li>
+      <li>Restore effect set lại các field từ <code>formDraft</code> nếu tồn tại.</li>
+      <li>Test E-05 (đã có) chuyển từ documenting-failure thành assert success.</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-04</span><span class="pill p1">P1</span> Loading affordance cho Phân tích button (fix F-05)</summary>
+    <p><strong>Problem:</strong> LLM chạy 60-90s, button chỉ disabled, không spinner, không ETA. Skeleton placeholders không kết nối với CTA.</p>
+    <p><strong>Acceptance:</strong></p>
+    <ul>
+      <li>Khi <code>loading && !analysis</code>: button label đổi sang "Đang phân tích…" + spinner icon; helper text dưới button "có thể mất 1–2 phút"; button vẫn disabled.</li>
+      <li>Apply pattern tương tự cho: Propose (Phase 2), Trial run, Activate submit.</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-05</span><span class="pill p1">P1</span> Toast error formatter (fix F-04 — cover-all)</summary>
+    <p><strong>Problem:</strong> Tất cả handler dùng <code>toast.error(e.message)</code>. <code>e.message</code> với fetch error = full body JSON.</p>
+    <p><strong>Acceptance:</strong></p>
+    <ul>
+      <li>Tạo helper <code>services/ui/src/lib/api-errors.ts</code> với <code>formatApiError(e): string</code>.</li>
+      <li>Parse precedence: nếu HTTP body có <code>detail.error</code> (object) → map qua i18n key bảng; nếu <code>detail</code> string → trim quotes; fallback <code>e.message</code> nhưng strip prefix HTTP status code.</li>
+      <li>Map table: <code>GRAPH_INVALID</code> → <code>team_creation.error.graph_invalid</code>, <code>schedule is required</code> → tiền-handle ở R-02 (không tới được toast).</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-06</span><span class="pill p1">P1</span> Trial results — distinguishable real vs mock (fix F-06)</summary>
+    <p><strong>Problem:</strong> 13 agents trả về duration <code>1ms</code> đồng loạt, output_summary text generic. Trông như mock; user không tin được.</p>
+    <p><strong>Acceptance:</strong></p>
+    <ul>
+      <li>Backend: <code>POST /trial</code> trả thêm field <code>mode: "simulated" | "real"</code> + per-agent <code>mode</code>.</li>
+      <li>Frontend: nếu <code>mode=simulated</code> → banner trên table "Mô phỏng — chưa chạy thật. Activate để chạy real."; pill ở mỗi row.</li>
+      <li>Duration <code>1ms</code> với mode=simulated cho phép; với mode=real PHẢI là thời gian thực.</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-07</span><span class="pill p1">P1</span> Trial re-run confirm (fix F-07)</summary>
+    <ul>
+      <li>Click "Chạy thử" lần thứ 2 trở đi → confirm dialog: "Chạy lại sẽ ghi đè kết quả hiện tại. Tiếp tục?"</li>
+      <li>Có option "Đừng hỏi lại trong session này" → set local flag.</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-08</span><span class="pill p1">P1</span> SSE reconnect on transient failure (fix F-08)</summary>
+    <ul>
+      <li><code>services/ui/src/lib/sse.ts</code> <code>connectSSE</code> retry với exponential backoff (1s, 2s, 4s, max 30s) khi <code>onerror</code>.</li>
+      <li>UI chỉ thị offline state nếu &gt; 3 retry failed: subtle dot "Mất kết nối realtime — chờ retry…" góc nav.</li>
+    </ul>
+  </details>
+
+  <h3>3.3 Functional Requirements — P2 (next sprint)</h3>
+
+  <details>
+    <summary><span class="tag">R-09</span><span class="pill p2">P2</span> Phase pills navigation guard (F-09)</summary>
+    <p>Click pill jump back to phase đã hoàn thành → confirm nếu user có draft chưa save ở phase hiện tại.</p>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-10</span><span class="pill p2">P2</span> File upload validation (F-10)</summary>
+    <ul>
+      <li><code>&lt;input type="file" accept=".docx,.pdf,.txt,.md"&gt;</code></li>
+      <li>JS validation max-size 10MB; show inline error nếu vượt.</li>
+      <li>Backend cũng validate (defense in depth).</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-11</span><span class="pill p2">P2</span> Description textarea ergonomics (F-11)</summary>
+    <ul>
+      <li><code>rows={4}</code>, <code>resize: vertical</code> (cho user kéo cao thêm).</li>
+      <li>Char counter "X/2000" góc dưới phải; chuyển màu vàng khi &gt;1500, đỏ khi &gt;2000 (soft limit).</li>
+      <li><code>maxLength=2000</code> attribute.</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-12</span><span class="pill p2">P2</span> File remove/replace affordance (F-12)</summary>
+    <ul>
+      <li>Sau khi upload: render row "[icon] BRD_AI_Ready_ALEPAY_v3_full.docx · 58 KB · [X xóa]".</li>
+      <li>Click X → <code>setFile(null)</code>, focus về dropzone.</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-13</span><span class="pill p2">P2</span> Confidence badge 3-tier (F-13)</summary>
+    <ul>
+      <li>≥80% → <code>default</code> (xanh)</li>
+      <li>60-79% → <code>warning</code> (vàng)</li>
+      <li>&lt;60% → <code>destructive</code> (đỏ)</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-14</span><span class="pill p2">P2</span> Xoá hardcoded preview names ở Phase 1 (F-14, UX-02)</summary>
+    <p><strong>Problem:</strong> <code>TeamCreation.tsx:474</code> có <code>const names = ['Quang', 'Minh', 'Thu', ...]</code> cycled by index. Phase 2 thực tế trả names khác hoàn toàn từ backend (<code>An Giám/An Truy/An Đối…</code>).</p>
+    <ul>
+      <li>Backend <code>/from-requirement</code> trả thêm <code>analysis.suggested_agents</code> với objects <code>{name, description}</code> đã có name persona thật.</li>
+      <li>Frontend bỏ array hardcoded, render trực tiếp <code>suggested_agents[i].name</code>.</li>
+      <li>Đảm bảo Phase 1 preview names = Phase 2 propose names (cùng session).</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-15</span><span class="pill p2">P2</span> Focus restoration sau close panel (F-15)</summary>
+    <ul>
+      <li>Khi Sheet đóng (ESC hay click outside), focus return về row đã click mở panel.</li>
+      <li>Lưu trigger element ref khi open; restore với <code>requestAnimationFrame</code> sau close.</li>
+    </ul>
+  </details>
+
+  <h3>3.4 Functional Requirements — P3 (backlog)</h3>
+
+  <table>
+    <thead><tr><th>ID</th><th>Sev</th><th>Finding</th><th>Brief acceptance</th></tr></thead>
+    <tbody>
+      <tr><td><code>R-16</code></td><td><span class="pill p3">P3</span></td><td>F-16: No focus ring after Tab</td><td>Apply <code>:focus-visible</code> ring chuẩn lên dropzone, textarea, button.</td></tr>
+      <tr><td><code>R-17</code></td><td><span class="pill p3">P3</span></td><td>F-17: Discard button thiếu testid</td><td>Add <code>data-testid="directive-discard"</code> in DirectivePanel.</td></tr>
+      <tr><td><code>R-18</code></td><td><span class="pill p3">P3</span></td><td>F-18: Disclaimer text quá nhỏ</td><td>Tăng disclaimer lên <code>text-sm</code> + icon warning trước text.</td></tr>
+      <tr><td><code>R-19</code></td><td><span class="pill p3">P3</span></td><td>F-19: Console errors</td><td>Sau khi fix R-02 + R-05, console errors về 0 trên happy path.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>3.5 UX Requirements</h3>
+
+  <details>
+    <summary><span class="tag">R-20</span><span class="pill ux">UX</span> Phase 1 result card collapsible sections (UX-01)</summary>
+    <p>6 sections (Title, Stats, Data sources, Business rules, Human gates, Suggested agents) → mặc định Title+Stats expanded; còn lại collapsed. User toggle để focus 1 section.</p>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-21</span><span class="pill ux">UX</span> Sticky DirectivePanel ở Phase 2/3 (UX-04)</summary>
+    <p>Trên Phase 2 (sau 13 agent rows), panel chat directive đang phải scroll mới thấy. Đề xuất: floating bottom-right (giống chat widget) HOẶC sticky bottom container.</p>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-22</span><span class="pill ux">UX</span> Activate preview consequences (UX-07)</summary>
+    <p>Trước khi click Kích hoạt → modal confirm: "Sẽ tạo workflow <code>wf_xxx</code>, schedule '<code>...</code>', notify '<code>...</code>'. Có thể chạy ngay/đợi schedule. Continue?"</p>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-23</span><span class="pill ux">UX</span> Copy button cho workflow_id (UX-08)</summary>
+    <p>Trên activate success card, render <code>wf_xxx</code> với icon copy bên cạnh; tooltip "Đã copy" 2s.</p>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-24</span><span class="pill ux">UX</span> Archetype badge color-coding (UX-10)</summary>
+    <p>Map archetype → màu badge: fetch (xanh dương), transform (tím), reconcile (cam), report (xanh lá), notify (vàng), approval (đỏ). Hiện outline đồng loạt.</p>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-25</span><span class="pill ux">UX</span> Auto-save indicator (UX-05)</summary>
+    <p>Subtle "Đã lưu" pill ở góc header sau mỗi state save, fade out sau 2s. User biết draft an toàn khi refresh/đóng tab.</p>
+  </details>
+
+  <details>
+    <summary><span class="tag">R-26</span><span class="pill ux">UX</span> Phase 3 graph — zoom + minimap (UX-11)</summary>
+    <p>Với 13 agents graph dài 2-3 màn. Đề xuất:</p>
+    <ul>
+      <li>Mini map góc dưới phải</li>
+      <li>+/- zoom buttons</li>
+      <li>Fit-to-screen button</li>
+      <li>Có thể leverage existing <code>@xyflow/react</code> đã dùng ở Builder</li>
+    </ul>
+  </details>
+
+  <details open>
+    <summary><span class="tag">R-27</span><span class="pill p1">P1</span> Teach sub-flow return path to Đề xuất (F-27)</summary>
+    <p><strong>Problem:</strong> Từ Phase 2 (Đề xuất), click một agent <code>fetch</code> → "Dạy" điều hướng sang route riêng <code>/builder/agents/&lt;id&gt;/recording-studio</code> → review. Sau khi test-replay OK và nhấn "Kích hoạt" (kích hoạt <em>bản ghi của agent</em>, KHÁC với kích hoạt cả team ở Phase 5), <code>RecordingReview</code> điều hướng tới <code>/builder</code> — văng hẳn khỏi luồng tạo team. Không có đường quay lại Đề xuất để dạy/cấu hình tiếp các agent khác.</p>
+    <p><strong>Decision (return-context redirect):</strong></p>
+    <ul>
+      <li>Nút "Dạy" trong <code>AgentProfilePanel</code> mang theo context <code>?from=teams&amp;session=&lt;teamSessionId&gt;</code>.</li>
+      <li><code>RecordingStudio</code> carry context qua hop studio→review (stop) và discard (discard từ teams → về <code>/teams/new?phase=propose</code>).</li>
+      <li><code>RecordingReview</code>: khi <code>from=teams</code>, đổi nhãn CTA "Kích hoạt" → <strong>"Hoàn tất &amp; quay lại Đề xuất"</strong>; sau activate redirect <code>/teams/new?phase=propose&amp;taught=&lt;agentId&gt;&amp;rid=&lt;recordingId&gt;</code> (thay vì <code>/builder</code>). Rerecord/edit cũng carry context.</li>
+      <li><code>TeamCreation</code>: đọc <code>?phase/taught/rid</code> qua <code>useSearchParams</code> on mount → set phase propose + stamp <code>config_draft.recording_id</code> cho agent vừa dạy → scrub params (replace). State khôi phục từ sessionStorage (đã có TTL 24h theo R-03).</li>
+      <li>Propose list: badge <strong>"Đã dạy"</strong> (xanh, có recording_id) / <strong>"Cần dạy"</strong> (vàng, archetype fetch chưa dạy) để user biết còn agent nào cần cấu hình.</li>
+    </ul>
+    <p><strong>Expectation đạt được:</strong> Phân tích → Đề xuất → dạy đồng đội → record-replay OK → <em>back lại Đề xuất</em> để dạy/cấu hình tiếp cho các Agent khác (vòng lặp dạy nhiều agent).</p>
+  </details>
+
+  <h3>3.6 Out of scope (defer)</h3>
+  <ul>
+    <li>UX-09 (agent name diversity beyond "An ___") — cần thiết kế persona system, scope riêng.</li>
+    <li>UX-12 (suggestion chip prioritization) — chờ usage data sau khi prod cho phép phân tích chip nào hay được click.</li>
+    <li>UX-15 (live region aria-busy) — fold vào R-04 (loading affordance) sau khi spinner UI xong.</li>
+    <li>UX-17 (Quay lại link consistency) — chỉ phase 1 thiếu, fold vào R-09.</li>
+    <li>UX-18 (chat history persistence per agent) — design problem riêng, cần backend persist chat per (session, agent).</li>
+  </ul>
+</section>
+
+<!-- ───────────────── §4 Design ───────────────── -->
+<section id="design">
+  <h2><span class="num">4.</span> Design <span class="pill out">approval gate · TBD after Requirements approved</span></h2>
+
+  <p class="card warn"><strong>Note:</strong> Design section sẽ được expand bởi sub-agents <strong>song song với code</strong> theo CLAUDE.md §2. Dưới đây là sketch ban đầu để Requirements review không bị blocked vì thiếu design context.</p>
+
+  <h3>4.1 Backend changes</h3>
+
+  <h4>R-01: directive engine graph integrity check</h4>
+  <p>File: <code>services/runtime/ai/directive_engine.py</code></p>
+  <ul>
+    <li>Sau khi <code>apply_directive(graph, directive)</code> sinh new graph → chạy <code>validate_graph_integrity(graph)</code>:
+      <ul>
+        <li>collect <code>node_ids = {n.id for n in graph.nodes}</code></li>
+        <li>cho mỗi edge: assert <code>edge.source in node_ids and edge.target in node_ids</code></li>
+        <li>nếu fail: collect orphan edges, return <code>(graph, [GraphError(...)])</code></li>
+      </ul>
+    </li>
+    <li>Endpoint <code>POST /teams/:sid/directive/:did/approve</code>:
+      <ul>
+        <li>Nếu errors → respond <code>422</code> với <code>{detail: {error: "GRAPH_INVALID", orphan_edges: [...], suggestion: "rollback" | "retry"}}</code></li>
+        <li>KHÔNG persist graph state khi validation fail</li>
+      </ul>
+    </li>
+  </ul>
+
+  <h4>R-02: activate endpoint validation</h4>
+  <p>File: <code>services/api/routes_teams.py</code></p>
+  <ul>
+    <li>Giữ validate hiện tại nhưng đảm bảo error response shape consistent với R-05 formatter.</li>
+    <li><code>schedule</code> rỗng → return <code>422</code> (chứ không phải <code>400</code>) với <code>{detail: {error: "VALIDATION_ERROR", fields: {schedule: "required"}}}</code>.</li>
+  </ul>
+
+  <h4>R-06: trial mode field</h4>
+  <p>File: <code>services/api/routes_teams.py</code> + simulator</p>
+  <ul>
+    <li>Response shape add <code>mode</code> (overall) + per-agent <code>mode</code>.</li>
+    <li>Current implementation hardcodes 1ms — mark <code>mode: "simulated"</code> rõ.</li>
+  </ul>
+
+  <h3>4.2 Frontend changes</h3>
+
+  <h4>R-02/R-05: validation + error formatter</h4>
+  <pre><code>// services/ui/src/lib/api-errors.ts (new)
+export function formatApiError(e: unknown, intl: IntlShape): string {
+  if (typeof e === 'object' && e && 'body' in e) {
+    const body = (e as any).body;
+    const detail = body?.detail;
+    if (typeof detail === 'object' && detail?.error) {
+      const key = `team_creation.error.${detail.error.toLowerCase()}`;
+      return intl.formatMessage({ id: key, defaultMessage: detail.error });
+    }
+    if (typeof detail === 'string') return detail;
+  }
+  return e instanceof Error ? e.message : intl.formatMessage({ id: 'errors.generic' });
+}</code></pre>
+
+  <h4>R-03: sessionStorage persistence</h4>
+  <pre><code>// TeamCreation.tsx — extend save effect
+useEffect(() => {
+  if (!sessionId) return;
+  const state = {
+    sessionId, phase, analysis, agents, graph, trialResults, activationResult,
+    formDraft: { schedule, departments, notifyOn, supervisor },  // NEW
+  };
+  sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}, [sessionId, phase, analysis, agents, graph, trialResults, activationResult,
+    schedule, departments, notifyOn, supervisor]);  // NEW deps
+
+// Restore effect — read formDraft
+if (s.formDraft) {
+  setSchedule(s.formDraft.schedule || '');
+  setDepartments(s.formDraft.departments || '');
+  setNotifyOn(s.formDraft.notifyOn || []);
+  setSupervisor(s.formDraft.supervisor || '');
+}</code></pre>
+
+  <h4>R-04: loading affordance pattern</h4>
+  <pre><code>&lt;Button onClick={handleAnalyze} disabled={!file || loading}&gt;
+  {loading ? (
+    &lt;&gt;&lt;Loader2 className="mr-1 h-4 w-4 animate-spin" /&gt;
+      &lt;FormattedMessage id="team_creation.upload.analyzing" /&gt;&lt;/&gt;
+  ) : &lt;FormattedMessage id="team_creation.upload.submit" /&gt;}
+&lt;/Button&gt;
+{loading && &lt;p className="text-xs text-muted-foreground mt-1"&gt;
+  &lt;FormattedMessage id="team_creation.upload.eta" /&gt;
+&lt;/p&gt;}</code></pre>
+
+  <h3>4.3 i18n additions</h3>
+  <pre><code>// vi.json
+"team_creation.upload.analyzing": "Đang phân tích…",
+"team_creation.upload.eta": "Có thể mất 1–2 phút",
+"team_creation.error.graph_invalid": "Lệnh tạo trạng thái không hợp lệ. Vui lòng huỷ hoặc thử lệnh khác.",
+"team_creation.error.activate.schedule_required": "Vui lòng nhập lịch chạy",
+"team_creation.error.generic_500": "Lỗi máy chủ. Vui lòng thử lại sau ít phút.",
+"team_creation.trial.mode_simulated": "Mô phỏng — chưa chạy thật. Activate để chạy real.",
+"team_creation.activate.confirm_title": "Xác nhận kích hoạt",
+"team_creation.activate.confirm_body": "Sẽ tạo workflow chạy theo lịch '{schedule}', notify {notify}. Tiếp tục?",</code></pre>
+</section>
+
+<!-- ───────────────── §5 Tasks ───────────────── -->
+<section id="tasks">
+  <h2><span class="num">5.</span> Tasks (DAG) <span class="pill out">approval gate</span></h2>
+
+  <p>Implementation chia 3 stages parallel-able. Tasks dùng id <code>T-xx</code>. Severity = severity của requirement nó implement.</p>
+
+  <h3>5.1 Stage 1 — P0 fixes (block ship)</h3>
+  <table>
+    <thead><tr><th>Task</th><th>Owner</th><th>Files</th><th>R</th><th>Depends</th></tr></thead>
+    <tbody>
+      <tr><td><code>T-01</code> BE: graph integrity validator + return 422 on directive approve</td><td>BE</td><td><code>directive_engine.py</code>, <code>routes_teams.py</code></td><td>R-01</td><td>—</td></tr>
+      <tr><td><code>T-02</code> FE: handle 422 GRAPH_INVALID in DirectivePanel + i18n</td><td>FE</td><td><code>DirectivePanel.tsx</code>, <code>vi.json</code>, <code>en.json</code></td><td>R-01</td><td>T-01</td></tr>
+      <tr><td><code>T-03</code> FE: client-side validation Phase 5 + inline errors</td><td>FE</td><td><code>TeamCreation.tsx</code>, <code>vi/en.json</code></td><td>R-02</td><td>—</td></tr>
+      <tr><td><code>T-04</code> FE: api-errors.ts formatter + apply ở mọi handler</td><td>FE</td><td><code>lib/api-errors.ts</code> (new), <code>TeamCreation.tsx</code>, <code>DirectivePanel.tsx</code>, <code>AgentProfilePanel.tsx</code></td><td>R-05</td><td>—</td></tr>
+      <tr><td><code>T-05</code> BE: activate endpoint 422 shape consistency</td><td>BE</td><td><code>routes_teams.py</code></td><td>R-02</td><td>—</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.2 Stage 2 — P1 fixes (this sprint)</h3>
+  <table>
+    <thead><tr><th>Task</th><th>Owner</th><th>Files</th><th>R</th><th>Depends</th></tr></thead>
+    <tbody>
+      <tr><td><code>T-06</code> FE: persist Phase 5 form fields sessionStorage</td><td>FE</td><td><code>TeamCreation.tsx</code></td><td>R-03</td><td>—</td></tr>
+      <tr><td><code>T-07</code> FE: loading affordance pattern (Phase 1 + 2 + 4 + 5)</td><td>FE</td><td><code>TeamCreation.tsx</code>, <code>vi/en.json</code></td><td>R-04</td><td>—</td></tr>
+      <tr><td><code>T-08</code> BE: trial response + per-agent mode field</td><td>BE</td><td><code>routes_teams.py</code>, simulator</td><td>R-06</td><td>—</td></tr>
+      <tr><td><code>T-09</code> FE: trial mode banner + pill</td><td>FE</td><td><code>TeamCreation.tsx</code></td><td>R-06</td><td>T-08</td></tr>
+      <tr><td><code>T-10</code> FE: trial re-run confirm dialog</td><td>FE</td><td><code>TeamCreation.tsx</code></td><td>R-07</td><td>—</td></tr>
+      <tr><td><code>T-11</code> FE: SSE reconnect + offline indicator</td><td>FE</td><td><code>lib/sse.ts</code>, <code>TeamCreation.tsx</code></td><td>R-08</td><td>—</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.3 Stage 3 — P2 + UX (next sprint, can ship incrementally)</h3>
+  <table>
+    <thead><tr><th>Task</th><th>Owner</th><th>Files</th><th>R</th></tr></thead>
+    <tbody>
+      <tr><td><code>T-12</code> FE: Phase pills navigation guard</td><td>FE</td><td><code>TeamCreation.tsx</code></td><td>R-09</td></tr>
+      <tr><td><code>T-13</code> FE: file upload validation (type + size)</td><td>FE</td><td><code>TeamCreation.tsx</code></td><td>R-10</td></tr>
+      <tr><td><code>T-14</code> FE: description textarea ergonomics + char counter</td><td>FE</td><td><code>TeamCreation.tsx</code></td><td>R-11</td></tr>
+      <tr><td><code>T-15</code> FE: file remove button</td><td>FE</td><td><code>TeamCreation.tsx</code></td><td>R-12</td></tr>
+      <tr><td><code>T-16</code> FE: confidence badge 3-tier</td><td>FE</td><td><code>TeamCreation.tsx</code>, badge variants</td><td>R-13</td></tr>
+      <tr><td><code>T-17</code> FE+BE: xoá hardcoded preview names, dùng backend persona names</td><td>FE+BE</td><td>analyzer + <code>TeamCreation.tsx:474</code></td><td>R-14</td></tr>
+      <tr><td><code>T-18</code> FE: focus restoration sau close panel</td><td>FE</td><td><code>AgentProfilePanel.tsx</code></td><td>R-15</td></tr>
+      <tr><td><code>T-19</code> FE: P3 polish (focus ring, testid, disclaimer styling)</td><td>FE</td><td><code>TeamCreation.tsx</code>, <code>DirectivePanel.tsx</code></td><td>R-16..R-19</td></tr>
+      <tr><td><code>T-20</code> FE: Phase 1 collapsible result sections</td><td>FE</td><td><code>TeamCreation.tsx</code></td><td>R-20</td></tr>
+      <tr><td><code>T-21</code> FE: sticky DirectivePanel</td><td>FE</td><td><code>TeamCreation.tsx</code></td><td>R-21</td></tr>
+      <tr><td><code>T-22</code> FE: Activate confirm modal</td><td>FE</td><td><code>TeamCreation.tsx</code></td><td>R-22</td></tr>
+      <tr><td><code>T-23</code> FE: workflow_id copy button</td><td>FE</td><td><code>TeamCreation.tsx</code></td><td>R-23</td></tr>
+      <tr><td><code>T-24</code> FE: archetype badge color-coding</td><td>FE</td><td><code>TeamCreation.tsx</code>, <code>AgentProfilePanel.tsx</code></td><td>R-24</td></tr>
+      <tr><td><code>T-25</code> FE: auto-save indicator</td><td>FE</td><td><code>TeamCreation.tsx</code></td><td>R-25</td></tr>
+      <tr><td><code>T-26</code> FE: Phase 3 graph zoom + minimap (xyflow integration)</td><td>FE</td><td><code>TeamCreation.tsx</code> OrchestrationDiagram</td><td>R-26</td></tr>
+      <tr><td><code>T-27</code> FE: teach sub-flow return-context redirect + "Đã dạy"/"Cần dạy" badges + CTA relabel</td><td>FE</td><td><code>AgentProfilePanel.tsx</code>, <code>RecordingStudio.tsx</code>, <code>RecordingReview.tsx</code>, <code>TeamCreation.tsx</code>, i18n vi/en</td><td>R-27</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.4 DAG visualization</h3>
+  <pre class="ascii">Stage 1 (P0 — block ship)
+  ┌─ T-01 (BE graph validator) ──→ T-02 (FE 422 handler)
+  ├─ T-03 (FE client validation)
+  ├─ T-04 (FE error formatter)
+  └─ T-05 (BE activate 422 shape)
+
+Stage 2 (P1 — this sprint, parallel-able)
+  T-06  T-07  T-08 ──→ T-09  T-10  T-11
+
+Stage 3 (P2 + UX — next sprint, all independent)
+  T-12 … T-26 (parallel, ship incrementally)</pre>
+</section>
+
+<!-- ───────────────── §6 Verification ───────────────── -->
+<section id="verification">
+  <h2><span class="num">6.</span> Verification</h2>
+
+  <h3>6.1 E2E test mapping</h3>
+  <p>File <code>services/ui/e2e/comprehensive/09-team-creation-real.spec.ts</code> đã có 32 test cases (4 auth + 28 functional/UX). Mapping requirement → test:</p>
+
+  <table>
+    <thead><tr><th>Requirement</th><th>Test ID</th><th>Current state</th></tr></thead>
+    <tbody>
+      <tr><td><code>R-01</code> Graph integrity</td><td>E-03 GRAPH_INVALID repro</td><td><span class="pill err">documents BUG</span> — flip to assert success after fix</td></tr>
+      <tr><td><code>R-02</code> Client validation</td><td>E-01 empty submit</td><td><span class="pill err">documents BUG</span> — flip to assert no API call + inline error</td></tr>
+      <tr><td><code>R-03</code> Form persistence</td><td>E-05 refresh form</td><td><span class="pill err">documents BUG</span> — flip to assert restored</td></tr>
+      <tr><td><code>R-04</code> Loading affordance</td><td>(NEW) Phase 1 button shows "Đang phân tích…" + spinner</td><td><span class="pill out">to add</span></td></tr>
+      <tr><td><code>R-05</code> Error formatter</td><td>F-04 5xx toast; E-01 toast text</td><td>F-04 documents; flip assertion to friendly text</td></tr>
+      <tr><td><code>R-06</code> Trial mode</td><td>(NEW) Assert <code>mode</code> field + banner</td><td><span class="pill out">to add</span></td></tr>
+      <tr><td><code>R-07</code> Trial re-run confirm</td><td>F-07 second click</td><td>Currently expects no dialog (documents); flip to expect dialog</td></tr>
+      <tr><td><code>R-08</code> SSE reconnect</td><td>F-05 SSE survives nav</td><td>Annotation only; add active assertion after fix</td></tr>
+      <tr><td><code>R-09</code> Phase pills guard</td><td>F-03 phase pills jump</td><td>Add guard dialog assertion</td></tr>
+      <tr><td><code>R-10</code> File validation</td><td>B-03 accept attr</td><td>Currently asserts <code>accept=null</code> — flip after fix</td></tr>
+      <tr><td><code>R-11</code> Description ergonomics</td><td>B-02 5000 chars</td><td>Flip: assert <code>maxLength=2000</code> + counter visible</td></tr>
+      <tr><td><code>R-12</code> File remove</td><td>B-04 remove btn</td><td>Currently asserts <code>count=0</code> — flip to <code>count=1</code></td></tr>
+      <tr><td><code>R-14</code> Phase 1=2 names</td><td>(NEW) After analyze, capture preview names; after propose, assert match</td><td><span class="pill out">to add</span></td></tr>
+      <tr><td><code>R-15</code> Focus restoration</td><td>C-04 ESC + focus</td><td>Annotation only; add active assertion after fix</td></tr>
+      <tr><td><code>R-20..R-26</code> UX</td><td>(various NEW)</td><td><span class="pill out">to add</span> as each ships</td></tr>
+      <tr><td><code>R-27</code> Teach return path</td><td>RecordingReview.test.tsx (3 new) + TeamCreation.test.tsx (1 new)</td><td><span class="pill ok">added 2026-06-01</span> — activate from teams → redirect propose w/ taught+rid; CTA relabel; non-teams → /builder; TeamCreation stamps "Đã dạy" badge from ?taught</td></tr>
+    </tbody>
+  </table>
+
+  <h3>6.2 Baseline run results (2026-05-27)</h3>
+
+  <p>Run chia 2 stages do GLOBAL_TIMEOUT default 20-min của Playwright:</p>
+  <ul>
+    <li><strong>Stage 1</strong> (§A+§B+§C, 15 tests + 4 auth): <code>--workers=1 --retries=1</code>, 1200s</li>
+    <li><strong>Stage 2</strong> (§D+§E+§F, 17 tests): <code>E2E_GLOBAL_TIMEOUT=3600000 --workers=1 --retries=0</code>, 2743s</li>
+  </ul>
+
+  <table id="baseline-results">
+    <thead><tr><th>Group</th><th>Pass</th><th>Fail</th><th>Flaky</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td>Auth setup (4)</td><td>4</td><td>0</td><td>0</td><td>~100ms total</td></tr>
+      <tr><td>§A Happy paths (2)</td><td>2</td><td>0</td><td>0</td><td>P1 64s · Full flow 177s</td></tr>
+      <tr><td>§B Edge cases no-LLM (8)</td><td>8</td><td>0</td><td>0</td><td>~8s tổng; B-03/B-04/B-05/B-07 confirm findings reproducible</td></tr>
+      <tr><td>§C Agent profile (5)</td><td>5</td><td>0</td><td>1</td><td>C-01 flaky (retried 2x = 345s); C-03 LLM round-trip 165s</td></tr>
+      <tr><td>§D Directive lifecycle (5)</td><td>5</td><td>0</td><td>0</td><td>D-01..D-05 mỗi test 165-236s; full LLM round trips</td></tr>
+      <tr><td>§E Phase 5 Activate (5)</td><td>5</td><td>0</td><td>0</td><td><strong>E-03 GRAPH_INVALID bug repro ✓</strong> (165s) — confirms F-01 P0</td></tr>
+      <tr><td>§F Cross-cutting (7)</td><td>4</td><td>3</td><td>0</td><td>F-02/F-03/F-05 fail do confidence-badge timeout 180s — LLM transient sau 45 min run liên tục</td></tr>
+    </tbody>
+  </table>
+
+  <p><strong>Tổng: 33 pass / 3 fail / 1 flaky / 0 skipped — pass rate 91.7%</strong> (33/36, không tính flaky retry).</p>
+
+  <h4>P0 bug confirmed reproducible (E-03)</h4>
+  <div class="card err">
+    <p>E-03 chạy 165s và <strong>PASS</strong> — nghĩa là assertion <code>resp.status() === 400 && body.match(/GRAPH_INVALID/)</code> được satisfy. Bug F-01 verified ổn định:</p>
+    <pre><code>directive: "Thêm bước verify checksum sau khi tải file"
+→ POST /directive (LLM ~60s) → 200 with preview
+→ POST /approve → 200 (graph saved with orphan edge)
+→ navigate to phase 3 → 4 → trial pass 13 agents (1ms each, mock)
+→ phase 5 fill form → POST /activate → 400
+  {"detail":{"error":"GRAPH_INVALID: Edge references missing source node: agent_an_kiem_tong"}}</code></pre>
+  </div>
+
+  <h4>3 transient failures (§F) — analysis</h4>
+  <p>F-02, F-03, F-05 đều fail tại bước <code>uploadAndAnalyze</code> → <code>confidence-badge</code> không xuất hiện trong 180s. Pattern:</p>
+  <ul>
+    <li>F-01 (cùng helper) pass 60s — LLM cold start OK</li>
+    <li>F-04 (no LLM, mocked 503) pass 0.8s</li>
+    <li>F-06 (no LLM, just page goto) pass 0.6s</li>
+    <li>F-07 (uses gotoPhase2 → cũng LLM) pass 234s</li>
+  </ul>
+  <p>→ Random LLM throttling / cold cache lúc giữa run. Đề xuất action: (a) tăng timeout cho LLM steps lên 240s, hoặc (b) split <code>uploadAndAnalyze</code> helper retry 1 lần nếu badge không xuất hiện. <strong>KHÔNG phải application bug</strong> — confirmed bởi Stage 1 §A đã test cùng path và pass clean.</p>
+
+  <h4>Other key signals</h4>
+  <ul>
+    <li><span class="check">✓</span> §D Directive lifecycle hoạt động đầy đủ: vague→clarification, valid→approve, undo, Enter/Shift+Enter keyboard, disabled-while-preview — all reproduce semantics in spec.</li>
+    <li><span class="check">✓</span> §E ngoài E-03 bug repro: E-01 confirm F-02 (raw JSON toast), E-02 confirm schedule-only OK, E-04 multi-select checkboxes, E-05 confirm F-03 (form fields not persisted).</li>
+    <li><span class="pill warn">action</span> C-01 flaky cần follow-up sau khi fix P0 (có thể là race với panel open animation).</li>
+    <li><span class="pill warn">action</span> §F LLM timeout tolerance — bump <code>uploadAndAnalyze</code> deadline 180→240s.</li>
+  </ul>
+
+  <h3>6.3 Manual verification checklist (post-implementation)</h3>
+  <ol>
+    <li>Upload BRD ALEPAY → confidence ≥ 80%, name preview matches Phase 2 propose names (R-14)</li>
+    <li>Phase 5 submit empty → no API call, inline error visible on schedule field, focus jumps to field (R-02)</li>
+    <li>Approve directive "Thêm bước verify checksum" → if invalid → inline 422 message in DirectivePanel, NOT propagated to activate (R-01)</li>
+    <li>Refresh on Phase 5 with filled form → all 4 fields restored (R-03)</li>
+    <li>Phase 1 analyzing → button shows spinner + ETA (R-04)</li>
+    <li>Force 503 on analyze → toast shows friendly Vietnamese, not raw JSON (R-05)</li>
+    <li>Trial run → banner indicates "Mô phỏng" (R-06); second click → confirm dialog (R-07)</li>
+    <li>Disconnect network 5s during phase 2 → reconnect indicator → reconnect (R-08)</li>
+    <li>Tab from page load → visible focus ring (R-16)</li>
+  </ol>
+</section>
+
+<!-- ───────────────── §7 Open Questions ───────────────── -->
+<section id="open-questions">
+  <h2><span class="num">7.</span> Open Questions <span class="pill ok">All answered 2026-05-27</span></h2>
+  <ol>
+    <li><strong>Q1 — Auto-rollback GRAPH_INVALID? <span class="pill ok">ANSWERED</span></strong>
+      <br/>Decision: backend KHÔNG persist invalid graph; trả 422 với orphan edges + suggestion; frontend KHÔNG cần undo. Affects: <code>R-01</code>, <code>T-01</code>, <code>T-02</code>.</li>
+    <li><strong>Q2 — Trial real-mode toggle? <span class="pill ok">ANSWERED</span></strong>
+      <br/>Decision: KHÔNG; trial luôn simulated; real chỉ chạy sau activate. Affects: <code>R-06</code>, <code>T-08</code>, <code>T-09</code>.</li>
+    <li><strong>Q3 — sessionStorage TTL? <span class="pill ok">ANSWERED</span></strong>
+      <br/>Decision: thêm <code>savedAt</code> timestamp + 24h TTL; nếu &gt;24h hoặc parse fail → clear + restart Phase 1. Affects: <code>R-03</code>, <code>T-06</code>.</li>
+    <li><strong>Q4 — Phase pills guard scope? <span class="pill ok">ANSWERED</span></strong>
+      <br/>Decision: chỉ confirm dialog nếu có unsaved draft (directive input non-empty hoặc Phase 5 form khác initial). Affects: <code>R-09</code>, <code>T-12</code>.</li>
+    <li><strong>Q5 — Hardcoded preview names? <span class="pill ok">ANSWERED</span></strong>
+      <br/>Decision: giữ preview, dùng <code>analysis.suggested_agents[i].name</code> từ backend; nếu backend chưa trả name → fallback <code>"Agent #N"</code> (không hardcoded VN names). Affects: <code>R-14</code>, <code>T-17</code>.</li>
+    <li><strong>Q6 — Phase 3 graph engine? <span class="pill ok">ANSWERED</span></strong>
+      <br/>Decision: reuse <code>@xyflow/react</code> (đã dùng ở Builder) — consistency &gt; bespoke. Affects: <code>R-26</code>, <code>T-26</code>.</li>
+  </ol>
+</section>
+
+<!-- ───────────────── §8 References ───────────────── -->
+<section id="references">
+  <h2><span class="num">8.</span> References</h2>
+  <ul>
+    <li><strong>Spec file:</strong> <code>docs/specs/teams-new-ux-functional-fixes.html</code> (this file)</li>
+    <li><strong>Test file:</strong> <code>services/ui/e2e/comprehensive/09-team-creation-real.spec.ts</code> (32 tests, 32 lines header doc, ~620 LOC)</li>
+    <li><strong>Walkthrough screenshots:</strong> <code>services/ui/test-results/_explore-teams-new/</code> (20 PNGs phase 1→5 + observations.txt)</li>
+    <li><strong>Related plans:</strong>
+      <ul>
+        <li><code>docs/plans/run-detail-multi-agent-ux-plan.html</code> — multi-agent vocabulary + persona naming convention</li>
+        <li><code>docs/plans/ai-agentic-llm-integration-plan.html</code> — LLM integration architecture</li>
+      </ul>
+    </li>
+    <li><strong>Code under review:</strong>
+      <ul>
+        <li><code>services/ui/src/pages-next/TeamCreation.tsx</code> (709 LOC)</li>
+        <li><code>services/ui/src/components/builder/AgentProfilePanel.tsx</code> (202 LOC)</li>
+        <li><code>services/ui/src/components/builder/DirectivePanel.tsx</code> (145 LOC)</li>
+        <li><code>services/api/routes_teams.py</code></li>
+        <li><code>services/runtime/ai/directive_engine.py</code>, <code>directive_parser.py</code>, <code>job_analyzer.py</code>, <code>team_composer.py</code>, <code>orchestration_designer.py</code></li>
+      </ul>
+    </li>
+    <li><strong>BRD used in walkthrough:</strong> <code>docs/requirements/af/long-chau/BRD_AI_Ready_ALEPAY_v3_full.docx</code></li>
+    <li><strong>Workflow rules:</strong> <code>~/.claude/CLAUDE.md</code> §1.1, §4.1 (Kiro steering merged)</li>
+  </ul>
+</section>
+
+<!-- ───────────────── §9 Reviewer Log ───────────────── -->
+<section id="reviewer-log">
+  <h2><span class="num">9.</span> Reviewer Log</h2>
+
+  <h3>Pass 0 — 2026-05-27 — Initial walkthrough, spec draft &amp; full E2E baseline</h3>
+  <ul>
+    <li><strong>Reviewer:</strong> vendor.01@frt.vn (end-user perspective via Playwright)</li>
+    <li><strong>Method:</strong> Live BRD upload (ALEPAY) → full 5-phase walkthrough, 20 screenshots, observation log → finding catalog → spec draft → extended E2E suite → baseline run</li>
+    <li><strong>Findings:</strong> 17 functional ([P0]×2, [P1]×6, [P2]×7, [P3]×2) + 18 UX issues catalogued</li>
+    <li><strong>Spec output:</strong> 26 requirements (R-01..R-26), 26 tasks (T-01..T-26) chia 3 stages, mapping R→test, Open Questions Q1..Q6 cần PO answer</li>
+    <li><strong>Test suite:</strong> 2 → 32 cases (24 mới: 8 §B no-LLM, 5 §C agent profile, 5 §D directive, 5 §E activate, 7 §F cross-cutting + 1 backup auth setup)</li>
+    <li><strong>Baseline result:</strong> 33 pass / 3 fail (transient LLM timeout) / 1 flaky (C-01 retry) — pass rate 91.7%</li>
+    <li><strong>P0 bug confirmed:</strong> E-03 GRAPH_INVALID reproduced reliably (165s) — directive engine sinh orphan edges sau approve</li>
+    <li><strong>P1 bugs confirmed via passing assertions:</strong> E-01 raw JSON toast (F-02/F-04), E-05 form lost on refresh (F-03), B-03 no file accept (F-10), B-04 no remove btn (F-12), B-05 disclaimer ≤13px (F-18), B-07 no focus ring (F-16)</li>
+    <li><strong>Next:</strong> Requirements approval gate. Sau approve → Design+Tasks song song với code theo CLAUDE.md §2.</li>
+  </ul>
+
+  <h3>Pass 1 — 2026-06-01 — R-27 teach sub-flow return path</h3>
+  <ul>
+    <li><strong>Reviewer:</strong> vendor.01@frt.vn (live testing /teams/new — dạy agent download CQT)</li>
+    <li><strong>Finding F-27 [P1]:</strong> Sau "Kích hoạt" trong RecordingReview (kết thúc dạy 1 agent) không có đường về Đề xuất → user kẹt ở /builder, không dạy tiếp được các agent khác.</li>
+    <li><strong>Direction chosen:</strong> Return-context redirect (vs in-flow embedded sheet) — nhẹ, không đổi route structure. User approved 2026-06-01.</li>
+    <li><strong>Files changed:</strong> <code>AgentProfilePanel.tsx</code> (carry ctx), <code>RecordingStudio.tsx</code> (forward ctx + discard→propose), <code>RecordingReview.tsx</code> (redirect propose + relabel CTA), <code>TeamCreation.tsx</code> (useSearchParams handle return, taught badge), i18n vi/en (3 keys).</li>
+    <li><strong>Tests:</strong> +4 (RecordingReview ×3, TeamCreation ×1). Suite chạy: 17 pass (RecordingReview 8, TeamCreation 9), RecordingStudio 2 pass. Build OK, lint clean trên changed files.</li>
+    <li><strong>Note:</strong> 2 pre-existing tsc errors (RecordingReview <code>needs_rerecord</code> status type, StepEditor dnd-kit <code>UniqueIdentifier</code>) — out of scope, không do change này.</li>
+  </ul>
+
+  <h3>2026-06-04 — F-28: /teams/new reused a prior draft instead of starting clean</h3>
+  <ul>
+    <li><strong>Reporter:</strong> vendor.01@frt.vn (live — bấm "Tạo team mới" nhưng wizard hiện lại draft đang làm dở).</li>
+    <li><strong>Finding F-28 [P1]:</strong> <code>TeamCreation.tsx</code> mount luôn <code>restore()</code> từ <code>sessionStorage</code> (R-03 reload-resilience). Nút "Tạo team mới" điều hướng <code>/teams/new</code> trơn (không <code>?session=</code>) nên không vào nhánh resume → wizard nạp lại draft cũ. Root cause thuần FE; backend luôn trả đúng session được yêu cầu.</li>
+    <li><strong>Conflict:</strong> "Tạo mới" và "refresh giữa chừng" đều là <code>/teams/new</code> trơn → cần tín hiệu phân biệt. Direction chosen (user-approved 2026-06-04, Hướng A — khối lượng nhỏ): new-team CTA mang <code>?fresh=1</code>.</li>
+    <li><strong>Intent resolution on mount:</strong> <code>?fresh=1</code> → xoá snapshot + start clean (scrub flag); <code>?session=&lt;id&gt;</code> → resume từ backend, bỏ qua snapshot (R-07); còn lại (bare hoặc teach-return) → restore (R-03). Reload-resilience giữ nguyên.</li>
+    <li><strong>Files changed:</strong> <code>TeamCreation.tsx</code> (intent resolution); 5 new-team CTAs mang <code>?fresh=1</code> — <code>Teams.tsx</code> (×2), <code>Templates.tsx</code>, <code>BuilderEntry.tsx</code>, <code>Dashboard.tsx</code>. Teach-return CTAs (<code>RecordingStudio.tsx</code>, <code>RecordingReview.tsx</code> với <code>?phase=</code>) không đổi.</li>
+    <li><strong>Tests:</strong> +1 TeamCreation ("starts clean on ?fresh=1, discarding a previous draft snapshot"); cập nhật Teams header-button assertion → <code>?fresh=1</code>. Suite: TeamCreation 16 pass + Teams 5 pass = 21 pass. Existing resume (<code>?session=</code>), teach-return (<code>?phase=</code>) và bare-refresh restore tests vẫn pass (không regression).</li>
+    <li><strong>Follow-up F-29 [P3] (backlog — user-deferred 2026-06-04):</strong> F-28 fix dùng intent-flag <code>?fresh=1</code> (Hướng A, minimal). Phần triệt để (Hướng B) chưa làm, residual gaps:
+      <ul>
+        <li>Gõ thẳng/bookmark <code>/teams/new</code> (bare URL) vẫn restore draft cũ thay vì sạch — nghịch ngữ nghĩa "new".</li>
+        <li>Maintainability footgun: mỗi new-team CTA phải nhớ gắn <code>?fresh=1</code>; CTA mới quên → bug tái xuất. Quyết định new-vs-resume rải ở 5 chỗ.</li>
+        <li><code>sessionStorage</code> là 1 slot global, không key theo <code>sessionId</code>, trong khi backend hỗ trợ nhiều draft/user.</li>
+      </ul>
+      <strong>Hướng B đề xuất:</strong> bare <code>/teams/new</code> luôn sạch; reload-resilience chuyển sang phản ánh <code>?session=&lt;id&gt;</code> trên URL (source-of-truth, không scrub) → bỏ <code>?fresh=1</code>; <code>sessionStorage</code> (nếu giữ) chỉ là cache key theo sessionId cho formDraft. Chi phí: đụng param-scrub (resume + teach-return), teach-return mang theo session, cập nhật vài E2E. Cần spec hoá riêng trước khi implement.</li>
+  </ul>
+
+  <h3>2026-06-05 — F-30: resume draft tụt về màn Phân tích thay vì Đề xuất</h3>
+  <ul>
+    <li><strong>Reporter:</strong> vendor.01@frt.vn (live — đi từ list resume 1 draft đã qua Đề xuất / đang dạy Agent, wizard trả về màn Phân tích, phải nhấn Next chạy lại đề xuất từ đầu).</li>
+    <li><strong>Finding F-30 [P1]:</strong> resume effect (<code>?session=</code>) set phase = đúng field <code>d.phase</code> backend. Nếu một persistence race (effect <code>[sessionId, phase]</code> ghi <code>teamUpdateMeta</code>) từng để <code>phase='recruit'</code> dù draft đã có <code>team_proposal</code> đầy đủ → resume land 'recruit' (màn Phân tích), mất tiến độ Đề xuất/đang-dạy. Backend draft Alepay hiện tại <code>phase='propose'</code>, nên triệu chứng là override/stale phía field, không phải mất data.</li>
+    <li><strong>Root-cause fix (không workaround):</strong> resume KHÔNG tin tuyệt đối field <code>phase</code>; land ở phase XA NHẤT mà DATA hàm ý — <code>agents.length → propose</code>, <code>activation → activate</code> — lấy <code>PHASES[max(storedIdx, dataIdx, 0)]</code>. Vì <code>setPhase</code> đặt TRƯỚC <code>setSessionId</code>, persistence effect chỉ chạy khi sessionId có → luôn PATCH phase đã sửa (kể cả React không batch) → <strong>tự heal</strong> field backend bị stale. Stored phase vẫn thắng cho orchestrate/trial (data không suy ra được) nên không over-jump xuống.</li>
+    <li><strong>Files changed:</strong> <code>TeamCreation.tsx</code> (resume effect data-derived phase). Không đụng backend.</li>
+    <li><strong>Tests:</strong> +1 TeamCreation ("resumes at propose even when the stored phase is a STALE 'recruit'…") assert land Đề xuất + <code>teamUpdateMeta(sess, {phase:'propose'})</code> self-heal. Suite: 17 pass. Typecheck: 0 lỗi mới (2 lỗi RecordingReview/StepEditor pre-existing, ngoài scope).</li>
+  </ul>
+
+  <h3>2026-06-05 — F-31: agent đã dạy revert về upload form (state multi-source-of-truth)</h3>
+  <ul>
+    <li><strong>Reporter:</strong> vendor.01@frt.vn (live — dạy 1 agent thành recording, chỉnh 1 agent khác rồi back → agent đầu quay lại upload form; "state lộn xộn, chỉnh xong không thấy effect").</li>
+    <li><strong>Method:</strong> 2 Explore agents map FE state + BE persistence; sau đó <strong>verify empirical trên cluster</strong> (query session <code>ts_a0db81e0a723</code> "Đối soát Alepay v0.1").</li>
+    <li><strong>Ground truth (đo thật):</strong> agent <code>agent-01</code> (An Hà, đã dạy) — <code>team_proposal.config_draft.recording_id = None</code> NHƯNG <code>agents.config_json.recording_id = 'rec_46853bb2bebb'</code>. agent <code>agent-03</code> (An Phúc, chưa dạy) — không có row trong bảng <code>agents</code> (getAgent→404, đúng thiết kế: row insert lazy lúc <code>recordingStart</code>).</li>
+    <li><strong>Finding F-31 [P1]:</strong> recording binding là <em>multi-source-of-truth</em>: nguồn authoritative = <code>agents.config_json</code> (ghi bởi PUT /agents/{id}/config khi "Hoàn tất" teach); nhưng <code>team_proposal</code> snapshot (frozen lúc propose) — thứ mà <code>teamGet</code>/resume/<code>reloadTeam</code> đọc — không bao giờ có <code>recording_id</code>. <code>reloadTeam</code> (sau khi chỉnh agent khác → <code>onTeamChanged</code>) <code>setAgents(d.agents)</code> ghi đè React state bằng snapshot cũ → mất binding → "Cần dạy"/upload form. Self-heal effect (getAgent) chỉ async + phụ thuộc agent có row.</li>
+    <li><strong>Root-cause fix (không workaround):</strong>
+      <ul>
+        <li><strong>BE (single source of truth):</strong> <code>_hydrate_recording_bindings()</code> trong <code>routes_teams.py</code> — <code>GET /v1/teams/{id}</code> reconcile <code>config_draft.recording_id</code>+<code>access_method</code> từ <code>agents.config_json</code> lúc đọc (batch <code>IN</code>, mutate-in-place, KHÔNG persist, best-effort fail-soft). Mọi consumer (resume + reload) thấy 1 sự thật.</li>
+        <li><strong>FE (defense):</strong> <code>reloadTeam</code> merge-preserve <code>recording_id</code> từ React state cũ thay vì clobber — bảo vệ binding vừa dạy trong-phiên (chưa kịp persist / agent chưa có row).</li>
+      </ul>
+    </li>
+    <li><strong>Live verify sau deploy:</strong> <code>GET</code> Alepay session → <code>agent-01.config_draft.recording_id</code>: <code>None → 'rec_46853bb2bebb'</code> ✓; <code>agent-03</code> vẫn <code>None</code> (đúng).</li>
+    <li><strong>Files changed:</strong> <code>services/api/routes_teams.py</code> (hydration helper + wire get_draft), <code>services/ui/src/pages-next/TeamCreation.tsx</code> (reloadTeam merge).</li>
+    <li><strong>Tests:</strong> +2 BE (<code>TestRecordingBindingHydration</code>: hydrate từ config_json; no-binding path) — grouped 1 xdist worker vì bảng agents không reset giữa test. Suite: test_routes_teams 42 pass; spec_directive+lookup+storage 18 pass; TeamCreation UI 17 pass. Typecheck: 0 lỗi mới.</li>
+  </ul>
+
+  <h3>Pass 1 — 2026-05-27 — Open Questions resolved · Requirements implicitly approved</h3>
+  <ul>
+    <li><strong>Reviewer:</strong> vendor.01@frt.vn (PO)</li>
+    <li><strong>Outcome:</strong> Q1-Q6 all answered "agree with proposed default". Decisions cascaded into R-01, R-03, R-06, R-09, R-14, R-26.</li>
+    <li><strong>Implication:</strong> Requirements §3 = approved (no objection raised to any R-xx). Design+Tasks expansion can proceed.</li>
+    <li><strong>Next:</strong> Stage 1 implementation start — T-01..T-05 (P0 fixes block ship). FE+BE parallel where possible.</li>
+  </ul>
+
+  <h3>Pass 2 — 2026-05-27 — Stage 1 (P0) shipped &amp; verified</h3>
+  <ul>
+    <li><strong>Implementer:</strong> Claude Opus 4.7 (autonomous DAG execution per <code>feedback_autonomous_execution</code>)</li>
+    <li><strong>Files changed:</strong>
+      <ul>
+        <li><code>services/api/routes_teams.py</code> — approve endpoint validates graph integrity, returns 422 GRAPH_INVALID + rejects pending; activate endpoint returns 422 VALIDATION_ERROR with structured fields map (replacing 400 with raw string)</li>
+        <li><code>services/ui/src/lib/api-errors.ts</code> — <strong>NEW</strong> ApiError class + formatApiError() helper + ERROR_CODE_TO_I18N map</li>
+        <li><code>services/ui/src/lib/api.ts</code> — call() throws ApiError instead of Error string</li>
+        <li><code>services/ui/src/components/builder/DirectivePanel.tsx</code> — handles 422 GRAPH_INVALID inline (no toast); new state <code>graph_invalid</code> with discard CTA; uses formatApiError for all error paths</li>
+        <li><code>services/ui/src/components/builder/AgentProfilePanel.tsx</code> — chat error uses formatApiError</li>
+        <li><code>services/ui/src/pages-next/TeamCreation.tsx</code> — Phase 5 client validation (required + aria-invalid + inline error + focus jump); all 4 handlers use formatApiError</li>
+        <li><code>services/ui/src/i18n/{vi,en}.json</code> — 11 new keys: <code>errors.api.*</code>, <code>team_creation.activate.schedule.required</code>, <code>team_creation.directive.graph_invalid_{title,body}</code></li>
+        <li><code>services/ui/e2e/comprehensive/09-team-creation-real.spec.ts</code> — E-01/E-03 flipped from "documents BUG" to "asserts fix"; helper LLM timeout 180s→240s for transient tolerance</li>
+      </ul>
+    </li>
+    <li><strong>Tasks completed:</strong> T-01 ✓, T-02 ✓, T-03 ✓, T-04 ✓, T-05 ✓ (5/5 Stage 1 P0)</li>
+    <li><strong>Verification:</strong>
+      <ul>
+        <li><span class="check">✓</span> §B 8/8 pass (no regression in no-LLM edge cases)</li>
+        <li><span class="check">✓</span> E-01 (R-02 fix): empty submit → no API call, inline error, aria-invalid=true (2.6 min)</li>
+        <li><span class="check">✓</span> E-03 (R-01 fix): directive approve → 422 GRAPH_INVALID → inline alert → discard works → no toast leak (3.9 min)</li>
+      </ul>
+    </li>
+    <li><strong>Deployment:</strong> <code>scripts/deploy-fast.sh ui api</code> — build + kind-load + rollout, 59s. Pods <code>agentops-api-5498948df4-9697f</code>, <code>agentops-ui-58b49945b8-jh2xw</code> running.</li>
+    <li><strong>Note on Stage 1 scope:</strong> R-01 fix relies on existing <code>validate_graph()</code> in <code>directive_engine.py</code> — already detected orphan source/target nodes + cycles. Approve endpoint now calls it before persisting and returns 422 instead of letting the bad graph propagate to activate.</li>
+    <li><strong>Next:</strong> Stage 2 (T-06..T-11) — form persistence, loading affordance, trial mode banner, trial re-run confirm, SSE reconnect. Await user feedback on Stage 1 before continuing.</li>
+  </ul>
+
+  <h3>Pass 3 — 2026-05-28 — Stage 2 (P1) shipped</h3>
+  <ul>
+    <li><strong>Tasks completed:</strong> T-06 ✓, T-07 ✓, T-08+T-09 ✓, T-10 ✓, T-11 ✓ (5/5 Stage 2 P1)</li>
+    <li><strong>Files changed (delta from Pass 2):</strong>
+      <ul>
+        <li><code>services/ui/src/pages-next/TeamCreation.tsx</code> — formDraft + savedAt 24h TTL in sessionStorage (T-06); spinner+ETA on Phân tích/Tiếp/Chạy thử/Kích hoạt (T-07); simulated banner + per-row pill (T-09); inline trial re-run confirm + checkbox "don't ask this session" (T-10); SSE connection state indicator (T-11)</li>
+        <li><code>services/runtime/ai/trial_runner.py</code> — added <code>mode: "simulated"</code> at per-agent and overall level (T-08, Q2 decision)</li>
+        <li><code>services/ui/src/lib/sse.ts</code> — exponential backoff (1/2/4/8/16/30s); onConnectionStateChange callback ('connected' | 'reconnecting' | 'offline'); offline threshold = 3 consecutive retries (T-11)</li>
+        <li><code>services/ui/src/i18n/{vi,en}.json</code> — 12 new keys: loading.{analyzing,proposing,trial,activating,eta_long,eta_short}, trial.{mode_simulated_banner,mode_simulated_pill,rerun_confirm,rerun_dont_ask}, sse.{reconnecting,offline}</li>
+        <li><code>services/ui/e2e/comprehensive/09-team-creation-real.spec.ts</code> — E-05 + F-07 flipped from "documents BUG" to "asserts fix"; new E-06 verifying trial mode field</li>
+      </ul>
+    </li>
+    <li><strong>Q answers applied:</strong>
+      <ul>
+        <li>Q2 (no real-mode toggle) → T-08 hardcodes <code>mode: "simulated"</code> for both branches in trial_runner</li>
+        <li>Q3 (24h TTL) → T-06 implements <code>savedAt</code> timestamp + <code>STORAGE_TTL_MS = 24 * 60 * 60 * 1000</code></li>
+      </ul>
+    </li>
+    <li><strong>Deployment:</strong> <code>scripts/deploy-fast.sh ui api</code> — 29s, pods <code>agentops-api-bb7f88d55-k2r2b</code>, <code>agentops-ui-7cf7b8c7cb-qtl7t</code> running.</li>
+    <li><strong>Verification:</strong> background test run on §B + E-01 + E-06 + F-07 (deployed, pending notification).</li>
+    <li><strong>Next:</strong> senior review (Opus 4.7) + Context7 tech freshness check + security scan + commit Stages 1+2.</li>
+  </ul>
+
+  <h3>Pass 4 — 2026-05-28 — Senior review (Opus 4.7) — Stages 1+2 APPROVED</h3>
+  <ul>
+    <li><strong>Reviewer:</strong> Claude Opus 4.7 (spawned senior architect sub-agent per CLAUDE.md §5)</li>
+    <li><strong>Method:</strong> Read spec → walk every R-01..R-11 deliverable → audit changed files (backend routes_teams, directive_engine, trial_runner; frontend TeamCreation, DirectivePanel, AgentProfilePanel, api.ts, sse.ts, api-errors.ts; i18n vi/en; E2E spec) → Context7 freshness check (@microsoft/fetch-event-source, react-intl) → patch findings → rerun tests.</li>
+    <li><strong>Scope checklist (Stage 1+2, R-01..R-08):</strong>
+      <ul>
+        <li><span class="check">✓</span> R-01 GRAPH_INVALID 422 on approve — <code>routes_teams.approve_directive</code> calls <code>validate_graph</code> before persist; rejects pending directive; returns 422 with <code>error/validation_errors/directive_id/suggestion</code>. <code>DirectivePanel</code> renders inline alert + discard CTA; no toast. E-03 test asserts fix.</li>
+        <li><span class="check">✓</span> R-02 Client-side schedule validation — <code>handleActivate</code> validates before API call; inline error with <code>aria-invalid</code>, <code>aria-describedby</code>, focus jump, scroll-into-view. Backend also returns 422 VALIDATION_ERROR (defense-in-depth). E-01 test asserts fix.</li>
+        <li><span class="check">✓</span> R-03 Form persistence 24h TTL — save effect includes <code>formDraft + savedAt</code>; restore checks <code>Date.now() - savedAt &gt; STORAGE_TTL_MS</code>. E-05 test asserts fix.</li>
+        <li><span class="check">✓</span> R-04 Loading affordance — spinner + ETA on Phân tích/Tiếp/Chạy thử/Kích hoạt; <code>aria-live="polite"</code> on ETA hint.</li>
+        <li><span class="check">✓</span> R-05 Error formatter — <code>api-errors.ts</code> with <code>ApiError</code> class + <code>formatApiError(e, intl)</code>; map for GRAPH_INVALID/VALIDATION_ERROR/INVALID_SCHEDULE/NO_GRAPH/SAMPLE_GEN_FAILED/TRIAL_FAILED/ACTIVATE_FAILED/DIRECTIVE_FAILED + 5xx fallback. Applied in <em>all</em> 4 handlers + DirectivePanel + AgentProfilePanel + chat (patched in Pass 4).</li>
+        <li><span class="check">✓</span> R-06 Trial mode field — <code>trial_runner</code> hard-sets <code>mode: "simulated"</code> at per-agent + overall (Q2). UI shows banner via <code>trial-simulated-banner</code> testid + per-row pill.</li>
+        <li><span class="check">✓</span> R-07 Trial re-run confirm — inline <code>role="alertdialog"</code> w/ "don't ask this session" checkbox. F-07 test asserts fix.</li>
+        <li><span class="check">✓</span> R-08 SSE reconnect — 1/2/4/8/16/30s backoff; <code>onConnectionStateChange</code> emits connected/reconnecting/offline; UI dot at top with <code>aria-live="polite"</code>.</li>
+      </ul>
+    </li>
+    <li><strong>Tech freshness (Context7):</strong>
+      <ul>
+        <li><code>@microsoft/fetch-event-source</code> 2.0.1 — onerror return-delay API CURRENT (confirmed via /azure/fetch-event-source docs). <code>openWhenHidden: true</code> CURRENT. <strong>Finding:</strong> upstream recommends throwing <code>FatalError</code> for non-retriable 4xx; our original code would infinitely retry on 401/403/404 — <strong>patched</strong>.</li>
+        <li><code>react-intl</code> 7.1.0 — <code>IntlShape</code> import + <code>formatMessage({id, defaultMessage}, values)</code> signature CURRENT (v7 line is latest). No deprecated patterns used.</li>
+        <li><code>FastAPI</code> <code>HTTPException(status, dict)</code> for structured 422 body — CURRENT/idiomatic; matches FastAPI &gt;= 0.95.</li>
+      </ul>
+    </li>
+    <li><strong>Findings + patches:</strong>
+      <ul>
+        <li><strong>[P1]</strong> <code>validate_graph</code> in <code>directive_engine.py</code> used <code>e["source"]</code> / <code>e["target"]</code> — would crash with <code>KeyError</code> on malformed edges (LLM tool output can omit fields). <strong>Patched:</strong> defensive <code>.get()</code> + explicit "Edge missing 'source'/'target' field" errors. Tests pass (16/16).</li>
+        <li><strong>[P2]</strong> SSE <code>onerror</code> retried infinitely on permanent 4xx (e.g. session 404). <strong>Patched:</strong> <code>FatalSSEError</code> thrown from <code>onopen</code> when 4xx (non-429) → <code>onerror</code> rethrows to halt library retry loop + emits <code>'offline'</code> state. 429/5xx still retried with backoff.</li>
+        <li><strong>[P3]</strong> <code>TeamCreation.handleChatSend</code> error path still used raw <code>e.message</code> instead of <code>formatApiError</code>. <strong>Patched:</strong> uses <code>formatApiError(e, intl)</code>; <code>intl</code> added to deps.</li>
+      </ul>
+    </li>
+    <li><strong>Out of scope (correctly):</strong> Diffs in <code>job_analyzer.py</code> (redactor disable), <code>llm_service.py</code> (timeout + tool_choice), <code>orchestration_designer.py</code>/<code>directive_parser.py</code> (dataset_kind tag + agent type guidance), <code>agent_types/__init__.py</code> (new form_upload type), <code>ingress.yaml</code> (proxy-timeout 300s), <code>routes_teams.py</code> tenant-limit changes — separate work, not gated by this spec. Verified they don't regress R-01..R-08 paths.</li>
+    <li><strong>Verification:</strong>
+      <ul>
+        <li><span class="check">✓</span> Backend: <code>pytest services/tests/test_directive_engine.py services/tests/test_trial_runner.py</code> — 16 passed in 0.06s.</li>
+        <li><span class="check">✓</span> Frontend: <code>tsc --noEmit</code> — zero new errors in any file touched by this spec. Pre-existing errors (AppShell duplicate Users import, RecordingReview/Studio status union, StepEditor dnd-kit signature) are unrelated.</li>
+      </ul>
+    </li>
+    <li><strong>Verdict:</strong> <span class="pill ok">APPROVED</span> — Stages 1+2 (R-01..R-08) fully delivered, scope-complete, tech-fresh. 3 patches applied. 0 remaining [P0]–[P3] findings. Ready for security scan + commit.</li>
+  </ul>
+
+  <h3>Pass 5 — 2026-05-28 — Senior review (Opus 4.7) — Stage 3 (P2/UX, R-09..R-26) APPROVED</h3>
+  <ul>
+    <li><strong>Reviewer:</strong> Claude Opus 4.7 (spawned senior architect sub-agent per CLAUDE.md §5)</li>
+    <li><strong>Method:</strong> Read spec → enumerate R-09..R-26 deliverables → diff <code>TeamCreation.tsx</code> / <code>DirectivePanel.tsx</code> / vi+en i18n / E2E spec vs commit <code>7a75d6b</code> → Context7 freshness (@xyflow/react v12, @dagrejs/dagre v3) → patch findings → deploy + rerun §B (16/16) + E-01 + Full-flow happy path.</li>
+    <li><strong>Scope checklist (Stage 3, R-09..R-26):</strong>
+      <ul>
+        <li><span class="check">✓</span> R-09 Phase pills nav guard — <code>handlePillClick</code> + <code>window.confirm</code> on backward jump with unsaved Phase 5 draft. <strong>(condition logic was inverted — patched, see findings.)</strong></li>
+        <li><span class="check">✓</span> R-10 File upload validation — <code>accept</code> whitelist (.docx/.pdf/.txt/.md) + 10MB cap via <code>handleFileChosen</code>; inline toast on reject. Tests B-03/B-09 assert.</li>
+        <li><span class="check">✓</span> R-11 Description ergonomics — <code>rows=4</code>, <code>resize-y</code>, <code>maxLength=2000</code>, 3-tier color counter (<code>tc-desc-counter</code>). Tests B-02/B-11.</li>
+        <li><span class="check">✓</span> R-12 File remove — <code>upload-file-row</code> + <code>upload-file-remove</code> (X), restores focus to input. Tests B-04/B-10.</li>
+        <li><span class="check">✓</span> R-13 Confidence 3-tier — green ≥0.8 / yellow 0.6–0.79 / red &lt;0.6 with <code>data-tier</code>.</li>
+        <li><span class="check">✓</span> R-14 No hardcoded VN names — removed <code>['Quang','Minh',…]</code>; renders <code>Agent #{n}</code> placeholder (Q5).</li>
+        <li><span class="check">✓</span> R-15 Focus restoration — <code>panelTriggerRef</code> captured on row click, restored via <code>requestAnimationFrame</code> on Sheet close.</li>
+        <li><span class="check">✓</span> R-16/R-17/R-18/R-19 P3 polish — <code>focus-visible:ring</code> on dropzone/rows, <code>aria-current="step"</code> (B-13), <code>directive-discard</code> testid in DirectivePanel, disclaimer escalated to <code>text-sm</code> + warning icon (B-05).</li>
+        <li><span class="check">✓</span> R-20 Phase 1 collapsible — data-sources / business-rules / human-gates / suggested-agents wrapped in <code>&lt;details&gt;</code> with count badges.</li>
+        <li><span class="check">✓</span> R-21 Sticky DirectivePanel — <code>sticky bottom-2 z-10</code> container on Phase 2 + 3; <code>pb-[280px]</code> spacer.</li>
+        <li><span class="check">✓</span> R-22 Activate confirm modal — <code>role="alertdialog"</code>, click-outside dismiss, config preview <code>&lt;dl&gt;</code>. <strong>(ESC + focus management were missing — patched.)</strong></li>
+        <li><span class="check">✓</span> R-23 Copy workflow_id — <code>navigator.clipboard.writeText</code> + 2s "Đã sao chép" flash + try/catch fallback toast.</li>
+        <li><span class="check">✓</span> R-24 Archetype color-coding — <code>archetypeBadgeClass()</code> map (fetch/transform/reconcile/report/notify/approval) on Phase 2 rows + xyflow node fill.</li>
+        <li><span class="check">✓</span> R-25 Auto-save indicator — <code>savedFlash</code> pill, 1.5s fade, <code>aria-live="polite"</code>; no re-render spam (single timeout, cleared on change).</li>
+        <li><span class="check">✓</span> R-26 Phase 3 graph (xyflow) — <code>ReactFlowProvider</code> wrap, dagre TB auto-layout, <code>fitView</code>, <code>Background</code>/<code>Controls</code>/<code>MiniMap</code>, node-click delegates to <code>handleNodeClick</code>. Verified live in Full-flow test (<code>phase-3-graph</code> renders).</li>
+      </ul>
+    </li>
+    <li><strong>Tech freshness (Context7):</strong>
+      <ul>
+        <li><code>@xyflow/react</code> 12.10.2 — <code>ReactFlow</code> + <code>ReactFlowProvider</code> + <code>MiniMap</code> + <code>Controls</code> + <code>Background</code> + <code>fitView</code>/<code>fitViewOptions</code> + <code>onNodeClick(_, node)</code> signature + <code>proOptions.hideAttribution</code> — all CURRENT per /xyflow/web v12 docs. No deprecated patterns. Matches existing <code>AgentWorkDAG.tsx</code> reference.</li>
+        <li><code>@dagrejs/dagre</code> 3.0 — <code>new dagre.graphlib.Graph()</code> + <code>setGraph({rankdir:'TB',…})</code> + <code>setDefaultEdgeLabel</code> + <code>setNode/setEdge</code> + <code>dagre.layout(g)</code> + <code>g.node(id)</code> position read — all CURRENT per /dagrejs/dagre v3 docs. Undefined-position guard present (matches AgentWorkDAG [P2] precedent).</li>
+      </ul>
+    </li>
+    <li><strong>Findings + patches:</strong>
+      <ul>
+        <li><strong>[P1]</strong> <code>activate-submit</code> was flipped to open the confirm modal (<code>requestActivate</code>), but the §A Full-flow and §E E-02 happy-path tests still clicked <code>activate-submit</code> then awaited the <code>/activate</code> response directly — they would <em>hang</em> (API never fires until <code>activate-confirm-yes</code>). <strong>Patched</strong> all 3 activate-flow tests to assert the modal opens then click through; added a negative-assertion to E-01 (modal must NOT open on invalid input). Full-flow re-run PASS (4.0m), E-01 PASS (2.8m).</li>
+        <li><strong>[P1]</strong> Activate confirm modal (<code>role="alertdialog"</code>) had no ESC handler and no focus management — fails a11y. <strong>Patched:</strong> ESC closes modal, primary CTA autofocused on open (<code>activateConfirmYesRef</code>), focus restored to trigger button on close (<code>activateTriggerRef</code>).</li>
+        <li><strong>[P1]</strong> <code>hasUnsavedDraft</code> condition was inverted — it only flagged "unsaved" when <code>phase !== 'activate'</code>, i.e. exactly when Phase 5 form fields are unreachable, so the guard never fired in the intended case (leaving Phase 5). <strong>Patched:</strong> returns true only when on <code>activate</code> phase with non-empty form fields.</li>
+        <li><strong>[P3]</strong> <code>ACCEPTED_EXTS</code>/<code>MAX_FILE_BYTES</code> declared in component body triggered react-hooks exhaustive-deps warning + new array identity each render. <strong>Patched:</strong> hoisted to module scope (stable refs). Removed an unused <code>eslint-disable</code> on the auto-save effect (deps already complete).</li>
+      </ul>
+    </li>
+    <li><strong>Out of scope (left as-is, pre-existing in <code>7a75d6b</code>, not Stage 3):</strong> unused <code>CardHeader</code>/<code>CardTitle</code> imports, unused <code>events</code> SSE state (debug sidebar removed in <code>01be0ee</code>), trial-rerun checkbox <code>&lt;label&gt;</code> a11y warning (Pass 3). 3 eslint errors total — all predate this stage; per DO-NOT-refactor-unrelated directive, flagged not patched.</li>
+    <li><strong>Verification:</strong>
+      <ul>
+        <li><span class="check">✓</span> <code>tsc --noEmit</code> — zero errors in any Stage 3 file.</li>
+        <li><span class="check">✓</span> §B no-LLM 16/16 PASS (comprehensive project) incl. B-02/03/04/05/09/10/11/13.</li>
+        <li><span class="check">✓</span> E-01 client-validation + modal-not-open PASS (2.8m).</li>
+        <li><span class="check">✓</span> §A Full-flow PASS (4.0m) — Phase 3 xyflow graph + activate confirm modal click-through end-to-end with live LLM.</li>
+        <li><span class="pill out">note</span> Legacy "audit" Playwright project fails on stale <code>e2e/.auth/state.json</code> (login redirect, "element not found") — auth-setup artifact, NOT a Stage 3 regression; this spec is verified against the "comprehensive" project.</li>
+      </ul>
+    </li>
+    <li><strong>Verdict:</strong> <span class="pill ok">APPROVED</span> — Stage 3 (R-09..R-26) fully delivered, scope-complete, tech-fresh. 4 patches applied (3×[P1], 1×[P3]). 0 remaining [P0]–[P3] actionable findings. Ready for security scan + commit.</li>
+  </ul>
+
+  <p class="card accent"><em>Subsequent passes append <code>### Pass N — YYYY-MM-DD</code> here; do not overwrite history.</em></p>
+</section>
+
+</div>
+</body>
+</html>

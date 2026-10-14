@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Spec — Agent spec: nội dung chi tiết + trình bày Đầu vào→Thao tác→Đầu ra</title>
+<style>
+  :root{--bg:#fbfbfd;--paper:#fff;--ink:#1d1d1f;--muted:#6e6e73;--line:#e5e5ea;--accent:#0071e3;--ok:#34c759;--warn:#ff9f0a;--err:#ff3b30;--code:#f5f5f7;--p0:#ff3b30;--p1:#ff9f0a;--p2:#0071e3;--p3:#8e8e93;}
+  @media (prefers-color-scheme:dark){:root{--bg:#000;--paper:#1c1c1e;--ink:#f5f5f7;--muted:#98989d;--line:#38383a;--code:#2a2a2e;}}
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;}
+  .wrap{max-width:960px;margin:0 auto;padding:48px 24px 120px;}
+  h1{font-size:32px;letter-spacing:-.02em;margin:0 0 4px;}
+  h2{font-size:24px;margin:48px 0 12px;padding-top:16px;border-top:1px solid var(--line);}
+  h3{font-size:18px;margin:26px 0 8px;}
+  .sub{color:var(--muted);font-size:15px;}
+  .num{color:var(--muted);font-weight:600;margin-right:8px;}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px;}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top;}
+  th{color:var(--muted);font-weight:600;}
+  code{background:var(--code);padding:1px 6px;border-radius:5px;font:13px/1.4 "SF Mono",ui-monospace,monospace;}
+  pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow:auto;}
+  pre code{background:none;padding:0;font-size:12.5px;line-height:1.55;}
+  .pill{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;color:#fff;}
+  .p0{background:var(--p0);}.p1{background:var(--p1);}.p2{background:var(--p2);}.p3{background:var(--p3);}
+  .ok{background:var(--ok);}.out{background:transparent;color:var(--muted);border:1px solid var(--line);}
+  .tag{display:inline-block;font:700 12px "SF Mono",monospace;background:var(--ink);color:var(--paper);padding:1px 7px;border-radius:5px;margin-right:8px;}
+  details{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:10px 0;}
+  summary{cursor:pointer;font-weight:600;}
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0;}
+  .card.warn{border-color:var(--warn);}.card.tip{border-color:var(--accent);}
+  ul,ol{padding-left:22px;} a{color:var(--accent);text-decoration:none;}
+  nav.toc{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px 18px;font-size:14px;}
+  nav.toc ol{columns:2;margin:6px 0;}
+  .flow{font:12.5px/1.5 "SF Mono",monospace;white-space:pre;color:var(--ink);}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Agent spec: nội dung chi tiết + trình bày Đầu vào → Thao tác → Đầu ra</h1>
+<p class="sub">Mỗi agent phải <strong>đọc-là-hiểu + verify được làm đúng requirement</strong>: input gì → các thao tác cụ thể (trace BR) → output + schema. Sửa cả <strong>nội dung</strong> (operations đang skeleton) lẫn <strong>trình bày</strong>. Khởi nguồn: An Minh (<code>agent_03_transform_cqt</code>) — mission ổn nhưng operations chỉ <code>dedupe</code>, đọc không verify được.</p>
+
+<nav class="toc">
+  <strong>Mục lục</strong>
+  <ol>
+    <li><a href="#changelog">Changelog</a></li>
+    <li><a href="#context">Context</a></li>
+    <li><a href="#requirements">Requirements</a> <span class="pill out">gate</span></li>
+    <li><a href="#design">Design</a> <span class="pill out">gate</span></li>
+    <li><a href="#tasks">Tasks</a> <span class="pill out">gate</span></li>
+    <li><a href="#verification">Verification</a></li>
+    <li><a href="#open">Open Questions</a></li>
+    <li><a href="#references">References</a></li>
+    <li><a href="#reviewer">Reviewer Log</a></li>
+  </ol>
+</nav>
+
+<section id="changelog">
+  <h2><span class="num">1.</span> Changelog</h2>
+  <table><thead><tr><th>Date</th><th>Author</th><th>Change</th></tr></thead><tbody>
+    <tr><td>2026-06-04</td><td>vendor.01@frt.vn</td><td>Spec khởi tạo. User chọn <strong>spec-first cả (A) trình bày + (B) nội dung</strong>, làm đến nơi. Grounded từ data thật An Minh.</td></tr>
+    <tr><td>2026-06-04</td><td>vendor.01@frt.vn</td><td>3 gate <strong>approved</strong> + bổ sung <strong>R-06: functions + UI xử lý nhiều file / merge đầu vào</strong>. (merge op đã có ở <code>operations/merge.py</code> — concat/join + expected_parts + dedupe; cần synthesis emit + UI multi-file.)</td></tr>
+  </tbody></table>
+</section>
+
+<section id="context">
+  <h2><span class="num">2.</span> Context — 2 lớp lỗi (grounded từ An Minh)</h2>
+  <p>Data thật của <code>agent_03_transform_cqt</code> (An Minh) trong session <code>ts_1f6629ccb397</code>:</p>
+  <pre><code>mission:    "Đọc HDBR_T2604_CQT, làm sạch, lọc HĐ theo ký hiệu nhóm 'Tích hợp'
+             (JOIN DS_KyHieuHD theo BR-05), chuẩn hóa…"        ← ổn, chi tiết
+operations: [{kind:transform, params:{rules:[{type:dedupe}]}}] ← SKELETON, chỉ dedupe
+outputs:    [{name:"agent_03_transform_cqt_out", type:table}]  ← tên generic, no schema
+acceptance: [{kind:custom, expect:"BR BR-01 satisfied (manual review)"}] ← sai BR (mission nói BR-05)</code></pre>
+  <table>
+    <thead><tr><th>Lớp</th><th>Hiện trạng (file:line)</th></tr></thead>
+    <tbody>
+      <tr><td><strong>(B) Nội dung rỗng</strong></td><td><code>spec_generator._skeleton_op</code> sinh 1 op <code>dedupe</code> khi analyzer không có <code>detailed_operations</code> → spec "đầy hình thức, rỗng nội dung". Mission nói lọc/JOIN/chuẩn hóa nhưng operations không phản ánh.</td></tr>
+      <tr><td><strong>(B) Mất description</strong></td><td><code>_operation_from_detailed</code> map <code>detailed_operations</code>→op nhưng <strong>bỏ field <code>description</code></strong>; <code>operation_kinds.schema.json</code> <strong>không có</strong> field description trên op → không lưu được mô tả người-đọc.</td></tr>
+      <tr><td><strong>(A) Trình bày sai/sơ sài</strong></td><td>Tab Hồ sơ (<code>AgentProfilePanel</code>) hiển thị mission tổng của team (3 giai đoạn/4 kiểm tra), không phải vai trò riêng agent. Không có view <strong>Đầu vào → Thao tác → Đầu ra</strong>. Tab Đặc tả là form thô, content skeleton.</td></tr>
+      <tr><td><strong>Acceptance generic</strong></td><td>AC trỏ <code>BR-01 (manual review)</code> chung chung, không trace đúng BR mà operation thực hiện.</td></tr>
+    </tbody>
+  </table>
+  <div class="card warn"><strong>Hệ quả:</strong> user "đọc không hiểu agent làm gì, có đúng yêu cầu không" — đúng, vì operations không phản ánh requirement + trình bày không tách Input/Thao tác/Output. Đây là vấn đề agent-fidelity ("capture detail as parameters, not labels") chưa triệt để — skeleton fallback (Bug B) là stopgap.</div>
+</section>
+
+<section id="requirements">
+  <h2><span class="num">3.</span> Requirements <span class="pill out">approval gate</span></h2>
+
+  <details open><summary><span class="tag">R-01</span><span class="pill p0">P0</span> (B) Operations sinh ra CHI TIẾT, phản ánh requirement</summary>
+    <p>Thay skeleton bằng <strong>operation-synthesis per-agent</strong>: cho mission + business_rules liên quan + data_sources + inputs/outputs → LLM sinh chuỗi <code>operations</code> đúng thứ tự, có params thật (vd <code>transform</code> lọc theo ký hiệu, <code>reconcile/merge</code> JOIN DS_KyHieuHD theo BR-05, <code>transform</code> chuẩn hóa cột). Validate fail-closed + repair-retry (tái dùng máy Wave-1). <strong>KHÔNG bao giờ</strong> rơi về <code>dedupe</code> câm — nếu không sinh được thì op marker <code>needs_detail</code> hiển thị rõ.</p>
+  </details>
+
+  <details open><summary><span class="tag">R-02</span><span class="pill p1">P1</span> (B) Mỗi operation có <code>description</code> + <code>source_br</code></summary>
+    <p>Thêm field optional <code>description</code> (1 câu người-đọc) + <code>source_br</code> vào op schema; <code>_operation_from_detailed</code> + synthesis carry qua. Mô tả trace về BR mà op thực hiện → verify được.</p>
+  </details>
+
+  <details open><summary><span class="tag">R-03</span><span class="pill p1">P1</span> Mission = vai trò RIÊNG của agent (không phải mission team)</summary>
+    <p>Mission hiển thị phải là việc của agent đó (An Minh = "lọc + chuẩn hóa CQT"), không phải tóm tắt 3-giai-đoạn của cả team. Sửa nguồn (orchestration/composer) nếu đang gán nhầm.</p>
+  </details>
+
+  <details open><summary><span class="tag">R-04</span><span class="pill p1">P1</span> (A) UI <strong>Đầu vào → Thao tác → Đầu ra</strong> readable</summary>
+    <p>Agent detail render 3 khối rõ: <strong>Đầu vào</strong> (tên/loại/nguồn/schema), <strong>Thao tác</strong> (danh sách đánh số, mỗi op = description người-đọc + kind + params chính + BR), <strong>Đầu ra</strong> (tên/loại/schema). User nhìn là verify được. Nếu op thiếu description → sinh mô tả từ kind+params (fallback hiển thị).</p>
+  </details>
+
+  <details open><summary><span class="tag">R-05</span><span class="pill p1">P1</span> Acceptance trace đúng BR + verify được</summary>
+    <p>Acceptance_criteria trỏ đúng BR mà operations thực hiện (không generic BR-01), + output có schema để check. Mọi BR agent tham chiếu phải có AC phủ (enforce BR coverage — đã có ở agent-fidelity R-02, siết lại).</p>
+  </details>
+
+  <details open><summary><span class="tag">R-06</span><span class="pill p1">P1</span> Functions + UI xử lý NHIỀU FILE / merge đầu vào (user-added)</summary>
+    <p><strong>Functions:</strong> input <code>file[]</code> (nhiều file, vd 6 file CQT) → synthesis PHẢI emit op <code>merge</code> đầu chuỗi với params thật (<code>mode:concat, expected_parts:N, on_missing_part:fail, dedupe_key</code>) — merge op đã có (<code>operations/merge.py</code>), chỉ cần sinh đúng + describe rõ. <strong>UI:</strong> khối <strong>Đầu vào</strong> cho upload/quản lý nhiều file + hiển thị config merge (số phần mong đợi, khóa dedupe); <strong>Thao tác</strong> show bước "Gộp N file…". Đầu vào file[] phải đọc-hiểu là gộp mấy file, gộp kiểu gì.</p>
+  </details>
+</section>
+
+<section id="design">
+  <h2><span class="num">4.</span> Design <span class="pill out">approval gate</span></h2>
+  <div class="card tip"><strong>Thesis:</strong> (B) là gốc — content phải đúng trước, (A) trình bày sau mới có nghĩa. Tái dùng máy Wave-1 (<code>spec_edit_proposer</code>: forced tool_use + jsonschema fail-closed + repair-retry) cho <strong>operation-synthesis</strong>, không xây LLM-call mới. Tech: Anthropic tool_use đã Context7-verify ở Wave-1 (strict KHÔNG dùng vì schema op lỏng — forced tool_choice + jsonschema là gate). Không thêm external dependency.</p></div>
+
+  <h3>4.1 Op schema + mapping (R-02)</h3>
+  <p><code>operation_kinds.schema.json</code>: thêm op field optional <code>description</code> (string) + <code>source_br</code> (array). <code>spec_generator._operation_from_detailed</code>: carry <code>description</code> (từ <code>detailed_operations[].description</code>) + <code>source_br</code> qua op. Backward-compat (optional).</p>
+
+  <h3>4.2 Operation synthesis (R-01) — lõi</h3>
+  <pre class="flow">spec_generator (per processing agent):
+  detailed_operations cho agent này ĐỦ chi tiết?
+    ─ có  → _operation_from_detailed (carry description/source_br)
+    ─ không → synthesize_agent_operations(mission, related_BRs, data_sources, inputs, outputs)
+                LLM tool_use (forced) → ops[] {id,kind,params,description,source_br}
+                jsonschema validate (fail-closed) + repair-retry (1 lần)
+                ─ ok      → dùng
+                ─ vẫn fail → 1 op marker {kind:detect, id:needs_detail,
+                              params:{checks:[{id:needs_detail, predicate:"expr: False",
+                              severity:"error"}]}, description:"⚠ Chưa sinh được chi tiết — cần bổ sung"}
+                              (HIỂN THỊ rõ, KHÔNG câm)</pre>
+  <p><code>synthesize_agent_operations</code> (module mới, tái dùng plumbing <code>spec_edit_proposer</code>): prompt nêu vocabulary 7-kind + yêu cầu "mỗi op có params thật + description trace BR; KHÔNG nhãn mơ hồ; predicate/công thức là <code>expr:</code>". Redaction policy như spec_gen.</p>
+
+  <h3>4.3 Mission/role riêng (R-03)</h3>
+  <p>Audit <code>orchestration_designer</code> / <code>team_composer</code>: đảm bảo <code>agent.mission</code> = vai trò riêng (đã thấy spec.mission đúng riêng → khả năng UI/card lấy nhầm nguồn team-summary). Sửa để Hồ sơ hiển thị spec.mission của agent.</p>
+
+  <h3>4.4 UI Đầu vào → Thao tác → Đầu ra (R-04)</h3>
+  <ul>
+    <li>Component <code>AgentIОFlow</code> (tab Hồ sơ hoặc khối trên cùng Đặc tả): fetch spec → render 3 khối. <strong>Thao tác</strong> = <code>operations</code> đánh số: <code>«description» · kind · params chính · [BR-xx]</code>. Thiếu description → <code>describeOp(kind,params)</code> sinh câu VN ("Gộp N file", "Lọc theo …", "Đối soát … theo khóa …").</li>
+    <li>Đầu vào/Đầu ra: tên + type + source + schema (nếu có). Acceptance: liệt kê AC + BR phủ.</li>
+  </ul>
+
+  <h3>4.5 Acceptance trace (R-05)</h3>
+  <p>Synthesis + assembler sinh AC trỏ đúng BR mà ops thực hiện (gom <code>source_br</code> từ ops) + output_schema check; enforce mọi BR có AC phủ (cảnh báo nếu thiếu).</p>
+</section>
+
+<section id="tasks">
+  <h2><span class="num">5.</span> Tasks <span class="pill out">approval gate</span></h2>
+  <table>
+    <thead><tr><th>ID</th><th>Task</th><th>Dep</th></tr></thead>
+    <tbody>
+      <tr><td><strong>T1</strong></td><td>Schema: op <code>description</code>+<code>source_br</code> (optional) + validator/tests</td><td>—</td></tr>
+      <tr><td><strong>T2</strong></td><td><code>synthesize_agent_operations</code> (LLM tool_use + jsonschema + repair; mock det.) + tests</td><td>T1</td></tr>
+      <tr><td><strong>T3</strong></td><td><code>spec_generator</code>: wire synthesis thay skeleton; <code>_operation_from_detailed</code> carry description/source_br; AC trace BR</td><td>T1,T2</td></tr>
+      <tr><td><strong>T4</strong></td><td>Mission/role riêng (audit + fix orchestration/composer + UI nguồn mission)</td><td>—</td></tr>
+      <tr><td><strong>T5</strong></td><td>UI <code>AgentIOFlow</code> Đầu vào→Thao tác→Đầu ra + <code>describeOp</code> fallback</td><td>T3</td></tr>
+      <tr><td><strong>T6</strong></td><td>Tests: synthesis content, schema, mapping, AC trace, UI render; regen An Minh → ops chi tiết</td><td>T1–T5</td></tr>
+      <tr><td><strong>T7</strong></td><td>Senior review (Opus) + scope + tech freshness</td><td>T6</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="verification">
+  <h2><span class="num">6.</span> Verification</h2>
+  <table>
+    <thead><tr><th>Acceptance</th><th>Cách kiểm</th></tr></thead>
+    <tbody>
+      <tr><td>R-01 ops chi tiết</td><td>Regen An Minh → operations gồm ≥ lọc-theo-ký-hiệu + JOIN DS_KyHieuHD + chuẩn-hóa (không chỉ dedupe); không có skeleton câm</td></tr>
+      <tr><td>R-02 description/BR</td><td>Mỗi op có description + source_br; schema validate pass</td></tr>
+      <tr><td>R-03 mission riêng</td><td>Hồ sơ An Minh hiển thị vai trò riêng, không phải mission 3-giai-đoạn của team</td></tr>
+      <tr><td>R-04 UI I→T→O</td><td>Agent detail có 3 khối Đầu vào/Thao tác/Đầu ra đọc-hiểu; op thiếu description vẫn có câu mô tả</td></tr>
+      <tr><td>R-05 AC trace</td><td>AC trỏ đúng BR ops thực hiện; output có schema; BR coverage đủ</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="open">
+  <h2><span class="num">7.</span> Open Questions</h2>
+  <ol>
+    <li>Synthesis chạy lúc <strong>finalize team</strong> (tự động) hay <strong>on-demand</strong> per agent (user bấm "sinh chi tiết")? Đề xuất: tự động lúc finalize + cho phép re-synthesize qua chat.</li>
+    <li>Khi nào coi <code>detailed_operations</code> "đủ chi tiết" vs cần synthesize? Ngưỡng: &gt; 1 op và mỗi op có params thực (không chỉ dedupe rỗng)?</li>
+    <li><code>needs_detail</code> marker: chặn activate hay chỉ cảnh báo? Đề xuất: cảnh báo + trial fail (không activate được agent rỗng).</li>
+  </ol>
+</section>
+
+<section id="references">
+  <h2><span class="num">8.</span> References</h2>
+  <ul>
+    <li>Data: <code>agent_03_transform_cqt</code> (An Minh) session <code>ts_1f6629ccb397</code> — mission ổn, operations skeleton.</li>
+    <li>Code: <code>spec_generator._skeleton_op/_operation_from_detailed/_assemble_spec_from_analysis</code>, <code>job_analyzer</code> ANALYSIS_TOOL_SCHEMA.detailed_operations{kind,description,params_sketch}, <code>operation_kinds.schema.json</code> (op required id/kind/params, chưa có description), <code>AgentProfilePanel</code>/<code>AgentSpecForm</code>.</li>
+    <li>Tái dùng: <code>spec_edit_proposer</code> (Wave-1 tool_use + jsonschema + repair) — spec <code>llm-agent-edit-spec-reproposal.html</code>. Agent-fidelity gốc: <code>agent-fidelity-capture-execute-verify.html</code> (R-02 BR coverage, R-03 ops).</li>
+  </ul>
+</section>
+
+<section id="reviewer">
+  <h2><span class="num">9.</span> Reviewer Log</h2>
+  <p class="sub">Append-only.</p>
+  <h3>Pass 2 — 2026-06-04 — comprehensive multi-source audit + fix</h3>
+  <p>Triggered bởi feedback "đi từng bước bước nào cũng gặp vấn đề" → audit hệ thống (2 agent: backend gen 18 finding, UI presentation 10 finding) thay vì vá lẻ. <strong>3 P0 — đối soát multi-source hỏng ngầm</strong>: (1) <code>_input_from_sources</code> chỉ lấy <code>data_sources[0]</code> → agent 2 nguồn chỉ có 1 input → đổi thành <code>_inputs_from_sources</code> (1 input/nguồn, slug dedup); (2) <code>reconcile</code> set <code>left_ref==right_ref</code> (so nguồn với chính nó, luôn "khớp") → bind 2 input phân biệt + validator chặn self-reconcile; (3) <code>merge</code> thiếu <code>expected_parts</code> thật ("Gộp 1 file") → lấy file_count nguồn / <code>len(inputs)</code>, omit khi không biết (không bịa "1"). <strong>P1</strong>: bỏ filter giả <code>keep_rows expr:True</code> (placeholder no-op gây hiểu nhầm) · bỏ <code>break</code> ở AC dedupe_key (cover mọi key) · route theo archetype (reconcile/detect/report/fetch/aggregate → synthesizer role-op, không còn mọi agent chung 1 chuỗi generic) · validator validate <code>left_ref/right_ref</code> resolution. <strong>Senior review (Opus 4.8): APPROVED</strong> — tự fix thêm [P1] <code>dag_validator</code> crash trên list <code>input_ref</code> (TypeError unhashable lúc activate), [P1] degenerate 1-source reconcile silent-green → reject, [P2] dup AC-id khi lặp dedupe_key. Backend↔UI contract: <code>input_ref</code> giờ có thể là <code>string|string[]</code> → widen type + <code>AgentIOFlow.findMergeForInput</code> match list + <code>AgentSpecRows</code> render list read-only (không phá wiring khi edit). UI agent: 9+ i18n key thiếu, params editor (expected_parts/dedupe_key/source_br/ac.kind editable), op.id read-only, +<code>aggregate</code> dropdown, card refresh sau edit (1 mission). Tests: <strong>523 backend + 42 UI passed</strong>; tsc clean. <strong>Team An Minh (gen bằng code cũ) vẫn cần re-propose để hưởng fix</strong> (persisted data, forward-looking).</p>
+  <h3>Pass 1 — 2026-06-04 — implemented + senior review</h3>
+  <p>3 gate approved + R-06. Implemented (A)+(B): op schema <code>description</code>/<code>source_br</code> · <code>operation_synthesizer</code> (archetype-aware, file[]→merge, validate+repair, never-silent <code>needs_detail</code>) thay skeleton · <code>spec_generator</code> mission RIÊNG agent + carry description + BR trace + LLM prompt · UI <code>AgentIOFlow</code> Đầu vào→Thao tác→Đầu ra + <code>describeOp</code> fallback + multi-file/merge surface. <strong>Senior review (Opus 4.8): APPROVED</strong> — patched [P1] <code>needs_detail</code> input_ref khi no-input (luôn schema-valid), [P2] +8 test AgentIOFlow (describeOp/needs_detail/null-safe), [P3] 9 i18n key en/vi + xoá dead <code>_skeleton_op</code>. An Minh regen → 4 op chi tiết (Gộp 6 file→Làm sạch→Lọc[BR-05]→Chuẩn hóa), AC trace BR-05. Tests: 109 backend + 21 UI passed; tsc clean. <strong>Team đã tạo (skeleton cũ) cần regen để hưởng fix</strong> (forward-looking, đúng Open-Q).</p>
+
+  <h3>Pass 0 — 2026-06-04 — spec draft</h3>
+  <p>Spec khởi tạo, chờ approval 3 gate. Tech tái dùng Wave-1 (Context7-verified). Chưa code.</p>
+</section>
+
+</div>
+</body>
+</html>

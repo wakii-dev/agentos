@@ -1,0 +1,918 @@
+{
+  "steps": [
+    {
+      "step": 1,
+      "phase": "Danh mục",
+      "intent": "Mở danh mục quy trình, tìm \"Usecase 1 — Retail price intelligence\"",
+      "expect": "Thấy đội trong danh sách",
+      "result": "pass",
+      "note": "Đội có trong danh mục",
+      "startedAt": "2026-09-30T09:25:56.450Z",
+      "uiMs": 758,
+      "budgetMs": 3000,
+      "verdict": "ok",
+      "url": "/workflows",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/templates",
+          "status": 200,
+          "ms": 5,
+          "bytes": -358
+        },
+        {
+          "method": "GET",
+          "path": "/api/tenants",
+          "status": 200,
+          "ms": 51,
+          "bytes": 596
+        },
+        {
+          "method": "GET",
+          "path": "/api/approvals",
+          "status": 200,
+          "ms": 59,
+          "bytes": 116
+        },
+        {
+          "method": "GET",
+          "path": "/api/departments",
+          "status": 200,
+          "ms": 21,
+          "bytes": 1817
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows",
+          "status": 200,
+          "ms": 21,
+          "bytes": 5841
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/bank.reconciliation.v1",
+          "status": 200,
+          "ms": 38,
+          "bytes": 8191
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/cross_domain.fptshop_overview.v1",
+          "status": 200,
+          "ms": 45,
+          "bytes": 4481
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/contract_review.s4.v1",
+          "status": 200,
+          "ms": 53,
+          "bytes": 6132
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/customer_support.s5.v1",
+          "status": 200,
+          "ms": 54,
+          "bytes": 5148
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/finance.tax_reconciliation.v2",
+          "status": 200,
+          "ms": 65,
+          "bytes": 16853
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/finance.tax_reconciliation.v1",
+          "status": 200,
+          "ms": 65,
+          "bytes": 13800
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/hr.payroll_anomaly.v1",
+          "status": 200,
+          "ms": 73,
+          "bytes": 5959
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/hr.performance_review.v1",
+          "status": 200,
+          "ms": 73,
+          "bytes": 4256
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/hr.recruitment_screening.v1",
+          "status": 200,
+          "ms": 77,
+          "bytes": 4813
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/loss_detection.s3.v1",
+          "status": 200,
+          "ms": 93,
+          "bytes": 5606
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/usecase1_price_intel",
+          "status": 200,
+          "ms": 93,
+          "bytes": 27817
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/usecase2_quality_audit",
+          "status": 200,
+          "ms": 97,
+          "bytes": 31565
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows",
+          "status": 200,
+          "ms": 35,
+          "bytes": 643
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/01-before.png",
+        "after": "screens/01-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /approvals",
+          "calls": 1,
+          "totalMs": 45,
+          "avgMs": 45
+        },
+        {
+          "handler": "GET /tenants",
+          "calls": 1,
+          "totalMs": 27,
+          "avgMs": 27
+        },
+        {
+          "handler": "GET /workflows",
+          "calls": 2,
+          "totalMs": 25,
+          "avgMs": 13
+        },
+        {
+          "handler": "GET /departments",
+          "calls": 1,
+          "totalMs": 11,
+          "avgMs": 11
+        }
+      ],
+      "vitals": [
+        {
+          "name": "TTFB",
+          "value": 3.199999988079071,
+          "rating": "good",
+          "page": "/workflows"
+        },
+        {
+          "name": "FCP",
+          "value": 156,
+          "rating": "good",
+          "page": "/workflows"
+        },
+        {
+          "name": "LCP",
+          "value": 704,
+          "rating": "good",
+          "page": "/workflows"
+        },
+        {
+          "name": "CLS",
+          "value": 0.0000971923325778035,
+          "rating": "good",
+          "page": "/workflows"
+        }
+      ],
+      "hints": [
+        {
+          "kind": "n-plus-one",
+          "severity": "P2",
+          "message": "GET /workflows/{wf_id} gọi 12 lần với id khác nhau trong 1 bước (N+1) — gợi ý 1 API lấy danh sách kèm chi tiết"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "phase": "Chạy đội",
+      "intent": "Mở trình chạy của đội",
+      "expect": "Thấy bước tham số và nút \"Tiếp theo\"",
+      "result": "pass",
+      "note": "",
+      "startedAt": "2026-09-30T09:26:01.319Z",
+      "uiMs": 483,
+      "budgetMs": 3000,
+      "verdict": "ok",
+      "url": "/workflows/usecase1_price_intel/run",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/templates/usecase1_price_intel/run",
+          "status": 200,
+          "ms": 3,
+          "bytes": -358
+        },
+        {
+          "method": "GET",
+          "path": "/api/tenants",
+          "status": 200,
+          "ms": 58,
+          "bytes": 596
+        },
+        {
+          "method": "GET",
+          "path": "/api/approvals",
+          "status": 200,
+          "ms": 63,
+          "bytes": 116
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/usecase1_price_intel",
+          "status": 200,
+          "ms": 67,
+          "bytes": 27817
+        },
+        {
+          "method": "GET",
+          "path": "/api/portal-catalog",
+          "status": 200,
+          "ms": 67,
+          "bytes": 1025
+        },
+        {
+          "method": "GET",
+          "path": "/api/sessions",
+          "status": 200,
+          "ms": 109,
+          "bytes": 116
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/02-before.png",
+        "after": "screens/02-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /sessions",
+          "calls": 1,
+          "totalMs": 99,
+          "avgMs": 99
+        },
+        {
+          "handler": "GET /portal-catalog",
+          "calls": 1,
+          "totalMs": 52,
+          "avgMs": 52
+        },
+        {
+          "handler": "GET /approvals",
+          "calls": 1,
+          "totalMs": 39,
+          "avgMs": 39
+        },
+        {
+          "handler": "GET /tenants",
+          "calls": 1,
+          "totalMs": 17,
+          "avgMs": 17
+        }
+      ],
+      "vitals": [
+        {
+          "name": "TTFB",
+          "value": 1.800000011920929,
+          "rating": "good",
+          "page": "/workflows/usecase1_price_intel/run"
+        },
+        {
+          "name": "FCP",
+          "value": 120,
+          "rating": "good",
+          "page": "/workflows/usecase1_price_intel/run"
+        },
+        {
+          "name": "LCP",
+          "value": 488,
+          "rating": "good",
+          "page": "/workflows/usecase1_price_intel/run"
+        },
+        {
+          "name": "CLS",
+          "value": 0.0000927824378831233,
+          "rating": "good",
+          "page": "/workflows/usecase1_price_intel/run"
+        }
+      ],
+      "hints": []
+    },
+    {
+      "step": 3,
+      "phase": "Chạy đội",
+      "intent": "Bấm \"Tiếp theo\" (đội không cần tham số)",
+      "expect": "Sang bước xác nhận, có nút \"Bắt đầu chạy\"",
+      "result": "pass",
+      "note": "",
+      "startedAt": "2026-09-30T09:26:05.993Z",
+      "uiMs": 294,
+      "budgetMs": 1500,
+      "verdict": "ok",
+      "url": "/workflows/usecase1_price_intel/run",
+      "requests": [],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/03-before.png",
+        "after": "screens/03-after.png"
+      },
+      "server": [],
+      "vitals": [
+        {
+          "name": "INP",
+          "value": 56,
+          "rating": "good",
+          "page": "/workflows/usecase1_price_intel/run"
+        }
+      ],
+      "hints": []
+    },
+    {
+      "step": 4,
+      "phase": "Chạy đội",
+      "intent": "Bấm \"Bắt đầu chạy\"",
+      "expect": "POST /api/runs trả run_id",
+      "result": "pass",
+      "note": "run_id run_40570aad4c9043c0",
+      "startedAt": "2026-09-30T09:26:12.502Z",
+      "uiMs": 331,
+      "budgetMs": 5000,
+      "verdict": "ok",
+      "url": "/runs/run_40570aad4c9043c0",
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/runs",
+          "status": 200,
+          "ms": 92,
+          "bytes": 225
+        },
+        {
+          "method": "GET",
+          "path": "/api/runs/run_40570aad4c9043c0",
+          "status": 200,
+          "ms": 19,
+          "bytes": 825
+        },
+        {
+          "method": "GET",
+          "path": "/api/runs/run_40570aad4c9043c0/agent-work",
+          "status": 200,
+          "ms": 40,
+          "bytes": 7135
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/04-before.png",
+        "after": "screens/04-after.png"
+      },
+      "server": [
+        {
+          "handler": "POST /runs",
+          "calls": 1,
+          "totalMs": 67,
+          "avgMs": 67
+        },
+        {
+          "handler": "GET /health",
+          "calls": 1,
+          "totalMs": 0,
+          "avgMs": 0
+        }
+      ],
+      "vitals": [],
+      "hints": []
+    },
+    {
+      "step": 5,
+      "phase": "Theo dõi",
+      "intent": "Mở chi tiết lần chạy, chờ tới khi xong",
+      "expect": "Trạng thái \"Hoàn tất / Thành công\"",
+      "result": "pass",
+      "note": "Trạng thái: Thành công",
+      "startedAt": "2026-09-30T09:26:19.464Z",
+      "uiMs": 443,
+      "budgetMs": 90000,
+      "verdict": "ok",
+      "url": "/runs/run_40570aad4c9043c0",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/runs/run_40570aad4c9043c0",
+          "status": 200,
+          "ms": 3,
+          "bytes": -358
+        },
+        {
+          "method": "GET",
+          "path": "/api/approvals",
+          "status": 200,
+          "ms": 15,
+          "bytes": 116
+        },
+        {
+          "method": "GET",
+          "path": "/api/tenants",
+          "status": 200,
+          "ms": 18,
+          "bytes": 596
+        },
+        {
+          "method": "GET",
+          "path": "/api/runs/run_40570aad4c9043c0",
+          "status": 200,
+          "ms": 25,
+          "bytes": 86412
+        },
+        {
+          "method": "GET",
+          "path": "/api/runs/run_40570aad4c9043c0/agent-work",
+          "status": 200,
+          "ms": 35,
+          "bytes": 39215
+        },
+        {
+          "method": "GET",
+          "path": "/api/runs/run_40570aad4c9043c0/events",
+          "status": 0,
+          "ms": 62,
+          "bytes": null,
+          "failure": "net::ERR_ABORTED"
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/05-before.png",
+        "after": "screens/05-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /tenants",
+          "calls": 1,
+          "totalMs": 10,
+          "avgMs": 10
+        },
+        {
+          "handler": "GET /approvals",
+          "calls": 1,
+          "totalMs": 7,
+          "avgMs": 7
+        }
+      ],
+      "vitals": [
+        {
+          "name": "TTFB",
+          "value": 1.699999988079071,
+          "rating": "good",
+          "page": "/runs/run_40570aad4c9043c0"
+        },
+        {
+          "name": "FCP",
+          "value": 108,
+          "rating": "good",
+          "page": "/runs/run_40570aad4c9043c0"
+        },
+        {
+          "name": "LCP",
+          "value": 624,
+          "rating": "good",
+          "page": "/runs/run_40570aad4c9043c0"
+        },
+        {
+          "name": "CLS",
+          "value": 0.0000971923325778035,
+          "rating": "good",
+          "page": "/runs/run_40570aad4c9043c0"
+        }
+      ],
+      "hints": []
+    },
+    {
+      "step": 6,
+      "phase": "Kiểm kết quả",
+      "intent": "Đối chiếu dữ liệu đầu ra với đáp án (golden)",
+      "expect": "Mọi tiêu chí dữ liệu + trạng thái run khớp đáp án",
+      "result": "pass",
+      "note": "5/5 tiêu chí khớp",
+      "startedAt": "2026-09-30T09:26:24.442Z",
+      "uiMs": 36,
+      "budgetMs": 5000,
+      "verdict": "ok",
+      "url": "/runs/run_40570aad4c9043c0",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/runs/run_40570aad4c9043c0",
+          "status": 200,
+          "ms": 29,
+          "bytes": 86105,
+          "via": "api"
+        },
+        {
+          "method": "GET",
+          "path": "/api/runs/run_40570aad4c9043c0",
+          "status": 200,
+          "ms": 20,
+          "bytes": 86412
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/06-before.png",
+        "after": "screens/06-after.png"
+      },
+      "server": [],
+      "vitals": [
+        {
+          "name": "LCP",
+          "value": 1508,
+          "rating": "good",
+          "page": "/runs/run_40570aad4c9043c0"
+        }
+      ],
+      "hints": []
+    },
+    {
+      "step": 7,
+      "phase": "Kiểm đội agent",
+      "intent": "Kiểm từng agent: trạng thái, archetype, DAG, thời gian",
+      "expect": "12 agent đều thành công",
+      "result": "pass",
+      "note": "Đội đạt · chậm nhất report 49 ms",
+      "startedAt": "2026-09-30T09:26:31.223Z",
+      "uiMs": 36,
+      "budgetMs": 5000,
+      "verdict": "ok",
+      "url": "/runs/run_40570aad4c9043c0",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/runs/run_40570aad4c9043c0/agent-work",
+          "status": 200,
+          "ms": 31,
+          "bytes": 39016,
+          "via": "api"
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/07-before.png",
+        "after": "screens/07-after.png"
+      },
+      "server": [],
+      "vitals": [],
+      "hints": []
+    },
+    {
+      "step": 8,
+      "phase": "Kiểm kết quả",
+      "intent": "Tải file báo cáo của lần chạy",
+      "expect": "Có ≥ 1 file CSV, đọc được, có dữ liệu",
+      "result": "pass",
+      "note": "price_intelligence_report.csv · 3 dòng",
+      "startedAt": "2026-09-30T09:26:37.203Z",
+      "uiMs": 65,
+      "budgetMs": 5000,
+      "verdict": "ok",
+      "url": "/runs/run_40570aad4c9043c0",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/runs/run_40570aad4c9043c0/artifacts",
+          "status": 200,
+          "ms": 8,
+          "bytes": 260,
+          "via": "api"
+        },
+        {
+          "method": "GET",
+          "path": "/api/artifacts/10/download",
+          "status": 200,
+          "ms": 54,
+          "bytes": 159,
+          "via": "api"
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/08-before.png",
+        "after": "screens/08-after.png"
+      },
+      "server": [],
+      "vitals": [],
+      "hints": []
+    }
+  ],
+  "findings": [
+    {
+      "kind": "perf",
+      "severity": "P2",
+      "step": 1,
+      "message": "GET /workflows/{wf_id} gọi 12 lần với id khác nhau trong 1 bước (N+1) — gợi ý 1 API lấy danh sách kèm chi tiết",
+      "evidence": {
+        "hint": "n-plus-one"
+      }
+    }
+  ],
+  "checks": [
+    {
+      "id": "RUN-status",
+      "group": "requirement",
+      "title": "Run kết thúc thành công (API)",
+      "pass": true,
+      "expected": "succeeded",
+      "actual": "succeeded",
+      "step": 6
+    },
+    {
+      "id": "UC1-R1",
+      "group": "data",
+      "title": "Danh mục sau làm sạch + khử trùng = 6 SKU",
+      "pass": true,
+      "expected": "P001,P002,P003,P004,P005,P006",
+      "actual": "P001,P002,P003,P004,P005,P006",
+      "step": 6
+    },
+    {
+      "id": "UC1-R2",
+      "group": "data",
+      "title": "P004 quy đổi 240 USD → 6.000.000 VND (±1đ)",
+      "pass": true,
+      "expected": "6000000",
+      "actual": "6000000",
+      "step": 6
+    },
+    {
+      "id": "UC1-R3",
+      "group": "data",
+      "title": "Chỉ P005 bị đánh dấu tăng giá bất thường (+60% > 20%)",
+      "pass": true,
+      "expected": "P005",
+      "actual": "P005",
+      "step": 6
+    },
+    {
+      "id": "UC1-R4",
+      "group": "requirement",
+      "title": "Có báo cáo giá cuối (price_report)",
+      "pass": true,
+      "expected": "có",
+      "actual": "có",
+      "step": 6
+    },
+    {
+      "id": "AG-count",
+      "group": "agent",
+      "title": "Số agent trong đội",
+      "pass": true,
+      "expected": "12",
+      "actual": "12",
+      "step": 7
+    },
+    {
+      "id": "AG-status",
+      "group": "agent",
+      "title": "Mọi agent chạy thành công",
+      "pass": true,
+      "expected": "0 agent lỗi/treo",
+      "actual": "0 agent lỗi/treo",
+      "step": 7
+    },
+    {
+      "id": "AG-archetype",
+      "group": "agent",
+      "title": "Mỗi agent thuộc 1 archetype hợp lệ (taxonomy)",
+      "pass": true,
+      "expected": "tất cả hợp lệ",
+      "actual": "tất cả hợp lệ",
+      "step": 7
+    },
+    {
+      "id": "AG-dag",
+      "group": "agent",
+      "title": "DAG nối đúng (không phụ thuộc agent không tồn tại)",
+      "pass": true,
+      "expected": "không có cạnh treo",
+      "actual": "không có cạnh treo",
+      "step": 7
+    },
+    {
+      "id": "ART-csv",
+      "group": "artifact",
+      "title": "Có file báo cáo CSV",
+      "pass": true,
+      "expected": "có file .csv",
+      "actual": "price_intelligence_report.csv",
+      "step": 8
+    },
+    {
+      "id": "ART-read",
+      "group": "artifact",
+      "title": "File CSV tải được và có dòng dữ liệu",
+      "pass": true,
+      "expected": "≥ 1 dòng dữ liệu",
+      "actual": "HTTP 200 · 3 dòng",
+      "step": 8
+    }
+  ],
+  "agents": [
+    {
+      "id": "ingest_a",
+      "name": "An Nhập A",
+      "archetype": "fetch",
+      "status": "succeeded",
+      "dependsOn": [],
+      "ms": 9,
+      "sharePct": 5
+    },
+    {
+      "id": "ingest_b",
+      "name": "An Nhập B",
+      "archetype": "fetch",
+      "status": "succeeded",
+      "dependsOn": [],
+      "ms": 19,
+      "sharePct": 10
+    },
+    {
+      "id": "clean",
+      "name": "An Gộp Nguồn",
+      "archetype": "transform",
+      "status": "succeeded",
+      "dependsOn": [
+        "ingest_a",
+        "ingest_b"
+      ],
+      "ms": 7,
+      "sharePct": 4
+    },
+    {
+      "id": "normalize_currency",
+      "name": "An Quy Đổi",
+      "archetype": "transform",
+      "status": "succeeded",
+      "dependsOn": [
+        "clean"
+      ],
+      "ms": 20,
+      "sharePct": 11
+    },
+    {
+      "id": "dedupe",
+      "name": "An Khử Trùng",
+      "archetype": "transform",
+      "status": "succeeded",
+      "dependsOn": [
+        "normalize_currency"
+      ],
+      "ms": 10,
+      "sharePct": 5
+    },
+    {
+      "id": "categorize",
+      "name": "An Phân Loại",
+      "archetype": "transform",
+      "status": "succeeded",
+      "dependsOn": [
+        "dedupe"
+      ],
+      "ms": 9,
+      "sharePct": 5
+    },
+    {
+      "id": "aggregate_by_category",
+      "name": "An Tổng Hợp",
+      "archetype": "transform",
+      "status": "succeeded",
+      "dependsOn": [
+        "categorize"
+      ],
+      "ms": 12,
+      "sharePct": 6
+    },
+    {
+      "id": "reconcile_vs_baseline",
+      "name": "An Đối Chiếu",
+      "archetype": "reconcile",
+      "status": "succeeded",
+      "dependsOn": [
+        "categorize"
+      ],
+      "ms": 15,
+      "sharePct": 8
+    },
+    {
+      "id": "compare_period",
+      "name": "An So Kỳ",
+      "archetype": "transform",
+      "status": "succeeded",
+      "dependsOn": [
+        "aggregate_by_category"
+      ],
+      "ms": 16,
+      "sharePct": 9
+    },
+    {
+      "id": "detect_price_spike",
+      "name": "An Cảnh Báo",
+      "archetype": "detect",
+      "status": "succeeded",
+      "dependsOn": [
+        "reconcile_vs_baseline"
+      ],
+      "ms": 11,
+      "sharePct": 6
+    },
+    {
+      "id": "score",
+      "name": "An Chấm Điểm",
+      "archetype": "evaluator",
+      "status": "succeeded",
+      "dependsOn": [
+        "compare_period"
+      ],
+      "ms": 9,
+      "sharePct": 5
+    },
+    {
+      "id": "report",
+      "name": "An Báo Cáo",
+      "archetype": "report",
+      "status": "succeeded",
+      "dependsOn": [
+        "score"
+      ],
+      "ms": 49,
+      "sharePct": 26
+    }
+  ],
+  "report": {
+    "name": "price_intelligence_report.csv",
+    "bytes": 159,
+    "header": "category,mean_price,mean_delta,movement_pct",
+    "rows": 3
+  }
+}

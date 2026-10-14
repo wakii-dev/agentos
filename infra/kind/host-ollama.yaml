@@ -1,0 +1,46 @@
+# LOCAL-ONLY (kind on Docker Desktop): expose the developer machine's ollama to pods
+# under a stable in-cluster DNS name, so values-local.yaml never hardcodes an IP.
+#
+# Why: pods cannot resolve `host.docker.internal` (CoreDNS does not forward it), but
+# the Docker Desktop host gateway IP is reachable and proxies to the host loopback
+# where `ollama serve` listens. A selector-less Service + EndpointSlice pins that IP
+# behind `host-ollama.ho-agentops.svc.cluster.local:11434`.
+#
+# Production does NOT use this file: the self-hosted model runs as an in-cluster
+# vLLM Service on the company GPU (ADR-0057) and LLM_BASE_URL_<TIER> points there.
+#
+# Apply:  kubectl apply -f infra/kind/host-ollama.yaml
+# Verify: kubectl exec -n ho-agentops deploy/agentops-api -- \
+#           python -c "import httpx;print(httpx.get('http://host-ollama:11434/api/version').text)"
+# If Docker Desktop changes its gateway, read it with:
+#   docker exec ho-agentops-control-plane getent hosts host.docker.internal
+apiVersion: v1
+kind: Service
+metadata:
+  name: host-ollama
+  namespace: ho-agentops
+  labels:
+    app.kubernetes.io/part-of: agentops-local
+spec:
+  ports:
+    - name: http
+      port: 11434
+      targetPort: 11434
+      protocol: TCP
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: host-ollama-1
+  namespace: ho-agentops
+  labels:
+    kubernetes.io/service-name: host-ollama
+    app.kubernetes.io/part-of: agentops-local
+addressType: IPv4
+ports:
+  - name: http
+    port: 11434
+    protocol: TCP
+endpoints:
+  - addresses:
+      - "192.168.65.254"  # Docker Desktop host gateway (host.docker.internal)

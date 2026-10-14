@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Production Deployment Documentation Plan - HO AgentOps</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f5f5f7;
+      --panel: rgba(255, 255, 255, 0.82);
+      --panel-strong: #ffffff;
+      --text: #1d1d1f;
+      --muted: #6e6e73;
+      --line: rgba(0, 0, 0, 0.10);
+      --accent: #0a84ff;
+      --green: #1f8f4d;
+      --orange: #b86700;
+      --red: #c9342f;
+      --code: #f2f2f7;
+      --shadow: 0 18px 60px rgba(0, 0, 0, 0.08);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #101012;
+        --panel: rgba(30, 30, 33, 0.82);
+        --panel-strong: #1c1c1e;
+        --text: #f5f5f7;
+        --muted: #a1a1a6;
+        --line: rgba(255, 255, 255, 0.14);
+        --accent: #64a8ff;
+        --green: #63d68a;
+        --orange: #ffd083;
+        --red: #ff8a83;
+        --code: #2a2a2d;
+        --shadow: 0 20px 70px rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(circle at top left, rgba(10, 132, 255, 0.12), transparent 34rem),
+        var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", sans-serif;
+      line-height: 1.55;
+    }
+
+    main {
+      width: min(1120px, calc(100% - 40px));
+      margin: 0 auto;
+      padding: 56px 0 72px;
+    }
+
+    header {
+      margin-bottom: 28px;
+      padding: 36px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(18px);
+    }
+
+    h1 {
+      margin: 0 0 12px;
+      font-size: clamp(2rem, 5vw, 4rem);
+      line-height: 1.03;
+      letter-spacing: 0;
+    }
+
+    h2 {
+      margin: 0 0 18px;
+      font-size: 1.45rem;
+      letter-spacing: 0;
+    }
+
+    h3 {
+      margin: 22px 0 10px;
+      font-size: 1rem;
+      letter-spacing: 0;
+    }
+
+    p { margin: 0 0 14px; }
+
+    a { color: var(--accent); }
+
+    code {
+      padding: 0.16rem 0.38rem;
+      border-radius: 6px;
+      background: var(--code);
+      font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+      font-size: 0.92em;
+    }
+
+    section {
+      margin-top: 22px;
+      padding: 28px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+    }
+
+    ul, ol { padding-left: 1.25rem; margin: 0; }
+    li { margin: 0.42rem 0; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 12px;
+      overflow: hidden;
+      border-radius: 8px;
+      background: var(--panel-strong);
+    }
+
+    th, td {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    tr:last-child td { border-bottom: 0; }
+
+    .eyebrow {
+      margin-bottom: 12px;
+      color: var(--accent);
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .subtitle {
+      max-width: 820px;
+      color: var(--muted);
+      font-size: 1.08rem;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin: 4px 8px 4px 0;
+      padding: 6px 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--panel-strong);
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .callout {
+      border-left: 4px solid var(--accent);
+      padding: 14px 16px;
+      background: var(--panel-strong);
+      border-radius: 8px;
+    }
+
+    .risk { border-left-color: var(--orange); }
+    .blocker { border-left-color: var(--red); }
+    .done { color: var(--green); font-weight: 700; }
+    .warn { color: var(--orange); font-weight: 700; }
+    .bad { color: var(--red); font-weight: 700; }
+
+    @media (max-width: 760px) {
+      main { width: min(100% - 24px, 1120px); padding-top: 24px; }
+      header, section { padding: 20px; }
+      .grid { grid-template-columns: 1fr; }
+      table { display: block; overflow-x: auto; white-space: nowrap; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="eyebrow">Plan-first phase · 2026-05-17 · Asia/Ho_Chi_Minh</div>
+      <h1>Production Deployment Documentation Plan</h1>
+      <p class="subtitle">
+        Kế hoạch tạo bộ tài liệu deployment production cho HO AgentOps, dành cho DevOps triển khai,
+        vận hành, kiểm tra sức khỏe, rollback, và bàn giao hệ thống. Giai đoạn này chỉ tạo plan,
+        chưa viết tài liệu deployment cuối cùng và chưa chỉnh production code.
+      </p>
+      <div>
+        <span class="pill">Workspace: <code>/Users/koi/Documents/workspaces/frt-aix-bo</code></span>
+        <span class="pill">Scope: docs/plans only</span>
+        <span class="pill">Reviewer gate: Technical Architect</span>
+      </div>
+    </header>
+
+    <div style="border:1px solid #1e8e3e; border-left:5px solid #1e8e3e; background:rgba(30,142,62,.08); border-radius:10px; padding:14px 18px; margin:18px 0; font-size:14.5px;">
+      <strong>W3.2 disposition — SUPERSEDED · 2026-05-20</strong><br />
+      SUPERSEDED by the <code>docs/devops-deployment/</code> consolidation at SHA <code>a7c6370</code> (preceded by deep-refresh SHAs <code>8f794e5</code> + <code>e230821</code>).<br />
+      <strong>Gap analysis — 100% covered + extras.</strong> Plan §6 required 4 deliverable docs + a <code>scripts/deploy/</code> set:
+      <ul style="margin:6px 0 6px 18px;">
+        <li>✅ <code>production-deployment-runbook.md</code> (was: <code>docs/deployment/production-deployment-runbook</code>) → <code>docs/devops-deployment/production-deployment-runbook.md</code></li>
+        <li>✅ <code>production-readiness-checklist.md</code> → <code>docs/devops-deployment/production-readiness-checklist.md</code></li>
+        <li>✅ <code>env-and-secrets-matrix.md</code> → <code>docs/devops-deployment/env-and-secrets-matrix.md</code></li>
+        <li>✅ <code>healthcheck-and-smoke-tests.md</code> → <code>docs/devops-deployment/healthcheck-and-smoke-tests.md</code></li>
+        <li>✅ <code>scripts/deploy/{preflight,render-helm,deploy-prod,smoke-prod,rollback-prod}.sh</code> — all 5 scripts present</li>
+      </ul>
+      Plus 14 extra docs from deep-refresh (observability-stack, observability-standard, database-operations, disaster-recovery, ingress-and-tls, network-and-egress, capacity-and-sizing, cicd-pipeline, gitlab-runner-and-pages-setup, image-build-and-promotion, release-and-versioning, secrets-architecture, stateful-infra-bootstrap, workload-security). No open gaps.<br />
+      <strong>Active reference:</strong> <code>docs/devops-deployment/README.md</code>.<br />
+      <strong>Pillar:</strong> <a href="../roadmap/pillars/05-operations-and-deployment.html">05 · Operations &amp; Deployment</a> §6 "Recently completed (archived 2026-05-20)".<br />
+      Archived under <code>docs/plans/_archive/hot-work/</code>. Original plan content preserved below verbatim for history.
+    </div>
+
+    <section>
+      <h2>1. Objective</h2>
+      <p>
+        Tạo một bộ tài liệu production deployment đầy đủ cho DevOps, bao phủ toàn bộ service,
+        component, middleware, tích hợp ngoài, pre-condition, script, checklist, healthcheck,
+        từng bước triển khai có gate kiểm tra trước khi đi tiếp, và một bước review cuối theo vai trò
+        Technical Architect.
+      </p>
+      <div class="callout">
+        <strong>Output của phase sau:</strong> deployment runbook chính, script hỗ trợ,
+        checklist production readiness, healthcheck checklist, rollback/DR checklist, secrets/env matrix,
+        và SDD cập nhật theo workflow repo.
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Discovered System Map</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Area</th>
+            <th>Component / Files</th>
+            <th>Production relevance</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>API service</td>
+            <td><code>services/api/app.py</code>, <code>services/api/config.py</code>, <code>infra/docker/api.Dockerfile</code>, <code>infra/helm/agentops-api</code></td>
+            <td>FastAPI app on port 8000. Endpoints include auth, workflows, uploads, runs, approvals, artifacts, sessions, browser websocket, audit, <code>/health</code>, <code>/healthz</code>.</td>
+          </tr>
+          <tr>
+            <td>UI service</td>
+            <td><code>services/ui</code>, <code>infra/docker/ui.Dockerfile</code>, <code>infra/docker/ui-nginx.conf</code>, <code>infra/helm/agentops-ui</code></td>
+            <td>React/Vite app served by Nginx on port 80. API base defaults to <code>/api</code>; Vite dev uses <code>VITE_API_BASE</code>.</td>
+          </tr>
+          <tr>
+            <td>Temporal worker</td>
+            <td><code>services/runtime/worker.py</code>, <code>services/runtime/workflow.py</code>, <code>services/runtime/activities/*</code>, <code>infra/docker/worker.Dockerfile</code>, <code>infra/helm/agentops-worker</code></td>
+            <td>Connects to Temporal via <code>AGENTOPS_TEMPORAL_HOST</code>, namespace <code>AGENTOPS_TEMPORAL_NAMESPACE</code>, task queue <code>agentops-default</code>. Runs workflow and activity registry.</td>
+          </tr>
+          <tr>
+            <td>Browser worker</td>
+            <td><code>services/runtime/browser_worker.py</code>, <code>infra/browser-worker/Dockerfile</code>, <code>infra/helm/agentops-worker/templates/browser-deployment.yaml</code></td>
+            <td>Playwright-based live fetch evidence worker. Mode controlled by <code>AGENTOPS_BROWSER_MODE</code>. Helm enables a browser deployment, but image build/load script currently does not build <code>agentops-browser-worker</code>.</td>
+          </tr>
+          <tr>
+            <td>Persistence</td>
+            <td><code>services/runtime/store.py</code>, <code>services/runtime/migrations.py</code></td>
+            <td>SQLite for dev/tests, PostgreSQL for prod via <code>AGENTOPS_DB_URL</code>. Schema auto-applies on Store initialization; no versioned migration tool discovered.</td>
+          </tr>
+          <tr>
+            <td>Object storage</td>
+            <td><code>services/runtime/activities/tax.py</code>, <code>services/runtime/browser_worker.py</code>, <code>infra/helm/bootstrap/values/minio.values.yaml</code></td>
+            <td>Artifacts and browser evidence upload to S3-compatible storage via <code>AGENTOPS_S3_ENDPOINT</code>, bucket, access key, and secret key.</td>
+          </tr>
+          <tr>
+            <td>Identity</td>
+            <td><code>services/api/auth.py</code>, <code>infra/keycloak/realm-export.json</code>, <code>infra/helm/bootstrap/values/keycloak.values.yaml</code></td>
+            <td>Prod mode requires <code>AGENTOPS_DEV_AUTH=0</code> and Keycloak/JWKS settings. Realm defines roles: finance tax lead/operator/approver/auditor and platform admin.</td>
+          </tr>
+          <tr>
+            <td>Workflow domain</td>
+            <td><code>templates/finance.tax_reconciliation.v1.json</code>, <code>services/domain/tax_reconciliation</code></td>
+            <td>Finance tax reconciliation workflow for FPTShop/Long Chau. Produces Excel reports and may call live CQT, BI, and E-Invoice portals.</td>
+          </tr>
+          <tr>
+            <td>External integrations</td>
+            <td><code>cqt_client.py</code>, <code>bi_client.py</code>, <code>einvoice/portal.py</code>, <code>mapping_agent.py</code></td>
+            <td>Outbound access needed to <code>hoadondientu.gdt.gov.vn</code>, <code>bi.fptshop.com.vn</code>, <code>einvoice-app.frt.vn</code>; optional <code>ANTHROPIC_API_KEY</code> for mapping suggestions.</td>
+          </tr>
+          <tr>
+            <td>Observability</td>
+            <td><code>services/runtime/observability.py</code>, <code>infra/otel-config.yaml</code>, <code>infra/helm/bootstrap/values/otel.values.yaml</code></td>
+            <td>OTLP traces configured. Current collector exports debug output only; production exporter/backend is not defined.</td>
+          </tr>
+          <tr>
+            <td>CI/CD docs</td>
+            <td><code>.gitlab-ci.yml</code>, <code>scripts/build_pages.py</code>, <code>docs/devops/gitlab-runner-and-pages-setup.md</code></td>
+            <td>Existing pipeline publishes documentation to GitLab Pages only. No application build/deploy pipeline was discovered.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>3. Middleware and Infrastructure Inventory</h2>
+      <div class="grid">
+        <div>
+          <h3>Already represented in repo</h3>
+          <ul>
+            <li>Kubernetes + Helm charts for API, UI, worker, browser worker.</li>
+            <li>PostgreSQL via Bitnami chart in bootstrap values.</li>
+            <li>Keycloak realm export and bootstrap values.</li>
+            <li>Temporal via official Helm chart values.</li>
+            <li>MinIO/S3-compatible artifact store.</li>
+            <li>OpenTelemetry Collector with OTLP receiver.</li>
+            <li>Nginx ingress and UI Nginx reverse proxy.</li>
+            <li>kind bootstrap script for local/sandbox install.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Must be productionized in documentation</h3>
+          <ul>
+            <li>Managed or HA Postgres and Temporal persistence choice.</li>
+            <li>Real S3/MinIO HA storage, lifecycle, backup, bucket policy.</li>
+            <li>Real Keycloak realm/client config, TLS issuer URL, token validation policy.</li>
+            <li>Image registry, immutable tags, pull secrets, vulnerability scanning.</li>
+            <li>Ingress TLS, DNS, WAF/network policy, allowed egress.</li>
+            <li>OTel exporter to approved tracing/log/metric backend.</li>
+            <li>Resource requests/limits, HPA strategy, PodDisruptionBudgets.</li>
+            <li>Secret management via Kubernetes Secret, External Secrets, Vault, or platform standard.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>4. Environment and Configuration Matrix</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Variable</th>
+            <th>Owner component</th>
+            <th>Required for production docs</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><code>AGENTOPS_DEV_AUTH</code></td><td>API, worker</td><td>Must be <code>0</code> in production, with explicit validation gate.</td></tr>
+          <tr><td><code>AGENTOPS_DB_URL</code></td><td>API, worker</td><td>PostgreSQL DSN, secret handling, connectivity test, migration/schema gate.</td></tr>
+          <tr><td><code>AGENTOPS_TEMPORAL_HOST</code>, <code>AGENTOPS_TEMPORAL_NAMESPACE</code></td><td>API, worker</td><td>Temporal frontend DNS/port, namespace setup, task queue verification.</td></tr>
+          <tr><td><code>AGENTOPS_KEYCLOAK_ISSUER</code>, <code>AGENTOPS_KEYCLOAK_JWKS_URL</code>, <code>AGENTOPS_KEYCLOAK_AUDIENCE</code>, <code>AGENTOPS_KEYCLOAK_INTERNAL_URL</code></td><td>API</td><td>Issuer/JWKS/client setup, login flow validation, token verification caveat documented.</td></tr>
+          <tr><td><code>AGENTOPS_S3_ENDPOINT</code>, <code>AGENTOPS_S3_BUCKET</code>, <code>AGENTOPS_S3_ACCESS_KEY</code>, <code>AGENTOPS_S3_SECRET_KEY</code></td><td>API, worker, browser worker</td><td>Bucket creation, credentials, artifact upload/download smoke test.</td></tr>
+          <tr><td><code>AGENTOPS_DATA_DIR</code></td><td>API local path fallback</td><td>Production guidance to avoid local-only persistence except ephemeral workspace.</td></tr>
+          <tr><td><code>AGENTOPS_BROWSER_MODE</code>, <code>AGENTOPS_BROWSER_LIVE</code></td><td>Browser/live fetch tests</td><td>Mode selection, real portal preconditions, smoke test gates.</td></tr>
+          <tr><td><code>OTEL_EXPORTER_OTLP_ENDPOINT</code>, <code>OTEL_SERVICE_NAME</code></td><td>API and instrumentation</td><td>Collector endpoint and signal verification.</td></tr>
+          <tr><td><code>ANTHROPIC_API_KEY</code></td><td>Mapping agent</td><td>Optional. Document fallback behavior if absent and secret sourcing if enabled.</td></tr>
+          <tr><td><code>VITE_API_BASE</code></td><td>UI build/dev</td><td>Document build-time/runtime behavior and production default through ingress path <code>/api</code>.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>5. Known Gaps and Risks</h2>
+      <div class="callout blocker">
+        <strong class="bad">Production blockers to address in final docs:</strong>
+        Helm values contain dev credentials and <code>pullPolicy: Never</code>; bootstrap scripts are kind/sandbox-oriented;
+        no production application CI/CD pipeline was found; browser worker image is referenced in Helm but not built in bootstrap;
+        worker/browser worker lack first-class health endpoints/probes.
+      </div>
+      <ul>
+        <li><strong>Secrets:</strong> production secret backend and rotation procedure are unknown.</li>
+        <li><strong>TLS/DNS:</strong> production hostnames, certificate issuer, ingress class, and mTLS/WAF requirements are unknown.</li>
+        <li><strong>HA sizing:</strong> replica counts, CPU/memory requests, storage sizes, and autoscaling targets are not defined.</li>
+        <li><strong>Database migration:</strong> schema auto-creation exists, but no versioned migration/rollback procedure was discovered.</li>
+        <li><strong>Temporal persistence:</strong> sandbox values use Cassandra; production persistence backend and retention policies are unknown.</li>
+        <li><strong>Observability backend:</strong> OTel collector currently exports debug only; production traces/logs/metrics target is unknown.</li>
+        <li><strong>Auth validation:</strong> code fetches JWKS but disables strict issuer/audience verification for Keycloak access tokens; final docs must call this out as an architecture/security decision or required patch.</li>
+        <li><strong>CORS:</strong> API allows all origins; production docs must include required hardening or explicit exception approval.</li>
+        <li><strong>Network egress:</strong> live portal access requires allowlisting tax portal, BI portal, and e-invoice portal domains from cluster/browser worker.</li>
+        <li><strong>Artifact lifecycle:</strong> retention, encryption, PII handling, backup, and restore objectives are not defined.</li>
+        <li><strong>Rollback:</strong> no image promotion strategy or Helm rollback runbook exists yet.</li>
+        <li><strong>Compliance:</strong> audit log retention, evidence integrity, and approval/resubmit operational controls need explicit sign-off.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>6. Proposed Final Documentation Set</h2>
+      <ol>
+        <li>
+          Create <code>docs/deployment/production-deployment-runbook.md</code> or HTML equivalent with end-to-end deployment steps,
+          step gates, expected outputs, failure handling, rollback, and sign-off.
+        </li>
+        <li>
+          Create <code>docs/deployment/production-readiness-checklist.md</code> covering infra, security, secrets, data, auth,
+          observability, performance, backup/restore, and compliance.
+        </li>
+        <li>
+          Create <code>docs/deployment/env-and-secrets-matrix.md</code> with every variable, source, target component,
+          sample redacted value, validation command, and rotation owner.
+        </li>
+        <li>
+          Create <code>docs/deployment/healthcheck-and-smoke-tests.md</code> covering API, UI, worker, Temporal, Postgres,
+          S3, Keycloak, OTel, live portal egress, artifact upload/download, RBAC, and workflow run verification.
+        </li>
+        <li>
+          Add scripts under <code>scripts/deploy/</code> only after plan approval, such as
+          <code>preflight.sh</code>, <code>render-helm.sh</code>, <code>deploy-prod.sh</code>,
+          <code>smoke-prod.sh</code>, and <code>rollback-prod.sh</code>.
+        </li>
+        <li>
+          Create shared SDD under <code>docs/design/production-deployment-documentation-sdd.html</code> during implementation,
+          tracking requirements, design decisions, file changes, verification, and technical architect review.
+        </li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>7. Step-by-step Gate Model for Final Runbook</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Gate</th>
+            <th>Purpose</th>
+            <th>Example checks to document</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>G0 Access</td><td>Confirm operator permissions and tools.</td><td><code>kubectl auth can-i</code>, Helm version, registry login, namespace access.</td></tr>
+          <tr><td>G1 Infra readiness</td><td>Validate cluster, ingress, DNS, TLS, storage classes.</td><td>Node readiness, ingress controller, DNS resolution, cert status.</td></tr>
+          <tr><td>G2 Middleware readiness</td><td>Validate Postgres, Temporal, Keycloak, S3, OTel.</td><td>DB connection, Temporal namespace, Keycloak realm/JWKS, bucket write/read, OTLP ingest.</td></tr>
+          <tr><td>G3 Secret/config readiness</td><td>Prevent dev settings in prod.</td><td>No demo credentials, <code>AGENTOPS_DEV_AUTH=0</code>, secret references present, image tags immutable.</td></tr>
+          <tr><td>G4 Render/diff</td><td>Review rendered Kubernetes manifests before apply.</td><td><code>helm template</code>, schema/lint, policy checks, namespace target.</td></tr>
+          <tr><td>G5 Deploy</td><td>Install/upgrade services in safe order.</td><td>API, worker/browser worker, UI deployments; rollout status after each.</td></tr>
+          <tr><td>G6 Healthcheck</td><td>Confirm each component is alive and ready.</td><td>API <code>/healthz</code>, ingress path, UI response, worker logs, Temporal pollers.</td></tr>
+          <tr><td>G7 Smoke</td><td>Confirm real business behavior.</td><td>Login, upload, preview, start run, approval path, artifact download, audit event.</td></tr>
+          <tr><td>G8 Observability</td><td>Confirm supportability.</td><td>Trace emitted, logs searchable, metrics/alerts active.</td></tr>
+          <tr><td>G9 Backup/rollback</td><td>Confirm recovery plan before handoff.</td><td>DB backup, object store restore sample, Helm rollback dry run, rollback criteria.</td></tr>
+          <tr><td>G10 Sign-off</td><td>Formal handoff.</td><td>DevOps, product owner, security, and Technical Architect review sign-off.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>8. Implementation Plan After Approval</h2>
+      <ol>
+        <li>Re-read this plan and create/update the shared SDD in <code>docs/design/</code>.</li>
+        <li>Draft deployment docs from the discovered system map and gap list, using Vietnamese operational language for DevOps.</li>
+        <li>Create scripts with idempotent checks, clear exit codes, shell safety, and no embedded secrets.</li>
+        <li>Run documentation lint/sanity checks: links, file references, shell syntax, and command consistency.</li>
+        <li>Perform a simulated operator walkthrough from prerequisites through smoke test and rollback.</li>
+        <li>Run Technical Architect review: correctness, security, cross-platform command clarity, failure modes, and missing gates.</li>
+        <li>Patch issues from the review, re-run checks, and update SDD verification results.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>9. Acceptance Criteria for Final Deliverable</h2>
+      <ul>
+        <li><span class="done">Complete inventory:</span> every service, component, middleware, integration, config and secret is covered.</li>
+        <li><span class="done">Step-by-step deploy:</span> each step has command, expected output, pass/fail gate, and next action.</li>
+        <li><span class="done">Scripts included:</span> preflight, render, deploy, smoke, rollback or equivalent scripts exist and are referenced.</li>
+        <li><span class="done">Healthchecks included:</span> API, UI, worker, Temporal, Postgres, Keycloak, S3, OTel, ingress, and business smoke checks.</li>
+        <li><span class="done">Checklist included:</span> readiness, security, backup/restore, rollback, handoff, and post-deploy monitoring.</li>
+        <li><span class="done">Review completed:</span> Technical Architect review is documented; safe patches are applied; unresolved risks are explicit.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>10. Open Questions for User / DevOps</h2>
+      <ul>
+        <li>Production platform target: existing Kubernetes cluster, cloud provider, or on-prem cluster?</li>
+        <li>Production domains and TLS issuer: public/internal DNS, ingress class, certificate source?</li>
+        <li>Container registry path and tag promotion policy?</li>
+        <li>Secret management standard: Kubernetes Secret, External Secrets, Vault, SealedSecrets, or another platform?</li>
+        <li>Production database and Temporal persistence: managed Postgres/Temporal or in-cluster charts?</li>
+        <li>Observability backend: Grafana/Prometheus/Tempo/Loki, OpenSearch, Datadog, Splunk, or other?</li>
+        <li>Backup/RPO/RTO requirements for Postgres, object artifacts, Keycloak, and Temporal history?</li>
+        <li>Security requirements for CORS, JWT issuer/audience verification, network policies, and egress allowlists?</li>
+        <li>Whether live CQT/BI/E-Invoice portal automation is in production scope on day one.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>11. Planning Phase Verification</h2>
+      <p>
+        Repository was inspected for service code, Dockerfiles, Helm charts, bootstrap values, CI/CD hints,
+        environment variables, health endpoints, workflow template, integrations, and existing DevOps docs.
+        This file is the only planned edit in this phase.
+      </p>
+      <p class="warn">
+        No final deployment documentation or production scripts have been implemented yet; implementation requires explicit approval of this plan.
+      </p>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent Browser Recording Phase B+C — Design Document</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--muted:#86868b;--border:#d2d2d7;--surface:#f5f5f7;--accent:#0071e3;--code-bg:#f5f5f7;--radius:12px;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,sans-serif}
+@media(prefers-color-scheme:dark){:root{--bg:#1d1d1f;--fg:#f5f5f7;--muted:#86868b;--border:#424245;--surface:#2c2c2e;--accent:#2997ff;--code-bg:#2c2c2e}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--fg);line-height:1.6;padding:3rem 1.5rem;max-width:860px;margin:0 auto}
+h1{font-size:2rem;font-weight:700;letter-spacing:-.02em;margin-bottom:.5rem}
+h2{font-size:1.4rem;font-weight:600;margin-top:2.5rem;margin-bottom:1rem;padding-bottom:.5rem;border-bottom:1px solid var(--border)}
+h3{font-size:1.1rem;font-weight:600;margin-top:1.5rem;margin-bottom:.5rem}
+p,li{font-size:.95rem;color:var(--fg)}
+ul{padding-left:1.5rem;margin:.5rem 0}
+code{background:var(--code-bg);padding:.15em .4em;border-radius:4px;font-size:.85em}
+pre{background:var(--code-bg);padding:1rem;border-radius:var(--radius);overflow-x:auto;margin:1rem 0;font-size:.85rem}
+table{width:100%;border-collapse:collapse;margin:1rem 0;font-size:.9rem}
+th,td{text-align:left;padding:.6rem .8rem;border-bottom:1px solid var(--border)}
+th{font-weight:600;color:var(--muted)}
+.badge{display:inline-block;padding:.2em .6em;border-radius:6px;font-size:.75rem;font-weight:500;background:var(--surface);color:var(--muted)}
+.meta{color:var(--muted);font-size:.85rem;margin-bottom:2rem}
+</style>
+</head>
+<body>
+<h1>Agent Browser Recording — Phase B+C</h1>
+<p class="meta">SDD — Stage 1: Step Editor + Smart Detection | 2026-05-26</p>
+
+<h2>Context</h2>
+<p>Phase A delivered the recording engine, replay engine, DB schema, and review UI. Phase B+C adds step editing (reorder, delete, edit selectors, mark dynamic params, login boundary) and smart detection (auto-tagging login phases, OTP fields, date fields, download actions).</p>
+
+<h2>Requirements</h2>
+<ul>
+<li><strong>D4</strong> — Step Editor UI: sortable list (dnd-kit), inline selector edit, dynamic toggle, login boundary marker, save via PUT endpoint</li>
+<li><strong>D5</strong> — Smart Detection Engine: detect_phases() + suggest_dynamic_params(), wired into recording stop, re-run endpoint</li>
+</ul>
+
+<h2>Design Decisions</h2>
+
+<h3>D4 — Step Editor</h3>
+<table>
+<tr><th>Decision</th><th>Rationale</th></tr>
+<tr><td>Use <code>@dnd-kit/sortable</code> v8 (already installed)</td><td>Proven React DnD library, already in deps. Classic API with useSortable + CSS.Transform.</td></tr>
+<tr><td>Login boundary as a special step (<code>__login_phase_end</code>)</td><td>Draggable like any other step. Filtered out on save, converted to <code>session_phase_end</code> integer.</td></tr>
+<tr><td>Dynamic toggle wraps value in <code>{{runtime.X}}</code></td><td>Consistent with replay engine's dynamic param substitution pattern.</td></tr>
+<tr><td>PUT endpoint updates both steps and session_phase_end atomically</td><td>Single save operation, no partial state.</td></tr>
+</table>
+
+<h3>D5 — Smart Detection</h3>
+<table>
+<tr><th>Decision</th><th>Rationale</th></tr>
+<tr><td>Pure function, no DB dependency</td><td>Testable in isolation, can run on any step list.</td></tr>
+<tr><td>Login boundary = first navigate after sensitive input</td><td>Heuristic matches real-world login flows (input password → submit → redirect).</td></tr>
+<tr><td>OTP = sensitive + selector contains otp/mã/pin/code/xác nhận</td><td>Vietnamese + English keyword coverage for portal OTP fields.</td></tr>
+<tr><td>Date = regex match on value (dd/mm/yyyy, yyyy-mm-dd variants)</td><td>Common date formats in Vietnamese financial portals.</td></tr>
+<tr><td>Download = action=download OR click text matches xuất/export/tải/download</td><td>Covers both browser download events and button clicks that trigger downloads.</td></tr>
+<tr><td>Wired into recording_stop automatically</td><td>Zero-effort for user — detection runs on every recording.</td></tr>
+</table>
+
+<h2>File Changes</h2>
+<table>
+<tr><th>File</th><th>Change</th></tr>
+<tr><td><code>services/runtime/smart_detection.py</code></td><td>New — detect_phases() + suggest_dynamic_params()</td></tr>
+<tr><td><code>services/api/app.py</code></td><td>Added PUT /v1/agents/{id}/recordings/{rid}, POST .../detect, wired detect_phases into stop</td></tr>
+<tr><td><code>services/runtime/migrations/agent_recordings.py</code></td><td>Added session_phase_end column (idempotent ALTER)</td></tr>
+<tr><td><code>services/ui/src/pages-next/builder/StepEditor.tsx</code></td><td>New — sortable step editor with dnd-kit</td></tr>
+<tr><td><code>services/ui/src/pages-next/builder/StepEditor.test.tsx</code></td><td>New — 5 tests</td></tr>
+<tr><td><code>services/ui/src/pages-next/builder/RecordingReview.tsx</code></td><td>Added "Chỉnh sửa" button</td></tr>
+<tr><td><code>services/ui/src/lib/api.ts</code></td><td>Added recordingUpdate + recordingDetect methods</td></tr>
+<tr><td><code>services/ui/src/App.tsx</code></td><td>Added StepEditor route + lazy import</td></tr>
+<tr><td><code>services/ui/src/i18n/vi.json</code></td><td>Added step_editor.* keys</td></tr>
+<tr><td><code>services/ui/src/i18n/en.json</code></td><td>Added step_editor.* keys</td></tr>
+<tr><td><code>services/tests/test_smart_detection.py</code></td><td>New — 17 tests</td></tr>
+</table>
+
+<h2>Verification</h2>
+<ul>
+<li>✅ <code>python -m pytest services/tests/test_smart_detection.py -xvs</code> — 17 passed</li>
+<li>✅ <code>npx vitest run src/pages-next/builder/StepEditor.test.tsx</code> — 5 passed</li>
+<li>✅ Full vitest suite: 27 passed, 4 pre-existing failures (unrelated)</li>
+</ul>
+
+<h2>Technology Verification (Context7)</h2>
+<table>
+<tr><th>Library</th><th>Version</th><th>Status</th></tr>
+<tr><td>@dnd-kit/sortable</td><td>^8.0.0 (installed)</td><td>✅ Using classic React API (useSortable + CSS.Transform)</td></tr>
+<tr><td>@tanstack/react-query</td><td>v5 (installed)</td><td>✅ useMutation + invalidateQueries({ queryKey }) pattern</td></tr>
+</table>
+
+<h2>Stage 2: Failure Recovery + Versioning</h2>
+
+<h3>Context</h3>
+<p>When a portal UI changes (selectors no longer match), the replay engine raises <code>SelectorNotFound</code>. Stage 2 adds automated failure detection, re-recording workflow, and version management.</p>
+
+<h3>Design Decisions</h3>
+<ul>
+<li><strong>No external diff library</strong> — pure Python implementation in <code>recording_diff.py</code>. Steps matched by <code>action + first selector value</code> (not seq index) to handle insertions/deletions gracefully.</li>
+<li><strong>Status extension</strong> — added <code>'needs_rerecord'</code> to CHECK constraint via idempotent <code>DO $$ ... EXCEPTION</code> block. Backward compatible with existing recordings.</li>
+<li><strong>Audit trail</strong> — failure emits <code>recording.failure.selector_not_found</code> event with full context (agent_id, recording_id, step_seq, screenshot_url) for observability.</li>
+<li><strong>Version lineage</strong> — <code>parent_recording_id</code> FK creates a linked chain. <code>/versions</code> endpoint returns all recordings for the agent (not just the chain) for simplicity.</li>
+<li><strong>Rollback semantics</strong> — single active recording per agent. Rollback archives current active, activates target. No cascading effects.</li>
+</ul>
+
+<h3>File Changes</h3>
+<table>
+<tr><th>File</th><th>Change</th></tr>
+<tr><td>services/runtime/replay_engine.py</td><td>Added <code>recording_id</code> param; emit audit_event + set status on SelectorNotFound</td></tr>
+<tr><td>services/runtime/recording_diff.py</td><td>New — pure Python step diff (added/removed/changed)</td></tr>
+<tr><td>services/runtime/migrations/agent_recordings.py</td><td>Extended status CHECK constraint</td></tr>
+<tr><td>services/api/app.py</td><td>4 new endpoints: rerecord, versions, rollback, diff</td></tr>
+<tr><td>services/ui/src/pages-next/builder/RecordingReview.tsx</td><td>Alert banner, version selector, compare, rollback UI</td></tr>
+<tr><td>services/ui/src/lib/api.ts</td><td>4 new API methods</td></tr>
+<tr><td>services/ui/src/i18n/{vi,en}.json</td><td>11 new keys (recording_versions.* namespace)</td></tr>
+</table>
+
+<h3>Verification</h3>
+<ul>
+<li>FE tests: 12 passed (StepEditor 5 + RecordingReview 5 + RecordingStudio 2)</li>
+<li>Python diff module: verified correct output for add/remove/change/navigate scenarios</li>
+<li>Python test file: 7 test cases (diff correctness + audit emission + status update)</li>
+</ul>
+
+<h3>Technology Freshness</h3>
+<table>
+<tr><th>Dependency</th><th>Version</th><th>Status</th></tr>
+<tr><td>Pure Python (no new deps)</td><td>N/A</td><td>✅ No external diff library per constraint</td></tr>
+<tr><td>@tanstack/react-query</td><td>v5 (installed)</td><td>✅ invalidateQueries + useMutation pattern</td></tr>
+<tr><td>lucide-react</td><td>installed</td><td>✅ AlertTriangle, GitCompare, History icons</td></tr>
+</table>
+
+<hr style="margin:3rem 0;border:none;border-top:1px solid var(--line)">
+
+<h2 id="stage3">Stage 3: Human-in-loop + Multi-tab</h2>
+<p style="color:var(--muted)">Completed 2026-05-26 — D7 + D10</p>
+
+<h3>Context</h3>
+<p>Stage 3 adds two capabilities: (1) a generic human-in-the-loop primitive that pauses replay at <code>wait_manual</code> steps and waits for human input via a task inbox, and (2) multi-tab/popup recording and replay support using Playwright's <code>context.on("page")</code> event.</p>
+
+<h3>Requirements</h3>
+<ul>
+<li><strong>D7</strong>: OTP/captcha/manual-entry inbox — create_task, wait_for_task, complete_task; DB table; 3 API endpoints; replay integration; UI page</li>
+<li><strong>D10</strong>: Multi-tab recording (new_page/close_page actions with page_index); multi-tab replay (pages dict); backward compat (default page_index=0)</li>
+</ul>
+
+<h3>Design Decisions</h3>
+<table>
+<tr><th>Decision</th><th>Rationale</th></tr>
+<tr><td>Reuse bus.py signal/wait with key <code>task:{id}</code></td><td>No new deps; same pattern as approvals; asyncio.Future-based</td></tr>
+<tr><td>asyncio.wait_for for timeout</td><td>Native Python; no external queue needed; raises TimeoutError cleanly</td></tr>
+<tr><td>page_index field (integer, default 0)</td><td>Backward compat — old recordings without field default to main page</td></tr>
+<tr><td>context.on("page") for recording</td><td>Playwright recommended pattern; captures all new tabs/popups at context level</td></tr>
+<tr><td>new_page_queue list for replay</td><td>Simple FIFO; replay waits for context event then stores in pages dict</td></tr>
+<tr><td>Graceful fallback for wait_manual</td><td>If human_inbox import fails, step is skipped (backward compat with Phase A)</td></tr>
+</table>
+
+<h3>File Changes</h3>
+<table>
+<tr><th>File</th><th>Change</th></tr>
+<tr><td><code>services/runtime/human_inbox.py</code></td><td>New — create_task, wait_for_task, complete_task</td></tr>
+<tr><td><code>services/runtime/migrations/human_tasks.py</code></td><td>New — human_tasks DDL (Postgres + SQLite)</td></tr>
+<tr><td><code>services/runtime/migrations.py</code></td><td>Wire human_tasks migration</td></tr>
+<tr><td><code>services/runtime/replay_engine.py</code></td><td>Multi-tab pages dict + wait_manual → human_inbox + tenant_id param</td></tr>
+<tr><td><code>services/runtime/recording_engine.py</code></td><td>context.on("page") + new_page/close_page steps + page_index</td></tr>
+<tr><td><code>services/runtime/agent_types/_schemas.py</code></td><td>new_page, close_page in enum; page_index field</td></tr>
+<tr><td><code>services/api/app.py</code></td><td>3 endpoints: GET /v1/tasks/pending, GET /v1/tasks/{id}, POST /v1/tasks/{id}/complete</td></tr>
+<tr><td><code>services/ui/src/pages-next/HumanTasks.tsx</code></td><td>New — task list + input form + submit</td></tr>
+<tr><td><code>services/ui/src/pages-next/builder/StepEditor.tsx</code></td><td>page_index badge on non-main-page steps</td></tr>
+<tr><td><code>services/ui/src/lib/api.ts</code></td><td>tasksPending, taskGet, taskComplete methods</td></tr>
+<tr><td><code>services/ui/src/App.tsx</code></td><td>/tasks route</td></tr>
+<tr><td><code>services/ui/src/i18n/{vi,en}.json</code></td><td>human_tasks.* + step_editor.page_index keys</td></tr>
+</table>
+
+<h3>Verification</h3>
+<ul>
+<li>8 new tests in <code>test_human_inbox_multitab.py</code> — all pass</li>
+<li>17 existing recording tests — no regression</li>
+<li>12 FE builder tests — all pass</li>
+<li>ruff check — clean</li>
+</ul>
+
+<h3>Technology Freshness</h3>
+<table>
+<tr><th>Dependency</th><th>Version</th><th>Status</th></tr>
+<tr><td>Playwright (Python)</td><td>v1.51+</td><td>✅ context.on("page") confirmed via Context7</td></tr>
+<tr><td>asyncio (stdlib)</td><td>Python 3.12</td><td>✅ wait_for + Future pattern</td></tr>
+<tr><td>bus.py (internal)</td><td>N/A</td><td>✅ Reused signal/wait; key namespace extended</td></tr>
+<tr><td>No new pip deps</td><td>N/A</td><td>✅ Per constraint</td></tr>
+</table>
+</body>
+</html>

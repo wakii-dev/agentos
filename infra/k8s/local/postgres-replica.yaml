@@ -1,0 +1,156 @@
+# Postgres READ REPLICA — streaming hot standby of the EXISTING primary (R-10 / T-4).
+#
+# WHY ADD rather than REPLACE: the primary (`postgres-postgresql`, bitnami chart,
+# architecture=standalone) holds live data + a locally-built pgvector image + initdb
+# scripts. Switching it to the chart's `architecture: replication` would re-init it
+# (data loss / downtime). Instead this is a SEPARATE streaming standby that attaches to
+# the running primary — the lightest, safest path on an existing single-PG release. The
+# primary already supports it (verified: wal_level=replica, max_wal_senders=16,
+# hot_standby=on, max_replication_slots=10) — only a replication ROLE + a pg_hba line are
+# added at install time (no primary restart). Prod migration path (chart-managed HA with
+# auto-failover) → docs/runbook/data-ha-local.md §Migration.
+#
+# IMAGE: the SAME pgvector image the primary runs (already loaded in kind), so pg_basebackup
+# physically copies the catalog + HNSW indexes and the `vector` extension .so/.control are
+# present in-image → retrieval (pgvector) works on the replica unchanged.
+#
+# AUTH: bitnami replication-slave mode. The replicator role + its password (Secret
+# `postgres-replica-auth`) + the pg_hba line are created by install-data-ha.sh BEFORE this
+# is applied. The superuser password is reused from the primary's Secret so local tooling
+# (pg_isready) + the physically-replicated roles stay consistent.
+#
+# FAILOVER: local = MANUAL promote drill (pg_ctl promote) — see the runbook. Automatic
+# failover is a managed-operator concern (CNPG/Patroni) in the prod migration path; on a
+# single kind node auto-failover cannot be meaningfully exercised anyway.
+# DO NOT apply directly; Stage 2 runs install-data-ha.sh. See docs/runbook/data-ha-local.md.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-replica-headless
+  labels:
+    app: postgres-replica
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  ports:
+    - name: postgresql
+      port: 5432
+      targetPort: 5432
+  selector:
+    app: postgres-replica
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-replica
+  labels:
+    app: postgres-replica
+spec:
+  # The read-DSN target (AGENTOPS_DB_READ_URL → this service). ClusterIP so reads
+  # load-balance to the ready standby pod.
+  type: ClusterIP
+  ports:
+    - name: postgresql
+      port: 5432
+      targetPort: 5432
+  selector:
+    app: postgres-replica
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres-replica
+  labels:
+    app: postgres-replica
+spec:
+  serviceName: postgres-replica-headless
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres-replica
+  template:
+    metadata:
+      labels:
+        app: postgres-replica
+    spec:
+      securityContext:
+        fsGroup: 1001
+        runAsUser: 1001
+        runAsNonRoot: true
+      containers:
+        - name: postgresql
+          image: agentops/postgresql-pgvector:16.4-pgvector0.8.2
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: POSTGRESQL_REPLICATION_MODE
+              value: "slave"
+            - name: POSTGRESQL_MASTER_HOST
+              value: "postgres-postgresql.ho-agentops-infra.svc.cluster.local"
+            - name: POSTGRESQL_MASTER_PORT_NUMBER
+              value: "5432"
+            - name: POSTGRESQL_REPLICATION_USER
+              value: "replicator"
+            - name: POSTGRESQL_REPLICATION_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-replica-auth
+                  key: replication-password
+            # Local superuser password = the primary's (roles are physically replicated,
+            # so this MUST match for pg_isready / local admin tooling to authenticate).
+            - name: POSTGRESQL_POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-replica-auth
+                  key: postgres-password
+            # Bitnami replication SLAVE mode REQUIRES POSTGRESQL_PASSWORD too — it is
+            # the main-user (default `postgres`) password used to authenticate to the
+            # master for the initial pg_basebackup + the local pg_isready probe. Without
+            # it the entrypoint fails validation ("POSTGRESQL_PASSWORD empty") and the
+            # pod crash-loops. Same value as the superuser password (the primary runs the
+            # default main user = postgres), so the two stay consistent (E2-int fix).
+            - name: POSTGRESQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-replica-auth
+                  key: postgres-password
+            # Standby must serve reads (retrieval + audit) during streaming.
+            - name: POSTGRESQL_ENABLE_HOT_STANDBY
+              value: "yes"
+          ports:
+            - name: postgresql
+              containerPort: 5432
+              protocol: TCP
+          readinessProbe:
+            exec:
+              command:
+                - bash
+                - -ec
+                - 'PGPASSWORD="$POSTGRESQL_POSTGRES_PASSWORD" pg_isready -U postgres -h 127.0.0.1 -p 5432'
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            tcpSocket:
+              port: 5432
+            initialDelaySeconds: 45
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 6
+          volumeMounts:
+            - name: data
+              mountPath: /bitnami/postgresql
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 1Gi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 2Gi

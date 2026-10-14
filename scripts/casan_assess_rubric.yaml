@@ -1,0 +1,182 @@
+# CASAN Self-Assessment Rubric
+# 8 axes, each scored 0-5 based on presence of codebase artifacts.
+# Used by scripts/casan-assess.py
+
+axes:
+  architecture:
+    name: "Architecture"
+    description: "5-tier architecture, sovereign stack, modular domain packs"
+    indicators:
+      - path: "services/runtime/agents/registry.py"
+        weight: 1
+        description: "Agent registry exists"
+      - path: "services/runtime/agents/policy_engine.py"
+        weight: 1
+        description: "Policy engine exists"
+      - path: "templates/_schema/policy-dsl.v1.json"
+        weight: 1
+        description: "Policy DSL schema defined"
+      - path: "services/domain/"
+        weight: 1
+        type: "directory_has_children"
+        min_children: 3
+        description: "At least 3 domain packs"
+      - path: "infra/helm/"
+        weight: 1
+        type: "directory_exists"
+        description: "Helm infrastructure defined"
+
+  data:
+    name: "Data"
+    description: "6 data standards, lineage, quality gates"
+    indicators:
+      - path: "scripts/check-6-data-standards.py"
+        weight: 1
+        description: "Data standards audit script"
+      - path: "services/domain/_template/data_standards.yaml"
+        weight: 1
+        description: "Data standards template"
+      - glob: "services/domain/*/data_standards.yaml"
+        weight: 1
+        min_matches: 1
+        description: "At least 1 domain has data_standards.yaml"
+      - path: "services/runtime/migrations/phase4/casan_business_outcomes.sql"
+        weight: 1
+        description: "Business outcomes table migration"
+      - env: "AGENTOPS_LINEAGE_ENABLED"
+        weight: 1
+        description: "Lineage feature flag defined"
+        check: "env_referenced"
+
+  agent_tool:
+    name: "Agent & Tool"
+    description: "Agent types, delegation levels, 12 types registered"
+    indicators:
+      - path: "services/runtime/agent_types/__init__.py"
+        weight: 1
+        grep: "class DelegationLevel"
+        description: "DelegationLevel enum exists"
+      - path: "services/runtime/agent_types/__init__.py"
+        weight: 1
+        grep: "register_type"
+        min_occurrences: 12
+        description: "12 agent types registered"
+      - path: "services/runtime/agents/delegation_hint.py"
+        weight: 1
+        description: "Delegation hint module"
+      - path: "services/runtime/agents/registry.py"
+        weight: 1
+        description: "Agent registry"
+      - path: "services/runtime/agent_observability.py"
+        weight: 1
+        description: "Agent observability"
+
+  orchestration:
+    name: "Orchestration & Harness"
+    description: "Temporal workflows, eval harness, CI/CD"
+    indicators:
+      - glob: "services/runtime/dsl*"
+        weight: 1
+        description: "Workflow DSL exists"
+      - path: "services/runtime/ai/eval/"
+        weight: 1
+        type: "directory_exists"
+        description: "Eval harness directory"
+      - glob: "services/tests/test_*.py"
+        weight: 1
+        min_matches: 20
+        description: "At least 20 test files"
+      - glob: "infra/helm/*/values.yaml"
+        weight: 1
+        min_matches: 1
+        description: "Helm values exist"
+      - path: "scripts/deploy-fast.sh"
+        weight: 1
+        description: "Fast deploy script"
+
+  governance:
+    name: "Governance"
+    description: "Policies, RBAC, audit trail, approval flows"
+    indicators:
+      - path: "services/api/auth.py"
+        weight: 1
+        description: "Auth module"
+      - glob: "docs/roadmap/decisions/0*.md"
+        weight: 1
+        min_matches: 5
+        description: "At least 5 ADRs"
+      - path: "services/runtime/agents/policy_engine.py"
+        weight: 1
+        description: "Policy engine"
+      - path: "services/runtime/ai/audit.py"
+        weight: 1
+        description: "AI audit trail"
+      - path: "services/runtime/ai/redactor.py"
+        weight: 1
+        description: "PII redactor"
+
+  roles_skills:
+    name: "Roles & Skills"
+    description: "Team roles defined, JDs, playbooks"
+    indicators:
+      - glob: "docs/recruitment/*.md"
+        weight: 1
+        min_matches: 1
+        description: "Recruitment docs exist"
+      - glob: "docs/agents/*.md"
+        weight: 1
+        min_matches: 1
+        description: "Agent playbooks exist"
+      - path: "docs/governance/bmad-operating-model.md"
+        weight: 1
+        description: "BMAD operating model"
+      - glob: "docs/conventions/*.md"
+        weight: 1
+        min_matches: 2
+        description: "At least 2 convention docs"
+      - path: "docs/governance/casan-assess-tool.md"
+        weight: 1
+        description: "CASAN assess tool documented"
+
+  process_bmad:
+    name: "Process & BMAD"
+    description: "BMAD adoption, sprint planning, AI-first workflows"
+    indicators:
+      - path: "docs/governance/bmad-operating-model.md"
+        weight: 1
+        description: "BMAD charter"
+      - glob: "docs/plans/*.html"
+        weight: 1
+        min_matches: 3
+        description: "At least 3 plan documents"
+      - glob: "docs/design/*.html"
+        weight: 1
+        min_matches: 3
+        description: "At least 3 design documents"
+      - path: ".kiro/steering/workflow.md"
+        weight: 1
+        description: "Workflow steering rules"
+      - path: "scripts/casan-assess.py"
+        weight: 1
+        description: "Self-assessment automation"
+
+  outcomes:
+    name: "Outcomes"
+    description: "KPI dashboard, business metrics, customer zero"
+    indicators:
+      - path: "infra/grafana/dashboards/casan-outcomes.json"
+        weight: 1
+        description: "Outcomes dashboard"
+      - path: "scripts/generate_weekly_outcome_report.py"
+        weight: 1
+        description: "Weekly report generator"
+      - path: "services/runtime/migrations/phase4/casan_business_outcomes.sql"
+        weight: 1
+        description: "Business outcomes table"
+      - path: "infra/grafana/dashboards/agent-observability.json"
+        weight: 1
+        description: "Agent observability dashboard"
+      - glob: "docs/_review/customer-zero*"
+        weight: 1
+        min_matches: 1
+        description: "Customer zero artifacts"

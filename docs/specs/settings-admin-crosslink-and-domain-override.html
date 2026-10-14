@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Settings Admin Cross-link &amp; Domain Override · AgentOps</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f7; --paper: #ffffff; --paper-2: #fafafb;
+    --ink: #1d1d1f; --ink-2: #2c2c2e; --muted: #6e6e73;
+    --line: #d2d2d7; --line-soft: #e5e5ea;
+    --accent: #007a78; --accent-soft: #eaf6f5;
+    --ok: #166534; --ok-bg: #dcfce7;
+    --warn: #92400e; --warn-bg: #fef3c7;
+    --err: #991b1b; --err-bg: #fee2e2;
+    --info: #1e40af; --info-bg: #dbeafe;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111113; --paper: #1c1c1e; --paper-2: #2c2c2e;
+      --ink: #f5f5f7; --ink-2: #e5e5e7; --muted: #98989d;
+      --line: #3a3a3c; --line-soft: #2c2c2e;
+      --accent: #00b3b0; --accent-soft: #0d2e2d;
+      --ok: #4ade80; --ok-bg: #052e16;
+      --warn: #fbbf24; --warn-bg: #451a03;
+      --err: #f87171; --err-bg: #450a0a;
+      --info: #60a5fa; --info-bg: #172554;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 56px 32px 96px; }
+  header.doc-head { margin-bottom: 48px; }
+  .eyebrow { text-transform: uppercase; letter-spacing: 0.08em; font-size: 12px; font-weight: 600; color: var(--accent); margin-bottom: 8px; }
+  h1 { font-size: 40px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 16px; line-height: 1.1; }
+  .lede { font-size: 18px; color: var(--ink-2); max-width: 880px; margin: 0; }
+  .meta { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line-soft); font-size: 14px; color: var(--muted); }
+  .meta strong { color: var(--ink); font-weight: 600; margin-right: 6px; }
+  section { margin-top: 56px; }
+  h2 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 8px; display: flex; align-items: baseline; gap: 12px; }
+  h2 .num { color: var(--muted); font-weight: 500; font-size: 20px; }
+  h3 { font-size: 18px; font-weight: 600; margin: 28px 0 10px; }
+  h4 { font-size: 14px; font-weight: 600; margin: 18px 0 6px; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
+  p { margin: 0 0 12px; color: var(--ink-2); }
+  ul, ol { padding-left: 22px; margin: 0 0 14px; }
+  li { margin: 5px 0; color: var(--ink-2); }
+  code { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line-soft); color: var(--ink); }
+  pre { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 16px 18px; border-radius: 10px; border: 1px solid var(--line-soft); overflow-x: auto; line-height: 1.5; }
+  pre code { background: transparent; border: none; padding: 0; font-size: 13px; }
+  .card { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 14px; padding: 20px 24px; margin: 14px 0; }
+  .card.accent { border-left: 3px solid var(--accent); }
+  .card.warn { border-left: 3px solid var(--warn); background: var(--warn-bg); }
+  .card.warn p, .card.warn li { color: var(--warn); }
+  .card.ok { border-left: 3px solid var(--ok); background: var(--ok-bg); }
+  .card.ok p, .card.ok li { color: var(--ok); }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; background: var(--paper); border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  th { background: var(--paper-2); font-weight: 600; font-size: 12px; color: var(--ink); text-transform: uppercase; letter-spacing: 0.04em; }
+  tr:last-child td { border-bottom: none; }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.in { background: var(--info-bg); color: var(--info); }
+  .pill.out { background: var(--paper-2); color: var(--muted); border: 1px solid var(--line-soft); }
+  hr { border: none; border-top: 1px solid var(--line-soft); margin: 32px 0; }
+  .check { color: var(--ok); font-weight: 700; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .grid-2 { grid-template-columns: 1fr; } }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 4px; font-family: var(--font-mono); font-size: 11px; font-weight: 600; background: var(--paper-2); border: 1px solid var(--line-soft); color: var(--ink-2); margin-right: 6px; vertical-align: middle; }
+  .toc { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 12px; padding: 16px 20px; margin-bottom: 32px; font-size: 14px; }
+  .toc ol { margin: 8px 0; padding-left: 22px; }
+  .toc a { color: var(--accent); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="doc-head">
+  <div class="eyebrow">Spec · UI Feature · Settings + Team Creation</div>
+  <h1>Settings Admin Cross-link &amp; Domain Override</h1>
+  <p class="lede">Hai cải tiến UI nhỏ nhưng đóng lỗ hổng discoverability + correctness. <strong>(A)</strong> Trang <code>/settings</code> chưa có lối vào các console quản trị tenant/domain (chỉ tới được qua nhóm nav Admin) → thêm một mục <em>Quản trị hệ thống</em> chỉ hiện cho <code>platform.admin</code>. <strong>(B)</strong> Domain của team do LLM tự nhận diện và hiển thị <em>read-only</em>; nếu LLM đoán sai user không sửa được → thay badge read-only bằng picker cho phép override sang bất kỳ domain active nào (nguồn từ Domain SoT), và <strong>nối thông suốt</strong> override tới <code>workflows.domain</code> của workflow khi activate.</p>
+  <div class="meta">
+    <span><strong>Slug:</strong> <code>settings-admin-crosslink-and-domain-override</code></span>
+    <span><strong>Date:</strong> 2026-06-07</span>
+    <span><strong>Owner:</strong> FE (Settings, TeamCreation) · BE (routes_teams, activate_flow)</span>
+    <span><strong>Risk:</strong> Low — additive; không đổi public API signature (chỉ thêm field <code>domain</code> optional)</span>
+    <span><strong>Status:</strong> <span class="pill ok">Implemented — tests green</span></span>
+  </div>
+</header>
+
+<nav class="toc">
+  <strong>Mục lục</strong>
+  <ol>
+    <li><a href="#changelog">Changelog</a></li>
+    <li><a href="#context">Context</a></li>
+    <li><a href="#requirements">Requirements</a></li>
+    <li><a href="#design">Design</a></li>
+    <li><a href="#tasks">Tasks</a></li>
+    <li><a href="#verification">Verification</a></li>
+    <li><a href="#open-questions">Open Questions</a></li>
+    <li><a href="#references">References</a></li>
+    <li><a href="#reviewer-log">Reviewer Log</a></li>
+  </ol>
+</nav>
+
+<section id="changelog">
+  <h2><span class="num">0</span> Changelog</h2>
+  <ul>
+    <li><strong>2026-06-07</strong> — Spec viết kèm implementation (Design + Tasks song song với code). Feature A + B hoàn thành; FE + BE tests xanh.</li>
+  </ul>
+</section>
+
+<section id="context">
+  <h2><span class="num">1</span> Context</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h4>Feature A — Hiện trạng</h4>
+      <p>Các console <code>/admin/tenants</code>, <code>/admin/domains</code> (kèm ma trận tenant×domain), <code>/admin/rbac</code>, <code>/admin/settings</code> đã build đầy đủ và route trong <code>App.tsx</code> (đều bọc <code>&lt;AdminGuard&gt;</code>). Nhưng chúng chỉ xuất hiện ở nhóm nav <em>Admin</em> trong <code>AppShell</code>, gate bằng <code>user?.roles?.includes('platform.admin')</code>. Trang <code>/settings</code> — nơi user hay vào để chỉnh cấu hình — <strong>không có</strong> bất kỳ link nào tới đó.</p>
+    </div>
+    <div class="card">
+      <h4>Feature B — Hiện trạng</h4>
+      <p>Trong <code>TeamCreation.tsx</code>, <code>analysis.domain</code> (từ <code>domain_detected</code> do LLM trả) hiển thị read-only dưới dạng badge. Khi activate, <code>activate_flow.activate_workflow()</code> đọc <code>analysis.domain_detected</code> từ session blob server-side để stamp cột <code>workflows.domain</code>. User <strong>không có đường nào</strong> sửa domain nếu LLM đoán sai (chỉ có guided-form fallback khi confidence &lt; 0.6).</p>
+    </div>
+  </div>
+  <div class="card accent">
+    <p><strong>Domain SoT đã sẵn:</strong> <code>GET /domains</code> trả danh sách domain active cho mọi caller đã auth (<code>api.listDomains()</code> + hook <code>useDomains()</code>). Đây là nguồn chuẩn cho picker — không hardcode, không free text.</p>
+  </div>
+</section>
+
+<section id="requirements">
+  <h2><span class="num">2</span> Requirements</h2>
+
+  <h3>Feature A — Settings → Admin cross-link</h3>
+  <table>
+    <tr><th>ID</th><th>Requirement</th></tr>
+    <tr><td><span class="tag">A-1</span></td><td>Thêm mục <em>Quản trị hệ thống / Administration</em> trong <code>Settings.tsx</code>, chỉ render khi user có role <code>platform.admin</code> — dùng <strong>chính</strong> pattern gate của <code>AppShell</code> (<code>user?.roles?.includes('platform.admin')</code>, đọc qua <code>api.user()</code>). Non-admin: không render gì (không card rỗng).</td></tr>
+    <tr><td><span class="tag">A-2</span></td><td>Link tới các route có thật trong <code>App.tsx</code>: <code>/admin/tenants</code>, <code>/admin/domains</code>, <code>/admin/rbac</code>, <code>/admin/settings</code> (feature flags). Dùng react-router <code>&lt;Link&gt;</code>.</td></tr>
+    <tr><td><span class="tag">A-3</span></td><td>Khớp style card/section hiện có (ShellCard, SectionHeading, Apple-clean), i18n qua <code>intl.formatMessage</code> + reuse key <code>shell.nav.admin.*</code> cho nhãn; thêm 2 key mới cho tiêu đề mục.</td></tr>
+  </table>
+
+  <h3>Feature B — Domain override picker</h3>
+  <table>
+    <tr><th>ID</th><th>Requirement</th></tr>
+    <tr><td><span class="tag">B-1</span></td><td>Picker nguồn từ Domain SoT (<code>api.listDomains()</code> qua hook <code>useDomains()</code> đã tồn tại — reuse, không viết fetch mới).</td></tr>
+    <tr><td><span class="tag">B-2</span></td><td>Thay badge read-only bằng control editable: hiển thị "Tự động nhận diện: &lt;domain&gt;" + affordance "Sửa" mở inline <code>&lt;select&gt;</code> cho phép override sang bất kỳ domain active.</td></tr>
+    <tr><td><span class="tag">B-3</span></td><td><strong>Wire end-to-end</strong>: override phải tới được <code>workflows.domain</code> của workflow khi activate, không chỉ cosmetic.</td></tr>
+    <tr><td><span class="tag">B-4</span></td><td>Validation: chỉ chấp nhận slug có trong <code>listDomains()</code> (no free text); default selection = domain auto-detect. Tenant vẫn từ JWT (override là user input hợp lệ, KHÔNG phải tenant claim).</td></tr>
+  </table>
+</section>
+
+<section id="design">
+  <h2><span class="num">3</span> Design</h2>
+
+  <h3>A — Role-gating pattern reused</h3>
+  <p>Tái dùng nguyên xi gate của <code>AppShell.tsx:209</code>: <code>user?.roles?.includes('platform.admin')</code>, với <code>user</code> lấy từ <code>api.user()</code> (cùng auth source Settings đã import). Danh sách link khai báo trong hằng <code>ADMIN_LINKS</code> (mỗi item <code>{ to, Icon, labelKey }</code>) — mỗi <code>to</code> là route thật trong <code>App.tsx</code>. Section bọc trong <code>&lt;motion.div&gt;</code> điều kiện → non-admin không có DOM (không card rỗng). <code>data-testid="settings-admin-section"</code> đặt trên <code>motion.div</code> (không phải <code>ShellCard</code> vì component này không forward prop lạ).</p>
+
+  <h3>B — Domain-override persistence path (đường đã chọn)</h3>
+  <p>Domain tới workflow theo đường <strong>server-side</strong>: <code>activate_flow</code> đọc domain từ session blob, KHÔNG nhận từ body activate. Vì vậy override phải được <strong>persist server-side</strong> trước khi activate. Đường đã chọn (additive, reuse endpoint có sẵn):</p>
+  <ol>
+    <li><strong>Reducer (FE SoT):</strong> action mới <code>SET_DOMAIN_OVERRIDE</code> ghi đè <code>analysis.domain</code> — dùng chính blob Analysis làm SoT của domain, không tạo field song song (tránh drift). <code>draftReducer.ts</code>.</li>
+    <li><strong>Persist:</strong> picker dispatch reducer <em>và</em> gọi <code>api.teamUpdateMeta(sessionId, { domain: slug })</code> → <code>PATCH /v1/teams/{id}</code> (endpoint Phase-5 draft đã tồn tại — mở rộng additive field <code>domain</code>).</li>
+    <li><strong>BE validate + store:</strong> <code>patch_draft_meta</code> kiểm <code>domain</code> ∈ slug active của Domain SoT (<code>domain_registry_store.list_domains(active_only=True)</code>); fail → 422 <code>{fields:{domain:"unknown_domain"}}</code>. Pass → lưu key <code>domain_override</code> vào session blob (JSONB merge).</li>
+    <li><strong>activate_flow ưu tiên override:</strong> <code>domain = sess.get("domain_override") or analysis.get("domain_detected") or ""</code> → cột <code>workflows.domain</code>.</li>
+    <li><strong>Resume:</strong> <code>get_draft</code> fold <code>domain_override</code> vào <code>analysis.domain_detected</code> trả về → FE mapper hiện sẵn (<code>api.ts:143</code>) tự hiển thị domain đã sửa, không cần đổi mapping.</li>
+  </ol>
+  <div class="card accent">
+    <p><strong>Proof end-to-end (file:line):</strong> override flow vào workflow tại <code>services/runtime/ai/activate_flow.py:177</code> — <code>domain = sess.get("domain_override") or analysis.get("domain_detected") or ""</code>, rồi bind vào INSERT <code>workflows(... domain ...)</code> tại <code>activate_flow.py:230</code>. Persist tại <code>services/api/routes_teams.py</code> (<code>patch_draft_meta</code>, field <code>domain</code> → <code>domain_override</code>). FE dispatch + persist tại <code>services/ui/src/pages-next/TeamCreation.tsx</code> (<code>onDomainOverride</code>).</p>
+  </div>
+  <h4>Tại sao reuse PATCH thay vì thêm field vào body activate</h4>
+  <p>activate_flow vốn lấy domain từ session (không từ body), nên thêm vào body activate sẽ tạo đường-thứ-hai. Reuse PATCH (đã persist Phase-5 draft server-side) giữ <strong>một đường ghi</strong> + đảm bảo override sống sót resume mà không phụ thuộc thời điểm bấm activate.</p>
+</section>
+
+<section id="tasks">
+  <h2><span class="num">4</span> Tasks</h2>
+  <table>
+    <tr><th>#</th><th>Task</th><th>File</th><th>Status</th></tr>
+    <tr><td>T-A1</td><td>Mục Administration gated <code>platform.admin</code> + 4 link</td><td><code>Settings.tsx</code></td><td><span class="check">✅</span></td></tr>
+    <tr><td>T-A2</td><td>i18n keys <code>settings.admin.title/subtitle</code> (vi+en)</td><td><code>i18n/{vi,en}.json</code></td><td><span class="check">✅</span></td></tr>
+    <tr><td>T-B1</td><td>Reducer action <code>SET_DOMAIN_OVERRIDE</code></td><td><code>draftReducer.ts</code></td><td><span class="check">✅</span></td></tr>
+    <tr><td>T-B2</td><td>Picker editable (reuse <code>useDomains</code>) + dispatch + persist</td><td><code>TeamCreation.tsx</code></td><td><span class="check">✅</span></td></tr>
+    <tr><td>T-B3</td><td><code>teamUpdateMeta</code> nhận <code>domain</code> (FE api client)</td><td><code>lib/api.ts</code></td><td><span class="check">✅</span></td></tr>
+    <tr><td>T-B4</td><td>PATCH validate + persist <code>domain_override</code>; get_draft fold override</td><td><code>routes_teams.py</code></td><td><span class="check">✅</span></td></tr>
+    <tr><td>T-B5</td><td>activate_flow ưu tiên <code>domain_override</code></td><td><code>activate_flow.py</code></td><td><span class="check">✅</span></td></tr>
+    <tr><td>T-B6</td><td>i18n keys <code>team_creation.analysis.domain_detected/_edit/_override_label</code></td><td><code>i18n/{vi,en}.json</code></td><td><span class="check">✅</span></td></tr>
+  </table>
+</section>
+
+<section id="verification">
+  <h2><span class="num">5</span> Verification</h2>
+  <h4>FE (vitest)</h4>
+  <ul>
+    <li><code>Settings.test.tsx</code> — admin thấy mục + link tới <code>/admin/tenants</code>, <code>/admin/domains</code>, <code>/admin/rbac</code>, <code>/admin/settings</code>; non-admin & user null không thấy mục. <span class="pill ok">3/3</span></li>
+    <li><code>TeamCreation.test.tsx</code> — badge auto-detect + Sửa; options từ <code>listDomains()</code> mock; default = domain detect; chọn override → dispatch + <code>teamUpdateMeta({domain})</code> carry slug override. <span class="pill ok">22/22</span></li>
+    <li><code>tsc --noEmit</code> <span class="pill ok">clean</span></li>
+  </ul>
+  <h4>BE (pytest)</h4>
+  <ul>
+    <li><code>test_activate_flow.py::TestDomainOverride</code> — override thắng domain auto-detect khi stamp <code>workflows.domain</code>; fallback về detected khi không override. <span class="pill ok">2/2</span></li>
+    <li><code>test_routes_teams.py</code> — PATCH override persist + surface khi resume; domain lạ → 422. <span class="pill ok">2/2</span> (file đầy đủ 46/46)</li>
+  </ul>
+  <div class="card warn">
+    <p><strong>Lưu ý isolation (pre-existing):</strong> chạy <code>test_activate_flow.py</code> rồi <code>test_routes_teams.py</code> chung 1 lần khiến nhiều test routes fail vì <code>TestActivatePersistsRunnableDefinition</code> monkeypatch <code>get_teams_session_store</code> rò singleton — đã verify lỗi này <strong>có sẵn trên baseline</strong> (stash thay đổi: 41 fail y hệt), KHÔNG do feature này. Mỗi file chạy riêng đều xanh.</p>
+  </div>
+</section>
+
+<section id="open-questions">
+  <h2><span class="num">6</span> Open Questions</h2>
+  <ul>
+    <li>Có nên bind <code>workflows.domain</code> để hiển thị tên friendly (name) thay vì slug ở các trang downstream? Hiện stamp slug — nhất quán với detected. (P3, ngoài scope.)</li>
+    <li>Duplicate key <code>shell.nav.admin.settings</code> (vi/en line 603 &amp; 664) là debt có sẵn, value giống nhau → vô hại runtime; không sửa trong scope này.</li>
+  </ul>
+</section>
+
+<section id="references">
+  <h2><span class="num">7</span> References</h2>
+  <ul>
+    <li><code>AppShell.tsx</code> — role gate gốc (<code>platform.admin</code>) + <code>ADMIN</code> nav array.</li>
+    <li><code>useDomains.ts</code> / <code>api.listDomains()</code> — Domain SoT (config-sot P1).</li>
+    <li>spec <code>activate-flow-single-write-path.html</code> — single write path mà domain stamp đi qua.</li>
+    <li>memory: "persist Phase-5 form draft server-side" — endpoint PATCH reuse.</li>
+  </ul>
+</section>
+
+<section id="reviewer-log">
+  <h2><span class="num">8</span> Reviewer Log</h2>
+  <h3>Pass 1 — 2026-06-07</h3>
+  <p>Implementation + tests. FE 25 tests (Settings 3, TeamCreation 22) + tsc clean; BE domain-override 4 tests xanh, mỗi file routes/activate chạy riêng 46/19 xanh. Pre-existing cross-file isolation bug ghi nhận ở §5.</p>
+</section>
+
+</div>
+</body>
+</html>

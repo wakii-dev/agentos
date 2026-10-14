@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Multi-source sample uploaders — fan-in source resolution</title>
+<style>
+  :root { --bg:#f5f5f7; --card:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#e3e3e6; --accent:#0071e3; --ok:#1d8a4e; --warn:#b25000; --err:#c4264a; --code-bg:#f2f2f4; font-synthesis:none; -webkit-font-smoothing:antialiased; }
+  @media (prefers-color-scheme:dark) { :root { --bg:#000; --card:#1c1c1e; --ink:#f5f5f7; --muted:#98989d; --line:#2c2c2e; --accent:#2997ff; --ok:#30d158; --warn:#ff9f0a; --err:#ff453a; --code-bg:#2c2c2e; } }
+  * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif; line-height:1.6; padding:48px 20px; }
+  .wrap { max-width:920px; margin:0 auto; } h1 { font-size:32px; letter-spacing:-.02em; margin:0 0 4px; } .sub { color:var(--muted); font-size:15px; margin-bottom:32px; }
+  h2 { font-size:22px; letter-spacing:-.01em; margin:40px 0 12px; padding-bottom:6px; border-bottom:1px solid var(--line); } h3 { font-size:17px; margin:24px 0 8px; }
+  section.card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:24px 28px; margin-bottom:20px; }
+  code { font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace; background:var(--code-bg); padding:1px 6px; border-radius:5px; font-size:13px; }
+  table { width:100%; border-collapse:collapse; margin:12px 0; font-size:14px; } th,td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; } th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .pill,.gate { display:inline-block; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:600; } .p1,.gate { background:rgba(178,80,0,.14); color:var(--warn); } .p2 { background:rgba(0,113,227,.12); color:var(--accent); } .ok { color:var(--ok); font-weight:600; } .muted { color:var(--muted); }
+  ul,ol { padding-left:22px; } li { margin:4px 0; } .diagram { margin:20px 0; } .flow { display:flex; flex-wrap:wrap; align-items:stretch; gap:0; margin:16px 0; }
+  .fnode { flex:1 1 150px; min-width:140px; background:var(--code-bg); border:1px solid var(--line); border-radius:12px; padding:12px 14px; font-size:13px; } .fnode .t { font-weight:600; display:block; } .fnode .d { color:var(--muted); font-size:12px; } .fnode.act { border-color:var(--accent); } .fnode.good { border-color:var(--ok); } .farrow { align-self:center; color:var(--muted); font-size:20px; padding:0 9px; }
+  @media (max-width:700px) { body { padding:28px 12px; } section.card { padding:18px; } .farrow { width:100%; text-align:center; transform:rotate(90deg); } }
+</style>
+</head>
+<body><div class="wrap">
+  <h1>Multi-source sample uploaders</h1>
+  <div class="sub">Spec slug <code>multi-source-sample-uploaders</code> · Owner <code>B: human · M: AI</code> · Born 2026-09-29</div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-09-29</td><td>Initial draft từ flow hai nguồn bắt đầu bằng <code>reconcile(left_ref, right_ref)</code>. <span class="gate">Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+    <tr><td>2026-09-29</td><td>Pass 1: làm rõ tách child component per-uploader (Rules of Hooks) + unify type <code>useIntakeSourcePresentation</code>; thêm T-3a, mở rộng boundary table. <span class="gate">Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+    <tr><td>2026-09-29</td><td>Pass 2: chốt CTA theo cardinality — một source mở picker trực tiếp như cũ; nhiều source focus/scroll tới nhóm uploader để user chọn đúng từng nguồn, không ngầm chọn hộ. Bổ sung R-8, boundary và test. <span class="gate">Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+    <tr><td>2026-09-30</td><td>Requirements / Design / Tasks approved; T-1–T-5 implemented and locally verified. T-6 kind E2E chưa chạy vì quyền Docker/kube bị từ chối trong session; không dùng đường test bypass ingress.</td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Wizard hiện hiển thị uploader theo quan hệ <em>một operation → một source contract</em>. Với fan-in đầu chuỗi, operation <code>reconcile</code>/<code>join</code> tham chiếu hợp lệ tới hai nguồn; resolver tìm thấy hai match nhưng trả <code>undefined</code>. Container vì vậy đặt <code>showUploader=false</code> và cả hai ô tải dữ liệu mẫu biến mất.</p>
+    <p>Flow một nguồn không lỗi vì resolver có fallback khi <code>inputs.length === 1</code>. Flow nhiều nguồn cũng có thể tình cờ đúng nếu trước fan-in đã có các bước nhánh riêng, mỗi bước mang một <code>from_ref</code>; test hiện tại chỉ cover shape này. Đây là generic gap của Context + Orchestration, không phải lỗi riêng của đối soát.</p>
+    <p><strong>Boundary đã kiểm chứng:</strong> payload intake có hai source <code>kind:file</code>, fan-in có <code>left_ref</code>/<code>right_ref</code>; backend/agent specs vẫn giữ đủ hai upload input. Lỗi chỉ nằm ở phép chiếu source contract sang shared edit surface.</p>
+  </section>
+
+  <h2>Requirements <span class="gate">Gate: CHỜ APPROVE</span></h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+    <tr><td>R-1</td><td>Fan-in dùng nhiều source rõ ràng phải hiển thị một sample uploader cho mỗi source.</td><td><code>reconcile</code>/<code>join</code> có hai explicit refs hiển thị đúng hai uploader mang đúng tên nguồn.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2</td><td>Không đoán source khi operation không có explicit ref và intake có nhiều input.</td><td>Resolver trả tập rỗng; không hiện uploader gắn nhầm nguồn; readiness/unresolved hiện có không bị che.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3</td><td>Mỗi source chỉ có một uploader trên op-chain dù được nhiều operation sử dụng.</td><td>Dedupe bằng identity ổn định của source; uploader đặt tại operation đầu tiên tham chiếu source đó.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-4</td><td>Giữ slot, file list, sheet selection và detected columns tách biệt theo source.</td><td>Mỗi uploader dùng slot <code>intake:&lt;sourceName&gt;</code>; upload/xóa/chọn sheet một nguồn không đổi nguồn còn lại.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-5</td><td>Không hồi quy flow một nguồn hoặc multi-source có branch steps.</td><td>Test cũ pass; một nguồn vẫn có một uploader; multi-branch vẫn có uploader đúng cho từng nhánh.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-6</td><td>Giữ một shared op-chain edit surface, không tạo component/endpoint riêng cho đối soát.</td><td>Reuse <code>OpChainEditorCore</code>, <code>IntakeOpExtras</code>, <code>SampleUploader</code>, <code>/intake/sample-columns</code>; không có condition theo use case.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-7</td><td>Giữ keyboard/a11y và React identity ổn định khi render nhiều uploader.</td><td>Controls có accessible name sẵn có; list item dùng key từ source identity, không dùng array index/random key.</td><td><span class="pill p2">Should</span></td></tr>
+    <tr><td>R-8</td><td>CTA thiếu cột không được ngầm chọn một source khi operation có nhiều nguồn.</td><td>Một source: CTA mở file picker trực tiếp như hiện tại. Nhiều source: CTA focus/scroll tới nhóm uploader; user tự bấm nút có nhãn của từng source và upload riêng. Không child nào ghi đè opener của child khác.</td><td><span class="pill p1">Must</span></td></tr>
+  </table></section>
+
+  <h2>Design <span class="gate">Gate: CHỜ APPROVE</span></h2>
+  <section class="card">
+    <h3>Generic contract</h3>
+    <p>Đổi projection nội bộ từ <code>Array&lt;IntakeSourceContract | undefined&gt;</code> thành <code>Array&lt;readonly IntakeSourceContract[]&gt;</code>: mỗi vị trí vẫn tương ứng một operation, nhưng có thể chứa 0, 1 hoặc nhiều nguồn.</p>
+    <div class="diagram"><div class="flow">
+      <div class="fnode"><span class="t">Intake sources + op refs</span><span class="d">Nguồn input và from/left/right refs</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">Resolve source sets</span><span class="d">0..N explicit matches; sole-input fallback</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">Assign first consumer</span><span class="d">Dedupe toàn chain theo sourceName</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">Shared uploaders</span><span class="d">Một slot độc lập cho mỗi nguồn</span></div>
+    </div></div>
+
+    <h3>Resolution algorithm</h3>
+    <ol>
+      <li>Chuẩn hóa input contracts từ <code>intake.sources</code>, tiếp tục loại source có <code>role=output</code>.</li>
+      <li>Với mỗi op, đọc toàn bộ top-level và params refs: <code>from_ref</code>, <code>left_ref</code>, <code>right_ref</code>.</li>
+      <li>Nếu có explicit matches: trả toàn bộ match duy nhất theo thứ tự ref; hai refs hợp lệ là multi-source có chủ đích, không phải ambiguity.</li>
+      <li>Nếu không có match và intake chỉ có một input: fallback về input duy nhất để giữ compatibility.</li>
+      <li>Nếu không có match và intake có nhiều input: trả mảng rỗng, fail-closed.</li>
+    </ol>
+
+    <h3>Presentation and dedupe</h3>
+    <p>Container tính danh sách contract được phép render cho từng op bằng cách loại các source đã xuất hiện ở op trước (dedupe theo <code>sourceName</code>, first-consumer wins). <code>IntakeOpExtras</code> nhận <code>readonly IntakeSourceContract[]</code> cho op đó và <code>map</code> ra danh sách uploader, dùng <code>sourceName</code> làm React key. Không gom cột hoặc file giữa các slot.</p>
+
+    <h3>Rules of Hooks — extract per-source child (bắt buộc)</h3>
+    <p><strong>Ràng buộc generic:</strong> mỗi uploader cần một instance <code>useSlotSamples</code> riêng cộng document/url state riêng (<code>documentFiles</code>, <code>documentError</code>, <code>urlDraft</code>, <code>savedUrl</code>, <code>savingUrl</code>). Rules of Hooks cấm gọi hook trong vòng lặp/điều kiện, nên <code>IntakeOpExtras</code> hiện tại (gọi <code>useSlotSamples</code> + giữ state trực tiếp trong thân, một uploader/op) KHÔNG thể <code>map()</code> để render N uploader.</p>
+    <p><strong>Quyết định:</strong> tách toàn bộ thân uploader (hook + state + JSX của một nguồn) thành child component mới <code>IntakeSourceUploader</code>. <code>IntakeOpExtras</code> giữ vai trò container mỏng: giữ <code>MissingColumnWarn</code> (per-op) và render <code>sourceContracts.map((c) =&gt; &lt;IntakeSourceUploader key={c.sourceName} … /&gt;)</code>. Mỗi child gọi hook một lần ở top-level thân nó — hợp lệ vì list ổn định theo <code>sourceName</code> key. Đây là extract DRY thuần, không thêm behavior/endpoint; <code>SampleUploader</code>, <code>useSlotSamples</code>, <code>api.upload</code>, <code>api.putIntakeTestInput</code> giữ nguyên.</p>
+    <p><code>onSlotChange</code>/<code>onSourceUrlSave</code> được truyền per-source. <code>registerOpener</code> KHÔNG truyền giống nhau cho mọi child vì bridge hiện chỉ có một slot theo op-index; child render sau sẽ ghi đè child trước.</p>
+
+    <h3>CTA behavior theo số nguồn</h3>
+    <ul>
+      <li><strong>Một source:</strong> giữ behavior hiện tại — CTA thiếu cột gọi opener và mở trực tiếp file picker của source duy nhất.</li>
+      <li><strong>Nhiều source:</strong> CTA không mở picker của một source bất kỳ. Container đăng ký một target cấp nhóm; click CTA focus/scroll tới group chứa toàn bộ uploader. Mỗi uploader giữ nút có nhãn <em>“Tải tệp mẫu cho {source}”</em>, user upload riêng từng nguồn.</li>
+      <li>Group target phải keyboard-focusable có chủ đích (ví dụ <code>tabIndex=-1</code>) và có accessible label/heading; dùng DOM ref ổn định, không query selector hay source-name-derived DOM lookup.</li>
+    </ul>
+
+    <p><strong>Không đổi:</strong> API, backend schema, DraftState, flow persist/hydrate, dry-run endpoint, trial gate và shared <code>OpChainEditorCore</code>.</p>
+
+    <h3>Boundary shape</h3>
+    <table>
+      <tr><th>Producer</th><th>Consumer</th><th>Shape sau thay đổi</th><th>Invariant</th></tr>
+      <tr><td><code>resolveIntakeSourceContracts</code></td><td><code>IntakeOpChainContainer</code></td><td><code>readonly IntakeSourceContract[][]</code></td><td>Một entry/op; không <code>undefined</code>.</td></tr>
+      <tr><td>Container dedupe</td><td><code>IntakeOpExtras</code></td><td><code>sourceContracts: readonly IntakeSourceContract[]</code></td><td>Chỉ first consumer nhận contract để render.</td></tr>
+      <tr><td><code>IntakeOpExtras</code></td><td><code>IntakeSourceUploader</code> (child mới)</td><td>Một child/contract, key = <code>sourceName</code></td><td>Mỗi child = một uploader; container không giữ slot state.</td></tr>
+      <tr><td><code>IntakeSourceUploader</code></td><td><code>useSlotSamples</code></td><td>Một hook instance/child</td><td>Hook gọi ở top-level child (Rules of Hooks); slot ID <code>intake:${sourceName}</code>.</td></tr>
+      <tr><td><code>IntakeOpExtras</code> uploader group</td><td>Core <code>onUploadHint(opIndex)</code></td><td>Một opener target/op</td><td>1 source → file picker; N source → focus/scroll group. Child không tranh cùng opener slot.</td></tr>
+      <tr><td>All resolved contracts</td><td><code>useIntakeSourcePresentation</code></td><td><code>readonly IntakeSourceContract[][]</code> → flatten + distinct</td><td>Nhận projection mới; đổi param type từ <code>(contract|null)[]</code> sang <code>[][]</code>, flatten thêm một cấp. Footer/dry-run biết đủ nguồn kể cả cùng nằm trên một fan-in op.</td></tr>
+    </table>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Technology</th><th>Repo version</th><th>Decision</th><th>Verification</th></tr>
+      <tr><td>React</td><td>19.2.6</td><td>Render uploader collection bằng <code>map</code>; key ổn định từ source identity.</td><td><span class="ok">Official React docs verified</span>; không thêm dependency.</td></tr>
+      <tr><td>TypeScript</td><td>5.8.x</td><td>Dùng typed/readonly arrays cho contract projection; đồng bộ signature <code>useIntakeSourcePresentation</code> (<code>(contract|null)[]</code> → <code>readonly IntakeSourceContract[][]</code>); không cast <code>any</code>.</td><td><span class="ok">Official TypeScript handbook verified</span>; không thêm dependency.</td></tr>
+      <tr><td>Context7</td><td>N/A</td><td>Không khả dụng trong toolset của session; không có library/version mới được đề xuất.</td><td>Fallback sang official docs; cần ghi nhận lại nếu implementation phát sinh dependency mới.</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks <span class="gate">Gate: CHỜ APPROVE</span></h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Task</th><th>Maps</th><th>Depends</th><th>Status</th></tr>
+    <tr><td>T-1</td><td>Refactor source resolver trả 0..N explicit source contracts/op; giữ sole-input fallback và multi-input no-ref fail-closed.</td><td>R-1, R-2, R-5</td><td>—</td><td>✅</td></tr>
+    <tr><td>T-2</td><td>Thêm pure derivation first-consumer/dedupe và flatten distinct contracts cho footer presentation.</td><td>R-3, R-5</td><td>T-1</td><td>✅</td></tr>
+    <tr><td>T-3a</td><td>Extract child <code>IntakeSourceUploader</code> (hook <code>useSlotSamples</code> + document/url state + uploader JSX của một nguồn) từ <code>IntakeOpExtras</code>; behavior giữ nguyên (DRY, Rules of Hooks). Unify signature <code>useIntakeSourcePresentation</code> sang <code>[][]</code>.</td><td>R-4, R-6, R-7</td><td>T-2</td><td>✅</td></tr>
+    <tr><td>T-3</td><td>Widen container/extras props; <code>IntakeOpExtras</code> <code>map</code> danh sách contract → nhiều <code>IntakeSourceUploader</code> với stable key <code>sourceName</code>; implement opener theo cardinality (1 source mở picker, N source focus/scroll group); không đổi endpoint/state SoT.</td><td>R-1, R-4, R-6, R-7, R-8</td><td>T-3a</td><td>✅</td></tr>
+    <tr><td>T-4</td><td>Unit/component tests cho direct fan-in reconcile/join, dedupe, ambiguity, one-source, branch-based multi-source regression và CTA behavior theo cardinality.</td><td>R-1–R-8</td><td>T-3</td><td>✅</td></tr>
+    <tr><td>T-5</td><td>Chạy focused Vitest, TypeScript, diff-scoped lint/token checks; kiểm tra LOC ceilings và boundary shape.</td><td>All</td><td>T-4</td><td>✅</td></tr>
+    <tr><td>T-6</td><td>Redeploy UI qua kind rồi E2E qua ingress với flow hai file; senior review loop và scope completeness.</td><td>All</td><td>T-5</td><td>❌ Blocked: Docker/kube permission denied</td></tr>
+  </table><p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li>Resolver: direct <code>reconcile(left_ref=A,right_ref=B)</code> trả <code>[A,B]</code>; direct <code>join</code> tương tự.</li>
+    <li>Component: DOM có đúng một <code>sample-uploader-A</code> và một <code>sample-uploader-B</code>; upload B gọi API với <code>intake:B</code>.</li>
+    <li>Isolation: upload/xóa/chọn sheet B không thay đổi files/columns của A.</li>
+    <li>Fail-closed: op không refs + hai inputs không render uploader gắn đoán; op không refs + một input vẫn render.</li>
+    <li>Regression: test <code>multi-source readiness: exposes one uploader per confirmed branch</code> tiếp tục pass.</li>
+    <li>Child extract: <code>IntakeSourceUploader</code> gọi <code>useSlotSamples</code> đúng một lần ở top-level; <code>IntakeOpExtras</code> không còn gọi hook trong thân sau khi map; one-source behavior không đổi (diff behavior-preserving).</li>
+    <li>CTA cardinality: một source → click CTA mở đúng file input; hai source → click CTA focus/scroll group, không mở input A/B; sau đó từng nút source mở đúng input tương ứng và cả hai upload độc lập.</li>
+    <li>Quality: focused tests, <code>tsc --noEmit</code>, eslint diff, semantic-token check pass; React component (<code>IntakeSourceUploader</code>, <code>IntakeOpExtras</code>) không vượt 300 LOC và source file không vượt ceiling hiện hành.</li>
+    <li>E2E sau redeploy: tại <code>https://agentops.test</code>, flow hai file hiện hai uploader, nhận cột riêng, dry-run/trial tiếp tục dùng đúng slot.</li>
+    <li><strong>Local result 2026-09-30:</strong> focused Vitest 50/50 pass; TypeScript pass; diff-scoped ESLint pass; EN/VI 2.350 keys balanced; <code>git diff --check</code> sạch; LOC ceilings pass. Whole token checker còn đỏ bởi 34 allowlist entries hết hạn có sẵn ngoài diff. Kind E2E chưa verified vì session không được cấp quyền Docker/kube.</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Question</th><th>Proposed decision</th><th>Status</th></tr>
+    <tr><td>OQ-1</td><td>Uploader của fan-in nên nằm chung trên card fan-in hay tách thành một source area ở đầu chain?</td><td>Giữ trên card fan-in theo INV-2/R-4 hiện có; render hai uploader có nhãn rõ nguồn.</td><td>Đề xuất chốt</td></tr>
+    <tr><td>OQ-2</td><td>Identity dedupe có dùng source name?</td><td>Dùng normalized canonical source name vì slot/API hiện cùng key này; không mint ID mới trong scope FE-only.</td><td>Đề xuất chốt</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li><code>.kiro/steering/rules.md §0</code>, <code>architecture-conformance.md</code>, <code>teams-wizard-architecture.md</code>, <code>frontend.md</code>.</li>
+    <li><code>docs/specs/intake-opchain-ux.html</code> — R-4 per-source uploader trên consuming step.</li>
+    <li><code>services/ui/src/pages-next/teamCreation/IntakeOpChainContainerDerivations.ts</code>, <code>IntakeOpChainContainer.tsx</code>, <code>IntakeOpExtras.tsx</code>, <code>IntakeOpChainFooter.tsx</code>.</li>
+    <li><code>services/ui/src/__tests__/OpChainEditor.test.tsx</code>, <code>DocumentUploadOpChain.test.tsx</code>.</li>
+    <li>React official: <code>https://react.dev/learn/rendering-lists</code>; TypeScript official: <code>https://www.typescriptlang.org/docs/handbook/2/objects</code>.</li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-09-29</h3>
+    <p>Authoring review: root cause traced field-by-field từ intake refs tới <code>showUploader</code>. Design giữ generic tier, shared editor và fail-closed semantics; không thêm endpoint/dependency/per-case branch. Awaiting explicit approval cho Requirements, Design và Tasks; chưa implement.</p>
+    <h3>Pass 1 — 2026-09-29</h3>
+    <p>Verify-against-code review. Xác nhận trên code thật: <code>resolveIntakeSourceContracts</code> trả <code>undefined</code> khi <code>unique.length &gt; 1</code> (root cause đúng); <code>useIntakeSourcePresentation</code>/<code>IntakeOpChainFooter</code> tồn tại và flatten+distinct; regression test <code>multi-source readiness: exposes one uploader per confirmed branch…</code> tồn tại trong <code>OpChainEditor.test.tsx</code>.</p>
+    <p><strong>[P1] Finding — Rules of Hooks:</strong> §Design cũ ghi "component con hiện có" là sai — <code>IntakeOpExtras</code> gọi <code>useSlotSamples</code> + giữ state trực tiếp trong thân (một uploader/op), không có child sẵn. Không thể <code>map()</code> gọi hook. Đã sửa Design: tách child <code>IntakeSourceUploader</code> (extract DRY, behavior-preserving), thêm T-3a, mở rộng boundary table (<code>IntakeOpExtras → IntakeSourceUploader → useSlotSamples</code>).</p>
+    <p><strong>[P3] Finding — type:</strong> đồng bộ signature <code>useIntakeSourcePresentation</code> từ <code>(IntakeSourceContract|null)[]</code> sang <code>readonly IntakeSourceContract[][]</code> (flatten thêm một cấp). Ghi vào Design + Technology verification.</p>
+    <p>Không còn actionable finding ngoài hai mục trên (đã đưa vào Design/Tasks). Vẫn ở gate CHỜ APPROVE; chưa implement.</p>
+    <h3>Pass 2 — 2026-09-29</h3>
+    <p><strong>[P1] Finding — opener ownership:</strong> bridge hiện có đúng một opener slot/op-index; truyền cùng registrar cho N child khiến child cuối ghi đè child trước. Chốt UX theo cardinality: một source giữ direct-open; nhiều source focus/scroll tới group để user chọn nút source có nhãn, không ngầm chọn hộ. Đã cập nhật R-8, Design boundary, T-3/T-4 và Verification. Chưa implement.</p>
+    <h3>Pass 3 — 2026-09-30</h3>
+    <p>Senior implementation review đối chiếu đầy đủ R-1–R-8/T-1–T-4 với code và focused tests. <strong>[P1] Finding — stale opener lifecycle:</strong> opener cache theo op-index chưa được xoá khi uploader/group unmount hoặc đổi cardinality, nên remove/reorder có thể để CTA gọi callback cũ. Đã patch registrar hỗ trợ unregister, thêm cleanup cho group và single uploader, cùng regression test xác nhận callback cũ không còn chạy. <strong>[P2] Finding — group semantics:</strong> target focus có accessible name nhưng thiếu role; đã thêm <code>role="group"</code>. Focused Vitest 50/50, TypeScript và diff-scoped ESLint pass; tất cả file mới/sửa nằm dưới LOC budget. Không còn actionable P0–P1 trong scope code review. T-6 kind redeploy/E2E vẫn thuộc exit gate của orchestrator, chưa được pass này thực hiện.</p>
+  </section>
+</div></body></html>

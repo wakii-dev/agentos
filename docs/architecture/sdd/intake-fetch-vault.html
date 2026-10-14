@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SDD — Intake (Cổng vào) · Fetch Sources · Vault / Auth</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  h4 { font-size: 14px; margin: 16px 0 6px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p0 { background: rgba(196,38,74,.12); color: var(--err); }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .done { color: var(--ok); font-weight: 700; }
+  .filepath { font-size: 12px; color: var(--muted); }
+  .flow { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SDD — Intake · Fetch Sources · Vault / Auth</h1>
+  <div class="sub">Software Design Document · <code>docs/architecture/sdd/intake-fetch-vault.html</code> · Born 2026-06-15 from the system discovery map (areas <em>integrations</em> + <em>backend</em> + <em>api</em>). Grounded in code — every claim verified at the cited <code>file:line</code>. Covers the three coupled subsystems that carry external data INTO a team: how a requirement becomes a runnable graph (intake), how that graph pulls real data at run time (fetch sources), and how the secrets that authorize those pulls are stored + injected (vault / auth).</div>
+
+  <!-- CONTEXT -->
+  <h2>Context &amp; scope</h2>
+  <section class="card">
+    <p>A team in AgentOps is a <code>WorkflowDefinition</code> (a DAG of agent op-chains). The hard part of "teach once, use forever" is the <strong>data ingress boundary</strong> — the agents that bring external rows in. This SDD documents that boundary end-to-end, in three layers that hand off to each other:</p>
+    <ol>
+      <li><strong>Intake "Cổng vào" (mapping layer)</strong> — a structured-extract → map → user-confirm → <em>deterministic</em> build pipeline that turns a BRD / requirement into agent specs. The LLM never composes the flow; it only fills a fixed schema. The build emits the fetch ops the next layer executes.</li>
+      <li><strong>Fetch sources</strong> — the <code>fetch</code> op's <code>params.source</code> enum (<code>recording</code> · <code>upload</code> · <code>api</code> · <code>live</code>). Each has a canonical params shape and a runtime resolver that materializes a DataFrame into <code>fetch_data[op_id]</code>.</li>
+      <li><strong>Vault / auth</strong> — the encrypted credential store (<code>SessionVault</code>, Fernet) + the auth paths that authorize a fetch: portal sessions, API secrets, social tokens, the agent↔session binding, and the Keycloak service principal the runtime authenticates as.</li>
+    </ol>
+    <p class="muted">Security framing: this is the system's primary <strong>SSRF surface</strong> (server-side fetch of user-supplied URLs) and its primary <strong>secret-management surface</strong> (long-lived API tokens + portal cookies). Both are first-class concerns throughout (§3, §4).</p>
+    <p class="filepath">Related specs: <code>docs/specs/teams-new-intake-mapping-layer.html</code> · <code>docs/specs/teams-new-api-fetch-source.html</code> · <code>docs/specs/teams-new-zip-sample-upload.html</code> · <code>docs/specs/recording-replay-submitter.html</code>.</p>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- SECTION 1 — INTAKE -->
+  <!-- ===================================================================== -->
+  <h2>1 · Intake "Cổng vào" — the mapping layer</h2>
+
+  <section class="card">
+    <h3>1.1 Core invariant — extract → map → confirm → <em>deterministic</em> build</h3>
+    <p>The pipeline (intake_builder.py:6-16):</p>
+    <pre class="flow">doc → extract_intake → map_intake → (user-confirmed) → BUILD → contract_validate → runnable WorkflowDefinition</pre>
+    <p>The <strong>CORE INVARIANT (R-01)</strong> is that <strong>the LLM never <em>composes</em> the flow</strong>. The extractor fills a fixed <code>IntakeSchema</code>; the mapper proposes element→primitive mappings; the user confirms/edits. Only THEN does <code>build_from_mapped</code> turn the user-CONFIRMED <code>MappedProposal</code> + source <code>IntakeSchema</code> into the graph + agent specs <strong>deterministically</strong> — "no LLM, no network, no randomness" (intake_builder.py:12-16). Same <code>(intake, mapped)</code> ⇒ byte-identical <code>WorkflowDefinition</code> (asserted by test for determinism / back-compat).</p>
+    <p>This is "Lane B2" — the build step closing the backend intake pipeline. It is pure compute, safe to import from the endpoint lane + tests.</p>
+  </section>
+
+  <section class="card">
+    <h3>1.2 <code>build_from_mapped</code> — the orchestrator</h3>
+    <p class="filepath">services/runtime/ai/intake_builder.py:90-391</p>
+    <p>The public entrypoint. Signature <code>build_from_mapped(intake, mapped, *, tenant_id, name)</code>. It <strong>ALWAYS returns a dict, never raises</strong> for a build/contract failure (R-04 fail-closed gate, not a 500):</p>
+    <ul>
+      <li><code>{"ok": True, "definition": &lt;WorkflowDefinition&gt;}</code> — contract-valid + runnable.</li>
+      <li><code>{"ok": False, "issues": [&lt;str&gt;, …]}</code> — a clear, user-facing refusal (an unbuilt op confirmed, nothing to build, or a GRAPH_INVALID surfaced).</li>
+    </ul>
+    <p>The only raise is a <code>ValueError</code> for a caller bug (missing <code>tenant_id</code> / <code>name</code>, intake_builder.py:120-123). <code>tenant_id</code> is REQUIRED — the artifact is tenant-scoped (R-09).</p>
+    <p>It runs three passes:</p>
+    <h4>Pass 1 — INPUT sources → producer nodes (intake_builder.py:139-186)</h4>
+    <p>For each confirmed (<code>unknown == False</code>) source it dispatches by <code>kind</code> to a factory:</p>
+    <table>
+      <tr><th>source.kind</th><th>factory</th><th>produces</th></tr>
+      <tr><td><code>portal</code></td><td><code>build_portal_agent</code></td><td>a <code>fetch</code> agent replaying a browser recording (pending sentinel until taught) + a DECLARED login session</td></tr>
+      <tr><td><code>file</code> / <code>folder</code></td><td><code>build_ingest_agent</code></td><td>a WIRED ingest agent — a run-level upload bound to a real edge-wired step (R-02 option b), never an orphan node</td></tr>
+      <tr><td><code>api</code></td><td><code>build_api_agent</code></td><td>a <code>fetch</code> agent with <code>source="api"</code>; url/auth configured post-build via the fetch-config route</td></tr>
+      <tr><td>anything else (e.g. <code>email</code>)</td><td>—</td><td>a clear REFUSAL issue (map-or-refuse, R-07) — never a fake op</td></tr>
+    </table>
+    <h4>Pass 2 — TRANSFORM chain (intake_builder.py:191-296)</h4>
+    <p>One transform agent per CONFIRMED buildable verb, in intake order. The first transform fans in from ALL source producers; each later one consumes the prior output (linear, topologically coherent). A <strong>multi-input op</strong> (reconcile reads <code>left_ref</code> + <code>right_ref</code>) wires edges from BOTH referenced producers (<code>_multi_input_refs</code>, intake_builder.py:247-250). Display-name refs ("BI FPTShop") are rewritten to the produced output ref via <code>_resolve_source_name_refs</code> before wiring (intake_builder.py:234) — the Issue-1 root fix. A confirmed-but-unbuilt verb refuses with a clear issue (no fake op, intake_builder.py:219-224). The verb→primitive map: <code>join/merge→merge</code>, <code>group→aggregate</code>, <code>derive→derive_column</code>, <code>filter→transform</code>, <code>reconcile→reconcile</code>, <code>pivot→pivot</code>.</p>
+    <p>A <strong>chain-wiring invariant</strong> (intake_builder.py:306-310) fails LOUD (<code>AssertionError</code>) if a confirmed-buildable transform was silently dropped without an issue — so a report can never consume a stale, non-terminal output.</p>
+    <h4>Pass 3 — OUTPUT deliverables (intake_builder.py:298-333)</h4>
+    <p>ONE <code>report</code> agent PER declared output, each consuming the TERMINAL transform's output and writing a DISTINCT filename — a fan-out (ALEPAY's 7 deliverables). A single output keeps the historic <code>report_output</code> ids (byte-identical to before). N outputs become <code>report_output_&lt;i&gt;</code>.</p>
+    <h4>Build + contract gate (intake_builder.py:344-391)</h4>
+    <p>Delegates to <code>spec_workflow.build_workflow_definition</code> (the SoT graph→def builder, which runs <code>contract_validate</code> internally). A build-hard <code>ValueError</code> (GRAPH_INVALID) is CAUGHT and mapped to FRIENDLY VI lines via <code>_humanize_build_failure</code> (intake_builder.py:406-440) — the raw exception (op-params, <code>${refs}</code>, agent ids) is NEVER leaked to an accountant; the technical text is logged for devs. A second gate then runs <code>validate_agent_spec</code> per built step (intake_builder.py:369-389) and fails loud at build (not later at run) on a schema-invalid spec.</p>
+  </section>
+
+  <section class="card">
+    <h3>1.3 The deterministic factories — <code>_intake_build_parts.py</code></h3>
+    <p class="filepath">services/runtime/ai/_intake_build_parts.py — split out to keep <code>intake_builder.py</code> under the 500-LOC guardrail. Pure, deterministic AGENT/OP/NODE factories; no pandas, no registry, no LLM.</p>
+
+    <h4><code>build_portal_agent(index, source)</code> — _intake_build_parts.py:66-108</h4>
+    <p>Returns <code>(agent_spec, node, session)</code>. The agent's <code>fetch</code> op replays a browser recording; <code>recording_id</code> is the <code>rec_pending_&lt;agent&gt;</code> sentinel until taught (an honest "Cần dạy" — a pending recording is NOT a build-hard issue, so the build succeeds; a later teach binds the real one). A session is DECLARED so the contract gate's <code>UNDECLARED_SESSION</code> never trips for the replay. Op params: <code>{source:"recording", access_method:"browser_recording", recording_id:"rec_pending_…"}</code>.</p>
+
+    <h4><code>build_ingest_agent(index, source)</code> — _intake_build_parts.py:111-169</h4>
+    <p>Returns <code>(agent_spec, node)</code> for a <code>file</code>/<code>folder</code> source. R-02 <strong>option (b)</strong>: a dedicated WIRED ingest node, NOT a direct upload-to-transform bind. WHY (documented at :120-127): when an upload co-feeds a transform alongside another producer (portal-output + file → join), a direct bind trips <code>spec_workflow._wire_inputs</code>'s sole-dependency name-divergence heuristic and mis-binds. A dedicated ingest node fans the consumer in from ≥2 producers so the heuristic never fires. The op is an identity pass-through <code>merge</code> with <code>mode:"concat"</code> (a single file concats one frame; a folder concats like-shaped parts — an empty-<code>rules</code> <code>transform</code> would be schema-invalid). <code>file → table</code>, <code>folder → file[]</code>; the source's <code>match</code> glob becomes the run-form <code>accept</code> filter.</p>
+
+    <h4><code>build_api_agent(index, source)</code> — _intake_build_parts.py:172-206</h4>
+    <p>Returns <code>(agent_spec, node)</code>. Mirrors <code>build_portal_agent</code> but the <code>fetch</code> op uses <code>source="api"</code>. The user configures url/method/auth via the fetch-config route post-build; the secret rides the vault, the spec carries only <code>auth.secret_ref</code>. The url may start EMPTY (filled later); an empty url is <strong>not</strong> caught by a build/validate gate today — it fails at RUN time when <code>api_fetch.ssrf_check_url</code> raises "URL trống" (documented honestly at :179-181). Seed params: <code>{source:"api", url:"", method:"GET"}</code>.</p>
+
+    <h4><code>build_report_agent_for(output, input_ref, *, index)</code> — _intake_build_parts.py:240-295</h4>
+    <p>ONE output → ONE report agent. <code>index is None</code> → historic ids <code>report_output</code>/<code>report_file</code> (back-compat byte-identical); int <code>index</code> → <code>report_output_&lt;i&gt;</code>/<code>report_file_&lt;i&gt;</code> so multi-output fan-out keys never collide. Format normalized to a schema-allowed lowercase value (<code>xlsx/csv/pdf/json/html</code>, fallback <code>xlsx</code>). Each report has exactly one incoming edge from the terminal node, so no report is ever an orphan.</p>
+    <p class="muted"><code>slugify</code> (:37-46) produces a stable ASCII lower-snake id from a (possibly Vietnamese) name — diacritics stripped, idempotent — so every graph key / agent id is a unique non-empty string. <code>confirmed_refs</code> (:49-60) collects only <code>unknown == False</code> entries; an <code>unknown</code> entry is a map-or-refuse seed (Phase 6), NOT confirmed.</p>
+  </section>
+
+  <section class="card">
+    <h3>1.4 The dry-run — pre-publish verification on the user's real sample</h3>
+    <p class="filepath">services/api/_intake_definition.py · services/api/_intake_dry_run.py · services/api/_intake_dry_run_exec.py</p>
+    <p>Before activation, the intake DRY-RUN runs the SAME chained interpreter, op-by-op, on the user's UPLOADED real sample (<code>run_chained_preview</code>, _intake_dry_run_exec.py). The <strong>HONEST contract (R-06)</strong>: an op that errors records its precise message and the chain CONTINUES; a downstream agent needing the missing output then fail-closes on its unresolved ref (also honest). A <code>fetch</code> op with no sample/recording fail-closes to <code>simulated</code> ("Mô phỏng (dữ liệu mẫu)"), never a silent green. Bounded by <code>DRY_RUN_WALL_CLOCK_S</code> to protect the API pod.</p>
+    <p><code>resolve_definition</code> (_intake_definition.py:32-57) resolves the runnable definition to dry-run from the persisted IntakeSpec — the last built definition if present, else a fresh DETERMINISTIC rebuild via <code>build_from_mapped</code> — so the dry-run never diverges from what activate would run.</p>
+    <h4>The publish-gate bridge for fetch-less teams</h4>
+    <p><code>gate_trial_status_from_dry_run</code> (_intake_definition.py:79-122) closes a real gap: a file-based team (all uploads + transforms + report, NO recording-fetch) has no browser fetch to make "real", so a Mode-B replay trial can never go green for it. For such a team a green dry-run on the real sample IS the strongest pre-publish verification. So when the dry-run is green (<code>ok</code> AND <code>overall_status == 'pass'</code>) AND the built definition has NO recording-fetch agent (<code>definition_has_recording_fetch</code> → <code>derive_required_sessions</code>, :60-76, fail-closed), it emits the EXACT shape <code>_summarize_trial</code> produces for a real Mode-B pass (<code>real_pass=True / any_simulated=False</code>), tagged <code>via:"intake_dry_run"</code>. A team WITH a recording-fetch still requires the real Mode-B recording verification.</p>
+  </section>
+
+  <section class="card">
+    <h3>1.5 <code>.zip</code> auto-extract — the sample-upload seam</h3>
+    <p class="filepath">services/api/_intake_archive.py (spec teams-new-zip-sample-upload.html)</p>
+    <p>Accountants keep a month's reconcile sources in ONE <code>.zip</code>. <code>expand_zip_uploads</code> (:226-275) expands any <code>.zip</code> upload into its tabular members <code>(basename, bytes)</code> so each member flows through the UNCHANGED downstream gate + readers as if uploaded on its own; non-zip uploads pass through untouched. It sits on the <code>(filename, bytes)</code> seam BEFORE <code>sanitize_sample_filename</code> gates the tabular extension. Wired into the dry-run sample path (_intake_dry_run.py:188, 357) and the single-file surfaces (sample-columns, each side of infer-join, R-10 expected-output) via <code>expand_zip_single</code> (:278-299, which accepts a zip-of-exactly-one).</p>
+    <p>Archives are treated as a hostile surface (CLAUDE.md §4.1):</p>
+    <ul>
+      <li><strong>Zip-slip structurally impossible</strong> — extraction is in-memory only (<code>ZipFile.open</code> → bounded <code>read</code>); the archive is NEVER written to a path derived from an entry name. Each member keeps only its <code>Path(name).name</code> basename, re-validated downstream (defense-in-depth). <code>shutil.unpack_archive</code> is deliberately avoided.</li>
+      <li><strong>Zip-bomb defense</strong> — declared sizes are NOT trusted: each entry reads with a <code>cap + 1</code> ceiling (:187, 194); a running total caps the whole BATCH threaded across every zip (:199-204, 256); and the central-directory size + entry count are capped BEFORE the archive materializes via <code>_precheck_central_directory</code> (:100-130) — because CPython's <code>ZipFile</code> constructor eagerly builds a ZipInfo per CD record, so a post-construction <code>len(infolist())</code> cap fires too late. Caps: 200 CD entries, 24 extracted members, 256 MB total decompressed, 64 MB per member.</li>
+      <li><strong>Encrypted</strong> entries are rejected (flag bit 0x1, :172-176); <strong>nested archives</strong> are skipped (no recursion = no recursive bomb, :179); <strong>duplicate basenames</strong> are rejected (:261-265, else the stem keyer would silently drop a source).</li>
+      <li><strong>Detection by <code>.zip</code> extension ONLY</strong>, never magic bytes (:86-89) — <code>.xlsx</code>/<code>.xlsm</code> ARE OOXML zip containers (PK magic), so magic detection would wrongly try to unzip every Excel upload.</li>
+      <li><strong>Observability</strong> — <code>INTAKE_ZIP_REJECTED</code> Counter labels each rejection by reason (:71-83) so a namelist-bomb / encrypted-probe attack is visible on <code>/metrics</code>.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h3>1.6 Value-based join-key inference (<code>infer-join</code>)</h3>
+    <p class="filepath">services/runtime/ai/_intake_join_inference.py · route services/api/_intake_routes_read.py:130-177</p>
+    <p>The #1 real-BRD gap (validated 2026-06-13 against 7 customer đối-soát BRDs): the join key between two sources is NON-OBVIOUS — column NAMES differ (Số RSA↔OrderCode, Mã đối soát↔PaymentRequestCode) and values need normalization before they match (a leading Excel-TEXT apostrophe drops the raw overlap to 0; <code>0→10108</code> after a strip). The LLM extracts a schema but CANNOT infer a join from VALUES.</p>
+    <p><code>infer_join_candidates(left, right)</code> (:88-163) discovers the key DETERMINISTICALLY by scanning column-value overlaps across both sample frames under a few cheap normalizations (<code>none, strip, strip_apostrophe, upper, alnum, lstrip_zeros</code>, :67), so the OpChainEditor can PRE-FILL the join key + a normalize-derive + a pre-join aggregate as confirmable suggestions — turning "user must figure it out" into "user confirms". Pure pandas: deterministic, explainable (returns overlap counts), no LLM, no PII leaves the process.</p>
+    <ul>
+      <li><strong>Candidate pre-filter</strong> (<code>_candidate_columns</code>, :73-85): a column needs ≥10 distinct values AND a cardinality ratio ≥ 0.15 — drops pure dimensions (Mã shop, DeptCode) before the expensive O(lcols × rcols × norms) overlap scan.</li>
+      <li><strong>Fan-out score</strong> (:139-150): <code>score = overlap² / max(left_match, right_match)</code> — sample-robust. A 1:1 key → score ≈ overlap; an amount/dimension where the same few values fill many rows → score collapses. This separates a key from a coincidentally high amount-overlap even on a small sample.</li>
+      <li><strong>Huge-file handling</strong> (:109-110): &gt;120k rows are RANDOM-sampled to 80k for the value-set build — head-sampling would MISS a high-cardinality key whose values are spread across the whole file.</li>
+      <li><strong>Mandatory pre-join aggregate</strong> (<code>suggest_pre_join_aggregate</code>, :166-187): when the key repeats on a side (line-level rows under an order-level key), a group-by-sum on the numeric columns is MANDATORY before the join — else a many-to-many join inflates amounts (the validated ALEPAY/CQT failure mode). Returns <code>{group_by, sum_columns}</code> or <code>None</code> when already 1-per-row.</li>
+    </ul>
+    <p>Scope: SINGLE-column keys (covers 5/7 validated BRDs). A composite/derived key (<code>MAP = ký_hiệu ⊕ số_HĐ</code>) still needs a user-confirmed derive-then-join — flagged, not inferred here. The route is behind the <code>intake.structured</code> flag (404 when OFF) and gives each side a zip-of-one expand (:159).</p>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- SECTION 2 — FETCH SOURCES -->
+  <!-- ===================================================================== -->
+  <h2>2 · The four fetch sources</h2>
+
+  <section class="card">
+    <h3>2.1 Architecture — <code>source</code> is a variant of the ONE <code>fetch</code> op</h3>
+    <p>A fetch agent's data source is a small fixed enum on <code>op.params.source</code> — not a separate op or tool. <code>FETCH_SOURCES = ("recording", "live", "upload", "api")</code> (fetch_sources.py:19), mirroring <code>operation_kinds.schema.json#params_fetch.source</code>. The FE offers a direct dropdown (<code>FetchSourcePicker.tsx</code>) so a user need not steer the choice through LLM chat. Picking a source rewrites the op's <code>params</code> into the canonical shape in ONE place (<code>canonical_fetch_params</code>) so the dropdown, the LLM synthesizer, and the schema all agree (no drift, no stale <code>recording_id</code> left behind when switching away).</p>
+    <p>At run time each source has a resolver that materializes a DataFrame into <code>fetch_data[op_id]</code>; the <code>fetch</code> operation (operations/fetch.py) then just returns the supplied frame. The resolvers are wired side-by-side in <code>workflow.py:787-808</code> (the prod <code>run_agent_spec</code> activity), each a no-op unless the spec carries a matching op:</p>
+    <pre class="flow">resolve_browser_recording_fetch_data   (recording)   workflow.py:791-793
+resolve_price_fetch_data                (price crawl) workflow.py:799-801
+resolve_api_fetch_data                  (api)         workflow.py:805-808</pre>
+  </section>
+
+  <section class="card">
+    <h3>2.2 The <code>fetch</code> operation — the fail-closed boundary</h3>
+    <p class="filepath">services/runtime/operations/fetch.py:25-50</p>
+    <p><code>fetch</code> is the one operation that CANNOT run during a pre-activation trial, so it is fail-closed. If concrete data has been supplied — <code>ctx.extra["fetch_data"][op_id]</code> (a DataFrame set by a resolver for a real run, or by the trial runner from a fixture) — it returns that frame. Otherwise:</p>
+    <ul>
+      <li><code>source == "upload"</code> reads <code>ctx.extra["uploads"][name]</code> (the run-form upload); missing → <code>FetchNotAvailable</code>.</li>
+      <li><code>recording</code> / <code>live</code> / <code>api</code> with no supplied snapshot → <code>FetchNotAvailable</code> (distinct from a hard error) so the trial surfaces "Mô phỏng (dữ liệu mẫu)" instead of a silent green. It NEVER fabricates an empty frame.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h3>2.3 Canonical params per source</h3>
+    <p class="filepath"><code>canonical_fetch_params(source, *, agent_id, prior)</code> — fetch_sources.py:40-75. Preserves source-AGNOSTIC prior keys (<code>format/sheet/params/columns/date_field</code>, :25) but REWRITES the source-defining keys, so switching source can never leave a stale key behind.</p>
+    <table>
+      <tr><th>source</th><th>canonical params</th><th>state</th></tr>
+      <tr>
+        <td><code>recording</code></td>
+        <td><code>{source, access_method:"browser_recording", recording_id}</code> — keeps a previously-taught <code>rec_*</code> id, else assigns the <code>rec_pending_&lt;agent&gt;</code> placeholder so the spec still validates (:53-58)</td>
+        <td><span class="ok">live, works</span></td>
+      </tr>
+      <tr>
+        <td><code>upload</code></td>
+        <td><code>{source:"upload"}</code> — the default user-upload path; no recording/url/access_method (:75)</td>
+        <td><span class="ok">live, works</span></td>
+      </tr>
+      <tr>
+        <td><code>api</code></td>
+        <td><code>{source:"api", url, method, query?, headers?, body?, response_format?, record_path?, timeout_seconds?, auth?}</code> — config carried through a source re-pick; the secret VALUE never lives here, only <code>auth.secret_ref</code> points at the vault (:59-71)</td>
+        <td><span class="ok">live, works</span></td>
+      </tr>
+      <tr>
+        <td><code>live</code></td>
+        <td><code>{source:"live"}</code> — no config, no executor (:72-73)</td>
+        <td><span class="pill p1">DEAD</span> still in the enum + canonicalizer + <code>fetch.py</code> branch; canonicalizes to a bare dict, has no resolver, fail-closes at run. The api-fetch spec proposed removing it (RA-01) but the removal has NOT landed in <code>fetch_sources.py</code> / <code>operations/fetch.py</code> as of this writing — flagged for cleanup.</td>
+      </tr>
+    </table>
+    <p><code>apply_fetch_source(spec, op_id, source)</code> (:78-94) returns a COPY of the spec with the named fetch op re-canonicalized; <code>apply_fetch_config(spec, op_id, config)</code> (:107-135) merges whitelisted NON-secret api config (deep-merging <code>auth</code> so setting <code>secret_ref</code> keeps <code>type</code>/<code>header_name</code>) and DROPS any stray raw-secret key (<code>secret/password/client_secret/token/value</code>, :104) — defense-in-depth so a secret never reaches the spec.</p>
+  </section>
+
+  <section class="card">
+    <h3>2.4 <code>recording</code> — browser record/replay</h3>
+    <p class="filepath">services/runtime/activities/recording_fetch.py · resolver :142-205</p>
+    <p>For a portal with no API (web UI only), the agent replays a taught browser recording. <code>resolve_browser_recording_fetch_data</code> replays every TAUGHT recording-fetch op (<code>source=="recording"</code> AND <code>access_method=="browser_recording"</code> AND a REAL recording_id — NOT the <code>rec_pending_*</code> sentinel, :160-180) and injects the downloaded + parsed file as <code>fetch_data[op_id]</code>. Pending/absent recordings are left untouched (the agent still surfaces "Cần dạy"). It runs ONLY in the prod browser-capable worker; the dev executor's golden runs carry no real recordings → no-op.</p>
+    <ul>
+      <li><strong>Fail-closed</strong>: a taught op with no bound login session, or a replay that downloads nothing / cannot be parsed, RAISES — never a silent empty frame (:184-202).</li>
+      <li><strong>Session binding</strong>: <code>_session_key_for_agent</code> (:131-139) reverses the run-start <code>{session_key: agent_id}</code> map; <code>_build_recording_job</code> (:27-92) fails closed unless the session has a bound fetch agent + the run carries its chain (tenant) + a recording_id.</li>
+      <li><strong>Per-run params</strong>: the run's date range + each scalar run input is forwarded as a <code>dynamic_param</code> so a taught <code>{{runtime.from_Date}}</code> replays the run's period, not the literal date captured while recording (:48-79; reserved keys <code>date_range/column_map/live_mode/chain/initiator/run_id</code> skipped).</li>
+      <li><strong>Isolation</strong>: one <code>BrowserWorker</code> per invocation (:107-122) — Playwright launches + closes its own chromium inside <code>_handle</code>, no shared/pooled state. The browser_recording branch reads the bound session via the service-principal endpoint (NOT the vault), so <code>vault=None</code> is passed (:114-122).</li>
+      <li>Downloads are nested under <code>result["evidence"]["downloads"]</code> (NOT a top-level <code>downloads</code> key) — reading the wrong key was the run-path bug (:191-195).</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h3>2.5 <code>live</code> — direct portal API clients (tax) + the dead enum entry</h3>
+    <p>Two distinct things share the word "live":</p>
+    <ul>
+      <li><strong>The dead <code>source:"live"</code> enum entry</strong> (§2.3) — no config, no resolver, fail-closes; pending removal.</li>
+      <li><strong>The live-fetch activities</strong> (<code>live_fetch.py</code>) — the working direct-API path for the hand-written TAX templates (<code>fetch_tax_sources</code>, <code>fetch_cqt_sources</code>, <code>fetch_bi_source</code>, <code>fetch_einvoice_sources</code>, :78-130). These are NOT driven by the <code>source</code> enum; they are registered activities the finance templates call directly, reading the bound session via <code>_read_session_state</code> → the runtime service-principal endpoint (R-03, :54-75), NOT the vault.</li>
+    </ul>
+    <p class="muted">So the intake/dropdown layer has no working "live" source; live-portal access for tax goes through the registered activities + the recording path. This is the cleanest way to read the integrations map's note that <code>live</code> is "dead" at the dropdown layer while <code>live_fetch.py</code> is alive at the activity layer.</p>
+  </section>
+
+  <section class="card">
+    <h3>2.6 <code>api</code> — the SSRF-pinned generic HTTP fetcher</h3>
+    <p class="filepath">services/runtime/activities/api_fetch.py (spec teams-new-api-fetch-source.html)</p>
+    <p>The FIRST generic auth-aware HTTP fetcher. <code>resolve_api_fetch_data</code> (:375-417) runs every <code>source=="api"</code> fetch op and injects the fetched rows as <code>fetch_data[op_id]</code> (mirroring the recording/price resolvers). An op already supplied (a trial fixture) is left untouched (fail-closed mock at trial, :407-408). A vault is constructed only if any op needs auth (:399-401). An empty / zero-row result RAISES — it refuses to create an empty table (:412-414).</p>
+
+    <h4>The request path — <code>fetch_api_to_frame</code> (:329-369)</h4>
+    <p>Reads url/method/timeout/auth/headers/query/body from params, makes ONE bounded request via <code>_pinned_request</code>. For a minted token (oauth2/login) a 401/403 busts the cache + re-mints ONCE then retries (:362-363). A ≥400 status raises <code>ApiFetchError</code> with a query-stripped url.</p>
+
+    <h4>SSRF guard with IP pinning — <code>ssrf_check_url</code> (:61-101) + <code>_pinned_request</code> (:104-141)</h4>
+    <p>This is the core security control (RA-05). The guard resolves + validates the host ONCE and RETURNS the vetted public IP; every request then connects to THAT IP (<code>URL.copy_with(host=ip)</code> + original <code>Host</code> header + TLS <code>sni_hostname</code> extension), so httpx NEVER re-resolves the hostname between check and connect — closing the DNS-rebinding TOCTOU hole.</p>
+    <ul>
+      <li><strong>https-only</strong>; <code>http</code> allowed ONLY for the in-cluster mock hosts <code>{mock-portal, mock-api}</code> (:44, :75-76).</li>
+      <li><strong>Blocks</strong> private / loopback / link-local / reserved / multicast / unspecified IPs — covers cloud metadata <code>169.254.169.254</code> + IPv6 ULA/link-local + IPv4-mapped IPv6 (:89-96).</li>
+      <li><strong>No redirects</strong> — a 3xx raises (won't follow to an internal host, :128-131); the client is always <code>follow_redirects=False</code> (:183, 219, 355).</li>
+      <li><strong>Byte-bounded</strong> on EVERY path — the data fetch (64 MB), the oauth2/login token POSTs (4 MB) — streamed with a hard cap so a hostile endpoint can't OOM the worker (:132-137). Row cap 100k (:41, 321-322).</li>
+      <li><strong>NetworkPolicy backstop</strong> (per the spec's Reviewer Log) — the worker egress also blocks the same ranges at L3 even if the app pin is bypassed.</li>
+    </ul>
+
+    <h4>Response → DataFrame — <code>_parse_to_frame</code> (:293-323)</h4>
+    <p><code>json</code> → walk <code>record_path</code> (dot-path, <code>_dig</code> :283-290) → a list-of-dicts (or a single dict → one row); <code>csv/tsv</code> / <code>xlsx</code> → the existing pandas readers, all row-capped. A record_path that resolves to nothing raises an honest error.</p>
+  </section>
+
+  <section class="card">
+    <h3>2.7 <code>upload</code> — run-form file ingest</h3>
+    <p>The simplest source: the user uploads a file at run time; the <code>fetch</code> op reads it from <code>ctx.extra["uploads"][name]</code> (fetch.py:36-41). The intake builder wraps this in a WIRED ingest agent (<code>build_ingest_agent</code>, §1.3) so the upload is an INPUT to a real edge-wired step. The run form surfaces the upload field (name, <code>accept</code> glob, required) via <code>derive_run_inputs</code>. There is no resolver — the data arrives directly on <code>ctx.extra["uploads"]</code>.</p>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- SECTION 3 — VAULT / AUTH -->
+  <!-- ===================================================================== -->
+  <h2>3 · Vault / Auth — the credential &amp; identity path</h2>
+
+  <section class="card">
+    <h3>3.1 <code>SessionVault</code> — the one encrypted credential store</h3>
+    <p class="filepath">services/runtime/session_vault.py</p>
+    <p>One vault backs EVERY long-lived secret: browser portal sessions, social page tokens, and API credentials all ride the SAME encrypted <code>sessions</code> table. Storage is PostgreSQL ONLY (no SQLite fallback, :54-66); encryption is Fernet (AES-128) with the key from <code>AGENTOPS_VAULT_KEY</code> via <code>get_vault_key()</code> (:20-30). The key is loaded fail-loud: in PG mode an unset key is a <code>SystemExit</code> — all pods MUST share the same key so a session created by API is readable by the worker.</p>
+    <h4>Access control on <code>get()</code> (:113-185) — three layers, fail-closed</h4>
+    <ol>
+      <li><strong>Role/action gate</strong> via <code>SessionVaultPolicy</code> — applies to HUMAN callers only (:132-138). A service (runtime) principal holds no finance role; its authority is the binding below.</li>
+      <li><strong>Tenant match</strong> (defense in depth) — a service read MUST be tenant-scoped (:164-167); fail-closed if the caller's tenant is absent. WHY (documented :158-163): fetch agents are GLOBAL (shared across chains), so one agent is bound to sessions of multiple tenants — without a tenant gate a tenant-A runtime token could read a tenant-B session it knows the key of. The caller's tenant comes from the per-chain service token's <code>chain</code> claim.</li>
+      <li><strong>Ownership</strong> (:169-176): a HUMAN caller must be the session owner (<code>actor == sessions.actor</code>) unless <code>is_admin</code>; a SERVICE caller must have its <code>caller_agent_id</code> in the session's <code>session_agent_binding</code>.</li>
+    </ol>
+    <p>Then revoked / expired are enforced (:178-181). <code>put()</code> (:86-111) upserts an encrypted blob with an optional TTL; the capture flow inserts with <code>expires_at=NULL</code> then <code>capture()</code> updates with the JWT-derived TTL, so <code>COALESCE(EXCLUDED.expires_at, sessions.expires_at)</code> keeps the live TTL.</p>
+  </section>
+
+  <section class="card">
+    <h3>3.2 The agent↔session binding</h3>
+    <p class="filepath"><code>session_agent_binding</code> table · bind/unbind/bound_agents :188-219</p>
+    <p>The many-to-many that authorizes a SERVICE (runtime) read. The binding is the runtime's authority — it holds no human role, so the agent must be bound to the session it reads. For an UNATTENDED scheduled run, a binding can additionally be marked <code>service_eligible</code> (<code>mark_service_eligible</code>, :222-244) — the human owner (or admin) delegates ONE binding to a fetch agent. <code>service_eligible_bindings</code> (:246-274) resolves only <code>service_eligible</code>, tenant-matched, non-revoked bindings at fire time (fail-closed + tenant-scoped) — used by <code>session_preflight.service_session_bindings</code> to build the scheduled run's <code>_session_agent_map</code>. <code>authorized_by</code> is kept as the forensic record of who delegated, even after a later revoke.</p>
+    <p>At run start, <code>routes_runs.start_run</code> injects <code>_session_agent_map</code> (and <code>_run_chain</code>) into the run inputs; the live-fetch / recording activities read it via <code>_resolve_session_agent_map</code> (live_fetch.py:25-43) on BOTH ctx shapes (in-process at <code>ctx["inputs"]</code>; Temporal nested under <code>ctx["inputs"]["_inputs"]</code>).</p>
+  </section>
+
+  <section class="card">
+    <h3>3.3 <code>api_credentials.py</code> — API secrets ride the vault</h3>
+    <p class="filepath">services/runtime/api_credentials.py (~119 LOC; spec dedup decision (a): no second vault)</p>
+    <p>This module owns ONLY a key-naming convention + thin put/load wrappers over <code>SessionVault</code> — it does NOT add a second vault or hand-roll crypto (mirrors <code>social_connector/token_vault.py</code>). Key convention <code>api_cred:{tenant}:{op_ref}:{kind}</code> (:31-36), tenant-scoped so chains never collide. <code>op_ref(agent_id, op_id)</code> (:25-28) is ONE shared definition used by both the route (store) and the runtime (load) so the key never drifts.</p>
+    <table>
+      <tr><th>kind</th><th>used for</th><th>function</th></tr>
+      <tr><td><code>token</code></td><td>bearer token / api-key value</td><td rowspan="4"><code>put_api_secret</code> :39-55 / <code>load_api_secret</code> :58-70</td></tr>
+      <tr><td><code>basic_password</code></td><td>basic-auth password</td></tr>
+      <tr><td><code>client_secret</code></td><td>OAuth2 client secret</td></tr>
+      <tr><td><code>login_password</code></td><td>login_exchange password</td></tr>
+      <tr><td><code>access_token</code></td><td>minted short-lived oauth2/login token (cached, TTL)</td><td><code>cache_access_token</code> :81-96 / <code>load_cached_token</code> :99-113</td></tr>
+    </table>
+    <ul>
+      <li><code>put_api_secret</code> binds the fetch agent to the key (:53-54) so the SAME service-caller access-control that guards browser sessions guards the secret. Empty secrets are rejected (:49-50).</li>
+      <li><code>load_api_secret</code> propagates an access-control denial (wrong tenant / agent not bound) — only the missing-row case returns <code>None</code> (:61-65).</li>
+      <li>The minted-token cache (:73-113) is keyed by a config <code>variant</code> hash so a re-config (new <code>token_url</code>/scope/username) re-mints; <code>load_cached_token</code> SWALLOWS any vault denial incl. expired (the cache is non-authoritative → "re-acquire", :99-113), unlike <code>load_api_secret</code>.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h3>3.4 The 6 auth modes (api source) — <code>_build_auth</code> (api_fetch.py:234-277)</h3>
+    <p>The raw secret is loaded from the vault here and injected — it is NEVER in the spec. Service-caller access is <code>{caller_kind:"service", caller_agent_id:agent_id}</code> (:248).</p>
+    <table>
+      <tr><th>auth.type</th><th>injection</th><th>secret kind</th></tr>
+      <tr><td><code>none</code></td><td>nothing (:243)</td><td>—</td></tr>
+      <tr><td><code>bearer</code></td><td><code>Authorization: Bearer &lt;secret&gt;</code> (:250-254)</td><td><code>token</code></td></tr>
+      <tr><td><code>api_key</code></td><td><code>{header_name}: &lt;secret&gt;</code> (:255-262)</td><td><code>token</code></td></tr>
+      <tr><td><code>basic</code></td><td>httpx <code>BasicAuth(username, secret)</code> (:263-268)</td><td><code>basic_password</code></td></tr>
+      <tr><td><code>oauth2_client_credentials</code></td><td>mint then <code>Bearer</code> (:269-272)</td><td><code>client_secret</code> → minted <code>access_token</code></td></tr>
+      <tr><td><code>login_exchange</code></td><td>mint then <code>Bearer</code> (:273-276)</td><td><code>login_password</code> → minted token</td></tr>
+    </table>
+    <h4>Token minting + refresh (RA-04 — no manual rotation)</h4>
+    <ul>
+      <li><code>_acquire_oauth2_token</code> (:159-195): reuse a cached token (by config variant) unless force-refresh, else POST <code>token_url</code> grant=client_credentials (client_id + vault client_secret + scope) → cache <code>access_token</code> with TTL = <code>expires_in − 60s</code> → inject Bearer. The token POST is SSRF-pinned + 4 MB-bounded.</li>
+      <li><code>_acquire_login_token</code> (:198-231): POST <code>login_url</code> with <code>{username, vault-password}</code> → extract the token via <code>token_json_path</code> (dot-path) → cache (default TTL 3600−60s) → re-login on expiry/401.</li>
+      <li><code>_config_variant</code> (:147-156): a sha256 of the token-DETERMINING config so a cached token is invalidated when the user repoints <code>token_url</code> / narrows <code>scope</code> / changes the login user.</li>
+    </ul>
+    <p>So the user supplies long-lived credentials ONCE; subsequent runs never require re-entry until the long-lived credential itself changes.</p>
+  </section>
+
+  <section class="card">
+    <h3>3.5 Social token vault (parallel reuse, untouched)</h3>
+    <p class="filepath">services/runtime/social_connector/token_vault.py</p>
+    <p>The W6 marketing path (FB Page / Zalo OA tokens) reuses <code>SessionVault</code> the same way (it is the TEMPLATE <code>api_credentials.py</code> followed). Key <code>social_token:{tenant}:{platform}:{page}</code> (:19-27). <code>put_token</code> (:30-55) encrypts + stores (empty rejected); <code>load_token</code> (:58-91) routes through <code>SessionVault.get</code> so the SAME ownership / tenant / binding access control applies, propagating a denial and swallowing only the missing-row case. This is left untouched by the api-credential work — one vault, three naming conventions (<code>api_cred:</code> · <code>social_token:</code> · raw browser-session keys), no parallel mechanism.</p>
+  </section>
+
+  <section class="card">
+    <h3>3.6 Keycloak service tokens — the runtime identity</h3>
+    <p class="filepath">services/runtime/keycloak_client.py · runtime_session_client.py</p>
+    <p>The runtime never reads the vault directly across the API boundary; it authenticates as a per-chain Keycloak service principal and reads bound sessions through the authenticated API (Stage 3I / R-03). This keeps a single audited access path and lets the API enforce BOTH the agent↔session binding AND tenant scope.</p>
+    <ul>
+      <li><strong><code>KeycloakServiceClient</code></strong> (:28-96): OAuth2 client-credentials grant. The client_id is derived as <code>agentops-runtime-&lt;chain&gt;</code>; the secret from <code>AGENTOPS_KEYCLOAK_CLIENT_SECRET_&lt;CHAIN&gt;</code> (never hardcoded, :11-14). The minted token carries a hardcoded <code>chain</code> claim so the API classifies it as a service principal (<code>azp</code> startswith <code>agentops-runtime-</code> → <code>Principal.kind == 'service'</code>, <code>tenant_id = chain</code>). There is NO chain-less runtime client — a tenant-less read is rejected by the API, so <code>get_runtime_keycloak_client</code> fails closed on a missing chain (:347-348) rather than mint a token that would just be 403'd.</li>
+      <li><strong>Token caching + bounded retry</strong> (:47-93): cached per chain, refreshed <code>_SKEW=30s</code> before expiry; minting uses exponential backoff + jitter (3 attempts, fail-fast on 4xx) with latency + error metrics (<code>EXTERNAL_LATENCY</code> / <code>EXTERNAL_CALLS</code>) — CLAUDE.md §4.1 external-call discipline.</li>
+      <li><strong><code>RuntimeSessionClient.fetch_session(key, agent_id, chain)</code></strong> (runtime_session_client.py:40-69): POSTs <code>/runtime/sessions/{key}/storage-state</code> with the chain-bound service token; returns <code>{storage_state, session}</code> or raises <code>RuntimeSessionError</code> on 4xx (mapped to SESSION_EXPIRED/forbidden). It never logs the token/cookies. Used by <code>live_fetch._read_session_state</code> and the BrowserWorker recording branch.</li>
+      <li><strong><code>KeycloakAdminClient</code></strong> (:99-303): a separate realm-admin client (<code>agentops-admin</code>, secret <code>AGENTOPS_KEYCLOAK_ADMIN_CLIENT_SECRET</code>) for the Admin Users feature — list/create users + reconcile realm-role mappings. Same token-cache + bounded-retry + metrics pattern; fails LOUD (→ 503) when the secret is unset (:314-330). Out of the fetch path but part of the same Keycloak client module.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h3>3.7 The fetch-config / fetch-secret routes</h3>
+    <p class="filepath">services/api/routes_teams.py</p>
+    <p>The api source is configured through two endpoints (a dedup decision: NO new op-params route — the non-secret config folds into the existing source PATCH; only the vault write is new):</p>
+    <ul>
+      <li><strong><code>PATCH …/operations/{op_id}/fetch-source</code></strong> (:1198-1246) — switch the source AND fold the non-secret api config (<code>url/method/auth-type/header_name/…</code>) into the same validated whole-spec edit via <code>apply_fetch_source</code> + <code>apply_fetch_config</code>. A spec edit invalidates the persisted trial verdict (<code>trial_status={}</code>, :1240) so the publish gate never accepts a green earned by the PRE-edit team (the stale-green hole, R-11/R-13).</li>
+      <li><strong><code>POST …/operations/{op_id}/fetch-secret</code></strong> (:1249-1294) — store the SECRET in the vault and link it via <code>auth.secret_ref</code>. The op is validated as <code>source=api</code> BEFORE the vault write (:1274-1277) so a wrong/missing op never writes an orphaned encrypted blob. <code>put_api_secret</code> binds the secret to the agent (:1281-1283); the secret VALUE is never echoed back or persisted in the spec — only the returned <code>secret_ref</code> (a vault key) is.</li>
+    </ul>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- SECTION 4 — CROSS-CUTTING -->
+  <!-- ===================================================================== -->
+  <h2>4 · Cross-cutting design notes &amp; risks</h2>
+  <section class="card">
+    <h3>4.1 Security posture summary</h3>
+    <ul>
+      <li><strong>SSRF</strong> — IP-pinned, https-only, no-redirect, byte-bounded on every path; L3 NetworkPolicy backstop (§2.6).</li>
+      <li><strong>Secret confidentiality</strong> — Fernet at rest; one vault; secrets never in the spec (only <code>secret_ref</code>); raw-secret keys stripped at the config merge; routes never echo a secret (§3.3, §3.7).</li>
+      <li><strong>Tenant isolation</strong> — every vault read is tenant-gated; the runtime token's <code>chain</code> claim is the tenant SoT; fetch agents are global so the tenant gate is load-bearing (§3.1).</li>
+      <li><strong>Archive surface</strong> — zip-slip impossible, zip-bomb capped pre-construction, encrypted/nested rejected, metered (§1.5).</li>
+      <li><strong>Fail-closed everywhere</strong> — intake build returns issues not crashes; fetch ops surface <code>FetchNotAvailable</code> not fake greens; an empty api result is refused; a missing chain/binding raises.</li>
+    </ul>
+
+    <h3>4.2 Known gaps / deviations (from the discovery map + code)</h3>
+    <table>
+      <tr><th>item</th><th>note</th><th>sev</th></tr>
+      <tr><td><code>live</code> source still present</td><td>Dead in the dropdown layer but still in <code>FETCH_SOURCES</code> + <code>canonical_fetch_params</code> + the <code>fetch.py</code> branch. The api-fetch spec's RA-01 removal has not landed. Misleading UX; fail-closes harmlessly at run.</td><td><span class="pill p1">P1</span></td></tr>
+      <tr><td>empty api url not gated at build</td><td><code>build_api_agent</code> seeds <code>url:""</code>; nothing catches it until <code>ssrf_check_url</code> raises "URL trống" at run (documented at _intake_build_parts.py:179-181). A build/validate gate would surface it earlier.</td><td><span class="pill p2">P2</span></td></tr>
+      <tr><td>SessionVault dual instantiation</td><td><code>routes_sessions.py</code> uses a module singleton; <code>session_vault.py</code> has no singleton — two instances if both import in one process (discovery-map integrations deviation). Same DB + key, so functionally consistent; a wiring smell.</td><td><span class="pill p2">P2</span></td></tr>
+      <tr><td>OAuth2/login_exchange not e2e-verified live</td><td>No shareable public test endpoint → verified via mock endpoints, not a live e2e (api-fetch spec OQ-2). The api source's live e2e uses <code>api.frankfurter.app</code> (no auth).</td><td><span class="pill p2">P2</span></td></tr>
+      <tr><td>composite/derived join keys</td><td><code>infer_join_candidates</code> covers single-column keys (5/7 BRDs); a composite key (<code>MAP = ký_hiệu ⊕ số_HĐ</code>) is flagged, not inferred — needs a user-confirmed derive-then-join.</td><td><span class="pill p2">P2</span></td></tr>
+    </table>
+
+    <h3>4.3 Data flow — one picture</h3>
+    <pre class="flow">AUTHOR-TIME (intake)
+  BRD/doc ──extract──▶ IntakeSchema ──map──▶ MappedProposal ──user confirms──▶
+  build_from_mapped ──▶ {portal→recording-fetch · file→ingest · api→api-fetch · transforms · reports}
+  ──build_workflow_definition + contract_validate──▶ WorkflowDefinition
+  (dry-run on real sample = pre-publish verification; zip auto-extract + infer-join assist mapping)
+
+RUN-TIME (fetch + auth)
+  start_run injects _session_agent_map + _run_chain
+  workflow.py run_agent_spec ──▶ resolve_*_fetch_data per source:
+    recording ─▶ BrowserWorker replay ─(session via API service-principal)─▶ download ─▶ frame
+    api       ─▶ ssrf_check_url(pin IP) ─▶ httpx (auth from vault, minted+cached) ─▶ parse ─▶ frame
+    upload    ─▶ ctx.extra["uploads"][name] ─▶ frame
+  ─▶ fetch_data[op_id] ─▶ fetch op returns frame ─▶ downstream transforms/report
+
+CREDENTIALS
+  SessionVault (Fernet, PG, AGENTOPS_VAULT_KEY) ── api_cred:* · social_token:* · browser-session keys
+  read: human=owner+role+tenant · service=agent-binding+tenant (chain claim from Keycloak service token)</pre>
+  </section>
+
+  <!-- REFERENCES -->
+  <h2>References (verified paths)</h2>
+  <section class="card">
+    <table>
+      <tr><th>Concern</th><th>File:line</th></tr>
+      <tr><td>Intake orchestrator</td><td><code>services/runtime/ai/intake_builder.py:90-454</code></td></tr>
+      <tr><td>Intake factories (build_api_agent &amp;c.)</td><td><code>services/runtime/ai/_intake_build_parts.py:66-346</code></td></tr>
+      <tr><td>Dry-run / gate bridge</td><td><code>services/api/_intake_definition.py</code> · <code>_intake_dry_run_exec.py</code></td></tr>
+      <tr><td>Zip auto-extract</td><td><code>services/api/_intake_archive.py</code></td></tr>
+      <tr><td>Join-key inference</td><td><code>services/runtime/ai/_intake_join_inference.py</code> · route <code>_intake_routes_read.py:130-177</code></td></tr>
+      <tr><td>Fetch sources canonicalizer</td><td><code>services/runtime/specs/fetch_sources.py:19-142</code></td></tr>
+      <tr><td>fetch op (boundary)</td><td><code>services/runtime/operations/fetch.py:25-50</code></td></tr>
+      <tr><td>Recording resolver</td><td><code>services/runtime/activities/recording_fetch.py:142-205</code></td></tr>
+      <tr><td>Live (tax) activities</td><td><code>services/runtime/activities/live_fetch.py:54-130</code></td></tr>
+      <tr><td>API fetch (SSRF + 6 auth)</td><td><code>services/runtime/activities/api_fetch.py</code></td></tr>
+      <tr><td>Resolver wiring</td><td><code>services/runtime/workflow.py:787-808</code></td></tr>
+      <tr><td>SessionVault</td><td><code>services/runtime/session_vault.py:54-185</code></td></tr>
+      <tr><td>API credentials</td><td><code>services/runtime/api_credentials.py</code></td></tr>
+      <tr><td>Social token vault</td><td><code>services/runtime/social_connector/token_vault.py</code></td></tr>
+      <tr><td>Keycloak clients</td><td><code>services/runtime/keycloak_client.py</code> · <code>runtime_session_client.py</code></td></tr>
+      <tr><td>Config/secret routes</td><td><code>services/api/routes_teams.py:1186-1294</code></td></tr>
+    </table>
+    <p class="muted">Generated 2026-06-15 from the discovery map (areas: integrations, backend, api). Every claim above was checked against the cited source at write time. No external dependencies; light/dark via <code>prefers-color-scheme</code>.</p>
+  </section>
+</div>
+</body>
+</html>

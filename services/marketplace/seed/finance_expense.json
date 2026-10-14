@@ -1,0 +1,1 @@
+{"id":"mkt.finance_expense.v1","name":"Expense Management Agent","version":"1.0.0","vertical":"finance","description":"Expense report processing.","pricing_model":"subscription","price":249,"publisher":"FPT AI Center","region_code":"vn","steps":[{"id":"s1","type":"action","title":"Process"}],"tags":["finance"]}

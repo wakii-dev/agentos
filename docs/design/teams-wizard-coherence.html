@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SDD · Teams/new Coherence — P0 Contracts &amp; Canonical Model</title>
+<style>
+  :root {
+    --bg: #fbfbfd; --surface: #ffffff; --surface-2: #f5f5f7; --ink: #1d1d1f;
+    --ink-soft: #515154; --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e;
+    --warn: #9a6700; --code-bg: #f5f5f7; --code-ink: #1d1d1f; --pill: #eef4ff;
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --surface: #1c1c1e; --surface-2: #161618; --ink: #f5f5f7;
+      --ink-soft: #a1a1a6; --line: #2c2c2e; --accent: #2997ff; --ok: #30d158;
+      --warn: #ffd60a; --code-bg: #161618; --code-ink: #f5f5f7; --pill: #0a2540;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+      "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.6; font-size: 17px; letter-spacing: -0.01em;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 64px 24px 120px; }
+  header.hero { margin-bottom: 56px; }
+  .eyebrow { color: var(--accent); font-weight: 600; font-size: 14px; letter-spacing: 0.02em; text-transform: uppercase; }
+  h1 { font-size: 44px; line-height: 1.08; font-weight: 700; margin: 10px 0 8px; letter-spacing: -0.02em; }
+  h2 { font-size: 28px; font-weight: 650; margin: 56px 0 16px; letter-spacing: -0.02em; }
+  h3 { font-size: 20px; font-weight: 600; margin: 32px 0 10px; }
+  p { color: var(--ink-soft); margin: 12px 0; }
+  .lede { font-size: 21px; color: var(--ink); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px 24px; margin: 18px 0; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .pill { display: inline-block; background: var(--pill); color: var(--accent); border-radius: 980px; padding: 3px 12px; font-size: 13px; font-weight: 600; }
+  code, pre { font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); color: var(--code-ink); padding: 2px 7px; border-radius: 6px; font-size: 14px; }
+  pre { background: var(--code-bg); color: var(--code-ink); padding: 18px 20px; border-radius: var(--radius); overflow-x: auto; font-size: 13.5px; line-height: 1.55; border: 1px solid var(--line); }
+  pre code { background: none; padding: 0; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 15px; }
+  th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--ink); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: 0.02em; }
+  td { color: var(--ink-soft); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .warn { color: var(--warn); font-weight: 600; }
+  ul, ol { color: var(--ink-soft); padding-left: 22px; }
+  li { margin: 7px 0; }
+  .mono-sm { font-size: 13px; }
+  hr { border: none; border-top: 1px solid var(--line); margin: 48px 0; }
+  .tag { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: var(--surface-2); color: var(--ink-soft); }
+  .footnote { font-size: 14px; color: var(--ink-soft); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <div class="eyebrow">Software Design Document</div>
+  <h1>Teams/new Coherence</h1>
+  <p class="lede">Một mô hình công việc canonical, một SoT đặt tên, lineage truy vết — fix tận gốc, không vá.
+  Tài liệu này được viết song song với code (W2) và sẽ lớn dần qua các stage P0→P5.</p>
+  <p class="footnote">Branch <code>harden/uc10-succeed</code> · Plan <code>docs/plans/teams-wizard-coherence-2026-06-21.html</code> ·
+  Steering <code>architecture-conformance.md §3</code> + <code>teams-wizard-architecture.md</code></p>
+</header>
+
+<h2>Context</h2>
+<p>Wizard teams/new có 5 bước (Phân tích → Đề xuất → Orchestrate → Trial → Activate) và <b>2 entry-mode</b>:
+<i>structured intake</i> (extractor điền <code>intake.transforms[]</code>) và <i>classic analysis</i>
+(job analyzer điền <code>analysis.detailed_operations[]</code>). Trước đây op-chain ở Phân tích không "chảy"
+thành op của agent ở Đề xuất/Đặc tả, và filter chỉ lưu chuỗi <code>predicate</code> compose một chiều
+→ không sửa được thân thiện. Các quyết định đã chốt (2026-06-21):</p>
+<div class="grid">
+  <div class="card"><span class="pill">Q1 · no-branch</span><p>Chuẩn hoá cả 2 entry-mode về <b>MỘT</b> op-chain canonical ngay tại ingestion. Downstream một flow, cấm <code>if intake else classic</code>.</p></div>
+  <div class="card"><span class="pill">Q2 · LLM + Tổ</span><p>Giữ tên riêng LLM (unique theo R-6) + Tổ/archetype là cầu nối. MỘT persona SoT (<code>resolve_persona</code>).</p></div>
+  <div class="card"><span class="pill">Q3 · Depth 2</span><p><code>conditions[]</code> là biểu diễn run-time cho structured filter; <code>predicate</code> là raw mode riêng. Backward-compat additive.</p></div>
+  <div class="card"><span class="pill">Q4 · provenance</span><p>Thêm <code>provenance.intake_idx</code> op-level để truy vết op → transform/op gốc.</p></div>
+</div>
+
+<hr />
+
+<h2>P0 — Contracts &amp; Canonical Model <span class="tag">DONE</span></h2>
+<p>P0 chỉ ship <b>contracts</b> (schema + types + mô hình + helper). <b>Chưa wire vào propose</b> — P2 mới gọi các mapper.
+Mọi thứ ở tầng GENERIC: không per-case logic, không file/symbol đặt tên theo use-case, không endpoint mới.</p>
+
+<h3>Design Decisions</h3>
+
+<h4>D1 · Op-level provenance (Q4) — additive trên op-schema</h4>
+<p>Thêm property <b>optional</b> <code>provenance</code> vào <code>$defs/operation</code> (schema đang
+<code>additionalProperties:false</code> nên phải khai báo explicit). Op KHÔNG có provenance vẫn validate.
+Khác semantics với <code>source_br</code> (trace business-rule) nên KHÔNG tái dùng.</p>
+<pre><code>"provenance": {
+  "type": "object",
+  "properties": {
+    "intake_idx": { "type": "integer" },
+    "entry_mode": { "type": "string" }
+  }
+}   // để OPEN (no additionalProperties) cho lineage field bổ sung ở P2/P4</code></pre>
+<p>Mirror trên TS <code>SpecOperation.provenance?: { intake_idx?: number; entry_mode?: string }</code>.
+<code>validate_agent_spec</code> không cần đổi code — chỉ cần schema accept (đã chứng minh bằng test với/không provenance).</p>
+
+<h4>D2 · Filter Depth-2 (Q3) — predicate HOẶC conditions[], cùng hợp lệ</h4>
+<p>Extend <code>$defs/transformRule</code>: <code>keep_rows</code>/<code>drop_rows</code> dùng chung một then-shape mới
+<code>$defs/rowFilterRule</code> với <code>oneOf</code> [predicate] | [conditions]. Predicate-only vẫn valid (golden
+<code>an_khoa</code> dùng <code>drop_rows + predicate</code> — đã verify). <code>conditions[]</code> tham chiếu
+<code>$defs/filterCondition</code> <code>{column, op, value?, ci?}</code> + <code>match</code> enum <code>all|any</code>.
+Op enum khớp đúng tập executor sẽ hỗ trợ ở P1 (<code>== != &gt; &gt;= &lt; &lt;= contains not_contains startswith in</code>).
+DRY: một <code>rowFilterRule</code> dùng cho cả keep/drop.</p>
+<pre><code>// hai branch keep_rows/drop_rows giờ đều:
+"then": { "$ref": "#/$defs/rowFilterRule" }
+// rowFilterRule.oneOf: [ {required:[predicate]}, {required:[conditions]} ]</code></pre>
+<p><span class="warn">Gate giữ:</span> rule không có predicate lẫn conditions → reject (oneOf=0); có cả hai → reject (oneOf=2, ambiguous). Executor support là P1 — P0 chỉ schema.</p>
+
+<h4>D3 · Canonical op-chain (Q1) — <code>services/runtime/ai/work_chain.py</code></h4>
+<p>Module GENERIC (không tên use-case) định nghĩa MỘT biểu diễn cho op-chain dù vào từ entry-mode nào:</p>
+<ul>
+  <li><code>CanonicalOp</code> (dataclass): <code>kind</code> (run-time op kind | <code>None</code> nếu verb chưa buildable),
+  <code>verb</code> (label gốc — cho lineage), <code>params</code> (dict, carry-through),
+  <code>description</code>, <code>provenance</code> (<code>OpProvenance</code> = {intake_idx, entry_mode}).</li>
+  <li><code>CanonicalOpChain</code>: <code>ops: list[CanonicalOp]</code> + <code>entry_mode</code>.</li>
+  <li><code>intake_transforms_to_chain(transforms) -&gt; CanonicalOpChain</code>: map verb→kind qua
+  <code>TRANSFORM_OP_TO_PRIMITIVE</code> (SoT có sẵn ở <code>intake_schema</code>; join→merge, group→aggregate,
+  filter→transform, derive→derive_column, …). Verb chưa buildable → <code>kind=None</code> (map-or-refuse để P2 xử).</li>
+  <li><code>analysis_to_chain(analysis) -&gt; CanonicalOpChain</code>: <code>detailed_operations[].kind</code> đã là run-time kind
+  (job_analyzer constrain merge/transform/reconcile/detect/report/fetch) → pass-through; <code>params_sketch</code>→params.</li>
+</ul>
+<p>Cả 2 mapper cho ra <b>CÙNG shape</b> <code>CanonicalOp</code> (đã verify bằng test field-by-field) — đây là biểu diễn duy nhất giết nhánh downstream.
+Skeleton đúng + unit-test, nhưng <b>chưa</b> được propose gọi (P2 wire).</p>
+
+<h4>D4 · Naming helper (Q2) — <code>agent_name_for</code> trong <code>persona_registry.py</code></h4>
+<p>Wrapper mỏng quanh <code>resolve_persona</code> (MỘT SoT — KHÔNG bảng persona thứ 2). Đảm bảo tên UNIQUE trong
+một đội (R-6 áp dụng theo composition) qua set <code>taken</code>: cùng role xuất hiện 2 lần (không có context phân biệt)
+→ hậu tố số deterministic ("An Lọc", "An Lọc 2"). Composer P2 giữ một <code>taken</code> dùng chung, gọi mỗi agent một lần.</p>
+<pre><code>agent_name_for(archetype=None, *, op_kind=None, capability_id=None,
+               context=None, taken: set[str] | None = None) -&gt; str</code></pre>
+
+<h3>File Changes</h3>
+<table>
+  <thead><tr><th>File</th><th>Change</th><th>Deliverable</th></tr></thead>
+  <tbody>
+    <tr><td><code>services/runtime/specs/schemas/operation_kinds.schema.json</code></td><td>+ <code>operation.provenance</code> (optional); + <code>$defs/filterCondition</code>, <code>$defs/rowFilterRule</code>; keep_rows/drop_rows → <code>$ref rowFilterRule</code></td><td>D1, D2</td></tr>
+    <tr><td><code>services/ui/src/types/agent-spec.ts</code></td><td>+ <code>SpecOperation.provenance?: { intake_idx?; entry_mode? }</code></td><td>D1</td></tr>
+    <tr><td><code>services/runtime/ai/work_chain.py</code> <span class="ok">(new, 179 LOC)</span></td><td>CanonicalOp/CanonicalOpChain/OpProvenance + 2 mapper skeletons</td><td>D3</td></tr>
+    <tr><td><code>services/runtime/ai/persona_registry.py</code></td><td>+ <code>agent_name_for</code> + export (240→281 LOC)</td><td>D4</td></tr>
+    <tr><td><code>services/tests/test_work_chain.py</code> <span class="ok">(new, 31 tests)</span></td><td>provenance/filter/canonical-shape/naming coverage</td><td>all</td></tr>
+  </tbody>
+</table>
+
+<h3>Verification</h3>
+<table>
+  <thead><tr><th>Gate</th><th>Command</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td>tsc</td><td><code>cd services/ui &amp;&amp; npx tsc --noEmit</code></td><td class="ok">0 errors</td></tr>
+    <tr><td>P0 contracts</td><td><code>pytest test_work_chain.py</code></td><td class="ok">31 passed</td></tr>
+    <tr><td>Validator + persona (backward-compat)</td><td><code>pytest test_agent_spec_validator.py test_persona_registry.py</code></td><td class="ok">incl. in 70 passed</td></tr>
+    <tr><td>Golden + generators (backward-compat)</td><td><code>pytest test_golden_tax test_spec_generator test_operation_synthesizer test_intake_builder test_invariants_validator test_golden_e2e</code></td><td class="ok">200 passed</td></tr>
+    <tr><td>Schema well-formed</td><td><code>Draft202012Validator.check_schema</code></td><td class="ok">PASS</td></tr>
+  </tbody>
+</table>
+<p class="footnote">Harness: PG-only (infrastructure.md) — kind cluster <code>ho-agentops</code> PG qua port-forward <code>127.0.0.1:5433</code>,
+DSN ở gitignored <code>tmp/.test_pg_url</code> (không in giá trị). Tests P0 thuần Python nhưng conftest enforce DSN ở collection.</p>
+
+<h3>Autonomous Decisions</h3>
+<ul>
+  <li><b>provenance để OPEN</b> (không <code>additionalProperties:false</code>) cho phép P2/P4 thêm lineage field (vd source op id) mà không bump schema — nhất quán với chính sách additive của intake schema.</li>
+  <li><b><code>filterCondition.op</code> enum hoá đúng tập executor</b> (10 op khớp <code>_intake_filter_rules._MULTI_COND_OPS</code>) thay vì free string → schema trung thực với khả năng P1 sẽ chạy.</li>
+  <li><b><code>match</code> optional</b> (không required khi có conditions) — executor P1 mặc định <code>all</code>; giữ schema gọn + tương thích.</li>
+  <li><b><code>CanonicalOp</code> dùng dataclass (không frozen)</b> để tránh bẫy hash trên field dict; eq mặc định đủ cho test so shape.</li>
+  <li><b><code>intake_idx</code> dùng cho cả 2 entry-mode</b> (index trong list nguồn tương ứng) — tên field là contract Q4 đã chốt; <code>entry_mode</code> phân biệt list nào. Verb chưa buildable giữ <code>kind=None</code> (không tự bịa kind) để P2 map-or-refuse.</li>
+  <li><b>W1 Context7</b>: P0 KHÔNG thêm dependency mới (chỉ stdlib <code>dataclasses</code>/<code>typing</code> + <code>jsonschema</code> đã có). Các construct JSON Schema dùng (<code>if/then</code>, <code>oneOf</code>, <code>$ref</code>) là core Draft 2020-12, đã dùng rộng khắp <code>operation_kinds.schema.json</code> qua <code>Draft202012Validator</code> — proven in-codebase, không deprecated.</li>
+</ul>
+
+<h3>Architecture-conformance §3 — verdict: <span class="ok">YES (cả 6)</span></h3>
+<ol>
+  <li><b>Generic pipeline?</b> YES — chỉ thêm contract generic (schema field, generic module, generic helper); chưa wire vào propose; không per-case file.</li>
+  <li><b>Team of personas?</b> YES — naming helper tái dùng <code>resolve_persona</code> (role persona); không mega-agent, không hardcoded chain.</li>
+  <li><b>File/function đặt tên theo use-case là test?</b> YES — không có. <code>work_chain</code>, <code>CanonicalOp</code>, <code>agent_name_for</code>, <code>filterCondition</code>… đều generic; không <code>tax_*</code>/<code>cqt_*</code>/<code>reconciliation_*</code>.</li>
+  <li><b>Đúng nhờ sửa team auto-propose?</b> YES — provenance + conditions[] là contract editable cho FE picker (P3); không hardcode đáp án.</li>
+  <li><b>So khớp canonical refs?</b> YES — tái dùng <code>TRANSFORM_OP_TO_PRIMITIVE</code> (intake SoT) + <code>resolve_persona</code> (persona SoT); <code>CanonicalOp.kind</code> ∈ đúng registry op kinds.</li>
+  <li><b>Fix tầng generic, use-case là test?</b> YES — filter Depth-2 ở schema generic + (P1) executor generic; canonical chain là ingestion model generic.</li>
+</ol>
+
+<hr style="margin:48px 0;border:none;border-top:1px solid var(--line,#e5e5ea)">
+
+<h2>Stage P1 — Executor Depth-2 (filter <code>conditions[]</code> chạy native)</h2>
+
+<h3>Context</h3>
+<p>P0 ship schema Depth-2 (<code>$defs/rowFilterRule</code> nhận EITHER <code>predicate</code> OR
+<code>conditions[]</code>+<code>match</code>). P1 hiện thực hoá <b>Quyết định Q3 = Depth 2</b>: op filter run-time
+mang <code>conditions[]</code> (+<code>match</code>) làm <b>biểu diễn lưu trữ chính tắc</b> — executor đánh giá
+conditions TRỰC TIẾP, <b>KHÔNG còn predicate dẫn xuất được lưu</b> (giết cơ chế compose-then-store một chiều,
+lossy). <code>{predicate}</code> vẫn là chế độ raw/expert riêng executor vẫn chạy (backward-compat additive).</p>
+
+<h3>Design Decisions</h3>
+<ul>
+  <li><b>Composer trung lập, đúng tầng (DRY + layering)</b>: trích logic structured-condition → expr
+  (<code>compose_one</code>, <code>compose_conditions</code>, <code>MULTI_COND_OPS</code>, <code>col_ref</code>,
+  <code>quote_filter_value</code>) sang <b>module trung lập phía executor</b>
+  <code>services/runtime/operations/_conditions.py</code> — chỉ stdlib, KHÔNG phụ thuộc <code>ai/</code>.
+  CẢ <code>operations/transform.py</code> LẪN <code>ai/_intake_filter_rules.py</code> import từ đây. Sửa
+  đúng chiều phụ thuộc sai trước đó (executor không được import <code>ai/</code>). Hành vi <b>byte-identical</b>
+  (cùng expr compose, <code>ci</code> default=True, refuse-on-empty).</li>
+  <li><b>Executor native conditions</b>: trong nhánh <code>drop_rows</code>/<code>keep_rows</code> của
+  <code>_apply_rule</code> — nếu rule mang <code>conditions</code> (list) → compose expr <b>tại thời điểm
+  eval</b> (qua composer chung) rồi chạy qua chính <code>row_mask</code>/<code>expr_engine</code> như đường
+  predicate; op LƯU <code>conditions</code>, KHÔNG lưu predicate dẫn xuất. Nếu rule mang <code>predicate</code>
+  (string) → đường cũ KHÔNG đổi. Không có cả hai → lỗi missing cũ, mở rộng nhắc thêm conditions.</li>
+  <li><b>Intake builder emit conditions</b>: shape structured <code>{mode, match, conditions[]}</code> →
+  emit <code>[{type, conditions[], match}]</code> (structured, KHÔNG phải predicate compose). Các shape
+  guided <code>{column, predicate}</code> / full <code>expr:</code> / explicit <code>rules</code> → vẫn emit
+  <code>{type, predicate}</code> (raw mode). Refuse-on-empty giữ nguyên (qua <code>compose_one</code> gate
+  buildability).</li>
+  <li><b>Expr engine vẫn là backend đánh giá row chung</b> (cũng dùng cho detect/derive). Điểm cốt lõi của
+  Depth 2 KHÔNG phải cấm expr engine — mà là op LƯU conditions (không có artifact predicate dẫn xuất).</li>
+</ul>
+
+<h3>Boundary-shape — consumers đọc filter rule (đọc cả 2 đầu)</h3>
+<ul>
+  <li><code>intake_column_check._transform_rule_columns</code>: trước đọc <b>predicate-only</b> cho
+  keep_rows/drop_rows → <b>mở rộng</b> đọc thêm <code>conditions[].column</code> để column-existence validation
+  vẫn thấy mọi cột (parity với executor).</li>
+  <li><code>_fixture_synth</code> required-input-columns: <b>mở rộng</b> gom <code>conditions[].column</code> để
+  frame synth cho trial mang đủ cột executor sẽ đọc (tránh missing-column lúc chạy).</li>
+  <li><code>intake_letter_refs</code>: ĐÃ xử lý <code>conditions[].column</code> + predicate (P0/trước) — không đổi.</li>
+  <li><code>spec_fidelity</code> (đường analysis carry): analysis KHÔNG phát conditions ở P1 (vẫn predicate
+  sketch) → không mismatch ở P1; ghi chú cho P2.</li>
+</ul>
+
+<h3>File Changes</h3>
+<ul>
+  <li><code>services/runtime/operations/_conditions.py</code> — MỚI (~142 LOC): composer trung lập, stdlib-only.</li>
+  <li><code>services/runtime/operations/transform.py</code> — nhánh row-filter đọc conditions native; predicate path nguyên vẹn.</li>
+  <li><code>services/runtime/ai/_intake_filter_rules.py</code> — import composer chung (alias underscore back-compat); structured emit conditions; bỏ định nghĩa trùng; thêm <code>_clean_condition</code>/<code>_match_mode</code>.</li>
+  <li><code>services/runtime/ai/intake_column_check.py</code>, <code>services/runtime/ai/_fixture_synth.py</code> — đọc thêm conditions columns (boundary parity).</li>
+  <li>Tests: MỚI <code>services/tests/test_filter_conditions_exec.py</code>; cập nhật 4 file
+  (<code>test_intake_filter_rules</code>, <code>test_intake_builder</code>, <code>test_intake_derive_spaced</code>,
+  <code>test_intake_extractor</code>) sang contract structured-emit.</li>
+</ul>
+
+<h3>Verification</h3>
+<ul>
+  <li><b>Gate #2</b> <code>test_filter_conditions_exec.py</code> + <code>test_work_chain.py</code> → <span class="ok">58 passed</span> (keep/drop, match all/any, mọi op <code>== != &gt; &gt;= &lt; &lt;= contains not_contains startswith in</code>, ci true/false, header non-identifier, predicate parity).</li>
+  <li><b>Gate #3 backward-compat</b> <code>-k "transform or golden or filter or intake_build"</code> → <span class="ok">303 passed, 2 skipped, 0 failed</span> (predicate filters + golden an_khoa chạy y hệt).</li>
+  <li>Intake suite + consumers → <span class="ok">241 passed</span> (column_check, sample_data, extractor, derive_spaced, builder, filter_rules).</li>
+  <li><b>Gate #5 layering</b>: grep <code>transform.py</code>/<code>_conditions.py</code> → KHÔNG import từ <code>ai/</code>.</li>
+</ul>
+
+<h3>Autonomous Decisions</h3>
+<ul>
+  <li><b>Tên public trong <code>_conditions.py</code></b> bỏ underscore (<code>compose_one</code>…) vì nay là API chia sẻ; alias underscore trong <code>_intake_filter_rules.py</code> giữ importer cũ (<code>_intake_build_transforms</code>, tests) chạy nguyên vẹn.</li>
+  <li><b><code>_clean_condition</code> project conditions</b> về đúng shape <code>filterCondition</code> ({column, op, value?, ci?}) để op lưu validate (<code>additionalProperties:false</code>); <code>ci</code> chỉ lưu khi có (vắng → composer default-true, WYSIWYG nhất quán).</li>
+  <li><b><code>match</code> luôn emit</b> (normalize "all"/"any") cho round-trip rõ ràng tới editor P3; executor vẫn default "all" nếu thiếu.</li>
+  <li><b>Conditions input takes precedence</b> trong executor (nếu vô tình có cả hai — schema oneOf đã chặn); predicate path bytewise nguyên vẹn.</li>
+  <li><b>W1 Context7</b>: KHÔNG thêm dependency (pandas + expr_engine sẵn có); composer chỉ <code>json</code>/<code>re</code> stdlib.</li>
+</ul>
+
+<h3>Architecture-conformance §3 — verdict: <span class="ok">YES (cả 6)</span></h3>
+<ol>
+  <li><b>Generic pipeline?</b> YES — composer + executor + intake emit đều generic; không per-case; không endpoint mới.</li>
+  <li><b>Team of personas?</b> YES — P1 không đụng composition/persona; chỉ run-time op + intake lowering.</li>
+  <li><b>File/function tên theo use-case là test?</b> YES — <code>_conditions</code>, <code>compose_*</code>, <code>filterCondition</code> đều generic; không <code>tax_*</code>/<code>cqt_*</code>.</li>
+  <li><b>Đúng nhờ sửa team auto-propose?</b> YES — conditions[] là contract editable (P3 picker); executor chạy đúng cái user sửa, không hardcode đáp án.</li>
+  <li><b>So khớp canonical refs?</b> YES — tái dùng <code>row_mask</code>/<code>expr_engine</code> (universal backend) + <code>operation_kinds.schema</code> enum; composer là 1 SoT cho cả executor + intake.</li>
+  <li><b>Fix tầng generic, use-case là test?</b> YES — Depth-2 ở executor generic; FAF001 (drop both contains) chỉ là test E2E.</li>
+</ol>
+
+<h2>Stage P2a — Structured intake qua CANONICAL op-chain + provenance + convergence guard <span class="tag">DONE</span></h2>
+
+<h3>Context</h3>
+<p>Theo <b>P2 DECISION ADDENDUM — Option A</b>: hợp nhất về MỘT composer op→agent. P2a hiện thực hoá cho
+đường <b>structured intake</b> + làm cứng convergence; P2b sẽ đưa classic lên cùng builder. Phạm vi P2a
+(theo GOAL): (1) cho <code>build_from_mapped</code> chạy QUA canonical op-chain; (2) đóng dấu provenance
+op-level; (3) chặn ghi đè đội intake ở <code>/propose</code>. Hành vi <b>byte-identical</b> như trước,
+NGOẠI TRỪ field <code>provenance</code> additive + guard convergence.</p>
+
+<h3>Design Decisions</h3>
+<ul>
+  <li><b>Canonical là nguồn DUY NHẤT của op-chain (Q1):</b> Pass 2 của <code>build_from_mapped</code> nay
+  lặp trên <code>work_chain.intake_transforms_to_chain(transforms).ops</code> thay vì
+  <code>enumerate(transforms)</code>. Mỗi transform agent compose TỪ một <code>CanonicalOp</code>
+  (<code>verb</code>/<code>params</code>/<code>description</code> lấy từ canonical op). Khoá lặp
+  <code>i = canonical_op.provenance["intake_idx"]</code> == index trong <code>transforms[]</code>, nên
+  mọi agent/op/node id, <code>ref</code> và step id (<code>T{i+1}</code>) <b>không đổi</b>. Raw <code>tr =
+  transforms[i]</code> vẫn giữ để <code>normalize_transform_refs</code> đọc top-level refs
+  (<code>from_ref</code>/<code>left_ref</code>/<code>right_ref</code>) — canonical op không mang các ref này.</li>
+  <li><b>Provenance op-level (Q4):</b> sau khi <code>build_transform_agent</code> dựng op, đóng dấu
+  <code>op["provenance"] = {intake_idx, entry_mode:"intake"}</code> (copy từ <code>canonical_op.provenance</code>).
+  Stamp TRONG <code>build_from_mapped</code> (KHÔNG trong <code>_build_transform_op</code>/
+  <code>build_transform_agent</code>) → các probe path (<code>transform_param_issues</code>) + unit test gọi
+  factory trực tiếp KHÔNG bị ảnh hưởng. Validate qua P0 op-schema (provenance optional/additive,
+  <code>additionalProperties:false</code> đã khai báo <code>provenance</code>).</li>
+  <li><b>Phạm vi additive:</b> chỉ TRANSFORM ops được stamp (key field <code>intake_idx</code> nối op agent
+  về op Phân tích). Source/report ops KHÔNG đổi (entry_mode là "may" theo GOAL) → blast-radius tối thiểu.</li>
+  <li><b>Convergence guard:</b> <code>session_blobs_from_definition</code> gắn
+  <code>team_proposal["source"] = "intake"</code>. <code>/propose</code> mở rộng cache short-circuit:
+  <code>_is_intake_built</code> (source==intake + agents) HOẶC <code>_hash_cache_hit</code> (điều kiện CŨ,
+  byte-identical) → trả đội cached qua <code>_ensure_and_attach_specs</code>, KHÔNG chạy
+  <code>propose_team</code>, BẤT KỂ hash drift. Đội op-derived là AUTHORITATIVE → không bao giờ bị LLM ghi đè.
+  Classic path (không có source) đi đúng nhánh <code>_hash_cache_hit</code> cũ — KHÔNG đổi.</li>
+</ul>
+
+<h3>File Changes</h3>
+<ul>
+  <li><code>services/runtime/ai/intake_builder.py</code> — import <code>intake_transforms_to_chain</code>;
+  Pass 2 lặp trên canonical chain; params/description/verb từ canonical op; stamp <code>provenance</code> lên op (485 LOC, &lt;500).</li>
+  <li><code>services/api/_intake_activate_bridge.py</code> — <code>team_proposal["source"]="intake"</code> (134 LOC).</li>
+  <li><code>services/api/routes_teams.py</code> — <code>/propose</code> guard convergence (<code>_is_intake_built</code> ∨ <code>_hash_cache_hit</code>); classic path nguyên vẹn. (PRE-EXISTING 1406 LOC — tách router NGOÀI scope P2a; debt ghi nhận riêng.)</li>
+  <li>Tests: MỚI <code>services/tests/test_coherence_p2a.py</code> (11 tests).</li>
+</ul>
+
+<h3>Verification</h3>
+<ul>
+  <li><b>Gate #2</b> <code>test_coherence_p2a.py</code> + <code>test_work_chain.py</code> → <span class="ok">42 passed</span>.</li>
+  <li><b>Gate #3 backward-compat</b> <code>-k "intake or golden or build or propose or compose"</code> → <span class="ok">752 passed, 1 skipped, 0 failed</span>.</li>
+  <li><b>Boundary suite</b> (routes_intake + generic_autobuild_reconciliation + routes_teams + activate_flow) → <span class="ok">197 passed, 1 skipped, 0 failed</span>.</li>
+  <li>Provenance E2E: example() chain join@0/group@1/derive@2/filter@3 — mỗi op mang <code>{intake_idx, entry_mode:"intake"}</code>; agents role-named (An Gộp Nguồn/An Chuẩn Hoá/An Tính Toán/An Lọc).</li>
+  <li>Guard E2E: intake team + stale <code>proposal_input_hash</code> → <code>/propose</code> trả đúng đội intake, <code>propose_team</code> call_count==0; classic + drift → call_count==2 (re-propose).</li>
+</ul>
+
+<h3>Autonomous Decisions</h3>
+<ul>
+  <li><b>Không tách <code>compose_team_from_canonical</code> ở P2a:</b> GOAL chỉ yêu cầu route <code>build_from_mapped</code> qua canonical chain (không bắt buộc public function mới). Việc tổng quát hoá thành 1 entry mà classic CŨNG gọi là P2b (theo addendum) — giữ P2a surgical + backward-compat, set up sạch cho P2b.</li>
+  <li><b><code>verb</code>/<code>params</code>/<code>description</code> lấy từ canonical op</b> (đã <code>.strip()</code>/<code>_as_params</code> trong mapper): byte-identical cho mọi input hợp lệ theo schema; chỉ khác cho verb có khoảng trắng / params non-dict (schema cấm) — canonical chuẩn hoá nhất quán hơn.</li>
+  <li><b>Guard đặt ở vị trí cache short-circuit (sau 400 "no analysis"):</b> bug ghi đè chỉ xảy ra khi tới được <code>propose_team</code> (tức analysis có mặt) → guard ở đây phủ trọn bug; KHÔNG đụng precheck dùng chung (giữ classic path nguyên vẹn theo GOAL).</li>
+  <li><b>W1 Context7:</b> KHÔNG thêm dependency — chỉ import module nội bộ (<code>work_chain</code>). Không cần verify external API.</li>
+</ul>
+
+<h3>Architecture-conformance §3 — verdict: <span class="ok">YES (cả 6)</span></h3>
+<ol>
+  <li><b>Generic pipeline?</b> YES — vẫn <code>build_from_mapped</code> → <code>spec_workflow</code>; canonical chain là model ingestion generic; không per-case file; không endpoint mới.</li>
+  <li><b>Team of personas?</b> YES — mỗi transform = 1 agent role-named qua <code>resolve_persona</code> (1 SoT), 1 archetype/1 op; không mega-agent, không hardcoded chain.</li>
+  <li><b>File/function tên theo use-case là test?</b> YES — <code>work_chain</code>/<code>intake_transforms_to_chain</code>/<code>provenance</code>/<code>source="intake"</code> đều generic; không <code>tax_*</code>/<code>cqt_*</code>/<code>reconciliation_*</code>.</li>
+  <li><b>Đúng nhờ sửa team auto-propose?</b> YES — provenance là contract lineage editable (P4 hiển thị "← từ Phân tích"); guard giữ đội op-derived user đã xác nhận, không hardcode đáp án.</li>
+  <li><b>So khớp canonical refs?</b> YES — tái dùng <code>TRANSFORM_OP_TO_PRIMITIVE</code> (qua work_chain) + <code>resolve_persona</code> (qua persona_name); op-schema P0; không bảng persona thứ 2.</li>
+  <li><b>Fix tầng generic, use-case là test?</b> YES — canonical-chain routing + convergence guard ở tầng generic; example()/intake goldens chỉ là test.</li>
+</ol>
+
+<h2>Stage P2b — Classic <code>analysis</code> unify lên MỘT op→agent composer <span class="tag">DONE</span></h2>
+
+<h3>Context</h3>
+<p>Option A (addendum): hợp nhất lane classic (<code>/propose</code>) lên CÙNG composer op→agent của structured intake. Trước P2b classic dùng <code>propose_team</code> (LLM decompose + đặt tên ngẫu nhiên "An Quang") + <code>synthesize_operations</code> (gắn op per-agent) — đây là <b>composition path thứ HAI</b>. Insight then chốt: <i>buildability KHÔNG phải blocker</i> — param-gen của synthesize đã sinh op buildable cho MỌI kind (kể cả <code>detect</code>); blocker chỉ là <code>build_from_mapped</code> (intake DAG) không có builder cho <code>detect</code>/gates. Nên KHÔNG hard-stop — dựng composer generic dùng chung factories.</p>
+
+<h3>Design Decisions</h3>
+<ul>
+  <li><b>ONE op→agent wrapper — <code>_agent_factory.op_to_agent</code>:</b> 1 run-time op → 1 agent role-named qua <code>resolve_persona</code> (ONE naming SoT). <code>build_transform_agent</code> (intake) ĐƯỢC refactor để delegate qua nó (byte-identical, verified bởi test_intake_builder + test_coherence_p2a); classic chain cũng dùng nó → KHÔNG có 2 wrapper.</li>
+  <li><b>SHARED param-gen — <code>_synth_params.synthesize_op_params(kind,…)</code>:</b> tách từ <code>operation_synthesizer</code> (giữ &lt;500 LOC); <code>_mock_synthesize</code> refactor để dùng nó (DRY, byte-identical theo test_operation_synthesizer). Classic lane fill params buildable QUA hàm này (không feed sketch param-less).</li>
+  <li><b>Classic ingestion adapter — <code>team_compose.compose_team_from_analysis</code>:</b> analysis → canonical chain buildable. sources ← <code>data_sources</code> (qua intake source factories: portal→fetch / api→fetch / file→form_upload, qua <code>_source_adapter</code>); op-chain ← <code>detailed_operations</code> (transformation kinds) hoặc heuristic (reconcile+detect / transform+detect); deliverables ← output sources/report (intake report factory); gates ← <code>human_gates</code> (approval+notify cards). Wiring tuyến tính + coherent (reconcile = fan-in đọc 2 source; merge fan-in; còn lại linear). GATE runnability bằng <code>build_workflow_definition</code> (composer SAME builder intake dùng) — refuse → <code>{ok:False, issues}</code>, không ship đội gãy.</li>
+  <li><b>Provenance <code>entry_mode='analysis'</code>:</b> stamp trên mỗi op CHAIN (reconcile/detect/transform/merge/aggregate); source/report KHÔNG stamp (additive scope, mirror intake). <code>intake_idx</code> = vị trí op trong chain.</li>
+  <li><b>Retire path thứ 2:</b> <code>routes_teams./propose</code> gọi thẳng <code>compose_team_from_analysis</code> (KHÔNG còn <code>propose_team(</code>). <code>propose_team</code> repurpose thành thin wrapper delegate sang composer (giữ signature cho conversational <code>build_team</code> + test); LLM decompose + <code>team_composer_mock</code> XOÁ (dead code). <code>_exec_build_team</code> persist agent_specs nhúng để spec-complete.</li>
+  <li><b>Boundary shape:</b> edges của graph mang <code>id="e_{source}_{target}"</code> (CÙNG contract <code>orchestration_designer</code>/<code>directive_engine</code>/graph-ops/FE) — fix lỗi graph-ops <code>KeyError 'id'</code>.</li>
+</ul>
+
+<h3>File Changes</h3>
+<ul>
+  <li><code>_agent_factory.py</code> (NEW) — <code>op_to_agent</code> + <code>NO_CODE_GEN</code> (shared).</li>
+  <li><code>_synth_params.py</code> (NEW) — <code>synthesize_op_params</code> + <code>_reconcile_key_compare</code> (shared param-gen).</li>
+  <li><code>_source_adapter.py</code> (NEW) — analysis <code>data_source</code> → intake source factory dispatch.</li>
+  <li><code>team_compose.py</code> (NEW) — <code>compose_team_from_analysis</code> (classic composer entry).</li>
+  <li><code>_intake_build_transforms.py</code> — <code>build_transform_agent</code> delegate qua <code>op_to_agent</code>.</li>
+  <li><code>operation_synthesizer.py</code> — <code>synthesize_op_params</code> tách ra; <code>_mock_synthesize</code> dùng nó (433 LOC).</li>
+  <li><code>persona_registry.py</code> — thêm <code>approval</code>→"An Phê Duyệt", <code>notify</code>→"An Thông Báo".</li>
+  <li><code>team_composer.py</code> — viết lại thin (propose_team delegate); <code>team_composer_mock.py</code> XOÁ.</li>
+  <li><code>routes_teams.py</code> — <code>/propose</code> dùng composer; <code>chat_agent_tools.py</code> persist embedded specs.</li>
+</ul>
+
+<h3>Verification</h3>
+<ul>
+  <li><b>Exit #1</b> (test_coherence_p2b — 11): classic <code>/propose</code> → op-derived role-named (An Đối Soát/An Phát Hiện…, KHÔNG random) + RUNNABLE ops (params buildable, build_workflow_definition pass) + provenance <code>entry_mode='analysis'</code>; chứng minh dùng CÙNG <code>op_to_agent</code> (spec-key parity với build_transform_agent) + naming SoT.</li>
+  <li><b>Exit #2</b> grep: 0 <code>propose_team(</code> trong routes_teams; matches còn lại = cache short-circuit (op-source) + input-validation + comment.</li>
+  <li><b>Exit #3</b>: <code>-k "golden or propose or compose or team or build or intake or synth"</code> → <b>1018 passed, 0 failed</b> (classic goldens updated; structured unchanged).</li>
+  <li><b>Exit #4</b>: test_coherence_p2a → 11 passed (intake intact; classic control test cập nhật patch composer).</li>
+  <li>Boundary: test_activate_flow + test_routes_intake + test_routes_teams → 191 passed.</li>
+</ul>
+
+<h3>Autonomous Decisions</h3>
+<ul>
+  <li><b>KHÔNG hard-stop:</b> mọi op kind (incl detect) buildable qua synthesize param-gen; gap chỉ là factory → dựng composer generic, không refuse.</li>
+  <li><b>Wiring coherent (reconcile = fan-in):</b> reconcile đọc 2 source raw; bỏ merge nếu có reconcile (tránh output mồ côi); chain còn lại linear. report đọc terminal op; gates sau report (report→approval→notify).</li>
+  <li><b>Goldens update (không weaken):</b> test_generic_autobuild dùng <code>compose_team_from_analysis</code>, THÊM assert role-name "An Đối Soát" + provenance; test_team_composer retire test redact-before-LLM (LLM decompose đã bỏ) + thêm assert op-derived/provenance.</li>
+</ul>
+
+<h3>Architecture-conformance §3 (P2b) — verdict: <span class="ok">YES (cả 6)</span></h3>
+<ol>
+  <li><b>Generic pipeline?</b> YES — <code>compose_team_from_analysis</code> → intake factories + <code>spec_workflow</code>; không per-case file/branch; không endpoint mới.</li>
+  <li><b>Team of personas?</b> YES — 1 op = 1 agent role-named, 1 archetype/1 job; không mega-agent, không hardcoded chain.</li>
+  <li><b>Symbol tên theo use-case là test?</b> YES — <code>team_compose</code>/<code>op_to_agent</code>/<code>synthesize_op_params</code>/<code>_source_adapter</code> đều generic; reconciliation chỉ là fixture test.</li>
+  <li><b>Đúng nhờ sửa team auto-propose?</b> YES — provenance + scaffold params editable ở Đặc tả; golden-gate verify; không hardcode đáp án.</li>
+  <li><b>So khớp canonical refs?</b> YES — dùng <code>resolve_persona</code> (1 SoT) + intake source/report factories + <code>build_workflow_definition</code>; KHÔNG bảng persona thứ 2, KHÔNG composer thứ 2.</li>
+  <li><b>Fix tầng generic, use-case là test?</b> YES — composer + param-gen ở tầng generic; reconciliation/CQT/e-wallet chỉ là test.</li>
+</ol>
+
+<h2>Stage P3 — FE picker coverage (round-trip) + filter conditions / merge-concat / dedupe / rename / cast <span class="tag">DONE</span></h2>
+
+<h3>Context</h3>
+<p>Trước P3 chỉ 6 verb sửa được thân thiện ở op-chain agent (normalize/derive/group/join/reconcile/pivot); <code>filter</code>, concat-<code>merge</code>, và 3 transform-rule (<code>dedupe</code>/<code>rename</code>/<code>cast</code>) rơi về read-only. P3 mở MỌI op thông dụng thành picker-editable, mỗi op gated bởi <b>deepEqual round-trip</b> (FINAL AUTHORITY): op nào không tái tạo byte-identical thì GIỮ read-only, KHÔNG BAO GIỜ lossy. Tái dùng <code>OpChainEditorCore</code> + <code>FilterPicker</code> sẵn có (đã sửa <code>{mode,match,conditions[]}</code>); KHÔNG fork, KHÔNG surface thứ 3.</p>
+
+<h3>Design Decisions</h3>
+<ul>
+  <li><b>ONE shared adapter, tách file vì LOC:</b> <code>agentOpAdapter.ts</code> (603 LOC &gt; guardrail 500) tách thành <code>agentOpAdapter.ts</code> (375 — public API + canEdit gates + deepEqual round-trip) + <code>agentOpAdapterShapes.ts</code> (437 — pure verb↔run-time mappers + cheap pre-filters). KHÔNG phải surface thứ 2 (INV-2): public entry vẫn là <code>agentOpAdapter.ts</code> (re-export <code>Verb</code>/<code>lowerVerbBack</code>/<code>raiseVerbParams</code>); round-trip gate vẫn ở adapter.</li>
+  <li><b>filter (conditions) — tái dùng FilterPicker:</b> raise rule <code>{type:keep_rows|drop_rows, conditions[], match}</code> → <code>{mode, match, conditions}</code>; lower → <code>{type, conditions, match}</code> (dạng P1 structured, NO predicate). <code>match</code> luôn surface ⇒ rule THIẾU match fail round-trip → read-only (trung thực: picker sẽ thêm match). predicate-only / conditions rỗng / điều kiện non-object → read-only.</li>
+  <li><b>merge-concat — MergePicker mới:</b> raise/lower <code>{mode:concat, expected_parts?, on_missing_part?, dedupe_key?, dedupe_strategy?}</code> theo đúng thứ tự canonical của <code>merge.py</code> + <code>params_merge</code> (additionalProperties:false); chỉ emit field CÓ mặt ⇒ bare <code>{mode:concat}</code> round-trip, sibling lạ → read-only. <code>mode==='join'</code> vẫn về JoinPicker.</li>
+  <li><b>dedupe / rename / cast — rule-pickers mới (per-rule):</b> dedupe <code>{key?,strategy?}</code> (chips + keep_first/keep_last); rename <code>{map}</code> (old đọc-only + new input, add/remove — tránh map-collapse khi sửa key); cast <code>{field,to_type,format?}</code> (to_type choose-or-type cho <code>decimal(18,2)</code>). <code>lowerRenameRule</code> REBUILD map chỉ value-string ⇒ value non-string bị drop → round-trip bắt → read-only. cast/dedupe rebuild từ known keys ⇒ sibling lạ → read-only.</li>
+  <li><b>1:1 op→card giữ nguyên:</b> transform chỉ editable khi có ĐÚNG 1 rule editable; multi-rule transform (vd golden <code>[rename,cast,cast]</code>, synth clean <code>[drop_rows,dedupe]</code>) GIỮ read-only — không đổi mô hình card, không splice-back mơ hồ.</li>
+  <li><b>AGENT_EDITABLE_VERBS + VERB_EXPECTED_KIND + AGENT_ADD_OP_KINDS:</b> mở verb mới (merge/dedupe/rename/cast/filter); menu "+ Thêm bước" agent thêm 4 verb (agent-only — intake giữ <code>ADD_OP_KINDS</code> vì <code>_build_transform_op</code> không có verb cho rule-type này). <code>freshSpecOp</code> seed mọi verb mở picker-editable (refine-then-validate khi save).</li>
+  <li><b>W1 Context7 (React 19, no new dep):</b> verified controlled <code>&lt;input value onChange&gt;</code> + controlled <code>&lt;select&gt;</code> + <code>useId</code> (a11y datalist) + <code>useState</code> — đều là API hiện hành React 19, không deprecated.</li>
+</ul>
+
+<h3>File Changes</h3>
+<ul>
+  <li><code>agentOpAdapterShapes.ts</code> (NEW, 437) — Verb, kindToVerb/transformRuleVerb, raiseX/lowerX (existing+new), raiseVerbParams/lowerVerbBack, cheap canEdit pre-filters.</li>
+  <li><code>agentOpAdapter.ts</code> (375, từ 603) — import shapes; canEdit gates + deepEqual round-trip; canEditMerge; canEditTransformOp generalize (normalize|dedupe|rename|cast|filter); freshSpecOp + agentSpecColumns mở rộng.</li>
+  <li><code>OpChainPickers3.tsx</code> (NEW, 323) — MergePicker / DedupePicker / RenamePicker / CastPicker (PickerProps).</li>
+  <li><code>OpChainEditorCore.tsx</code> — wire verb merge/dedupe/rename/cast (filter đã có).</li>
+  <li><code>AgentOpChainContainer.tsx</code> — mở AGENT_EDITABLE_VERBS + VERB_EXPECTED_KIND; truyền AGENT_ADD_OP_KINDS.</li>
+  <li><code>opChainHelpers.ts</code> — AGENT_ADD_OP_KINDS (menu agent mở rộng).</li>
+  <li><code>en.json</code> + <code>vi.json</code> — +24 key mỗi bên (cân bằng 1844/1844).</li>
+  <li>Tests: <code>agentOpAdapter.test.ts</code> (+P3 round-trip identity + non-round-trippable read-only; concat/dedupe đổi sang editable), <code>AgentOpChainContainer.test.tsx</code> (concat index 7 editable + add new kinds + edit boundary), <code>AgentOperationsList.test.tsx</code> (concat editable qua shared core).</li>
+</ul>
+
+<h3>Verification</h3>
+<ul>
+  <li><b>Exit #1</b> <code>tsc --noEmit</code> → 0.</li>
+  <li><b>Exit #2</b> <code>vitest agentOpAdapter.test.ts + AgentOpChainContainer.test.tsx</code> → 103 passed (round-trip identity filter-conditions/merge-concat/dedupe/rename/cast; non-round-trippable read-only).</li>
+  <li><b>Exit #3</b> full UI suite → 74 files, 737 passed, 0 failed.</li>
+  <li><b>Exit #4</b> i18n balance → en 1844, vi 1844, 0 0.</li>
+  <li><b>Exit #5</b> raw-palette grep changed files → 0; <code>wc -l</code> changed .tsx + adapter .ts → tất cả &lt;500.</li>
+</ul>
+
+<h3>Autonomous Decisions</h3>
+<ul>
+  <li><b>Tách adapter file (LOC):</b> agentOpAdapter 603→375 + shapes 437; public surface bất biến (re-export), không fork — honor §4.1 guardrail + INV-2.</li>
+  <li><b>match-less filter / extra sibling → read-only:</b> round-trip gate là chuẩn duy nhất; không nới để "editable nhiều hơn" với giá lossy.</li>
+  <li><b>freshSpecOp seed picker-editable (refine-then-validate):</b> seed có thể chưa schema-valid (vd rename map rỗng) nhưng round-trip-editable để mở picker; validate khi save (đúng pattern intake makeOp + MISSING_OP_PARAM).</li>
+  <li><b>Menu add agent-only:</b> không thêm merge/dedupe/rename/cast vào ADD_OP_KINDS shared (intake build sẽ refuse) — dùng addKinds prop của core.</li>
+</ul>
+
+<h3>Boundary shape (read both ends, trace E2E)</h3>
+<ul>
+  <li><code>raiseX</code> → picker đọc → picker ghi → <code>lowerX</code>: field name + thứ tự khớp từng picker (merge expected_parts/on_missing_part/dedupe_key/dedupe_strategy; dedupe key/strategy; rename map; cast field/to_type/format; filter mode/match/conditions). Round-trip test trace 1 op qua mỗi boundary = identity.</li>
+  <li>adapter → container: verb mới ∈ AGENT_EDITABLE_VERBS; VERB_EXPECTED_KIND đủ Record&lt;Verb&gt; (TS-enforced).</li>
+  <li>container → core: CoreOp.verb → switch case merge/dedupe/rename/cast/filter đều có picker.</li>
+  <li>lowered rule → executor/schema: dedupe/rename/cast/concat/filter-conditions đều khớp <code>transform.py</code>/<code>merge.py</code> + <code>operation_kinds.schema.json</code>.</li>
+</ul>
+
+<h3>teams-wizard-architecture §3 (P3) — verdict: <span class="ok">YES (cả 6)</span></h3>
+<ol>
+  <li><b>Qua shared OpChainEditorCore + Container (reuse adapter), KHÔNG editor per-step mới?</b> YES — tái dùng core + FilterPicker; pickers mới cắm vào CÙNG switch; adapter là ONE (tách file nội bộ, không fork).</li>
+  <li><b>DraftState là SoT durable, flow forward?</b> YES — chỉ sửa <code>spec.operations[]</code> qua <code>onOperationsChange</code> → parent persist PATCH /spec; không sidecar state (chỉ draft input của add-row, như GroupPicker).</li>
+  <li><b>Chain step-by-step còn vững?</b> YES — P3 chỉ là editability FE; không đổi reducer/stale/resume.</li>
+  <li><b>Friendly-first, technical ở advanced?</b> YES — picker thân thiện cho mọi op thông dụng; predicate/raw vẫn là escape-hatch read-only.</li>
+  <li><b>Reuse endpoint + shared adapter, không one-off?</b> YES — không endpoint mới; raise/lower ở ONE adapter; pickers theo <code>PickerProps</code>.</li>
+  <li><b>So khớp canonical refs?</b> YES — match <code>agentOpAdapter</code> round-trip pattern + <code>OpChainPickers*</code> + <code>AgentOpChainContainer</code>.</li>
+</ol>
+
+<h2>Stage P4 — Lineage + naming UI + friendly advanced <span class="tag">DONE</span></h2>
+
+<h3>Context</h3>
+<p>P2 đã stamp <code>provenance = {intake_idx, entry_mode}</code> lên mỗi agent op; P2b retire LLM naming nên cả 2 lane đều role-named qua <code>resolve_persona</code> (label vai trò ở Phân tích = tên agent đã dựng). P3 đã làm hầu hết op picker-editable. P4 làm cho sự mạch lạc đó <b>NHÌN THẤY ĐƯỢC</b> + hoàn tất friendly-first: (1) Phân tích hiện Tổ/vai trò thay vì tên nhân viên giả; (2) Đề xuất/Đặc tả hiện lineage "← từ Phân tích"; (3) Tổ nhất quán 3 bước qua MỘT SoT; (4) advanced raw co lại chỉ còn op thật sự không picker-editable. FE-only; KHÔNG endpoint mới; tái dùng <code>OpChainEditorCore</code> render slots (không fork).</p>
+
+<h3>Design Decisions</h3>
+<ul>
+  <li><b>Phân tích org line = Tổ/vai trò (bỏ tên giả):</b> <code>PERSONA_BY_OP</code>/<code>personaForOp</code>/<code>DEFAULT_PERSONA</code> (bảng tên nhân viên giả "An Gộp Nguồn"…) ĐÃ XOÁ. <code>StepOrg</code> bỏ <code>persona</code>/<code>archetypeLabel</code>, còn <code>{archetype, category, categoryLabel}</code>. <code>OrgLine</code> render <b>"Tổ {archetypeGroupLabel} · Phòng {categoryLabel}"</b> — KHÔNG tên nhân viên. Lý do: pre-build chưa có agent nào; tên role-persona thật xuất hiện trên agent đã dựng (Đề xuất/Đặc tả). Op không resolve được archetype → render null (card header vẫn có badge), không đoán bừa.</li>
+  <li><b>MỘT SoT cho Tổ label = <code>archetypeGroupLabel</code>:</b> đây CHÍNH XÁC hàm Đề xuất card dùng (<code>archetypeGroupLabel(a.archetype, intl, displayName)</code> tại <code>TeamCreation.tsx</code>), i18n-first qua <code>ARCHETYPE_GROUP_KEY</code> (<code>team_creation.group.*</code>), fallback display_name từ <code>/archetypes</code>. Phân tích nay dùng cùng hàm → Tổ label <b>byte-identical</b> giữa Phân tích ↔ Đề xuất (vd transform → "Xử lý"/"Processing"). Trước P4 Phân tích dùng <code>/archetypes</code> display_name ("Chuẩn hoá dữ liệu") ≠ Đề xuất ("Xử lý") — đó là bất nhất P4 sửa. Phòng/category giữ label <code>/archetypes</code> (không hiện ở bước khác → không ràng buộc consistency).</li>
+  <li><b>Đặc tả Tổ đã nhất quán sẵn (verify, không đổi code):</b> <code>AgentProfilePanel.GROUP_LABELS</code> trỏ ĐÚNG cùng i18n keys (<code>team_creation.group.*</code>) như <code>ARCHETYPE_GROUP_KEY</code>/<code>archetypeGroupLabel</code> — byte-identical mapping → label render giống hệt. Đã verify; KHÔNG sửa <code>AgentProfilePanel.tsx</code> (file pre-existing 573 LOC &gt; 500; split ngoài scope P4 — gộp 2 map deferred).</li>
+  <li><b>Lineage qua render-slot (không fork core):</b> <code>LineageHint</code> (OpRowParts) render qua <code>OpChainEditorCore.renderOpLead</code> mà <code>AgentOpChainContainer</code> fill. Vì container này dùng chung cho Đề xuất (AgentOperationsList) + Đặc tả (AgentSpecForm), lineage hiện ở CẢ 2. Shape: <code>provenance.intake_idx == null</code> → render null; <code>entry_mode='analysis'</code> → "từ phân tích"; else (intake) → "từ bước {intake_idx+1} (Phân tích)". Mũi tên "←" là icon <code>ArrowLeft</code> aria-hidden; text mang nghĩa (a11y).</li>
+  <li><b>Friendly advanced co lại (canEditAsPicker là cổng):</b> <code>AgentSpecAdvanced</code> chỉ render raw <code>OperationRowEditor</code> cho op <code>!canEditAsPicker(op)</code> (giữ index gốc cho patch/remove/testid). Op picker-editable được sửa thân thiện ở op-chain core phía trên ⇒ không ép vào raw. Note "{count} bước đã sửa được ở trình soạn thân thiện phía trên" khi có op bị lọc. <code>OpParamsEditor</code> thêm <code>PARAM_KEY_LABEL</code> (generic key→i18n label: source/url/format/rules/compare_fields/tolerance/on_mismatch/key) cho preview op không-picker (vd fetch).</li>
+  <li><b>W1 Context7 (no new dep):</b> React 19 — controlled inputs/select + <code>useId</code> + render-prop slot (<code>ReactNode</code> children/callback) đều là pattern hiện hành; lucide <code>ArrowLeft</code> đã có. Không thêm dependency, không deprecated pattern.</li>
+</ul>
+
+<h3>File Changes</h3>
+<ul>
+  <li><code>opChainHelpers.ts</code> (296) — XOÁ <code>PERSONA_BY_OP</code>/<code>personaForOp</code>/<code>DEFAULT_PERSONA</code>; <code>StepOrg</code> → <code>{archetype,category,categoryLabel}</code>; <code>stepOrg</code> bỏ persona/archetypeLabel.</li>
+  <li><code>OpRowParts.tsx</code> (282) — <code>OrgLine</code> role-first qua <code>archetypeGroupLabel</code>(+<code>displayName</code> prop); NEW <code>LineageHint</code>; import <code>ArrowLeft</code> + <code>archetypeGroupLabel</code>.</li>
+  <li><code>IntakeOpChainContainer.tsx</code> (381) — build <code>displayName</code> Map từ <code>agentTypes</code>; truyền vào <code>OrgLine</code>.</li>
+  <li><code>AgentOpChainContainer.tsx</code> (195) — <code>renderOpLead</code> = <code>LineageHint(spec.operations[i].provenance)</code> → wire vào core (hiện ở cả Đề xuất + Đặc tả).</li>
+  <li><code>AgentSpecAdvanced.tsx</code> (223) — lọc op raw bằng <code>canEditAsPicker</code> (giữ index gốc) + note "editable above".</li>
+  <li><code>AgentSpecRows.tsx</code> (334) — <code>PARAM_KEY_LABEL</code> + preview op-param dùng nhãn thân thiện.</li>
+  <li><code>en.json</code>+<code>vi.json</code> — +12 key mỗi bên (cân bằng 1856/1856): orglineRole/orgRoleOnly, opChain.lineage.intake/analysis, advanced.editable_above, 8× agent_spec.param.*; gỡ key <code>step.orgline</code> cũ.</li>
+  <li><code>AgentProfilePanel.tsx</code> — KHÔNG đổi (verify GROUP_LABELS đã = ARCHETYPE_GROUP_KEY).</li>
+  <li>Tests: <code>OpChainEditor.test.tsx</code> (R-5 org line → Tổ/role không tên giả; R-5/R-7 → Tổ shared label + Phòng editable), <code>AgentOperationsList.test.tsx</code> (+lineage intake/analysis/none), <code>AgentSpecForm.test.tsx</code> (+advanced-shrink: picker-editable op không bị ép raw; +friendly param label).</li>
+</ul>
+
+<h3>Verification</h3>
+<ul>
+  <li><b>Exit #1</b> <code>tsc --noEmit</code> → 0.</li>
+  <li><b>Exit #2</b> full UI suite → 74 files, 741 passed, 0 failed (+3 test mới: lineage + 2 advanced-shrink).</li>
+  <li><b>Exit #3</b> i18n balance → en 1856, vi 1856, 0 0; raw-palette grep changed files → 0; <code>wc -l</code> changed source .tsx/.ts → tất cả &lt;500 (AgentProfilePanel 573 KHÔNG đổi → ngoài tập changed).</li>
+  <li><b>Exit #4</b> §3 (6 Qs) = YES (friendly-first nhất quán 3 bước; một shared core; một SoT cho Tổ).</li>
+</ul>
+
+<h3>Autonomous Decisions</h3>
+<ul>
+  <li><b>Tổ label dùng <code>archetypeGroupLabel</code> (i18n group), KHÔNG /archetypes display_name:</b> để TRUE-consistent với Đề xuất + Đặc tả (vốn dùng i18n group). Ví dụ goal "Tổ Chuẩn hoá dữ liệu" là minh hoạ khái niệm; giá trị i18n thực là "Xử lý"/"Processing" — quan trọng là CÙNG label cả 3 bước. Cập nhật test R-5/R-7 tương ứng (vẫn chặn raw id leak; Phòng vẫn giữ label editable).</li>
+  <li><b>Không sửa AgentProfilePanel (gộp GROUP_LABELS→ARCHETYPE_GROUP_KEY) trong P4:</b> file pre-existing 573 LOC &gt; 500; mapping đã byte-identical nên Tổ đã nhất quán. Gộp duplicate = DRY nice-to-have, deferred cùng việc split file (ngoài scope P4) để giữ exit-gate "changed .tsx &lt;500" sạch.</li>
+  <li><b>Lineage "←" = icon, text không chứa "←":</b> a11y (icon aria-hidden, text "từ bước N (Phân tích)" mang nghĩa). Gate render = <code>intake_idx != null</code>; entry_mode 'analysis' → không số bước.</li>
+  <li><b>Advanced co lại = ẩn op picker-editable khỏi raw:</b> input_ref/source_br của op picker-editable không sửa được ở raw (chấp nhận — wiring kỹ thuật, hiếm sửa tay; friendly-first ưu tiên). Op non-picker vẫn full raw edit.</li>
+</ul>
+
+<h3>Boundary shape (read both ends, trace E2E)</h3>
+<ul>
+  <li><b>BE provenance → FE LineageHint:</b> BE stamp <code>{intake_idx:number, entry_mode:'intake'|'analysis'}</code> (P2/P2b); FE <code>SpecOperation.provenance?</code> khớp; <code>LineageHint</code> đọc <code>intake_idx</code>(số, +1 hiển thị) + <code>entry_mode</code> (cover cả 2 enum + missing→intake form). Trace: op intake_idx=2/intake → "từ bước 3 (Phân tích)"; intake_idx=0/analysis → "từ phân tích"; no provenance → null. Test E2E qua AgentOperationsList.</li>
+  <li><b>op→archetype (FE) ↔ backend:</b> <code>OP_TO_ARCHETYPE</code> (FE) mirror <code>intake_mapper._OP_KIND_TO_AGENT_TYPE</code>/<code>_intake_build_transforms</code> (transform-family→transform, reconcile→reconcile, report→report) ⇒ archetype pre-build = archetype agent đã dựng ⇒ Tổ label khớp Đề xuất.</li>
+  <li><b>archetypeGroupLabel: Phân tích ↔ Đề xuất:</b> cùng hàm, cùng <code>ARCHETYPE_GROUP_KEY</code> + <code>displayName</code>(Map từ /archetypes) ⇒ Tổ render IDENTICAL. Đặc tả: <code>GROUP_LABELS</code> cùng i18n keys ⇒ cùng label.</li>
+  <li><b>container → core render slot:</b> <code>renderOpLead(index, op)</code> ký hiệu khớp; IntakeOpChainContainer fill OrgLine+JoinSuggest, AgentOpChainContainer fill LineageHint — core bất khả tri (không fork).</li>
+  <li><b>canEditAsPicker: picker ↔ advanced:</b> CÙNG gate quyết định editable (op-chain core render picker) và visible-in-raw (advanced ẩn nếu editable) ⇒ mỗi op ở đúng MỘT nơi sửa thật (picker) hoặc raw (escape), không hai cửa lossy.</li>
+</ul>
+
+<h3>teams-wizard-architecture §3 (P4) — verdict: <span class="ok">YES (cả 6)</span></h3>
+<ol>
+  <li><b>Qua shared OpChainEditorCore + Container (reuse), KHÔNG editor per-step mới?</b> YES — lineage + org line qua <code>renderOpLead</code> slot; advanced co lại tái dùng <code>canEditAsPicker</code> + <code>OperationRowEditor</code> sẵn; không surface thứ 3.</li>
+  <li><b>DraftState là SoT durable, flow forward?</b> YES — lineage/org line chỉ ĐỌC (provenance/archetype); không sidecar state; edit vẫn qua <code>onOperationsChange</code>→PATCH /spec.</li>
+  <li><b>Chain step-by-step còn vững?</b> YES — P4 chỉ là UI hiển thị + lọc advanced; không đổi reducer/stale/resume; lineage là contract dữ liệu P2 đã có.</li>
+  <li><b>Friendly-first nhất quán 3 bước?</b> YES — Phân tích Tổ/role (không tên giả), Đề xuất/Đặc tả lineage + agent name; advanced chỉ còn op hiếm; param preview có nhãn thân thiện.</li>
+  <li><b>Reuse endpoint + shared, không one-off?</b> YES — KHÔNG endpoint mới; một SoT Tổ (<code>archetypeGroupLabel</code>); một bảng op→archetype (<code>OP_TO_ARCHETYPE</code>); LineageHint dùng provenance sẵn.</li>
+  <li><b>So khớp canonical refs?</b> YES — Tổ label = đúng hàm Đề xuất; lineage qua core render slot như IntakeOpChainContainer; advanced gate = round-trip <code>canEditAsPicker</code> (FINAL AUTHORITY).</li>
+</ol>
+<h2>Stage P6a — LLM-style PERSONAL display-name layer (deterministic, unique) <span class="tag">DONE</span></h2>
+
+<p>Sau P2b mọi agent được đặt tên theo <b>VAI TRÒ</b> qua <code>resolve_persona</code> ("An Đối Soát", "An Chuẩn Hoá"). Điều này <b>đụng độ</b> (R-6 uniqueness) khi đội có hai agent cùng vai, và mất cảm giác đồng-đội cá-nhân. P6a khôi phục <b>tên cá nhân kiểu LLM</b> (An Hải, An Linh…) nhưng <b>NHẤT QUÁN</b>: deterministic, ổn định, duy nhất theo đội — <b>KHÔNG gọi LLM</b> (một pool tên + một stable hash CHÍNH LÀ tính nhất quán). <b>Tổ (archetype) vẫn là cầu nối VAI TRÒ + lineage</b>; chỉ tên hiển thị chuyển từ tiêu đề vai sang tên cá nhân.</p>
+
+<h3>Design</h3>
+<ul>
+  <li><b>persona_registry (MỘT naming SoT):</b> thêm <code>GIVEN_NAMES</code> — pool 48 tên riêng tiếng Việt phân biệt (Hải, Linh, Phúc, Bảo, Trung, Khoa, Duyên, Quang, Thu, Minh, …) — và <code>assign_team_display_names(agent_specs: list[dict]) -&gt; None</code>: với mỗi spec theo thứ tự, <code>name = "An " + GIVEN_NAMES[stable_hash(agent_id) % len]</code>, <b>collision-skip trong đội</b> (set <code>taken</code> + linear-probe) ⇒ tên DUY NHẤT; khoá trên <b>agent_id ổn định</b> ⇒ CÙNG agent luôn CÙNG tên (deterministic, ổn định qua re-render/re-propose). <code>stable_hash</code> = BLAKE2b (KHÔNG dùng <code>hash()</code> bị salt theo process). Đội lớn hơn pool → hậu tố số deterministic ("An Hải 2").</li>
+  <li><b>Composer (cả hai):</b> gọi <code>assign_team_display_names(agent_specs)</code> như post-pass trong <code>intake_builder.build_from_mapped</code> (trước build/contract gate) và <code>team_compose.compose_team_from_analysis</code> (sau khi ráp specs+nodes, trước gate/cards). <code>op_to_agent</code> vẫn set <code>archetype</code> (vai/Tổ) + đặt <code>resolve_persona</code> làm <b>placeholder</b>; post-pass override <code>name</code> thành tên cá nhân. <code>resolve_persona</code> không còn là nguồn tên hiển thị của agent — chỉ còn là role-LABEL resolver (gate cards approval/notify, canonical R-6 maps).</li>
+  <li><b>Node sync (<code>_agent_factory.apply_names_to_nodes</code>):</b> companion thuần, leaf (chỉ import persona_registry). Sau post-pass, đồng bộ <code>node.data.label/title = spec.name</code> (khớp <code>node.id == agent_id</code>, giữ <code>desc</code>). Vì <code>spec_workflow</code> suy ra <code>step.title</code> từ <code>node.data.label</code>, đây là điểm DUY NHẤT để tên cá nhân chảy tới: card Đề xuất (= step.title) + header Đặc tả (= spec.name) + node graph — MỘT tên qua 3 bước. Gate cards (approval/notify) không có spec → giữ nhãn vai.</li>
+  <li><b>Nhất quán 3 bước:</b> Đề xuất/Đặc tả/graph hiện CÙNG <code>agent.name</code> cá nhân + Tổ badge (từ <code>archetype</code>). Phân tích (pre-build, chưa có agent) hiện Tổ/role + lineage (P4) — cầu nối. FE đã render <code>agent.name</code> (AgentProfilePanel header) + Tổ từ <code>archetype</code> ⇒ <b>KHÔNG cần đổi FE</b>.</li>
+</ul>
+
+<h3>File Changes</h3>
+<ul>
+  <li><code>services/runtime/ai/persona_registry.py</code> — <code>+GIVEN_NAMES</code> (48), <code>+_stable_index</code> (BLAKE2b), <code>+assign_team_display_names</code>; <code>import hashlib</code>; export trong <code>__all__</code>. <code>resolve_persona</code>/<code>agent_name_for</code>/canonical R-6 maps GIỮ NGUYÊN.</li>
+  <li><code>services/runtime/ai/_agent_factory.py</code> — <code>+apply_names_to_nodes(nodes, agent_specs)</code> (pure node-label sync).</li>
+  <li><code>services/runtime/ai/team_compose.py</code> — import + gọi <code>assign_team_display_names</code> + <code>apply_names_to_nodes</code> sau khi ráp specs/nodes.</li>
+  <li><code>services/runtime/ai/intake_builder.py</code> — import + gọi 2 hàm trên trước build gate (sau refusal checks).</li>
+  <li><b>Tests:</b> <code>+test_coherence_p6a.py</code> (16 tests); cập nhật golden tên-vai→tên-cá-nhân ở <code>test_coherence_p2a/p2b</code>, <code>test_generic_autobuild_reconciliation</code>, <code>test_team_composer</code>; reconcile op→persona pin (FE đã retire <code>PERSONA_BY_OP</code> ở P4) bỏ khỏi <code>test_fe_be_op_taxonomy_pin</code> (giữ pin op→archetype/Tổ).</li>
+</ul>
+
+<h3>Tên deterministic (golden)</h3>
+<ul>
+  <li><b>Intake example:</b> cong_bi→An Bảo (fetch), file_cqt→An Vy (form_upload), transform_0_join→An Phong, transform_1_group→An Yến, transform_2_derive→An Giang, transform_3_filter→An Tuấn (transform), report_output→An Long (report) — 4 agent cùng Tổ <code>transform</code> nhận 4 tên KHÁC NHAU (R-6 collision đã hết).</li>
+  <li><b>Classic recon:</b> op_0_reconcile→An Trí (reconcile), op_1_detect→An Lan (detect); gate giữ "An Phê Duyệt (…)" / "An Thông Báo".</li>
+</ul>
+
+<h3>Boundary shape (read both ends, trace E2E)</h3>
+<ul>
+  <li><b>assign_team_display_names → spec.name (Đặc tả):</b> mutate <code>spec["name"]</code> = "An &lt;given&gt;"; AgentSpecForm/AgentProfilePanel đọc <code>agent.name</code> ⇒ header cá nhân. Trace: intake transform_0_join spec.name == "An Phong".</li>
+  <li><b>apply_names_to_nodes → node.data.label → step.title → proposal.name (Đề xuất + graph):</b> node.label = spec.name; <code>spec_workflow</code> step.title = node.label; <code>definition_to_proposal_and_graph</code> proposal.name = step.title; <code>session_blobs_from_definition</code> graph label = proposal.name. Trace E2E (test_node_label_equals_spec_name_equals_step_title): với mọi step có spec, <code>step.title == spec.name</code> ⇒ MỘT tên xuyên 3 mặt.</li>
+  <li><b>archetype (Tổ) bất biến:</b> post-pass KHÔNG đụng <code>archetype</code>; FE <code>GROUP_LABELS[archetype]</code> + <code>archetypeGroupLabel</code> ⇒ Tổ badge không đổi. Trace: reconcile name != "An Đối Soát" nhưng archetype == "reconcile".</li>
+  <li><b>FE op→persona đã retire ↔ pin test:</b> <code>opChainHelpers.ts</code> (P4) bỏ <code>PERSONA_BY_OP</code> (tên giờ là personal trên agent đã build), GIỮ <code>OP_TO_ARCHETYPE</code>; <code>test_fe_be_op_taxonomy_pin</code> bỏ pin op→persona, giữ pin op→archetype ⇒ hai đầu khớp lại.</li>
+</ul>
+
+<h3>architecture-conformance §3 (6 Qs) — verdict: <span class="ok">YES (cả 6)</span></h3>
+<ol>
+  <li><b>Chảy qua generic pipeline (analyze→propose_team→synthesizer→spec_workflow→edit form→dry-run→activate), không file per-case?</b> YES — naming SoT generic trong <code>persona_registry</code>; post-pass gọi trong CẢ HAI generic composer; pool tên trung lập (không tên/logic per-use-case).</li>
+  <li><b>Output là đội persona (mỗi agent 1 archetype, 1 job)?</b> YES — chỉ ĐỔI tên hiển thị; archetype/op/mission/shape giữ nguyên; không mega-agent, không chain hardcode.</li>
+  <li><b>File/hàm đặt theo use-case → là test/fixture, không phải production composition?</b> YES — không thêm tên use-case nào; <code>GIVEN_NAMES</code> là tên riêng chung; tên use-case chỉ ở fixtures/test.</li>
+  <li><b>User đạt đúng bằng EDIT đội auto-proposed (edit form + golden-gate), không phải code hardcode đáp án?</b> YES — tên do hash deterministic của agent_id; user vẫn sửa spec qua Đặc tả; không hardcode đáp án cho ca nào.</li>
+  <li><b>So khớp canonical refs trước khi done?</b> YES — đối chiếu <code>builtin_usecase*_team</code> shape (persona+archetype giữ nguyên), <code>op_to_agent</code> SoT, <code>resolve_persona</code> vẫn là role-label resolver; chỉ tách thêm tầng tên cá nhân.</li>
+  <li><b>Nếu ca lỗi → sửa ở GENERIC tier (composer/synthesizer/ops/edit-form), dùng ca làm test?</b> YES — R-6 collision sửa ở generic naming SoT (<code>assign_team_display_names</code>), không shortcut per-case; ca đối-soát chỉ là test.</li>
+</ol>
+
+<h2>Stage P6b — TRUE one canonical model (both lanes build + consume the dataclass) <span class="tag">DONE</span></h2>
+
+<p>Senior-review P3: <code>work_chain.analysis_to_chain</code> (the <code>CanonicalOpChain</code> dataclass) was <b>UNUSED in production</b> — the classic lane (<code>team_compose.compose_team_from_analysis</code>) built its op-chain via an in-module <code>_chain_kinds</code> (richer: coherence normalization + ONE fan-in head) + <code>_op_description</code>, and only CONVERGED with the intake lane at <code>op_to_agent</code>. So "one canonical model" was realized only as <em>convergence at op→agent</em>, not the dataclass. P6b RELOCATES the chain-coherence/fan-in normalization INTO <code>work_chain</code> so the classic composer literally <b>builds</b> a <code>CanonicalOpChain</code> and <b>consumes</b> <code>chain.ops</code> → <code>op_to_agent</code> — exactly as <code>intake_builder</code> consumes <code>intake_transforms_to_chain</code>. The team STRUCTURE is unchanged (a RELOCATION, not a redesign): same op kinds/order/fan-in head, same agents, same wiring, same provenance.</p>
+
+<h3>Design</h3>
+<ul>
+  <li><b>Coherence moved to work_chain (the canonical-model home):</b> <code>analysis_to_chain(analysis, *, n_sources: int | None = None)</code> is now dual-mode. <code>n_sources is None</code> → RAW structural pass-through (1:1 with <code>detailed_operations</code>, the shape-parity contract that mirrors <code>intake_transforms_to_chain</code> — preserves every existing <code>test_work_chain</code> assertion). <code>n_sources</code> given → a COHERENT normalized chain: <code>_normalize_analysis_kinds</code> (ported from <code>team_compose._chain_kinds</code>) derives + normalizes the ordered kinds (reconcile-as-fan-in-head, prepend <code>merge</code> for ≥2 sources with no fan-in, drop <code>reconcile</code> for a single source). Each <code>CanonicalOp</code> carries <code>kind</code> + the analyst's <code>description</code> (matched by kind via <code>detailed_op_for_kind</code>) + <code>provenance{intake_idx = chain position, entry_mode='analysis'}</code>.</li>
+  <li><b>Taxonomy + detection relocated:</b> <code>CHAIN_OP_KINDS</code>, <code>FAN_IN_KINDS</code>, <code>is_reconciliation</code> (+ <code>_analysis_text</code>, <code>_RECONCILE_MARKERS</code>) now live in <code>work_chain</code>. <code>detailed_op_for_kind</code> is the ONE detailed-op matcher (first kind-match with a non-empty description) feeding BOTH the op <code>description</code> (work_chain) and the op <code>source_br</code> BR-trace (composer) — keeping them coupled exactly as the old <code>_op_description</code> did.</li>
+  <li><b>team_compose CONSUMES the chain:</b> <code>compose_team_from_analysis</code> builds <code>chain = analysis_to_chain(analysis, n_sources=len(source_outputs))</code> then <code>_build_op_chain</code> iterates <code>chain.ops</code> → <code>op_to_agent</code> (the ONE wrapper), reading <code>kind/description/provenance</code> from each canonical op; it still synthesizes BUILDABLE params (<code>synthesize_op_params</code> — the analysis sketch params are not buildable) + does the wiring (left/right for reconcile, fan-in for merge, &gt;2-source pre-merge). RETIRED: <code>_chain_kinds</code>, <code>_op_description</code>, <code>_CHAIN_OP_KINDS</code>, <code>_FAN_IN_KINDS</code>, <code>_RECONCILE_MARKERS</code>, <code>_analysis_text</code>, <code>_is_reconciliation</code>. KEPT: <code>_ARCHETYPE_FOR_KIND</code> (the kind→archetype agent map) + a DRY drift-guard <code>assert set(_ARCHETYPE_FOR_KIND) == CHAIN_OP_KINDS</code>.</li>
+  <li><b>No-branch preserved:</b> the only branch is the op-SOURCE at ingestion (<code>intake.transforms</code> via <code>intake_transforms_to_chain</code> vs <code>analysis</code> via <code>analysis_to_chain</code>) → each produces a <code>CanonicalOpChain</code> → the SAME downstream (<code>op_to_agent</code> + <code>assign_team_display_names</code> + <code>build_workflow_definition</code>).</li>
+</ul>
+
+<h3>File Changes</h3>
+<ul>
+  <li><code>services/runtime/ai/work_chain.py</code> (179→329) — +<code>CHAIN_OP_KINDS</code>/<code>FAN_IN_KINDS</code>/<code>_RECONCILE_MARKERS</code>, +<code>_analysis_text</code>/<code>is_reconciliation</code>/<code>detailed_op_for_kind</code>/<code>_normalize_analysis_kinds</code>; dual-mode <code>analysis_to_chain</code>; <code>__all__</code> + module docstring updated (mappers now WIRED).</li>
+  <li><code>services/runtime/ai/team_compose.py</code> (440→384) — import the relocated symbols from <code>work_chain</code>; remove the in-module coherence helpers/constants; <code>_build_op_chain</code> now takes a <code>CanonicalOpChain</code> + iterates <code>chain.ops</code>; provenance flows from the canonical op; drift-guard assert.</li>
+  <li><b>Tests:</b> +<code>services/tests/test_coherence_p6b.py</code> (12 tests: composer builds+consumes the chain via spy, structural equivalence on RECON + finance E2E, provenance flows from chain, both lanes yield a <code>CanonicalOpChain</code>); +<code>TestAnalysisToChainNormalized</code> (9 tests) in <code>test_work_chain.py</code> (fan-in head, prepend-merge, single-source reconcile-drop, reconcile-drops-merge, floor, description+provenance, dual-behavior, helpers).</li>
+</ul>
+
+<h3>Structural equivalence (evidence — byte-identical relocation)</h3>
+<ul>
+  <li><b>RECON_ANALYSIS</b> (2 sources, recon intent, no detailed): chain <code>[reconcile, detect]</code>, fan-in head = reconcile; 5 spec agents (fetch + form_upload + reconcile + detect + report); op_0_reconcile→"An Trí", op_1_detect→"An Lan" (P6a goldens UNCHANGED); chain ops carry <code>provenance.entry_mode='analysis'</code> at intake_idx 0,1.</li>
+  <li><b>Finance E2E</b> (<code>mock_analyze</code>, 4 input sources, detailed <code>[merge, transform, detect]</code> + source_br): chain <code>[merge, transform, detect]</code>, merge fan-in head; descriptions ("Gộp…"/"Làm sạch…"/"Phát hiện…") carried onto agent mission; <code>source_br</code> = BR-06 / BR-03 / BR-05 preserved on the ops. Byte-equivalent to the pre-P6b <code>_op_description</code> path.</li>
+  <li><b>Unchanged goldens passing</b> = the equivalence proof: <code>test_coherence_p2b</code> (reconcile="An Trí", buildable params, shared op→agent factory, deterministic, no-source refusal), <code>test_coherence_p6a</code> (classic personal names + gates keep role), <code>test_generic_autobuild_reconciliation</code> (≥4 personas, reconcile/fetch/report, provenance) — all pass with NO assertion change.</li>
+</ul>
+
+<h3>Boundary shape (read both ends, trace E2E)</h3>
+<ul>
+  <li><b>work_chain.analysis_to_chain (producer) → team_compose._build_op_chain (consumer):</b> consumer reads <code>canonical_op.kind</code> (str | None → "transform" floor), <code>.description</code> (→ mission/node_desc), <code>.provenance</code> (→ <code>dict(canonical_op.provenance)</code> = {intake_idx:int, entry_mode:'analysis'}). <code>source_br</code> is NOT a <code>CanonicalOp</code> field (the 5-field shape is pinned by <code>test_work_chain._CANONICAL_FIELDS</code>) → the composer reads it from the SAME matched sketch via <code>detailed_op_for_kind</code>. Traced E2E (RECON + finance) — kind/desc/provenance/source_br byte-identical to before.</li>
+  <li><b>work_chain.CHAIN_OP_KINDS ↔ team_compose._ARCHETYPE_FOR_KIND:</b> import-time <code>assert</code> keeps the archetype map's keys == the canonical chain kinds (no drift; a new kind can't reach op_to_agent without an archetype).</li>
+  <li><b>intake lane UNCHANGED:</b> <code>intake_builder</code> + <code>intake_transforms_to_chain</code> untouched — the intake goldens (p6a/p2a, the full <code>-k intake</code> suite) pass unchanged.</li>
+</ul>
+
+<h3>Verification</h3>
+<ul>
+  <li><b>Exit #1</b> <code>grep -rn "_chain_kinds" services/runtime/ai/</code> → 0 (retired); <code>pytest test_work_chain + p2b + p6a + p6b</code> → <b>73 passed</b>.</li>
+  <li><b>Exit #2</b> backward-compat <code>-k "compose or team or golden or build or intake or work_chain or propose or coherence"</code> → <b>1019 passed, 4 skipped, 0 failed</b>.</li>
+  <li><b>Exit #3</b> no-branch grep → identical to baseline (only the ingestion op-source selection in <code>routes_teams</code> + invariant docstrings + intake-lane type-guards; ZERO new branches).</li>
+  <li><b>Exit #4</b> architecture-conformance §3 (6 Qs) = YES (below). LOC: work_chain 329, team_compose 384 — both &lt;500.</li>
+</ul>
+
+<h3>architecture-conformance §3 (6 Qs) — verdict: <span class="ok">YES (cả 6)</span></h3>
+<ol>
+  <li><b>Qua generic pipeline, không file per-case?</b> YES — <code>analysis_to_chain</code> + <code>compose_team_from_analysis</code> là generic; coherence là quy tắc chung (fan-in head / merge / reconcile-drop), không tên/logic per-use-case.</li>
+  <li><b>Output là đội persona (1 archetype, 1 job)?</b> YES — chỉ DI CHUYỂN nơi dựng chain; archetype/op/wiring/shape giữ nguyên (structural equivalence chứng minh bằng goldens + smoke).</li>
+  <li><b>File/hàm đặt theo use-case → test/fixture?</b> YES — không thêm tên use-case; <code>work_chain</code>/<code>team_compose</code> đều generic; reconcile/CQT/e-wallet chỉ ở fixtures/test.</li>
+  <li><b>User đạt đúng bằng EDIT đội (edit form + golden-gate)?</b> YES — composer vẫn synth params BUILDABLE (starting point); user sửa qua Đặc tả; không hardcode đáp án.</li>
+  <li><b>So khớp canonical refs?</b> YES — chain dùng đúng <code>builtin_usecase*_team</code> shape; cả hai lane qua <code>op_to_agent</code> SoT + cùng <code>CanonicalOpChain</code> dataclass.</li>
+  <li><b>Ca lỗi → sửa generic tier?</b> YES — debt P3 sửa ở generic (work_chain là canonical-model home); ca đối-soát chỉ là test.</li>
+</ol>
+
+<h3>P6c note (next)</h3>
+<ul>
+  <li><b>Pass-through mode</b> của <code>analysis_to_chain</code> (n_sources=None) hiện CHỈ dùng bởi shape-parity tests; production luôn gọi với n_sources. Nếu muốn "một mode duy nhất", P6c có thể tách <code>normalize_chain(chain, *, n_sources)</code> riêng và để <code>analysis_to_chain</code> luôn raw — nhưng hiện dual-mode giữ test contract sạch + tránh churn. Không bắt buộc.</li>
+  <li><b>source_br</b> vẫn không là field của <code>CanonicalOp</code> (5-field shape pinned). Composer đọc lại qua <code>detailed_op_for_kind</code> (double-match nhỏ, DRY qua 1 matcher). Nếu P6c muốn canonical model mang BR-trace, cần mở rộng shape + cập nhật <code>_CANONICAL_FIELDS</code> + intake lane (set <code>source_br=[]</code>).</li>
+  <li><b>params_sketch</b> mang trong <code>CanonicalOp.params</code> ở normalized mode nhưng composer bỏ qua (synth buildable). Lineage-only — không bug.</li>
+</ul>
+
+<hr />
+
+<h2>Stage P6c-FE — Debt for consistency (FE)</h2>
+<p class="lede">Hai khoản nợ FE thuần consistency, <b>behavior-preserving</b>: (1) gỡ drift của TS union <code>OperationKind</code> so với schema; (2) tách <code>AgentProfilePanel.tsx</code> (573 LOC &gt; 500) thành các sub-component cohesive, mỗi file &lt; 500. Chỉ chạm <code>services/ui</code> (song song BE, không xung đột).</p>
+
+<h3>Context</h3>
+<ul>
+  <li><b>Union drift:</b> <code>services/ui/src/types/agent-spec.ts</code> khai báo <code>OperationKind</code> thiếu 3 thành viên so với SoT <code>services/runtime/specs/schemas/operation_kinds.schema.json</code> (BE validator fail-closed). FE union là nguồn lệch — sửa để khớp <i>chính xác</i> enum.</li>
+  <li><b>God-file:</b> <code>AgentProfilePanel.tsx</code> 573 LOC gộp 4 mối quan tâm (header/badge, profile sections, chat copilot, spec tab). Tách cơ học theo ranh giới cohesive.</li>
+</ul>
+
+<h3>Design decisions</h3>
+<ul>
+  <li><b>Chat tách dạng <span class="ok">presentational</span>, state ở container.</b> Radix <code>TabsContent</code> mặc định <i>unmount</i> tab không active. Bản gốc giữ chat state ở parent (ngoài TabsContent) ⇒ transcript sống sót khi đổi tab Hồ sơ ↔ Đặc tả. Nếu dời cả state vào con nằm trong profile tab → mất lịch sử chat khi đổi tab = <b>đổi hành vi</b>. Do đó <code>AgentProfileChat</code> chỉ nhận <code>messages/input/sending</code> + callbacks; <code>chatInput/chatMessages/sending</code> + <code>handleSend/handleApprove/handleDiscard</code> + effect reset ở lại container. Đúng pattern "Presentational core + Container" của steering. Auto-scroll (concern thuần view) chuyển vào con cùng <code>chatEndRef</code>.</li>
+  <li><b>Consolidate <code>GROUP_LABELS</code> → SoT.</b> Map <code>GROUP_LABELS</code> nội bộ panel <i>trùng lặp</i> <code>ARCHETYPE_GROUP_KEY</code> trong <code>components/neon-flow/statusVisual.ts</code> (giống hệt, chỉ khác thứ tự key). Thay bằng hàm SoT <code>archetypeGroupLabel(agent.archetype, intl)</code> — cùng hàm badge Đề xuất / sơ đồ orchestration dùng. KHÔNG tạo map thứ 2. (Không truyền <code>displayName</code> vì <code>useAgentTypes</code> dùng <code>useQuery</code>, mà <code>AgentProfilePanel.test</code> render không có <code>QueryClientProvider</code> → sẽ vỡ test; với mọi archetype curated kết quả nhãn giống hệt bản cũ.)</li>
+  <li><b>Consolidate local <code>AgentData</code> → SoT.</b> Interface <code>AgentData</code> khai báo lại trong panel cũng là bản trùng (giống hệt) của <code>draftReducer.ts</code> — đã là SoT (xem comment <code>TeamCreation.tsx</code>). Import từ <code>draftReducer</code>, bỏ định nghĩa cục bộ (không export ⇒ an toàn).</li>
+  <li><b>Source section tự chứa.</b> <code>AgentSourceSection</code> nhận <code>agent</code> + <code>ioSpec</code>, tự suy ra <code>source/taught/fetchOp/fetchApiUrl/recordingId</code> qua helper SoT (<code>fetchSource/effectiveFetchSource/isTaught</code>) và tự dùng <code>useNavigate</code> cho nút "Dạy đồng đội". Trả <code>null</code> khi không có fetch op (giữ nguyên IIFE-guard cũ).</li>
+  <li><b>Spec tab tách presentational.</b> <code>AgentSpecTab</code> giữ 3 nhánh (no-session / R-1 degrade / <code>AgentSpecForm</code>); effect spec-fetch + <code>handleRegenerate</code> + <code>specMissing</code> ở lại container (chúng đan với effect fetch <code>ioSpec</code>).</li>
+</ul>
+
+<h3>File changes</h3>
+<table>
+  <thead><tr><th>File</th><th>Δ</th><th>LOC</th></tr></thead>
+  <tbody>
+    <tr><td><code>types/agent-spec.ts</code></td><td>Union +3 (<code>derive_column</code>/<code>pivot</code>/<code>llm_generate</code>) khớp schema</td><td>—</td></tr>
+    <tr><td><code>components/builder/AgentProfilePanel.tsx</code></td><td>Container; bỏ GROUP_LABELS + local AgentData; mount 3 sub-component</td><td class="ok">312</td></tr>
+    <tr><td><code>components/builder/AgentProfileChat.tsx</code> <span class="tag">new</span></td><td>Chat presentational (ChatKind/ChatMsg/CHAT_KIND_ICON/SpecDiffView + render + auto-scroll)</td><td class="ok">148</td></tr>
+    <tr><td><code>components/builder/AgentSourceSection.tsx</code> <span class="tag">new</span></td><td>Section "Nguồn dữ liệu" tự chứa (SOURCE_LABEL/ICON + teach button + notes)</td><td class="ok">123</td></tr>
+    <tr><td><code>components/builder/AgentSpecTab.tsx</code> <span class="tag">new</span></td><td>Body tab Đặc tả (no-session / degrade / form)</td><td class="ok">92</td></tr>
+  </tbody>
+</table>
+
+<h3>Boundary shape (read both ends, trace E2E)</h3>
+<ul>
+  <li><b>TS union ↔ schema enum:</b> cả hai = <code>[merge, transform, reconcile, detect, report, fetch, aggregate, derive_column, pivot, llm_generate]</code> (10 phần tử, đúng thứ tự). <code>OperationKind</code> chỉ tham chiếu tại <code>agent-spec.ts</code> dạng <code>OperationKind | string</code> (không có switch exhaustive / <code>Record&lt;OperationKind&gt;</code> nơi khác) ⇒ mở rộng union không phá consumer; <code>tsc --noEmit</code> = 0 xác nhận.</li>
+  <li><b>AgentProfilePanel (container) → AgentProfileChat (consumer):</b> <code>messages: ChatMsg[]</code>, <code>input: string</code>, <code>sending: boolean</code>, <code>onInputChange/onSend</code>, <code>onApprove(idx, directiveId)</code>, <code>onDiscard(idx)</code> — khớp field-by-field; <code>ChatMsg</code> export từ con, container import để type state. Trace E2E: gửi chỉ thị → proposed → Duyệt → <code>setTab('spec')</code>; chuyển lại Hồ sơ → transcript còn nguyên (state ở container).</li>
+  <li><b>Container → AgentSpecTab:</b> testid <code>agent-spec-missing</code>/<code>agent-spec-regenerate</code>/<code>agent-spec-regenerate-error</code> + mount <code>AgentSpecForm</code> (testid <code>agent-spec-form</code>) giữ nguyên — 3 test <code>AgentProfilePanel.test</code> pass.</li>
+  <li><b>Container → AgentSourceSection:</b> testid động <code>agent-source-label-/agent-teach-btn-/agent-teach-status-/agent-upload-note-/agent-api-note-/agent-live-note-${agent.id}</code> giữ nguyên; route nút teach byte-identical.</li>
+  <li><b>Badge Tổ:</b> <code>archetypeGroupLabel('transform', intl)</code> → "Xử lý"/"Processing" — giống bản cũ cho mọi archetype curated; nhãn giờ <i>nhất quán</i> với badge Đề xuất (cùng SoT). Delta duy nhất: archetype ngoài tập curated (vd evaluator/narrative) fallback theo SoT (raw id) thay vì "Processing" cũ (vốn là nhãn sai) — chủ đích consistency.</li>
+</ul>
+
+<h3>Verification</h3>
+<ul>
+  <li><b>Gate 1</b> <code>npx tsc --noEmit</code> → <span class="ok">exit 0</span>.</li>
+  <li><b>Gate 2</b> <code>npx vitest run</code> ×2 → <span class="ok">74 files / 741 tests passed, 0 failed</span> (cả hai lần giống hệt; không quan sát thấy flake).</li>
+  <li><b>Gate 3</b> LOC: panel 312 + 148 + 123 + 92 — mỗi file &lt; 500 (gốc 573); token-palette grep trên file đổi → <span class="ok">0</span>.</li>
+  <li><b>Gate 4</b> union == schema enum (liệt kê ở Boundary shape) → <span class="ok">khớp chính xác</span>.</li>
+</ul>
+
+<h2>Stage P6c-BE — Behavior-preserving split of routes_teams.py (debt for consistency) <span class="tag">DONE</span></h2>
+
+<p><code>services/api/routes_teams.py</code> had grown to <b>1390 LOC</b> — 3.5× the 400-LOC
+endpoint-file guardrail. P6c-BE is a <b>MECHANICAL, behavior-preserving MOVE</b> (no logic
+change, no endpoint behavior change): the cohesive endpoint groups are extracted into sibling
+router modules, each an <code>APIRouter(prefix="/v1/teams")</code> included <em>separately</em>
+in <code>app.py</code> — the EXACT pattern <code>routes_teams_directives</code>/<code>routes_teams_chat</code>
+already use. FastAPI merges the per-prefix routers, so the 15 endpoints register byte-identically.
+Plus a surgical scan for any remaining PRE-coherence old-data compat (item 2).</p>
+
+<h3>Design — one wizard, six cohesive router modules + one pure-helper module</h3>
+<ul>
+  <li><b>Split by phase cohesion</b> (each &lt;500 LOC), router included separately in <code>app.py</code>:
+    <ul>
+      <li><code>routes_teams.py</code> (322) — KEEPS the recruit/analyze entry: <code>POST /from-requirement</code>,
+        <code>GET /{id}/stream</code> (SSE), <code>POST /{id}/refine</code> + <code>_detect_required_sessions</code>.</li>
+      <li><code>routes_teams_drafts.py</code> (270) — list / detail / meta / delete + <code>_draft_summary</code>,
+        <code>_hydrate_recording_bindings</code> (F-31), <code>_active_domain_slugs</code>.</li>
+      <li><code>routes_teams_propose.py</code> (261) — <code>POST /{id}/propose</code> + <code>_analysis_input_hash</code>
+        + <code>_ensure_and_attach_specs</code>.</li>
+      <li><code>routes_teams_trial.py</code> (213) — <code>POST /{id}/trial</code> + <code>_trial_mode_to_runner</code>/<code>_summarize_trial</code>/<code>_build_session_agent_map</code> + <code>TrialBody</code>.</li>
+      <li><code>routes_teams_activate.py</code> (182) — <code>POST /{id}/validate</code> + <code>POST /{id}/activate</code> + <code>ActivateBody</code> (consumes <code>_teams_contract</code> + <code>_teams_gates</code>).</li>
+      <li><code>routes_teams_specs.py</code> (193) — per-agent spec GET/PATCH + fetch-source/fetch-secret + 3 bodies.</li>
+      <li><code>_teams_gates.py</code> (125, <b>no router</b>) — the intake/publish/dry-run GATE helpers
+        <code>_intake_structured_enabled_flag</code> / <code>_publish_gate_enabled</code> / <code>_publish_gate_block_reason</code>
+        / <code>_intake_dry_run_gate_satisfies</code> + <code>_PUBLISH_GATE_FLAG</code>. Pure, no module-load dep on any
+        route module → the propose/trial/activate/drafts routers all import it cycle-free.</li>
+    </ul>
+  </li>
+  <li><b>P2a/P2b INVARIANTS preserved byte-for-byte</b> in <code>routes_teams_propose.py</code>: the convergence
+    guard (<code>cached_proposal.get("source") == "intake"</code> → return AS-BUILT, never recompose, regardless of
+    hash drift) and the P2b single-composer path (<code>compose_team_from_analysis</code>; NO <code>propose_team</code>
+    composition call). The only branch remains the op-SOURCE at ingestion.</li>
+  <li><b>Re-exports (no churn for external lazy importers)</b>: <code>routes_teams.py</code> re-imports
+    <code>_analysis_input_hash</code> (← propose), <code>_hydrate_recording_bindings</code> (← drafts),
+    <code>_publish_gate_block_reason</code>/<code>_intake_dry_run_gate_satisfies</code> (← gates) + keeps the
+    <code>_teams_helpers</code> test-fixture re-exports — so <code>chat_agent_tools</code>, <code>routes_intake</code>,
+    <code>routes_workflows</code>, <code>_teams_trial_binding</code> and the test imports keep their
+    <code>services.api.routes_teams</code> path. Verified the re-export points at the SAME object (identity).</li>
+  <li><b>Behavior-neutral cleanup</b>: dropped two dead imports from <code>routes_teams.py</code>
+    (<code>llm_mock_enabled</code>, <code>sse_bus</code> — present only on the import line, never used).</li>
+</ul>
+
+<h3>Item 2 — old-data compat scan (surgical): NONE safely removable remained</h3>
+<ul>
+  <li>Scanned the teams/intake BE (<code>routes_teams*</code>, <code>_teams_*</code>, <code>routes_intake</code>,
+    <code>_intake_*</code>, the activate bridge, and the composers' BE-facing surface) for compat that ONLY reads
+    PRE-coherence wrong-shaped data (old LLM-named team_proposal, dead pre-unify <code>if intake else classic</code>
+    branches, dual-shape readers for retired structures). <b>The prior stages already retired all of it</b>:
+    <code>team_composer_mock</code>/<code>mock_compose</code> — the file no longer exists, zero live importers (only
+    docstrings/tests reference the retired concept); the second composition path + LLM decomposition + random naming
+    were retired in P2b; <code>persona_registry</code> already wiped old role-named teams (P6a, no migration).</li>
+  <li><b>KEPT as legit-and-current</b> (per task + verified not old-shape): <code>source:"intake"</code> (the P2a
+    convergence marker the bridge sets), <code>propose_team</code> thin wrapper + its no-op <code>mock</code>/<code>llm</code>
+    params (used by the conversational <code>build_team</code> executor + tests — signature back-compat for CURRENT callers),
+    the propose idempotency cache, <code>_ensure_and_attach_specs</code> spec-heal (a root-fix, not compat),
+    <code>preserve_trial_status_if_unchanged</code> (current idempotent re-confirm), <code>.get("agents") or []</code>
+    null-safety, the in-memory store fallback (test infra), <code>predicate</code> raw-expr + optional <code>provenance</code>.</li>
+</ul>
+
+<h3>File Changes</h3>
+<ul>
+  <li><code>routes_teams.py</code> 1390 → <b>322</b>; +<code>routes_teams_drafts.py</code> (270),
+    +<code>routes_teams_propose.py</code> (261), +<code>routes_teams_trial.py</code> (213),
+    +<code>routes_teams_activate.py</code> (182), +<code>routes_teams_specs.py</code> (193),
+    +<code>_teams_gates.py</code> (125) — all &lt;500, main &lt;400.</li>
+  <li><code>app.py</code> — import + <code>include_router</code> for the 5 new endpoint modules (right after
+    <code>routes_teams.router</code>; order-independent — no overlapping path/method).</li>
+  <li><code>tests/test_routes_teams.py</code> — <code>TestPublishGate._enable_gate</code> now patches
+    <code>routes_teams_activate._publish_gate_enabled</code> (the moved helper's new lookup site) instead of
+    <code>routes_teams._publish_gate_enabled</code> — same forced-ON behavior; follows the moved symbol (§5.3 boundary fix).</li>
+</ul>
+
+<h3>Boundary shape (read both ends, trace E2E)</h3>
+<ul>
+  <li><b>app.py include ↔ each router:</b> 6 teams routers share prefix <code>/v1/teams</code>, each
+    <code>include_router</code>'d once → 28 <code>/v1/teams</code> routes total; the 15 originally in routes_teams
+    are each present EXACTLY once (no loss, no dup) — verified by enumerating <code>(method, path)</code> from the live app.</li>
+  <li><b>routes_teams re-export ↔ lazy importer:</b> <code>_analysis_input_hash</code>/<code>_hydrate_recording_bindings</code>
+    re-exports are the SAME object as in their new home (identity asserted); <code>chat_agent_tools</code>/<code>routes_intake</code>/<code>routes_workflows</code>/<code>_teams_trial_binding</code> import cleanly.</li>
+  <li><b>test monkeypatch ↔ activate consumer:</b> the missed boundary — <code>TestPublishGate</code> patches the gate helper via the
+    MODULE OBJECT (<code>setattr(rt, "_publish_gate_enabled", …)</code>). Post-split <code>activate</code> resolves
+    <code>_publish_gate_enabled</code> from <code>routes_teams_activate</code>'s namespace, so the patch target moved there.
+    Traced E2E (the 6 gate tests + 2 = 8 pass).</li>
+</ul>
+
+<h3>Verification (exit gates — by command)</h3>
+<ul>
+  <li><b>Exit #1</b> <code>wc -l</code>: routes_teams 322 (&lt;400) + drafts 270 + propose 261 + trial 213 + activate 182 + specs 193 + gates 125 — each &lt;500.</li>
+  <li><b>Exit #2</b> <code>import services.api.app</code> → IMPORT OK; 28 <code>/v1/teams</code> routes registered.</li>
+  <li><b>Exit #3</b> <code>pytest -k "routes_teams or propose or compose or team or intake or activate or golden or coherence"</code>
+    → baseline (pre-split) 885 passed / 5 skipped / 0 failed; post-split = same 0-failed (after the §5.3 monkeypatch boundary fix).</li>
+  <li><b>Exit #4</b> <code>grep -rnE "propose_team\(|cached_proposal.*source.*intake" routes_teams*.py</code> → convergence
+    guard intact (<code>routes_teams_propose.py</code>), no <code>propose_team()</code> composition call.</li>
+</ul>
+
+<h2>Stage P7a — Behavior-preserving split of app.py (debt for consistency) <span class="tag">DONE</span></h2>
+
+<p><code>services/api/app.py</code> had grown to <b>1036 LOC</b> — over the 500-LOC guardrail.
+It is an ASSEMBLY file but hosted ~600 LOC of <b>inline route handlers</b>. P7a is a
+<b>MECHANICAL, behavior-preserving MOVE</b> (no logic / path / auth / response change): the
+cohesive inline endpoint groups are extracted into sibling <code>routes_*.py</code> routers
+(<code>APIRouter</code>, <code>include_router</code>'d in <code>app.py</code> exactly like the
+existing routers), and the import-time boot wiring + the approval-signal reconciler move to a
+pure helper module — leaving <code>app.py</code> a thin entrypoint at <b>458 LOC</b>.</p>
+
+<h3>Design — seven cohesive router modules + one pure bootstrap module</h3>
+<ul>
+  <li><b>Inline handlers extracted</b> (each router <code>include_router</code>'d separately; all &lt;500 LOC):
+    <ul>
+      <li><code>routes_auth.py</code> (58) — <code>POST /auth/login</code>, <code>GET /auth/me</code> + <code>LoginRequest</code>.</li>
+      <li><code>routes_uploads.py</code> (83) — <code>POST /uploads</code>, <code>POST /uploads/preview</code> + <code>UploadPreviewRequest</code>.</li>
+      <li><code>routes_approvals.py</code> (100) — <code>GET /approvals</code>, <code>POST /approvals/{id}/decide</code> + <code>ApprovalDecision</code>.</li>
+      <li><code>routes_audit_inbox.py</code> (69) — <code>GET /audit</code>, <code>GET /inbox</code>.</li>
+      <li><code>routes_policies.py</code> (58) — <code>GET /policies</code>, <code>/policies/decisions</code>, <code>/policies/decisions/{id}</code>.</li>
+      <li><code>routes_internal.py</code> (93) — <code>POST /internal/agent-invocations/{id}/progress</code> &amp; <code>/finish</code> + 2 bodies.</li>
+      <li><code>routes_streams.py</code> (90) — SSE <code>GET /runs/{id}/events</code>, <code>/approvals/stream</code>, <code>/runs/stream</code> + <code>_authorize</code>/<code>_subscriber_tenant</code> (moved verbatim — StreamingResponse/event-bus behaviour unchanged; the pure-ASGI <code>_TraceMiddleware</code> still passes SSE through).</li>
+    </ul>
+  </li>
+  <li><b><code>_app_bootstrap.py</code> (247, no router)</b> — import-time boot wiring extracted to keep app.py thin:
+    <code>init_otel()</code>, <code>bootstrap_store(store)</code> (lazy phase-4B/4C/3 migrations + workflow-template /
+    builtin-usecase-team / domain-pack seeds — migrations fail-loud, seeds fail-safe, identical guards),
+    <code>seed_registries(store)</code> (post-include tool-catalog / archetype / agent-roster seeds), and
+    <code>signal_reconciler_loop()</code> (the MR-L/P1-7 no-wedge background task). The reconciler resolves the app
+    singletons (<code>_store</code> / <code>_get_temporal_client</code> / <code>_signal_workflow_approve</code>) lazily
+    via <code>from . import app</code> so its resolution is byte-identical to the original inline loop.</li>
+  <li><b>What STAYS in app.py</b> (genuine assembly + test-pinned): the <code>_store</code>/<code>_executor</code>/<code>_temporal_client</code>
+    singletons, <code>_get_temporal_client</code>, <code>get_store</code>/<code>get_executor</code>, the shared signal-delivery
+    helpers <code>_deliver_approval_signal</code> + <code>_signal_workflow_approve</code>, <code>_lifespan</code>, FastAPI
+    create + OTel/Prometheus instrumentation + CORS + <code>_TraceMiddleware</code>, the trivial <code>/health</code> +
+    <code>/healthz</code> probes, the router include block, and <code>_sort_routes_static_first()</code>.</li>
+  <li><b>Key decision — the signal trio stays in app.py.</b> <code>_deliver_approval_signal</code> +
+    <code>_signal_workflow_approve</code> MUST keep referencing the module globals (<code>_store</code>,
+    <code>_get_temporal_client</code>, <code>get_require_temporal</code>, <code>bus</code>) because the app-level
+    no-wedge tests (<code>test_mr_f_hitl_idempotency</code>, <code>runtime_proof/test_proof_signal_recovery</code>)
+    <code>monkeypatch.setattr(app_mod, "_store"/"_get_temporal_client"/"get_require_temporal"/"_signal_workflow_approve", …)</code>
+    and call <code>app_mod._deliver_approval_signal(...)</code> directly. Moving them would silently void those patches.
+    The extracted <code>decide</code> route lazy-imports <code>_deliver_approval_signal</code> from app at call time (no cycle).</li>
+</ul>
+
+<h3>File Changes</h3>
+<ul>
+  <li><code>app.py</code> 1036 → <b>458</b> (&lt;500). Trimmed now-unused imports (auth/pydantic/Path/uuid4/json/datetime/Any/psycopg.errors/preview/policy_decisions). <code>bus</code> + <code>WORKSPACE_DIR</code> kept (test-pinned <code>app.bus.signal</code> / <code>app.WORKSPACE_DIR</code>).</li>
+  <li>+7 routers (auth 58, uploads 83, approvals 100, audit_inbox 69, policies 58, internal 93, streams 90) + <code>_app_bootstrap.py</code> (247) — all &lt;500.</li>
+  <li><b>§5.3 boundary fix — 3 white-box test patch targets follow the moved symbol</b> (assertions unchanged):
+    <code>test_gating_sse_approvals_tenant</code> calls <code>routes_streams._drain_subscription</code>;
+    <code>test_sse_streams.fast_heartbeat</code> patches <code>routes_streams._SSE_HEARTBEAT_SECONDS</code>;
+    <code>test_ma3a_router</code> patches <code>routes_uploads.build_upload_preview</code>.</li>
+</ul>
+
+<h3>Boundary shape (read both ends, trace E2E)</h3>
+<ul>
+  <li><b>Route TABLE identity:</b> dumped <code>sorted((path, methods))</code> from the live app on HEAD vs after — both
+    <b>246 routes</b>, <code>diff</code> EMPTY. No endpoint added/removed/renamed; the static-first sort runs after all
+    includes so matching precedence is unchanged.</li>
+  <li><b>decide / sse_run_events tenant gate ↔ <code>routes_runs._get_store</code>:</b> the original resolved the run
+    store for <code>_assert_run_tenant</code> via <code>from .routes_runs import _get_store</code>. Restored EXACTLY
+    (the cross-tenant tests patch <code>routes_runs._get_store</code> only) — an early "use the local store" simplification
+    regressed <code>test_run_events_403_cross_tenant</code> to a 404; reverted to the verbatim path.</li>
+  <li><b>route module ↔ app singletons:</b> each router reads the store via a lazy <code>_get_store()</code> →
+    <code>app.get_store()</code>, so <code>monkeypatch("services.api.app.get_store")</code> AND
+    <code>patch("services.api.app._store")</code> both still steer the extracted handlers (verified — full auth/upload/
+    approval/policy/audit/inbox/stream/internal suite green).</li>
+</ul>
+
+<h3>Verification (exit gates — by command)</h3>
+<ul>
+  <li><b>Exit #1</b> <code>wc -l</code>: app.py <span class="ok">458</span>; routes_auth 58 / uploads 83 / approvals 100 / audit_inbox 69 / policies 58 / internal 93 / streams 90 / _app_bootstrap 247 — each <span class="ok">&lt;500</span>.</li>
+  <li><b>Exit #2</b> route-table identity: <code>import services.api.app; sorted((path,methods))</code> HEAD vs after → both <span class="ok">246</span>, <code>diff</code> empty (re-checked after the gate fixes: still 246, identical).</li>
+  <li><b>Exit #3</b> <code>pytest -k "auth or upload or approval or policy or audit or inbox or stream or internal or app or route"</code> → <span class="ok">1162 passed, 19 skipped, 0 failed</span> (after the §5.3 patch-target + tenant-gate fixes; the 3 affected files re-run 39/39 green).</li>
+  <li><b>Exit #4</b> <code>pytest -k "teams or coherence or runs or workflow"</code> → <span class="ok">458 passed, 2 skipped, 0 failed</span>.</li>
+</ul>
+
+<h2>Stage P7b — FE flake sweep: fixed-timer act()-warning anti-pattern <span class="tag">DONE</span></h2>
+
+<p class="lede">Senior review phát hiện anti-pattern <b>fixed-timer chờ async state</b> trong các test a11y:
+<code>await new Promise(r =&gt; setTimeout(r, N))</code> chờ "đủ lâu" rồi chạy <code>axe</code>. Sleep này
+<b>không bọc trong <code>act()</code></b>, nên các state-update sau khi query resolve (react-query + effect mount của
+Radix Select) fire NGOÀI act() ⇒ vừa sinh <i>"not wrapped in act()"</i> warning, vừa là <b>nguồn flake</b>
+(test có thể move-on trước khi DOM settle). Bản sửa: chờ trên <b>nội dung đã SETTLED</b> bằng
+<code>findBy*</code>/<code>waitFor</code> (polling được bọc act) thay cho timer cứng. Chỉ chạm
+<code>services/ui</code> (test-only), song song BE — không xung đột.</p>
+
+<h3>Context</h3>
+<ul>
+  <li><code>a11y-admin.test.tsx</code> đã được sửa trước đó (findBy trên data đã load). P7b áp dụng CÙNG cách cho
+    2 offender còn lại: <code>insights-pages.test.tsx</code> (Bottlenecks, Goals) và <code>pages-v2.test.tsx</code>
+    (Dashboard/Runs/Sessions/Settings/Templates/AuditTimeline/Approvals — 7 test a11y).</li>
+  <li>Baseline per-file (chạy cô lập): insights = Bottlenecks×1 + Goals×1 + <code>ForwardRef</code>×2;
+    pages-v2 = 7 component-warning + <code>Select</code>×18 + <code>SelectItemText</code>×90 + SettingsV2×2 — TẤT CẢ phát từ
+    cửa sổ <code>setTimeout</code> không-act của test a11y.</li>
+</ul>
+
+<h3>Design decisions (autonomous)</h3>
+<ul>
+  <li><b>Chờ "settled content", không phải nội dung render ngay.</b> Heading render đồng bộ ⇒ chờ heading KHÔNG bắt
+    được state-update sau load. Mock pages-v2 trả data RỖNG ⇒ "settled" = <b>empty-state</b> (chỉ render khi
+    <code>isLoading===false</code>). Dùng <code>findByText</code> trên chuỗi empty-state i18n (Dashboard "Không có việc gì chờ bạn." /
+    Runs "Chưa có lịch sử" / Sessions <code>/Chưa có phiên nào/</code> / Templates "Chưa có công việc nào" /
+    Audit "Không có sự kiện nào khớp bộ lọc." / Approvals "Không có yêu cầu nào đang chờ bạn."). Insights mock trả data ⇒
+    chờ chính data đó (<code>findAllByText("Approval gate")</code> / <code>findByText("Reduce escalation")</code>) — khớp đúng các
+    test sibling trong cùng describe.</li>
+  <li><b>Settings: bổ sung mock <code>getIdentity</code> còn thiếu.</b> <code>SettingsV2</code> gọi <code>GET /me/identity</code> nhưng
+    mock pages-v2 KHÔNG khai (Settings.test.tsx khác đã khai) ⇒ query lỗi thầm lặng = 1 nguồn warning. Thêm
+    <code>getIdentity: () =&gt; Promise.resolve({ provider: "dev" })</code> ⇒ panel Security render <code>dev-auth note</code>
+    (testid <code>settings-security-dev</code>) CHỈ sau khi identity settle ⇒ điểm chờ load-gated; chờ nó bắt trọn cả
+    update của channels + identity trong act. Assertion (<code>toHaveNoViolations</code>) giữ nguyên.</li>
+  <li><b>Giữ real-timer <code>findBy</code> (an toàn nhất).</b> KHÔNG thêm fake-timer. Đúng cảnh báo steering: fake-timer
+    leak từng làm flake tenant-pin. File fake-timer duy nhất (<code>useAgentWork.test.ts</code>) đã có
+    <code>afterEach(vi.useRealTimers())</code> ⇒ không leak. Không còn debounce/timer test nào dùng <code>setTimeout</code> —
+    mọi grep-hit <code>setTimeout</code> sau sửa đều là <b>comment</b> (0 call).</li>
+</ul>
+
+<h3>File changes (test-only · chỉ đổi cơ chế WAIT)</h3>
+<table>
+  <thead><tr><th>File</th><th>Test</th><th>WAIT: trước → sau</th></tr></thead>
+  <tbody>
+    <tr><td><code>insights-pages.test.tsx</code></td><td>Bottlenecks a11y</td><td><code>setTimeout(120)</code> → <code>await findAllByText("Approval gate")</code></td></tr>
+    <tr><td><code>insights-pages.test.tsx</code></td><td>Goals a11y</td><td><code>setTimeout(120)</code> → <code>await findByText("Reduce escalation")</code></td></tr>
+    <tr><td><code>pages-v2.test.tsx</code></td><td>Dashboard a11y</td><td><code>setTimeout(100)</code> → <code>await findByText("Không có việc gì chờ bạn.")</code></td></tr>
+    <tr><td><code>pages-v2.test.tsx</code></td><td>Runs a11y</td><td><code>setTimeout(100)</code> → <code>await findByText("Chưa có lịch sử")</code></td></tr>
+    <tr><td><code>pages-v2.test.tsx</code></td><td>Sessions a11y</td><td><code>setTimeout(100)</code> → <code>await findByText(/Chưa có phiên nào/)</code></td></tr>
+    <tr><td><code>pages-v2.test.tsx</code></td><td>Settings a11y</td><td><code>setTimeout(100)</code> → <code>await findByTestId("settings-security-dev")</code> + thêm mock <code>getIdentity</code></td></tr>
+    <tr><td><code>pages-v2.test.tsx</code></td><td>Templates a11y</td><td><code>setTimeout(100)</code> → <code>await findByText("Chưa có công việc nào")</code></td></tr>
+    <tr><td><code>pages-v2.test.tsx</code></td><td>AuditTimeline a11y</td><td><code>setTimeout(100)</code> → <code>await findByText("Không có sự kiện nào khớp bộ lọc.")</code></td></tr>
+    <tr><td><code>pages-v2.test.tsx</code></td><td>Approvals a11y</td><td><code>setTimeout(100)</code> → <code>await findByText("Không có yêu cầu nào đang chờ bạn.")</code></td></tr>
+    <tr><td><code>a11y-admin.test.tsx</code></td><td>(re-check)</td><td>Đã đúng từ trước — 0 setTimeout call, 0 act-warning</td></tr>
+  </tbody>
+</table>
+
+<h3>Boundary shape (đọc cả 2 đầu, trace E2E)</h3>
+<ul>
+  <li><b>Test (await target) ↔ Component (post-load DOM):</b> mỗi chuỗi chờ là DOM mà component chỉ commit SAU khi query
+    settle — empty-state nằm trong nhánh <code>isLoading===false</code> (verified bằng đọc cả page component lẫn
+    <code>EmptyState</code> = <code>&lt;h3&gt;</code> trong <code>role="status"</code>). Trace E2E: render → poll-1 fail (đang skeleton) →
+    query resolve trong act → re-render → poll-2 thấy empty-state ⇒ mọi setState (kể cả Radix Select mount + query thứ 2
+    cùng tick) nằm trong act.</li>
+  <li><b>Settings mock ↔ page:</b> <code>getNotificationChannels</code> + <code>getIdentity</code> giờ đủ cho mọi endpoint
+    <code>SettingsV2</code> gọi; <code>provider:"dev"</code> khớp nhánh <code>identity?.provider === 'dev'</code> render testid await.</li>
+  <li><b>i18n string ↔ vi.json:</b> mỗi chuỗi await lấy trực tiếp từ <code>services/ui/src/i18n/vi.json</code> (đối chiếu key).</li>
+</ul>
+
+<h3>Verification (exit gates — by command)</h3>
+<ul>
+  <li><b>Gate 1</b> <code>npx tsc --noEmit</code> → <span class="ok">exit 0</span>.</li>
+  <li><b>Gate 2</b> <code>for i in 1..5; do npx vitest run | grep "Tests "; done</code> → cả 5 lần
+    <span class="ok">Tests 741 passed (741)</span>, cùng total, 0 failed (kể cả cold-cache 5x).</li>
+  <li><b>Gate 3</b> <code>grep -rn "setTimeout" …test.tsx/.test.ts</code> → 11 hit nhưng <b>toàn comment</b>; grep CALL thực tế
+    (<code>new Promise…setTimeout</code> và bare <code>setTimeout(</code>) → <span class="ok">NONE</span>.</li>
+  <li><b>Gate 4</b> act() warning của component đã fix (Dashboard/Runs/Sessions/Settings/Templates/Audit/Approvals V2 +
+    Bottlenecks/Goals + a11y-admin) → <span class="ok">0</span> (per-file cô lập: 3+6+21 pass, 0 warning; full-suite 5x: 0).
+    Radix <code>Select</code>/<code>SelectItemText</code>×108 + <code>ForwardRef</code>×2 baseline cũng <b>biến mất</b> (cùng phát từ
+    cửa sổ setTimeout không-act).</li>
+  <li><b>Flake hunt:</b> ~148 full-suite run — chỉ 1 fail DUY NHẤT ở run đầu phiên (tải lúc cold-start), KHÔNG tái hiện
+    (cố tình xoá vite cache + cold 5x vẫn sạch); 3 file đã sửa chạy cô lập <span class="ok">60/60</span> sạch ⇒ kết luận
+    fluke môi trường, không phải flake do thay đổi.</li>
+</ul>
+
+</div>
+</body>
+</html>

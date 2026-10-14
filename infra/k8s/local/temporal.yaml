@@ -1,0 +1,117 @@
+# Captured from the running ho-agentops kind cluster (2026-05-22).
+# These were deployed ad-hoc and had no IaC source; this is the reproducible manifest.
+# Apply: kubectl apply -n ho-agentops-infra -f <file>
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: temporal
+spec:
+  progressDeadlineSeconds: 600
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: temporal
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app: temporal
+    spec:
+      containers:
+      - env:
+        - name: DB
+          value: postgres12
+        - name: DB_PORT
+          value: '5432'
+        - name: POSTGRES_USER
+          value: temporal
+        - name: POSTGRES_PWD
+          valueFrom:
+            secretKeyRef:
+              name: infra-local-secrets
+              key: temporal-db-password
+        - name: POSTGRES_SEEDS
+          value: postgres-postgresql.ho-agentops-infra.svc.cluster.local
+        - name: DBNAME
+          value: temporal
+        - name: VISIBILITY_DBNAME
+          value: temporal_visibility
+        - name: TEMPORAL_ADDRESS
+          value: 0.0.0.0:7233
+        - name: SKIP_DEFAULT_NAMESPACE_CREATION
+          value: 'false'
+        # Cap the per-service Postgres pool. auto-setup runs 4 services in one pod and
+        # the default (~20 conns/service) was the dominant consumer (~41 conns) on the
+        # shared 512Mi Postgres → OOMKill. 8 is ample for the kind sandbox.
+        - name: SQL_MAX_CONNS
+          value: '8'
+        - name: SQL_MAX_IDLE_CONNS
+          value: '4'
+        - name: DEFAULT_NAMESPACE
+          value: default
+        - name: DEFAULT_NAMESPACE_RETENTION
+          value: 24h
+        image: temporalio/auto-setup:1.25.2
+        imagePullPolicy: IfNotPresent
+        name: temporal
+        ports:
+        - containerPort: 7233
+          name: grpc
+          protocol: TCP
+        - containerPort: 8233
+          name: http
+          protocol: TCP
+        readinessProbe:
+          failureThreshold: 60
+          initialDelaySeconds: 60
+          periodSeconds: 5
+          successThreshold: 1
+          tcpSocket:
+            port: 7233
+          timeoutSeconds: 1
+        resources:
+          limits:
+            memory: 1536Mi
+          requests:
+            cpu: 100m
+            memory: 512Mi
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+      dnsPolicy: ClusterFirst
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: temporal-frontend
+spec:
+  ports:
+  - name: grpc
+    port: 7233
+    protocol: TCP
+    targetPort: 7233
+  selector:
+    app: temporal
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: temporal-web
+spec:
+  ports:
+  - name: http
+    port: 80
+    protocol: TCP
+    targetPort: 8080
+  selector:
+    app: temporal-web
+  type: ClusterIP

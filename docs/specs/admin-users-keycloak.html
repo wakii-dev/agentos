@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>SDD — Admin Users (Keycloak-backed) — AgentOps</title>
+<style>
+ :root{--bg:#fbfbfd;--fg:#1d1d1f;--muted:#6e6e73;--line:#e3e3e6;--card:#fff;--accent:#0071e3;
+   --p0:#d70015;--p1:#c93400;--p2:#b25000;--ok:#1d8a4e;--chip:#f2f2f4;--code:#f5f5f7}
+ @media(prefers-color-scheme:dark){:root{--bg:#000;--fg:#f5f5f7;--muted:#98989d;--line:#2a2a2d;--card:#1c1c1e;--chip:#2a2a2d;--code:#1c1c1e;--accent:#2997ff}}
+ *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
+ .wrap{max-width:1020px;margin:0 auto;padding:56px 28px 120px}
+ h1{font-size:38px;letter-spacing:-.02em;margin:0 0 6px}h2{font-size:24px;margin:48px 0 12px;padding-top:14px;border-top:1px solid var(--line)}h3{font-size:18px;margin:26px 0 8px}
+ .sub{color:var(--muted);font-size:18px}.meta{color:var(--muted);font-size:13px;margin:14px 0 0}
+ code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:12.5px;background:var(--code);padding:1px 6px;border-radius:5px}
+ pre{background:var(--code);padding:14px 16px;border-radius:10px;overflow:auto;font-size:12.5px;line-height:1.5}
+ table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+ .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:12px 0}
+ .gate{font-weight:700;font-size:11px;padding:3px 9px;border-radius:20px;background:#fff4e5;color:#9a5b00}
+ @media(prefers-color-scheme:dark){.gate{background:#3a2a10;color:#ffcf8f}}
+ .req{font-weight:700;color:var(--accent)} ul{padding-left:22px} blockquote{margin:12px 0;padding:10px 16px;border-left:3px solid var(--accent);background:var(--chip);border-radius:0 10px 10px 0}
+ .q{border-left:3px solid var(--p1);background:var(--chip);padding:10px 16px;border-radius:0 10px 10px 0;margin:10px 0}
+</style></head><body><div class="wrap">
+
+<h1>Admin Users — Keycloak-backed</h1>
+<p class="sub">SDD (Kiro-style) · liệt kê + đổi role user của realm qua Keycloak Admin REST API</p>
+<p class="meta">slug <code>admin-users-keycloak</code> · 2026-06-08 · status: <span class="gate" style="background:#e3f6ec;color:#0f6b39">APPROVED — decisions locked, implementing</span> · author: AgentOps</p>
+
+<div class="card" style="border-color:#0f6b39">
+<strong>Decisions locked (2026-06-08):</strong>
+<ul style="margin:6px 0 0">
+  <li><strong>Q-1 → (a)</strong> <code>platform.admin</code> = super-admin: thấy/sửa user MỌI tenant (cột chain + filter FE).</li>
+  <li><strong>Q-2 → MULTI-ROLE</strong>: user giữ được nhiều app-role; <code>PUT /admin/users/{id}/roles</code> nhận <code>{roles:[...]}</code> = tập app-role mong muốn (reconcile add/remove); FE role-cell → multi-select.</li>
+  <li><strong>Q-3 → anti-lockout ON</strong>: không cho tự gỡ <code>platform.admin</code> của chính mình; không cho tự disable mình.</li>
+  <li><strong>Q-4 → SCOPE+: create + enable/disable</strong>: thêm <code>POST /admin/users</code> (tạo) + <code>PUT /admin/users/{id}/enabled</code> (disable/enable) + form FE. (Xoá user vẫn out-of-scope → để Keycloak Console; disable là soft-delete.)</li>
+</ul>
+</div>
+
+<blockquote><strong>Lý do:</strong> trang <code>/admin/users</code> gọi <code>GET /admin/users</code> + <code>PUT /admin/users/{id}/role</code> — cả hai <strong>chưa implement</strong> ở backend (404) → trang lỗi. Identity nằm ở <strong>Keycloak</strong> (không có bảng <code>users</code> trong DB), nên phải tích hợp Keycloak Admin REST API.</blockquote>
+
+<h2>Changelog</h2>
+<ul><li><strong>2026-06-08</strong> — bản nháp đầu tiên trình duyệt (Requirements + Design + Tasks).</li></ul>
+
+<h2>Context</h2>
+<ul>
+  <li><strong>Hiện trạng</strong>: <code>routes_rbac.py</code> có <code>/admin/roles</code> (catalog VALID_ROLES) + <code>/admin/rbac-permissions</code>, nhưng KHÔNG có <code>/admin/users</code>. FE (<code>pages-next/admin/Users.tsx</code>) đã wire sẵn <code>api.adminListUsers()</code> / <code>api.adminUpdateUserRole()</code>.</li>
+  <li><strong>Identity source = Keycloak</strong> realm <code>ho-agentops</code>. User mang <code>attributes.chain</code> = tenant (<code>fptshop</code>/<code>long_chau</code>) và realm-roles = tên role (mỗi role vừa là realm-role vừa là group cùng tên cấp role đó). JWT <code>realm_access.roles</code> ⊃ VALID_ROLES.</li>
+  <li><strong>Runtime KC client hiện có</strong>: <code>KeycloakServiceClient</code> (client-credentials, per-chain, chỉ <code>get_token</code>/<code>auth_header</code>) — KHÔNG có quyền admin list-users.</li>
+  <li><strong>Tech verified (Context7, Keycloak v26.x)</strong>: Admin REST base <code>{kc}/admin/realms/{realm}</code>; <code>GET /users?first&max&search</code>; <code>GET|POST|DELETE /users/{id}/role-mappings/realm</code>; <code>GET /users/{id}/role-mappings/realm/available</code>. Service account auth = client-credentials với client bật "Service account roles" + gán realm-management roles <code>view-users</code>+<code>manage-users</code> (hoặc <code>realm-admin</code>). Token vẫn lấy từ <code>{realm}/protocol/openid-connect/token</code>.</li>
+</ul>
+
+<h2>Requirements <span class="gate">GATE 1</span></h2>
+<table>
+<tr><th>ID</th><th>Requirement</th><th>Acceptance</th></tr>
+<tr><td class="req">R-1</td><td><code>GET /admin/users</code> trả danh sách user của realm kèm role + tenant.</td><td>200; mỗi item: <code>id, username, name, email, department, chain, roles[]</code> (roles ∩ VALID_ROLES), <code>status</code>. Trang <code>/admin/users</code> render bảng, hết lỗi.</td></tr>
+<tr><td class="req">R-2</td><td><code>PUT /admin/users/{id}/role</code> đổi role ứng dụng của 1 user.</td><td>200; sau khi gọi, user có đúng 1 app-role mới (trong VALID_ROLES); system roles (<code>default-roles-*</code>, <code>offline_access</code>, <code>uma_authorization</code>) + <code>chain</code> KHÔNG đổi. Lần đăng nhập kế tiếp JWT phản ánh role mới.</td></tr>
+<tr><td class="req">R-3</td><td>RBAC: chỉ admin được gọi.</td><td>Cả 2 endpoint gate <code>require_permission("rbac.admin")</code> (đang dùng cho <code>/admin/roles</code>); non-admin → 403.</td></tr>
+<tr><td class="req">R-4</td><td>Validate input.</td><td>role phải ∈ VALID_ROLES (else 422); <code>{id}</code> là UUID Keycloak hợp lệ (else 400/404); không cho tự đổi role của chính mình xuống mất quyền admin (anti-lockout, xem Open Q-3).</td></tr>
+<tr><td class="req">R-5</td><td>Multi-tenant: tôn trọng boundary.</td><td>Xem Open Q-1. Mặc định đề xuất: <code>platform.admin</code> = super-admin cross-tenant → thấy mọi user; cột <code>chain</code> hiển thị + filter FE. (Không nới quyền: vẫn chỉ <code>rbac.admin</code> mới vào.)</td></tr>
+<tr><td class="req">R-6</td><td>Fail-safe + observability.</td><td>KC admin client lỗi/secret thiếu → 503 (không 500 mơ hồ), log rõ; mỗi call có metric latency + error counter (như <code>KeycloakServiceClient</code>). Secret không bao giờ log.</td></tr>
+<tr><td class="req">R-7</td><td>Infra: client admin Keycloak.</td><td>Client <code>agentops-admin</code> (confidential, service-account, realm-management <code>view-users</code>+<code>manage-users</code>) được tạo idempotent bởi <code>provision-keycloak.sh</code> + realm template; secret qua env/Vault. Local realm-export thêm client (dev secret placeholder).</td></tr>
+</table>
+
+<h2>Design <span class="gate">GATE 2</span></h2>
+
+<h3>D-1 · Keycloak admin client (runtime)</h3>
+<p>Thêm class <code>KeycloakAdminClient</code> vào <code>services/runtime/keycloak_client.py</code> (tái dùng pattern token + retry/backoff + metrics của <code>KeycloakServiceClient</code>):</p>
+<pre>client_id = "agentops-admin"  # confidential, service-account
+secret    = settings.get_keycloak_admin_client_secret()  # env AGENTOPS_KEYCLOAK_ADMIN_CLIENT_SECRET
+token_url = {realm_base}/protocol/openid-connect/token         # client_credentials
+admin_base= {kc_root}/admin/realms/{realm}                      # derived from realm_base
+
+list_users(first=0, max=100, search=None) -> [UserRep]          # GET /users
+get_user_realm_roles(uid) -> [RoleRep]                          # GET /users/{uid}/role-mappings/realm
+available_realm_roles(uid) -> [RoleRep]                         # GET /users/{uid}/role-mappings/realm/available
+add_realm_roles(uid, [RoleRep])                                 # POST  /users/{uid}/role-mappings/realm
+remove_realm_roles(uid, [RoleRep])                              # DELETE/users/{uid}/role-mappings/realm</pre>
+<p>Singleton (giống <code>_by_chain</code>) — 1 admin client cho cả realm. <code>kc_root</code> = realm_base cắt bỏ <code>/realms/{realm}</code>.</p>
+
+<h3>D-2 · Role-update semantics (R-2)</h3>
+<p>"Set single app-role": (1) đọc <code>get_user_realm_roles</code>; (2) tính <code>to_remove</code> = các role hiện có ∩ VALID_ROLES; (3) lấy RoleRep của role mới (cần <code>id</code>+<code>name</code> — query realm roles 1 lần, cache 5'); (4) <code>add_realm_roles([new])</code> rồi <code>remove_realm_roles(to_remove \ {new})</code>. Chỉ chạm role ∈ VALID_ROLES → system roles + chain an toàn (R-2). Add-trước-remove để không có khoảng trống mất quyền.</p>
+
+<h3>D-3 · Endpoints</h3>
+<p>Đặt trong file mới <code>services/api/routes_admin_users.py</code> (giữ <code>routes_rbac.py</code> &lt; 400 LOC theo §4.1), mount cùng prefix. Cả 2 gate <code>require_permission("rbac.admin")</code>.</p>
+<pre>GET /admin/users?search=&first=&max=
+  → map UserRep → {id, username, name, email, department: attributes.department[0],
+                   chain: attributes.chain[0], roles: realmRoles ∩ VALID_ROLES, status: enabled}
+  → (Q-1) platform.admin: tất cả; nếu scope theo tenant: filter chain == tenant_of(p)
+PUT /admin/users/{id}/role  body {role}
+  → validate role ∈ VALID_ROLES (422 nếu sai)
+  → (Q-1) nếu scope: chain(user) phải == tenant_of(p) else 403
+  → anti-lockout (Q-3): chặn nếu id == p.sub và role mất platform.admin
+  → set-single (D-2) → 200 {ok:true}</pre>
+
+<h3>D-4 · Config + Infra</h3>
+<ul>
+  <li><code>config.py</code>: <code>get_keycloak_admin_client_secret()</code> đọc <code>AGENTOPS_KEYCLOAK_ADMIN_CLIENT_SECRET</code> (chỉ trong config home).</li>
+  <li><code>provision-keycloak.sh</code> + <code>agentops-realm.template.json</code>: thêm client <code>agentops-admin</code> (serviceAccountsEnabled, clientAuthenticatorType=client-secret) + gán service-account các client-role <code>view-users</code>,<code>manage-users</code> của client <code>realm-management</code>.</li>
+  <li><code>realm-export.json</code> (local dev): thêm client + dev secret placeholder (gitignore pattern như các secret khác).</li>
+  <li>Helm <code>agentops-api</code> secret/configmap: thêm <code>AGENTOPS_KEYCLOAK_ADMIN_CLIENT_SECRET</code> (dev placeholder; prod inject). <code>env-and-secrets-matrix.md</code> thêm dòng.</li>
+</ul>
+
+<h3>D-5 · FE</h3>
+<p>FE đã wire sẵn; chỉ chỉnh type: <code>User</code> (<code>types/api.ts</code>) thêm <code>id, department?, chain?, status?</code>. Không đổi logic <code>Users.tsx</code> (đã đọc <code>r.name||r.user</code>, <code>r.department||r.dept</code>, role-select). Verify render với data thật.</p>
+
+<h2>Tasks <span class="gate">GATE 3</span></h2>
+<table>
+<tr><th>#</th><th>Task</th><th>Owner-lens</th><th>Test</th></tr>
+<tr><td>T1</td><td>config: <code>get_keycloak_admin_client_secret()</code></td><td>BE</td><td>unit: đọc env, default None</td></tr>
+<tr><td>T2</td><td><code>KeycloakAdminClient</code> (token+retry+metrics+5 methods)</td><td>BE</td><td>unit (httpx mock): token, list_users, role-mapping CRUD, fail-loud khi no secret</td></tr>
+<tr><td>T3</td><td><code>routes_admin_users.py</code>: GET /admin/users (map+tenant) + PUT role (validate+set-single+anti-lockout)</td><td>BE/API</td><td>unit (mock admin client): shape, 403 non-admin, 422 bad role, 403/scoped, set-single removes old app-roles only</td></tr>
+<tr><td>T4</td><td>mount router trong app</td><td>BE</td><td>GET /admin/users 200 (mock)</td></tr>
+<tr><td>T5</td><td>provision-keycloak.sh + realm template + realm-export: client <code>agentops-admin</code> + realm-management roles</td><td>Infra</td><td>chạy provision idempotent; service-account có view/manage-users</td></tr>
+<tr><td>T6</td><td>Helm secret/configmap + env-matrix + DEVOPS-HANDOFF note</td><td>Infra/Docs</td><td>helm template render var</td></tr>
+<tr><td>T7</td><td>FE type <code>User</code> + verify trang render</td><td>FE</td><td>check:fe; e2e 15-... nếu có / smoke admin</td></tr>
+<tr><td>T8</td><td>Senior review + §6 scan + deploy + verify live (list + đổi role 1 user test)</td><td>All</td><td>live: /admin/users 200 có data; đổi role rồi re-login thấy role mới</td></tr>
+</table>
+
+<h2>Verification</h2>
+<ul>
+  <li>Local: provision realm → <code>agentops-admin</code> mint token → <code>GET /admin/users</code> trả ≥7 user; đổi role 1 user test (không phải admin) → re-login thấy role mới; system roles/chain nguyên.</li>
+  <li>RBAC: <code>finance.lead</code> gọi 2 endpoint → 403. Bad role → 422.</li>
+  <li>No secret in logs; metric <code>EXTERNAL_CALLS{service="keycloak"}</code> tăng.</li>
+</ul>
+
+<h2>Open Questions <span class="gate">cần anh quyết</span></h2>
+<div class="q"><strong>Q-1 · Tenant scope của danh sách user.</strong> <code>platform.admin</code> hiện là admin DUY NHẤT và mang nghĩa cross-tenant. Chọn:
+<br>(a) <em>[đề xuất]</em> platform.admin thấy <strong>tất cả</strong> user mọi tenant (có cột <code>chain</code> + filter FE) — đơn giản, đúng vai super-admin.
+<br>(b) Scope theo tenant của admin (chỉ thấy/sửa user cùng <code>chain</code>) — cần khái niệm "tenant-admin" mà hiện chưa có.</div>
+<div class="q"><strong>Q-2 · Semantics đổi role.</strong> (a) <em>[đề xuất]</em> "set single" — user kết thúc với đúng 1 app-role; hay (b) multi-role (thêm/bớt nhiều)? FE hiện là 1 Select → hợp với (a).</div>
+<div class="q"><strong>Q-3 · Anti-lockout.</strong> Chặn admin tự gỡ <code>platform.admin</code> của chính mình (tránh khoá mình ra ngoài)? <em>[đề xuất: có]</em>.</div>
+<div class="q"><strong>Q-4 · Tạo/xoá user?</strong> Spec này chỉ <strong>list + đổi role</strong> (đúng phạm vi trang). Create/disable/delete user để Keycloak Admin Console lo (out-of-scope) — OK chứ?</div>
+
+<h2>References</h2>
+<ul>
+  <li>Keycloak Admin REST API (Context7 <code>/keycloak/keycloak</code> v26.x): users + role-mappings/realm; service-account realm-management.</li>
+  <li>Code: <code>services/runtime/keycloak_client.py</code>, <code>services/api/routes_rbac.py</code>, <code>services/api/auth.py</code> (<code>require_permission</code>, VALID_ROLES), <code>services/ui/src/pages-next/admin/Users.tsx</code>.</li>
+  <li>Infra: <code>infra/keycloak/provision-keycloak.sh</code>, <code>agentops-realm.template.json</code>, <code>realm-export.json</code>; <code>docs/devops-deployment/env-and-secrets-matrix.md</code>.</li>
+  <li>Related: <code>project_keycloak_realm_rbac_bootstrap</code>, <code>project_config_sot_migration</code> (RBAC matrix DB-SoT, role identities stay in code).</li>
+</ul>
+
+<h2>Reviewer Log</h2>
+<p class="meta">(append-only — mỗi pass review thêm <code>Pass N — YYYY-MM-DD</code>.)</p>
+
+</div></body></html>

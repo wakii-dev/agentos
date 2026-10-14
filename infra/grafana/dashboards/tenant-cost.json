@@ -1,0 +1,76 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "title": "Total Cost by Tenant (Monthly)",
+      "type": "barchart",
+      "datasource": "PostgreSQL",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "rawSql": "SELECT tenant_id, period, SUM(amount_usd) as total_usd FROM tenant_cost_ledger GROUP BY tenant_id, period ORDER BY period DESC LIMIT 30",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "title": "Cost by Category per Tenant",
+      "type": "piechart",
+      "datasource": "PostgreSQL",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "rawSql": "SELECT tenant_id, category, SUM(amount_usd) as total_usd FROM tenant_cost_ledger WHERE period = to_char(NOW(), 'YYYY-MM') GROUP BY tenant_id, category",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "title": "Cost Trend (Last 6 Months)",
+      "type": "timeseries",
+      "datasource": "PostgreSQL",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 8 },
+      "targets": [
+        {
+          "rawSql": "SELECT (period || '-01')::timestamp as time, tenant_id, SUM(amount_usd) as cost FROM tenant_cost_ledger GROUP BY period, tenant_id ORDER BY period",
+          "format": "time_series"
+        }
+      ]
+    },
+    {
+      "title": "Rate Limit Hits (Redis)",
+      "type": "stat",
+      "datasource": "Prometheus",
+      "gridPos": { "h": 4, "w": 12, "x": 0, "y": 16 },
+      "targets": [
+        {
+          "expr": "sum(rate(agentops_rate_limit_rejected_total[5m])) by (tenant_id)",
+          "legendFormat": "{{tenant_id}}"
+        }
+      ]
+    },
+    {
+      "title": "Active Tenants",
+      "type": "stat",
+      "datasource": "PostgreSQL",
+      "gridPos": { "h": 4, "w": 12, "x": 12, "y": 16 },
+      "targets": [
+        {
+          "rawSql": "SELECT COUNT(DISTINCT tenant_id) as active_tenants FROM tenant_config",
+          "format": "table"
+        }
+      ]
+    }
+  ],
+  "schemaVersion": 39,
+  "tags": ["agentops", "multi-tenant", "cost"],
+  "templating": { "list": [] },
+  "time": { "from": "now-6M", "to": "now" },
+  "title": "AgentOps — Tenant Cost Accounting",
+  "uid": "agentops-tenant-cost"
+}

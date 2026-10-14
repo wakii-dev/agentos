@@ -1,0 +1,37 @@
+# [DEFERRED-INFRA] HPA Template for AgentOps Auto-Scaler
+# Wire this into the kind cluster when K8s HPA integration is ready.
+# The auto_scaler.py module emits scaling decisions; this template
+# translates them into K8s HPA spec.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: agentops-worker-hpa
+  namespace: agentops
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: agentops-worker
+  minReplicas: 1
+  maxReplicas: 10
+  metrics:
+    - type: External
+      external:
+        metric:
+          name: agentops_queue_depth
+        target:
+          type: AverageValue
+          averageValue: "5"
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 60
+      policies:
+        - type: Pods
+          value: 2
+          periodSeconds: 60
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 120

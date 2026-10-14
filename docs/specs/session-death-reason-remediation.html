@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Spec — Phân biệt lý do session chết + điều hướng remediation đúng</title>
+<style>
+  :root {
+    --bg: #fbfbfd; --paper: #fff; --ink: #1d1d1f; --muted: #6e6e73; --line: #e5e5ea;
+    --accent: #0071e3; --ok: #34c759; --warn: #ff9f0a; --err: #ff3b30;
+    --p0: #ff3b30; --p1: #ff9f0a; --p2: #0071e3; --p3: #8e8e93;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #000; --paper: #1c1c1e; --ink: #f5f5f7; --muted: #98989d; --line: #38383a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 48px 24px 120px; }
+  h1 { font-size: 32px; letter-spacing: -.02em; margin: 0 0 4px; }
+  h2 { font-size: 24px; letter-spacing: -.01em; margin: 48px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  h3 { font-size: 18px; margin: 28px 0 8px; }
+  .sub { color: var(--muted); font-size: 15px; }
+  .num { color: var(--muted); font-weight: 600; margin-right: 8px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  code { background: rgba(127,127,127,.12); padding: 1px 6px; border-radius: 5px; font: 13px/1.4 "SF Mono", ui-monospace, monospace; }
+  pre { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; overflow: auto; font: 13px/1.5 "SF Mono", ui-monospace, monospace; }
+  .pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; color: #fff; }
+  .p0 { background: var(--p0); } .p1 { background: var(--p1); } .p2 { background: var(--p2); } .p3 { background: var(--p3); }
+  .ok { background: var(--ok); } .out { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+  .tag { display: inline-block; font: 700 12px "SF Mono", monospace; background: var(--ink); color: var(--paper); padding: 1px 7px; border-radius: 5px; margin-right: 8px; }
+  details { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin: 10px 0; }
+  summary { cursor: pointer; font-weight: 600; }
+  details p, details ul { margin: 10px 0; }
+  .card { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 12px 0; }
+  .card.warn { border-color: var(--warn); }
+  .exp { border-left: 3px solid var(--ok); padding: 4px 0 4px 12px; margin: 10px 0; }
+  .exp b { color: var(--ok); }
+  ul { padding-left: 22px; }
+  a { color: var(--accent); text-decoration: none; }
+  nav.toc { font-size: 14px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 18px; }
+  nav.toc ol { margin: 6px 0; }
+  /* diagram primitives (visual HTML — no mermaid/ascii per steering §3.1) */
+  .diagram { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin: 14px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .fnode { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 13px; background: var(--bg); }
+  .fnode.dec { border-color: var(--warn); }
+  .fnode.out { border-color: var(--ok); }
+  .fnode.err { border-color: var(--err); }
+  .arrow { color: var(--muted); font-weight: 700; }
+  .legend { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .col { display: flex; flex-direction: column; gap: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Phân biệt lý do session chết + điều hướng remediation đúng</h1>
+<div class="note" id="superseded-2026-07-27" style="border-left:4px solid #d97706;background:rgba(217,119,6,.08);padding:.9rem 1.1rem;margin:1.2rem 0;border-radius:.5rem">
+  <b>Superseded contract — updated 2026-07-27.</b> Run refusals no longer carry <code>dead_sessions[]</code>.
+  <p style="margin:.5rem 0 0">MR !394 package 2B replaced it with a top-level <code>session_outcomes[]</code>, whose rows are <code>{session_key, status, reason, checked_at, target_source, evidence_kind, remediation_id, recommended_action}</code>. The refusal also fires for the new <code>unknown</code> status, not only for a positive death, and <code>SESSION_NOT_READY</code> joined <code>SESSION_EXPIRED</code> as a refusal code. The per-row <code>name</code>, <code>owner</code> and <code>bound_agents</code> fields are gone by design (redaction). Everything below describes the ORIGINAL design and is kept for the reasoning, not as an integration contract.</p>
+  <p style="margin:.5rem 0 0">Current source of truth: <code>services/api/error_registry.py</code>, <code>services/runtime/session_probe_types.py</code> and <code>services/ui/src/lib/sessionContracts.ts</code>. Recorded because a pre-deploy audit found these three specs still describing the dead shape (ledger TD-0134).</p>
+</div>
+
+<p class="sub">Bug: khi probe/liveness thấy session <b>revoked/missing</b>, hệ thống lại báo "phiên đã hết hạn (expired)" và bảo user đăng nhập lại — nhưng session revoked/missing không hiện trên <code>/sessions</code> nên user không có đường xử → kẹt. Thêm case session <b>active-in-DB nhưng đã chết ở portal</b> (và <code>unknown</code>) cũng kẹt vì nút "Đăng nhập lại" bị gate theo cờ <code>expired</code> suy ra từ metadata. Spec Kiro-style — Requirements · Design · Tasks gộp 1 file.</p>
+
+<nav class="toc">
+  <strong>Mục lục</strong>
+  <ol>
+    <li><a href="#changelog">Changelog</a></li>
+    <li><a href="#context">Context</a></li>
+    <li><a href="#requirements">Requirements</a> <span class="pill out">approval gate</span></li>
+    <li><a href="#design">Design</a> <span class="pill out">approval gate</span></li>
+    <li><a href="#tasks">Tasks</a> <span class="pill out">approval gate</span></li>
+    <li><a href="#verification">Verification</a></li>
+    <li><a href="#open">Open Questions</a></li>
+    <li><a href="#references">References</a></li>
+    <li><a href="#reviewer">Reviewer Log</a></li>
+  </ol>
+</nav>
+
+<section id="changelog">
+  <h2><span class="num">1.</span> Changelog</h2>
+  <table>
+    <thead><tr><th>Date</th><th>Author</th><th>Change</th></tr></thead>
+    <tbody>
+      <tr><td>2026-07-23</td><td>DiepPNN (draft)</td><td>Spec khởi tạo. Chốt với user: (a) per-row remediation, không CTA toàn cục; (b) trục phân loại = "row còn tái-xác-thực-tại-chỗ được" (expired/unknown/not_captured → self-serve re-login) vs "phiên đã biến mất" (revoked/missing → CTA gắn phiên khác); (c) nút "Đăng nhập lại" hiện trên MỌI phiên non-revoked (primary khi expired/unknown, ghost khi khỏe) để gỡ kẹt tuyệt đối; (d) KHÔNG làm "Verify now"/probe per-session (ghi Deferred sang techdebt); (e) tách "Verify now" sang MR-2 follow-up (không thuộc spec này).</td></tr>
+    </tbody>
+  </table>
+  <p class="sub"><b>BMAD:</b> B = DiepPNN (human, sở hữu WHAT/WHY) · M = AI (Maker) · A = human Approver (duyệt spec + code) · D = AgentOps Engineer. <b>Delegation:</b> chạm surface Session/Security → coi như <b>L2</b> (approval recommended); không đổi policy delegation/PII nên chưa lên L3. Xác nhận lại ở gate Design.</p>
+</section>
+
+<section id="context">
+  <h2><span class="num">2.</span> Context</h2>
+  <p>Một <em>login session</em> (bảng <code>sessions</code>, mã hoá qua <code>SessionVault</code>) là một lần đăng nhập vào một <em>portal</em>. Session được <b>bind</b> vào fetch-agent để runtime replay đọc lại. Trước khi một run chạy, <code>routes_runs.start_run</code> kiểm tra mọi session mà run cần còn sống không (fail-fast, không để run chết giữa chừng).</p>
+
+  <p><strong>Hai tầng kiểm tra liveness hiện có:</strong></p>
+  <ul>
+    <li><b>Metadata</b> — <code>session_preflight.check_liveness</code>: đọc DB, phân loại sẵn <b>5 lý do</b>: <code>missing</code> / <code>revoked</code> / <code>expired</code> / <code>unknown</code> (captured, không rõ hạn) / <code>not_captured</code>.</li>
+    <li><b>Portal thật</b> — <code>session_reconcile.probe_liveness</code> → <code>session_probe.probe_session_alive</code>: mở portal bằng browser, thấy bị đá về login thì <code>mark_expired</code>. <b>Fail-open</b> (lỗi hạ tầng → coi như alive). Chỉ chạy ở <b>run-start</b>, KHÔNG chạy từ trang <code>/sessions</code>.</li>
+  </ul>
+
+  <p><strong>Bug 1 — reason bị làm phẳng thành "expired" (điều hướng sai):</strong></p>
+  <ul>
+    <li><code>check_liveness</code> đã có reason chi tiết, nhưng <code>routes_runs.start_run</code> <b>vứt hết reason</b>, chỉ giữ <code>session_key</code> (<code>_dead_names</code>), rồi gộp tất cả thành <b>một</b> lỗi <code>SESSION_EXPIRED</code> với câu "Phiên đăng nhập đã hết hạn… đăng nhập lại".</li>
+    <li>Với <code>revoked</code>/<code>missing</code>: câu này <b>sai</b>. <code>GET /sessions</code> mặc định <b>ẩn</b> row revoked (<code>include_revoked=false</code>) và <code>missing</code> vốn không có row → user vào <code>/sessions</code> <b>không thấy</b> phiên để đăng nhập lại → <b>kẹt</b>.</li>
+  </ul>
+
+  <p><strong>Bug 2 — nút "Đăng nhập lại" gate theo cờ metadata (kẹt vĩnh viễn):</strong></p>
+  <ul>
+    <li><code>Sessions.tsx → SessionTile</code>: nút "Đăng nhập lại" chỉ hiện khi <code>expired === true</code>; <code>expired</code> = <code>sessionDaysUntil(s) &lt;= 0</code>, tính <b>thuần từ</b> <code>expires_in_days</code>/<code>expires_at</code> (metadata), không dính liveness thật.</li>
+    <li>Phiên <b>active-in-DB nhưng đã chết ở portal</b> (portal giết sớm) → badge vẫn "Ready", chỉ có nút X → không đăng nhập lại được, không gắn phiên mới được → <b>phải đợi TTL trong DB hết hạn</b> mới thoát. Phiên <code>unknown</code> (warn badge, <code>expired=false</code>) rơi vào <b>đúng lớp kẹt này</b>.</li>
+  </ul>
+
+  <div class="card"><strong>Root cause (một, ở tầng harness — component Session):</strong> ground-truth liveness (probe + <code>mark_expired</code>) chỉ có <b>một consumer duy nhất là run-start, và fail-open</b>. Còn surface <code>/sessions</code> + nút remediation lại nối vào <b>metadata suy ra</b> (<code>expired</code>), không nối vào lý do/ground-truth. Fix ở generic tier = <b>giữ nguyên vocabulary reason ở mọi surface</b> + <b>luôn có đường remediation đúng</b>, không rải bản vá per-case.</div>
+
+  <div class="card warn"><strong>Ràng buộc — đừng vi phạm:</strong> <code>probe_liveness</code> phải giữ <b>fail-open</b> (probe lỗi ≠ giết session). Spec này KHÔNG đổi ngưỡng probe. KHÔNG thêm probe browser vào trang <code>/sessions</code>. Session <b>không 1-1</b> với workflow/agent — remediation gắn theo <b>agent bound</b>, không giả định 1 session 1 workflow.</div>
+</section>
+
+<section id="requirements">
+  <h2><span class="num">3.</span> Requirements <span class="pill out">approval gate</span></h2>
+
+  <p>Vocabulary lý do dùng chung BE↔FE (đúng như <code>check_liveness</code> đang trả) và ánh xạ hành động:</p>
+  <table>
+    <thead><tr><th>reason</th><th>Ý nghĩa</th><th>Row còn trên /sessions?</th><th>Hành động đúng (action)</th></tr></thead>
+    <tbody>
+      <tr><td><code>expired</code></td><td>Hết hạn (TTL/portal), blob còn</td><td>Có</td><td><code>relogin</code> — đăng nhập lại chính phiên</td></tr>
+      <tr><td><code>unknown</code></td><td>Captured, không rõ hạn (có thể còn sống)</td><td>Có</td><td><code>relogin</code> — xác minh/đăng nhập lại</td></tr>
+      <tr><td><code>not_captured</code></td><td>Có row (active) nhưng chưa từng login</td><td>Có</td><td><code>relogin</code> — vào login/capture</td></tr>
+      <tr><td><code>revoked</code></td><td>Đã thu hồi (ẩn khỏi list, blob đã xoá)</td><td><b>Không</b></td><td><code>rebind</code> — gắn phiên KHÁC/mới cho agent</td></tr>
+      <tr><td><code>missing</code></td><td>Binding trỏ vào phiên không tồn tại</td><td><b>Không</b></td><td><code>rebind</code> — gắn phiên KHÁC/mới cho agent</td></tr>
+    </tbody>
+  </table>
+
+  <details open>
+    <summary><span class="tag">R-01</span><span class="pill p1">P1</span> Error contract mang lý do per-session, không làm phẳng thành "expired"</summary>
+    <p>Khi <code>start_run</code> chặn vì session không sẵn sàng, response 409 phải mang danh sách <b>có cấu trúc</b> thay vì chỉ tên:</p>
+    <pre>dead_sessions: [
+  {
+    session_key: string,
+    name: string | null,        // tên hiển thị (nếu resolve được)
+    reason: "expired" | "unknown" | "not_captured" | "revoked" | "missing",
+    owner: string | null,
+    bound_agents: string[]      // để FE nhắm đúng agent khi rebind
+  }, ...
+]</pre>
+    <p>Detail text top-level phải <b>trung tính</b> ("Một hoặc nhiều phiên đăng nhập chưa sẵn sàng…"), KHÔNG khẳng định "đã hết hạn" cho cả lô. Lý do cụ thể nằm ở từng phần tử <code>dead_sessions[]</code>.</p>
+    <div class="exp"><b>Expected:</b> Một run có 1 session <code>revoked</code> + 1 <code>expired</code> → envelope liệt kê đúng 2 phần tử với 2 reason khác nhau; không có chữ "hết hạn" áp cho cái revoked.</div>
+  </details>
+
+  <details open>
+    <summary><span class="tag">R-02</span><span class="pill p1">P1</span> Surface lỗi-run điều hướng remediation THEO TỪNG DÒNG (per-row), không CTA toàn cục</summary>
+    <p>Chỗ hiển thị lỗi run (RunDetail/khi submit) render mỗi <code>dead_sessions[]</code> thành 1 dòng, mỗi dòng có action suy từ <code>reason</code> theo bảng trên:</p>
+    <ul>
+      <li><code>relogin</code> → link/nút mở <code>/sessions</code> (làm nổi bật phiên tương ứng nếu có <code>session_key</code>) để user tự đăng nhập lại.</li>
+      <li><code>rebind</code> → CTA "Gắn phiên khác" mở luồng gắn phiên (tái dùng <code>bind_agent</code> intent) nhắm đúng <code>bound_agents</code> của dòng đó; deep-link <code>/sessions?bind_agent=&lt;agent&gt;&amp;return=&lt;run&gt;</code>.</li>
+    </ul>
+    <div class="exp"><b>Expected:</b> reason lẫn lộn nhiều dòng không gây rối — mỗi dòng có đúng 1 action phù hợp; không còn một CTA "đăng nhập lại" duy nhất áp sai cho revoked/missing.</div>
+  </details>
+
+  <details open>
+    <summary><span class="tag">R-03</span><span class="pill p1">P1</span> /sessions: nút "Đăng nhập lại" hiện trên MỌI phiên non-revoked (gỡ kẹt Bug 2 + unknown)</summary>
+    <p><code>SessionTile</code> không gate nút "Đăng nhập lại" theo cờ <code>expired</code> suy ra nữa. Nút hiện trên mọi session <b>chưa revoked</b>:</p>
+    <ul>
+      <li><b>Nhấn mạnh (primary)</b> khi <code>expired</code> hoặc <code>unknown</code> (hoặc <code>not_captured</code>).</li>
+      <li><b>Mờ (secondary/ghost)</b> khi phiên đang active/khỏe — làm escape hatch, giữ hierarchy thị giác.</li>
+    </ul>
+    <p>Luồng re-login sẵn có (<code>startSession</code> mint phiên mới → <code>inheritSessionBindings</code> dời binding cũ→mới → retire phiên cũ) chạy nguyên như hiện tại, bất kể status.</p>
+    <div class="exp"><b>Expected:</b> Phiên active-nhưng-chết-ở-portal và phiên <code>unknown</code> đều đăng nhập lại được ngay từ /sessions; không còn "phải đợi TTL DB hết hạn". Session <code>revoked</code> vẫn ẩn (không hiện nút này); <code>missing</code> không có row (xử ở R-02 rebind).</div>
+  </details>
+
+  <details open>
+    <summary><span class="tag">R-04</span><span class="pill p1">P1</span> Sau khi gắn phiên (rebind) phải VERIFY lại, không chỉ làm mờ optimistic</summary>
+    <p>Ở surface lỗi-run: sau khi user gắn phiên mới cho một dòng <code>rebind</code>, dòng đó được <b>làm mờ tức thời</b> (phản hồi), NHƯNG phải <b>refetch/re-check liveness</b> để xác nhận trạng thái thật rồi mới coi là đã xử. Nút "Chạy lại" chỉ enable khi <b>tất cả</b> dead session đã được xử (resolve).</p>
+    <div class="exp"><b>Expected:</b> Gắn xong dòng mờ đi + được verify; nếu verify vẫn fail thì dòng KHÔNG bị coi là xong. Chỉ khi mọi dòng xanh, "Chạy lại" mới bấm được (không dính 409 lần nữa).</div>
+  </details>
+
+  <details open>
+    <summary><span class="tag">R-05</span><span class="pill p2">P2</span> Wording log/alert theo từng reason</summary>
+    <p><code>alert_sessions_expired</code> (FPTChat) hiện luôn mở đầu "…phiên truy cập đã hết hạn". Đổi để phản ánh reason từng dòng (bị thu hồi / không tìm thấy / hết hạn / chưa rõ hạn / chưa đăng nhập). Log ở <code>routes_runs</code> cũng phản ánh reason thay vì mặc định "expired".</p>
+    <div class="exp"><b>Expected:</b> Alert cho một session revoked ghi "bị thu hồi", không ghi "hết hạn". (Đổi tên hàm nếu hợp lý — xem OQ-2.)</div>
+  </details>
+
+  <details open>
+    <summary><span class="tag">R-06</span><span class="pill p3">P3</span> Ghi nợ Deferred: status /sessions chưa phản ánh liveness thật ở portal</summary>
+    <p>Badge trên <code>/sessions</code> vẫn dựa trên metadata (có thể lạc quan: báo "Ready" khi phiên đã chết ở portal). Ghi <b>1 dòng Deferred</b> vào <code>docs/techdebt/TECHDEBT.md</code> (<code>TD-NNNN</code>) mô tả gap + cách làm dứt điểm (probe per-session ở follow-up). Không phải quên; là quyết định hoãn.</p>
+    <div class="exp"><b>Expected:</b> Có đúng 1 dòng ledger status=Deferred, nêu rõ residual + hướng đóng.</div>
+  </details>
+</section>
+
+<section id="design">
+  <h2><span class="num">4.</span> Design <span class="pill out">approval gate</span></h2>
+
+  <h3>4.1 Luồng reason → action (visual)</h3>
+  <div class="diagram">
+    <div class="flow">
+      <div class="fnode">Run start</div>
+      <span class="arrow">→</span>
+      <div class="fnode">check_liveness<br/><span class="sub">(metadata: reason)</span></div>
+      <span class="arrow">→</span>
+      <div class="fnode dec">còn sống DB?</div>
+      <span class="arrow">→ (metadata-alive)</span>
+      <div class="fnode">probe_liveness<br/><span class="sub">(portal thật, fail-open)</span></div>
+    </div>
+    <div class="flow" style="margin-top:12px">
+      <div class="fnode err">dead_sessions[] &nbsp;<span class="sub">{reason, bound_agents, name}</span></div>
+      <span class="arrow">→ 409</span>
+      <div class="col">
+        <div class="fnode">reason ∈ {expired, unknown, not_captured} → <b>relogin</b> → /sessions (row có sẵn)</div>
+        <div class="fnode">reason ∈ {revoked, missing} → <b>rebind</b> → /sessions?bind_agent=&amp;return=</div>
+      </div>
+    </div>
+    <div class="flow" style="margin-top:12px">
+      <div class="fnode out">/sessions tile</div>
+      <span class="arrow">→</span>
+      <div class="fnode">"Đăng nhập lại" hiện MỌI phiên non-revoked (primary khi expired/unknown, ghost khi khỏe)</div>
+    </div>
+    <p class="legend">Đỏ = trạng thái lỗi mang cấu trúc reason · Vàng = nhánh quyết định · Xanh = surface user thao tác. Ground-truth (probe) vẫn chỉ chạy ở run-start & fail-open — spec không đổi.</p>
+  </div>
+
+  <h3>4.2 Boundary — error envelope (BE → FE)</h3>
+  <p>Điểm sinh lỗi: <code>services/api/routes_runs.py::start_run</code> (nhánh <code>if _dead:</code>). Hiện chỉ dựng <code>_dead_names</code>. Thay bằng dựng <code>dead_sessions[]</code> giàu thông tin từ chính list <code>_dead</code> (đã có <code>session_key</code>, <code>reason</code>, <code>owner</code>) + enrich:</p>
+  <ul>
+    <li><code>name</code>: từ <code>vault._read_meta(key).get("name")</code> (None nếu missing).</li>
+    <li><code>bound_agents</code>: từ <code>vault.bound_agents(key)</code> (rỗng nếu missing).</li>
+  </ul>
+  <p><b>Mã lỗi:</b> giữ nguyên <code>SESSION_EXPIRED</code> làm mã 409 top-level (<b>không</b> thêm mã mới — đã chốt OQ-1) — nhưng <b>đổi detail text sang trung tính</b> và đính kèm <code>dead_sessions[]</code> vào phần <code>context</code>/extra của <code>workflow_problem</code>. FE điều hướng theo <code>dead_sessions[].reason</code>, KHÔNG theo mã top-level.</p>
+  <p><code>probe_liveness</code> trả reason <code>"expired"</code> cho ca portal-bounce — giữ nguyên (portal-dead ≡ cần relogin). Reason chi tiết revoked/missing/unknown/not_captured đến từ <code>check_liveness</code> (tầng metadata) — đã đủ.</p>
+
+  <h3>4.3 BE — thay đổi cụ thể</h3>
+  <table>
+    <thead><tr><th>File</th><th>Thay đổi</th><th>Req</th></tr></thead>
+    <tbody>
+      <tr><td><code>services/api/routes_runs.py</code></td><td>Dựng <code>dead_sessions[]</code> (reason+name+owner+bound_agents), đính vào <code>workflow_problem("SESSION_EXPIRED", …, context/extra=dead_sessions)</code>; detail text trung tính.</td><td>R-01</td></tr>
+      <tr><td><code>services/runtime/session_preflight.py</code></td><td>Rename <code>alert_sessions_expired</code> → <code>alert_sessions_dead</code>; headline + từng dòng theo reason (helper map reason→nhãn VI).</td><td>R-05</td></tr>
+      <tr><td><code>services/api/error_models.py</code>/<code>errors.py</code> (nếu cần)</td><td>Bảo đảm <code>workflow_problem</code> cho phép mang list có cấu trúc (nếu contract v1 chưa có slot, thêm field <code>dead_sessions</code> vào extras — không phá schema cũ).</td><td>R-01</td></tr>
+    </tbody>
+  </table>
+  <p class="sub">Reason vocabulary giữ nguyên ở <code>check_liveness</code> — <b>không</b> thêm phân loại mới (generic tier, không per-case).</p>
+
+  <h3>4.4 FE — thay đổi cụ thể</h3>
+  <table>
+    <thead><tr><th>File</th><th>Thay đổi</th><th>Req</th></tr></thead>
+    <tbody>
+      <tr><td><code>services/ui/src/pages-next/Sessions.tsx</code> (<code>SessionTile</code>)</td><td>Bỏ gate nút "Đăng nhập lại" theo <code>expired</code>. Render nút cho mọi phiên non-revoked; <code>variant</code> = default khi <code>expired||unknown||not_captured</code>, <code>ghost/secondary</code> khi khỏe. Giữ nút xoá/revoke như cũ.</td><td>R-03</td></tr>
+      <tr><td>Consumer lỗi run (RunDetail / error panel)</td><td>Đọc <code>dead_sessions[]</code>; render per-row; action từ reason (relogin → navigate /sessions [+highlight]; rebind → navigate <code>/sessions?bind_agent&amp;return</code>). Tái dùng luồng bind-intent hiện có.</td><td>R-02</td></tr>
+      <tr><td>Consumer lỗi run (state)</td><td>Per-row remediation route theo reason; "Chạy lại" LUÔN khả dụng — server re-validate liveness ở lượt chạy (gate thật). Không gate client-side vì mỗi remediation điều hướng sang /sessions + remount banner ⇒ gate "đã xử hết" bất khả (bẫy user). Làm mờ dòng = visual cue.</td><td>R-04</td></tr>
+      <tr><td><code>services/ui/src/lib/api.ts</code> + types</td><td>Khai typed shape <code>DeadSession</code> trong error payload; tái dùng <code>bindSessionAgent</code>/<code>startSession</code>/<code>inheritSessionBindings</code> (đã có). KHÔNG raw fetch (frontend.md P1).</td><td>R-01/R-02</td></tr>
+      <tr><td>i18n <code>en</code>/<code>vi</code></td><td>Thêm key nhãn reason + copy per-row + label nút; giữ <code>en==vi</code> balanced (frontend.md §3).</td><td>R-02/R-05</td></tr>
+    </tbody>
+  </table>
+
+  <div class="card warn"><strong>A11y + token (frontend.md):</strong> nút icon cần <code>aria-label</code>; dùng semantic token (<code>bg-status-*</code>, <code>text-ink</code>, <code>border-line-soft</code>) — không raw palette; nav dùng <code>useNavigate</code> — không <code>window.location.href</code>.</div>
+
+  <h3>4.5 Vì sao đây là fix generic-tier (harness-first)</h3>
+  <p>Component <b>Session</b> đã có vocabulary reason + probe/mark_expired. Bug là do <b>surface</b> (error contract + /sessions tile) nối vào metadata thay vì reason/ground-truth. Fix = nối lại surface vào vocabulary reason đã có + luôn cho đường remediation — <b>không</b> thêm nhánh per-case cho từng portal/usecase. Không "làm LLM đúng hơn"; thuần deterministic.</p>
+</section>
+
+<section id="tasks">
+  <h2><span class="num">5.</span> Tasks <span class="pill out">approval gate</span></h2>
+  <p class="sub">DAG — mũi tên = phụ thuộc. Mỗi task trace về R-xx.</p>
+  <div class="diagram">
+    <div class="flow">
+      <div class="fnode">T1 BE: dead_sessions[] + detail trung tính</div>
+      <span class="arrow">→</span>
+      <div class="fnode">T3 FE: consumer lỗi-run per-row + action</div>
+      <span class="arrow">→</span>
+      <div class="fnode">T4 FE: rebind→verify→gate "Chạy lại"</div>
+    </div>
+    <div class="flow" style="margin-top:10px">
+      <div class="fnode">T2 FE: de-gate re-login /sessions</div>
+      <span class="arrow">∥</span>
+      <div class="fnode">T5 BE: wording alert/log theo reason</div>
+      <span class="arrow">∥</span>
+      <div class="fnode">T6 techdebt Deferred line</div>
+    </div>
+    <p class="legend">T2/T5/T6 độc lập với nhánh T1→T3→T4 (chạy song song). T7 (tests) + T8 (E2E kind) sau cùng.</p>
+  </div>
+
+  <table>
+    <thead><tr><th>#</th><th>Task</th><th>Phụ thuộc</th><th>Req</th><th>Sev</th></tr></thead>
+    <tbody>
+      <tr><td>T1</td><td>BE: <code>start_run</code> dựng <code>dead_sessions[]</code> (reason+name+owner+bound_agents); detail text trung tính; đính vào workflow_problem extras.</td><td>—</td><td>R-01</td><td><span class="pill p1">P1</span></td></tr>
+      <tr><td>T2</td><td>FE: <code>SessionTile</code> bỏ gate re-login theo <code>expired</code>; hiện nút mọi phiên non-revoked (primary vs ghost theo status).</td><td>—</td><td>R-03</td><td><span class="pill p1">P1</span></td></tr>
+      <tr><td>T3</td><td>FE: consumer lỗi-run đọc <code>dead_sessions[]</code>, render per-row, action theo reason (relogin/rebind), typed api + i18n.</td><td>T1</td><td>R-02</td><td><span class="pill p1">P1</span></td></tr>
+      <tr><td>T4</td><td>FE: per-row remediation theo reason + "Chạy lại" luôn khả dụng (server re-validate liveness ở lượt chạy = gate thật); làm mờ dòng = visual cue, không gate.</td><td>T3</td><td>R-04</td><td><span class="pill p1">P1</span></td></tr>
+      <tr><td>T5</td><td>BE: <code>alert_sessions_expired</code> + log theo reason (helper reason→nhãn VI).</td><td>—</td><td>R-05</td><td><span class="pill p2">P2</span></td></tr>
+      <tr><td>T6</td><td>Ghi 1 dòng Deferred vào <code>docs/techdebt/TECHDEBT.md</code> (status /sessions dựa metadata; MR-2 probe per-session).</td><td>—</td><td>R-06</td><td><span class="pill p3">P3</span></td></tr>
+      <tr><td>T7</td><td>Tests: BE dead_sessions shape (reason+bound_agents cho revoked/missing/expired mixed); FE tile re-login cho active/unknown; consumer route đúng action per reason; rebind→verify→gate.</td><td>T1–T5</td><td>tất cả</td><td><span class="pill p1">P1</span></td></tr>
+      <tr><td>T8</td><td>E2E trên kind (deploy-fast → curl ingress → log sạch); senior review loop (review-quality.md) trước khi tuyên bố done.</td><td>T7</td><td>tất cả</td><td><span class="pill p1">P1</span></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="verification">
+  <h2><span class="num">6.</span> Verification</h2>
+  <ul>
+    <li><b>Unit (BE):</b> <code>start_run</code> với set session {revoked, expired, missing} → 409 mang <code>dead_sessions[]</code> đủ 3 reason + <code>bound_agents</code> đúng; detail không chứa "hết hạn" khi có revoked. (<code>check_liveness</code> đã có test phân loại — giữ.)</li>
+    <li><b>Unit (FE):</b> <code>SessionTile</code> hiện nút "Đăng nhập lại" cho phiên <code>active</code> và <code>unknown</code> (regression cho Bug 2); consumer lỗi-run map reason→action đúng (relogin vs rebind); sau rebind dòng mờ + "Chạy lại" chỉ enable khi hết dead.</li>
+    <li><b>i18n:</b> <code>en</code> vs <code>vi</code> balanced (không lệch key).</li>
+    <li><b>E2E (kind, deploy.md §11):</b> deploy-fast → dựng 1 workflow có session revoked → <code>POST /runs</code> → 409 có dead_sessions reason=revoked → FE hiện CTA "Gắn phiên khác" (không phải "đăng nhập lại"); gắn xong verify → "Chạy lại" enable. <b>Không</b> E2E bằng uvicorn/pytest đơn lẻ.</li>
+    <li><b>Scope completeness:</b> mỗi R-xx có code + test tương ứng; UI thao tác được thật (không stub).</li>
+  </ul>
+</section>
+
+<section id="open">
+  <h2><span class="num">7.</span> Open Questions — ĐÃ CHỐT</h2>
+  <table>
+    <thead><tr><th>#</th><th>Câu hỏi</th><th>Quyết định</th></tr></thead>
+    <tbody>
+      <tr><td>OQ-1</td><td>Giữ mã <code>SESSION_EXPIRED</code> (message trung tính + dead_sessions) hay thêm mã umbrella?</td><td><b>Giữ mã cũ</b> — FE route theo <code>dead_sessions[].reason</code>, không theo mã top-level.</td></tr>
+      <tr><td>OQ-2</td><td>Rename <code>alert_sessions_expired</code> → <code>alert_sessions_dead</code>?</td><td><b>Rename</b> (tên phản ánh đúng ngữ nghĩa). Chỉ 1 caller nội bộ → rename an toàn.</td></tr>
+      <tr><td>OQ-3</td><td>Nút "Chạy lại" auto-retry run luôn hay chỉ enable cho user bấm?</td><td><b>Chỉ enable cho user bấm</b> — không auto-retry.</td></tr>
+      <tr><td>OQ-4</td><td>relogin trên surface lỗi-run: điều hướng <code>/sessions</code> có cần <code>highlight=&lt;session_key&gt;</code>?</td><td><b>Có</b> — thêm query param <code>highlight=&lt;session_key&gt;</code> + scroll/nhấn nháy để user thấy đúng dòng.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="references">
+  <h2><span class="num">8.</span> References</h2>
+  <ul>
+    <li><b>BE:</b> <code>services/api/routes_runs.py</code> (start_run, nhánh SESSION_EXPIRED) · <code>services/runtime/session_preflight.py</code> (<code>check_liveness</code>, <code>alert_sessions_expired</code>) · <code>services/runtime/session_reconcile.py</code> (<code>probe_liveness</code>) · <code>services/runtime/session_vault.py</code> (<code>mark_expired</code>, <code>revoke</code>, <code>bound_agents</code>, <code>_read_meta</code>).</li>
+    <li><b>FE:</b> <code>services/ui/src/pages-next/Sessions.tsx</code> (<code>SessionTile</code>) · <code>services/ui/src/lib/sessionStatus.ts</code> · consumer lỗi-run (RunDetail) + <code>BindSessionDialog</code> (bind-intent <code>bind_agent</code>).</li>
+    <li><b>Error contract:</b> <code>services/api/error_registry.py</code>, <code>error_models.py</code>, <code>docs/specs/structured-error-contract-v1.json</code>.</li>
+    <li><b>Spec liên quan:</b> <code>docs/specs/session-naming-and-binding-display.html</code>, <code>docs/specs/recording-session-auth-model.html</code>.</li>
+    <li><b>Steering:</b> <code>harness-first.md</code>, <code>architecture-conformance.md</code>, <code>frontend.md</code>, <code>infrastructure.md</code>, <code>deploy.md</code>, <code>review-quality.md</code>, <code>techdebt.md</code>.</li>
+  </ul>
+</section>
+
+<section id="reviewer">
+  <h2><span class="num">9.</span> Reviewer Log</h2>
+  <h3>Pass 0 — 2026-07-23 (draft chờ duyệt)</h3>
+  <ul>
+    <li>Spec khởi tạo từ 3 vòng làm rõ với user. Chốt: per-row remediation; trục phân loại row-còn-tồn-tại; de-gate re-login mọi phiên non-revoked; bỏ Verify now (Deferred); tách MR-2.</li>
+    <li>Chờ user duyệt 3 gate (Requirements / Design / Tasks) trước khi implement. OQ-1..OQ-4 đã chốt (xem §7).</li>
+    <li><b>Technology:</b> không giới thiệu library/framework mới — tái dùng FastAPI error contract + React/TanStack + <code>BindSessionDialog</code>/<code>bindSessionAgent</code> hiện có → không cần Context7 verify dependency mới (working-model §1.1).</li>
+  </ul>
+
+  <h3>Pass 1 — 2026-07-24 (senior review + self-patch, DiepPNN)</h3>
+  <ul>
+    <li><b>Verdict: APPROVED.</b> Harness-first gate PASS (component <b>Session</b>, fix ở generic tier — nối lại surface vào vocabulary reason có sẵn, không per-case, không "làm LLM đúng hơn", boundary fail-loud). Architecture-conformance: không đụng wizard teams/new — N/A.</li>
+    <li><b>Scope checklist:</b> R-01 ✅ (<code>dead_sessions[]</code> reason+name+owner+bound_agents, detail trung tính) · R-02 ✅ (per-row banner + action theo reason) · R-03 ✅ (de-gate re-login mọi phiên non-revoked) · R-04 ✅ ("Chạy lại" luôn khả dụng — liveness re-verify qua server-side gate ở lượt chạy = gate thật; client-side gate "đã xử hết" đã BỎ vì mỗi remediation điều hướng đi + remount banner ⇒ gate bất khả + bẫy user; dedicated "Verify now" per-tile = TD-0056 Deferred) · R-05 ✅ (<code>alert_sessions_dead</code> wording per reason) · R-06 ✅ (TD-0056 Deferred).</li>
+    <li><b>Scope gap found + PATCHED [P2]:</b> OQ-4 <code>highlight=&lt;session_key&gt;</code> deep-link — banner emit param nhưng <code>Sessions.tsx</code> KHÔNG consume (không scroll/blink). Patched: <code>Sessions.tsx</code> đọc <code>highlight</code>, scroll tile vào view + flash ring 2.4s (mirror pattern <code>analysisFlash</code> ở TeamCreation, token <code>ring-accent</code>). +2 FE test.</li>
+    <li><b>Boundary shape:</b> BE <code>dead_sessions[]</code> (session_key/name/reason/owner/bound_agents) ↔ FE <code>DeadSession</code> — khớp field-by-field, reason enum đủ 5 case. <code>extensions.dead_sessions</code> merge top-level vào body (RFC 9457 §3.1) ↔ <code>ApiError.body</code> = <code>JSON.parse(raw)</code> → <code>extractDeadSessions</code> đọc đúng. Traced E2E qua test extractDeadSessions.</li>
+    <li><b>Tech freshness:</b> không dep mới; FastAPI/React/TanStack/framer-motion/lucide-react tái dùng bản đang lock trong repo — OK.</li>
+    <li><b>Tests:</b> 3 BE (<code>--noconftest</code>, pure-unit fakes) + 17 FE (10 banner + 7 sessions) pass. TS diagnostics 0.</li>
+    <li><b>Note:</b> summary MR ghi "TD-0053 Deferred" — thực tế ledger dùng <b>TD-0056</b> (TD-0053 đã dành cho Mode A sample-trial). Không phải gap; chỉ typo trong summary.</li>
+  </ul>
+</section>
+
+</div>
+</body>
+</html>

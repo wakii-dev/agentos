@@ -1,0 +1,83 @@
+{
+  "period": "2026-05",
+  "salary_bands": {
+    "L1": [12000000, 18000000],
+    "L2": [18000000, 28000000],
+    "L3": [28000000, 42000000],
+    "L4": [42000000, 65000000]
+  },
+  "payroll_records": [
+    {
+      "employee_id": "NV001",
+      "employee_name": "Nguyễn Văn Mẫu",
+      "grade": "L2",
+      "department": "Kinh doanh",
+      "gross_salary": 22000000,
+      "net_amount": 18700000,
+      "overtime_hours": 40,
+      "period": "2026-05",
+      "deductions": 3300000,
+      "allowances": 2000000
+    },
+    {
+      "employee_id": "NV002",
+      "employee_name": "Trần Thị Mẫu",
+      "grade": "L3",
+      "department": "Kỹ thuật",
+      "gross_salary": 35000000,
+      "net_amount": 29750000,
+      "overtime_hours": 60,
+      "period": "2026-05",
+      "deductions": 5250000,
+      "allowances": 3000000
+    },
+    {
+      "employee_id": "NV003",
+      "employee_name": "Lê Hoàng Mẫu",
+      "grade": "L2",
+      "department": "Nhân sự",
+      "gross_salary": 55000000,
+      "net_amount": 46750000,
+      "overtime_hours": 20,
+      "period": "2026-05",
+      "deductions": 8250000,
+      "allowances": 2500000
+    },
+    {
+      "employee_id": "NV004",
+      "employee_name": "Phạm Minh Mẫu",
+      "grade": "L3",
+      "department": "Tài chính",
+      "gross_salary": 38000000,
+      "net_amount": 32300000,
+      "overtime_hours": 220,
+      "period": "2026-05",
+      "deductions": 5700000,
+      "allowances": 2000000
+    },
+    {
+      "employee_id": "NV005",
+      "employee_name": "Vũ Thị Mẫu",
+      "grade": "L1",
+      "department": "Hành chính",
+      "gross_salary": 15000000,
+      "net_amount": 12750000,
+      "overtime_hours": 30,
+      "period": "2026-05",
+      "deductions": 2250000,
+      "allowances": 1500000
+    },
+    {
+      "employee_id": "NV005",
+      "employee_name": "Vũ Thị Mẫu",
+      "grade": "L1",
+      "department": "Hành chính",
+      "gross_salary": 15000000,
+      "net_amount": 12750000,
+      "overtime_hours": 30,
+      "period": "2026-05",
+      "deductions": 2250000,
+      "allowances": 1500000
+    }
+  ]
+}

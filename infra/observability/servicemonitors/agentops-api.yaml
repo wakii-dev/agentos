@@ -1,0 +1,28 @@
+# PodMonitor for agentops-api /metrics (spec enterprise-scale-25k R-14 / T-8).
+#
+# A PodMonitor (not a ServiceMonitor) because the agentops-api Service carries no
+# metadata labels for a ServiceMonitor selector to match, whereas the POD carries
+# `app: agentops-api`. The container port 8000 is declared but UNNAMED, so we scrape
+# it by `portNumber` (Prometheus Operator v0.94+ — the pod must declare the port,
+# which it does). The API serves /metrics via prometheus-fastapi-instrumentator on
+# the SAME 8000 port; the ingress /api strip does NOT apply to an in-cluster scrape.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: agentops-api
+  namespace: ho-agentops
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/part-of: agentops
+spec:
+  namespaceSelector:
+    matchNames: [ho-agentops]
+  selector:
+    matchLabels:
+      app: agentops-api
+  podMetricsEndpoints:
+    - portNumber: 8000
+      path: /metrics
+      scheme: http
+      interval: 30s
+      scrapeTimeout: 10s

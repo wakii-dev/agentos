@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HO AgentOps — Sprint 13 UX Foundation Plan</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f5f5f7; --paper:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --soft:#fdecec; --accent:#ED1C24; --accent-2:#007a78; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#111113; --paper:#1c1c1e; --ink:#f5f5f7; --muted:#a1a1a6; --line:#3a3a3c; --soft:#2a0e10; } }
+    * { box-sizing: border-box; } body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Segoe UI",sans-serif; line-height:1.58; }
+    main { max-width:1080px; margin:0 auto; padding:44px 24px 72px; }
+    header, section { background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:30px; margin-bottom:20px; box-shadow:0 18px 60px rgba(0,0,0,.05); }
+    h1 { margin:0 0 12px; font-size:clamp(32px,5.5vw,52px); line-height:1.1; }
+    h2 { margin:0 0 14px; font-size:24px; }
+    h3 { margin:20px 0 8px; font-size:17px; }
+    p { margin:0 0 12px; } ul, ol { margin:8px 0 0; padding-left:22px; } li { margin:6px 0; }
+    code { font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; background:rgba(127,127,127,.12); padding:1px 5px; border-radius:5px; font-size:.92em; }
+    .muted { color:var(--muted); } .eyebrow { color:var(--accent); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
+    .callout { border-left:4px solid var(--accent); background:var(--soft); border-radius:0 14px 14px 0; padding:14px 16px; margin-top:12px; }
+    .pill { display:inline-block; border:1px solid var(--line); border-radius:999px; padding:5px 11px; margin:4px 4px 0 0; font-size:12px; color:var(--muted); }
+    table { width:100%; border-collapse:collapse; font-size:14px; margin-top:12px; }
+    th, td { border:1px solid var(--line); padding:9px 11px; text-align:left; vertical-align:top; }
+    th { background:color-mix(in srgb,var(--paper),var(--bg) 55%); }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow">Sprint 13 · Plan</p>
+    <h1>UX Foundation</h1>
+    <p class="muted">Migrate the dev-scaffold React UI to a production-grade, Vietnamese-first, FRT-branded experience usable by non-technical staff (accountants, HR, procurement, legal, ops). Based on <code>docs/ux/ux-strategy-and-gap-analysis.md</code>.</p>
+    <p><span class="pill">2 sprint × 2 weeks</span> <span class="pill">UI + FE dev</span> <span class="pill">PO + UX lead</span> <span class="pill">Depends on Sprint 02 (Live FPTShop) closed</span></p>
+  </header>
+
+  <section>
+    <h2>Why</h2>
+    <p>Current React UI (<code>services/ui/src/</code>) is a 49-line-CSS scaffold with English-only labels, raw JSON shown to approvers and auditors, and a single 276-line <code>RunNew.jsx</code> form with browser-default file picker. Non-tech users (kế toán, HR, mua hàng, pháp chế, vận hành) cannot adopt it as-is. Roadmap expansion to HR / Procurement / Legal / Ops fails without this redesign.</p>
+    <p>Strategy doc identifies 12 design principles, 5 personas, 5 critical journeys, and a per-page gap matrix; this sprint executes the foundation that unblocks all subsequent sprints.</p>
+  </section>
+
+  <section>
+    <h2>Goals (definition of done)</h2>
+    <ol>
+      <li><strong>Component library</strong> shipped in <code>services/ui/src/components/</code> covering 22 atomic + composite components (down from 24 — shadcn v3 ships Sidebar / DataTable / Charts / CommandPalette ready-made). All built on <strong>Tailwind 4.3 + shadcn v3 + React 19.2 + React Compiler + lucide-react</strong>, multi-tenant theming tokens (FRT slate + FPTShop cam + Long Châu xanh dược, teal #007a78 functional accent). dnd-kit replaces native HTML5 DnD in MappingMatcher. See <code>docs/ux/fe-stack-assessment-2026-05.md</code> for full rationale.</li>
+      <li><strong>i18n layer</strong> via <code>react-intl</code>: ALL UI strings extracted; Vietnamese as default locale; status enums mapped to localized human labels in a single table.</li>
+      <li><strong>Seven existing pages migrated</strong> to new components without changing backend contracts — Login (SSO-first), Templates (department gallery), Runs (filtered list), RunNew (4-step wizard with drag-drop + MappingMatcher), RunDetail (progress timeline + artifact cards + inline approval), Approvals (slide-over decision panel with risk + diff + past decisions), Sessions (no DevTools instructions, in-place capture).</li>
+      <li><strong>SSE realtime</strong> replaces polling on Runs, RunDetail, Approvals.</li>
+      <li><strong>Empty / loading / error states</strong> implemented for every list view.</li>
+      <li><strong>Dashboard</strong> at <code>/</code>: inbox + recent runs + quick actions + weekly KPI.</li>
+      <li><strong>Telemetry</strong> events from §12 wired into existing OTel collector with a Grafana dashboard.</li>
+      <li><strong>UAT pass</strong> with 3 non-tech testers (1 accountant, 1 HR, 1 procurement) completing Journey A end-to-end in ≤ 5 minutes without help; net SUS ≥ 75.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Scope</h2>
+    <h3>In scope</h3>
+    <ul>
+      <li>All UI changes under <code>services/ui/</code>; the existing API contract in <code>services/api/app.py</code> is left untouched.</li>
+      <li>New SSE endpoints in <code>services/api/app.py</code>: <code>GET /api/runs/:id/stream</code>, <code>GET /api/approvals/stream</code>.</li>
+      <li>FRT Microsoft Entra federation in Keycloak realm; SSO-first login.</li>
+      <li>Hybrid auth: fallback local credentials for admin / break-glass with MFA.</li>
+      <li>UX prototype at <code>docs/prototypes/</code> remains as the source of truth — code follows the prototype.</li>
+      <li>Approval reason taxonomy (5 categories + free-text ≥ 10 chars) wired into both UI and API.</li>
+    </ul>
+    <h3>Out of scope (later sprints)</h3>
+    <ul>
+      <li>Workflow visual builder → Sprint 14.</li>
+      <li>Mobile PWA + offline inbox → Sprint 15.</li>
+      <li>Microsoft Teams / Zalo push channels → Sprint 15+.</li>
+      <li>Admin surfaces (RBAC matrix, runner health, policies) → Sprint 15+.</li>
+      <li>Workflow auto-generation from natural language → Sprint 12+.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Work breakdown</h2>
+    <table>
+      <thead><tr><th>#</th><th>Epic</th><th>Stories</th><th>Owner</th><th>Est.</th></tr></thead>
+      <tbody>
+        <tr><td>E1</td><td>Tooling + design tokens + <strong>multi-tenant theming</strong></td><td>Bootstrap with <code>npx shadcn@latest init -t vite</code> (auto-installs Tailwind 4 + React 19 + shadcn v3). Add <code>@tailwindcss/vite</code> + <code>babel-plugin-react-compiler</code>. Configure CSS-native <code>@theme inline</code> with 3 tenant blocks + 2 theme blocks (light/dark) from prototype <code>tokens.css</code>. Build <code>TenantProvider</code> reading Keycloak group claim. Pre-paint <code>data-tenant</code> + <code>data-theme</code> to avoid FOUC. Run <code>types-react-codemod preset-19</code>. Admin preview-other-tenant gated by role.</td><td>FE lead</td><td>4 d</td></tr>
+        <tr><td>E2</td><td>Component library (22, was 24)</td><td>Use shadcn v3 ready-made <strong>Sidebar / DataTable / Charts / CommandPalette</strong> (saves 4 hand-rolled). Build remaining 22 on top: Button / Input / Select / FileDrop / Combobox / DatePicker(vi) / Card / StatusBadge / Wizard / MappingMatcher (<strong>dnd-kit</strong>) / ApprovalCard / AuditTimeline / ArtifactCard / ProgressTimeline / SessionTile / EmptyState / LoadingSkeleton / ErrorState / Toast / Slideover / NotificationCenter / ConfirmDialog. Use React 19 ref-as-prop (no <code>forwardRef</code>).</td><td>FE × 2</td><td>6 d</td></tr>
+        <tr><td>E3</td><td>i18n layer</td><td>Extract strings; provide Vietnamese catalogue via <code>react-intl 7</code>; status enum → label map; date / number formatting via <code>Intl.*('vi-VN')</code>.</td><td>FE + PO</td><td>3 d</td></tr>
+        <tr><td>E4</td><td>SSE + notification</td><td>FastAPI endpoints via <code>sse-starlette</code>; React hook wrapping <strong><code>@microsoft/fetch-event-source</code></strong> (Keycloak bearer + exponential reconnect — native <code>EventSource</code> can't do either). In-app notification center with read state.</td><td>BE + FE</td><td>3 d</td></tr>
+        <tr><td>E5</td><td>Login + SSO</td><td>Federate Keycloak realm with FRT Microsoft Entra. SSO-first login + break-glass. Use React 19 <code>useActionState</code> for the form (not <code>react-hook-form</code>).</td><td>FE + IT</td><td>3 d</td></tr>
+        <tr><td>E6</td><td>Migrate 7 pages</td><td>Replace each existing page with the new component-library version per gap matrix. Wire to TanStack Query hooks from E11.</td><td>FE × 2</td><td>10 d</td></tr>
+        <tr><td>E7</td><td>Dashboard</td><td>Inbox + recent runs + quick actions + KPI cards (shadcn Charts); SSE-driven badge counts in sidebar.</td><td>FE</td><td>3 d</td></tr>
+        <tr><td>E8</td><td>Approval reason taxonomy</td><td>API field on <code>POST /approvals/:id/decide</code>; UI category + free-text validation via <code>useActionState</code>; analytics event on each decision.</td><td>BE + FE</td><td>2 d</td></tr>
+        <tr><td>E9</td><td>Telemetry</td><td>13 events from strategy §12 to OTel via <code>@opentelemetry/sdk-trace-web</code> + auto-instrumentation; Grafana dashboard with funnel + SUS.</td><td>FE + SRE</td><td>3 d</td></tr>
+        <tr><td>E10</td><td>UAT + iteration</td><td>3 non-tech testers; SUS survey; bug-bash; sign-off.</td><td>PO + UX</td><td>3 d</td></tr>
+        <tr><td><strong>E11</strong></td><td><strong>Server state (TanStack Query 5)</strong></td><td>NEW. Install <code>@tanstack/react-query</code>; configure <code>QueryClient</code> (staleTime 30s, retry 2); migrate 7 pages from raw <code>fetch</code> + Zustand to <code>useQuery</code> / <code>useMutation</code>; wire SSE events to <code>queryClient.invalidateQueries</code> for push-driven cache.</td><td>FE</td><td>3 d</td></tr>
+        <tr><td><strong>E12</strong></td><td><strong>Test infra (Vitest + Storybook + Playwright)</strong></td><td>NEW. Vitest config + 1 sample component test per category; Storybook 8 scaffold + auto-generated stories for component library; Playwright Test fixture for the Run wizard Journey A end-to-end; axe-core CI step.</td><td>FE + QA</td><td>2 d</td></tr>
+      </tbody>
+    </table>
+    <p class="muted">Total: <strong>~47 person-days</strong> across 2 sprints of 2 weeks each with 2 FE + 1 BE + PO + UX + SRE + QA part-time. <em>Was 42 d before the 2026-05-17 FE-stack assessment — added E11 (TanStack Query, +3 d) + E12 (Vitest/Storybook/Playwright, +2 d); shaved 2 d on E2 thanks to shadcn v3 ready-made Sidebar/DataTable/Charts and 1 d on E4 thanks to fetch-event-source.</em></p>
+  </section>
+
+  <section>
+    <h2>Risks</h2>
+    <table>
+      <thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+      <tbody>
+        <tr><td>Keycloak ↔ FRT Entra federation blocked by IT / Security review.</td><td>Open ticket at sprint kickoff; keep local-credential fallback usable during gap so prototype demo never blocks.</td></tr>
+        <tr><td>SSE behind FRT corporate proxy may drop long-lived connections.</td><td>Auto-reconnect with exponential backoff via <code>@microsoft/fetch-event-source</code> (already chosen for POST + Bearer support); fall back to TanStack Query <code>refetchInterval: 10000</code> if 3 reconnects fail.</td></tr>
+        <tr><td>UAT testers reject due to taste vs. usability (cosmetic).</td><td>Capture SUS score as objective measure; iterate visuals in Sprint 15.</td></tr>
+        <tr><td>Component library grows beyond plan when 7 page migrations expose new needs.</td><td>Time-box E2 to 8 d; net-new components go to a backlog reviewed at end of week 1.</td></tr>
+        <tr><td>Tailwind + shadcn upgrade conflicts with existing Vite config.</td><td>Spike on day 1; rollback path documented.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Acceptance criteria (test plan)</h2>
+    <ol>
+      <li><strong>UAT smoke</strong>: 3 non-tech testers complete Journey A end-to-end in ≤ 5 minutes without external help. Recorded.</li>
+      <li><strong>SUS</strong> survey after UAT: median score ≥ 75 (the "good" threshold).</li>
+      <li><strong>Lighthouse</strong>: each migrated page ≥ 90 Performance, ≥ 95 Accessibility, ≥ 90 Best practices, ≥ 90 SEO.</li>
+      <li><strong>axe-core</strong> automated a11y scan: zero serious/critical issues on the 7 migrated pages.</li>
+      <li><strong>Keyboard-only walkthrough</strong>: PO completes Journey A and Journey B using only keyboard.</li>
+      <li><strong>i18n</strong>: every label / status / error visible in the 7 pages is sourced from the catalogue (no hard-coded English).</li>
+      <li><strong>Realtime</strong>: a run status change is reflected on RunDetail in ≤ 2 s without page reload.</li>
+      <li><strong>Approval reason</strong>: rejecting without a category OR with note < 10 chars is blocked client + server side; analytics event has both fields.</li>
+      <li><strong>Telemetry</strong>: Grafana dashboard "AgentOps UX" shows live data for the 13 events.</li>
+      <li><strong>Pages job</strong> stays green; prototype URL still works; no regressions in the existing CI.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Verification commands</h2>
+    <pre style="background:#0f172a;color:#e2e8f0;padding:14px 16px;border-radius:8px;font-size:12.5px;overflow-x:auto;">
+# UI build + tests
+npm --prefix services/ui install
+npm --prefix services/ui run build
+npm --prefix services/ui test
+
+# Lighthouse via CLI (per page)
+lhci autorun --config=services/ui/lighthouserc.json
+
+# axe-core
+npm --prefix services/ui run a11y
+
+# SSE smoke
+curl -N -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/approvals/stream
+
+# E2E acceptance
+python scripts/demo_e2e.py     # AC1–AC6 still PASS</pre>
+  </section>
+
+  <section>
+    <h2>References</h2>
+    <ul>
+      <li>Strategy doc: <code>docs/ux/ux-strategy-and-gap-analysis.md</code></li>
+      <li><strong>FE stack assessment (2026-05-17)</strong>: <code>docs/ux/fe-stack-assessment-2026-05.md</code> — rationale for each library version + risks</li>
+      <li>SDD: <code>docs/design/sprint-13-ux-foundation-sdd.html</code></li>
+      <li>Prototype: <code>docs/prototypes/</code> (published via GitLab Pages)</li>
+      <li>Current UI: <code>services/ui/src/</code></li>
+      <li>PO defaults LOCKED 2026-05-18 (D8 sign-off, see <code>docs/_review/UX_DECISIONS.md</code>): Branding = <strong>multi-tenant theming</strong> (FRT slate #0F172A / FPTShop orange #F37021 / Long Châu medical blue #0066B3, teal #007a78 functional accent), Hybrid SSO (Entra federated default + local fallback), Approval reason 5 categories (compliance/risk/data_quality/process_exception/other) + free-text ≥ 10 chars validated client+server, Push in-app + email only (Teams/Zalo → S15+), Telemetry 90-day retention. <strong>PO wet-ink signature pending standup; DPO ack pending for retention item.</strong></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Implementation status (overnight 2026-05-17)</h2>
+    <p>Track 8 of the overnight autonomous run scaffolded the foundation. Build is green. Code is committed locally on <code>main</code> as commit <code>9a279cc</code>.</p>
+    <h3>What landed tonight</h3>
+    <ul>
+      <li><strong>Stack installed (verified via Context7):</strong> React 19.2.6, Tailwind 4.3.0 (CSS-first <code>@theme inline</code>, <code>@tailwindcss/vite</code> 4.3.0), Vite 6.4.2, TypeScript 5.8.3, shadcn CLI 4.7.0.</li>
+      <li><strong>14 shadcn v3 components</strong>: badge, button, card, command, dialog, input, label, separator, sheet, sidebar, skeleton, sonner, tabs, tooltip.</li>
+      <li><strong>4 composite components</strong>: <code>MappingMatcher.tsx</code> (dnd-kit drag-drop), <code>ApprovalCard.tsx</code>, <code>ProgressTimeline.tsx</code>, <code>FileDrop.tsx</code>.</li>
+      <li><strong>Core libs</strong>: <code>tenant.tsx</code> (TenantProvider via <code>[data-tenant]</code>), <code>i18n.tsx</code> (react-intl 7 with vi/en × 30 keys), <code>queryClient.ts</code> (TanStack Query 5), <code>sse.ts</code> (<code>@microsoft/fetch-event-source</code>), <code>featureFlags.ts</code>.</li>
+      <li><strong>3 pages migrated</strong> behind <code>VITE_AGENTOPS_UI_NEXT</code> feature flag: <code>pages-next/Templates.tsx</code> (department gallery), <code>pages-next/Dashboard.tsx</code> (inbox + recent runs), <code>pages-next/RunDetail.tsx</code> (timeline + artifacts + inline approval).</li>
+      <li>Legacy JSX pages preserved at <code>src/pages/</code> for parallel runtime until UAT signoff.</li>
+      <li>Build verified: <code>npm run build</code> → 0 errors, 335 kB JS / 39 kB CSS, PWA service worker generated (Track 10).</li>
+    </ul>
+    <h3>Remaining for Sprint 13 proper</h3>
+    <ul>
+      <li>SSE backend endpoints (<code>GET /api/runs/:id/stream</code>, <code>GET /api/approvals/stream</code>) — currently the UI imports the wrapper but server side is stub.</li>
+      <li>Migrate the remaining 4 pages (Login, Runs, RunNew wizard, Approvals slide-over, Sessions).</li>
+      <li>Wire Dashboard inbox to real notification source.</li>
+      <li>UAT pass with 3 non-tech testers + SUS ≥ 75.</li>
+      <li>Lighthouse + axe-core audit on the 7 migrated pages.</li>
+    </ul>
+    <h3>Sibling tracks completed in same overnight run</h3>
+    <ul>
+      <li><strong>Track 9 — Sprint 14 Workflow Builder boilerplate</strong> (<code>04fcc5f</code>): <code>@xyflow/react</code> 12.10.2 canvas, 6 step types, per-step inspector with shadcn Tabs + react-hook-form, 6 REST stub endpoints in <code>app.py</code>.</li>
+      <li><strong>Track 10 — Sprint 15 PWA + Admin scaffolds</strong> (<code>0cad34c</code>): <code>vite-plugin-pwa</code> 1.3.0, <code>idb-keyval</code> 6.2.2 offline inbox, 4 admin page stubs (Users, Runners, Policies, Departments).</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

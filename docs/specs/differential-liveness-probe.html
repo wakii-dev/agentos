@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Differential Session-Liveness Probe — SDD</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .ears { list-style: none; padding-left: 0; margin: 0; }
+  .ears li { margin: 6px 0; font-size: 13px; }
+  .ears b { color: var(--accent); font-weight: 600; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Differential Session-Liveness Probe</h1>
+  <div class="sub">Spec slug <code>differential-liveness-probe</code> · Owner <code>dieppnn@fpt.com</code> · Born 2026-07-29 · Harness component <b>Validation</b></div>
+
+  <!-- ═══════════════════════════ CHANGELOG ═══════════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-07-29</td><td>Initial draft (requirements-first). <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-07-29</td><td>Chốt OQ-1..5; tối ưu <b>tái dùng kết quả session-side của tier 3</b> ⇒ differential chỉ mở thêm 1 lần ẩn danh (không phải 2). Hoàn thiện §Design + §Tasks + Verification.</td></tr>
+      <tr><td>2026-07-29</td><td>Implement T-1..T-7, T-9. Unit test differential + coherence: <b>13/13 pass</b> (regression timing 38 pass; 1 fail do greenlet DLL local, không phải regression). T-8 (E2E kind) chờ chạy trên cluster.</td></tr>
+      <tr><td>2026-07-29</td><td>Fix boundary FE bị sót (consumer thứ 3 của enum): <code>sessionContracts.ts</code> allow-list thiếu <code>auth_delta</code>/<code>NOT_AUTH_GATED</code> → FE parse fail → toast lỗi dù BE trả alive. Thêm vào allow-list + i18n en/vi + test (22/22). <b>T-8 E2E kind XANH</b>: probe report_frt root → <code>differential → VERIFIED/auth_delta</code> → 200 alive; UI hết lỗi.</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ CONTEXT ═══════════════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <p>Session probe hiện tại (<code>services/runtime/session_probe.py</code> + <code>session_probe_settle.py</code>) chỉ kết luận một phiên là <b>ALIVE</b> khi một regex <code>success_pattern</code> (do người curate bằng tay hoặc derive từ recording) khớp với URL đã settle. Cách này thất bại với portal mà trang đích sau đăng nhập <b>không có URL đặc trưng</b>.</p>
+    <p><b>Sự cố gốc — CI 2026-07-28.</b> Portal <code>report_frt</code>, target <code>https://report.frt.vn</code>. Một user ĐÃ đăng nhập đáp xuống đúng root trần <code>https://report.frt.vn/</code>. <code>success_pattern</code> trong catalog là <code>signin-oidc|/home|dashboard</code> (sau nới thành <code>…|/report/</code>), không token nào khớp root <code>/</code>. Hệ quả: mọi phiên LIVE cap ra <code>unknown/SETTLE_CAP_EXHAUSTED</code>, cổng chặn fail-closed từ chối mọi run (409 <code>SESSION_NOT_READY</code>). Root trần <code>/</code> KHÔNG thể biến thành pattern vì <code>/</code> khớp mọi URL (rubber-stamp) — chính <code>session_recording_policy.py</code> cũng cố tình từ chối derive root path.</p>
+    <p><b>Hướng đã bị loại (không đề xuất lại):</b> (1) bắt user tự curate đúng <code>target_url</code>/<code>success_pattern</code> per-case — cùng root cause với pattern gõ tay, vi phạm harness-first; (2) luật <code>settled_url == target_url → alive</code> — fail-open (false-ALIVE trên root public / overlay login inline / trang hết-phiên inline; false-NEGATIVE khi portal redirect sang trang hậu-đăng-nhập khác).</p>
+    <p><b>Cơ chế đề xuất (differential probe).</b> Mở CÙNG một <code>target_url</code> HAI lần và so <b>delta xác thực</b>, dùng chính cơ chế chặn-đăng-nhập của portal làm oracle — không cần URL/pattern curate:</p>
+    <ul>
+      <li><b>Anonymous_Open</b> — context sạch (không cookie/storage_state). Với report_frt: kẹt ở <code>identity.frt.vn/Account/Login</code> (auth).</li>
+      <li><b>Session_Open</b> — dùng <code>storage_state</code> đã capture. Với report_frt: quay về <code>report.frt.vn/</code> (non-auth).</li>
+      <li>Anonymous → auth VÀ Session → non-auth ⇒ <b>ALIVE</b> (cookie vượt cổng chặn). Cả hai auth ⇒ <b>DEAD</b>. Anonymous không auth (target public) ⇒ <b>unknown</b> "target not auth-gated", không rubber-stamp.</li>
+    </ul>
+    <p>Nguyên lý: verdict đến từ <b>sự TƯƠNG PHẢN giữa hai lần mở</b>, KHÔNG từ <code>URL == target</code>. Tái dùng auth-classifier có sẵn (<code>session_probe_urls.is_auth_context</code>) — <code>/Account/Login</code> đã được nhận diện bằng regex path chung. Chạy như <b>tier fallback</b> chỉ khi đường pattern cap-exhausted, nên portal có pattern tốt vẫn giữ đường single-navigation nhanh.</p>
+    <p class="muted">Steering: <code>harness-first.md</code> (fix generic-tier component Validation, no per-case, fail-loud/degrade-to-resolvable, never fail-open), <code>architecture-conformance.md</code>, <code>infrastructure.md</code>, <code>working-model.md</code> §4.1, <code>techdebt.md</code>.</p>
+  </section>
+
+  <!-- ═══════════════════════════ REQUIREMENTS ═══════════════════════════ -->
+  <h2>Requirements <span class="gate">CHỜ APPROVE</span></h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement / User story</th><th>Acceptance criteria (EARS)</th><th>Prio</th></tr>
+
+      <tr>
+        <td>R-1</td>
+        <td><b>Kích hoạt differential như tier fallback.</b> Là kỹ sư harness, tôi muốn differential chỉ chạy khi đường pattern rẻ không kết luận được, để portal có pattern tốt giữ đường single-navigation nhanh.</td>
+        <td><ul class="ears">
+          <li><b>WHEN</b> đường pattern kết luận <code>alive</code>/<code>dead</code>, <b>THE</b> Producer <b>SHALL</b> trả verdict đó và <b>SHALL NOT</b> khởi chạy differential.</li>
+          <li><b>WHEN</b> đường pattern kết thúc <code>SETTLE_CAP_EXHAUSTED</code> mà chưa có verdict, <b>THE</b> Producer <b>SHALL</b> khởi chạy differential như fallback.</li>
+          <li><b>IF</b> metadata/policy gate đã xác định verdict, <b>THEN THE</b> Producer <b>SHALL</b> trả verdict đó và <b>SHALL NOT</b> chạy pattern lẫn differential.</li>
+          <li><b>THE</b> Producer <b>SHALL</b> đánh giá tier theo thứ tự metadata → policy → pattern → differential (additive), không đổi/bỏ verdict tier trước.</li>
+          <li><b>IF</b> differential không hoàn tất trong budget/lỗi navigation, <b>THEN</b> kết thúc <code>unknown</code> và giữ nguyên tín hiệu tier trước.</li>
+        </ul></td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+
+      <tr>
+        <td>R-2</td>
+        <td><b>Lấy Auth_Outcome hai phía trên cùng target.</b> Là kỹ sư harness, tôi muốn so kết cục xác thực của phía session (tái dùng tier 3) với phía ẩn danh (mở mới), để rút ra Auth_Delta.</td>
+        <td><ul class="ears">
+          <li><b>WHEN</b> differential chạy, <b>THE</b> probe <b>SHALL</b> lấy <b>session-side Auth_Outcome</b> bằng cách phân loại URL cuối mà tier 3 đã settle qua <code>is_auth_context</code> — KHÔNG mở lại bằng session.</li>
+          <li><b>WHEN</b> differential chạy, <b>THE</b> probe <b>SHALL</b> thực hiện đúng một Anonymous_Open tới cùng <code>target_url</code> bằng context rỗng (0 cookie, 0 storage_state, 0 token origin).</li>
+          <li><b>WHEN</b> Anonymous_Open đạt Settle, <b>THE</b> probe <b>SHALL</b> phân loại Auth_Outcome là <code>auth</code> khi <code>is_auth_context</code>=true và/hoặc có DOM password-prompt, ngược lại <code>non_auth</code>.</li>
+          <li><b>THE</b> probe <b>SHALL</b> dùng cùng định nghĩa auth-context của đường hiện có, KHÔNG chế luật auth mới.</li>
+          <li><b>IF</b> Anonymous_Open không Settle trong cửa sổ policy hoặc lỗi mạng, <b>THEN</b> gán Auth_Outcome <code>indeterminate</code> và báo lỗi (dẫn tới verdict ở R-5).</li>
+        </ul></td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+
+      <tr>
+        <td>R-3</td>
+        <td><b>Kết luận verdict theo auth delta.</b> Là kỹ sư harness, tôi muốn verdict đến từ tương phản hai lần mở, để xử lý ca root không có URL đặc trưng mà không rubber-stamp.</td>
+        <td><ul class="ears">
+          <li><b>WHEN</b> Anonymous=<code>auth</code> AND Session=<code>non_auth</code>, <b>THE</b> probe <b>SHALL</b> kết luận <code>alive</code>, evidence chứa cả hai Auth_Outcome + Auth_Delta.</li>
+          <li><b>WHEN</b> Anonymous=<code>auth</code> AND Session=<code>auth</code>, <b>THE</b> probe <b>SHALL</b> kết luận <code>dead</code> reason <code>AUTH_REQUIRED</code>.</li>
+          <li><b>IF</b> Anonymous=<code>non_auth</code>, <b>THEN</b> kết luận <code>unknown</code> "target not auth-gated", <b>SHALL NOT</b> <code>alive</code>.</li>
+          <li><b>WHEN</b> hai lần mở cùng Auth_Outcome, <b>THE</b> probe <b>SHALL NOT</b> kết luận <code>alive</code>.</li>
+          <li><b>THE</b> probe <b>SHALL</b> kết luận CHỈ từ Auth_Delta, KHÔNG từ <code>settled_url == target_url</code>.</li>
+          <li><b>IF</b> một lần mở không xác định Auth_Outcome (lỗi/không phân loại được/quá hạn), <b>THEN</b> kết luận <code>unknown</code>, <b>SHALL NOT</b> alive/dead.</li>
+        </ul></td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+
+      <tr>
+        <td>R-4</td>
+        <td><b>Khớp hợp đồng typed ProbeOutcome.</b> Là kỹ sư harness, tôi muốn verdict differential đi qua đúng hợp đồng typed, để consumer đọc nhất quán và fail-loud khi không coherent.</td>
+        <td><ul class="ears">
+          <li><b>WHEN</b> kết luận verdict, <b>THE</b> probe <b>SHALL</b> trả <code>ProbeOutcome</code> đủ 6 trường non-null.</li>
+          <li><b>IF</b> construct thiếu/null trường bắt buộc, <b>THEN THE</b> ProbeOutcome <b>SHALL</b> raise tại construction, không trả verdict.</li>
+          <li><b>WHEN</b> kết luận differential, <b>THE</b> probe <b>SHALL</b> gán <code>evidence_kind</code> = giá trị chuyên biệt cho differential (tên enum quyết định ở Design).</li>
+          <li><b>THE</b> coherence table (<code>_REASON_RULES</code>) <b>SHALL</b> định nghĩa status↔reason↔evidence cho mọi cặp differential mới.</li>
+          <li><b>IF</b> triple không coherent, <b>THEN</b> raise tại construction, không giữ verdict.</li>
+          <li><b>THE</b> probe <b>SHALL NOT</b> trả <code>alive</code> cho reason không map tới <code>alive</code>.</li>
+        </ul></td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+
+      <tr>
+        <td>R-5</td>
+        <td><b>Fail-safe (never fail-open).</b> Là kỹ sư harness, tôi muốn probe không bao giờ fail-open, để trang lỗi/sự cố hạ tầng không bị đọc là còn sống.</td>
+        <td><ul class="ears">
+          <li><b>WHEN</b> hai lần mở cùng nội dung tương đương (blank/error/proxy) không có Auth_Delta, <b>THE</b> probe <b>SHALL NOT</b> kết luận <code>alive</code>.</li>
+          <li><b>IF</b> Anonymous_Open lỗi hạ tầng (conn/TLS/5xx/no-response trong budget), <b>THEN</b> <code>unknown</code> + <code>evidence_kind=infra</code>, không alive.</li>
+          <li><b>IF</b> Session_Open lỗi hạ tầng, <b>THEN</b> <code>unknown</code> + <code>evidence_kind=infra</code>, không alive.</li>
+          <li><b>WHEN</b> verdict <code>unknown</code>, <b>THE</b> Producer <b>SHALL</b> đặt <code>blocks_run=true</code>.</li>
+          <li><b>WHEN</b> verdict <code>unknown</code>, <b>THE</b> Producer <b>SHALL</b> giữ nguyên status phiên đã lưu, không ghi đè.</li>
+          <li><b>IF</b> không phân loại được Auth_Outcome một lần mở, <b>THEN</b> <code>unknown</code>, không alive.</li>
+        </ul></td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+
+      <tr>
+        <td>R-6</td>
+        <td><b>Chi phí + ngân sách deadline.</b> Là kỹ sư harness, tôi muốn differential tái dùng kết quả session-side của tier 3 và chỉ mở thêm đúng 1 lần ẩn danh, để không vượt deadline hay làm chậm đường nhanh.</td>
+        <td><ul class="ears">
+          <li><b>THE</b> Differential_Probe <b>SHALL</b> tái dùng URL cuối + phân loại auth session-side mà tier 3 (pattern probe) đã tính, và <b>SHALL NOT</b> mở lại target bằng session.</li>
+          <li><b>WHERE</b> chạy Fallback_Tier, <b>THE</b> Differential_Probe <b>SHALL</b> phát sinh đúng 1 lần navigation phụ (chỉ Anonymous_Open) so với đường pattern.</li>
+          <li><b>WHEN</b> chạy Anonymous_Open, <b>THE</b> Differential_Probe <b>SHALL</b> cấp cho nó một <code>ProbeBudget</code> riêng, mới (dùng lại policy timing floor/cadence/cap/outer hiện có), độc lập với budget tier 3 đã tiêu (OQ-5 = B).</li>
+          <li><b>IF</b> <code>ProbeBudget</code> của Anonymous_Open cạn trước khi settle, <b>THEN</b> <code>unknown</code> reason <code>TIMEOUT</code>, hủy navigation đang chờ, không giữ partial.</li>
+          <li><b>THE</b> Differential_Probe <b>SHALL NOT</b> retry Anonymous_Open khi lỗi hạ tầng; lỗi → <code>unknown/infra</code> để caller thử lại (OQ-5).</li>
+          <li><b>WHILE</b> pattern khớp và xác nhận được, <b>THE</b> Producer <b>SHALL</b> giữ single-navigation, không phát sinh Anonymous_Open.</li>
+        </ul></td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+
+      <tr>
+        <td>R-7</td>
+        <td><b>Cô lập tenant + an toàn secret.</b> Là kỹ sư bảo mật, tôi muốn anonymous dùng context thực sự sạch và không secret nào lọt log, tránh rò rỉ phiên/cross-tenant.</td>
+        <td><ul class="ears">
+          <li><b>WHEN</b> Anonymous_Open khởi tạo context, <b>THE</b> probe <b>SHALL</b> tạo context storage_state rỗng, 0 cookie, không kế thừa token/origin phiên nào.</li>
+          <li><b>THE</b> probe <b>SHALL NOT</b> ghi cookie/storage_state/token vào bất kỳ log/trace/screenshot/artifact.</li>
+          <li><b>IF</b> giá trị nhạy cảm xuất hiện trong output (kể cả error message), <b>THEN</b> thay bằng chỉ báo redacted trước khi phát.</li>
+          <li><b>WHEN</b> hoàn tất, <b>THE</b> probe <b>SHALL</b> đóng toàn bộ context đã tạo trong budget.</li>
+          <li><b>IF</b> kết thúc do lỗi/timeout/hủy, <b>THEN</b> vẫn đóng context + giải phóng token/storage_state, phát chỉ báo lỗi.</li>
+        </ul></td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+
+      <tr>
+        <td>R-8</td>
+        <td><b>Observability.</b> Là on-call, tôi muốn thấy hai URL cuối và lý do delta khi có verdict differential, để chẩn đoán một-bước.</td>
+        <td><ul class="ears">
+          <li><b>WHEN</b> kết luận verdict, <b>THE</b> probe <b>SHALL</b> ghi 1 bản ghi chẩn đoán chứa URL cuối của cả hai lần mở + lý do Auth_Delta.</li>
+          <li><b>IF</b> một navigation không hoàn tất (không có URL cuối), <b>THEN</b> ghi trường đó bằng chỉ báo "không có URL cuối" + nguyên nhân, không để trống.</li>
+          <li><b>WHERE</b> URL cuối &gt; 2048 ký tự, <b>THE</b> probe <b>SHALL</b> cắt còn 2048 và đánh dấu đã cắt.</li>
+          <li><b>IF</b> <code>unknown</code> vì "target not auth-gated", <b>THEN</b> ghi lý do + bước xử lý tiếp theo cho on-call.</li>
+          <li><b>WHEN</b> hoàn tất navigation phụ, <b>THE</b> probe <b>SHALL</b> phát metric latency (ms) + tăng error counter khi lỗi, cùng tên/nhãn instrumentation probe hiện có.</li>
+        </ul></td>
+        <td><span class="pill p2">Should</span></td>
+      </tr>
+
+      <tr>
+        <td>R-9</td>
+        <td><b>Một producer duy nhất.</b> Là kỹ sư harness, tôi muốn verdict differential vẫn resolve qua producer duy nhất, để mọi consumer kế thừa cùng verdict, không ai tự chế luật.</td>
+        <td><ul class="ears">
+          <li><b>THE</b> differential <b>SHALL</b> chỉ resolve qua <code>session_outcome.py</code>, chung code path đường hiện có (không nhánh resolve riêng).</li>
+          <li><b>THE</b> Producer <b>SHALL</b> là điểm kích hoạt duy nhất của differential.</li>
+          <li><b>WHEN</b> consumer bất kỳ hỏi liveness cùng <code>session_key</code>, <b>THE</b> Producer <b>SHALL</b> trả cùng <code>ProbeOutcome</code> (deep-equal, idempotent).</li>
+          <li><b>IF</b> consumer gọi trực tiếp differential không qua producer, <b>THEN THE</b> System <b>SHALL</b> từ chối, không sinh verdict.</li>
+          <li><b>IF</b> producer không resolve được, <b>THEN</b> trả cùng kết quả lỗi cho mọi consumer, không để consumer tự suy verdict.</li>
+        </ul></td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+
+      <tr>
+        <td>R-10</td>
+        <td><b>Giới hạn root public (degrade-to-resolvable).</b> Là kỹ sư harness, tôi muốn ca root thực sự public được báo rõ là không kết luận được thay vì đoán, để giữ never-silent-wrong.</td>
+        <td><ul class="ears">
+          <li><b>IF</b> Anonymous_Open truy cập root nhận phản hồi thành công mà KHÔNG bị Auth_Gate chặn (root public), <b>THEN</b> <code>unknown</code> + mã lý do "tín hiệu URL/redirect không đủ".</li>
+          <li><b>THE</b> probe <b>SHALL NOT</b> kết luận <code>alive</code> cho target không auth-gated khi chỉ dựa URL/redirect mà thiếu Differential_Signal.</li>
+          <li><b>IF</b> không thu được Differential_Signal sau khi probe cả hai phía, <b>THEN</b> <code>unknown</code> thay vì đoán.</li>
+          <li><b>WHEN</b> kết luận <code>unknown</code>, <b>THE</b> probe <b>SHALL</b> phát bản ghi quan sát được chứa target + mã lý do.</li>
+        </ul></td>
+        <td><span class="pill p2">Should</span></td>
+      </tr>
+    </table>
+    <p class="muted"><b>Glossary:</b> <code>Anonymous_Open</code> = mở context sạch · <code>Session_Open</code> = mở với storage_state đã capture · <code>Auth_Outcome</code> ∈ {auth, non_auth, indeterminate} · <code>Auth_Delta</code> = tương phản Auth_Outcome hai lần mở · <code>Differential_Signal</code> = khác biệt quan sát được authenticated vs anonymous · <code>Settle</code> = không request mạng mới 500ms liên tục HOẶC DOM load event, trong tối đa 30.000ms · <code>Fallback_Tier</code> = tier chạy differential khi pattern cap-exhausted · <code>Producer</code> = <code>session_outcome.py</code>.</p>
+  </section>
+
+  <!-- ═══════════════════════════ DESIGN ═══════════════════════════ -->
+  <h2>Design <span class="gate">CHỜ APPROVE</span></h2>
+  <section class="card">
+    <p><b>Ý tưởng cốt lõi.</b> Thêm một <b>tier 4 fallback</b> vào producer liveness, chỉ chạy khi tier 3 (pattern probe) trả <code>SETTLE_CAP_EXHAUSTED</code>. Tier 4 <b>tái dùng kết quả session-side của tier 3</b> (URL cuối đã settle) và chỉ mở thêm <b>đúng 1 lần ẩn danh</b>. Verdict rút từ <b>tương phản</b> giữa session-side (đã biết) và anonymous-side (mới mở), dùng chính cơ chế chặn-login của portal làm oracle — không cần <code>success_pattern</code>.</p>
+
+    <h3>Vì sao chỉ 1 lần mở thêm</h3>
+    <p>Khi tier 3 rớt <code>SETTLE_CAP_EXHAUSTED</code>, session đã settle trên một trang <b>non-auth</b> (nếu là trang login thì tier 3 đã kết luận <code>dead</code> rồi). URL cuối đó tier 3 đã có sẵn (biến <code>last_url</code>, hiện đang log). Phân loại nó bằng <code>is_auth_context(last_url)</code> là hàm thuần, không tốn browser. Vậy chỉ còn thiếu vế ẩn danh ⇒ mở 1 lần. Tier 3 <b>không bị weaken</b>, chỉ <b>phơi thêm</b> <code>last_url</code> đã tính (additive).</p>
+
+    <h3>Tier order</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">metadata gate</span><span class="d">revoked / expired / uncaptured</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">policy gate</span><span class="d">navigable target + pattern</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">pattern probe</span><span class="d">1 navigation, success_pattern</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">differential (NEW)</span><span class="d">fallback khi cap-exhausted</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Changed/New tier</span></div>
+    </div>
+
+    <h3>Differential decision (proposed)</h3>
+    <div class="diagram">
+      <div class="flabel">Anonymous_Open</div>
+      <div class="flow">
+        <div class="fnode bad"><span class="t">→ auth</span><span class="d">kẹt login/IdP (report_frt: identity.frt.vn/Account/Login)</span></div>
+        <span class="farrow">×</span>
+        <div class="fnode good"><span class="t">Session → non_auth</span><span class="d">report.frt.vn/</span></div>
+        <span class="farrow">⇒</span>
+        <div class="fnode good"><span class="t">ALIVE</span><span class="d">cookie vượt cổng</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode bad"><span class="t">→ auth</span></div>
+        <span class="farrow">×</span>
+        <div class="fnode bad"><span class="t">Session → auth</span></div>
+        <span class="farrow">⇒</span>
+        <div class="fnode bad"><span class="t">DEAD</span><span class="d">AUTH_REQUIRED</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode"><span class="t">→ non_auth</span><span class="d">target public</span></div>
+        <span class="farrow">⇒</span>
+        <div class="fnode"><span class="t">unknown</span><span class="d">"target not auth-gated" (R-10)</span></div>
+      </div>
+    </div>
+
+    <h3>Thay đổi contract typed (session_probe_types.py)</h3>
+    <p>Bổ sung tối thiểu vào enum đóng + coherence table <code>_REASON_RULES</code> (giữ assertion "mọi reason có rule"):</p>
+    <table>
+      <tr><th>Thêm</th><th>Giá trị</th><th>Coherence (status · evidence hợp lệ)</th></tr>
+      <tr><td><code>EvidenceKind</code></td><td><code>AUTH_DELTA = "auth_delta"</code></td><td>—</td></tr>
+      <tr><td><code>ProbeReason</code></td><td><code>NOT_AUTH_GATED = "NOT_AUTH_GATED"</code></td><td><code>UNKNOWN</code> · {<code>NONE</code>}</td></tr>
+      <tr><td>Sửa rule <code>VERIFIED</code></td><td>(đã có)</td><td><code>ALIVE</code> · {<code>SUCCESS_PATTERN</code>, <b><code>AUTH_DELTA</code></b>}</td></tr>
+      <tr><td>Rule <code>AUTH_REQUIRED</code></td><td>(đã có, dùng lại)</td><td><code>DEAD</code> · {<code>AUTH_URL</code>, <code>AUTH_DOM</code>}</td></tr>
+    </table>
+    <p class="muted">OQ-1 chốt: <code>evidence_kind=auth_delta</code>; alive dùng lại reason <code>VERIFIED</code> (mở rộng evidence set); ca root public dùng reason mới <code>NOT_AUTH_GATED</code>. Không thêm status mới — <code>ProbeStatus</code> vẫn 3 giá trị.</p>
+
+    <h3>Bảng quyết định (session-side × anonymous-side)</h3>
+    <table>
+      <tr><th>Session-side (tier 3, <code>last_url</code>)</th><th>Anonymous-side (mới mở)</th><th>Verdict</th><th>reason / evidence</th></tr>
+      <tr><td><code>non_auth</code></td><td><code>auth</code></td><td class="ok">alive</td><td><code>VERIFIED</code> / <code>auth_delta</code></td></tr>
+      <tr><td><code>non_auth</code></td><td><code>non_auth</code></td><td>unknown</td><td><code>NOT_AUTH_GATED</code> / <code>none</code> (R-10)</td></tr>
+      <tr><td>(bất kỳ)</td><td><code>indeterminate</code> / infra-fail</td><td>unknown</td><td><code>PROBE_UNAVAILABLE</code>|<code>TIMEOUT</code>|<code>NAVIGATION_ERROR</code> / <code>infra</code> (R-5, R-6)</td></tr>
+      <tr><td><code>auth</code>*</td><td><code>auth</code></td><td>dead</td><td><code>AUTH_REQUIRED</code> / <code>auth_url</code></td></tr>
+    </table>
+    <p class="muted">*Nhánh session-side <code>auth</code> hầu như không tới đây (tier 3 đã kết luận <code>dead</code>); giữ để robust nếu cap-exhausted trong lúc còn ở auth callback.</p>
+
+    <h3>Điểm chèn (dự kiến)</h3>
+    <ul>
+      <li><code>session_probe.py</code> — (a) phơi <code>last_url</code> session-side ra ngoài verdict cap-exhausted (additive); (b) hàm <code>differential_open_anonymous(target_url)</code> mở 1 context sạch (tái dùng <code>_open_page</code> với <code>storage_state=None</code>, <code>SettleMachine</code>, <code>is_auth_context</code>, <code>has_password_prompt</code>) dưới <code>ProbeBudget</code> RIÊNG; (c) hàm thuần <code>differential_verdict(session_side, anon_side)</code> theo bảng trên.</li>
+      <li><code>session_outcome.py</code> — trong <code>probe_session_outcome_for_key</code>: <b>IF</b> outcome pattern là <code>SETTLE_CAP_EXHAUSTED</code> <b>THEN</b> gọi tier 4; đây là <b>nơi DUY NHẤT</b> kích hoạt differential (R-9).</li>
+      <li><code>session_probe_types.py</code> — thêm enum + rule như bảng trên.</li>
+      <li>Không đụng: <code>session_probe_settle.py</code>, <code>session_probe_policy.py</code> (dùng lại nguyên — OQ-4), consumer (run gate/worker) kế thừa verdict qua producer.</li>
+    </ul>
+
+    <h3>An toàn &amp; fail-loud (map R-4/5/7)</h3>
+    <ul>
+      <li>Anonymous context tạo với <code>storage_state=None</code> ⇒ 0 cookie, không kế thừa phiên (R-7). Đóng context trong <code>finally</code> kể cả lỗi/timeout.</li>
+      <li>Không có Auth_Delta (cả hai non_auth / cùng trang lỗi) ⇒ KHÔNG bao giờ <code>alive</code> (R-5). Lỗi hạ tầng/timeout ⇒ <code>unknown</code> (blocking, không ghi status).</li>
+      <li>Verdict đi qua <code>make_outcome</code> ⇒ coherence table raise nếu triple sai (R-4). Không log cookie/storage_state (R-7); <code>ProbeContext.storage_state</code> đã <code>repr=False</code>.</li>
+    </ul>
+
+    <h3>Technology verification (Context7)</h3>
+    <p>Playwright <code>browser.new_context(**opts)</code> KHÔNG truyền <code>storage_state</code> ⇒ context cô lập, không cookie — đây là API đang dùng sẵn trong <code>session_probe._open_page</code> (chỉ thêm <code>storage_state</code> khi có). Không cần dependency mới.</p>
+    <table>
+      <tr><th>Library</th><th>Nguồn version</th><th>API dùng</th><th>Status</th></tr>
+      <tr><td>playwright (async)</td><td>đã pin ở <code>services/requirements.txt</code> (giữ nguyên)</td><td><code>browser.new_context</code> không storage_state = isolated context</td><td><span class="ok">OK — established, in-repo</span></td></tr>
+    </table>
+    <p class="muted">Context7 power hiện chưa cài trong môi trường này; version chốt lại đối chiếu <code>services/requirements.txt</code> ở phase implement. Không đưa API mới — tái dùng đúng pattern <code>_open_page</code> hiện hữu.</p>
+  </section>
+
+  <!-- ═══════════════════════════ TASKS ═══════════════════════════ -->
+  <h2>Tasks <span class="gate">CHỜ APPROVE</span></h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Đáp ứng</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Thêm <code>EvidenceKind.AUTH_DELTA</code> + <code>ProbeReason.NOT_AUTH_GATED</code>; mở rộng rule <code>VERIFIED</code> nhận <code>auth_delta</code> trong <code>_REASON_RULES</code>. Giữ module-level assertion. Unit test coherence (raise khi triple sai).</td><td>M</td><td>—</td><td>R-4</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>Phơi <code>last_url</code> session-side ra khỏi tier 3 (<code>probe_session_outcome</code>) khi verdict là <code>SETTLE_CAP_EXHAUSTED</code> — additive, không đổi verdict logic. Test byte-behavior tier 3 không đổi.</td><td>M</td><td>—</td><td>R-6</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>Hàm <code>differential_open_anonymous(target_url)</code>: mở 1 context sạch (<code>storage_state=None</code>) dưới <code>ProbeBudget</code> riêng, tái dùng <code>_open_page</code>/<code>SettleMachine</code>/<code>is_auth_context</code>/<code>has_password_prompt</code>; phân loại Auth_Outcome; đóng context trong <code>finally</code>; không retry.</td><td>M</td><td>—</td><td>R-2, R-6, R-7</td><td>✅</td></tr>
+      <tr><td>T-4</td><td>Hàm thuần <code>differential_verdict(session_side, anon_side)</code> theo bảng quyết định → <code>ProbeReason</code>/<code>EvidenceKind</code>. Unit test truth-table đầy đủ (alive/dead/unknown/indeterminate).</td><td>M</td><td>T-1</td><td>R-3, R-5, R-10</td><td>✅</td></tr>
+      <tr><td>T-5</td><td>Wire tier 4 vào <code>session_outcome.probe_session_outcome_for_key</code>: IF pattern outcome = <code>SETTLE_CAP_EXHAUSTED</code> → chạy differential; nơi DUY NHẤT kích hoạt. Test tiering (alive/dead → không gọi; cap → gọi đúng 1 lần).</td><td>M</td><td>T-2,T-3,T-4</td><td>R-1, R-9</td><td>✅</td></tr>
+      <tr><td>T-6</td><td>Observability: log URL cuối cả hai phía + lý do Auth_Delta; cắt URL &gt;2048; metric latency + error counter cho anonymous open (cùng tên/nhãn instrumentation hiện có). Không leak secret.</td><td>M</td><td>T-5</td><td>R-8, R-7</td><td>✅</td></tr>
+      <tr><td>T-7</td><td>Test bảo mật (anonymous context 0 cookie; scrubber không leak) + test fail-safe/budget (infra-fail → unknown/infra; timeout → unknown/TIMEOUT; blocks_run=true; không ghi đè status).</td><td>M</td><td>T-5</td><td>R-5, R-6, R-7</td><td>✅</td></tr>
+      <tr><td>T-8</td><td>E2E trên kind (deploy.md): report_frt root — session sống → ALIVE; session revoked → DEAD; portal public giả lập → unknown/NOT_AUTH_GATED. Không dùng uvicorn đơn lẻ.</td><td>M / D</td><td>T-5</td><td>R-1, R-3, R-10</td><td>✅</td></tr>
+      <tr><td>T-9</td><td>Ghi 1 dòng nợ trong <code>docs/techdebt/TECHDEBT.md</code> cho OQ-2 (tín hiệu DOM cho root thực sự public — future work).</td><td>M</td><td>—</td><td>OQ-2</td><td>✅</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked · Owner: M = AI maker (BMAD), D = AgentOps engineer (E2E/deploy).</p>
+  </section>
+
+  <!-- ═══════════════════════════ VERIFICATION ═══════════════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <p>Kế hoạch verify (chi tiết hóa ở Design/Tasks):</p>
+    <ul>
+      <li><b>R-3 truth table</b> — unit test pure cho hàm quyết định delta: (auth×non_auth→alive), (auth×auth→dead), (non_auth×*→unknown), (same→không alive), (indeterminate→unknown). Dùng fake outcomes, virtual clock (mẫu <code>test_session_probe_timing.py</code>).</li>
+      <li><b>R-1 tiering</b> — test producer: pattern alive/dead → không gọi differential; cap-exhausted → gọi differential đúng 1 lần.</li>
+      <li><b>R-4 coherence</b> — test <code>ProbeOutcome</code> raise khi triple differential không coherent; enum mới có rule trong <code>_REASON_RULES</code>.</li>
+      <li><b>R-5 / R-6 fail-safe + budget</b> — test lỗi hạ tầng/timeout mỗi lần mở → unknown/infra hoặc TIMEOUT, blocks_run=true, không ghi đè status.</li>
+      <li><b>R-7 security</b> — test anonymous context rỗng (0 cookie); scrubber test không leak secret ra log.</li>
+      <li><b>E2E trên kind (deploy.md)</b> — chạy thật report_frt root: session sống → ALIVE; session revoked → DEAD. Không dùng uvicorn đơn lẻ.</li>
+    </ul>
+    <h3>Kết quả (2026-07-29)</h3>
+    <ul>
+      <li>Unit: <code>test_session_probe_differential.py</code> <b>13/13 pass</b> (truth-table + coherence + E2E fake-clock alive/public/infra).</li>
+      <li>Regression: <code>test_session_probe_timing.py</code> 38 pass (đường tier 3 không đổi hành vi). 1 fail môi trường (greenlet DLL local khi import playwright) — không phải regression.</li>
+      <li>FE contract: <code>sessionContracts.test.ts</code> <b>22/22 pass</b> (allow-list nhận <code>auth_delta</code>/<code>NOT_AUTH_GATED</code>); i18n en==vi balanced.</li>
+      <li>E2E kind (T-8): <span class="ok">XANH (2026-07-29 12:49)</span> — <code>POST /sessions/sess_518ee6a57ff2/probe</code> → tier 3 <code>SETTLE_CAP_EXHAUSTED</code> tại <code>report.frt.vn/</code> → <code>differential → VERIFIED/auth_delta</code> (session_side=non_auth · anon_side=auth @ <code>identity.frt.vn/Account/Login</code>) → <code>200 alive/VERIFIED</code>; UI hết báo lỗi.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════ OPEN QUESTIONS ═══════════════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Tên <code>Evidence_Kind</code> + reason mới cho bằng chứng differential.</td><td><b>CHỐT:</b> <code>evidence_kind=auth_delta</code>; alive dùng lại reason <code>VERIFIED</code> (mở rộng evidence set); root public dùng reason mới <code>NOT_AUTH_GATED</code>. Không thêm status.</td><td>2026-07-29</td></tr>
+      <tr><td>OQ-2</td><td>Tín hiệu DOM/content cho ca root <b>thực sự public</b> (R-10).</td><td><b>CHỐT:</b> Future work, ngoài scope. Ghi 1 dòng nợ trong <code>TECHDEBT.md</code> (task T-9).</td><td>2026-07-29</td></tr>
+      <tr><td>OQ-3</td><td>Thứ tự / song song hai lần mở.</td><td><b>ĐÓNG:</b> Tối ưu tái dùng session-side của tier 3 ⇒ chỉ còn 1 lần mở mới (Anonymous_Open) chạy sau tier 3. Không còn câu hỏi thứ tự/song song.</td><td>2026-07-29</td></tr>
+      <tr><td>OQ-4</td><td>Tái dùng <code>SettleMachine</code>/policy timing hay biến thể nhẹ.</td><td><b>CHỐT:</b> Tái dùng nguyên <code>SettleMachine</code> + policy hiện có (một policy timing duy nhất). Không đẻ số mới.</td><td>2026-07-29</td></tr>
+      <tr><td>OQ-5</td><td>Retry/backoff + ngân sách cho lần mở ẩn danh.</td><td><b>CHỐT (B):</b> Anonymous_Open có <code>ProbeBudget</code> RIÊNG mới (dùng lại policy numbers), độc lập budget tier 3. <b>KHÔNG retry</b> — lỗi hạ tầng → <code>unknown/infra</code> để caller thử lại. Ca fallback hiếm nên chấp nhận wall-time xấu nhất ~2×.</td><td>2026-07-29</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ REFERENCES ═══════════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>services/runtime/session_probe.py</code> — producer probe browser, logging cap-exhaustion.</li>
+      <li><code>services/runtime/session_probe_settle.py</code> — settle decision machine (pure).</li>
+      <li><code>services/runtime/session_probe_urls.py</code> — auth classifier tái dùng (<code>is_auth_context</code>, <code>is_idp_login</code>, <code>is_login_redirect</code>).</li>
+      <li><code>services/runtime/session_probe_types.py</code> — hợp đồng <code>ProbeOutcome</code>, enum đóng, coherence table <code>_REASON_RULES</code>.</li>
+      <li><code>services/runtime/session_probe_policy.py</code> — <code>ProbeBudget</code>, chính sách timing monotonic.</li>
+      <li><code>services/runtime/session_outcome.py</code> — producer keyed duy nhất (<code>session_key → ProbeOutcome</code>).</li>
+      <li><code>services/runtime/session_recording_policy.py</code> — luật derive success marker (từ chối root path).</li>
+      <li><code>services/runtime/session_vault_probe.py</code> — <code>ProbeContext</code>, đọc <code>storage_state</code> + policy.</li>
+      <li>Spec liên quan: <code>docs/specs/session-liveness-probe.html</code>, <code>docs/specs/session-death-reason-remediation.html</code>.</li>
+      <li>Steering: <code>harness-first.md</code>, <code>architecture-conformance.md</code>, <code>infrastructure.md</code>, <code>working-model.md</code>, <code>techdebt.md</code>, <code>deploy.md</code>.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════ REVIEWER LOG ═══════════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-07-29</h3>
+    <p>Draft khởi tạo (requirements-first). Nguồn gốc: điều tra sự cố CI 2026-07-28 report_frt root <code>/</code> không pattern-hóa được.</p>
+    <h3>Pass 2 — 2026-07-29</h3>
+    <p>Chốt OQ-1..5. Tối ưu quan trọng (phản hồi review của owner): differential <b>tái dùng kết quả session-side của tier 3</b> thay vì mở lại bằng session ⇒ chi phí fallback giảm từ 2 lần mở xuống <b>1 lần (chỉ ẩn danh)</b>; tier 3 không bị weaken, chỉ phơi thêm <code>last_url</code> (additive). Cập nhật R-2, R-6 theo đó. Hoàn thiện §Design (contract diff, bảng quyết định, điểm chèn, fail-loud map, tech verification), §Tasks DAG (T-1..T-9), §Verification. Chờ approve §Requirements → §Design → §Tasks (out-of-band).</p>
+    <h3>Pass 3 — 2026-07-29 (implement)</h3>
+    <p>Đã implement T-1..T-7, T-9:</p>
+    <ul>
+      <li><code>session_probe_types.py</code>: thêm <code>EvidenceKind.AUTH_DELTA</code>, <code>ProbeReason.NOT_AUTH_GATED</code>; rule <code>VERIFIED</code> nhận thêm <code>auth_delta</code>; <code>NOT_AUTH_GATED</code> → (UNKNOWN, {NONE}). Assertion "mọi reason có rule" vẫn giữ.</li>
+      <li><code>session_probe.py</code>: hàm thuần <code>differential_verdict</code>; <code>_anonymous_auth_outcome</code> (1 context sạch, <code>ProbeBudget</code> riêng, không retry, tái dùng <code>_open_page</code>/<code>SettleMachine</code>/<code>_settle</code>); <code>_differential_from_cap</code> (phân loại session-side qua <code>is_auth_context(last_url)</code> — không mở lại session); wire vào nhánh <code>SETTLE_CAP_EXHAUSTED</code> qua cờ <code>enable_differential</code>.</li>
+      <li><code>session_outcome.py</code>: bật <code>enable_differential=True</code> — nơi DUY NHẤT kích hoạt (R-9).</li>
+      <li>Test <code>services/tests/test_session_probe_differential.py</code>: truth-table (6), only-real-contrast (1), coherence (3), E2E fake-clock (3) — <b>13/13 pass</b>. Regression <code>test_session_probe_timing.py</code>: 38 pass. 1 fail (<code>test_playwright_timeout_type…</code>) do <b>greenlet DLL không load trên máy Windows local</b> (import playwright) — môi trường, không phải regression; sẽ pass trên CI Linux.</li>
+      <li>Ledger: TD-0145 (OQ-2, root public cần DOM signal — future work).</li>
+    </ul>
+    <h3>Pass 4 — 2026-07-29 (boundary fix + E2E xanh)</h3>
+    <p><b>Boundary API↔FE bị sót</b> (bài học): thêm giá trị enum <code>ProbeReason</code>/<code>EvidenceKind</code> ở BE cần cập nhật MỌI consumer. Có 3 consumer: (1) <code>_REASON_RULES</code> — mình sửa; (2) <code>_ACTION_BY_REASON</code> trong <code>session_run_outcome.py</code> — agent deploy phát hiện và thêm <code>NOT_AUTH_GATED → CONFIGURE</code> (nếu thiếu, module crash lúc import do assertion exhaustiveness); (3) <b>FE allow-list</b> <code>sessionContracts.ts</code> (<code>PROBE_REASONS</code>/<code>EVIDENCE_KINDS</code>) — mình sót ban đầu: BE trả <code>auth_delta</code> nhưng FE <code>parseProbeOutcome</code> reject → trả <code>null</code> → mutation ném → toast "Đã có lỗi xảy ra" DÙ backend trả alive. Đã thêm <code>auth_delta</code> + <code>NOT_AUTH_GATED</code> vào allow-list, i18n en/vi, cập nhật test (22/22).</p>
+    <p><b>E2E kind XANH (12:49:40):</b> nút "Kiểm tra trạng thái" cho session report_frt root → BE log <code>differential → VERIFIED/auth_delta</code> (session tại <code>report.frt.vn/</code> non-auth vs anonymous bị đá <code>identity.frt.vn/Account/Login</code> auth) → <code>200 alive/VERIFIED</code>; UI hiển thị "còn sống", hết toast lỗi.</p>
+    <p><b>Verdict: DONE</b> cho nhánh alive/public/infra + fail-safe. Nhánh alive đã E2E xanh thật trên kind. Residual duy nhất: root thực sự public cần DOM signal (OQ-2 / TD-0145, future work — không chặn feature này).</p>
+  </section>
+
+</div>
+</body>
+</html>

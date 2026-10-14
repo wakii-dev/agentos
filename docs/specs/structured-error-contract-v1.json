@@ -1,0 +1,199 @@
+{
+  "schema_version": 1,
+  "status": "frozen_for_slice_1",
+  "problem_type_base": "/problems/",
+  "content_type": "application/problem+json",
+  "localization_policy": "hybrid",
+  "resume_policy": "revalidate_and_render_fresh_message",
+  "auth_policy": "normalize_contract_preserve_existing_redirect_behavior",
+  "legacy_removal_policy": "minimum_one_production_release_or_14_days_representative_traffic",
+  "registry_owner": "domain_owner",
+  "categories": [
+    "validation",
+    "workflow_contract",
+    "permission",
+    "configuration",
+    "dependency",
+    "conflict",
+    "system"
+  ],
+  "problem_schema": {
+    "required": [
+      "type",
+      "title",
+      "status",
+      "detail",
+      "instance",
+      "code",
+      "category",
+      "retryable",
+      "trace_id"
+    ],
+    "expected_error_required": [
+      "location",
+      "context",
+      "resolution"
+    ],
+    "properties": {
+      "type": "relative URI /problems/{slug}",
+      "title": "stable localized summary for the problem type",
+      "status": "HTTP status duplicated in the response body",
+      "detail": "safe occurrence-specific text; never debugging detail",
+      "instance": "opaque relative occurrence URI",
+      "code": "stable UPPER_SNAKE_CASE machine contract",
+      "category": "one of categories[]",
+      "location": {
+        "scope": "required",
+        "phase": "optional stable identifier",
+        "resource_id": "optional tenant-scoped identifier",
+        "agent_id": "optional tenant-scoped identifier",
+        "operation_id": "optional tenant-scoped identifier",
+        "field": "optional semantic field name",
+        "json_pointer": "optional RFC 6901 pointer"
+      },
+      "context": {
+        "phase_label": "optional safe localized label",
+        "agent_name": "optional safe tenant-scoped display name",
+        "step_name": "optional safe localized step label",
+        "step_task": "optional safe text describing the step mission"
+      },
+      "resolution": {
+        "detail": "text-only explanation of what the user should inspect or correct"
+      },
+      "retryable": "boolean; true only when retry is safe",
+      "trace_id": "opaque correlation identifier",
+      "errors": "optional homogeneous validation issue array"
+    },
+    "forbidden_response_content": [
+      "stack_trace",
+      "sql_or_database_details",
+      "secret_or_credential",
+      "internal_host_or_absolute_machine_path",
+      "raw_third_party_response",
+      "cross_tenant_identifier",
+      "executable_ui_action",
+      "router_target"
+    ]
+  },
+  "registry_seed": [
+    {
+      "code": "VALIDATION_ERROR",
+      "type": "/problems/validation-error",
+      "category": "validation",
+      "default_status": 422,
+      "retryable": false,
+      "safe_title_vi": "Thông tin chưa hợp lệ",
+      "safe_title_en": "Invalid information"
+    },
+    {
+      "code": "WORKFLOW_CONTRACT_INVALID",
+      "type": "/problems/workflow-contract-invalid",
+      "category": "workflow_contract",
+      "default_status": 422,
+      "retryable": false,
+      "safe_title_vi": "Quy trình chưa hoàn chỉnh",
+      "safe_title_en": "Workflow is incomplete"
+    },
+    {
+      "code": "PERMISSION_DENIED",
+      "type": "/problems/permission-denied",
+      "category": "permission",
+      "default_status": 403,
+      "retryable": false,
+      "safe_title_vi": "Bạn không có quyền thực hiện thao tác này",
+      "safe_title_en": "You do not have permission to perform this action"
+    },
+    {
+      "code": "CONFIGURATION_REQUIRED",
+      "type": "/problems/configuration-required",
+      "category": "configuration",
+      "default_status": 409,
+      "retryable": false,
+      "safe_title_vi": "Hệ thống chưa được cấu hình đầy đủ",
+      "safe_title_en": "System configuration is incomplete"
+    },
+    {
+      "code": "DEPENDENCY_UNAVAILABLE",
+      "type": "/problems/dependency-unavailable",
+      "category": "dependency",
+      "default_status": 503,
+      "retryable": true,
+      "safe_title_vi": "Dịch vụ phụ trợ tạm thời không phản hồi",
+      "safe_title_en": "A dependency is temporarily unavailable"
+    },
+    {
+      "code": "RESOURCE_CONFLICT",
+      "type": "/problems/resource-conflict",
+      "category": "conflict",
+      "default_status": 409,
+      "retryable": false,
+      "safe_title_vi": "Dữ liệu đã thay đổi",
+      "safe_title_en": "The resource has changed"
+    },
+    {
+      "code": "INTERNAL_ERROR",
+      "type": "/problems/internal-error",
+      "category": "system",
+      "default_status": 500,
+      "retryable": true,
+      "safe_title_vi": "Hệ thống không hoàn tất được yêu cầu",
+      "safe_title_en": "The system could not complete the request"
+    }
+  ],
+  "team_creation_acceptance_matrix": [
+    {
+      "scenario": "missing_source_or_column",
+      "phases": ["recruit", "propose", "trial", "activate"],
+      "required_message_parts": ["phase", "agent", "step", "step_task", "error", "resolution"],
+      "resolution_intent": "check the source and select an existing compatible column"
+    },
+    {
+      "scenario": "invalid_agent_spec",
+      "phases": ["propose", "orchestrate", "trial"],
+      "required_message_parts": ["phase", "agent", "step", "step_task", "field", "error", "resolution"],
+      "resolution_intent": "identify the invalid field and explain the accepted value"
+    },
+    {
+      "scenario": "invalid_graph",
+      "phases": ["orchestrate", "trial", "activate"],
+      "required_message_parts": ["phase", "step", "step_task", "error", "resolution"],
+      "resolution_intent": "explain which graph relationship is invalid and what valid relationship is required"
+    },
+    {
+      "scenario": "ai_unavailable",
+      "phases": ["recruit", "propose"],
+      "required_message_parts": ["phase", "error", "resolution"],
+      "resolution_intent": "explain whether the user should retry later or ask the administrator to configure AI"
+    },
+    {
+      "scenario": "trial_not_ready",
+      "phases": ["trial"],
+      "required_message_parts": ["phase", "agent", "step", "step_task", "error", "resolution"],
+      "resolution_intent": "list upstream issues and explain what must be corrected before another trial"
+    },
+    {
+      "scenario": "activation_blocked",
+      "phases": ["activate"],
+      "required_message_parts": ["phase", "agent", "step", "step_task", "error", "resolution"],
+      "resolution_intent": "reuse the same issue source and correction guidance as trial"
+    },
+    {
+      "scenario": "unexpected_system_error",
+      "phases": ["recruit", "propose", "orchestrate", "trial", "activate"],
+      "required_message_parts": ["phase", "error", "resolution", "trace_id"],
+      "resolution_intent": "give safe retry guidance when allowed and provide the trace id"
+    },
+    {
+      "scenario": "stale_operation_context",
+      "phases": ["propose", "orchestrate", "trial", "activate"],
+      "required_message_parts": ["phase", "error", "resolution"],
+      "resolution_intent": "ask the user to refresh or revalidate without displaying stale agent or step text"
+    }
+  ],
+  "security_review": {
+    "safe_by_default": true,
+    "unknown_exception_policy": "log full cause server-side and return INTERNAL_ERROR",
+    "metrics_label_allowlist": ["code", "category", "status", "route_template", "source"],
+    "metrics_label_denylist": ["detail", "tenant_id", "resource_id", "agent_id", "operation_id", "trace_id"]
+  }
+}

@@ -1,0 +1,111 @@
+"""Domain-pack integration endpoints — tax-domain URLs + per-tenant overrides.
+
+Carved VERBATIM out of ``config_infra`` by MR !394 Package 4P so the TLS/browser
+config owner fits the mandatory 500-LOC gate before Package 4A adds the shared TLS
+context policy. Nothing about behaviour changed: every accessor still reads
+``os.environ`` at CALL time, the tenant_config read stays lazy-imported and
+fail-safe, and every default is the same literal as before.
+
+This module is part of the CONFIG HOME (it is on the ``os.environ`` allowlist in
+``scripts/lint-guardrails.sh``, ``services/tests/test_sot_guard.py`` and
+``services/tests/test_config_sot_p5_clean.py``). ``config_infra`` re-exports every
+public name below, so both the pre-split import path
+(``from services.api.config_infra import get_bi_url_for_tenant``) and the
+``services.api.config`` surface keep working unchanged.
+"""
+from __future__ import annotations
+
+import os
+
+# ── Tax-domain endpoints (per-chain BI / CQT portal URLs; B7 audit) ──────────
+# Domain-pack infra URLs. Centralized so the tax_reconciliation pack reads them
+# through the config home instead of scattered module-level ``os.environ``.
+# Defaults are the exact prior literals.
+
+
+def get_bi_base_url(default: str = "https://bi.fptshop.com.vn") -> str:
+    """BI portal base URL (``AGENTOPS_BI_BASE_URL``)."""
+    return os.environ.get("AGENTOPS_BI_BASE_URL", default)
+
+
+def get_bi_report_path(default: str = "/MIS/FAF/FAF001.aspx") -> str:
+    """BI FAF report path (``AGENTOPS_BI_REPORT_PATH``)."""
+    return os.environ.get("AGENTOPS_BI_REPORT_PATH", default)
+
+
+def get_bi_export_timeout_ms(default: int = 3600000) -> int:
+    """BI export wait ceiling in ms (``AGENTOPS_BI_EXPORT_TIMEOUT_MS``)."""
+    return int(os.environ.get("AGENTOPS_BI_EXPORT_TIMEOUT_MS", str(default)))
+
+
+def get_fptshop_bi_url(
+    default: str = "https://bi.fptshop.com.vn/MIS/FAF/FAF001.aspx",
+) -> str:
+    """FPTShop BI report URL (``AGENTOPS_FPTSHOP_BI_URL``)."""
+    return os.environ.get("AGENTOPS_FPTSHOP_BI_URL", default)
+
+
+def get_longchau_bi_url(
+    default: str = "https://bi.longchau.com.vn/MIS/FAF/FAF001.aspx",
+) -> str:
+    """Long Châu BI report URL (``AGENTOPS_LONGCHAU_BI_URL``)."""
+    return os.environ.get("AGENTOPS_LONGCHAU_BI_URL", default)
+
+
+def get_cqt_base_url(default: str = "https://hoadondientu.gdt.gov.vn") -> str:
+    """Tax authority (CQT) portal base URL (``AGENTOPS_CQT_BASE_URL``). NOTE: the
+    chain configs historically defaulted with a trailing slash — they pass their
+    own ``default`` so this accessor preserves each caller's exact prior literal."""
+    return os.environ.get("AGENTOPS_CQT_BASE_URL", default)
+
+
+def get_einvoice_portal_origin(default: str = "https://einvoice-app.frt.vn") -> str:
+    """E-invoice portal origin (``AGENTOPS_EINVOICE_PORTAL_ORIGIN``)."""
+    return os.environ.get("AGENTOPS_EINVOICE_PORTAL_ORIGIN", default)
+
+
+# ── Per-tenant integration URLs (sot-closeout A1, §3 Part A) ─────────────────
+# Tenant_config-overridable wrappers over the env accessors above: a tenant may
+# point a chain client at its own endpoint via ``integration.<name>_url`` (admin-
+# tunable, no redeploy), defaulting to the env/code value. The tenant_config read
+# is lazy-imported (keeps this module DB-free at import) and fail-safe — any error
+# falls back to the env default, so a chain client always resolves a URL.
+
+
+def _integration_url(name: str, env_default: str, tenant_id: str | None) -> str:
+    if not tenant_id:
+        return env_default
+    try:
+        from .config_tunables import integration_url
+        return integration_url(name, env_default, tenant_id)
+    except Exception:  # noqa: BLE001 - fail-safe: config read error → env default
+        return env_default
+
+
+def get_bi_url_for_tenant(tenant_id: str | None = None, default: str | None = None) -> str:
+    """BI base URL, tenant_config-overridable (``integration.bi_url``)."""
+    return _integration_url("bi", default if default is not None else get_bi_base_url(), tenant_id)
+
+
+def get_fptshop_bi_url_for_tenant(tenant_id: str | None = None) -> str:
+    """FPTShop BI report URL, tenant_config-overridable (``integration.fptshop_bi_url``)."""
+    return _integration_url("fptshop_bi", get_fptshop_bi_url(), tenant_id)
+
+
+def get_longchau_bi_url_for_tenant(tenant_id: str | None = None) -> str:
+    """Long Châu BI report URL, tenant_config-overridable (``integration.longchau_bi_url``)."""
+    return _integration_url("longchau_bi", get_longchau_bi_url(), tenant_id)
+
+
+def get_cqt_base_url_for_tenant(
+    tenant_id: str | None = None,
+    default: str = "https://hoadondientu.gdt.gov.vn/",
+) -> str:
+    """CQT (tax authority) portal base URL, tenant_config-overridable
+    (``integration.cqt_url``). The ``default`` mirrors each chain's prior literal."""
+    return _integration_url("cqt", get_cqt_base_url(default=default), tenant_id)
+
+
+def get_einvoice_portal_origin_for_tenant(tenant_id: str | None = None) -> str:
+    """E-invoice portal origin, tenant_config-overridable (``integration.einvoice_portal_url``)."""
+    return _integration_url("einvoice_portal", get_einvoice_portal_origin(), tenant_id)

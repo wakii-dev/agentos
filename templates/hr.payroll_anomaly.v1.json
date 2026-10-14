@@ -1,0 +1,114 @@
+{
+  "$schema": "https://ho-agentops/dsl/v2.json",
+  "id": "hr.payroll_anomaly.v1",
+  "name": "HR Payroll Anomaly Detection",
+  "description": "Detect payroll anomalies: salary band deviation, overtime violations, duplicate payments, PIT calculation errors.",
+  "version": "1.0.0",
+  "domain": "hr",
+  "owner_role": "hr.lead",
+  "approver_role": "hr.approver",
+  "inputs": [
+    {
+      "name": "period",
+      "type": "string",
+      "required": true,
+      "description": "Payroll period in YYYY-MM format."
+    },
+    {
+      "name": "payroll_file",
+      "type": "file",
+      "accept": [".xlsx", ".csv"],
+      "required": true,
+      "description": "Payroll export from HRIS system."
+    },
+    {
+      "name": "salary_bands_file",
+      "type": "file",
+      "accept": [".xlsx", ".csv"],
+      "required": false,
+      "description": "Salary band reference table by grade."
+    },
+    {
+      "name": "column_map",
+      "type": "json",
+      "required": false,
+      "description": "Optional column-mapping overrides for HRIS format."
+    }
+  ],
+  "steps": [
+    {
+      "id": "transform_payroll",
+      "type": "action",
+      "title": "Normalize payroll data",
+      "activity": "transform_payroll",
+      "capability": "hr.payroll.transform",
+      "depends_on": [],
+      "inputs": {
+        "run_id": "${run_id}",
+        "payroll_file": "${payroll_file}",
+        "column_map": "${column_map}",
+        "actor": "${initiator}",
+        "roles": ["hr.operator"]
+      },
+      "outputs": ["normalized_payroll"]
+    },
+    {
+      "id": "detect_anomalies",
+      "type": "action",
+      "title": "Run anomaly detectors",
+      "activity": "detect_payroll_anomalies",
+      "capability": "hr.payroll.detect",
+      "depends_on": ["transform_payroll"],
+      "inputs": {
+        "run_id": "${run_id}",
+        "payroll_data": "${normalized_payroll}",
+        "salary_bands_file": "${salary_bands_file}",
+        "period": "${period}",
+        "actor": "${initiator}",
+        "roles": ["hr.operator"]
+      },
+      "outputs": ["anomaly_results"]
+    },
+    {
+      "id": "generate_report",
+      "type": "action",
+      "title": "Generate anomaly report",
+      "activity": "generate_payroll_report",
+      "capability": "hr.payroll.report",
+      "depends_on": ["detect_anomalies"],
+      "inputs": {
+        "run_id": "${run_id}",
+        "results": "${anomaly_results}",
+        "period": "${period}",
+        "actor": "${initiator}",
+        "roles": ["hr.operator"]
+      },
+      "outputs": ["report_artifact"]
+    },
+    {
+      "id": "approval",
+      "type": "approval",
+      "title": "HR Lead reviews anomaly report",
+      "depends_on": ["generate_report"],
+      "approver_role": "hr.approver",
+      "inputs": {
+        "run_id": "${run_id}",
+        "report": "${report_artifact}",
+        "actor": "${initiator}"
+      },
+      "outputs": ["approval_decision"]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "report_artifact",
+      "type": "file",
+      "description": "JSON report of detected payroll anomalies."
+    },
+    {
+      "name": "approval_decision",
+      "type": "enum",
+      "values": ["approved", "rejected", "needs_revision"]
+    }
+  ]
+}

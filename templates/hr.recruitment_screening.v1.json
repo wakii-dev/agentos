@@ -1,0 +1,87 @@
+{
+  "$schema": "https://ho-agentops/dsl/v2.json",
+  "id": "hr.recruitment_screening.v1",
+  "name": "HR Recruitment Screening",
+  "description": "Screen candidates against job requirements: skills match, experience, salary budget.",
+  "version": "1.0.0",
+  "domain": "hr",
+  "owner_role": "hr.lead",
+  "approver_role": "hr.approver",
+  "inputs": [
+    {
+      "name": "position",
+      "type": "string",
+      "required": true,
+      "description": "Position title being recruited."
+    },
+    {
+      "name": "candidates_file",
+      "type": "file",
+      "accept": [".xlsx", ".csv"],
+      "required": true,
+      "description": "Candidate list export from ATS."
+    },
+    {
+      "name": "jd_requirements",
+      "type": "json",
+      "required": true,
+      "description": "Job requirements: {required_skills: [], min_experience: N, budget_max: N}"
+    }
+  ],
+  "steps": [
+    {
+      "id": "transform_candidates",
+      "type": "action",
+      "title": "Normalize candidate data",
+      "activity": "transform_candidates",
+      "capability": "hr.recruitment.transform",
+      "depends_on": [],
+      "inputs": {
+        "run_id": "${run_id}",
+        "candidates_file": "${candidates_file}",
+        "actor": "${initiator}",
+        "roles": ["hr.operator"]
+      },
+      "outputs": ["normalized_candidates"]
+    },
+    {
+      "id": "screen",
+      "type": "action",
+      "title": "Screen candidates against requirements",
+      "activity": "screen_candidates",
+      "capability": "hr.recruitment.screen",
+      "depends_on": ["transform_candidates"],
+      "inputs": {
+        "run_id": "${run_id}",
+        "candidates": "${normalized_candidates}",
+        "requirements": "${jd_requirements}",
+        "actor": "${initiator}",
+        "roles": ["hr.operator"]
+      },
+      "outputs": ["screening_result"]
+    },
+    {
+      "id": "generate_report",
+      "type": "action",
+      "title": "Generate screening report",
+      "activity": "generate_screening_report",
+      "capability": "hr.recruitment.report",
+      "depends_on": ["screen"],
+      "inputs": {
+        "run_id": "${run_id}",
+        "result": "${screening_result}",
+        "position": "${position}",
+        "actor": "${initiator}",
+        "roles": ["hr.operator"]
+      },
+      "outputs": ["report_artifact"]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "report_artifact",
+      "type": "file",
+      "description": "JSON screening report with pass/flag per candidate."
+    }
+  ]
+}

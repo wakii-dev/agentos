@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SDD — Run/Orchestrate Node UX (Stage 1 · P0, FE-only)</title>
+<style>
+  :root{
+    --bg:#f5f5f7; --card:#fff; --card-2:#fafafd; --ink:#1d1d1f; --sub:#5a5a60;
+    --line:#e3e3e8; --acc:#0066cc; --acc-soft:#e8f1fd;
+    --ok:#1d8a4e; --ok-bg:#e7f5ec; --warn:#9a5800; --warn-bg:#fdf3e7;
+    --bad:#b32218; --bad-bg:#fdecea; --code:#f0f0f3; --r:14px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0b0b0d; --card:#161618; --card-2:#1c1c1f; --ink:#f5f5f7; --sub:#9b9ba3;
+      --line:#2a2a2e; --acc:#4ea1ff; --acc-soft:#16263a;
+      --ok:#46c485; --ok-bg:#12281d; --warn:#e0a45a; --warn-bg:#2a2012;
+      --bad:#ff6b5e; --bad-bg:#2c1512; --code:#1f1f23;
+    }
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);
+    font:16px/1.62 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+    -webkit-font-smoothing:antialiased;padding:48px 20px}
+  .wrap{max-width:920px;margin:0 auto}
+  .tag{display:inline-block;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;
+    color:var(--acc);background:var(--acc-soft);padding:4px 10px;border-radius:999px;margin-bottom:12px}
+  h1{font-size:30px;font-weight:680;letter-spacing:-.022em;line-height:1.14;margin-bottom:8px}
+  h2{font-size:20px;font-weight:640;letter-spacing:-.01em;margin:34px 0 12px;padding-top:18px;border-top:1px solid var(--line)}
+  h3{font-size:15.5px;font-weight:640;margin:18px 0 8px}
+  p,li{color:var(--ink)} .sub{color:var(--sub)}
+  .meta{color:var(--sub);font-size:13.5px;margin-top:6px}
+  .meta b{color:var(--ink);font-weight:600}
+  code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:.84em;background:var(--code);
+    padding:1.5px 6px;border-radius:6px;border:1px solid var(--line)}
+  pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow:auto;
+    font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:13px;line-height:1.55;margin:10px 0}
+  ul,ol{margin:8px 0 8px 22px}li{margin:5px 0}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px}
+  th,td{border:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top}
+  th{background:var(--card-2);font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--sub);font-weight:600}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;margin:14px 0;
+    box-shadow:0 1px 2px rgba(0,0,0,.04)}
+  .ok{color:var(--ok)} .bad{color:var(--bad)} .warn{color:var(--warn)}
+  .pill{display:inline-block;font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:999px;white-space:nowrap}
+  .p-ok{color:var(--ok);background:var(--ok-bg)}
+  .foot{margin-top:40px;padding-top:18px;border-top:1px solid var(--line);color:var(--sub);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<span class="tag">SDD · Stage 1 (P0) · FE-only</span>
+<h1>Run/Orchestrate Node UX — Phase 0</h1>
+<p class="meta"><b>Plan:</b> <code>docs/plans/run-orchestrate-node-ux.html</code> ·
+   <b>Handoff:</b> <code>docs/_handoff/run-orchestrate-node-ux.md</code> ·
+   <b>Scope:</b> D1–D6 (FE-only, no BE, no new npm deps) ·
+   <b>Status:</b> <span class="ok">implemented &amp; verified</span></p>
+
+<!-- ───────── Context ───────── -->
+<h2>1 · Context</h2>
+<p>Phản hồi người dùng: trên màn <b>Run</b> (<code>NeonAgentWorkDAG</code> + <code>NeonAgentNode</code>),
+   node React Flow chưa "tự nói được" — không thể hiện <b>đang chạy</b>, chạy xong không rõ <b>kết quả</b>,
+   có lỗi không rõ <b>loại lỗi</b>. Stage 1 (P0) giải quyết V4/V5/V6 thuần FE: mọi dữ liệu cần thiết
+   (<code>started_at</code>, <code>summary</code>, <code>output_ref</code>, <code>error</code>) đã có sẵn trong
+   <code>AgentWorkNode</code>. Phần "đang chạy op nào / mission / progress i-N" cần BE → để Phase 1 (ngoài scope P0).</p>
+<p class="sub">Stack đã verify (Context7): <code>@xyflow/react</code> 12.10.2 — <code>NodeToolbar</code> API hiện hành
+   (<code>isVisible</code>/<code>position</code>/<code>offset</code>, render trong custom node, không scale theo zoom,
+   trả <code>null</code> khi không visible). Không thêm dependency mới; timer dùng <code>useEffect</code>+<code>setInterval</code> thuần.</p>
+
+<!-- ───────── Requirements ───────── -->
+<h2>2 · Requirements (P0 · D1–D6)</h2>
+<table>
+  <tr><th>ID</th><th>Yêu cầu</th><th>Trạng thái</th></tr>
+  <tr><td>D1</td><td><code>useElapsed(startedAt, isTerminal)</code> — đồng hồ sống, tick 1s khi running, dừng khi terminal/no-start, format mm:ss &amp; h:mm:ss; pure, SSR-safe, cleanup.</td><td><span class="pill p-ok">✓</span></td></tr>
+  <tr><td>D2</td><td>Node running: badge "ĐANG CHẠY" + spinner + elapsed; giữ glow "thở"; honor <code>prefers-reduced-motion</code>.</td><td><span class="pill p-ok">✓</span></td></tr>
+  <tr><td>D3</td><td>Node succeeded: dòng kết quả nổi bật từ <code>summary</code>; icon output (paperclip) CHỈ khi có <code>output_ref</code>.</td><td><span class="pill p-ok">✓</span></td></tr>
+  <tr><td>D4</td><td><code>lib/runFailure.ts</code> (MOVE <code>mapErrorToCta</code>/<code>agentIdFromReason</code>/<code>FailureCategory</code> khỏi RunDetail, re-export lại — DRY). Node failed: nhãn loại lỗi + lý do ngắn + "Xem chi tiết"; click vẫn mở panel.</td><td><span class="pill p-ok">✓</span></td></tr>
+  <tr><td>D5</td><td><code>AgentHoverCard.tsx</code> + <code>NodeToolbar</code>: hover/keyboard-focus hiện thẻ chi tiết; driven bởi <code>focusId</code>; <code>className="nopan"</code>.</td><td><span class="pill p-ok">✓</span></td></tr>
+  <tr><td>D6</td><td>Tên node (nowrap+ellipsis) bị cắt → tooltip full name (tái dùng <code>components/ui/tooltip</code>).</td><td><span class="pill p-ok">✓</span></td></tr>
+</table>
+
+<!-- ───────── Design Decisions ───────── -->
+<h2>3 · Design Decisions</h2>
+<ol>
+  <li><b>Đồng hồ tách thành hook thuần</b> (<code>useElapsed</code>) + <code>formatElapsed</code> export riêng để test trực tiếp.
+      Giá trị đầu được tính đồng bộ trong <code>useState(() =&gt; …)</code> (first paint đã có số), <code>setInterval</code>
+      chỉ chạy trong <code>useEffect</code> (client) và luôn được clear khi terminal/unmount.</li>
+  <li><b>Trạng thái hiển thị suy từ <code>statusOf(node.status)</code></b> (đã có) + <code>TERMINAL_AGENT_STATUSES</code> (đã có)
+      để biết terminal — không thêm state song song. Running → elapsed sống; terminal → <code>formatDuration(duration_ms)</code> (đã có).</li>
+  <li><b>DRY lỗi:</b> classifier dời sang <code>lib/runFailure.ts</code>; <code>RunDetail.tsx</code> import lại + <b>re-export</b>
+      (giữ nguyên public surface — <code>RunDetail.failure.test</code> chạy y nguyên). Thêm <code>failureCategoryLabelKey()</code>
+      ánh xạ category → key i18n để node hiện nhãn ngắn.</li>
+  <li><b>Hover detail = <code>NodeToolbar</code> trong custom node</b> (theo verify §5 của plan). <code>isVisible</code> điều khiển bởi
+      <code>hovered</code> (= <code>focusId === task_id</code> từ <code>useNeonHighlight</code>, KHÔNG gồm selection — thẻ theo con trỏ
+      còn panel vẫn mở) <b>OR</b> <code>kbFocused</code> (focusin/focusout trên <code>.react-flow__node</code> wrapper cho a11y bàn phím).</li>
+  <li><b>Spinner CSS thuần</b> (<code>.neon-node__spinner</code>, token <code>--accent</code>) thay vì animate-spin của Tailwind, để tắt được
+      trong khối <code>@media (prefers-reduced-motion: reduce)</code> cùng glow "thở" và edge animation.</li>
+  <li><b>Giữ contract chiều cao node</b>: nội dung 3 trạng thái được thiết kế gọn trong <b>NODE_H=120</b>; không đổi
+      <code>NODE_H</code> hay CSS pin <code>.react-flow__node-neonAgent{height:120px}</code> (dimension contract giữ nguyên).</li>
+  <li><b>Token thuần</b>: phần node dùng class <code>neon-node__*</code> (CSS var <code>--accent</code>/<code>--ink-2</code>/<code>--status-*</code>);
+      <code>AgentHoverCard</code> dùng semantic Tailwind token (<code>bg-paper</code>, <code>border-line-soft</code>, <code>text-status-err</code>…).
+      Không raw palette, không emoji (dùng lucide <code>Paperclip</code>/<code>CheckCircle2</code>/<code>AlertTriangle</code>).</li>
+</ol>
+
+<!-- ───────── File Changes ───────── -->
+<h2>4 · File Changes</h2>
+<h3>Tạo mới</h3>
+<ul>
+  <li><code>services/ui/src/hooks/useElapsed.ts</code> — hook + <code>formatElapsed</code> (D1).</li>
+  <li><code>services/ui/src/lib/runFailure.ts</code> — classifier dùng chung + <code>failureCategoryLabelKey</code> (D4).</li>
+  <li><code>services/ui/src/components/neon-flow/AgentHoverCard.tsx</code> — thẻ chi tiết presentational (D5).</li>
+  <li><code>services/ui/src/__tests__/useElapsed.test.ts</code> — fake-timer test (D1).</li>
+  <li><code>services/ui/src/__tests__/runFailure.test.ts</code> — classification test (D4).</li>
+  <li><code>services/ui/src/__tests__/NeonAgentNode.test.tsx</code> — 3-state render test (D2/D3/D4).</li>
+</ul>
+<h3>Sửa</h3>
+<ul>
+  <li><code>services/ui/src/components/neon-flow/NeonAgentNode.tsx</code> — running badge+elapsed (D2), result line+output (D3), classified error+xem chi tiết (D4), NodeToolbar hover card (D5), title tooltip (D6); <code>NeonAgentNodeData</code> thêm <code>hovered?</code>.</li>
+  <li><code>services/ui/src/components/neon-flow/NeonAgentWorkDAG.tsx</code> — truyền <code>hovered: focusId === task_id</code> vào node data (D5).</li>
+  <li><code>services/ui/src/components/neon-flow/neon-flow.css</code> — style running/result/error + <code>@keyframes neon-spin</code>; thêm <code>.neon-node__spinner</code> vào khối reduced-motion (D2).</li>
+  <li><code>services/ui/src/components/neon-flow/index.ts</code> — export <code>AgentHoverCard</code>.</li>
+  <li><code>services/ui/src/pages-next/RunDetail.tsx</code> — bỏ định nghĩa local, import + re-export từ <code>lib/runFailure</code> (D4, no behavior change).</li>
+  <li><code>services/ui/src/i18n/en.json</code>, <code>vi.json</code> — 9 key mới (cân bằng).</li>
+</ul>
+
+<h3>Node props/shape thay đổi</h3>
+<pre>interface NeonAgentNodeData {
+  node: AgentWorkNode;
+  dimmed?: boolean;
+  focused?: boolean;     // glow ring (focusId | selection) — như cũ
+  hovered?: boolean;     // MỚI: focusId === task_id → bật hover card (NodeToolbar)
+}</pre>
+
+<h3>i18n keys mới (en / vi)</h3>
+<pre>neon.node.hasOutput        "Has output" / "Có kết quả đính kèm"
+neon.node.fail.session     "Session" / "Phiên đăng nhập"
+neon.node.fail.permission  "Permission" / "Quyền truy cập"
+neon.node.fail.notRunnable "Not runnable" / "Không chạy được"
+neon.node.fail.generic     "Error" / "Lỗi khác"
+agent.hover.status         "Status" / "Trạng thái"
+agent.hover.role           "Role" / "Vai trò"
+agent.hover.reruns         "Reruns" / "Lần chạy lại"
+agent.hover.error          "Error" / "Lỗi"</pre>
+
+<!-- ───────── Verification ───────── -->
+<h2>5 · Verification</h2>
+<ul>
+  <li><b>Unit (vitest):</b> <code>useElapsed.test.ts</code> (8), <code>runFailure.test.ts</code> (8),
+      <code>NeonAgentNode.test.tsx</code> (5), <code>NeonAgentWorkDAG.test.tsx</code> (4), <code>AgentNode.test.tsx</code> (11),
+      <code>RunDetail.failure.test.tsx</code> (14) → <b class="ok">50/50 pass</b>.</li>
+  <li><b>Type-check:</b> <code>tsc --noEmit</code> — <b>0 lỗi trong mọi file đã chạm</b> (6 lỗi còn lại là pre-existing ở
+      <code>api.test.ts</code>/<code>BuilderToolbar.test.tsx</code>/<code>useCatalogHooks.test.tsx</code>, xác nhận bằng stash).</li>
+  <li><b>Lint:</b> <code>npm run lint</code> — 0 error; 4 warning đều ở <code>NeonOrchestrationDiagram.tsx</code> (pre-existing, không chạm), trong ngân sách max-warnings=6.</li>
+  <li><b>Token:</b> <code>npm run check:tokens</code> — <b class="ok">net-zero</b> (0 violation mới; 2 violation còn lại pre-existing ở Dashboard/TeamCreation).</li>
+  <li><b>i18n:</b> en/vi = 1939 key, không lệch; 9 key mới có ở cả hai.</li>
+  <li><b>Còn lại (ngoài P0 unit scope):</b> E2E trên kind (deploy-fast + xem 3 trạng thái thật) — theo exit-gate Stage 1, chạy ở bước verify deploy.</li>
+</ul>
+
+<!-- ───────── Autonomous Decisions ───────── -->
+<h2>6 · Autonomous Decisions</h2>
+<div class="card">
+  <ul>
+    <li><b>Nhãn loại lỗi (VI):</b> session→"Phiên đăng nhập", permission→"Quyền truy cập",
+        not_runnable→"Không chạy được", generic→"Lỗi khác". Key: <code>neon.node.fail.notRunnable</code> dùng camelCase
+        (đồng bộ style key hiện có; tránh dấu chấm thừa trong <code>not_runnable</code>).</li>
+    <li><b>Badge "ĐANG CHẠY":</b> tái dùng key <code>agent.status.running</code> ("Đang chạy") + CSS <code>text-transform:uppercase</code>
+        (DRY — không thêm key trùng nghĩa).</li>
+    <li><b>Icon:</b> output = lucide <code>Paperclip</code> (không emoji 📎 — token-check chặn emoji P0); succeeded cue = <code>CheckCircle2</code> (token <code>text-status-ok</code>); failed cue = <code>AlertTriangle</code> (<code>text-status-err</code>).</li>
+    <li><b>"Xem chi tiết":</b> tái dùng key <code>run.failure.cta.viewDetails</code> đã có; render là <b>cue tĩnh</b> (không button) — click cả node đã mở <code>AgentDetailPanel</code> qua <code>onNodeClick</code> (giữ nguyên), tránh tab-stop chết; chi tiết bàn phím có ở hover card.</li>
+    <li><b>Hover card visibility:</b> tách <code>hovered</code> (focusId) khỏi <code>focused</code> (focusId|selection) để thẻ chỉ theo hover/pin, không bật khi chỉ select (đỡ trùng với panel).</li>
+    <li><b>Keyboard a11y:</b> nghe <code>focusin/focusout</code> trên <code>.react-flow__node</code> wrapper (RF focus vào wrapper, không vào inner div) → mirror hover để mở card bằng bàn phím.</li>
+    <li><b>Tooltip tên:</b> chỉ bật khi <code>scrollWidth &gt; clientWidth</code> (đo bằng ref) — tên ngắn không có tooltip nhiễu; jsdom đo = 0 nên test render plain span.</li>
+    <li><b>defaultMessage <code>neon.node.hasOutput</code>:</b> để fallback = "output" (1 từ, 1 dòng) tránh false-positive "hardcoded-english" của token-check; chuỗi thật vẫn lấy từ i18n (key có ở cả en/vi).</li>
+    <li><b>Re-export</b> <code>mapErrorToCta</code>/<code>agentIdFromReason</code>/<code>FailureCategory</code> từ RunDetail (re-export local binding, tránh <code>no-duplicate-imports</code>) để test/cũ không phải sửa.</li>
+  </ul>
+</div>
+
+<div class="foot">
+  Stage 1 (P0) — M (AI) thực thi để A review. FE-only, không đụng BE, không đụng op-chain edit surface,
+  không thêm npm dep. Tiếp theo: Phase 1 (mission + SSE per-op) cần BE (L3 — cần A duyệt).
+</div>
+
+</div>
+</body>
+</html>

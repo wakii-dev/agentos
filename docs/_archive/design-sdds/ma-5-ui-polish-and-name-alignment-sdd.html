@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>SDD — MA-5 UI Polish + Name Alignment</title>
+<style>
+:root{color-scheme:light dark;--bg:#f5f5f7;--paper:#fff;--ink:#1d1d1f;--muted:#6e6e73;--line:#d2d2d7;--accent:#007a78;--soft:#eaf6f5}
+@media(prefers-color-scheme:dark){:root{--bg:#111113;--paper:#1c1c1e;--ink:#f5f5f7;--muted:#a1a1a6;--line:#3a3a3c;--soft:#0d2421}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);line-height:1.6;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif}
+main{max-width:860px;margin:0 auto;padding:48px 24px 80px}
+section{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:28px 30px;margin-bottom:18px}
+h1{font-size:32px;margin:0 0 8px}h2{font-size:20px;margin:0 0 12px}
+p,li{margin:0 0 8px}table{width:100%;border-collapse:collapse;font-size:13px;margin:10px 0}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left}th{background:var(--soft);font-size:11px;text-transform:uppercase}
+code{font-family:ui-monospace,SFMono-Regular,monospace;background:rgba(127,127,127,.1);padding:1px 4px;border-radius:4px;font-size:.9em}
+.pill{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:11px;color:var(--muted);margin-right:6px}
+</style>
+</head>
+<body>
+<main>
+<section>
+<p class="pill">MA-5</p><p class="pill">2026-05-18</p>
+<h1>UI Run Detail Polish + Name Alignment</h1>
+<p style="color:var(--muted)">Handoff feed panel, Active Work Panel, onboarding playbook alignment, plan §4A name patches.</p>
+</section>
+
+<section>
+<h2>Context</h2>
+<p>MA-0–MA-4 shipped 13 agents with authoritative names An Trung (governance) and An Long (resubmit). Two documents still referenced stale Round 2 names "An Tam" and "An Phuc". The UI Run Detail page was missing the Handoff Feed panel required by plan §4B.</p>
+</section>
+
+<section>
+<h2>Requirements</h2>
+<ul>
+<li>Replace all "An Tam" → "An Trung" and "An Phuc" → "An Long" in plan + playbook.</li>
+<li>Add HandoffFeed component rendering chronological handoff events from <code>GET /api/runs/{id}/agent-work</code>.</li>
+<li>Add Active Work Panel showing node status counts as chips.</li>
+<li>Ensure RunDetail panel order: header → Active Work → Agent Work Graph → Contribution Timeline → Audit Drilldown → Handoff Feed.</li>
+<li>4 alignment tests verifying no stale names + all panel imports present.</li>
+</ul>
+</section>
+
+<section>
+<h2>Design Decisions</h2>
+<ul>
+<li>HandoffFeed reuses the same <code>/api/runs/{id}/agent-work</code> endpoint (already cached by react-query key <code>['agent-work', run_id]</code>) — no new API needed.</li>
+<li>ActiveWorkPanel is an inline component in RunDetail.tsx (no separate file) since it's a trivial status-count display.</li>
+<li>Tests use stdlib file reads + string assertions — no React test infrastructure required.</li>
+<li>Plan status pill updated to "ROUND 4 NAMES INCORPORATED" to reflect finalization.</li>
+</ul>
+</section>
+
+<section>
+<h2>File Changes</h2>
+<table>
+<thead><tr><th>File</th><th>Action</th><th>LoC</th></tr></thead>
+<tbody>
+<tr><td><code>docs/agents/onboarding-playbook.html</code></td><td>MODIFY — name patches + Round 4 note</td><td>+2</td></tr>
+<tr><td><code>docs/plans/multi-agent-conversion-finance-tax-fptshop-plan.html</code></td><td>MODIFY — 16 name replacements + status pill</td><td>~0 net</td></tr>
+<tr><td><code>services/ui/src/components/HandoffFeed.tsx</code></td><td>NEW</td><td>+53</td></tr>
+<tr><td><code>services/ui/src/pages-next/RunDetail.tsx</code></td><td>MODIFY — ActiveWorkPanel + HandoffFeed wiring</td><td>+28</td></tr>
+<tr><td><code>services/tests/test_ma5_ui_alignment.py</code></td><td>NEW</td><td>+33</td></tr>
+<tr><td><code>docs/design/ma-5-ui-polish-and-name-alignment-sdd.html</code></td><td>NEW (this file)</td><td>+68</td></tr>
+</tbody>
+</table>
+</section>
+
+<section>
+<h2>Verification</h2>
+<ul>
+<li><code>pytest services/tests/test_ma5_ui_alignment.py -q</code> → 4/4 passed.</li>
+<li>Full regression: 201 passed, 0 failed, 2 skipped.</li>
+<li><code>grep -c 'An Tam' plan + playbook</code> → 0 each.</li>
+<li><code>grep -c 'An Phuc' plan + playbook</code> → 0 each.</li>
+<li>No new external dependencies added.</li>
+</ul>
+</section>
+</main>
+</body>
+</html>

@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SoT Keep-Code Boundary — AgentOps</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  a { color: var(--accent); }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin: 0 0 12px; }
+  .topnav { font-size: 13px; margin: 0 0 32px; padding: 10px 14px; background: var(--card);
+    border: 1px solid var(--line); border-radius: 12px; color: var(--muted); }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; overflow-wrap: anywhere; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  .scroll { overflow-x: auto; margin: 12px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  .scroll table { margin: 0; min-width: 720px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p-sec { background: rgba(196,38,74,.12); color: var(--err); }
+  .p-exe { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p-con { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p-inf { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  .note { color: var(--muted); font-size: 12.5px; }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  blockquote { margin: 12px 0; padding: 10px 16px; border-left: 3px solid var(--accent);
+    background: var(--code-bg); border-radius: 0 10px 10px 0; }
+  blockquote p { margin: 6px 0; }
+
+  /* Diagram primitives */
+  .diagram { margin: 20px 0; }
+  .diagram svg { display: block; width: 100%; height: auto; }
+  svg .b { fill: var(--card); stroke: var(--line); stroke-width: 1; }
+  svg .b.err { stroke: var(--err); }
+  svg .b.ok { stroke: var(--ok); }
+  svg .b.acc { stroke: var(--accent); }
+  svg .zone { fill: none; stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 6 4; }
+  svg .st { fill: var(--ink); font: 600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  svg .sd { fill: var(--muted); font: 10px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  svg .sl { fill: var(--muted); font: 600 9.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; letter-spacing: .08em; }
+  svg .ln { stroke: var(--muted); stroke-width: 1.2; fill: none; }
+  svg .ah { fill: var(--muted); stroke: none; }
+  svg .lnok { stroke: var(--ok); }
+  svg .ahok { fill: var(--ok); }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 150px; min-width: 140px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 8px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+
+  /* Boundary two-column visual */
+  .bnd { display: grid; grid-template-columns: 1fr 64px 1fr; align-items: stretch; margin: 20px 0; }
+  .bnd .col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .bnd .hd { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em;
+    padding: 7px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--code-bg); }
+  .bnd .hd.code { color: var(--err); border-color: var(--err); }
+  .bnd .hd.sot { color: var(--ok); border-color: var(--ok); }
+  .bnd .item { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 12px; font-size: 12.5px; }
+  .bnd .item.code { border-left: 3px solid var(--err); }
+  .bnd .item.sot { border-left: 3px solid var(--ok); }
+  .bnd .item b { display: block; font-weight: 600; font-size: 13px; }
+  .bnd .item span { color: var(--muted); }
+  .bnd .rail { position: relative; display: grid; place-items: center; }
+  .bnd .rail::before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%;
+    margin-left: -1px; border-left: 2px dashed var(--line); }
+  .bnd .rail .badge { position: relative; background: var(--bg); border: 1px solid var(--line);
+    border-radius: 999px; padding: 8px; display: grid; place-items: center; }
+  .bnd .rail .badge svg { width: 20px; height: 20px; display: block; }
+  .bnd .rail .badge svg path, .bnd .rail .badge svg rect { stroke: var(--muted); fill: none; stroke-width: 1.6; }
+  @media (max-width: 760px) {
+    .bnd { grid-template-columns: 1fr; }
+    .bnd .rail { height: 56px; }
+    .bnd .rail::before { top: 0; bottom: 0; left: 50%; }
+  }
+
+  /* Fail-safe direction cards */
+  .fsgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 16px 0; }
+  .fscard { background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .fscard .sname { font-weight: 600; font-size: 13.5px; }
+  .fscard .dir { display: flex; align-items: center; gap: 8px; margin: 8px 0 6px; }
+  .fscard .dir svg { width: 30px; height: 12px; flex: 0 0 auto; }
+  .fscard .dir svg path { stroke: var(--ok); fill: none; stroke-width: 1.6; }
+  .fscard .dir svg polygon { fill: var(--ok); }
+  .fscard .safe { font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--ok); border: 1px solid var(--ok); border-radius: 999px; padding: 1px 9px; }
+  .fscard p { margin: 0; font-size: 12.5px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1 id="sot-keep-code-boundary">SoT Keep-Code Boundary</h1>
+  <p class="sub"><strong>Status:</strong> authoritative ·
+    <strong>Spec:</strong> <a href="../specs/sot-closeout-and-caching-layer.html">docs/specs/sot-closeout-and-caching-layer.html</a> §2, §4 ·
+    <strong>Program:</strong> <a href="../specs/config-sot-migration-program.html">docs/specs/config-sot-migration-program.html</a></p>
+  <p class="topnav">🗺 Full-system interactive diagram:
+    <a href="agentops-system-architecture.html">agentops-system-architecture.html</a> ·
+    Companion: <a href="adding-config.html">adding-config.html</a> (how to add config the SoT way)</p>
+
+  <section class="card">
+    <p>The config-SoT migration (P0–P5 + C1/A1) moved <strong>data and policy</strong> into
+    Postgres so an admin can change them without a redeploy. This document draws the
+    <strong>conscious, defensible line</strong> for what deliberately <strong>stays in code</strong> — and
+    why. "Chỉ SoT" (SoT-only) does <strong>not</strong> mean "migrate everything". Migrating the
+    wrong thing (a security gate, a handler, a contract enum) would be a regression,
+    not progress.</p>
+    <p>The anti-regression guard <code>services/tests/test_sot_guard.py</code> enforces the
+    <em>shapes</em> of this boundary mechanically (no scattered <code>os.environ</code>, no
+    module-level role tuples in routers, no new vertical-keyed catalog dicts). This
+    doc is the human-readable rationale the guard points at.</p>
+
+    <h3>The boundary at a glance</h3>
+    <div class="diagram">
+      <div class="bnd">
+        <div class="col">
+          <div class="hd code">Stays in CODE — reviewed, tested, PR-only</div>
+          <div class="item code"><b>Security gates</b><span><code>VALID_ROLES</code> · <code>require_role</code> / <code>require_permission</code> enforcement · <code>PERMISSIONS</code> registry</span></div>
+          <div class="item code"><b>Executable code</b><span>Tool handlers · redaction PII functions</span></div>
+          <div class="item code"><b>Contracts</b><span><code>DelegationLevel</code> L0–L5 semantics + gate logic · DSL JSON-schemas · status / RACI enums mirroring DDL <code>CHECK</code></span></div>
+          <div class="item code"><b>Secrets &amp; infra URLs</b><span>DB / Keycloak / S3 / Temporal / vault — env + secret, read centrally in the config home</span></div>
+        </div>
+        <div class="col rail" aria-hidden="true">
+          <div class="badge">
+            <svg viewBox="0 0 20 20" role="img" aria-label="boundary"><rect x="4.5" y="8.5" width="11" height="8" rx="2"></rect><path d="M7.2 8.5V6.6a2.8 2.8 0 0 1 5.6 0v1.9"></path></svg>
+          </div>
+        </div>
+        <div class="col">
+          <div class="hd sot">SoT — Postgres, admin-editable, no redeploy</div>
+          <div class="item sot"><b>Tenant &amp; domain facts</b><span><code>tenants</code> · <code>domains</code> · <code>tenant_domains</code> · <code>nist_profiles</code></span></div>
+          <div class="item sot"><b>Policy choices</b><span><code>domain_redaction_policies</code> (which fields to mask) · <code>rbac_permissions</code> (role → permission mapping)</span></div>
+          <div class="item sot"><b>Curated metadata catalogs</b><span><code>agents</code> / <code>capabilities</code> · <code>agent_archetypes</code> · <code>tool_catalog</code> · <code>departments</code></span></div>
+          <div class="item sot"><b>Per-tenant switches &amp; values</b><span><code>admin_flags</code> (booleans) · <code>tenant_config</code> (tunables)</span></div>
+        </div>
+      </div>
+      <div class="legend">
+        <span class="l-err">Keep in code (security / executable / contract)</span>
+        <span class="l-ok">SoT (data / policy / curated metadata)</span>
+      </div>
+    </div>
+  </section>
+
+  <h2 id="1-what-stays-in-code-and-why">1. What stays in CODE (and why)</h2>
+  <section class="card">
+    <p>These are <strong>security-critical</strong>, <strong>executable</strong>, or <strong>contract</strong> surfaces. A
+    runtime-editable copy of any of them would be a privilege-escalation hole, a
+    remote-code-execution hole, or a silent contract break. They are reviewed,
+    tested, and changed only through a code change + PR.</p>
+
+    <div class="scroll">
+    <table>
+      <tr><th>Stays in code</th><th>Category</th><th>Why</th><th>Reference</th></tr>
+      <tr>
+        <td><code>VALID_ROLES</code> (role <strong>identities</strong>)</td>
+        <td><span class="pill p-sec">Security</span></td>
+        <td>A runtime-editable role set = a privilege-escalation lever. Closed set, validated at API boot.</td>
+        <td><code>services/api/auth.py</code></td>
+      </tr>
+      <tr>
+        <td><code>require_role(...)</code> / <code>require_permission(...)</code> <strong>enforcement</strong></td>
+        <td><span class="pill p-sec">Security</span></td>
+        <td>The <em>gate logic</em> (deny-by-default, fail-DENY) must be code-reviewed. Only the <strong>role→permission mapping</strong> is DB-overridable (RBAC matrix).</td>
+        <td><code>services/api/auth.py</code>, <code>services/runtime/rbac_permissions_store.py</code></td>
+      </tr>
+      <tr>
+        <td><code>PERMISSIONS</code> registry (permission <strong>keys</strong> + default role tuples)</td>
+        <td><span class="pill p-sec">Security</span> <span class="pill p-con">Contract</span></td>
+        <td>The set of named gates is a code contract; the <em>default</em> tuple is the fail-safe floor when the DB is unavailable.</td>
+        <td><code>services/api/permissions.py</code></td>
+      </tr>
+      <tr>
+        <td>Tool <strong>handlers</strong> (the executable functions)</td>
+        <td><span class="pill p-exe">Executable</span></td>
+        <td>Code that runs; cannot live in a DB row. The catalog stores only metadata (label/risk/delegation).</td>
+        <td><code>services/runtime/tools/</code> (handlers), <code>services/runtime/tools/tool_catalog_store.py</code> (metadata)</td>
+      </tr>
+      <tr>
+        <td>Redaction <strong>PII logic</strong> (the redactor functions)</td>
+        <td><span class="pill p-sec">Security</span></td>
+        <td>Must be code-reviewed; a mis-edit leaks PII. Only the <em>policy</em> (which fields to mask) is DB-backed.</td>
+        <td><code>services/runtime/ai/redactor.py</code>, <code>services/runtime/ai/redactor_hr.py</code></td>
+      </tr>
+      <tr>
+        <td><code>DelegationLevel</code> (L0–L5), <code>AgentKind</code>, <code>risk_level</code> enum <strong>semantics</strong> + the <strong>delegation gate logic</strong></td>
+        <td><span class="pill p-con">Contract</span> <span class="pill p-sec">Security</span></td>
+        <td>CASAN platform taxonomy + the actual allow/deny check. The gate <strong>logic</strong> stays code even though per-archetype metadata is now DB-tunable — see §1.1.</td>
+        <td><code>services/runtime/agent_types/__init__.py</code>, <code>services/runtime/agents/__init__.py</code>, <code>services/runtime/tools/binding.py</code>, <code>services/runtime/specs/validator.py</code></td>
+      </tr>
+      <tr>
+        <td>DSL <strong>JSON-schemas</strong> (policy / workflow / agent_spec / operation_kinds)</td>
+        <td><span class="pill p-con">Contract</span></td>
+        <td>Platform contracts; the FE builder reads them so it can never offer a kind the BE rejects (<code>GET /builder/kinds</code> reads the validator, not a DB table).</td>
+        <td><code>services/runtime/specs/</code>, <code>*.schema.json</code></td>
+      </tr>
+      <tr>
+        <td>Status / RACI <strong>enums</strong> mirroring DDL <code>CHECK</code> constraints</td>
+        <td><span class="pill p-con">Contract</span></td>
+        <td>The DB <code>CHECK</code> is already the source of truth; code merely mirrors it. Migrating it to a config table would duplicate, not centralize.</td>
+        <td>DDL + enum mirrors</td>
+      </tr>
+      <tr>
+        <td>Secrets, infra URLs (DB / Keycloak / S3 / Temporal / vault)</td>
+        <td><span class="pill p-inf">Infra / secret</span></td>
+        <td>Live in env/secret. Only the <strong>read</strong> is centralized in the config home (<code>config.py</code> / <code>config_infra.py</code>). Per-tenant <em>business</em> URLs (BI/portal) are the exception — those are <code>tenant_config</code> tunables (§2).</td>
+        <td><code>services/api/config*.py</code></td>
+      </tr>
+    </table>
+    </div>
+    <p class="note">Đường dẫn cập nhật theo code 2026-10-08: the config home is now split across
+    <code>services/api/config.py</code>, <code>config_infra.py</code>, <code>config_fallback.py</code>,
+    <code>config_llm.py</code>, <code>config_integrations.py</code> and <code>config_flags.py</code> — all matched by
+    <code>services/api/config*.py</code>.</p>
+
+    <h3 id="11-the-a1-nuance--archetype-metadata-is-db-tunable-the-gate-logic-is-not">1.1 The A1 nuance — archetype metadata is DB-tunable, the gate logic is not</h3>
+    <p>The A1 work made each archetype's <code>delegation_level</code> and <code>default_tools</code>
+    <strong>metadata</strong> admin-tunable (stored in <code>agent_archetypes</code>, seeded from code).
+    This is <strong>inside</strong> the boundary, deliberately, because:</p>
+    <ul>
+      <li>The <strong>gate LOGIC</strong> stays in code: <code>check_tool_delegation</code> / <code>resolve_allowed_tools</code>
+        still decide allow/deny. Only the <em>number</em> the gate compares against moved.</li>
+      <li>It is <strong>admin-floor gated</strong> (only <code>archetypes.admin</code>, deny-by-default) and
+        <strong>audited</strong> (every write records the verified identity).</li>
+      <li>It is <strong>validated</strong> (<code>delegation_level</code> clamped to 0–5) and <strong>fail-safe</strong>: a DB
+        error falls back to the in-code seed, so an outage never widens delegation.</li>
+    </ul>
+
+    <div class="diagram">
+      <div class="flabel">Where the A1 line falls</div>
+      <div class="flow">
+        <div class="fnode good"><span class="t">agent_archetypes (DB)</span><span class="d">delegation_level · default_tools · label — admin-tunable, audited, clamped 0–5</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode bad"><span class="t">check_tool_delegation</span><span class="d">the allow/deny evaluation — CODE, in <code>services/runtime/tools/binding.py</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode bad"><span class="t">Tool handler</span><span class="d">the executable function — CODE, never a DB row</span></div>
+      </div>
+      <div class="legend">
+        <span class="l-ok">DB-tunable metadata</span>
+        <span class="l-err">Code-only (gate logic / executable)</span>
+      </div>
+    </div>
+
+    <p>So: <em>who may delegate how far</em> is tunable by an audited admin; <em>how the gate is
+    evaluated</em> is code. The tool <strong>handlers</strong> and the archetype <strong>config_schema /
+    validation</strong> never leave code (the catalog carries no handler/callable and no
+    <code>config_schema</code> field — <code>test_handler_stays_code</code> / <code>test_config_schema_stays_code</code>
+    assert this).</p>
+    <p class="note">Đường dẫn cập nhật theo code 2026-10-08: both assertions live in
+    <code>services/tests/test_sot_closeout_a1.py</code>; <code>resolve_allowed_tools</code> and
+    <code>check_tool_delegation</code> live in <code>services/runtime/tools/binding.py</code>.</p>
+  </section>
+
+  <h2 id="2-what-is-sot-db-backed-admin-managed">2. What is SoT (DB-backed, admin-managed)</h2>
+  <section class="card">
+    <p>These are <strong>data / policy</strong> an admin legitimately tunes without a redeploy. They
+    are seeded from code (seed-then-load), read through a dual backend store +
+    <code>sot_cache</code>, and invalidated on write.</p>
+
+    <div class="diagram">
+      <div class="flabel">The read path every SoT surface shares</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Caller</span><span class="d">route / runtime</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">sot_cache</span><span class="d">cached_get(namespace) — shared Redis version counter</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">*_store.py</span><span class="d">dual store, Postgres read</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">In-code seed</span><span class="d">fallback on any DB error (fail-safe)</span></div>
+      </div>
+      <div class="flabel">Write path — admin edits take effect immediately</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Admin route</span><span class="d">admin_floor permission, audited, parameterized SQL</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Postgres COMMIT</span><span class="d">row updated</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">invalidate(ns)</span><span class="d">AFTER commit — no 30s staleness, cross-replica</span></div>
+      </div>
+    </div>
+
+    <div class="scroll">
+    <table>
+      <tr><th>SoT surface</th><th>Store / accessor</th><th>Admin route</th></tr>
+      <tr><td><code>tenants</code></td><td><code>tenant_*</code> stores</td><td>tenants admin</td></tr>
+      <tr><td><code>domains</code> (verticals, keywords, status)</td><td><code>services/runtime/domain_registry_store.py</code></td><td><code>services/api/routes_domains.py</code></td></tr>
+      <tr><td><code>nist_profiles</code></td><td><code>services/runtime/nist_store.py</code></td><td>domains/nist admin</td></tr>
+      <tr><td><code>domain_redaction_policies</code> (which fields to mask)</td><td><code>services/runtime/domain_redaction_store.py</code></td><td>redaction admin</td></tr>
+      <tr><td><code>tenant_domains</code> (per-tenant enablement)</td><td><code>services/runtime/tenant_domains_store.py</code></td><td>tenants admin</td></tr>
+      <tr><td><code>agents</code> / <code>capabilities</code> (metadata)</td><td>agents stores</td><td><code>services/api/routes_agents_admin.py</code></td></tr>
+      <tr><td><code>agent_archetypes</code> metadata (label / delegation_level / default_tools)</td><td><code>services/runtime/agent_types/archetype_store.py</code></td><td><code>services/api/routes_registry_admin.py</code></td></tr>
+      <tr><td><code>tool_catalog</code> metadata (label / risk / delegation)</td><td><code>services/runtime/tools/tool_catalog_store.py</code></td><td><code>services/api/routes_registry_admin.py</code></td></tr>
+      <tr><td><code>departments</code></td><td><code>services/runtime/departments_store.py</code></td><td><code>services/api/routes_departments.py</code></td></tr>
+      <tr><td><code>rbac_permissions</code> (role → permission <strong>mapping</strong>)</td><td><code>services/runtime/rbac_permissions_store.py</code></td><td><code>services/api/routes_rbac.py</code></td></tr>
+      <tr><td><code>admin_flags</code> (per-tenant booleans)</td><td><code>services/runtime/admin_flags.py</code> (<code>FlagDef</code>)</td><td><code>services/api/routes_admin_flags.py</code></td></tr>
+      <tr><td><code>tenant_config</code> (per-tenant values / tunables)</td><td><code>services/runtime/tenant_config_store.py</code>, <code>services/api/config_tunables.py</code></td><td>admin flags / tenants</td></tr>
+    </table>
+    </div>
+
+    <blockquote>
+      <p><strong>Rule of thumb:</strong> if it is a <em>fact</em> about a tenant/domain, a <em>policy choice</em>,
+      or a <em>catalog of metadata a human curates</em> → it is SoT. If it is <em>enforcement
+      logic</em>, an <em>executable handler</em>, a <em>contract enum</em>, or a <em>secret</em> → it stays in
+      code.</p>
+    </blockquote>
+  </section>
+
+  <h2 id="3-the-fail-safe-contract">3. The fail-safe contract</h2>
+  <section class="card">
+    <p>Every SoT read has a code-level fallback. The fallback is always the <strong>safe</strong>
+    direction — never the permissive one:</p>
+
+    <div class="diagram">
+      <div class="fsgrid">
+        <div class="fscard">
+          <div class="sname">Governance (domains / NIST)</div>
+          <div class="dir">
+            <svg viewBox="0 0 30 12" aria-hidden="true"><path d="M1 6h21"></path><polygon points="22,2 29,6 22,10"></polygon></svg>
+            <span class="safe">strictest / seed</span>
+          </div>
+          <p>A DB outage never relaxes governance below the seeded baseline.</p>
+        </div>
+        <div class="fscard">
+          <div class="sname">RBAC (<code>require_permission</code>)</div>
+          <div class="dir">
+            <svg viewBox="0 0 30 12" aria-hidden="true"><path d="M1 6h21"></path><polygon points="22,2 29,6 22,10"></polygon></svg>
+            <span class="safe">DENY</span>
+          </div>
+          <p>DB unavailable / row missing → the in-code default role tuple (never broader); <code>has_any</code> still rejects everyone outside it.</p>
+        </div>
+        <div class="fscard">
+          <div class="sname">Redaction</div>
+          <div class="dir">
+            <svg viewBox="0 0 30 12" aria-hidden="true"><path d="M1 6h21"></path><polygon points="22,2 29,6 22,10"></polygon></svg>
+            <span class="safe">CLOSED</span>
+          </div>
+          <p>Any error → mask (fail-closed); never emit un-redacted PII on a fault.</p>
+        </div>
+        <div class="fscard">
+          <div class="sname"><code>sot_cache</code></div>
+          <div class="dir">
+            <svg viewBox="0 0 30 12" aria-hidden="true"><path d="M1 6h21"></path><polygon points="22,2 29,6 22,10"></polygon></svg>
+            <span class="safe">DB</span>
+          </div>
+          <p>Redis down / cache fault → degrade to the DB read (and DB → code seed). A cache error never serves a permissive value; security namespaces only ever cache the strict code default.</p>
+        </div>
+      </div>
+    </div>
+
+    <p>These four directions are non-negotiable. A new SoT surface MUST declare its
+    fail-safe direction and default to the safe side.</p>
+  </section>
+
+  <h2 id="4-how-the-guard-enforces-this-servicesteststest_sot_guardpy">4. How the guard enforces this (<code>services/tests/test_sot_guard.py</code>)</h2>
+  <section class="card">
+    <div class="diagram">
+      <div class="flabel">Three AST checks over production code (services/ minus tests, sdk, config home)</div>
+      <div class="flow">
+        <div class="fnode bad"><span class="t">A · No scattered config</span><span class="d">zero raw <code>os.environ</code> / <code>os.getenv</code> outside the config home (<code>config*.py</code>) + a small commented allowlist</span></div>
+        <span class="farrow">·</span>
+        <div class="fnode bad"><span class="t">B · No parallel RBAC</span><span class="d">no module-level role-group tuple (<code>_*_ROLES = (...)</code>) in <code>routes_*.py</code> / <code>app.py</code>; gates go through <code>require_permission</code> / inline <code>require_role</code>. One reviewed WebSocket gate is allowlisted</span></div>
+        <span class="farrow">·</span>
+        <div class="fnode bad"><span class="t">C · No new hardcoded catalog</span><span class="d">no NEW module-level dict keyed by vertical names in <code>services/runtime</code> outside the known seed/heuristic sources</span></div>
+      </div>
+      <div class="flabel">On failure</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">Guard fails</span><span class="d">AST check reports the offending file:symbol</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Message points here</span><span class="d">this document = the rationale</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">adding-config.html</span><span class="d">the decision tree that avoids tripping it</span></div>
+      </div>
+    </div>
+
+    <ul>
+      <li><strong>No scattered config</strong> — zero raw <code>os.environ</code> / <code>os.getenv</code> outside the
+        config home (<code>config*.py</code>) + a small commented allowlist.</li>
+      <li><strong>No parallel RBAC</strong> — no module-level role-group tuple (<code>_*_ROLES = (...)</code>) in
+        <code>routes_*.py</code> / <code>app.py</code>; gates go through <code>require_permission</code> / inline
+        <code>require_role</code>. One reviewed WebSocket gate is allowlisted.</li>
+      <li><strong>No new hardcoded catalog</strong> — no NEW module-level dict keyed by vertical names
+        in <code>services/runtime</code> outside the known seed/heuristic sources.</li>
+    </ul>
+
+    <p>When the guard fails, it points back here. To add config the SoT way without
+    tripping it, follow <a href="adding-config.html">adding-config.html</a>.</p>
+  </section>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,107 @@
+"""Text primitives of the expression language — regex extract/match, Excel-faithful cell
+text, and clock-range hours. Split out of ``expr_engine`` (size budget); the engine still
+owns registration (``SAFE_FUNCTIONS`` / call shapes / docs) so the audited surface is one list.
+
+Pure + deterministic: no I/O, no clock, no randomness.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+
+#: Bounds for the regex helpers — re has no native timeout, so we cap the pattern AND
+#: text length before searching to keep the worst case bounded (a real đối-soát BRD pulls
+#: a short code out of a free-text cell; nothing legitimate needs more).
+_MAX_REGEX_PATTERN = 200
+_MAX_REGEX_TEXT = 10_000
+
+
+def _regex_extract(text: Any, pattern: Any, group: Any = 0) -> str:
+    """Extract the first match of ``pattern`` in ``text`` → the matched substring (or
+    capture ``group``), else ``""``. The đối-soát workhorse a reconciliation BRD needs:
+    pull a code (e.g. a 23-char ``58…`` reference) out of a free-text Description column.
+    Bounded against ReDoS (pattern + text length capped); a bad pattern → ``""``."""
+    s, p = str(text), str(pattern)
+    if len(p) > _MAX_REGEX_PATTERN or len(s) > _MAX_REGEX_TEXT:
+        return ""
+    try:
+        m = re.search(p, s)
+    except re.error:
+        return ""
+    if not m:
+        return ""
+    try:
+        return m.group(int(group)) or ""
+    except (IndexError, re.error, ValueError, TypeError):
+        return ""
+
+
+#: One clock time: ``15h``, ``15h30``, ``08H15``, ``15:30`` (hour 0–24, minute 00–59).
+_CLOCK = r"(\d{1,2})\s*(?:[hH:]\s*(\d{2})?)"
+_CLOCK_SPAN = re.compile(rf"^\s*{_CLOCK}\s*[-–—]\s*{_CLOCK}\s*$")
+
+
+def _clock_span_hours(text: Any) -> "float | None":
+    """Hours in a ``start-end`` clock-range cell (``15h-19h30`` → 4.5), else ``None``.
+
+    Deterministic and strict: the WHOLE cell must be one range; an unreadable cell, an
+    impossible time, or an end at/before the start (``19h-15h00`` — a typo a human must
+    confirm) yields ``None`` rather than a guessed or negative number."""
+    if text is None or len(str(text)) > 64:
+        return None
+    m = _CLOCK_SPAN.match(str(text))
+    if not m:
+        return None
+    h1, m1, h2, m2 = (int(g) if g else 0 for g in m.groups())
+    if h1 > 24 or h2 > 24 or m1 > 59 or m2 > 59:
+        return None
+    start, end = h1 * 60 + m1, h2 * 60 + m2
+    if end <= start:
+        return None
+    return (end - start) / 60
+
+
+def _cell_text(value: Any) -> str:
+    """Excel ``&``-faithful stringification of one cell — the concat-derive primitive.
+
+    Pure + deterministic (no I/O, no clock). Mirrors how a spreadsheet renders a cell
+    when joined with ``&``:
+
+    - a blank / null cell (``None`` — the ``_cell`` NaN→None mapping for an unmatched
+      outer-join row) → ``""`` (never the literal text ``"None"``, which would poison a
+      MAP/key the đối-soát concat builds and make a later join silently mismatch);
+    - an INTEGRAL number — including a ``float`` pandas upcast an int column to when the
+      column also holds a NaN (``12`` → ``12.0``) — → its integer text (``"12"``, never
+      ``"12.0"``), so the key matches the other file's plain integer key;
+    - a bool → ``"True"``/``"False"`` (``bool`` is an ``int`` subclass; guarded first so
+      it is NOT rendered as ``1``/``0``);
+    - everything else → ``str(value)`` (strings, non-integral floats, dates already
+      stringified upstream).
+    """
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        # NaN is already mapped to None by ``_cell``; guard anyway so a raw NaN that
+        # reaches here renders blank rather than the literal "nan".
+        if value != value:  # NaN
+            return ""
+        return str(int(value)) if value.is_integer() else str(value)
+    return str(value)
+
+
+def _regex_match(text: Any, pattern: Any) -> bool:
+    """True iff ``pattern`` is found anywhere in ``text`` — a filter predicate primitive
+    (``regex_match(Desc, '^58[0-9]{21}$')``). Same ReDoS bounds as :func:`_regex_extract`."""
+    s, p = str(text), str(pattern)
+    if len(p) > _MAX_REGEX_PATTERN or len(s) > _MAX_REGEX_TEXT:
+        return False
+    try:
+        return re.search(p, s) is not None
+    except re.error:
+        return False

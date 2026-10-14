@@ -1,0 +1,54 @@
+[project.optional-dependencies]
+polars = ["polars>=1.32"]
+# `perf` covers benchmark harness + columnar I/O for the dual-write Parquet
+# parity guard. pyarrow is required by polars.from_pandas() and by the
+# Parquet dual-write path in services/runtime/perf/dual_write.py — install
+# via `pip install -e .[perf]`. Context7-verified latest stable as of
+# 2026-05-21 is pyarrow 24.0.0; we pin `>=17` to keep compat with older
+# pods that may still be on Arrow 17.x.
+perf = ["pytest-benchmark>=4.0", "pyarrow>=17"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
+ignore = ["E501"]  # line length handled by formatter
+
+[tool.ruff.lint.per-file-ignores]
+# Test files may re-import fixtures (F401, F811), keep timing/setup assignments
+# alive for debuggability (F841), and ordering matters less than readability for
+# top-level monkeypatching (E402).
+"services/tests/*" = ["F401", "F811", "F841", "E402", "E702"]
+# eval/QA comparison scripts are intentionally compact (multi-stmt setup rows); allow E702.
+"services/runtime/ai/eval/*" = ["E702"]
+"conftest.py" = ["F401", "E402"]
+
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib -m 'not real' -n auto --dist loadgroup"
+markers = [
+  "real: live infrastructure / network tests (skipped by default)",
+  "real_portal: live e-invoice portal smoke test — requires AGENTOPS_BROWSER_LIVE=1 and portal secrets",
+  "flaky: tolerates retry via pytest-rerunfailures (used by Phase 4A Postgres concurrency contract tests)",
+  "network: requires outbound network or in-cluster service reachability; auto-skipped when unreachable",
+  "security: prompt injection / jailbreak / adversarial security tests (CASAN WS 1.4)",
+  "ci_fast: lightweight security subset safe to run on every MR (CASAN WS 3.2 ATLAS)",
+  "requires_pgvector: requires real Postgres+pgvector extension (skipped without; CASAN WS 2.4)",
+  "requires_embedding_model: requires real sentence-transformers multilingual model (skipped in CI; Wave B1 R-04 nightly semantic-recall gate)",
+  "benchmark: performance benchmark assertion tests (CASAN WS 2.4 retrieval p95)",
+  "integration: end-to-end tests against a real external service (e.g. a live Temporal server); run by a dedicated CI job, excluded from the DB-free fast subset (MR-L / P3-1)",
+]
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = [
+  ".",
+]
+testpaths = [
+  "services/tests",
+]
+filterwarnings = [
+  "ignore::PendingDeprecationWarning:starlette",
+  "ignore::DeprecationWarning:websockets",
+  "ignore::DeprecationWarning:uvicorn",
+]
+

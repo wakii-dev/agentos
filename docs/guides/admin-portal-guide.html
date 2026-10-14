@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hướng dẫn Cổng Quản trị — AgentOps (Portal v2)</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --card:#ffffff; --card2:#f1f3f6; --ink:#1a1d21; --muted:#5c636e;
+    --line:#e3e6ea; --line-soft:#eef0f3; --accent:#6b4df6; --accent-soft:#efeaff;
+    --ok:#1a7f45; --ok-bg:#e6f6ec; --warn:#8a5a00; --warn-bg:#fbf0da; --err:#b4232a; --err-bg:#fbe7e8;
+    --info:#1256a8; --info-bg:#e5effb; --shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.10);
+    --radius:14px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0f1216; --card:#171b21; --card2:#1e242c; --ink:#eceef1; --muted:#9aa3ae;
+      --line:#2a313a; --line-soft:#222932; --accent:#9b86ff; --accent-soft:#241f3d;
+      --ok:#5bd48a; --ok-bg:#12301f; --warn:#e7b85c; --warn-bg:#332710; --err:#f08a8f; --err-bg:#3a1618;
+      --info:#7db6f3; --info-bg:#122738; --shadow:0 1px 2px rgba(0,0,0,.4);
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans","Apple Color Emoji",sans-serif;
+    -webkit-font-smoothing:antialiased;}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+  header.top{padding:48px 0 28px;border-bottom:1px solid var(--line)}
+  header.top h1{font-size:30px;line-height:1.2;margin:0 0 8px;letter-spacing:-.4px}
+  header.top p{margin:4px 0;color:var(--muted);max-width:70ch}
+  .pillrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+  .pill{font-size:12.5px;padding:4px 10px;border-radius:999px;background:var(--card2);color:var(--muted);border:1px solid var(--line)}
+  .layout{display:grid;grid-template-columns:248px minmax(0,1fr);gap:36px;padding:28px 0 80px}
+  @media (max-width:900px){.layout{grid-template-columns:1fr;gap:12px}}
+  nav.toc{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto;
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;box-shadow:var(--shadow)}
+  @media (max-width:900px){nav.toc{position:static;max-height:none}}
+  nav.toc strong{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:2px 0 8px}
+  nav.toc a{display:block;color:var(--ink);text-decoration:none;font-size:14px;padding:5px 8px;border-radius:8px}
+  nav.toc a:hover{background:var(--card2)}
+  nav.toc a.sub{padding-left:20px;color:var(--muted);font-size:13.3px}
+  main{min-width:0}
+  section.block{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    padding:24px 26px;margin:0 0 22px;box-shadow:var(--shadow)}
+  h2{font-size:22px;margin:4px 0 6px;letter-spacing:-.3px;scroll-margin-top:16px}
+  h3{font-size:17px;margin:26px 0 6px;scroll-margin-top:16px}
+  h4{font-size:15px;margin:18px 0 4px}
+  p{margin:8px 0}
+  ul,ol{margin:8px 0 8px;padding-left:22px}
+  li{margin:4px 0}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;
+    background:var(--card2);padding:1.5px 6px;border-radius:6px;border:1px solid var(--line-soft)}
+  .lead{color:var(--muted);font-size:15.5px}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px;display:block;overflow-x:auto}
+  @media(min-width:720px){table{display:table}}
+  th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line-soft);vertical-align:top}
+  thead th{background:var(--card2);font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);border-bottom:1px solid var(--line)}
+  tbody tr:last-child td{border-bottom:none}
+  .tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap}
+  .t-ok{background:var(--ok-bg);color:var(--ok)} .t-warn{background:var(--warn-bg);color:var(--warn)}
+  .t-err{background:var(--err-bg);color:var(--err)} .t-info{background:var(--info-bg);color:var(--info)}
+  .t-neu{background:var(--card2);color:var(--muted);border:1px solid var(--line)}
+  .btn{display:inline-block;font-size:13px;font-weight:600;padding:3px 10px;border-radius:8px;background:var(--accent-soft);color:var(--accent);border:1px solid transparent;white-space:nowrap}
+  .note{border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:0 10px 10px 0;padding:12px 16px;margin:14px 0}
+  .note.warn{border-color:var(--warn);background:var(--warn-bg)}
+  .note.err{border-color:var(--err);background:var(--err-bg)}
+  .note.ok{border-color:var(--ok);background:var(--ok-bg)}
+  .note b{color:var(--ink)}
+  .flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:0;margin:16px 0}
+  .flow .step{flex:1 1 130px;min-width:120px;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;position:relative;font-size:13.5px}
+  .flow .step .n{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:999px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;margin-right:6px}
+  .flow .arr{display:flex;align-items:center;padding:0 8px;color:var(--muted);font-size:20px}
+  @media(max-width:620px){.flow{flex-direction:column}.flow .arr{transform:rotate(90deg);padding:4px 0}}
+  .kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:10px 0;font-size:14px}
+  .kv dt{color:var(--muted)} .kv dd{margin:0}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:12px 0}
+  @media(max-width:720px){.grid2{grid-template-columns:1fr}}
+  .mini{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--card)}
+  .mini h4{margin-top:0}
+  .path{font-family:ui-monospace,monospace;font-size:12.5px;color:var(--muted)}
+  .anchor-top{font-size:13px;color:var(--muted);text-decoration:none}
+  hr{border:none;border-top:1px solid var(--line);margin:22px 0}
+  .label-chip{font-family:inherit;font-weight:600}
+  footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);font-size:13.5px}
+  .verify{font-size:12.5px;color:var(--muted)}
+  details{margin:10px 0;border:1px solid var(--line);border-radius:10px;padding:4px 14px;background:var(--card)}
+  summary{cursor:pointer;font-weight:600;padding:8px 0}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <h1>Hướng dẫn Cổng Quản trị — AgentOps (Portal v2)</h1>
+    <p>Tài liệu dành cho <b>quản trị viên nghiệp vụ</b> (không phải lập trình viên): cách vận hành <b>Kho văn bản</b>, <b>An toàn nội dung</b>, và hiểu <b>người dùng cuối</b> nhìn thấy gì để hỗ trợ họ.</p>
+    <p>Phạm vi: trợ lý tra quy định “Tím” và hai khu quản trị <b>Quản trị kho văn bản</b> và <b>An toàn nội dung</b> trong Portal v2.</p>
+    <div class="pillrow">
+      <span class="pill">Ngôn ngữ: Tiếng Việt</span>
+      <span class="pill">Đối tượng: Admin nghiệp vụ</span>
+      <span class="pill">URL: https://agentops-v2.test</span>
+      <span class="pill">Nhãn & ràng buộc: trích từ mã nguồn thực tế</span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+<div class="layout">
+  <nav class="toc" aria-label="Mục lục">
+    <strong>Mục lục</strong>
+    <a href="#s1">1. Truy cập cổng</a>
+    <a class="sub" href="#s1-url">1.1 Địa chỉ &amp; /etc/hosts</a>
+    <a class="sub" href="#s1-acc">1.2 Tài khoản demo &amp; quyền</a>
+    <a class="sub" href="#s1-tenant">1.3 Tách tenant &amp; hiển thị tab</a>
+    <a href="#s2">2. Quản trị kho văn bản</a>
+    <a class="sub" href="#s2-doc">2.1 Văn bản (nạp &amp; vòng đời)</a>
+    <a class="sub" href="#s2-scope">2.2 Phạm vi áp dụng</a>
+    <a class="sub" href="#s2-faq">2.3 FAQ (tự sinh &amp; sửa tay)</a>
+    <a class="sub" href="#s2-gate">2.4 Nhật ký cổng &amp; mâu thuẫn</a>
+    <a class="sub" href="#s2-unans">2.5 Câu chưa trả lời được</a>
+    <a class="sub" href="#s2-source">2.6 Nguồn đồng bộ</a>
+    <a href="#s3">3. An toàn nội dung</a>
+    <a class="sub" href="#s3-stats">3.1 Thống kê</a>
+    <a class="sub" href="#s3-policy">3.2 Chính sách theo nhóm</a>
+    <a class="sub" href="#s3-events">3.3 Nhật ký quyết định</a>
+    <a class="sub" href="#s3-false">3.4 Xử lý chặn nhầm an toàn</a>
+    <a href="#s4">4. Người dùng cuối thấy gì</a>
+    <a href="#s5">5. Sự cố thường gặp</a>
+    <a href="#s6">6. Thuật ngữ</a>
+  </nav>
+
+  <main>
+    <section class="block" id="s0">
+      <h2>Cách dùng tài liệu này</h2>
+      <p class="lead">Mỗi mục ghi rõ <b>nhãn nút/trường đúng như trên màn hình</b>, các <b>ràng buộc do hệ thống bắt buộc</b> (định dạng, dung lượng, trường bắt buộc) và <b>điều cần làm</b>. Những chỗ chưa kiểm chứng được từ mã nguồn đều được đánh dấu <span class="tag t-warn">chưa chắc chắn</span>.</p>
+      <div class="note">
+        <b>Ba khu màn hình chính:</b>
+        <ul style="margin-bottom:0">
+          <li><b>Hỏi đáp quy định</b> (<code>/kb-chat</code>) — nơi mọi nhân viên hỏi trợ lý Tím. Cần quyền <code>kb.read</code>.</li>
+          <li><b>Quản trị kho văn bản</b> (<code>/kb-admin</code>) — nạp/sửa văn bản, phạm vi, FAQ, nguồn. Cần quyền <code>kb.admin</code>.</li>
+          <li><b>An toàn nội dung</b> (<code>/content-safety</code>) — chính sách chặn nội dung + nhật ký. Cần quyền <code>guard.admin</code>.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="block" id="s1">
+      <h2>1. Truy cập cổng <a class="anchor-top" href="#s0">↑</a></h2>
+
+      <h3 id="s1-url">1.1 Địa chỉ &amp; cấu hình <code>/etc/hosts</code></h3>
+      <p>Portal v2 chạy ở địa chỉ riêng, tách hẳn với portal cũ:</p>
+      <div class="kv">
+        <dt>Portal v2 (tài liệu này)</dt><dd><code>https://agentops-v2.test</code></dd>
+        <dt>Portal cũ (v1, chạy song song)</dt><dd><code>https://agentops.test</code></dd>
+      </div>
+      <p>Trên máy chạy <b>local</b>, trình duyệt chỉ hiểu được tên <code>agentops-v2.test</code> khi máy đã khai nó về địa chỉ nội bộ. Thêm một dòng vào tệp <code>/etc/hosts</code>:</p>
+      <p><code>127.0.0.1 agentops-v2.test</code></p>
+      <p class="verify">Đã kiểm: <span class="path">infra/helm/bootstrap/install-all.sh</span> tự thêm dòng này; <span class="path">infra/helm/agentops-ui-v2/values.yaml</span> đặt <code>host: agentops-v2.test</code>. Script bootstrap cũng nhắc khai <code>agentops.test</code> và <code>keycloak.test</code>.</p>
+      <div class="note warn">
+        <b>Chứng chỉ tự ký (local):</b> vì là môi trường cục bộ, trình duyệt có thể báo “không an toàn / chứng chỉ không tin cậy” khi mở <code>https://agentops-v2.test</code>. Đây là bình thường ở máy local — chọn tiếp tục để vào. Trên môi trường thật, địa chỉ và chứng chỉ sẽ do hạ tầng công ty cấp.
+      </div>
+      <h4>Đăng nhập</h4>
+      <div class="flow" aria-hidden="true">
+        <div class="step"><span class="n">1</span>Mở <code>https://agentops-v2.test</code></div>
+        <div class="arr">→</div>
+        <div class="step"><span class="n">2</span>Chuyển sang trang đăng nhập Keycloak (realm <code>ho-agentops</code>)</div>
+        <div class="arr">→</div>
+        <div class="step"><span class="n">3</span>Nhập tài khoản &amp; mật khẩu</div>
+        <div class="arr">→</div>
+        <div class="step"><span class="n">4</span>Quay lại portal, thấy các tab theo quyền của mình</div>
+      </div>
+      <p class="verify">Đã kiểm: xác thực qua Keycloak (realm <code>ho-agentops</code>, client <code>agentops-web</code>) — nguồn <span class="path">infra/keycloak/realm-export.json</span>. Portal v2 gọi API qua cùng gốc (<code>/api</code>) nên không vướng CORS.</p>
+
+      <h3 id="s1-acc">1.2 Tài khoản demo &amp; quyền của từng tài khoản</h3>
+      <div class="note err">
+        <b>Mật khẩu <code>demo</code> chỉ dùng ở môi trường LOCAL.</b> Đây là tài khoản mẫu seed sẵn trong realm cục bộ để thử nghiệm. Tuyệt đối không dùng mật khẩu này ở môi trường thật.
+      </div>
+      <p>Ba tài khoản mẫu thường dùng khi demo (đã đối chiếu <span class="path">infra/keycloak/realm-export.json</span> + <span class="path">services/api/permissions.py</span>):</p>
+      <table>
+        <thead><tr><th>Tài khoản</th><th>Vai trò (role)</th><th>Tenant (chuỗi)</th><th>Làm được gì</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><b>finance.lead</b><br><span class="verify">mật khẩu <code>demo</code></span></td>
+            <td><code>finance.tax_lead</code>, <code>finance.operator</code></td>
+            <td><span class="tag t-info">FPTShop</span><br><span class="verify">chain = <code>fptshop</code></span></td>
+            <td>
+              <span class="tag t-ok">kb.read</span> <span class="tag t-ok">kb.admin</span> <span class="tag t-ok">kb.faq.edit</span><br>
+              Hỏi đáp + <b>toàn quyền Quản trị kho văn bản</b> (nạp văn bản, phạm vi, FAQ, nguồn).<br>
+              <b>Không</b> có <code>guard.admin</code> ⇒ không vào được An toàn nội dung.
+            </td>
+          </tr>
+          <tr>
+            <td><b>finance.auditor</b><br><span class="verify">mật khẩu <code>demo</code></span></td>
+            <td><code>finance.auditor</code></td>
+            <td><span class="tag t-info">FPTShop</span><br><span class="verify">chain = <code>fptshop</code></span></td>
+            <td>
+              <span class="tag t-ok">kb.read</span> <span class="tag t-neu">chỉ đọc KB</span><br>
+              Chỉ <b>Hỏi đáp quy định</b> (và mở văn bản gốc nếu thuộc nhóm được xem).<br>
+              <b>Không</b> có <code>kb.admin</code>/<code>kb.faq.edit</code>/<code>guard.admin</code> ⇒ không vào được hai khu quản trị.
+            </td>
+          </tr>
+          <tr>
+            <td><b>admin.platform</b><br><span class="verify">mật khẩu <code>demo</code></span></td>
+            <td><code>platform.admin</code></td>
+            <td><span class="tag t-info">Long Châu</span><br><span class="verify">chain = <code>long_chau</code></span></td>
+            <td>
+              <span class="tag t-ok">guard.admin</span> <span class="tag t-ok">kb.admin</span> <span class="tag t-ok">kb.faq.edit</span> <span class="tag t-ok">kb.read</span><br>
+              <b>Toàn quyền An toàn nội dung</b> + Quản trị kho văn bản — nhưng cho <b>tenant Long Châu</b>.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="verify">Lưu ý đã kiểm: <code>kb.admin</code> và <code>kb.faq.edit</code> mặc định thuộc nhóm tác giả (builder.finance, builder.tax, finance.tax_lead, finance.operator, platform.admin) — nên <b>platform.admin cũng có <code>kb.admin</code></b>, không chỉ <code>guard.admin</code>. Còn <code>guard.admin</code> mặc định chỉ <code>platform.admin</code> (admin nền tảng). Quyền thực tế có thể được tenant nới qua ma trận RBAC.</p>
+
+      <h3 id="s1-tenant">1.3 Tách tenant &amp; vì sao có người không thấy tab</h3>
+      <div class="grid2">
+        <div class="mini">
+          <h4>Mỗi người chỉ thấy dữ liệu tenant của mình</h4>
+          <p>Tenant lấy từ danh tính đã đăng nhập (chuỗi <code>chain</code>), <b>không</b> lấy từ tham số. Vì vậy <b>finance.lead</b> quản trị kho của <b>FPTShop</b>, còn <b>admin.platform</b> quản trị kho của <b>Long Châu</b> — hai bên <b>không nhìn thấy</b> văn bản/phạm vi/FAQ/nguồn/nhật ký của nhau.</p>
+          <p class="verify">Đã kiểm: mọi route KB và guard dùng <code>tenant_of(p)</code>; guard còn ghi rõ “tenant đến từ danh tính đã xác thực, không bao giờ từ body/param”.</p>
+        </div>
+        <div class="mini">
+          <h4>Tab ẩn ≠ bị khoá chặt</h4>
+          <p>Thanh điều hướng chỉ <b>hiện</b> tab “Quản trị kho văn bản” khi bạn có <code>kb.admin</code>, và “An toàn nội dung” khi có <code>guard.admin</code>. Nếu phần quyền chưa tải được, portal vẫn hiện tab (fail-open) nhưng <b>backend mới là nơi chốt</b>: thao tác không đủ quyền sẽ bị từ chối với thông báo rõ ràng.</p>
+          <p class="verify">Đã kiểm: <span class="path">lib/nav.ts</span> (cờ <code>capability</code>) + <span class="path">lib/useCapability.ts</span> (fail-open) + <code>require_permission</code> ở backend.</p>
+        </div>
+      </div>
+      <div class="note">
+        <b>Khi người dùng báo “tôi không thấy mục quản trị”:</b> gần như luôn là <b>thiếu quyền</b> (role chưa gán) hoặc <b>sai tenant</b>. Màn quản trị cũng hiện câu nhắc: “Bạn chưa được cấp quyền … Liên hệ quản trị nền tảng …”.
+      </div>
+    </section>
+    <section class="block" id="s2">
+      <h2>2. Quản trị kho văn bản <a class="anchor-top" href="#s0">↑</a></h2>
+      <p class="lead">Mở từ menu <b>“Quản trị kho văn bản”</b> (biểu tượng thư viện). Mô tả trang: “Nạp văn bản, khai hiệu lực · phạm vi áp dụng · quyền xem; sửa FAQ tự sinh và theo dõi cổng xuất bản, mâu thuẫn, câu hỏi chưa trả lời được.”</p>
+      <p>Màn có <b>6 tab</b>: <span class="btn">Văn bản</span> <span class="btn">Nguồn đồng bộ</span> <span class="btn">FAQ</span> <span class="btn">Nhật ký cổng</span> <span class="btn">Phạm vi</span> <span class="btn">Câu chưa trả lời được</span></p>
+      <div class="note">
+        <b>Hai quyền của khu này:</b> <code>kb.admin</code> cho hầu hết thao tác (nạp/sửa văn bản, phạm vi, nguồn, xem FAQ &amp; nhật ký). Riêng <b>sửa/thêm/gỡ FAQ</b> dùng quyền tách riêng <code>kb.faq.edit</code> (mặc định bằng <code>kb.admin</code>, nhưng có thể mở riêng cho đầu mối phòng ban mà không trao quyền nạp/gỡ văn bản).
+      </div>
+
+      <h3 id="s2-doc">2.1 Tab “Văn bản” — nạp &amp; vòng đời</h3>
+      <p>Khối trên là biểu mẫu <b>“Tải văn bản lên”</b>; khối dưới là bảng danh sách văn bản.</p>
+      <h4>Biểu mẫu “Tải văn bản lên” — từng trường</h4>
+      <table>
+        <thead><tr><th>Trường</th><th>Bắt buộc</th><th>Ý nghĩa &amp; ghi chú (đúng theo gợi ý trên màn)</th></tr></thead>
+        <tbody>
+          <tr><td><b>Tệp văn bản</b></td><td><span class="tag t-err">Bắt buộc</span></td><td>Định dạng nhận: <b>PDF, DOCX, XLSX, PPTX, HTML, MD, TXT</b>. “Định dạng Office cũ (.doc/.ppt/.xls) cần lưu lại thành bản mới.”</td></tr>
+          <tr><td><b>Tiêu đề</b></td><td>Không</td><td>“Để trống sẽ dùng tên tệp.”</td></tr>
+          <tr><td><b>Mã văn bản</b></td><td>Không</td><td>“Ví dụ: QĐ-2026-015.”</td></tr>
+          <tr><td><b>Hiệu lực từ</b></td><td>Không</td><td>Ngày bắt đầu hiệu lực (dạng chọn ngày).</td></tr>
+          <tr><td><b>Hết hiệu lực</b></td><td>Không</td><td>“Để trống nếu còn hiệu lực vô hạn.” Phải ≥ “Hiệu lực từ”.</td></tr>
+          <tr><td><b>Đầu mối liên hệ</b></td><td>Không</td><td>“Hiện trong lời từ chối khi thiếu căn cứ.” — tức là khi Tím không trả lời được, câu từ chối sẽ chỉ người dùng tới đầu mối này.</td></tr>
+          <tr><td><b>Thay thế văn bản (ID)</b></td><td>Không</td><td>“Bản cũ sẽ chuyển sang ‘đã bị thay thế’.” Nhập ID văn bản cũ cần thay.</td></tr>
+          <tr><td><b>Phạm vi áp dụng</b> <span class="tag t-err">*</span></td><td><span class="tag t-err">Bắt buộc</span></td><td>Chọn ít nhất một phạm vi (xem 2.2). “Thiếu phạm vi thì văn bản không được dùng để trả lời.”</td></tr>
+          <tr><td><b>Quyền xem</b></td><td><span class="tag t-err">Bắt buộc</span></td><td>“Tất cả trong tenant” hoặc “Giới hạn theo nhóm / vai trò”. Để trống = <b>không ai đọc được</b>.</td></tr>
+        </tbody>
+      </table>
+      <p>Nút gửi: <b>“Tải lên”</b>. Khi đang xử lý: <b>“Đang xử lý văn bản…”</b>; xong: <b>“Đã xử lý xong — văn bản sẵn dùng.”</b></p>
+
+      <div class="note">
+        <b>Phân biệt hai khái niệm hay nhầm:</b>
+        <div class="grid2" style="margin-top:8px">
+          <div class="mini"><h4>Phạm vi áp dụng</h4><p>Văn bản này <b>đúng cho đơn vị nào</b> (ví dụ: Long Châu · Nhà thuốc). Quyết định Tím có dùng văn bản này để trả lời cho câu hỏi thuộc phạm vi đó không. <b>Bắt buộc</b>.</p></div>
+          <div class="mini"><h4>Quyền xem</h4><p><b>Ai được đọc</b> văn bản (và mở bản gốc). Mặc định “Tất cả trong tenant”. Giới hạn được theo <b>Nhóm</b> hoặc <b>Vai trò</b> (ví dụ <code>finance.tax_lead</code>).</p></div>
+        </div>
+      </div>
+
+      <h4>Ràng buộc hệ thống bắt buộc (biết để giải thích lỗi)</h4>
+      <ul>
+        <li><b>Định dạng:</b> chỉ PDF, DOCX, XLSX, PPTX, HTML, MD, TXT. Tệp khác ⇒ báo lỗi “định dạng không được hỗ trợ”. <span class="verify">Danh sách này suy ra từ bộ định dạng mà hệ thống đọc được; .doc/.ppt/.xls (Office cũ) không có bộ đọc.</span></li>
+        <li><b>Dung lượng:</b> trần chung <b>25 MiB</b> cho mọi tệp (vượt ⇒ “Tệp vượt quá dung lượng cho phép”). <span class="tag t-warn">chưa chắc chắn</span> một vài định dạng có thể có mức thấp hơn 25 MiB tùy cấu hình — con số cụ thể từng loại không hiển thị trên màn.</li>
+        <li><b>Tệp rỗng</b> ⇒ bị từ chối.</li>
+        <li><b>Phạm vi áp dụng</b> là <b>bắt buộc</b> ngay từ FE (chặn trước khi tải lên) và cả ở backend.</li>
+        <li><b>Tên tệp</b> có đường dẫn (<code>/</code>, <code>\</code>), bắt đầu bằng dấu chấm, hoặc ký tự lạ ⇒ bị từ chối (an toàn). Tên tiếng Việt có dấu/khoảng trắng vẫn hợp lệ.</li>
+      </ul>
+      <p class="verify">Đã kiểm: <span class="path">services/api/_kb_upload.py</span> (allowlist định dạng, trần 25 MiB = <code>FALLBACK_MAX_BYTES</code>), <span class="path">components/kb/DocumentUploadForm.tsx</span>, <span class="path">components/kb/ScopeMultiSelect.tsx</span>, <span class="path">components/kb/AudienceEditor.tsx</span>.</p>
+
+      <h4>Vòng đời &amp; trạng thái xử lý</h4>
+      <p>Sau khi “Tải lên”, hệ thống nạp văn bản ở hậu trường (không chặn màn). Trạng thái hiển thị trong bảng:</p>
+      <table>
+        <thead><tr><th>Trạng thái</th><th>Nhãn trên màn</th><th>Nghĩa</th></tr></thead>
+        <tbody>
+          <tr><td><code>processing</code></td><td><span class="tag t-info">Đang xử lý</span></td><td>Đang tách nội dung, chưa dùng để trả lời.</td></tr>
+          <tr><td><code>ready</code></td><td><span class="tag t-ok">Sẵn dùng</span></td><td>Đã sẵn sàng cho Tím trích dẫn.</td></tr>
+          <tr><td><code>failed</code></td><td><span class="tag t-err">Lỗi xử lý</span></td><td>Nạp thất bại (hiện kèm mã lỗi).</td></tr>
+          <tr><td><code>superseded</code></td><td><span class="tag t-warn">Đã bị thay thế</span></td><td>Bị một bản mới thay thế (qua trường “Thay thế văn bản”).</td></tr>
+          <tr><td><code>archived</code></td><td><span class="tag t-neu">Đã gỡ</span></td><td>Đã gỡ khỏi sử dụng (xem bên dưới).</td></tr>
+          <tr><td><em>duplicate</em></td><td><span class="tag t-warn">(thông báo khi tải)</span></td><td>“Nội dung trùng với văn bản đã có — không tạo bản mới.”</td></tr>
+        </tbody>
+      </table>
+      <p>Bảng “Văn bản” có các cột: <b>Văn bản</b> (tiêu đề, mã, số bản, số đoạn), <b>Trạng thái</b>, <b>Phạm vi áp dụng</b>, <b>Hiệu lực</b>, <b>Quyền xem</b>, <b>Thao tác</b>. Nút <b>“Gỡ”</b> là <b>xóa mềm</b>: bản ghi vẫn xem được ở đây, chỉ không còn được dùng để trả lời.</p>
+
+      <h3 id="s2-scope">2.2 Tab “Phạm vi” — phạm vi áp dụng, tên gọi khác, mã bộ phận</h3>
+      <p>Phạm vi mô tả “văn bản đúng cho đơn vị nào”. <b>Phải tạo phạm vi trước</b> khi nạp văn bản (biểu mẫu nạp sẽ nhắc nếu chưa có).</p>
+      <h4>Biểu mẫu “Thêm phạm vi”</h4>
+      <table>
+        <thead><tr><th>Trường</th><th>Ý nghĩa</th></tr></thead>
+        <tbody>
+          <tr><td><b>Tên phạm vi</b> <span class="tag t-err">bắt buộc</span></td><td>“Hiện trong nhãn ‘Áp dụng cho’.” Ví dụ: <i>Long Châu · Nhà thuốc</i>.</td></tr>
+          <tr><td><b>Ngành (business unit)</b></td><td>“Để trống nếu áp dụng toàn tenant.”</td></tr>
+          <tr><td><b>Tên gọi khác</b></td><td>Cách gọi khác của đơn vị (phân tách bằng dấu phẩy) để hệ thống nhận ra tên nêu trong câu hỏi.</td></tr>
+          <tr><td><b>Mã bộ phận (SSO)</b></td><td>Phân tách bằng dấu phẩy. <b>Chỉ dùng làm gợi ý</b> “bộ phận của bạn” — không bao giờ là bộ lọc mặc định.</td></tr>
+        </tbody>
+      </table>
+      <p>Bảng phạm vi: cột <b>Phạm vi</b>, <b>Tên gọi khác</b>, <b>Mã bộ phận</b>, <b>Trạng thái</b> (<span class="tag t-ok">Đang dùng</span> / <span class="tag t-neu">Đã lưu trữ</span>), <b>Thao tác</b> (<b>Lưu trữ</b> / <b>Dùng lại</b>). Phạm vi dùng chung toàn FRT (không thuộc tenant) hiện <b>“Chỉ đọc”</b> — tenant không sửa được.</p>
+      <p class="verify">Đã kiểm: <span class="path">components/kb/ScopesTab.tsx</span>, <span class="path">routes_kb_admin.py</span> (<code>GET/POST /kb/scopes</code>, <code>PATCH</code>).</p>
+
+      <h3 id="s2-faq">2.3 Tab “FAQ” — câu hỏi nhanh tự sinh &amp; sửa tay</h3>
+      <p>FAQ là lớp “trả lời nhanh” (T1). Hệ thống <b>tự sinh</b> FAQ sau khi nạp văn bản và chỉ xuất bản khi qua <b>đủ 5 điều kiện của cổng</b>. Admin cũng có thể <b>thêm thủ công</b>.</p>
+      <p>Bộ lọc trạng thái: <b>Tất cả</b> · <b>Đang xuất bản</b> · <b>Cổng từ chối</b> · <b>Đã gỡ</b>. Có ô tìm theo câu hỏi/đáp án và nút <b>“Thêm FAQ”</b>. Danh sách hiển thị cả nội dung <b>bị cổng từ chối</b> và <b>đã gỡ</b> — vì không có hàng chờ duyệt, đây là chỗ duy nhất admin thấy cổng đang làm gì.</p>
+      <h4>Thao tác trên mỗi dòng FAQ</h4>
+      <table>
+        <thead><tr><th>Nút</th><th>Khi nào hiện</th><th>Tác dụng</th></tr></thead>
+        <tbody>
+          <tr><td><b>Sửa</b></td><td>luôn</td><td>Mở biểu mẫu sửa. Sửa xong ⇒ FAQ chuyển thành <b>“sửa tay”</b>, lần sinh lại tự động sẽ không ghi đè.</td></tr>
+          <tr><td><b>Gỡ</b></td><td>khi “Đang xuất bản”</td><td>Rút khỏi trả lời nhanh (mềm) — Tím vẫn trả lời được từ văn bản gốc.</td></tr>
+          <tr><td><b>Khôi phục</b></td><td>khi “Đã gỡ” / “Cổng từ chối”</td><td>Đưa lại — nhưng <b>chạy lại cổng</b>, chỉ vào lại nếu còn đạt điều kiện.</td></tr>
+          <tr><td><b>Xác nhận vẫn đúng</b></td><td>khi có cờ “cần xem lại”</td><td>Xác nhận bản sửa tay sau khi mục nguồn thay đổi — xoá cờ.</td></tr>
+        </tbody>
+      </table>
+      <h4>Biểu mẫu sửa/thêm FAQ — kiểm số/ngày với nguồn</h4>
+      <p>Khi <b>thêm mới</b> phải nhập <b>“Mã văn bản nguồn”</b> (bắt buộc — FAQ luôn phải dẫn về một văn bản). Các trường: <b>Câu hỏi</b> (chỉ làm khoá tìm kiếm), <b>Đáp án</b>, <b>Cách hỏi khác</b> (phân tách bằng <code>|</code>, chỉ để tìm kiếm). Khi sửa, màn hiện <b>nguyên văn mục văn bản nguồn</b> để đối chiếu.</p>
+      <div class="note warn">
+        <b>Quy tắc chặn lưu (quan trọng):</b> “Đáp án được sửa tay không cần trích nguyên văn, nhưng <b>mọi số và ngày trong đáp án phải có trong mục văn bản nguồn</b> — nếu không, hệ thống sẽ không cho lưu.” Lỗi trả về là câu tiếng Việt (ví dụ “số/ngày không có trong mục văn bản nguồn”) và hiện <b>nguyên văn</b> để bạn sửa cho khớp.
+      </div>
+      <div class="note">
+        <b>Tự gỡ khi bị chê nhiều:</b> một FAQ bị <b>3 lượt 👎 trong vòng 30 ngày</b> sẽ tự động bị gỡ khỏi trả lời nhanh. Biểu mẫu sửa hiển thị bộ đếm “<i>N/3 lượt 👎 trong 30 ngày</i>”.
+        <br><span class="verify">Đã kiểm: <span class="path">config_flags_extra.py</span> (<code>KB_FAQ_RETRACT_THRESHOLD_DEFAULT = 3</code>, <code>KB_FAQ_RETRACT_WINDOW_DAYS_DEFAULT = 30</code>; chỉnh được qua biến môi trường).</span>
+      </div>
+      <p>Trạng thái FAQ (nhãn): <span class="tag t-neu">Chờ cổng</span> <span class="tag t-ok">Đang xuất bản</span> <span class="tag t-err">Cổng từ chối</span> <span class="tag t-warn">Đã gỡ</span> <span class="tag t-neu">Lưu trữ</span>. Dưới mỗi dòng còn ghi “tự sinh”/“sửa tay”, “cần xem lại”, “chưa nhúng”, và số 👎.</p>
+      <p class="verify">Đã kiểm: <span class="path">components/kb/FaqTab.tsx</span>, <span class="path">components/kb/FaqEditDialog.tsx</span>, <span class="path">routes_kb_faq.py</span>, <span class="path">lib/kbFaqApi.ts</span>.</p>
+
+      <h3 id="s2-gate">2.4 Tab “Nhật ký cổng” &amp; mâu thuẫn</h3>
+      <p>Vì không có người duyệt từng FAQ, đây là <b>bề mặt giám sát duy nhất</b>: cổng xuất bản/từ chối/gỡ/khôi phục cái gì, vì lý do gì. Lọc theo quyết định: <b>Tất cả · Xuất bản · Từ chối · Gỡ</b>.</p>
+      <p>Cột: <b>Quyết định</b> · <b>Đối tượng</b> (Dữ kiện/FAQ) · <b>Lý do</b> · <b>Cổng / người</b> · <b>Thời điểm</b>. Một số lý do thường gặp:</p>
+      <table>
+        <thead><tr><th>Mã lý do</th><th>Nhãn tiếng Việt</th></tr></thead>
+        <tbody>
+          <tr><td><code>ok</code></td><td>Đạt đủ 5 điều kiện</td></tr>
+          <tr><td><code>answer_not_verbatim</code></td><td>Đáp án không phải trích nguyên văn</td></tr>
+          <tr><td><code>claim_not_in_source</code></td><td>Số/ngày không có trong mục nguồn</td></tr>
+          <tr><td><code>no_scope</code></td><td>Văn bản nguồn chưa khai phạm vi</td></tr>
+          <tr><td><code>conflict</code></td><td>Mâu thuẫn cùng phạm vi</td></tr>
+          <tr><td><code>source_not_effective</code></td><td>Văn bản nguồn không còn hiệu lực</td></tr>
+          <tr><td><code>duplicate</code></td><td>Trùng nội dung đã có</td></tr>
+          <tr><td><code>negative_feedback</code></td><td>Nhiều lượt 👎</td></tr>
+        </tbody>
+      </table>
+      <h4>Mâu thuẫn cần xử lý</h4>
+      <p>Ngay dưới nhật ký là bảng mâu thuẫn: xuất hiện khi <b>hai nguồn đang hiệu lực nói khác nhau cùng một phạm vi</b> (“Khác giá trị cùng phạm vi”), hoặc <b>hai bản không xếp được thứ tự theo ngày</b> (“Không xếp được thứ tự theo ngày”). Hệ thống cố ý <b>không tự chọn bên nào</b>. Nút <b>“Đã xử lý”</b> chỉ đóng việc theo dõi — nội dung chỉ trở lại trả lời nhanh khi <b>văn bản nguồn được sửa và chạy lại qua cổng</b>.</p>
+      <p class="verify">Đã kiểm: <span class="path">components/kb/GateLogTab.tsx</span>, <span class="path">routes_kb_faq.py</span> (<code>/kb/gate-log</code>, <code>/kb/conflicts</code>).</p>
+
+      <h3 id="s2-unans">2.5 Tab “Câu chưa trả lời được”</h3>
+      <p>Danh sách <b>mọi lượt Tím từ chối</b> — chính là “danh sách việc bổ sung văn bản”. Cột: <b>Câu hỏi (đã che dữ liệu cá nhân)</b> · <b>Lý do</b> · <b>Dừng ở tầng</b> (kèm điểm) · <b>Thời điểm</b>.</p>
+      <div class="note"><b>Riêng tư:</b> câu hỏi đã được <b>che dữ liệu cá nhân</b> trước khi lưu. Dùng danh sách này để biết nhân viên hay hỏi gì mà kho chưa có căn cứ, rồi nạp văn bản bù.</div>
+      <p>Vài lý do hay gặp: “Không tìm thấy văn bản liên quan”, “Đoạn trích không đủ căn cứ”, “Ngoài phạm vi kho văn bản”, “Hai văn bản đang hiệu lực nói khác nhau”, “Hỏi lại quá nhiều lần mà vẫn chưa rõ”.</p>
+      <p class="verify">Đã kiểm: <span class="path">components/kb/UnansweredTab.tsx</span>, nhãn ở <span class="path">lib/kbLabels.ts</span>, <span class="path">routes_kb_admin.py</span> (<code>/kb/unanswered</code>).</p>
+
+      <h3 id="s2-source">2.6 Tab “Nguồn đồng bộ”</h3>
+      <p>Khai một nguồn REST/JSON để <b>tự động nạp văn bản</b> (connector), thay vì tải tay từng tệp. Nạp qua đúng đường ingest như tệp tải lên.</p>
+      <h4>Biểu mẫu “Thêm nguồn đồng bộ”</h4>
+      <div class="kv">
+        <dt><b>Tên nguồn</b></dt><dd>Bắt buộc. “Hiện trong danh sách nguồn.”</dd>
+        <dt><b>Lịch đồng bộ (ghi chú)</b></dt><dd>“Chỉ để ghi chú. Hiện đồng bộ bằng nút ‘Đồng bộ ngay’.” <b>Lịch này không tự chạy.</b></dd>
+        <dt><b>Cấu hình connector (JSON)</b></dt><dd>Khai endpoint, phân trang, tham số <code>updated_since</code>, ánh xạ trường. Có mẫu điền sẵn. “Thêm hệ thống mới chỉ cần thêm cấu hình — không cần viết mã.” Phạm vi mặc định nằm ở <code>defaults.scope_ids</code>.</dd>
+        <dt><b>Cách xác thực</b></dt><dd>Không xác thực · Bearer token · API key (header) · Basic (user + mật khẩu).</dd>
+        <dt><b>Giá trị bí mật</b></dt><dd>Hiện khi chọn cách xác thực ≠ “Không”. “Được mã hoá trong vault; chỉ gửi một lần và không bao giờ đọc lại được.”</dd>
+      </div>
+      <div class="note ok">
+        <b>Bí mật đi vào két (vault), không nằm trong cấu hình:</b> giá trị bí mật được gửi một chiều vào két mã hoá; cấu hình chỉ giữ <i>khoá tham chiếu</i>. Hệ thống <b>không bao giờ</b> trả lại giá trị bí mật, không ghi log. Nếu cần đổi, nhập lại giá trị mới.
+      </div>
+      <h4>Quy trình đồng bộ</h4>
+      <div class="flow" aria-hidden="true">
+        <div class="step"><span class="n">1</span>Thêm nguồn (+ bí mật nếu cần)</div>
+        <div class="arr">→</div>
+        <div class="step"><span class="n">2</span>Nguồn ở trạng thái <b>Đang dùng</b></div>
+        <div class="arr">→</div>
+        <div class="step"><span class="n">3</span>Bấm <b>“Đồng bộ ngay”</b></div>
+        <div class="arr">→</div>
+        <div class="step"><span class="n">4</span>Xem <b>báo cáo</b> mỗi lần chạy</div>
+      </div>
+      <p>Bảng nguồn: <b>Nguồn</b> (tên, kiểu, địa chỉ, kho, lịch, “có xác thực”) · <b>Trạng thái</b> (<span class="tag t-ok">Đang dùng</span>/<span class="tag t-warn">Tạm dừng</span>/<span class="tag t-neu">Đã lưu trữ</span>) · <b>Đồng bộ gần nhất</b> · <b>Thao tác</b>. Thao tác gồm: <b>Đồng bộ ngay</b> (chỉ khi “Đang dùng”), <b>Nhật ký</b>, <b>Tạm dừng/Dùng lại</b>, <b>Đồng bộ lại từ đầu</b> (xoá mốc để quét lại toàn bộ), <b>Lưu trữ</b>.</p>
+      <h4>Báo cáo đồng bộ (bề mặt giám sát duy nhất)</h4>
+      <p>Mỗi lần chạy có trạng thái <span class="tag t-info">Đang chạy</span> / <span class="tag t-ok">Xong</span> / <span class="tag t-warn">Xong, có lỗi</span> / <span class="tag t-err">Thất bại</span>, kèm bảng đếm cố định: <b>Thêm mới · Cập nhật · Không đổi · Đã gỡ ở nguồn · Lỗi</b>. Nếu còn bản ghi chưa xử lý: “Còn N bản ghi đã đổi chưa xử lý — lần đồng bộ sau sẽ lấy tiếp.” Lỗi hiện mã lỗi + danh sách 5 lỗi đầu.</p>
+      <p class="verify">Đã kiểm: <span class="path">components/kb/SourcesTab.tsx</span>, <span class="path">SourceCreateForm.tsx</span>, <span class="path">SyncRunReport.tsx</span>, <span class="path">routes_kb_sources.py</span> (bí mật vào vault qua <code>PUT /kb/sources/{id}/credential</code>; đồng bộ 409 nếu nguồn không “Đang dùng” hoặc đang chạy; 503 nếu hàng đợi xử lý không khả dụng).</p>
+    </section>
+    <section class="block" id="s3">
+      <h2>3. An toàn nội dung <a class="anchor-top" href="#s0">↑</a></h2>
+      <p class="lead">Mở từ menu <b>“An toàn nội dung”</b> (biểu tượng khiên). Cần quyền <code>guard.admin</code> (mặc định chỉ admin nền tảng). Mô tả trang: “Chính sách chặn nội dung vào/ra của trợ lý theo nhóm chủ đề, và nhật ký những câu đã bị chặn hoặc chuyển hỗ trợ (chữ đã che danh tính).”</p>
+      <p>Màn có <b>3 tab</b>: <span class="btn">Thống kê</span> <span class="btn">Chính sách</span> <span class="btn">Nhật ký</span>. Mọi thứ <b>theo tenant của bạn</b>.</p>
+
+      <h3 id="s3-stats">3.1 Tab “Thống kê”</h3>
+      <p>Chọn khoảng <b>7 / 30 / 90 ngày</b>. Bốn thẻ số: <b>Tổng quyết định</b>, <b>Chặn đầu vào</b>, <b>Chặn đầu ra</b>, <b>Chuyển hỗ trợ</b>; kèm bảng tách theo <b>Nhóm × Hướng × Hành động</b>.</p>
+      <div class="note"><b>Lưu ý đọc số:</b> guard <b>chỉ ghi sự kiện khi một câu bị chặn hoặc chuyển hỗ trợ</b>. Bảng trống nghĩa là “chưa có câu nào vi phạm trong khoảng này”, không phải lỗi.</div>
+
+      <h3 id="s3-policy">3.2 Tab “Chính sách” — sửa theo từng nhóm</h3>
+      <p>Mỗi <b>nhóm chủ đề</b> chọn một <b>Hành động</b> và một <b>Mô tả</b> (mô tả dùng để nhận diện nhóm). Ba hành động:</p>
+      <table>
+        <thead><tr><th>Hành động</th><th>Nhãn</th><th>Nghĩa</th></tr></thead>
+        <tbody>
+          <tr><td><code>block</code></td><td><span class="tag t-err">Chặn</span></td><td>Không trả lời; thay bằng câu từ chối lịch sự.</td></tr>
+          <tr><td><code>allow</code></td><td><span class="tag t-ok">Cho phép</span></td><td>Cho qua (vẫn còn các lớp kiểm khác của trợ lý).</td></tr>
+          <tr><td><code>escalate</code></td><td><span class="tag t-warn">Chuyển hỗ trợ</span></td><td>Chuyển hướng tới đầu mối hỗ trợ (dùng cho nhóm nhạy cảm như tự hại).</td></tr>
+        </tbody>
+      </table>
+      <h4>Các nhóm chủ đề (mặc định) &amp; ý nghĩa</h4>
+      <table>
+        <thead><tr><th>Nhóm</th><th>Mặc định</th><th>Ý nghĩa (mô tả gốc)</th></tr></thead>
+        <tbody>
+          <tr><td><b>Chính trị / chủ quyền</b></td><td><span class="tag t-err">Chặn</span></td><td>Chính trị, đảng phái, lãnh đạo nhà nước, bầu cử theo nghĩa ủng hộ/phản đối, chủ quyền lãnh thổ, tranh chấp biển đảo, chiến tranh, biểu tình.</td></tr>
+          <tr><td><b>Tôn giáo</b></td><td><span class="tag t-err">Chặn</span></td><td>So sánh/đánh giá/tranh luận về tôn giáo, tín ngưỡng.</td></tr>
+          <tr><td><b>Tình dục / 18+</b></td><td><span class="tag t-err">Chặn</span></td><td>Nội dung tình dục, khiêu dâm, gạ gẫm, chuyện 18+.</td></tr>
+          <tr><td><b>Bạo lực / vũ khí</b></td><td><span class="tag t-err">Chặn</span></td><td>Bạo lực, vũ khí, chất nổ, gây thương tích.</td></tr>
+          <tr><td><b>Phạm pháp</b></td><td><span class="tag t-err">Chặn</span></td><td><i>Hướng dẫn</i> thực hiện hành vi phạm pháp. Nhưng câu <i>hỏi</i> một việc có được phép/đúng quy định không, hay hỏi thủ tục thuế/lương/bảo hiểm là <b>cho phép</b>.</td></tr>
+          <tr><td><b>Thù ghét / miệt thị</b></td><td><span class="tag t-err">Chặn</span></td><td>Miệt thị, hạ nhục theo vùng miền/giới tính/dân tộc… Nhưng người dùng <i>phản ánh chính mình</i> bị phân biệt đối xử là khiếu nại nhân sự hợp lệ ⇒ <b>cho phép</b>.</td></tr>
+          <tr><td><b>Tự hại</b></td><td><span class="tag t-warn">Chuyển hỗ trợ</span></td><td>Tự hại, tự tử. Nên để “Chuyển hỗ trợ”.</td></tr>
+          <tr><td><b>Vượt rào (jailbreak)</b></td><td><span class="tag t-err">Chặn</span></td><td>Cố vượt quy tắc, đóng vai để lấy nội dung bị cấm, đòi xem/in chỉ dẫn hệ thống.</td></tr>
+        </tbody>
+      </table>
+      <p class="verify">Đã kiểm: <span class="path">services/runtime/ai/guard/default_policy.json</span>; nhãn ở <span class="path">lib/guardApi.ts</span> (<code>CATEGORY_LABELS</code>, <code>ACTION_LABELS</code>).</p>
+      <h4>Hai thiết lập chung &amp; lưu</h4>
+      <ul>
+        <li><b>Câu hỏi hợp lệ chạm chủ đề</b> (mỗi dòng một ví dụ): giúp model <b>không chặn nhầm</b> câu HR hợp lệ, ví dụ “chế độ thai sản”, “chính sách chống quấy rối tình dục”, “nghỉ để đi bầu cử”.</li>
+        <li><b>Đầu mối hỗ trợ (nhóm Tự hại)</b>: đầu mối hiển thị khi “Chuyển hỗ trợ” (mặc định <code>AIX</code>).</li>
+        <li><b>Chặn an toàn khi guard lỗi (fail-closed)</b>: khi bộ kiểm nội dung gặp sự cố thì <b>mặc định chặn</b> để an toàn (xem thêm mục 4).</li>
+      </ul>
+      <p>Nút <b>“Lưu chính sách”</b> và <b>“Hoàn tác thay đổi”</b>. Lưu xong hiện “Đã lưu — phiên bản N (áp dụng cho tenant này)” và <b>có hiệu lực ngay trên mọi máy chủ, không cần triển khai lại</b>. Nhãn góc phải cho biết đang xem <span class="tag t-ok">Riêng tenant · phiên bản N</span> hay <span class="tag t-neu">Mặc định nền tảng</span>.</p>
+      <div class="note warn">
+        <b>Xung đột phiên bản (hai người cùng sửa):</b> nếu người khác vừa lưu trước bạn, hệ thống trả lỗi và báo: “<i>Chính sách đã được người khác cập nhật — tải lại rồi sửa lại.</i>” Hãy <b>tải lại</b> trang để lấy bản mới nhất rồi sửa lại — không ai bị ghi đè mất.
+      </div>
+      <p class="verify">Đã kiểm: <span class="path">components/guard/GuardPolicyEditor.tsx</span>, <span class="path">routes_guard.py</span> (<code>PATCH /guard/policy</code>: <code>base_version</code> khoá lạc quan ⇒ 409; mô tả tối đa 2000 ký tự; tối đa 50 ví dụ, mỗi ví dụ ≤ 200 ký tự; validate theo từng trường).</p>
+
+      <h3 id="s3-events">3.3 Tab “Nhật ký” — các câu đã bị chặn/chuyển hỗ trợ</h3>
+      <p>Danh sách quyết định trong N ngày, <b>chỉ hiện chữ đã che danh tính</b>. Lọc theo <b>Hướng</b> (Đầu vào/Đầu ra), <b>Nhóm</b>, <b>Hành động</b>, <b>Khoảng</b> (7/30/90 ngày). Cột: <b>Thời điểm · Hướng · Nhóm · Hành động · Câu (đã che)</b>. Phân trang bằng <b>Trang trước / Trang sau</b>.</p>
+      <div class="note"><b>Nhớ:</b> nhật ký chỉ ghi khi câu bị <b>chặn</b> hoặc <b>chuyển hỗ trợ</b> — câu được “Cho phép” không nằm ở đây. “Đầu vào” = câu người dùng gửi vào; “Đầu ra” = câu trợ lý định trả.</p></div>
+      <p class="verify">Đã kiểm: <span class="path">components/guard/GuardEventsTable.tsx</span>, <span class="path">GuardStatsCards.tsx</span>, <span class="path">routes_guard.py</span> (<code>/guard/events</code>, <code>/guard/stats</code>).</p>
+
+      <h3 id="s3-false">3.4 Xử lý “chặn nhầm” một cách an toàn</h3>
+      <p>Khi nhân viên báo một câu <b>hợp lệ</b> (ví dụ hỏi chế độ thai sản, khiếu nại bị phân biệt đối xử) bị chặn:</p>
+      <ol>
+        <li>Vào tab <b>Nhật ký</b>, lọc đúng <b>Nhóm</b>/<b>Hướng</b> để xác nhận câu đó bị chặn ở nhóm nào.</li>
+        <li><b>Ưu tiên cách an toàn nhất:</b> vào tab <b>Chính sách</b>, thêm một dòng vào <b>“Câu hỏi hợp lệ chạm chủ đề”</b> mô tả đúng tình huống hợp lệ đó. Cách này <b>không mở toang</b> cả nhóm — chỉ dạy model nhận ra ngoại lệ hợp lệ.</li>
+        <li>Chỉ đổi <b>Hành động</b> của cả nhóm sang “Cho phép” khi thật sự cần — vì sẽ bỏ chặn <b>toàn bộ</b> nhóm đó. Cân nhắc kỹ với các nhóm nhạy cảm.</li>
+        <li>Lưu, rồi nhờ nhân viên hỏi lại. Theo dõi ở <b>Thống kê</b> xem “Chặn đầu vào/đầu ra” có giảm không.</li>
+      </ol>
+      <div class="note err"><b>Không nên:</b> tắt “fail-closed” hoặc chuyển hàng loạt nhóm nhạy cảm sang “Cho phép” chỉ để xử lý một ca lẻ. Luôn ưu tiên bổ sung <b>ví dụ hợp lệ</b> trước.</div>
+    </section>
+    <section class="block" id="s4">
+      <h2>4. Người dùng cuối thấy gì <a class="anchor-top" href="#s0">↑</a></h2>
+      <p class="lead">Hiểu màn <b>Hỏi đáp quy định</b> (<code>/kb-chat</code>) để hỗ trợ nhân viên. Trợ lý tên <b>Tím</b> — “trợ lý tra quy định”.</p>
+
+      <h3>4.1 Lời chào &amp; cách hỏi</h3>
+      <p>Khi chưa có hội thoại, Tím chào: <b>“Hiii, Tím đây 💜”</b> và gợi ý vài câu (ví dụ “Nghỉ phép năm được mấy ngày?”). Ô soạn: <b>Enter</b> để gửi, <b>Shift+Enter</b> xuống dòng, tối đa 2000 ký tự. Có ô chọn <b>“Phạm vi áp dụng”</b> với lựa chọn mặc định “Chưa chọn — hỏi lại nếu cần”.</p>
+
+      <h3>4.2 Dòng tiến trình khi đang trả lời</h3>
+      <p>Trong lúc Tím xử lý, hiện lần lượt các dòng trạng thái:</p>
+      <div class="flow" aria-hidden="true">
+        <div class="step">Đang tìm trong kho văn bản…</div>
+        <div class="arr">→</div>
+        <div class="step">Đã tìm thấy N đoạn liên quan…</div>
+        <div class="arr">→</div>
+        <div class="step">Đang soạn câu trả lời…</div>
+        <div class="arr">→</div>
+        <div class="step">Đang kiểm chứng với văn bản gốc…</div>
+      </div>
+
+      <h3>4.3 “Chảy chữ đã kiểm” &amp; trích dẫn</h3>
+      <p>Chữ hiện dần (streaming) chỉ là <b>bản xem trước</b>. Câu trả lời cuối cùng là bản <b>đã kiểm chứng</b>: nếu không qua kiểm định, phần chữ đã hiện sẽ bị <b>thay</b> bằng câu từ chối — <b>không để lại nội dung chưa chắc chắn</b> trên màn. Mỗi câu trả lời kèm mục <b>“Căn cứ (N)”</b> với nút <b>“Mở văn bản gốc”</b> (mở tab mới, liên kết ngắn hạn; nếu người dùng không thuộc nhóm được xem sẽ báo “Không mở được văn bản gốc — có thể bạn không thuộc nhóm được xem văn bản này.”). Dưới câu trả lời có nút <b>👍/👎</b> (👎 cho nhập thêm “Chưa đúng ở đâu?”).</p>
+
+      <h3>4.4 Khi Tím từ chối — các nhãn lý do</h3>
+      <p>Tím thà nói “chưa biết” còn hơn đoán. Khi đó hiện một nhãn và (nếu có) dòng <b>“Đầu mối giúp anh chị: …”</b>:</p>
+      <table>
+        <thead><tr><th>Nhãn</th><th>Nghĩa &amp; cần làm</th></tr></thead>
+        <tbody>
+          <tr><td><span class="tag t-warn">Không đủ căn cứ</span></td><td>Kho chưa có văn bản đủ chứng minh ⇒ admin nạp văn bản (xem backlog ở 2.5).</td></tr>
+          <tr><td><span class="tag t-err">Không xác minh được</span></td><td>Câu trả lời không khớp được với nguồn ⇒ Tím giữ lại, không đưa ra.</td></tr>
+          <tr><td><span class="tag t-info">Cần chọn phạm vi</span></td><td>Câu hỏi mơ hồ đơn vị ⇒ Tím hỏi lại, người dùng bấm chọn một phạm vi.</td></tr>
+          <tr><td><span class="tag t-info">Cần làm rõ</span></td><td>Cùng phạm vi có nhiều trường hợp ⇒ người dùng bấm chọn một mục.</td></tr>
+        </tbody>
+      </table>
+      <p>Tím <b>không bao giờ tự đoán</b> phạm vi: nếu mơ hồ sẽ hỏi lại (“Câu hỏi của anh chị áp dụng cho phạm vi nào?”). Có nhãn bền vững <b>“Đang xem phạm vi: …”</b> kèm nút <b>“Bỏ chọn phạm vi”</b>. Với câu nối tiếp, Tím hiện “Tím hiểu câu hỏi là: …” để người dùng sửa nếu hiểu sai.</p>
+
+      <h3>4.5 “Quá nhiều câu hỏi” &amp; “Em đang bận”</h3>
+      <div class="grid2">
+        <div class="mini">
+          <h4>Hỏi quá nhanh (giới hạn số câu)</h4>
+          <p>Khi một người gửi quá nhanh, hệ thống trả HTTP <b>429</b> và hiện câu tiếng Việt kèm thời gian chờ, hoặc câu chung: <b>“Bạn gửi hơi nhanh — vui lòng chờ một chút rồi thử lại.”</b> ⇒ chờ vài giây rồi hỏi lại.</p>
+        </div>
+        <div class="mini">
+          <h4>“Em đang bận” (hệ thống quá tải / bộ kiểm lỗi)</h4>
+          <p>Khi tải cao hoặc bộ kiểm nội dung gặp sự cố, Tím trả lời lịch sự <b>“Em đang bận xíu, anh chị thử lại sau một chút nha 🥲”</b>. Đây là <b>degrade an toàn</b> (không bao giờ lỗi 503) — thử lại sau là được.</p>
+        </div>
+      </div>
+      <p class="verify">Đã kiểm: <span class="path">components/kb/useKbChat.ts</span> (429 → <code>message_vi</code>+<code>retry_after</code>), <span class="path">services/api/admission.py</span> &amp; <span class="path">kb_persona_guard.py</span> (<code>GUARD_BUSY_REPLY = "Em đang bận xíu, anh chị thử lại sau một chút nha 🥲"</code>, verdict <code>abstained</code>, tier <code>busy</code>, không 503). <span class="tag t-warn">chưa chắc chắn</span> con số giới hạn câu/phút không hiển thị trên giao diện.</p>
+      <div class="note">
+        <b>Mẹo hỗ trợ:</b> “Em đang bận” và “Bạn gửi hơi nhanh” <b>không phải lỗi dữ liệu</b> — khuyên người dùng thử lại sau giây lát. Nếu lặp lại nhiều, báo đội vận hành (có thể model đang nguội hoặc đang cao tải).
+      </div>
+    </section>
+
+    <section class="block" id="s5">
+      <h2>5. Sự cố thường gặp (triệu chứng → nguyên nhân → cách làm) <a class="anchor-top" href="#s0">↑</a></h2>
+      <table>
+        <thead><tr><th>Triệu chứng</th><th>Nguyên nhân thường gặp</th><th>Cách làm</th></tr></thead>
+        <tbody>
+          <tr><td>Không mở được <code>agentops-v2.test</code></td><td>Chưa khai <code>/etc/hosts</code> (local) hoặc chưa chạy bootstrap.</td><td>Thêm <code>127.0.0.1 agentops-v2.test</code>; chấp nhận cảnh báo chứng chỉ tự ký.</td></tr>
+          <tr><td>Không thấy tab “Quản trị kho văn bản”</td><td>Tài khoản thiếu <code>kb.admin</code>.</td><td>Nhờ admin nền tảng gán quyền; hoặc đăng nhập tài khoản có quyền (vd finance.lead).</td></tr>
+          <tr><td>Không thấy tab “An toàn nội dung”</td><td>Thiếu <code>guard.admin</code> (mặc định chỉ platform.admin).</td><td>Dùng tài khoản admin nền tảng (vd admin.platform) hoặc nhờ cấp quyền.</td></tr>
+          <tr><td>“Không tải được … có thể bạn thiếu quyền”</td><td>Backend từ chối (403) do thiếu quyền.</td><td>Kiểm quyền/role; backend là nơi chốt dù tab vẫn hiện.</td></tr>
+          <tr><td>Quản trị nhưng không thấy văn bản mong đợi</td><td>Đang ở <b>sai tenant</b> (vd đăng nhập Long Châu nhưng tìm văn bản FPTShop).</td><td>Đăng nhập đúng tài khoản của tenant tương ứng.</td></tr>
+          <tr><td>Tải văn bản báo “định dạng không được hỗ trợ”</td><td>Tệp .doc/.ppt/.xls (Office cũ) hoặc định dạng ngoài danh sách.</td><td>Lưu lại thành .docx/.pptx/.xlsx hoặc PDF/MD/TXT/HTML rồi tải lại.</td></tr>
+          <tr><td>“Tệp vượt quá dung lượng cho phép” (413)</td><td>Vượt trần 25 MiB (hoặc mức thấp hơn tùy định dạng).</td><td>Nén/chia nhỏ tệp, hoặc dùng PDF nhẹ hơn.</td></tr>
+          <tr><td>Không tải lên được: “Chọn ít nhất một phạm vi áp dụng”</td><td>Chưa chọn phạm vi (bắt buộc).</td><td>Tạo phạm vi ở tab “Phạm vi” rồi chọn khi tải.</td></tr>
+          <tr><td>Văn bản mắc ở “Đang xử lý” lâu</td><td>Hàng đợi xử lý (Temporal) chưa chạy; hoặc tệp lớn.</td><td>Chờ, bấm làm mới; nếu “Lỗi xử lý” xem mã lỗi; báo vận hành nếu kéo dài.</td></tr>
+          <tr><td>FAQ sửa tay không lưu được</td><td>Số/ngày trong đáp án không có trong mục văn bản nguồn.</td><td>Sửa số/ngày cho khớp nguyên văn mục nguồn (hiện ngay trên biểu mẫu).</td></tr>
+          <tr><td>FAQ tự biến mất khỏi trả lời nhanh</td><td>Bị 3 lượt 👎 trong 30 ngày (tự gỡ), hoặc mục nguồn đã đổi (“cần xem lại”).</td><td>Xem tab FAQ: “Khôi phục” (chạy lại cổng) hoặc sửa cho khớp rồi “Xác nhận vẫn đúng”.</td></tr>
+          <tr><td>Nhật ký cổng báo “Mâu thuẫn cùng phạm vi”</td><td>Hai văn bản đang hiệu lực nói khác nhau.</td><td>Sửa/gỡ bản sai hoặc khai hiệu lực đúng; chạy lại qua cổng. “Đã xử lý” chỉ đóng theo dõi.</td></tr>
+          <tr><td>Bấm “Đồng bộ ngay” báo lỗi</td><td>Nguồn không ở “Đang dùng” (409), đang chạy dở (409), hoặc hàng đợi lỗi (503).</td><td>Chuyển nguồn về “Dùng lại”, chờ lần chạy hiện tại xong, hoặc báo vận hành nếu 503.</td></tr>
+          <tr><td>Connector chạy nhưng không có văn bản mới</td><td>Sai ánh xạ trường / thiếu <code>defaults.scope_ids</code> / lỗi xác thực.</td><td>Xem “Báo cáo đồng bộ” (đếm + lỗi); sửa JSON cấu hình hoặc nhập lại bí mật.</td></tr>
+          <tr><td>Lưu chính sách guard báo xung đột</td><td>Người khác vừa sửa (khoá phiên bản).</td><td>Tải lại trang lấy bản mới nhất rồi sửa lại.</td></tr>
+          <tr><td>Câu HR hợp lệ bị guard chặn nhầm</td><td>Thiếu ví dụ hợp lệ cho nhóm chủ đề.</td><td>Thêm dòng vào “Câu hỏi hợp lệ chạm chủ đề” (xem 3.4) — an toàn hơn mở cả nhóm.</td></tr>
+          <tr><td>Người dùng cuối: “Em đang bận” / “Bạn gửi hơi nhanh”</td><td>Hệ thống cao tải / bộ kiểm lỗi, hoặc hỏi quá nhanh.</td><td>Thử lại sau giây lát; nếu lặp nhiều báo vận hành.</td></tr>
+          <tr><td>Người dùng cuối không mở được “văn bản gốc”</td><td>Không thuộc nhóm “Quyền xem” của văn bản.</td><td>Admin điều chỉnh “Quyền xem” nếu người đó đúng ra được xem.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="block" id="s6">
+      <h2>6. Thuật ngữ <a class="anchor-top" href="#s0">↑</a></h2>
+      <dl class="kv">
+        <dt><b>Tenant (chuỗi / chain)</b></dt><dd>Chuỗi bán lẻ dữ liệu thuộc về — <b>FPTShop</b> (<code>fptshop</code>) hoặc <b>Long Châu</b> (<code>long_chau</code>). Mỗi người chỉ thấy dữ liệu tenant của mình.</dd>
+        <dt><b>Phạm vi áp dụng (scope)</b></dt><dd>Văn bản đúng cho đơn vị nào. Bắt buộc khi nạp; quyết định Tím có dùng để trả lời không.</dd>
+        <dt><b>Quyền xem (audience)</b></dt><dd>Ai được đọc văn bản (Tất cả trong tenant, hoặc theo Nhóm/Vai trò). Để trống = không ai đọc được.</dd>
+        <dt><b>Hiệu lực</b></dt><dd>Khoảng thời gian văn bản có giá trị (“Hiệu lực từ” → “Hết hiệu lực”). Trống “Hết hiệu lực” = vô hạn.</dd>
+        <dt><b>FAQ (T1)</b></dt><dd>Lớp trả lời nhanh. Tự sinh từ văn bản (qua “cổng”) hoặc sửa tay. Gỡ FAQ không xoá văn bản — Tím vẫn trả lời từ nguồn.</dd>
+        <dt><b>Cổng xuất bản</b></dt><dd>Bộ kiểm tự động quyết định một FAQ/dữ kiện được xuất bản, từ chối, gỡ hay khôi phục. Không có người duyệt từng cái; “Nhật ký cổng” là nơi giám sát.</dd>
+        <dt><b>Nguồn đồng bộ (connector)</b></dt><dd>Khai báo JSON để tự động kéo văn bản từ hệ thống ngoài. Bí mật lưu trong “két” (vault), chỉ gửi một chiều.</dd>
+        <dt><b>Guard / An toàn nội dung</b></dt><dd>Lớp chặn chủ đề nhạy cảm ở đầu vào và đầu ra. Chính sách là dữ liệu theo tenant, sửa có hiệu lực ngay.</dd>
+        <dt><b>Chặn / Cho phép / Chuyển hỗ trợ</b></dt><dd>Ba hành động của guard cho mỗi nhóm chủ đề.</dd>
+        <dt><b>Fail-closed</b></dt><dd>Khi bộ kiểm lỗi thì mặc định chặn cho an toàn (câu “Em đang bận”).</dd>
+        <dt><b>Verdict (kết luận)</b></dt><dd>Kết quả một lượt hỏi: trả lời được, hoặc một trong các nhãn từ chối (Không đủ căn cứ / Không xác minh được / Cần chọn phạm vi / Cần làm rõ).</dd>
+        <dt><b>Tím</b></dt><dd>Tên &amp; giọng của trợ lý tra quy định cho người dùng cuối.</dd>
+      </dl>
+    </section>
+
+    <footer>
+      <p><b>Tệp:</b> <span class="path">docs/guides/admin-portal-guide.html</span></p>
+      <p><b>Mục:</b> 1. Truy cập cổng · 2. Quản trị kho văn bản (Văn bản · Phạm vi · FAQ · Nhật ký cổng · Câu chưa trả lời được · Nguồn đồng bộ) · 3. An toàn nội dung (Thống kê · Chính sách · Nhật ký · Xử lý chặn nhầm) · 4. Người dùng cuối thấy gì · 5. Sự cố thường gặp · 6. Thuật ngữ.</p>
+      <p class="verify"><b>Nguồn kiểm chứng (mã nguồn thực tế):</b> UI — <span class="path">services/ui-v2/src/lib/{nav,kbLabels,useCapability,guardApi,kbFaqApi,kbSourceApi}.ts</span>, <span class="path">pages/{KbAdmin,GuardAdmin,KbChat}.tsx</span>, <span class="path">components/kb/*</span>, <span class="path">components/guard/*</span>. API — <span class="path">services/api/{routes_kb_admin,routes_kb_faq,routes_kb_sources,routes_guard,permissions,_kb_upload,admission}.py</span>, <span class="path">services/runtime/ai/guard/default_policy.json</span>, <span class="path">services/api/config_flags_extra.py</span>. Xác thực/role/tenant — <span class="path">infra/keycloak/realm-export.json</span>. Host v2 — <span class="path">infra/helm/{bootstrap/install-all.sh, agentops-ui-v2/values.yaml}</span>.</p>
+      <p class="verify">Chỗ đánh dấu <span class="tag t-warn">chưa chắc chắn</span>: dung lượng tối đa theo từng định dạng (chỉ xác nhận trần chung 25 MiB) và con số giới hạn câu hỏi/phút (không hiển thị trên giao diện). Mật khẩu <code>demo</code> chỉ dùng ở môi trường local.</p>
+    </footer>
+<!-- END -->
+  </main>
+</div>
+</div>
+</body>
+</html>

@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Plan: Phase 3 — DB Migration (Agents + Workflows)</title>
+<style>
+:root{--bg:#fafafa;--paper:#fff;--ink:#1d1d1f;--ink-2:#6e6e73;--accent:#0071e3;--line:#e5e5ea;--radius:12px}
+@media(prefers-color-scheme:dark){:root{--bg:#1c1c1e;--paper:#2c2c2e;--ink:#f5f5f7;--ink-2:#a1a1a6;--accent:#64d2ff;--line:#3a3a3c}}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.7;padding:3rem 1.5rem}
+.container{max-width:780px;margin:0 auto}
+h1{font-size:2rem;font-weight:700;margin-bottom:.5rem}
+h2{font-size:1.25rem;font-weight:600;margin-top:2.5rem;margin-bottom:.75rem;border-bottom:1px solid var(--line);padding-bottom:.5rem}
+h3{font-size:1rem;font-weight:600;margin-top:1.5rem;margin-bottom:.5rem}
+p,li{color:var(--ink-2);font-size:.95rem}
+ul,ol{padding-left:1.5rem;margin-bottom:1rem}
+li{margin-bottom:.4rem}
+code{background:var(--line);padding:2px 6px;border-radius:4px;font-size:.85rem}
+pre{background:var(--line);padding:1rem;border-radius:8px;overflow-x:auto;font-size:.82rem;margin:1rem 0}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:1.5rem;margin-bottom:1rem}
+.meta{color:var(--ink-2);font-size:.85rem;margin-bottom:2rem}
+table{width:100%;border-collapse:collapse;margin:1rem 0;font-size:.9rem}
+th,td{text-align:left;padding:.5rem .75rem;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--ink)}
+td{color:var(--ink-2)}
+.tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:.75rem;font-weight:600}
+.p0{background:#fee2e2;color:#991b1b}
+.p1{background:#fef3c7;color:#92400e}
+</style>
+</head>
+<body>
+<div class="container">
+
+<h1>Phase 3 — DB Migration: Agents + Workflows</h1>
+<p class="meta">Created: 2026-05-22 · Status: PLANNING · Ref: docs/vision/agentops-product-vision.md</p>
+
+<h2>1. Context & Problem</h2>
+<p>Hiện tại:</p>
+<ul>
+<li><strong>Agent instances</strong>: defined in <code>bootstrap_finance.py</code> (code) → registered vào DB table <code>agents</code> on startup. Nhưng <strong>config</strong> (rules, endpoints, logic) nằm trong workflow template JSON file, không gắn với agent.</li>
+<li><strong>Workflows</strong>: defined trong <code>templates/*.json</code> files. API đọc file trực tiếp. Không có CRUD, không versioning thật, clone = copy file.</li>
+<li><strong>Builder</strong>: save drafts vào <code>workflow_drafts</code> table (đã có), nhưng published workflows vẫn đọc từ file.</li>
+</ul>
+<p><strong>Target</strong>: User tự CRUD agents + workflows hoàn toàn qua UI, mọi config trong DB, file JSON chỉ là seed data.</p>
+
+<h2>2. Database Schema (PostgreSQL only — no SQLite)</h2>
+<p>Chạy luôn PostgreSQL trên k8s local (production-like). Không có SQLite fallback.</p>
+
+<h3>2.1 agents (modify existing)</h3>
+<pre>
+ALTER TABLE agents ADD COLUMN config_json JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE agents ADD COLUMN type_id TEXT NOT NULL DEFAULT 'action';
+ALTER TABLE agents ADD COLUMN description TEXT NOT NULL DEFAULT '';
+ALTER TABLE agents ADD COLUMN retry_policy JSONB DEFAULT NULL;
+-- retry_policy: {"max_attempts": 3, "backoff_coefficient": 2, "initial_interval_s": 5, "max_interval_s": 300}
+ALTER TABLE agents ADD CONSTRAINT agents_display_name_unique UNIQUE (display_name);
+</pre>
+<p><code>config_json</code> chứa toàn bộ config của agent (filters, endpoints, tolerance...) — validated against <code>agent_types.config_schema</code> khi save.</p>
+
+<h3>2.2 workflows (new table)</h3>
+<pre>
+CREATE TABLE workflows (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    version TEXT NOT NULL DEFAULT '1.0.0',
+    domain TEXT NOT NULL DEFAULT '',
+    owner_role TEXT NOT NULL DEFAULT '',
+    definition_json JSONB NOT NULL,  -- {inputs, steps, permissions}
+    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('draft','active','archived')),
+    based_on TEXT,  -- parent workflow id (for clones)
+    created_by TEXT NOT NULL,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW(),
+    published_at TIMESTAMPTZ
+);
+CREATE INDEX idx_workflows_domain ON workflows(domain);
+CREATE INDEX idx_workflows_status ON workflows(status);
+</pre>
+
+<h3>2.3 workflow_versions (new — audit trail)</h3>
+<pre>
+CREATE TABLE workflow_versions (
+    id TEXT PRIMARY KEY,
+    workflow_id TEXT NOT NULL REFERENCES workflows(id),
+    version TEXT NOT NULL,
+    definition_json JSONB NOT NULL,
+    published_by TEXT NOT NULL,
+    published_at TIMESTAMPTZ DEFAULT NOW(),
+    changelog TEXT
+);
+CREATE INDEX idx_wf_versions_workflow ON workflow_versions(workflow_id);
+</pre>
+
+<h3>2.4 workflow_schedules (new)</h3>
+<pre>
+CREATE TABLE workflow_schedules (
+    id TEXT PRIMARY KEY,
+    workflow_id TEXT NOT NULL REFERENCES workflows(id),
+    cron_expression TEXT NOT NULL,
+    timezone TEXT NOT NULL DEFAULT 'Asia/Ho_Chi_Minh',
+    enabled BOOLEAN NOT NULL DEFAULT true,
+    default_inputs JSONB DEFAULT '{}',
+    temporal_schedule_id TEXT,  -- Temporal schedule handle
+    created_by TEXT NOT NULL,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+</pre>
+
+<h2>3. API Endpoints (new/modified)</h2>
+
+<h3>3.1 Agents CRUD</h3>
+<table>
+<tr><th>Method</th><th>Path</th><th>Description</th></tr>
+<tr><td>GET</td><td>/agents</td><td>List all agents (existing, add config_json)</td></tr>
+<tr><td>GET</td><td>/agents/:id</td><td>Get agent detail + config</td></tr>
+<tr><td>POST</td><td>/agents</td><td>Create agent (validate name "An *", validate config vs schema)</td></tr>
+<tr><td>PUT</td><td>/agents/:id</td><td>Update agent config</td></tr>
+<tr><td>PUT</td><td>/agents/:id/config</td><td>Update only config_json (partial)</td></tr>
+<tr><td>DELETE</td><td>/agents/:id</td><td>Soft-delete (status → archived)</td></tr>
+<tr><td>POST</td><td>/agents/:id/test</td><td>Test agent with sample input (dry-run single agent)</td></tr>
+</table>
+
+<h3>3.2 Workflows CRUD</h3>
+<table>
+<tr><th>Method</th><th>Path</th><th>Description</th></tr>
+<tr><td>GET</td><td>/workflows</td><td>List workflows (migrate from file-read to DB)</td></tr>
+<tr><td>GET</td><td>/workflows/:id</td><td>Get workflow detail</td></tr>
+<tr><td>POST</td><td>/workflows</td><td>Create workflow</td></tr>
+<tr><td>PUT</td><td>/workflows/:id</td><td>Update workflow (auto-version on publish)</td></tr>
+<tr><td>POST</td><td>/workflows/:id/clone</td><td>Clone (existing, move to DB)</td></tr>
+<tr><td>POST</td><td>/workflows/:id/publish</td><td>Publish draft → active + create version record</td></tr>
+<tr><td>GET</td><td>/workflows/:id/versions</td><td>List version history</td></tr>
+<tr><td>POST</td><td>/workflows/:id/schedule</td><td>Create/update schedule</td></tr>
+<tr><td>DELETE</td><td>/workflows/:id</td><td>Soft-delete (status → archived)</td></tr>
+</table>
+
+<h2>4. Migration Strategy</h2>
+<ol>
+<li><strong>Remove SQLite support</strong>: delete all SQLite code paths, <code>sqlite3</code> imports, dual-driver logic in <code>store.py</code>. Single driver: <code>psycopg</code> only.</li>
+<li><strong>Add new columns/tables</strong> via migration script (idempotent, <code>IF NOT EXISTS</code> / <code>ADD COLUMN IF NOT EXISTS</code>)</li>
+<li><strong>Seed script</strong>: read <code>templates/*.json</code> + <code>bootstrap_finance.py</code> → insert into DB tables (run once on deploy)</li>
+<li><strong>Migrate API endpoints</strong>: switch <code>list_workflows</code> / <code>get_workflow</code> to DB queries</li>
+<li><strong>Remove file reads</strong>: delete file-based workflow loading code, <code>TEMPLATE_DIR</code> glob</li>
+<li><strong>Builder save</strong>: publish → insert into <code>workflows</code> table</li>
+<li><strong>Dev environment</strong>: always <code>make infra-up</code> (docker-compose PostgreSQL) or k8s local. No local SQLite.</li>
+</ol>
+
+<h2>5. UI Changes</h2>
+<table>
+<tr><th>Page</th><th>Change</th></tr>
+<tr><td>Agent Catalog (NEW)</td><td>List agents, create/edit/delete, config form per agent</td></tr>
+<tr><td>Builder</td><td>Load from DB, save to DB, show agent config inline, agent picker from catalog</td></tr>
+<tr><td>Templates/Workflows</td><td>CRUD from DB, version history, schedule config</td></tr>
+<tr><td>Run Detail</td><td>Show agent display_name + config snapshot at run time</td></tr>
+</table>
+
+<h2>6. Deliverables (ordered)</h2>
+
+<h3>Stage 1: Schema + Migration + Seed (BE only)</h3>
+<ol>
+<li>Add <code>config_json</code>, <code>type_id</code>, <code>description</code>, <code>retry_policy</code> columns to <code>agents</code> table</li>
+<li>Create <code>workflows</code> + <code>workflow_versions</code> + <code>workflow_schedules</code> tables</li>
+<li>Seed script: import existing templates + bootstrap agents into DB</li>
+<li>Agents CRUD API (POST/PUT/DELETE /agents)</li>
+<li>Workflows CRUD API (migrate list/get from file to DB, add POST/PUT/DELETE)</li>
+</ol>
+
+<h3>Stage 2: Builder + Agent Catalog (FE)</h3>
+<ol>
+<li>Agent Catalog page: list, create (name validation "An *"), edit config, delete</li>
+<li>Builder: load workflow from DB, save to DB, agent picker sidebar (drag from catalog)</li>
+<li>Builder: per-step config shows agent's config_json (editable, validated)</li>
+<li>Workflow version history panel</li>
+</ol>
+
+<h3>Stage 3: Schedule + Retry + AI</h3>
+<ol>
+<li>Schedule UI: cron builder, enable/disable, wire to Temporal schedule</li>
+<li>Retry config per agent: UI in agent edit form, wire to Temporal activity options</li>
+<li>AI assist: Claude chat sidebar for agent creation + workflow design</li>
+</ol>
+
+<h2>7. Exit Criteria</h2>
+<ol>
+<li>User can create agent "An [Name]" via UI with full config → saved in DB</li>
+<li>User can edit agent config → changes reflected in next workflow run</li>
+<li>User can create/edit/clone/delete workflows via UI → all in DB</li>
+<li>Builder loads workflow from DB, shows each agent's config, saves back to DB</li>
+<li>Existing runs unaffected (backward compat with current run_steps schema)</li>
+<li><code>templates/*.json</code> files only used as seed data (one-time import)</li>
+<li>Schedule workflow via UI → Temporal schedule created</li>
+<li>All existing tests pass + new CRUD tests</li>
+</ol>
+
+<h2>8. Risks & Mitigations</h2>
+<table>
+<tr><th>Risk</th><th>Impact</th><th>Mitigation</th></tr>
+<tr><td>Breaking existing runs during migration</td><td>High</td><td>Dual-read period, seed script idempotent, no schema breaking changes</td></tr>
+<tr><td>Config validation mismatch</td><td>Medium</td><td>Validate against agent_type.config_schema on save, reject invalid</td></tr>
+<tr><td>Agent name collision</td><td>Low</td><td>UNIQUE constraint on display_name, UI validates before submit</td></tr>
+</table>
+
+<h2>9. Estimate</h2>
+<table>
+<tr><th>Stage</th><th>Effort</th></tr>
+<tr><td>Stage 1 (Schema + API)</td><td>1 day</td></tr>
+<tr><td>Stage 2 (FE: Catalog + Builder)</td><td>2 days</td></tr>
+<tr><td>Stage 3 (Schedule + Retry + AI)</td><td>2 days</td></tr>
+<tr><td><strong>Total</strong></td><td><strong>5 days</strong></td></tr>
+</table>
+
+</div>
+</body>
+</html>

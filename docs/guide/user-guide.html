@@ -1,0 +1,2784 @@
+<!doctype html>
+<html lang="vi" data-theme="auto">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>AgentOps — Sổ tay Hướng dẫn Sử dụng</title>
+<style>
+:root{
+  --bg:#fbfbfd; --panel:#ffffff; --ink:#1d1d1f; --muted:#6e6e73; --line:#e5e5ea;
+  --accent:#0071e3; --accent-soft:#e8f1ff; --tip:#34c759; --tip-bg:#eafaf0;
+  --warn:#ff9f0a; --warn-bg:#fff6e6; --role:#5e5ce6; --role-bg:#eeedff;
+  --code-bg:#f2f2f7; --band:#f5f5f7; --radius:16px;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#000000; --panel:#1c1c1e; --ink:#f5f5f7; --muted:#98989d; --line:#2c2c2e;
+  --accent:#0a84ff; --accent-soft:#0a2a4d; --tip:#30d158; --tip-bg:#0f2a17;
+  --warn:#ff9f0a; --warn-bg:#2a2008; --role:#7d7aff; --role-bg:#191833;
+  --code-bg:#2c2c2e; --band:#161618;
+}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display','Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  font-size:17px; line-height:1.6; -webkit-font-smoothing:antialiased;
+}
+.wrap{display:grid; grid-template-columns:300px minmax(0,1fr); gap:0; max-width:1200px; margin:0 auto;}
+.hero{grid-column:1/-1; padding:72px 40px 40px; border-bottom:1px solid var(--line);}
+.hero .eyebrow{color:var(--accent); font-weight:600; letter-spacing:.02em; font-size:15px; margin:0 0 10px;}
+.hero h1{font-size:46px; line-height:1.07; letter-spacing:-.02em; margin:0 0 14px; font-weight:700;}
+.hero p{color:var(--muted); font-size:20px; max-width:62ch; margin:0;}
+.hero .badges{margin-top:22px; display:flex; gap:10px; flex-wrap:wrap;}
+.hero .badge{background:var(--panel); border:1px solid var(--line); border-radius:980px; padding:7px 15px; font-size:14px; color:var(--muted);}
+nav.toc{position:sticky; top:0; align-self:start; max-height:100vh; overflow:auto; padding:32px 22px 60px; border-right:1px solid var(--line);}
+nav.toc h2{font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 14px;}
+nav.toc ul{list-style:none; margin:0; padding:0;}
+nav.toc .toc-group{font-weight:600; font-size:14px; margin:18px 0 6px; color:var(--ink);}
+nav.toc .toc-group ul{margin:6px 0 0;}
+nav.toc .toc-group a{display:block; font-weight:400; font-size:15px; color:var(--muted); text-decoration:none; padding:5px 10px; border-radius:8px;}
+nav.toc .toc-group a:hover{background:var(--accent-soft); color:var(--accent);}
+main{padding:32px 40px 96px; min-width:0;}
+.group-band{font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:var(--accent); margin:40px 0 4px; padding-top:18px;}
+.group:first-child .group-band{margin-top:8px;}
+section.feature{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:30px 34px; margin:20px 0; scroll-margin-top:20px;}
+section.feature h2{font-size:27px; letter-spacing:-.01em; margin:0 0 6px; font-weight:700;}
+section.feature h3{font-size:19px; margin:26px 0 8px; font-weight:650;}
+p.meta{color:var(--muted); font-size:14.5px; margin:0 0 14px; padding-bottom:14px; border-bottom:1px dashed var(--line);}
+p.meta code, code{background:var(--code-bg); padding:2px 7px; border-radius:6px; font-family:'SF Mono',ui-monospace,Menlo,Consolas,monospace; font-size:.86em;}
+p.lead{font-size:18.5px; color:var(--ink); margin:0 0 8px;}
+kbd{background:var(--code-bg); border:1px solid var(--line); border-bottom-width:2px; border-radius:7px; padding:2px 8px; font-family:inherit; font-size:.9em; font-weight:600;}
+ol.steps{counter-reset:s; list-style:none; padding:0; margin:14px 0;}
+ol.steps li{position:relative; padding:8px 8px 8px 44px; margin:6px 0; border-radius:10px;}
+ol.steps li:before{counter-increment:s; content:counter(s); position:absolute; left:8px; top:7px; width:26px; height:26px; background:var(--accent); color:#fff; border-radius:50%; font-size:13px; font-weight:700; display:flex; align-items:center; justify-content:center;}
+ol.steps li:hover{background:var(--band);}
+table.ref{width:100%; border-collapse:collapse; margin:14px 0; font-size:15.5px;}
+table.ref th,table.ref td{text-align:left; padding:11px 14px; border-bottom:1px solid var(--line); vertical-align:top;}
+table.ref thead th{font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); border-bottom:2px solid var(--line);}
+table.ref td:first-child{font-weight:600; white-space:nowrap;}
+.callout{border-radius:12px; padding:14px 18px; margin:14px 0; font-size:15.5px; border:1px solid transparent;}
+.callout.tip{background:var(--tip-bg); border-color:var(--tip);}
+.callout.warn{background:var(--warn-bg); border-color:var(--warn);}
+.callout.role{background:var(--role-bg); border-color:var(--role);}
+.callout b{font-weight:700;}
+a{color:var(--accent);}
+footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60px; color:var(--muted); font-size:14px;}
+@media (max-width:900px){
+  .wrap{grid-template-columns:1fr;}
+  nav.toc{position:static; max-height:none; border-right:0; border-bottom:1px solid var(--line);}
+  .hero{padding:48px 24px 30px;} .hero h1{font-size:34px;} main{padding:24px 22px 72px;}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <p class="eyebrow">AgentOps · FPT Retail</p>
+    <h1>Sổ tay Hướng dẫn Sử dụng</h1>
+    <p>Hướng dẫn đầy đủ mọi tính năng của nền tảng — từ vận hành công việc hằng ngày, xây dựng đội nhóm AI, đến quản trị hệ thống. Viết cho người dùng nghiệp vụ, không yêu cầu kiến thức kỹ thuật.</p>
+    <div class="badges">
+      <span class="badge">25 mục tính năng</span>
+      <span class="badge">Đa chuỗi: FPT Shop &amp; Long Châu</span>
+      <span class="badge">Có phần Quản trị</span>
+    </div>
+  </header>
+  <nav class="toc">
+    <h2>Mục lục</h2>
+    <ul><li class="toc-group">Bắt đầu<ul><li><a href="#concepts">Khái niệm cốt lõi</a></li><li><a href="#login">Đăng nhập & điều hướng</a></li></ul></li><li class="toc-group">Vận hành hằng ngày<ul><li><a href="#dashboard">Tổng quan (Dashboard)</a></li><li><a href="#templates">Công việc (Templates)</a></li><li><a href="#runs">Lịch sử (Runs)</a></li><li><a href="#run-detail">Chi tiết thực hiện (Run Detail)</a></li><li><a href="#approvals">Phê duyệt & Việc cho người</a></li><li><a href="#audit">Nhật ký</a></li></ul></li><li class="toc-group">Xây dựng đội nhóm AI<ul><li><a href="#teams">Đội nhóm AI — danh sách</a></li><li><a href="#team-creation">Tạo đội nhóm AI</a></li><li><a href="#recording">Dạy đồng đội (Recording Studio)</a></li><li><a href="#agents">Danh mục Agent & Đề xuất loại</a></li><li><a href="#sessions">Phiên truy cập</a></li></ul></li><li class="toc-group">Phân tích, cài đặt & gói nghiệp vụ<ul><li><a href="#insights">Giá trị & Phân tích</a></li><li><a href="#settings">Cài đặt cá nhân</a></li><li><a href="#marketplace">Marketplace & Onboarding gói</a></li></ul></li><li class="toc-group">Quản trị (Admin)<ul><li><a href="#admin-users">Người dùng & Phân quyền</a></li><li><a href="#admin-policies">Chính sách phê duyệt</a></li><li><a href="#admin-departments">Phòng ban</a></li><li><a href="#admin-tenants">Quản trị chuỗi (Tenants)</a></li><li><a href="#admin-domains">Quản trị · Domain</a></li><li><a href="#admin-rbac">RBAC · Ma trận quyền</a></li><li><a href="#admin-settings">Cài đặt hệ thống (Cờ tính năng)</a></li></ul></li><li class="toc-group">Tham chiếu<ul><li><a href="#roles-matrix">Vai trò & quyền</a></li><li><a href="#glossary">Thuật ngữ</a></li></ul></li></ul>
+  </nav>
+  <main><div class="group" id="grp-start"><div class="group-band">Bắt đầu</div><section id="concepts" class="feature"><h2>Khái niệm cốt lõi &amp; mô hình hệ thống</h2>
+<p class="meta">Vị trí: <b>Áp dụng toàn hệ thống</b> · Đường dẫn <code>—</code> · Vai trò: <b>Mọi người</b> (từ người chạy việc hàng ngày, quản lý bộ phận đến quản trị nền tảng).</p>
+<p class="lead">AgentOps là "dây chuyền AI" của FPT Retail: nơi bạn xây dựng, triển khai và vận hành các trợ lý AI (Agent) theo một luồng công việc thực tế, có quản trị, có khả năng quan sát toàn diện và có phê duyệt theo ngưỡng. Mục này giúp bạn nắm năm khái niệm trụ cột để hiểu mọi màn hình còn lại trong sổ tay.</p>
+
+<h3>Năm khái niệm trụ cột bạn cần nhớ</h3>
+<p>Hệ thống vận hành theo một chuỗi đơn giản: <b>Agent → Đội nhóm → Công việc → Lần chạy → Phê duyệt</b>.</p>
+<table class="ref">
+  <thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
+  <tbody>
+    <tr><td><b>Agent</b> (Trợ lý AI)</td><td>Một "nhân viên AI" làm một việc cụ thể trong một bước. Có thể được dạy thao tác (recording binding).</td></tr>
+    <tr><td><b>Đội nhóm</b> (Team)</td><td>Tập hợp nhiều Agent phối hợp với nhau, được xây qua các giai đoạn: <b>Tuyển → Đề xuất → Điều phối → Chạy thử → Kích hoạt</b>.</td></tr>
+    <tr><td><b>Công việc</b> (Template / Workflow)</td><td>Một quy trình đã định nghĩa sẵn: gồm Đầu vào, các Bước (mỗi bước gọi một Agent) và các cổng Phê duyệt theo vai trò.</td></tr>
+    <tr><td><b>Lần chạy</b> (Run)</td><td>Mỗi lần bạn chạy một Công việc sẽ tạo ra một Lần chạy, chứa đầu vào và kết quả của từng bước. Trạng thái đi qua: <kbd>đang chạy</kbd> → <kbd>chờ phê duyệt</kbd> → <kbd>thành công</kbd> / <kbd>lỗi</kbd>.</td></tr>
+    <tr><td><b>Phê duyệt</b> (Approval)</td><td>Cổng kiểm soát theo ngưỡng quorum (ví dụ 2/3 người duyệt phải ký mới đạt). Đạt quorum thì việc chạy tiếp; chỉ cần 1 người từ chối là dừng.</td></tr>
+  </tbody>
+</table>
+
+<h3>Đi một vòng để hiểu kiến trúc</h3>
+<ol class="steps">
+  <li>Mở <b>Tổng quan</b> hoặc <b>Công việc</b> để xem danh sách các quy trình (Template) đã kích hoạt mà bạn có thể chạy.</li>
+  <li>Vào <b>Đội nhóm AI</b> (<code>/teams</code>) để xem các đội nhóm đang phát triển qua các giai đoạn <b>Tuyển → Đề xuất → Điều phối → Chạy thử → Kích hoạt</b>.</li>
+  <li>Chạy một công việc qua <b>Giao việc mới</b> để tạo một <b>Lần chạy</b>; lần chạy được lập lịch và chứa đầu vào cùng kết quả từ các bước do Agent xử lý.</li>
+  <li>Mở <b>Phê duyệt</b> để xem các mục đang chờ duyệt — mỗi mục có ngưỡng quorum (ví dụ cần 2/3 người duyệt mới đạt kết quả cuối cùng).</li>
+  <li>Vào <b>Nhật ký</b> để xem toàn bộ hoạt động đã được ghi vết kiểm toán: ai làm, làm gì, lúc nào.</li>
+</ol>
+
+<h3>Cách ly đa khách hàng (Multi-Tenant) — cứng, không ngoại lệ</h3>
+<p>FPT Shop và Long Châu là hai khách hàng (tenant) tách biệt hoàn toàn.</p>
+<ol class="steps">
+  <li>Chuyển khách hàng bằng <b>bộ chọn Tenant</b> (logo + tên thương hiệu) ở góc trên thanh công việc.</li>
+  <li>Hiểu rằng dữ liệu hai bên <b>không bao giờ nhìn thấy nhau</b>: cách ly ở cơ sở dữ liệu, bộ nhớ, khóa mã hóa (KMS) và mạng — không phải hàng rào logic.</li>
+  <li>Mọi dữ liệu (Công việc, Lần chạy, Phê duyệt, Nhật ký) đều gắn theo tenant; bí mật/cấu hình của mỗi tenant được mã hóa bằng khóa KMS riêng.</li>
+</ol>
+
+<h3>Từ vựng miền (Domain Pack)</h3>
+<ol class="steps">
+  <li>Hiểu rằng mỗi lĩnh vực (Tài chính, Nhân sự, Mua sắm…) định nghĩa sẵn một bộ công việc, quy tắc và điều khiển được bật khi tenant kích hoạt lĩnh vực đó.</li>
+  <li>Vào <b>Quản trị → Lĩnh vực</b> để xem các lĩnh vực có sẵn và các công việc mặc định được kích hoạt.</li>
+  <li>Lọc <b>Công việc</b> theo lĩnh vực (mỗi Công việc đều được gắn nhãn lĩnh vực) để chỉ xem những quy trình liên quan đến bạn.</li>
+</ol>
+
+<h3>Bản đồ các màn hình chính</h3>
+<table class="ref">
+  <thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
+  <tbody>
+    <tr><td><b>Tổng quan</b></td><td>Trang chủ: việc cần xử lý hôm nay, thống kê tuần (lần chạy, phê duyệt, tỷ lệ tự động, thời gian tiết kiệm) và hoạt động gần đây.</td></tr>
+    <tr><td><b>Công việc</b></td><td>Danh sách quy trình đang hoạt động bạn có thể chạy; mỗi mục hiện số lần chạy/tháng, đầu vào, các bước và nút <b>Bắt đầu</b>.</td></tr>
+    <tr><td><b>Lịch sử</b></td><td>Tất cả lần chạy, lọc theo <b>Của tôi / Toàn phòng / Chờ duyệt / Lỗi</b>; xem chi tiết, sơ đồ phối hợp (DAG), phê duyệt và nhật ký kiểm toán.</td></tr>
+    <tr><td><b>Giá trị &amp; ROI</b></td><td>Phân tích tỷ lệ tự động hóa, thời gian tiết kiệm, chi phí và ROI tích lũy.</td></tr>
+    <tr><td><b>Điểm nghẽn</b></td><td>Xác định bước chậm nhất hoặc tỷ lệ lỗi cao nhất để tối ưu.</td></tr>
+    <tr><td><b>Mục tiêu</b></td><td>Theo dõi KPI đặt cho các công việc và so sánh tiến độ thực tế.</td></tr>
+    <tr><td><b>Phê duyệt</b></td><td>Hộp các mục chờ duyệt: vai trò duyệt, tiến độ quorum, rủi ro, thời hạn và nút duyệt/từ chối.</td></tr>
+    <tr><td><b>Nhật ký</b></td><td>Trang kiểm toán toàn cục: mọi thao tác kèm người thực hiện, thời điểm và dữ liệu liên quan, phân trang theo tenant.</td></tr>
+    <tr><td><b>Phiên truy cập</b></td><td>Các phiên đăng nhập vào hệ thống bên ngoài (CQT, BI portal…) được giữ an toàn trong kho khóa.</td></tr>
+    <tr><td><b>Đội nhóm AI</b></td><td>Các draft đội nhóm đang phát triển qua các giai đoạn, lưu Agent, sơ đồ phối hợp, kết quả chạy thử và phần dạy thao tác.</td></tr>
+    <tr><td><b>Đề xuất loại Agent</b></td><td>Hộp đến các đề xuất tạo loại Agent mới để quản trị xem xét, phê duyệt hoặc từ chối.</td></tr>
+    <tr><td><b>Cài đặt</b></td><td>Chủ đề sáng/tối, thông báo, ngôn ngữ, hiển thị.</td></tr>
+    <tr><td><b>Quản trị</b></td><td>Quản lý Người dùng &amp; Phân quyền, Chính sách, Phòng ban, Tenant, Lĩnh vực, Ma trận RBAC và Cờ tính năng.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout tip"><b>Mẹo.</b> Hãy nhớ chuỗi <b>Công việc → Lần chạy → Phê duyệt</b>: bạn chọn một Công việc, bấm <b>Bắt đầu</b> để sinh một Lần chạy; nếu quy trình có cổng phê duyệt, lần chạy sẽ tạm dừng tại bước đó cho đến khi đủ người duyệt ký (đạt quorum) rồi tự động chạy tiếp.</div>
+
+<div class="callout tip"><b>Mẹo.</b> Trang <b>Phê duyệt</b> và <b>Lịch sử</b> tự cập nhật theo thời gian thực, không cần tải lại trang — khi trạng thái một lần chạy hay phê duyệt thay đổi, màn hình sẽ tự đổi theo.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Cách ly giữa FPT Shop và Long Châu là tuyệt đối: bạn chỉ thấy dữ liệu của tenant đang chọn. Nếu cần làm việc với khách hàng khác, hãy chuyển bằng bộ chọn Tenant ở góc trên — đừng tìm dữ liệu của tenant kia trong màn hình hiện tại vì nó sẽ không xuất hiện.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Một phê duyệt chỉ "chốt" khi đạt đủ quorum và chỉ cần <b>một</b> người từ chối là cả lần chạy dừng lại. Hãy duyệt sớm các mục có thời hạn để công việc không bị treo ở cổng phê duyệt.</div>
+
+<div class="callout role"><b>Quyền.</b> Đăng nhập qua tài khoản công ty (Keycloak); quyền truy cập từng màn hình và từng thao tác được kiểm soát bằng vai trò (Approver, Lead, Auditor, Admin) và ma trận RBAC. Không có quyền phù hợp thì nút/màn hình tương ứng sẽ không khả dụng — đây là thiết kế bảo mật, không phải lỗi.</div></section><section id="login" class="feature"><h2>Đăng nhập, điều hướng &amp; cá nhân hoá</h2>
+<p class="meta">Vị trí: <b>Điều hướng chính</b> · Đường dẫn <code>/login</code> · Vai trò: <b>Mọi người dùng</b></p>
+<p class="lead">Đăng nhập an toàn vào AgentOps, di chuyển nhanh giữa các phần của ứng dụng qua menu bên, và tuỳ chỉnh giao diện theo ý bạn — chế độ sáng/tối, ngôn ngữ và chuỗi cửa hàng.</p>
+
+<h3>Đăng nhập vào hệ thống</h3>
+<ol class="steps">
+  <li>Mở đường dẫn <code>/login</code> trên trình duyệt.</li>
+  <li>Nhập tài khoản vào ô <b>Tên đăng nhập</b> (ví dụ: <kbd>finance.lead</kbd>).</li>
+  <li>Nhập mật khẩu vào ô <b>Mật khẩu</b>.</li>
+  <li>Bấm nút <b>Đăng nhập</b>.</li>
+  <li>Nếu phiên cũ đã hết hạn, bạn sẽ thấy thông báo màu vàng <b>Phiên đăng nhập đã hết hạn</b> — chỉ cần đăng nhập lại.</li>
+  <li>Đăng nhập thành công, hệ thống tự chuyển bạn đến trang <b>Tổng quan</b> (<code>/dashboard</code>).</li>
+</ol>
+<div class="callout warn"><b>Lưu ý.</b> Nếu gặp lỗi <b>NO_TENANT_ASSIGNED</b>, tài khoản của bạn chưa được gán chuỗi cửa hàng và sẽ chưa vào được hệ thống — hãy liên hệ <b>Quản trị viên</b> để được cấu hình.</div>
+<div class="callout tip"><b>Mẹo.</b> Nếu công ty đã bật đăng nhập Microsoft, bạn sẽ thấy thêm nút <b>Đăng nhập bằng Microsoft</b>; nút đăng nhập tài khoản nội bộ vẫn hiển thị nên bạn có thể chọn cách phù hợp.</div>
+
+<h3>Điều hướng qua menu bên (Sidebar)</h3>
+<ol class="steps">
+  <li>Trên điện thoại, bấm biểu tượng <kbd>☰</kbd> ở góc trên bên trái để mở menu bên.</li>
+  <li>Quan sát danh sách các mục chính ở cột bên trái.</li>
+  <li>Bấm vào mục bạn muốn mở; mục đang xem sẽ được tô đậm.</li>
+  <li>Trên màn hình lớn, menu bên được <b>ghim cố định</b> theo màn hình: khi bạn cuộn trang xuống, menu vẫn hiển thị đầy đủ ở cột bên trái (tự cuộn riêng nếu danh sách dài).</li>
+</ol>
+<table class="ref">
+  <thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
+  <tbody>
+    <tr><td><b>Tổng quan</b></td><td>Bảng điều khiển tổng hợp.</td></tr>
+    <tr><td><b>Công việc</b></td><td>Danh sách các công việc hiện có.</td></tr>
+    <tr><td><b>Lịch sử</b></td><td>Lịch sử thực hiện công việc.</td></tr>
+    <tr><td><b>Phê duyệt</b></td><td>Các yêu cầu đang chờ bạn duyệt.</td></tr>
+    <tr><td><b>Nhật ký</b></td><td>Nhật ký kiểm toán của hệ thống.</td></tr>
+    <tr><td><b>Phiên truy cập</b></td><td>Quản lý phiên đăng nhập vào cổng bên ngoài.</td></tr>
+    <tr><td><b>Đồng đội</b> · <b>Đội nhóm AI</b></td><td>Quản lý, tạo và vận hành các đội AI.</td></tr>
+    <tr><td><b>Cài đặt</b></td><td>Tuỳ chỉnh cá nhân (ngôn ngữ, giao diện, thông báo…).</td></tr>
+    <tr><td><b>Nâng cao</b></td><td>Các tính năng tiên tiến.</td></tr>
+    <tr><td><b>Quản trị</b></td><td>Chỉ hiển thị với quản trị viên: Người dùng, Chính sách, Phòng ban, Tenant, Lĩnh vực, Ma trận RBAC, Cờ tính năng.</td></tr>
+  </tbody>
+</table>
+<div class="callout role"><b>Quyền.</b> Mục <b>Quản trị</b> chỉ xuất hiện với người dùng có vai trò <kbd>platform.admin</kbd>. Người dùng thường sẽ không thấy nhóm mục này.</div>
+
+<h3>Tìm kiếm nhanh bằng Command Palette</h3>
+<ol class="steps">
+  <li>Nhấn <kbd>Ctrl</kbd>+<kbd>K</kbd> (hoặc <kbd>Cmd</kbd>+<kbd>K</kbd> trên máy Mac). Bạn cũng có thể bấm ô <b>Tìm công việc, lịch sử, phê duyệt…</b> ở thanh trên cùng.</li>
+  <li>Gõ từ khoá (ví dụ: <kbd>Tổng quan</kbd>, <kbd>Phê duyệt</kbd>, <kbd>Cài đặt</kbd>).</li>
+  <li>Hệ thống lọc các lệnh điều hướng (và lệnh quản trị nếu bạn có quyền).</li>
+  <li>Nhấn <kbd>Enter</kbd> hoặc bấm vào lệnh để mở.</li>
+</ol>
+<div class="callout tip"><b>Mẹo.</b> Dùng Command Palette để nhảy thẳng đến trang cần xem, nhanh hơn nhiều so với cuộn menu bên khi danh sách dài.</div>
+
+<h3>Đổi chế độ sáng / tối</h3>
+<ol class="steps">
+  <li>Ở thanh trên cùng, bấm biểu tượng <kbd>☀️</kbd> (chế độ sáng) hoặc <kbd>🌙</kbd> (chế độ tối).</li>
+  <li>Giao diện đổi ngay lập tức.</li>
+  <li>Lựa chọn được lưu trên thiết bị và tự áp dụng cho lần đăng nhập sau.</li>
+</ol>
+<div class="callout warn"><b>Lưu ý.</b> Cài đặt sáng/tối lưu riêng trên từng máy/trình duyệt, <b>không</b> đồng bộ sang thiết bị khác — mỗi máy có cài đặt độc lập.</div>
+
+<h3>Chuyển sang chuỗi cửa hàng khác</h3>
+<ol class="steps">
+  <li>Ở thanh trên cùng bên phải, bấm vào viên tròn màu có ký tự chuỗi (ví dụ: <kbd>FPT</kbd>, <kbd>LC</kbd>).</li>
+  <li>Trong menu thả xuống, chọn chuỗi bạn muốn chuyển (chỉ hiển thị các chuỗi bạn được phép truy cập).</li>
+  <li>Khi hộp thoại xác nhận hiện ra, bấm nút <b>xác nhận</b>.</li>
+  <li>Hệ thống tải lại dữ liệu; menu bên, tiêu đề trang và toàn bộ dữ liệu sẽ cập nhật theo chuỗi mới.</li>
+</ol>
+<div class="callout warn"><b>Lưu ý.</b> Khi chuyển chuỗi, toàn bộ trang sẽ tải lại và <b>mọi nội dung chưa lưu sẽ mất</b> mà không có cảnh báo — hãy lưu công việc trước khi chuyển. Nếu dữ liệu tải hơi chậm, đợi khoảng 2–3 giây.</div>
+
+<h3>Xem và quản lý thông báo</h3>
+<ol class="steps">
+  <li>Bấm biểu tượng <kbd>🔔</kbd> (chuông) ở thanh trên cùng.</li>
+  <li>Nếu có phê duyệt đang chờ, chuông sẽ có một <b>dấu chấm đỏ</b> nhỏ.</li>
+  <li>Số lượng phê duyệt chờ cũng hiện ngay cạnh mục <b>Phê duyệt</b> trong menu bên.</li>
+</ol>
+<div class="callout tip"><b>Mẹo.</b> Con số phê duyệt chờ tự cập nhật mỗi 30 giây. Nếu cần số liệu mới nhất ngay, hãy tải lại trang.</div>
+
+<h3>Chỉnh cài đặt cá nhân</h3>
+<ol class="steps">
+  <li>Bấm mục <b>Cài đặt</b> trong menu bên (hoặc tìm qua Command Palette).</li>
+  <li>Mở hộp cấu hình bạn muốn chỉnh:</li>
+  <li><b>Ngôn ngữ &amp; vùng</b>: chọn Tiếng Việt / English, định dạng ngày, múi giờ.</li>
+  <li><b>Giao diện</b>: chọn chế độ Sáng / Tối / Theo hệ thống và mật độ hiển thị.</li>
+  <li><b>Thông báo</b>: cấu hình kênh nhận (in-app, email, FPT Chat).</li>
+  <li><b>Bảo mật</b>: xem và quản lý xác thực nhiều lớp (MFA) cùng các phiên đăng nhập trong Keycloak.</li>
+  <li>Thay đổi được lưu tự động.</li>
+</ol>
+
+<h3>Xem hồ sơ và vai trò của mình</h3>
+<ol class="steps">
+  <li>Vào <b>Cài đặt</b> → <b>Hồ sơ của tôi</b>.</li>
+  <li>Xem tên đăng nhập, email và danh sách vai trò (ví dụ: <kbd>finance.lead</kbd>, <kbd>workflow.approver</kbd>).</li>
+  <li>Muốn đổi mật khẩu hoặc bật/tắt MFA, bấm <b>Quản lý trong Keycloak →</b>.</li>
+</ol>
+
+<h3>Đăng xuất</h3>
+<ol class="steps">
+  <li>Ở thanh trên cùng bên phải, bấm vào <b>viên tròn chữ viết tắt</b> kèm biểu tượng <kbd>☰</kbd> để mở menu tài khoản.</li>
+  <li>Trong menu vừa mở, bấm <b>Đăng xuất</b>.</li>
+  <li>Hệ thống xoá phiên đăng nhập, bỏ ghim chuỗi đã chọn và đưa bạn về <code>/login</code>.</li>
+</ol>
+<div class="callout warn"><b>Lưu ý.</b> Trên máy dùng chung hoặc nơi công cộng, hãy luôn <b>đăng xuất</b> khi xong việc. Thông tin đăng nhập được lưu trong trình duyệt, nên thiết bị không tin cậy có thể bị truy cập lại nếu bạn quên đăng xuất.</div>
+
+<table class="ref">
+  <thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
+  <tbody>
+    <tr><td><b>Nút Đăng nhập</b></td><td>Gửi tên đăng nhập và mật khẩu để xác thực; thành công thì chuyển đến Tổng quan.</td></tr>
+    <tr><td><b>Menu bên (Điều hướng chính)</b></td><td>Cột bên trái với các mục chuyển trang; mục đang xem được tô đậm.</td></tr>
+    <tr><td><b>Command Palette</b> (<kbd>Ctrl</kbd>+<kbd>K</kbd>)</td><td>Ô tìm nhanh các lệnh điều hướng và quản trị, lọc theo quyền của bạn.</td></tr>
+    <tr><td><b>Nút Sáng / Tối</b></td><td>Đổi giao diện sáng/tối, lưu riêng trên thiết bị.</td></tr>
+    <tr><td><b>Viên tròn chuỗi cửa hàng</b></td><td>Menu chọn chuỗi; hiện hộp thoại xác nhận trước khi chuyển.</td></tr>
+    <tr><td><b>Chuông Thông báo</b> (<kbd>🔔</kbd>)</td><td>Hiển thị số phê duyệt đang chờ; có chấm đỏ khi lớn hơn 0.</td></tr>
+    <tr><td><b>Menu Người dùng</b> (chữ viết tắt + <kbd>☰</kbd>)</td><td>Mở menu tài khoản hiển thị danh tính của bạn; chọn <b>Đăng xuất</b> để thoát phiên.</td></tr>
+    <tr><td><b>Mục Cài đặt</b></td><td>Trang tuỳ chỉnh: Ngôn ngữ &amp; vùng, Giao diện, Thông báo, Bảo mật, Hồ sơ.</td></tr>
+    <tr><td><b>Biểu tượng</b> <kbd>☰</kbd> (di động)</td><td>Mở/đóng menu bên trên màn hình nhỏ; menu tự đóng khi chuyển trang.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout warn"><b>Lưu ý.</b> Nếu phiên hết hạn khi đang làm việc, hệ thống tự đưa bạn về <code>/login</code> kèm thông báo phiên đã hết hạn — chỉ cần đăng nhập lại để tiếp tục. Nếu hệ thống bất ngờ yêu cầu đăng nhập lại do thiếu thông tin chuỗi, hãy đăng nhập lại để làm mới phiên.</div>
+<div class="callout tip"><b>Mẹo.</b> Ngôn ngữ mặc định là <b>Tiếng Việt</b>. Muốn dùng English, hãy bật trong <b>Cài đặt → Ngôn ngữ &amp; vùng</b>; lựa chọn này lưu theo thiết bị của bạn.</div></section></div><div class="group" id="grp-daily"><div class="group-band">Vận hành hằng ngày</div><section id="dashboard" class="feature"><h2>Tổng quan (Dashboard)</h2>
+
+<p class="meta">Vị trí: <b>Tổng quan</b> · Đường dẫn <code>/dashboard</code> · Vai trò: <b>Mọi người</b> (không cần quyền quản trị)</p>
+
+<p class="lead">Trang Tổng quan là nơi bạn nắm nhanh tình hình công việc trong ngày: số liệu tuần này, các yêu cầu đang chờ bạn duyệt, và những lần chạy gần đây — từ đó bấm thẳng tới công cụ cần dùng.</p>
+
+<h3>1. Xem tóm tắt công việc hôm nay</h3>
+<ol class="steps">
+  <li>Mở menu <b>Tổng quan</b> hoặc vào đường dẫn <code>/dashboard</code>.</li>
+  <li>Nhìn khung số liệu ở trên cùng — có 3 thẻ của tuần này: <b>Lần thực hiện</b>, <b>Phê duyệt</b>, <b>Tỷ lệ tự động</b>.</li>
+  <li>Xem đường cong nhỏ (sparkline 7 ngày) trên thẻ <b>Lần thực hiện</b> để theo dõi xu hướng hoạt động.</li>
+</ol>
+
+<h3>2. Kiểm tra những việc chờ duyệt</h3>
+<ol class="steps">
+  <li>Tìm khung <b>Việc chờ xử lý</b> ở phía trái, ngay dưới khung số liệu.</li>
+  <li>Xem 3 yêu cầu phê duyệt mới nhất (nếu có). Mỗi yêu cầu hiển thị: <b>tiêu đề</b>, <b>mức rủi ro</b> (thấp / trung bình / cao), <b>người yêu cầu</b> và <b>vai trò phê duyệt</b>.</li>
+  <li>Nhấp vào một yêu cầu để mở trang phê duyệt chi tiết.</li>
+  <li>Hoặc nhấp <b>Xem tất cả →</b> để mở danh sách phê duyệt đầy đủ tại <code>/approvals</code>.</li>
+</ol>
+
+<h3>3. Truy cập công cụ nhanh</h3>
+<ol class="steps">
+  <li>Tìm khung <b>Bắt đầu nhanh</b> ở phía phải, dưới khung số liệu.</li>
+  <li>Nhấp một trong các nút tắt:
+    <ul>
+      <li><b>Giao việc</b> — phát hành quy trình (mở danh sách mẫu).</li>
+      <li><b>Xem lịch sử</b> — xem các lần chạy.</li>
+      <li><b>Tra cứu nhật ký</b> — xem nhật ký kiểm toán (audit).</li>
+      <li><b>Tuyển thêm đồng đội</b> — thiết kế quy trình mới.</li>
+    </ul>
+  </li>
+</ol>
+
+<h3>4. Xem lịch sử hoạt động gần đây</h3>
+<ol class="steps">
+  <li>Cuộn xuống khung <b>Hoạt động gần đây</b> ở dưới cùng.</li>
+  <li>Xem bảng 8 lần chạy mới nhất với các cột: <b>Công việc</b> (tên + mã), <b>Trạng thái</b> (có màu), <b>Thời lượng</b>, <b>Bắt đầu</b> (thời gian tương đối), <b>Người tạo</b> (người tạo quy trình), <b>Người chạy</b> (người kích hoạt lần chạy).</li>
+  <li>Nhấp vào một hàng để mở chi tiết lần chạy đó.</li>
+  <li>Hoặc nhấp <b>Xem tất cả →</b> để mở toàn bộ lịch sử tại <code>/runs</code>.</li>
+</ol>
+
+<h3>Bảng điều khiển</h3>
+<table class="ref">
+  <thead>
+    <tr><th>Điều khiển</th><th>Ý nghĩa</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Khung số liệu (3 thẻ)</td>
+      <td>Chỉ số chính của tuần: tổng <b>Lần thực hiện</b> (kèm đường cong 7 ngày), số <b>Phê duyệt</b> đang chờ, và <b>Tỷ lệ tự động</b> (%).</td>
+    </tr>
+    <tr>
+      <td>Khung <b>Việc chờ xử lý</b></td>
+      <td>Liệt kê 3 yêu cầu phê duyệt mới nhất kèm tiêu đề, mức rủi ro và người yêu cầu; nhấp để đi tới chi tiết phê duyệt.</td>
+    </tr>
+    <tr>
+      <td>Nút <b>Xem tất cả</b> (Việc chờ xử lý)</td>
+      <td>Chuyển tới trang <code>/approvals</code> để xem toàn bộ danh sách phê duyệt.</td>
+    </tr>
+    <tr>
+      <td>Khung <b>Bắt đầu nhanh</b></td>
+      <td>4 nút tắt: Giao việc (mở mẫu), Xem lịch sử (runs), Tra cứu nhật ký (audit), Tuyển thêm đồng đội (teams).</td>
+    </tr>
+    <tr>
+      <td>Khung <b>Hoạt động gần đây</b></td>
+      <td>Bảng 8 lần chạy mới nhất với các cột: Công việc, Trạng thái, Thời lượng, Bắt đầu, Người tạo, Người chạy.</td>
+    </tr>
+    <tr>
+      <td>Nút <b>Xem tất cả</b> (Hoạt động gần đây)</td>
+      <td>Chuyển tới trang <code>/runs</code> để xem toàn bộ lịch sử chạy.</td>
+    </tr>
+    <tr>
+      <td>Nhấp vào một hàng trong bảng</td>
+      <td>Chuyển tới trang chi tiết của lần chạy đó.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout tip"><b>Mẹo.</b> Đường cong nhỏ trên thẻ <b>Lần thực hiện</b> cho thấy số lần chạy mỗi ngày trong 7 ngày qua — tiện để theo dõi xu hướng. <b>Tỷ lệ tự động</b> là phần trăm lần chạy thành công trong tuần: càng cao càng tốt, cho thấy quy trình đáng tin cậy.</div>
+
+<div class="callout tip"><b>Mẹo.</b> Dùng <b>mức rủi ro</b> (thấp / trung bình / cao) để ưu tiên duyệt nhanh các yêu cầu quan trọng. Nhấp vào bất kỳ yêu cầu hay lần chạy nào để xem chi tiết đầy đủ. Trang tự làm mới dữ liệu mỗi 30 giây nên luôn cập nhật.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Các con số trên thẻ số liệu (lần thực hiện, phê duyệt, tỷ lệ) chỉ tính trong <b>7 ngày qua</b>, không phải toàn bộ lịch sử. Nếu khung <b>Việc chờ xử lý</b> hiện <b>"Không có việc gì chờ bạn."</b> hoặc bảng hoạt động trống thì là bình thường — bạn không có việc tồn đọng, hoặc tài khoản còn mới. Đường cong 7 ngày chỉ xuất hiện khi đã có dữ liệu; nếu vừa bắt đầu, có thể chưa thấy. Khi dữ liệu đang tải, trang hiển thị các thanh xám (skeleton) — chờ một chút là xong.</div>
+
+<div class="callout role"><b>Quyền.</b> Trang Tổng quan dành cho mọi người dùng, không cần quyền quản trị — bất kỳ ai đăng nhập hệ thống đều xem được.</div></section><section id="templates" class="feature"><h2>Công việc (Templates) — danh sách & khởi chạy</h2>
+
+<p class="meta">
+  Vị trí: <b>Tổng quan → Công việc</b> · Đường dẫn <code>/templates</code> · Vai trò: <b>Mọi người dùng</b>
+</p>
+
+<p class="lead">
+  Danh sách quy trình công việc (template) mà đội của bạn có thể chạy. Từ đây bạn có thể xem chi tiết quy trình, khởi chạy lần chạy mới, hoặc tạo bản sao để tùy chỉnh.
+</p>
+
+<h3>Duyệt danh sách quy trình</h3>
+
+<p>
+  Trang <b>Công việc</b> hiển thị thư viện các quy trình dưới dạng thẻ lưới. Mỗi thẻ bao gồm tên, phiên bản, mô tả, số lượt chạy/tháng, thời gian chạy trung bình, và số bước/đầu vào.
+</p>
+
+<table class="ref">
+  <thead>
+    <tr>
+      <th>Yếu tố</th>
+      <th>Ý nghĩa</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Biểu tượng miền</td>
+      <td>Logo bộ phận/miền (Tài chính, Nhân sự, v.v.)</td>
+    </tr>
+    <tr>
+      <td>Tên quy trình</td>
+      <td>Tiêu đề của quy trình công việc</td>
+    </tr>
+    <tr>
+      <td>Phiên bản (v1, v2, …)</td>
+      <td>Số phiên bản của quy trình hiện tại</td>
+    </tr>
+    <tr>
+      <td>Badge "Nổi bật"</td>
+      <td>Xuất hiện khi quy trình được chạy <b>trên 50 lượt</b> trong tháng (&gt; 50)</td>
+    </tr>
+    <tr>
+      <td>Badge "Đã lên lịch" / "Chỉ chạy thủ công"</td>
+      <td>Cho biết quy trình có chạy tự động theo lịch hay chỉ chạy khi bạn bấm nút</td>
+    </tr>
+    <tr>
+      <td>Số lần chạy / Thời gian trung bình</td>
+      <td>Thống kê sử dụng: lần chạy/tháng, khoảng thời gian đơn vị</td>
+    </tr>
+    <tr>
+      <td>Liên kết "Chi tiết" (dòng cuối)</td>
+      <td>Nhấp để xem danh sách đầu vào và các bước của quy trình</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Lọc và tìm kiếm</h3>
+
+<ol class="steps">
+  <li>
+    Chọn một <b>thẻ bộ phận</b> ở phía trên (Tất cả, Tài chính, Nhân sự, …) để lọc quy trình theo lĩnh vực.
+  </li>
+  <li>
+    Nhập từ khóa vào ô <b>Tìm kiếm</b> để lọc theo tên hoặc mô tả quy trình.
+  </li>
+  <li>
+    Danh sách tự động cập nhật khi bạn chuyển tab hoặc gõ tìm kiếm.
+  </li>
+</ol>
+
+<h3>Khởi chạy quy trình</h3>
+
+<ol class="steps">
+  <li>
+    Tìm quy trình mong muốn trong danh sách.
+  </li>
+  <li>
+    Nhấp nút <b>Chạy</b> (biểu tượng Play) trên thẻ quy trình.
+  </li>
+  <li>
+    Bạn sẽ được chuyển đến trang <b>Khởi chạy</b>, nơi bạn nhập tham số cần thiết (ngày, tệp, …), xác nhận phiên đăng nhập (nếu quy trình yêu cầu), rồi nhấp <b>Chạy</b> để bắt đầu.
+  </li>
+  <li>
+    Sau khi lên lịch, bạn sẽ được chuyển đến trang <b>Chi tiết thực hiện</b> để giám sát tiến trình.
+  </li>
+</ol>
+
+<h3>Nhân bản quy trình</h3>
+
+<ol class="steps">
+  <li>
+    Trên thẻ quy trình, nhấp biểu tượng <b>sao chép</b> (hình vuông chồng).
+  </li>
+  <li>
+    Nhập tên mới cho bản sao (một hộp thoại sẽ hiện lên).
+  </li>
+  <li>
+    Nhấp <b>Xác nhận</b> — bản sao sẽ được tạo và xuất hiện trong danh sách.
+  </li>
+  <li>
+    Bạn có thể chạy bản sao ngay từ danh sách mà không cần chỉnh sửa thêm.
+  </li>
+</ol>
+
+<div class="callout tip">
+  <b>Mẹo.</b> Bản sao không kế thừa lịch chạy tự động — bạn chỉ có thể chạy thủ công. Nếu bạn cần bản sao chạy tự động, hãy thiết lập lịch từ trang <b>Cài đặt</b> của quy trình.
+</div>
+
+<h3>Xoá quy trình</h3>
+
+<ol class="steps">
+  <li>
+    Trên thẻ quy trình, nhấp biểu tượng <b>xoá</b> (thùng rác — màu đỏ).
+  </li>
+  <li>
+    Xác nhận khi được hỏi.
+  </li>
+  <li>
+    Quy trình sẽ bị xoá khỏi danh sách.
+  </li>
+</ol>
+
+<div class="callout warn">
+  <b>Lưu ý.</b> Xoá là hành động vĩnh viễn và không thể hoàn tác. Các lần chạy cũ sẽ vẫn được lưu giữ trong lịch sử.
+</div>
+
+<h3>Tạo quy trình mới</h3>
+
+<p>
+  Nút <b>+ Tuyển thêm đồng đội</b> ở phía trên trang Công việc sẽ đưa bạn đến trang <b>Tạo đội</b>, nơi bạn xây dựng một đội agent mới (đó là cách tạo quy trình).
+</p>
+
+<ol class="steps">
+  <li>
+    Nhấp <b>+ Tuyển thêm đồng đội</b>.
+  </li>
+  <li>
+    Làm theo hướng dẫn từng bước để xác định vai trò, tuyển chọn agent, và cấu hình quy trình.
+  </li>
+  <li>
+    Khi hoàn tất, quy trình sẽ xuất hiện trong danh sách <b>Công việc</b>.
+  </li>
+</ol>
+
+<h3>Quản lý lần chạy — từ trang chi tiết</h3>
+
+<p>
+  Các nút để <b>Chạy lại</b> (toàn bộ quy trình), <b>Huỷ</b> lần chạy đang diễn ra, hay <b>Phê duyệt/Từ chối</b> kết quả không nằm trên trang danh sách. Chúng có ở trang <b>Chi tiết thực hiện</b> khi bạn mở một lần chạy cụ thể.
+</p>
+
+<div class="callout role">
+  <b>Quyền.</b> Bạn chỉ có thể chạy, nhân bản, hoặc xoá những quy trình mà bạn có quyền truy cập (xác định bởi vai trò của bạn). Nếu không thấy nút hành động nào, bạn có thể không có quyền trên quy trình đó.
+</div></section><section id="runs" class="feature"><h2>Lịch sử (Runs) — theo dõi các lần chạy</h2>
+<p class="meta">Vị trí: <b>Lịch sử</b> · Đường dẫn <code>/runs</code> · Vai trò: <b>Người vận hành</b> (người khởi tạo và theo dõi quy trình công việc tự động: người vận hành, nhà lãnh đạo thuế, kiểm toán).</p>
+<p class="lead">Trang Lịch sử ghi nhận mọi lần giao việc và thực hiện công việc tự động. Bạn theo dõi tiến độ, trạng thái, kết quả, lỗi xảy ra, và có thể chạy lại tác vụ khi cần.</p>
+
+<h3>Xem lịch sử hoàn thành của các công việc</h3>
+<ol class="steps">
+  <li>Mở menu <b>Lịch sử</b> (đường dẫn <code>/runs</code>).</li>
+  <li>Trang mặc định hiển thị danh sách <b>tất cả lần thực hiện trong 7 ngày qua</b>.</li>
+  <li>Mỗi hàng cho biết: tên công việc, mã thực hiện (<kbd>run_id</kbd>), <b>Trạng thái</b>, thời gian <b>Bắt đầu</b>, <b>Thời lượng</b> chạy, và <b>Người khởi tạo</b>.</li>
+</ol>
+
+<h3>Lọc lịch sử theo tiêu chí cụ thể</h3>
+<ol class="steps">
+  <li>Nhấn các tab phía trên danh sách: <b>Của tôi</b> (chỉ việc bạn giao), <b>Toàn phòng</b> (tất cả thành viên), <b>Chờ duyệt</b> (các lần cần quyết định), <b>Lỗi</b> (những lần thất bại).</li>
+  <li>Mở dropdown <b>Công việc</b> để lọc theo một quy trình cụ thể hoặc chọn <b>Tất cả</b>.</li>
+  <li>Mở dropdown <b>Khoảng thời gian</b> và chọn: <b>7 ngày qua</b>, <b>30 ngày</b>, hoặc <b>Tháng này</b>.</li>
+  <li>Dùng <b>thanh tìm kiếm</b> để tìm theo mã thực hiện (<kbd>run_id</kbd>), tên công việc, hoặc tên người khởi tạo (không phân biệt hoa/thường).</li>
+  <li>Khi áp dụng bộ lọc, danh sách chỉ hiển thị kết quả khớp <b>trên trang hiện tại</b> (không gồm các trang khác).</li>
+</ol>
+
+<h3>Theo dõi trạng thái thực hiện từng lần chạy</h3>
+<ol class="steps">
+  <li>Quan sát ô <b>Trạng thái</b> theo màu: xanh lá <b>Hoàn tất</b>, xanh dương nhấp nháy <b>Đang chạy</b>, cam <b>Chờ duyệt</b>, đỏ <b>Lỗi</b>, xám <b>Đã huỷ</b>.</li>
+  <li>Nhấp vào một hàng bất kỳ để mở <b>trang chi tiết</b>: toàn bộ quá trình thực hiện, sơ đồ phối hợp giữa các đồng đội (agent), nhật ký kiểm toán, và tệp đính kèm kết quả.</li>
+</ol>
+
+<h3>Xuất dữ liệu lịch sử ra file CSV</h3>
+<ol class="steps">
+  <li>Áp dụng các bộ lọc mong muốn (nếu chỉ cần một phần dữ liệu).</li>
+  <li>Nhấn nút <b>Xuất CSV</b> ở góc phải thanh công cụ.</li>
+  <li>Tệp tải về máy với tên <code>runs-[ngày].csv</code>, gồm các cột: <kbd>run_id</kbd>, <kbd>workflow_id</kbd>, <kbd>status</kbd>, <kbd>started_at</kbd>, <kbd>finished_at</kbd>, <kbd>initiator</kbd>.</li>
+</ol>
+
+<h3>Chạy lại một tác vụ agent sau khi lỗi</h3>
+<ol class="steps">
+  <li>Vào <b>trang chi tiết</b> của lần chạy lỗi (nhấp vào hàng từ danh sách).</li>
+  <li>Xem <b>sơ đồ phối hợp</b> để xác định agent nào bị lỗi.</li>
+  <li>Nhấn nút chạy lại trên agent đó, hoặc toàn bộ tác vụ (nếu tính năng được bật).</li>
+  <li>Hệ thống tạo một lần gọi mới (invocation) cho agent đó; trạng thái chuyển sang <b>Chờ xử lý</b>.</li>
+  <li>Theo dõi tiến độ qua trang chi tiết hoặc quay lại danh sách Lịch sử.</li>
+</ol>
+
+<h3>Huỷ một lần chạy đang diễn ra</h3>
+<ol class="steps">
+  <li>Vào <b>trang chi tiết</b> của lần chạy có trạng thái <b>Đang chạy</b> hoặc <b>Chờ duyệt</b>.</li>
+  <li>Nhấn nút <b>Huỷ</b> (chỉ xuất hiện khi lần chạy chưa kết thúc).</li>
+  <li>Trạng thái cập nhật thành <b>Đã huỷ</b>; các tác vụ agent chưa hoàn thành sẽ dừng lại.</li>
+</ol>
+
+<h3>Phê duyệt hoặc từ chối một lần chạy chờ duyệt</h3>
+<ol class="steps">
+  <li>Mở tab <b>Chờ duyệt</b> — hiển thị các lần chạy ở trạng thái <b>Chờ duyệt</b> hoặc <b>Chờ xử lý</b>.</li>
+  <li>Vào <b>trang chi tiết</b> để xem dữ liệu đầu vào, kết quả, và các tín hiệu duyệt (4 yếu tố).</li>
+  <li>Tuỳ vai trò của bạn (nhà đóng góp, người xem xét, người chịu trách nhiệm), <b>chấp thuận</b> hoặc <b>từ chối</b> bước đó.</li>
+  <li>Hệ thống ghi lại quyết định trong <b>nhật ký kiểm toán</b> kèm ngày giờ và lý do.</li>
+</ol>
+
+<h3>Bảng điều khiển</h3>
+<table class="ref">
+  <thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
+  <tbody>
+    <tr><td><b>Tab Của tôi</b></td><td>Chỉ hiển thị các lần chạy do bạn khởi tạo.</td></tr>
+    <tr><td><b>Tab Toàn phòng</b></td><td>Hiển thị tất cả lần chạy của mọi thành viên đội trong tenant.</td></tr>
+    <tr><td><b>Tab Chờ duyệt</b></td><td>Chỉ hiển thị lần chạy ở trạng thái <b>Chờ duyệt</b> hoặc <b>Chờ xử lý</b>.</td></tr>
+    <tr><td><b>Tab Lỗi</b></td><td>Chỉ hiển thị lần chạy ở trạng thái <b>Lỗi</b>.</td></tr>
+    <tr><td><b>Dropdown Công việc</b></td><td>Lọc danh sách theo một quy trình (workflow) cụ thể hoặc <b>Tất cả</b>.</td></tr>
+    <tr><td><b>Dropdown Khoảng thời gian</b></td><td>Lọc theo thời gian: <b>7 ngày qua</b>, <b>30 ngày</b>, hoặc <b>Tháng này</b>.</td></tr>
+    <tr><td><b>Thanh tìm kiếm</b></td><td>Tìm tự do theo <kbd>run_id</kbd>, <kbd>workflow_id</kbd>, tên công việc hoặc người khởi tạo (tìm theo ký tự chứa, không phân biệt hoa/thường).</td></tr>
+    <tr><td><b>Nút Xuất CSV</b></td><td>Tải danh sách (sau khi lọc) thành tệp CSV gồm: <kbd>run_id</kbd>, <kbd>workflow_id</kbd>, <kbd>status</kbd>, <kbd>started_at</kbd>, <kbd>finished_at</kbd>, <kbd>initiator</kbd>.</td></tr>
+    <tr><td><b>Cột Công việc</b></td><td>Hiển thị tên/ID công việc và mã thực hiện (<kbd>run_id</kbd>) dạng nhỏ bên dưới.</td></tr>
+    <tr><td><b>Cột Trạng thái</b></td><td>Huy hiệu trạng thái: xanh <b>Hoàn tất</b>, xanh dương nhấp nháy <b>Đang chạy</b>, cam <b>Chờ duyệt</b>, đỏ <b>Lỗi</b>, xám <b>Đã huỷ</b>.</td></tr>
+    <tr><td><b>Cột Bắt đầu</b></td><td>Thời gian tương đối (vd: "2 giờ trước"), hoặc "—" nếu chưa bắt đầu.</td></tr>
+    <tr><td><b>Cột Thời lượng</b></td><td>Khoảng thời gian chạy (vd: "5m 23s"), hoặc "—" nếu chưa kết thúc.</td></tr>
+    <tr><td><b>Cột Người khởi tạo</b></td><td>Tên tài khoản đã khởi tạo lần chạy này.</td></tr>
+    <tr><td><b>Dấu chấm xanh (Live Dot)</b></td><td>Khi bật, hệ thống dùng Server-Sent Events để cập nhật danh sách theo thời gian thực khi có lần chạy mới.</td></tr>
+    <tr><td><b>Nút + Giao việc mới</b></td><td>Điều hướng đến trang Templates để tạo và khởi tạo một lần chạy mới.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout tip"><b>Mẹo.</b> Khi một lần chạy <b>Đang chạy</b>, dấu chấm xanh bên cạnh tiêu đề cho biết hệ thống đang nghe sự kiện thời gian thực — danh sách tự động cập nhật khi có thay đổi.</div>
+
+<div class="callout tip"><b>Mẹo.</b> Cột <b>Bắt đầu</b> hiển thị thời gian tương đối (vd: "5 phút trước") để theo dõi nhanh; nếu cần thời gian chính xác, nhấp vào hàng để xem chi tiết đầy đủ.</div>
+
+<div class="callout tip"><b>Mẹo.</b> Tính năng <b>Chạy lại</b> giúp khôi phục sau lỗi mà không cần khởi tạo lại toàn bộ quy trình — có thể chạy lại một agent cụ thể hoặc toàn bộ (nếu bật). <b>Xuất CSV</b> hữu ích khi cần kiểm toán hoặc báo cáo.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Bộ lọc chỉ áp dụng <b>trên trang hiện tại</b>. Nếu tìm một lần chạy cũ nhưng không thấy, hãy xoá hết bộ lọc khác (công việc, trạng thái) và đổi <b>Khoảng thời gian</b> sang <b>30 ngày</b> hoặc <b>Tháng này</b>; gợi ý này cũng hiển thị dưới danh sách khi bộ lọc đang hoạt động.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Nút <b>Huỷ</b> chỉ có khi lần chạy <b>Đang chạy</b> hoặc <b>Chờ duyệt</b>; khi đã Hoàn tất hoặc Lỗi, nút sẽ biến mất. Cột <b>Thời lượng</b> cũng chỉ hiện sau khi lần chạy kết thúc.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Tính năng <b>Chạy lại agent</b> có thể bị tắt theo cấu hình tenant (hiển thị "Tính năng đang chuẩn bị"). Mỗi trang hiển thị tối đa <b>20 lần chạy</b> — dùng nút <b>Tiếp theo</b> hoặc thu hẹp bộ lọc để xem thêm.</div>
+
+<div class="callout role"><b>Quyền.</b> Bạn chỉ thấy lần chạy của <b>tenant</b> (đơn vị kinh doanh) của mình, trừ khi là <b>Quản trị viên</b>. Quyết định phê duyệt/từ chối tuỳ theo vai trò (nhà đóng góp, người xem xét, người chịu trách nhiệm) và đều được ghi vào nhật ký kiểm toán.</div></section><section id="run-detail" class="feature"><h2>Chi tiết thực hiện (Run Detail) — sơ đồ phối hợp &amp; bằng chứng</h2>
+<p class="meta">Vị trí: <b>Lịch sử → chọn một lần thực hiện</b> · Đường dẫn <code>/runs/:id</code> · Vai trò: <b>Người vận hành</b></p>
+<p class="lead">Theo dõi chi tiết từng bước của một công việc tự động: xem sơ đồ phối hợp giữa các đồng đội, kiểm tra bằng chứng, duyệt kết quả ngay tại chỗ, và khôi phục khi có lỗi — kể cả giao lại việc cho một agent cụ thể.</p>
+
+<h3>1. Xem tiến độ thực hiện công việc</h3>
+<p>Mở một lần thực hiện để xem các đồng đội đang làm việc cùng nhau như thế nào.</p>
+<ol class="steps">
+  <li>Vào menu <b>Lịch sử</b> rồi chọn một lần thực hiện (run) bạn muốn xem.</li>
+  <li>Xem <b>Sơ đồ phối hợp</b> giữa các đồng đội: mỗi nút là một agent, kèm trạng thái màu — <kbd>Chờ</kbd>, <kbd>Sắp chạy</kbd>, <kbd>Đang chạy</kbd>, <kbd>Hoàn tất</kbd>, <kbd>Lỗi</kbd>.</li>
+  <li>Nhấp vào một đồng đội trên sơ đồ để mở <b>Panel chi tiết agent</b> bên phải, xem input / output / log của agent đó.</li>
+</ol>
+<div class="callout tip"><b>Mẹo.</b> Sơ đồ có 2 chế độ xem: <b>Neon</b> (hiệu ứng ánh sáng, mặc định) và <b>Cổ điển</b> (dạng lưới). Lựa chọn của bạn được ghi nhớ và tự áp dụng cho lần xem sau.</div>
+
+<h3>2. Duyệt kết quả và phê duyệt nội tuyến</h3>
+<p>Khi công việc đang chờ bạn duyệt, hệ thống tóm tắt sẵn các bằng chứng để bạn quyết định nhanh.</p>
+<ol class="steps">
+  <li>Xem banner <b>Cần duyệt — 4 tín hiệu</b> dính trên cùng màn hình, gồm 4 thẻ:
+    <ul>
+      <li><b>Số liệu tóm tắt</b>: số dòng input/output, số lỗi, giá trị rủi ro.</li>
+      <li><b>Đồng đội đã xác nhận</b>: danh sách agent đã hoàn thành kèm thời lượng.</li>
+      <li><b>Thay đổi sẽ áp dụng</b>: so sánh input → output (hàng, cột, lỗi).</li>
+      <li><b>Lịch sử rerun</b>: số lần giao lại việc của từng agent.</li>
+    </ul>
+  </li>
+  <li>Ở mục <b>Phê duyệt chờ xử lý</b>, nhấp một thẻ approval để mở chi tiết đầy đủ với phần so sánh input → output.</li>
+  <li>Chọn lý do (reason category) và nhập ghi chú, rồi bấm <b>Phê duyệt</b> hoặc <b>Từ chối</b>. Hệ thống hiện thông báo xác nhận.</li>
+</ol>
+<div class="callout tip"><b>Mẹo.</b> Banner 4 tín hiệu dính ở trên cùng để bạn vẫn nhìn lại được bằng chứng khi cuộn xuống xem sơ đồ. Banner này chỉ hiện khi công việc đang ở trạng thái chờ duyệt; sau khi duyệt hoặc từ chối, banner sẽ ẩn đi.</div>
+
+<h3>3. Xử lý lỗi và khôi phục</h3>
+<p>Nếu công việc gặp sự cố, banner đỏ sẽ chỉ rõ nguyên nhân và gợi ý đúng hành động cần làm.</p>
+<ol class="steps">
+  <li>Xem banner đỏ <b>Lượt chạy thất bại</b> để biết nguyên nhân cụ thể.</li>
+  <li>Bấm <b>Xem chi tiết</b> để bung lỗi chi tiết và mở link tới nhật ký kiểm toán.</li>
+  <li>Làm theo nút hành động tương ứng với loại lỗi:
+    <ul>
+      <li>Lỗi phiên đăng nhập → banner hiện <b>từng phiên lỗi</b> kèm lý do cụ thể (hết hạn / thu hồi / mất…) và nút xử lý tương ứng (<b>Đăng nhập lại</b> hoặc <b>Gắn phiên khác</b>). Xem mục <a href="#sessions">Phiên truy cập → Khi lượt chạy bị chặn</a>.</li>
+      <li>Không có agent sẵn sàng → <b>Tạo lại đội</b>.</li>
+      <li>Lỗi quyền → <b>Liên hệ hỗ trợ</b> (mở email).</li>
+      <li>Lỗi chung → <b>Chạy lại</b> (quay lại wizard với input cũ) kèm <b>Xem chi tiết</b>.</li>
+    </ul>
+  </li>
+</ol>
+<div class="callout warn"><b>Lưu ý.</b> Nếu công việc có quy trình nhưng không có bước nào thực sự chạy được, bạn sẽ thấy banner <b>màu vàng</b> (chứ không phải đỏ) gợi ý <b>Tạo lại đội</b>. Trường hợp này khác với công việc chạy xong nhưng không có kết quả.</div>
+
+<h3>4. Chạy lại toàn bộ hoặc giao lại việc cho một agent</h3>
+<p>Bạn có thể chạy lại cả công việc, hoặc chỉ giao lại đúng agent bị lỗi.</p>
+<ol class="steps">
+  <li>Để chạy lại tất cả: bấm <b>Chạy lại toàn bộ</b> (góc trên bên phải). Hệ thống đưa bạn về wizard với input cũ; bạn xác nhận lại phiên đăng nhập rồi chạy.</li>
+  <li>Để giao lại một agent: nhấp agent trên sơ đồ để mở panel bên phải.</li>
+  <li>Bấm <b>Giao lại việc</b> ở cuối panel để mở cửa sổ yêu cầu lý do.</li>
+  <li>Nhập lý do (tối thiểu 3 ký tự, ví dụ: <kbd>Lỗi timeout, thử lại</kbd>), rồi bấm <b>Xác nhận chạy lại</b>.</li>
+  <li>Agent được xếp hàng (trạng thái <kbd>Chờ chạy</kbd>) và lý do được ghi vào nhật ký kiểm toán.</li>
+</ol>
+<div class="callout warn"><b>Lưu ý.</b> Chỉ giao lại được agent đã <b>Hoàn tất</b> hoặc bị <b>Lỗi</b>. Agent đang ở trạng thái Chờ, Sắp chạy hoặc Đang chạy thì nút <b>Giao lại việc</b> sẽ bị khóa.</div>
+<div class="callout warn"><b>Lưu ý.</b> <b>Chạy lại toàn bộ</b> không tự gửi đi ngay — bạn phải xác nhận lại phiên đăng nhập và input trong wizard. Điều này để đảm bảo các bước kiểm soát không bị bỏ qua.</div>
+
+<h3>5. Kiểm tra kết quả và tệp đính kèm</h3>
+<p>Khi công việc thành công, bạn xem nhanh kết quả ngay trên trang và tải các tệp được tạo ra.</p>
+<ol class="steps">
+  <li>Xem <b>Kết quả</b>: bảng xem trước hiển thị tối đa 20 dòng kèm tên file và tổng số dòng thực tế.</li>
+  <li>Xem <b>Tệp đính kèm</b>: danh sách file được tạo (ví dụ báo cáo Excel, log…); bấm để tải xuống từng tệp.</li>
+  <li>Xem <b>Nhật ký kiểm toán</b>: 5 sự kiện gần nhất (agent chạy, quyết định duyệt, giao lại việc…). Bấm <b>Nhật ký kiểm toán →</b> để xem đầy đủ và lọc theo ngày / loại / người dùng.</li>
+</ol>
+<div class="callout tip"><b>Mẹo.</b> Bảng <b>Kết quả</b> chỉ là bản xem trước tối đa 20 dòng. Để lấy đầy đủ dữ liệu, hãy tải tệp tương ứng ở mục <b>Tệp đính kèm</b>.</div>
+
+<h3>Bảng điều khiển</h3>
+<table class="ref">
+  <thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
+  <tbody>
+    <tr><td><b>Sơ đồ phối hợp</b></td><td>Sơ đồ nút-cạnh của toàn quy trình; mỗi nút là một agent kèm màu trạng thái. Có 2 chế độ xem Neon / Cổ điển. Nhấp nút để xem chi tiết agent.</td></tr>
+    <tr><td><b>Cần duyệt — 4 tín hiệu</b></td><td>Banner dính trên cùng khi đang chờ duyệt: số liệu, đồng đội đã xác nhận, thay đổi input→output, và lịch sử giao lại việc.</td></tr>
+    <tr><td><b>Panel chi tiết agent</b></td><td>Khung trượt bên phải khi nhấp agent. Có các tab: Tổng quan, Input, Output, Log (Log hiện chưa sẵn sàng).</td></tr>
+    <tr><td><b>Giao lại việc</b></td><td>Nút ở cuối panel agent (bật khi agent đã Hoàn tất hoặc bị Lỗi). Mở cửa sổ yêu cầu lý do ≥ 3 ký tự rồi xếp hàng chạy lại agent.</td></tr>
+    <tr><td><b>Banner lỗi</b></td><td>Hiện khi công việc thất bại; nhận diện loại lỗi và hiện đúng nút hành động (tạo lại đội / tạo phiên mới / liên hệ hỗ trợ / chạy lại).</td></tr>
+    <tr><td><b>Phê duyệt chờ xử lý</b></td><td>Danh sách thẻ approval (tên bước, vai trò cần duyệt, trạng thái Chờ xử lý). Nhấp để mở phần so sánh input→output và duyệt / từ chối kèm ghi chú.</td></tr>
+    <tr><td><b>Kết quả</b></td><td>Card báo cáo cuối cùng, bảng xem trước tối đa 20 dòng kèm tên file và tổng số dòng.</td></tr>
+    <tr><td><b>Tệp đính kèm</b></td><td>Danh sách file được tạo (tên, dung lượng, đường dẫn); tải xuống từng tệp.</td></tr>
+    <tr><td><b>Nhật ký kiểm toán</b></td><td>Bảng 5 sự kiện gần nhất; link xem đầy đủ với bộ lọc ngày / loại / người dùng.</td></tr>
+    <tr><td><b>Chạy lại toàn bộ</b></td><td>Nút góc trên bên phải (bật khi công việc đã kết thúc). Đưa về wizard với input cũ để xác nhận lại phiên và chạy.</td></tr>
+    <tr><td><b>Huỷ</b></td><td>Nút góc trên bên phải (bật khi đang chạy hoặc chờ duyệt). Huỷ lần thực hiện hiện tại.</td></tr>
+    <tr><td><b>Header anh hùng + trạng thái</b></td><td>Tiêu đề có tên workflow, huy hiệu trạng thái, mã run, thời gian bắt đầu/kết thúc, và danh sách miền nếu chạy liên miền.</td></tr>
+  </tbody>
+</table>
+
+<h3>Mẹo &amp; Lưu ý</h3>
+<div class="callout tip"><b>Mẹo.</b> Khi mở chi tiết một agent, dữ liệu Input và Output được tải từ kho lưu trữ — bấm vào tab <b>Input</b> hoặc <b>Output</b> trong panel để xem.</div>
+<div class="callout tip"><b>Mẹo.</b> Cửa sổ giao lại việc yêu cầu lý do tối thiểu 3 ký tự để nhật ký kiểm toán luôn có thông tin rõ ràng. Hệ thống sẽ hiện thông báo trạng thái (đã xếp hàng / chưa bật / lỗi).</div>
+<div class="callout warn"><b>Lưu ý.</b> Nguyên nhân thất bại được lấy từ agent bị lỗi đầu tiên trên sơ đồ, nên thường cụ thể hơn lỗi tổng quát của cả lần chạy.</div>
+<div class="callout warn"><b>Lưu ý.</b> Khi bạn bấm <b>Huỷ</b>, trạng thái chuyển sang đã huỷ; tuy nhiên trong vài trường hợp việc dừng tiến trình nền có thể chưa hoàn tất — hãy theo dõi thông báo và trạng thái hiển thị.</div>
+<div class="callout role"><b>Quyền.</b> Tính năng <b>Giao lại việc</b> chỉ hoạt động khi được bật cho đơn vị của bạn. Nếu chưa bật, nút sẽ hiển thị thông báo tính năng đang chuẩn bị.</div></section><section id="approvals" class="feature"><h2>Phê duyệt (Approvals) &amp; Việc cho người (Human Tasks)</h2>
+<p class="meta">Vị trí: <b>Phê duyệt</b> · Đường dẫn <code>/approvals</code> · Vai trò: <b>Người duyệt</b> (finance.approver, finance.tax_lead, platform.admin)</p>
+<p class="lead">Duyệt hoặc từ chối các yêu cầu một cách nhanh chóng và có chứng cứ. Hệ thống tự xếp loại rủi ro, tự duyệt những khoản nhỏ dưới ngưỡng, và yêu cầu thêm cấp quản lý cho những khoản lớn — bạn chỉ cần xem tín hiệu và ra quyết định.</p>
+
+<h3>Duyệt hoặc từ chối một yêu cầu</h3>
+<ol class="steps">
+  <li>Vào menu <b>Phê duyệt</b> (<code>/approvals</code>).</li>
+  <li>Mở tab <b>Chờ tôi duyệt</b> để xem danh sách các yêu cầu đang chờ bạn xử lý.</li>
+  <li>Nhấp vào một yêu cầu để mở chi tiết ở bảng bên phải.</li>
+  <li>Xem nhanh <b>4 tín hiệu để quyết nhanh</b>: <b>Đồng đội đã xác nhận</b>, <b>Số liệu tóm tắt</b>, <b>Input → Output</b>, <b>Lịch sử rerun</b>.</li>
+  <li>Chọn <b>Lý do</b> từ danh mục: <b>Tuân thủ</b>, <b>Rủi ro</b>, <b>Chất lượng dữ liệu</b>, <b>Ngoại lệ công việc</b>, <b>Khác</b>.</li>
+  <li>Nhập <b>Ghi chú</b> giải thích quyết định (tối thiểu <b>10 ký tự</b>).</li>
+  <li>Nhấp <kbd>Phê duyệt</kbd> hoặc <kbd>Từ chối</kbd>.</li>
+</ol>
+
+<h3>Xem lịch sử &amp; quyết định đa cấp</h3>
+<ol class="steps">
+  <li>Tại chi tiết phê duyệt, xem <b>Quorum Progress</b> — số người đã ký trên số người cần thiết (ví dụ <b>2/3 đã duyệt</b>).</li>
+  <li>Nếu thấy badge <b>Cần cấp cao</b> (Escalated), nghĩa là số tiền đã chạm ngưỡng leo thang — cần cấp quản lý cao hơn xem xét.</li>
+  <li>Dùng tab <b>Đã duyệt</b>, <b>Bị từ chối</b>, hoặc <b>Tất cả</b> để theo dõi các yêu cầu đã xử lý.</li>
+</ol>
+
+<h3>Hoàn thành tác vụ chờ xử lý (Human Tasks)</h3>
+<ol class="steps">
+  <li>Mở danh sách tác vụ (thường từ thông báo hoặc trong quy trình công việc).</li>
+  <li>Một tác vụ <b>chờ xử lý</b> xuất hiện khi quy trình cần can thiệp thủ công — ví dụ xác nhận dữ liệu trước khi duyệt.</li>
+  <li>Điền các trường bắt buộc (đánh dấu <b>*</b>).</li>
+  <li>Nhấp <kbd>Gửi</kbd> để hoàn thành tác vụ.</li>
+  <li>Quy trình sẽ tiếp tục hoặc chuyển sang bước phê duyệt tiếp theo.</li>
+</ol>
+
+<h3>Bảng điều khiển</h3>
+<table class="ref">
+  <thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
+  <tbody>
+    <tr><td>Tab <b>Chờ tôi duyệt</b></td><td>Danh sách các yêu cầu đang chờ chính bạn duyệt, có hiển thị số đếm.</td></tr>
+    <tr><td>Tab <b>Đã duyệt</b></td><td>Các yêu cầu bạn đã phê duyệt.</td></tr>
+    <tr><td>Tab <b>Bị từ chối</b></td><td>Các yêu cầu bạn đã từ chối.</td></tr>
+    <tr><td>Tab <b>Tất cả</b></td><td>Toàn bộ phê duyệt (chờ, đã duyệt, bị từ chối) — dành cho admin hoặc duyệt liên tenant.</td></tr>
+    <tr><td>Thẻ trạng thái <b>Chờ duyệt / Đã duyệt / Bị từ chối</b></td><td>Tình trạng hiện tại của mỗi yêu cầu, phân biệt bằng icon và màu sắc.</td></tr>
+    <tr><td>Badge <b>Rủi ro</b> (Thấp / Trung bình / Cao)</td><td>Mức độ rủi ro của giao dịch — giúp bạn quyết định nhanh.</td></tr>
+    <tr><td>Badge <b>Cần cấp cao</b></td><td>Số tiền ≥ ngưỡng leo thang — cần cấp quản lý cao hơn xem xét.</td></tr>
+    <tr><td><b>Quorum Progress</b> (k/n đã duyệt)</td><td>Số người duyệt đã ký trên số người cần thiết khi yêu cầu cần đa cấp.</td></tr>
+    <tr><td><b>Lý do</b></td><td>Bắt buộc chọn lý do duyệt: Tuân thủ, Rủi ro, Chất lượng dữ liệu, Ngoại lệ công việc, Khác.</td></tr>
+    <tr><td><b>Ghi chú</b></td><td>Bắt buộc nhập tối thiểu 10 ký tự để ghi lại lý do chi tiết.</td></tr>
+    <tr><td>Nút <b>Phê duyệt</b></td><td>Gửi quyết định duyệt; nếu quorum chưa đủ, yêu cầu vẫn chờ người khác.</td></tr>
+    <tr><td>Nút <b>Từ chối</b></td><td>Từ chối ngay lập tức — một từ chối đã đủ để chặn, không cần quorum.</td></tr>
+    <tr><td><b>4 Tín hiệu để quyết nhanh</b></td><td>(1) Đồng đội đã xác nhận, (2) Số liệu tóm tắt (lỗi, dòng, giá trị rủi ro), (3) Input → Output, (4) Lịch sử rerun.</td></tr>
+    <tr><td><b>Xem lượt chạy</b></td><td>Liên kết đến trang chi tiết lượt chạy (run) để xem đầy đủ quy trình từ đầu.</td></tr>
+    <tr><td><b>AI tóm tắt</b></td><td>Tóm tắt tự động do LLM tạo; nếu dùng bản dự phòng (deterministic) sẽ có cảnh báo.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout tip"><b>Mẹo.</b> Luôn xem <b>4 tín hiệu</b> trước khi quyết định: đội nào đã kiểm tra, dữ liệu thay đổi ra sao, có lỗi không, có chạy lại (rerun) không. Ghi chú nên có ý nghĩa (10+ ký tự) để kiểm toán hiểu được lý do bạn duyệt/từ chối.</div>
+
+<div class="callout tip"><b>Mẹo.</b> Nếu một yêu cầu được tự động duyệt (số tiền dưới ngưỡng), bạn sẽ không thấy nó trong <b>Chờ tôi duyệt</b> — nó đã qua rồi. Là admin, dùng tab <b>Tất cả</b> để theo dõi phê duyệt của cả nhóm. Khi gần hạn (deadline), hãy ưu tiên xem xét ngay.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Khi quorum &gt; 1, một lần <b>Phê duyệt</b> của bạn chỉ là chữ ký đầu tiên trong k/n — yêu cầu vẫn chờ người khác ký. Hãy kiểm tra <b>Quorum Progress</b> trước khi mong yêu cầu được thông qua. Nếu bạn duyệt lần 2 cho cùng một yêu cầu, hệ thống sẽ bỏ qua, không tính trùng (double count).</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Một lần <b>Từ chối</b> là quyết định cuối cùng — không quorum nào bù lại được; quy trình bị chặn và phải tái phát hành (resubmit). Badge <b>Cần cấp cao</b> KHÔNG tự động duyệt — nó chỉ THÊM quy tắc (cấp cao phải xem), không bỏ qua bước phê duyệt.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Tác vụ chờ xử lý (Human Tasks) KHÁC với phê duyệt — đó là các bước phụ trợ (ví dụ xác nhận dữ liệu) trước khi vào bước phê duyệt chính. Hãy hoàn thành sớm để quy trình không bị chặn.</div>
+
+<div class="callout role"><b>Quyền.</b> Trang này dành cho người duyệt — vai trò <b>finance.approver</b>, <b>finance.tax_lead</b> hoặc <b>platform.admin</b>. Ngưỡng tự động duyệt do admin cấu hình; khi số tiền dưới ngưỡng, hệ thống tự duyệt mà không cần bạn.</div></section><section id="audit" class="feature"><h2>Nhật ký (Audit timeline)</h2>
+<p class="meta">Vị trí: <b>Tổng quan → Nhật ký</b> · Đường dẫn <code>/audit</code> · Vai trò: Tất cả người dùng đã xác thực</p>
+<p class="lead">Theo dõi lịch sử các hoạt động trong hệ thống: đăng nhập/đăng xuất, kiểm tra quyền, tạo/hoàn thành công việc, duyệt phê duyệt, phát hiện vấn đề, và các sự kiện khác. Lọc theo ngày, loại sự kiện, hoặc người thực hiện; xuất dữ liệu ra CSV để phân tích.</p>
+
+<h3>Xem nhật ký</h3>
+<p>Trang <b>Nhật ký</b> hiển thị danh sách các sự kiện theo thứ tự thời gian gần nhất trước. Mỗi sự kiện ghi lại:</p>
+<ul style="margin-left: 20px; line-height: 1.6;">
+  <li><b>Thời gian</b> – lúc sự kiện xảy ra (hiển thị dạng tương đối, ví dụ "5 phút trước")</li>
+  <li><b>Loại sự kiện</b> – ví dụ: Đăng nhập, Công việc hoàn thành, Phê duyệt được yêu cầu, v.v.</li>
+  <li><b>Người thực hiện</b> – tài khoản hoặc hệ thống thực hiện hành động</li>
+  <li><b>Chi tiết liên quan</b> – tên tác nhân AI, ID công việc, hay thông tin bổ sung khác</li>
+  <li><b>Trạng thái</b> – mã màu: xanh (thành công), vàng (cảnh báo), đỏ (lỗi)</li>
+</ul>
+<p>Dữ liệu được tải theo từng trang (50 sự kiện/trang); khi không lọc, bạn có thể chuyển trang để xem các sự kiện cũ hơn.</p>
+
+<h3>Lọc sự kiện</h3>
+<p>Sử dụng thanh công cụ ở đầu trang để thu hẹp danh sách:</p>
+<table class="ref">
+  <thead>
+    <tr>
+      <th>Bộ lọc</th>
+      <th>Ý nghĩa</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><b>Từ ngày</b></td>
+      <td>Chọn ngày bắt đầu; chỉ hiển thị sự kiện vào hoặc sau ngày này</td>
+    </tr>
+    <tr>
+      <td><b>Đến ngày</b></td>
+      <td>Chọn ngày kết thúc; chỉ hiển thị sự kiện vào hoặc trước ngày này</td>
+    </tr>
+    <tr>
+      <td><b>Tìm kiếm</b></td>
+      <td>Nhập từ khóa để tìm trong loại sự kiện, người thực hiện, ID công việc, hoặc dữ liệu đi kèm</td>
+    </tr>
+    <tr>
+      <td><b>Loại sự kiện</b></td>
+      <td>Chọn từ danh sách để chỉ xem một loại (ví dụ: Đăng nhập, Công việc tạo, v.v.)</td>
+    </tr>
+    <tr>
+      <td><b>Người thực hiện</b></td>
+      <td>Chọn tài khoản cụ thể; danh sách tự động điền từ sự kiện hiện tại</td>
+    </tr>
+  </tbody>
+</table>
+<p>Khi bạn áp dụng bất kỳ bộ lọc nào (ngoài lọc theo ID công việc), trang sẽ không cho phép chuyển trang — chỉ những sự kiện khớp trong trang hiện tại mới được hiển thị.</p>
+
+<h3>Lọc theo công việc cụ thể</h3>
+<p>Nếu bạn truy cập nhật ký từ trang chi tiết công việc (đường dẫn <code>/runs/{ID}</code>), danh sách sự kiện sẽ được tự động lọc để chỉ hiển thị các sự kiện liên quan đến công việc đó. Bạn có thể nhấn liên kết <b>Quay lại công việc</b> để trở về trang chi tiết.</p>
+
+<h3>Xuất CSV</h3>
+<p>Để lưu dữ liệu sự kiện cho mục đích phân tích hoặc kiểm toàn:</p>
+<ol class="steps">
+  <li>Thiết lập các bộ lọc (ngày, loại sự kiện, người thực hiện, v.v.) nếu cần, hoặc bỏ qua để xuất toàn bộ trang hiện tại</li>
+  <li>Nhấn nút <b>Xuất CSV</b> (biểu tượng mũi tên xuống) ở cạnh phải thanh công cụ</li>
+  <li>Tệp CSV sẽ được tải xuống với tên định dạng <code>audit-{ID công việc hoặc 'all'}-{ngày hôm nay}.csv</code></li>
+</ol>
+<p>Tệp CSV chứa các cột sau:</p>
+<table class="ref">
+  <thead>
+    <tr>
+      <th>Cột</th>
+      <th>Mô tả</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>id</code></td>
+      <td>Mã định danh duy nhất của sự kiện</td>
+    </tr>
+    <tr>
+      <td><code>created_at</code></td>
+      <td>Thời gian sự kiện (định dạng ISO 8601)</td>
+    </tr>
+    <tr>
+      <td><code>event_type</code></td>
+      <td>Loại sự kiện (ví dụ: login, run.completed, approval.decided)</td>
+    </tr>
+    <tr>
+      <td><code>actor</code></td>
+      <td>Tài khoản hoặc người dùng thực hiện hành động; trống nếu hệ thống thực hiện</td>
+    </tr>
+    <tr>
+      <td><code>run_id</code></td>
+      <td>ID công việc liên quan (nếu có)</td>
+    </tr>
+    <tr>
+      <td><code>agent_kind</code></td>
+      <td>Loại tác nhân AI (nếu sự kiện liên quan đến tác nhân)</td>
+    </tr>
+    <tr>
+      <td><code>display_name</code></td>
+      <td>Tên hiển thị của tác nhân hoặc thực thể liên quan tại thời điểm sự kiện xảy ra</td>
+    </tr>
+  </tbody>
+</table>
+<p>Nút <b>Xuất PDF</b> hiện chưa khả dụng.</p>
+
+<div class="callout tip"><b>Mẹo.</b> Khi muốn theo dõi hoạt động của một công việc cụ thể, hãy mở trang công việc rồi nhấn vào <b>Nhật ký</b> để tự động lọc theo ID công việc đó — nhanh hơn so với lọc thủ công.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Dữ liệu được tải theo trang (50 sự kiện mỗi lần). Khi áp dụng bộ lọc (ngoài lọc công việc), hệ thống chỉ tìm kiếm trong trang hiện tại. Nếu bạn không tìm thấy sự kiện mong đợi, hãy thử bỏ lọc hoặc điều chỉnh khoảng ngày để tìm trên các trang khác.</div></section></div><div class="group" id="grp-build"><div class="group-band">Xây dựng đội nhóm AI</div><section id="teams" class="feature"><h2>Đội nhóm AI (Teams) — danh sách & quản lý</h2>
+
+<p class="meta">Vị trí: <b>Đội nhóm AI</b> · Đường dẫn <code>/teams</code> · Vai trò: <b>Người xây dựng (builder)</b></p>
+
+<p class="lead">Đây là nơi bạn xem, theo dõi tiến độ và quản lý tất cả đội AI của mình — từ bản nháp dở dang đến team đã kích hoạt. Bạn có thể tạo team mới, tiếp tục chỉnh sửa phiên làm việc cũ, hoặc xoá draft không còn dùng.</p>
+
+<h3>Xem danh sách team hiện tại</h3>
+<ol class="steps">
+  <li>Vào menu <b>Đội nhóm AI</b> trên thanh điều hướng chính.</li>
+  <li>Hệ thống hiển thị đầy đủ team của bạn, <b>sắp xếp mới nhất trước</b> — team vừa sửa nằm trên đầu.</li>
+  <li>Mỗi thẻ team cho biết: tên, badge <b>Giai đoạn</b>, badge <b>Trạng thái</b>, số <b>đồng đội</b> và thời gian cập nhật cuối.</li>
+</ol>
+
+<h3>Tạo team mới</h3>
+<ol class="steps">
+  <li>Bấm nút <b>Tạo team mới</b> (ở tiêu đề trang, hoặc trong màn hình rỗng khi chưa có team nào).</li>
+  <li>Tại trang yêu cầu, nhập <b>tên team</b> và <b>tải lên tài liệu</b> hoặc gõ <b>mô tả</b> bằng văn bản.</li>
+  <li>Hệ thống phân tích yêu cầu và khởi tạo một phiên làm việc (session) mới để bạn tiếp tục.</li>
+</ol>
+<div class="callout tip"><b>Mẹo.</b> File tài liệu và mô tả text đều là tùy chọn — bạn có thể chỉ gõ mô tả mà không cần tải file. Nếu nhập cả hai, hệ thống sẽ kết hợp cả mô tả và nội dung file để phân tích.</div>
+
+<h3>Tiếp tục chỉnh sửa draft dở dang</h3>
+<ol class="steps">
+  <li>Tìm team trong danh sách (cuộn hoặc dùng phân trang).</li>
+  <li>Bấm nút <b>Tiếp tục</b> trên thẻ team.</li>
+  <li>Hệ thống khôi phục phiên làm việc với đúng giai đoạn và dữ liệu đã lưu trước đó — bạn <b>không cần nhập lại từ đầu</b>.</li>
+</ol>
+
+<h3>Xoá / Ngừng kích hoạt team</h3>
+<p>Nút <b>thùng rác</b> trên thẻ team hành xử <b>theo trạng thái</b> của team. Điều này giữ cho màn hình <b>Đội nhóm AI</b> và màn hình <b>Quy trình</b> luôn đồng bộ — xoá ở một bên sẽ tự động dọn dẹp bên kia.</p>
+<ol class="steps">
+  <li><b>Team ở trạng thái Bản nháp</b> (chưa kích hoạt): bấm <b>thùng rác</b> → hộp thoại <i>"Xoá draft này? Hành động này không thể hoàn tác."</i> → bấm xác nhận. Draft bị xoá vĩnh viễn khỏi danh sách.</li>
+  <li><b>Team ở trạng thái Đã kích hoạt</b> — <b>lần bấm thứ nhất</b>: hộp thoại <i>"Ngừng kích hoạt team? Workflow sẽ được lưu trữ và lịch chạy tự động bị huỷ. Team vẫn còn trong danh sách."</i> → bấm <b>Ngừng kích hoạt</b>. Kết quả: workflow liên kết được <b>lưu trữ (archived)</b>, <b>lịch chạy tự động bị huỷ</b>, và thẻ team <b>vẫn còn</b> nhưng chuyển sang badge <b>Đã huỷ kích hoạt</b> (đỏ). Team <b>chưa</b> bị xoá.</li>
+  <li><b>Team ở trạng thái Đã huỷ kích hoạt</b> — <b>lần bấm thứ hai</b>: hộp thoại <i>"Xoá lịch sử team? Xoá vĩnh viễn team đã ngừng kích hoạt này. Hành động này không thể hoàn tác."</i> → bấm <b>Xoá</b>. Thẻ team bị xoá khỏi danh sách.</li>
+</ol>
+<div class="callout"><b>Vì sao hai bước?</b> Với team đã kích hoạt, lần bấm đầu chỉ <b>ngừng kích hoạt</b> (dừng lịch chạy, lưu trữ workflow) để bạn không vô tình mất lịch sử; muốn xoá hẳn thì bấm lần thứ hai. Xoá một team đã kích hoạt từ đây <b>đồng thời</b> lưu trữ workflow của nó bên màn hình <b>Quy trình</b>; ngược lại, xoá workflow bên <b>Quy trình</b> sẽ tự động chuyển team nguồn sang <b>Đã huỷ kích hoạt</b>.</div>
+<div class="callout warn"><b>Lưu ý.</b> Bước xoá cuối cùng (draft, hoặc lần bấm thứ hai trên team đã huỷ kích hoạt) là <b>KHÔNG thể hoàn tác</b> — không có nút "Khôi phục". Team đã xoá cũng không thể làm lại từ session_id cũ; bạn phải tạo team mới và làm lại từ đầu.</div>
+
+<h3>Kiểm tra tiến độ team</h3>
+<ol class="steps">
+  <li>Nhìn badge <b>Giai đoạn</b> để biết team đang ở bước nào: Tuyển dụng → Đề xuất → Điều phối → Thử nghiệm → Chính thức.</li>
+  <li>Nhìn badge <b>Trạng thái</b>: <b>Bản nháp</b> (xám), <b>Đã kích hoạt</b> (xanh) hoặc <b>Đã huỷ kích hoạt</b> (đỏ).</li>
+  <li>Xem <b>số đồng đội</b> đã tuyển và <b>thời gian cập nhật cuối</b> để nắm tình trạng.</li>
+</ol>
+
+<h3>Duyệt team khi danh sách dài</h3>
+<ol class="steps">
+  <li>Cuộn danh sách, hoặc dùng <b>phân trang</b> ở cuối nếu bạn có hơn 20 team.</li>
+  <li>Mỗi trang hiển thị tối đa <b>20 team</b> — chọn trang để xem thêm.</li>
+</ol>
+
+<h3>Bảng điều khiển</h3>
+<table class="ref">
+  <thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
+  <tbody>
+    <tr><td><b>Tạo team mới</b></td><td>Mở trang yêu cầu để khởi tạo một team AI mới và bắt đầu phiên làm việc.</td></tr>
+    <tr><td><b>Thẻ team (danh sách draft)</b></td><td>Mỗi dòng là một team, hiển thị tên, giai đoạn, trạng thái và số đồng đội.</td></tr>
+    <tr><td><b>Tiếp tục</b></td><td>Mở lại phiên làm việc để tiếp tục chỉnh sửa draft từ chỗ đã dừng.</td></tr>
+    <tr><td><b>Xoá</b> (thùng rác)</td><td>Xoá draft khỏi danh sách; yêu cầu xác nhận và không thể hoàn tác.</td></tr>
+    <tr><td>Badge <b>Giai đoạn</b></td><td>Vị trí của team trong quy trình: Tuyển dụng → Đề xuất → Điều phối → Thử nghiệm → Chính thức.</td></tr>
+    <tr><td>Badge <b>Trạng thái</b></td><td>Bản nháp (xám) · Đã kích hoạt (xanh) · Đã huỷ kích hoạt (đỏ).</td></tr>
+    <tr><td><b>Số đồng đội</b></td><td>Số agent (đồng đội) đã được tuyển cho team, ví dụ "3 đồng đội".</td></tr>
+    <tr><td><b>Cập nhật lần cuối</b></td><td>Thời điểm draft được sửa gần nhất, theo ngày giờ địa phương.</td></tr>
+    <tr><td><b>Trạng thái rỗng</b></td><td>Hiện khi chưa có team nào, kèm nút <b>Tạo team mới</b> để bắt đầu.</td></tr>
+    <tr><td><b>Phân trang</b></td><td>Điều hướng giữa các trang khi danh sách có hơn 20 team.</td></tr>
+  </tbody>
+</table>
+
+<h3>Mẹo</h3>
+<div class="callout tip"><b>Mẹo.</b> Draft được sắp xếp mới nhất trước — team bạn vừa sửa luôn lên đầu, dễ tìm lại. Ý nghĩa nhanh các trạng thái: <b>Bản nháp</b> = chưa kích hoạt thành công · <b>Đã kích hoạt</b> = sẵn sàng chạy · <b>Đã huỷ kích hoạt</b> = từng kích hoạt nhưng đã bị tắt.</div>
+<div class="callout tip"><b>Mẹo.</b> Hệ thống có giới hạn tỷ lệ: <b>50 lượt tải file/ngày</b> và <b>20 phiên/giờ</b>. Đừng tạo quá nhiều draft cùng lúc để tránh chạm giới hạn.</div>
+
+<h3>Lưu ý quan trọng</h3>
+<div class="callout warn"><b>Lưu ý.</b> Badge trạng thái <b>không tự động cập nhật</b>. Nếu vừa có thay đổi (ví dụ team mới kích hoạt xong), hãy <b>tải lại trang</b> hoặc bấm vào để thấy trạng thái mới nhất.</div>
+<div class="callout warn"><b>Lưu ý.</b> Nếu phiên đã hết hiệu lực, bạn sẽ không tiếp tục được và gặp thông báo <i>"Phiên làm việc không còn tồn tại"</i> — khi đó cần tạo team mới. Team <b>Đã huỷ kích hoạt</b> vẫn nằm trong danh sách và có thể tiếp tục chỉnh sửa, không bị xoá tự động.</div>
+<div class="callout role"><b>Quyền.</b> Danh sách chỉ hiển thị team của <b>chính bạn</b> (owner scope). Team của đồng nghiệp trong cùng tổ chức sẽ không xuất hiện ở đây.</div></section><section id="team-creation" class="feature"><h2>Tạo đội nhóm AI (Team Creation wizard)</h2>
+
+<p class="meta">Vị trí: <b>Nâng cao → Đội nhóm AI → Tạo mới</b> · Đường dẫn <code>/teams/new</code> · Vai trò: <b>Mọi người dùng đã đăng nhập</b></p>
+
+<p class="lead">Wizard này hướng dẫn bạn từng bước tạo một đội nhóm AI mới, từ phân tích nhu cầu đến khởi chạy tự động. Mỗi giai đoạn xây dựng dần vào giai đoạn tiếp theo, với khả năng kiểm tra và tinh chỉnh ở mỗi bước.</p>
+
+<h3>5 giai đoạn của wizard</h3>
+
+<p>Wizard được tổ chức thành 5 giai đoạn tuần tự:</p>
+
+<ol class="steps">
+  <li><b>Giai đoạn 1: Tuyển dụng (Recruit)</b> — Cung cấp thông tin cơ bản về đội: tên, mô tả (hoặc tệp tài liệu), và các phòng ban liên quan. Hệ thống sẽ phân tích nhu cầu của bạn.</li>
+  <li><b>Giai đoạn 2: Đề xuất (Propose)</b> — Hệ thống LLM đề xuất một danh sách các tác nhân AI cần thiết, mission và cấu hình của mỗi tác nhân. Bạn có thể xem chi tiết từng tác nhân bằng cách nhấn vào thẻ của nó để mở <b>Hồ sơ đồng đội</b> (panel bên phải), nơi bạn có thể tinh chỉnh hoặc dạy đồng đội nếu cần thiết.</li>
+  <li><b>Giai đoạn 3: Phối hợp (Orchestrate)</b> — Xác định thứ tự và sự phụ thuộc giữa các tác nhân bằng cách kéo thả để sắp xếp biểu đồ. Một số tác nhân có thể chạy song song.</li>
+  <li><b>Giai đoạn 4: Chạy thử (Trial)</b> — Hệ thống chạy thử đội nhóm trên dữ liệu mẫu để kiểm tra hoạt động. Xem kết quả chi tiết và báo cáo lỗi (nếu có).</li>
+  <li><b>Giai đoạn 5: Kích hoạt (Activate)</b> — Cấu hình lịch chạy, phòng ban áp dụng, người giám sát, và thông báo. Lưu và kích hoạt quy trình công việc.</li>
+</ol>
+
+<h3>Hồ sơ đồng đội (Agent Profile)</h3>
+
+<p>Ở <b>giai đoạn 2 (Đề xuất)</b>, bạn có thể nhấn vào bất kỳ thẻ tác nhân nào để mở <b>Hồ sơ đồng đội</b> — một panel chi tiết trên cạnh phải. Panel này cho phép bạn:</p>
+
+<ul>
+  <li>Xem <b>Nhiệm vụ</b> (mission) của tác nhân — những công việc cụ thể nó sẽ thực hiện.</li>
+  <li>Xem <b>Đặc tả</b> (spec) — các input, operation (thao tác), và output của tác nhân.</li>
+  <li>Chỉnh sửa bằng chỉ thị tự nhiên — nhập mô tả bằng tiếng Việt để yêu cầu thay đổi cấu hình hoặc hành vi.</li>
+</ul>
+
+<h3>Nguồn dữ liệu (Fetch Source)</h3>
+
+<p>Nếu tác nhân của bạn là loại <b>Tìm nạp (Fetch)</b> — tức là nó cần lấy dữ liệu từ một nguồn — bạn cần chọn <b>nguồn dữ liệu</b> cho tác nhân đó. Ở hồ sơ tác nhân, tìm phần <b>Nguồn dữ liệu</b> và chọn một trong 4 tùy chọn:</p>
+
+<table class="ref">
+  <thead>
+    <tr>
+      <th>Nguồn</th>
+      <th>Mô tả</th>
+      <th>Cách hoạt động</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><b>Ghi &amp; phát lại trình duyệt</b></td>
+      <td>Tác nhân tự động hoá các thao tác trên web</td>
+      <td>Bạn cần <b>dạy</b> tác nhân trước tiên bằng cách ghi lại các cú nhấp, nhập liệu, và đăng nhập.</td>
+    </tr>
+    <tr>
+      <td><b>Người dùng tải tệp lên</b></td>
+      <td>Dữ liệu được cung cấp bởi người chạy quy trình</td>
+      <td>Mỗi lần chạy, người dùng sẽ tải tệp (Excel, PDF, v.v.). Không cần dạy.</td>
+    </tr>
+    <tr>
+      <td><b>Gọi API</b></td>
+      <td>Lấy dữ liệu qua API hoặc đường dẫn URL</td>
+      <td>Tác nhân gửi yêu cầu HTTP. Không cần dạy.</td>
+    </tr>
+    <tr>
+      <td><b>Kết nối trực tiếp</b></td>
+      <td>Kết nối tới hệ thống nguồn (cơ sở dữ liệu, dịch vụ, v.v.)</td>
+      <td>Cấu hình kết nối. Không cần dạy.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Tệp Excel nhiều sheet</h3>
+<p>Khi nguồn dữ liệu là tệp Excel có nhiều sheet (ví dụ <code>Danh bạ</code>, <code>Tăng ca Tháng 8</code>, <code>Biểu mẫu</code>), hệ thống <b>không tự lấy sheet đầu tiên</b>:</p>
+<ul>
+  <li><b>Bạn nêu tên sheet</b> trong mô tả (ví dụ "đọc sheet Tăng ca Tháng 8, đối chiếu sheet Danh bạ") → hệ thống đối chiếu với sheet thật trong tệp mẫu (không phân biệt hoa thường, dấu, khoảng trắng) và dùng đúng sheet đó. Tên không khớp hoặc khớp nhiều sheet thì hệ thống hỏi lại, không đoán.</li>
+  <li><b>Không nêu tên, tệp có nhiều sheet</b> → mục <b>Cần bạn xác nhận</b> hiện dòng <i>Sheet cần dùng</i>; tick một hoặc nhiều sheet rồi bấm <b>Áp dụng</b>. Sheet ẩn không hiện trong danh sách. Chưa chọn thì chưa kích hoạt được. Trong khung tải tệp mẫu, dòng <i>Tệp có N sheet</i> nhắc bạn việc này.</li>
+  <li><b>Tệp chỉ có 1 sheet</b> → dùng luôn sheet đó; khung tải tệp mẫu hiện dòng <i>Đã dùng sheet “…”</i>.</li>
+  <li><b>Tên sheet đổi theo kỳ</b> (Tăng ca Tháng 8 → Tháng 9): khi chọn sheet có số trong tên, tick <i>Tên đổi theo kỳ</i> để các kỳ sau vẫn nhận đúng sheet. Nếu lúc chạy không tìm thấy sheet đã cấu hình, lần chạy dừng và báo danh sách sheet hiện có.</li>
+  <li><b>Chọn nhiều sheet</b> của cùng một tệp → mỗi sheet thành một nguồn riêng (<code>Tên nguồn · Tên sheet</code>) để ghép/đối chiếu, nhưng người chạy vẫn chỉ tải tệp một lần. Ngay trong khung tải tệp mẫu, mục <b>Sheet dữ liệu</b> là danh sách ô tick: tick thêm sheet thứ hai (ví dụ <code>Danh bạ</code> + <code>Tăng ca Tháng 9</code>) thì dòng trạng thái hiện <i>Đã dùng N sheet: …</i> và các ô chọn cột liệt kê cột của mọi sheet đã tick. Luôn phải còn ít nhất một sheet được tick.</li>
+  <li><b>Dòng tiêu đề hai tầng</b> (dòng 1 là thứ <code>T2…CN</code>, dòng 2 là ngày, cột định danh để trống ở dòng 2 — kể cả khi không gộp ô): hệ thống nhận cả hai dòng là tiêu đề, tên cột ngày có dạng <code>T3 01/09/2026</code>; bước <i>Chuẩn hoá ngày</i> lấy đúng phần ngày trong tên đó. Một ô không chứa đúng một ngày đầy đủ (như <code>T3</code>) không bị đoán thành ngày; nếu cả cột không có ngày nào thì bước chạy thử báo lỗi thay vì ra ngày sai.</li>
+  <li><b>Cột của tệp kết quả khác tên cột dữ liệu</b>: cột đầu ra có thể lấy từ một cột khác (<code>Mã nhân viên</code> ← <code>Inside Thuốc</code>), là một giá trị cố định (<code>Note lý do</code> = "Phụ cấp giờ công tăng ca"), hoặc là số thứ tự (<code>STT</code> từ 1, đánh trên các dòng thực sự được xuất).</li>
+  <li><b>Ghi kết quả vào sheet có sẵn</b> (ví dụ sheet <code>Biểu mẫu</code> của chính tệp đầu vào): ở tác nhân báo cáo, đầu ra Excel hiện dòng <i>Ghi vào sheet của tệp đầu vào</i> với ô <b>Sheet đích</b> (hoặc nút <i>Xuất tệp mới thay vì ghi vào sheet</i>). Hệ thống ghi vào <b>bản sao</b> của tệp — tệp gốc không đổi — theo tên cột của dòng tiêu đề trong sheet đích, thay các dòng dữ liệu cũ và giữ định dạng dòng dữ liệu đầu. Tệp có macro (.xlsm) không được hỗ trợ; hình ảnh/biểu đồ trong tệp mẫu không được giữ và có cảnh báo trong kết quả chạy.</li>
+</ul>
+
+<h3>Dạy tác nhân ghi lại</h3>
+
+<p>Nếu bạn chọn <b>Ghi &amp; phát lại trình duyệt</b> làm nguồn dữ liệu, tác nhân cần được <b>dạy</b> trước khi tiếp tục. Ở hồ sơ tác nhân:</p>
+
+<ol class="steps">
+  <li>Tìm phần <b>Nguồn dữ liệu</b> và xác nhận nó được set thành <b>Ghi &amp; phát lại trình duyệt</b>.</li>
+  <li>Nhấn nút <b>Dạy đồng đội</b> (nếu đây là lần đầu) hoặc <b>Xem/sửa bản ghi</b> (nếu đã dạy).</li>
+  <li>Hệ thống sẽ mở <b>Recording Studio</b> — một trình ghi lại hoạt động trình duyệt.</li>
+  <li>Thực hiện các thao tác cần thiết (đăng nhập, tìm kiếm, tải tệp, v.v.) từng bước một. Studio ghi lại mỗi bước.</li>
+  <li>Khi xong, lưu bản ghi. Hệ thống sẽ quay lại wizard và đánh dấu tác nhân là <b>Đã dạy</b>.</li>
+</ol>
+
+<div class="callout warn">
+  <b>Lưu ý.</b> Tác nhân <b>ghi lại</b> PHẢI được dạy trước khi bạn có thể tiến tới giai đoạn tiếp theo. Nếu bạn thấy thông báo "X tác nhân nguồn 'ghi trình duyệt' cần được dạy", hãy quay lại giai đoạn 2, mở hồ sơ từng tác nhân, và nhấn <b>Dạy đồng đội</b>.
+</div>
+
+<h3>Chỉnh sửa tác nhân bằng chỉ thị tự nhiên</h3>
+
+<p>Nếu bạn muốn thay đổi cách hoạt động của tác nhân mà không cần sửa trực tiếp, hãy dùng <b>chỉnh sửa bằng chỉ thị</b>:</p>
+
+<ol class="steps">
+  <li>Ở hồ sơ tác nhân, cuộn xuống phần <b>Chỉnh sửa bằng chỉ thị</b> dưới cùng.</li>
+  <li>Nhập yêu cầu bằng tiếng Việt, ví dụ: "Thêm bước xác minh tệp sau khi tải" hoặc "Đổi công thức tính toán sang cách mới".</li>
+  <li>Nhấn <b>Gửi</b> (icon mũi tên hoặc Enter).</li>
+  <li>Hệ thống LLM sẽ đề xuất thay đổi. Xem danh sách các thay đổi chi tiết (+/-/~) rồi nhấn <b>Duyệt</b> để áp dụng hoặc <b>Bỏ</b> để từ chối.</li>
+</ol>
+
+<h3>Giai đoạn kích hoạt — Cấu hình lịch và phòng ban</h3>
+
+<p>Ở <b>giai đoạn 5 (Kích hoạt)</b>, bạn cấu hình các chi tiết cuối cùng trước khi đội nhóm chạy tự động:</p>
+
+<table class="ref">
+  <thead>
+    <tr>
+      <th>Trường</th>
+      <th>Mô tả</th>
+      <th>Bắt buộc</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><b>Tên quy trình</b></td>
+      <td>Tên của quy trình công việc (ví dụ: "Đối soát ví điện tử hàng ngày")</td>
+      <td>Có</td>
+    </tr>
+    <tr>
+      <td><b>Chế độ chạy</b></td>
+      <td><kbd>Tự động</kbd> (chạy theo lịch) hoặc <kbd>Thủ công</kbd> (chạy khi cần)</td>
+      <td>Có</td>
+    </tr>
+    <tr>
+      <td><b>Lịch</b></td>
+      <td>Thời gian chạy (ví dụ: "Mỗi ngày lúc 8 sáng", "Thứ 2 hàng tuần"). Chỉ cần khi chế độ = <kbd>Tự động</kbd>.</td>
+      <td>Có (nếu Tự động)</td>
+    </tr>
+    <tr>
+      <td><b>Phòng ban áp dụng</b></td>
+      <td>Chọn phòng ban nào sẽ sử dụng quy trình này</td>
+      <td>Không</td>
+    </tr>
+    <tr>
+      <td><b>Người giám sát</b></td>
+      <td>Người chịu trách nhiệm theo dõi quy trình</td>
+      <td>Không</td>
+    </tr>
+    <tr>
+      <td><b>Thông báo</b></td>
+      <td>Sự kiện nào gửi thông báo (hoàn thành, lỗi, v.v.)</td>
+      <td>Không</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Khi tất cả trường bắt buộc được điền, nhấn <b>Kích hoạt</b>. Hệ thống sẽ xác nhận lại các cài đặt rồi khởi chạy quy trình. Bạn sẽ nhận được một <b>ID quy trình</b> (workflow ID) — sao chép để tham chiếu.</p>
+
+<div class="callout tip">
+  <b>Mẹo.</b> Ở giai đoạn 4 (Chạy thử), hãy đảm bảo quy trình hoạt động đúng trước khi kích hoạt. Nếu có lỗi, quay lại giai đoạn 3 để điều chỉnh sắp xếp tác nhân hoặc mở hồ sơ từng tác nhân để sửa.
+</div>
+
+<div class="callout role">
+  <b>Quyền.</b> Mọi người dùng đã đăng nhập đều có thể tạo và kích hoạt đội nhóm. Mỗi người chỉ thấy và thao tác trên đội nhóm do <b>chính mình</b> tạo (phân tách theo chủ sở hữu và theo chuỗi) — không cần quyền đặc biệt.
+</div></section><section id="recording" class="feature"><h2>Dạy đồng đội bằng ghi thao tác (Recording Studio)</h2>
+
+<p class="meta">Vị trí: <b>— (Dạy đồng đội)</b> · Đường dẫn <code>/builder/agents/:agentId/recording-studio</code> · Vai trò: <b>Người xây dựng</b></p>
+
+<p class="lead">Ghi lại một phiên làm việc thật trên cổng thông tin (portal) để tạo "dữ liệu dạy" cho đồng đội (agent). Sau khi ghi, bạn có thể kiểm tra, chỉnh sửa, quản lý phiên bản rồi kích hoạt để agent tự lặp lại quy trình đó trên các dữ liệu khác nhau.</p>
+
+<h3>Ghi lại một phiên làm việc trên portal</h3>
+<ol class="steps">
+  <li>Từ trang hồ sơ agent, bấm <b>Dạy đồng đội</b>.</li>
+  <li>Ở ô <b>Nhập URL</b>, gõ địa chỉ portal cần dạy (ví dụ <code>https://portal.alepay.vn/login</code>).</li>
+  <li>Nếu muốn bỏ qua bước đăng nhập: chọn một phiên ở <b>Dùng phiên đăng nhập đã lưu</b>.</li>
+  <li>Bấm <b>Bắt đầu ghi</b>. Browser sẽ mở ở URL đã chỉ định và kết nối; xem <b>Thanh trạng thái</b> dưới chân trang chuyển sang <b>Đang ghi...</b></li>
+  <li>Thao tác với portal như bình thường ngay trên <b>Canvas</b>: click, nhập chữ, dán (paste), chọn trong dropdown.</li>
+  <li>Theo dõi danh sách <b>Các bước đã ghi</b> bên phải tự cập nhật theo từng hành động.</li>
+  <li>Xong việc, bấm <b>Dừng ghi</b> để lưu toàn bộ bước và chuyển sang trang <b>Xem lại bản ghi</b>.</li>
+</ol>
+
+<div class="callout warn"><b>Lưu ý.</b> Nếu bạn đóng tab browser khi đang ghi mà chưa bấm <b>Dừng ghi</b>, bản ghi sẽ bị bỏ (chỉ dọn dẹp ở mức cố gắng). Luôn bấm <b>Dừng ghi</b> hoặc <b>Huỷ ghi</b> để hệ thống dọn dẹp đúng. Bạn cũng có thể nhấn phím <kbd>Esc</kbd> để dừng ghi ngay lập tức.</div>
+
+<h3>Kiểm tra và xác nhận bản ghi</h3>
+<ol class="steps">
+  <li>Trên trang <b>Xem lại bản ghi</b>, đọc lại toàn bộ bước đã ghi.</li>
+  <li>Mở rộng từng bước để kiểm tra selector (CSS/XPath) và giá trị.</li>
+  <li>Bấm <b>Test Run</b> để cho hệ thống chạy thử bản ghi trong một browser ảo độc lập.</li>
+  <li>Nếu quy trình cần tham số động (ví dụ ngày tháng), điền vào <b>Tham số chạy thử</b> trước khi chạy.</li>
+  <li>Chờ chạy xong, xem kết quả: số bước hoàn tất, bước lỗi (nếu có), file tải về.</li>
+  <li>Nếu thử thành công, bấm <b>Kích hoạt</b> để lưu bản ghi vào cấu hình của agent.</li>
+</ol>
+
+<div class="callout tip"><b>Mẹo.</b> Test Run có thể mất vài phút nếu portal xử lý lâu (ví dụ tạo file xuất BI có thể tới 40 phút). Hệ thống chạy nền và cho bạn theo dõi kết quả, nên cứ để nó chạy.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Mỗi lúc chỉ chạy được tối đa <b>2 Test Run</b>. Nếu đã có 2 lần đang chạy, bấm thêm sẽ báo lỗi quá tải (429) — hãy chờ một lần xong rồi thử lại. Test Run cũng phụ thuộc vào phiên đăng nhập: nếu phiên đã hết hạn hoặc bị thu hồi, Test Run sẽ lỗi ngay và yêu cầu bạn ghi (capture) lại.</div>
+
+<h3>Chỉnh sửa các bước sau khi ghi</h3>
+<ol class="steps">
+  <li>Trên trang Xem lại, bấm <b>Chỉnh sửa</b> để mở Step Editor.</li>
+  <li>Dùng <b>Kéo để sắp xếp</b> (icon tay nắm) để đổi thứ tự các bước.</li>
+  <li>Click vào selector để sửa lại CSS/XPath khi cần.</li>
+  <li>Tích <b>Dynamic</b> để đánh dấu giá trị của bước là động (sẽ thay bằng tham số khi chạy thật).</li>
+  <li>Với bước ngày tháng, ở ô <b>Ngày</b> chọn <b>Cố định</b>, hoặc <b>Từ ngày</b> / <b>Đến ngày</b> để biến thành tham số.</li>
+  <li>Bấm icon <b>Xóa bước</b> (thùng rác) để bỏ bước không cần.</li>
+  <li>Bấm <b>Lưu</b> để giữ thay đổi và quay lại Xem lại, hoặc <b>Hủy</b> để bỏ hết thay đổi chưa lưu.</li>
+</ol>
+
+<div class="callout warn"><b>Lưu ý.</b> Cờ <b>Dynamic</b> và phần ràng buộc <b>Ngày</b> chỉ áp dụng cho <i>giá trị</i> của bước, không áp dụng cho selector.</div>
+
+<h3>Quản lý phiên bản bản ghi</h3>
+<ol class="steps">
+  <li>Trên trang Xem lại, nếu có nhiều phiên bản: chọn phiên bản khác từ dropdown.</li>
+  <li>Bấm <b>So sánh</b> để xem khác biệt (thêm/xóa/thay đổi) giữa hai phiên bản.</li>
+  <li>Bấm <b>Ghi lại</b> để tạo phiên bản mới từ đầu nếu portal đã thay đổi.</li>
+  <li>Muốn quay lại bản cũ: chọn phiên bản đó rồi bấm <b>Khôi phục</b>.</li>
+</ol>
+
+<div class="callout warn"><b>Lưu ý.</b> Nút <b>So sánh</b> chỉ dùng được khi bản ghi có nhiều hơn 1 phiên bản. <b>Khôi phục</b> chỉ áp dụng cho phiên bản không phải đang hoạt động: bản đang hoạt động sẽ chuyển thành "lưu trữ", bản bạn chọn trở thành "hoạt động".</div>
+
+<h3>Tái sử dụng phiên đăng nhập để bỏ qua login</h3>
+<ol class="steps">
+  <li>Ở màn hình khởi động, nếu đã từng ghi một phiên đăng nhập: chọn nó ở <b>Dùng phiên đăng nhập đã lưu</b>.</li>
+  <li>Browser sẽ mở portal ở trạng thái đã đăng nhập, bỏ qua form login.</li>
+  <li>Tiếp tục ghi những bước sau khi đăng nhập.</li>
+  <li>Khi bạn <b>Huỷ ghi</b> hoặc bỏ bản ghi, phiên đăng nhập sẽ tự được gỡ liên kết để agent không vô tình đọc một bản nháp đã huỷ.</li>
+</ol>
+
+<h3>Bảng điều khiển</h3>
+<table class="ref">
+  <thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
+  <tbody>
+    <tr><td><b>Nhập URL</b></td><td>Ô nhập địa chỉ portal hoặc trang web cần dạy (ví dụ <code>https://portal.alepay.vn/login</code>).</td></tr>
+    <tr><td><b>Dùng phiên đăng nhập đã lưu</b></td><td>Chọn một phiên đã lưu trước đó để bỏ qua bước đăng nhập và bắt đầu ghi từ phía sau màn hình login.</td></tr>
+    <tr><td><b>Bắt đầu ghi</b></td><td>Khởi động phiên ghi: browser mở ở URL đã chỉ định và mọi thao tác được ghi thành các bước.</td></tr>
+    <tr><td><b>Canvas (vùng screencast)</b></td><td>Vùng hiển thị trực tiếp màn hình browser từ xa (1280×720); nhận click, gõ phím, dán để điều khiển trang.</td></tr>
+    <tr><td><b>Các bước đã ghi</b></td><td>Danh sách bên phải gom toàn bộ hành động đã ghi (click, nhập, điều hướng, chọn…), mỗi bước có mô tả tự động.</td></tr>
+    <tr><td><b>Nhạy cảm</b></td><td>Nhãn báo bước chứa dữ liệu nhạy cảm (mật khẩu, OTP, token…); dữ liệu này sẽ bị che giấu khi chạy lại.</td></tr>
+    <tr><td><b>Dừng ghi</b></td><td>Dừng phiên ghi, lưu toàn bộ bước và chuyển sang màn hình Xem lại.</td></tr>
+    <tr><td><b>Huỷ ghi</b></td><td>Bỏ bản ghi hiện tại, không lưu bước nào, và gỡ liên kết phiên đã gắn khi bắt đầu.</td></tr>
+    <tr><td><b>Thanh trạng thái (footer)</b></td><td>Hiển thị trạng thái kết nối: "Đang kết nối...", "Đang ghi..." hoặc "Đã dừng".</td></tr>
+    <tr><td><b>Xem lại bản ghi</b></td><td>Trang sau khi dừng ghi, nơi xem lại, chạy thử, chỉnh sửa và kích hoạt bản ghi.</td></tr>
+    <tr><td><b>Test Run</b></td><td>Chạy thử bản ghi trong browser ảo độc lập để kiểm tra mọi bước có hoạt động trên portal hiện tại (chạy nền).</td></tr>
+    <tr><td><b>Kích hoạt</b></td><td>Lưu bản ghi vào cấu hình agent, chính thức dùng làm dữ liệu dạy khi agent chạy thật.</td></tr>
+    <tr><td><b>Ghi lại</b></td><td>Tạo bản ghi phiên bản mới (tăng version) từ đầu, sau khi đã dừng.</td></tr>
+    <tr><td><b>Chỉnh sửa</b></td><td>Mở Step Editor để sửa selector, xóa/sắp xếp bước, hoặc ràng buộc ngày tháng thành tham số động.</td></tr>
+    <tr><td><b>So sánh</b></td><td>Khi có nhiều phiên bản, chọn phiên bản khác để xem khác biệt (thêm/xóa/thay đổi).</td></tr>
+    <tr><td><b>Khôi phục</b></td><td>Quay về một phiên bản cũ (đánh dấu nó là hoạt động, bản hiện tại thành lưu trữ).</td></tr>
+    <tr><td><b>Lưu</b> (Step Editor)</td><td>Lưu mọi thay đổi (selector, cờ động, ràng buộc ngày, thứ tự) và quay lại Xem lại.</td></tr>
+    <tr><td><b>Hủy</b> (Step Editor)</td><td>Bỏ mọi thay đổi chưa lưu và quay lại Xem lại.</td></tr>
+    <tr><td><b>Kéo để sắp xếp</b></td><td>Icon tay nắm trên mỗi bước trong Step Editor để kéo thả đổi thứ tự.</td></tr>
+    <tr><td><b>Xóa bước</b></td><td>Icon thùng rác để xóa một bước khỏi bản ghi.</td></tr>
+    <tr><td><b>Dynamic</b></td><td>Ô tích đánh dấu giá trị của bước là động (sẽ thay bằng tham số tại thời điểm chạy lại).</td></tr>
+    <tr><td><b>Ngày (Date Binding)</b></td><td>Dropdown cho bước ngày tháng: chọn "Cố định", "Từ ngày" hoặc "Đến ngày" (tham số hóa).</td></tr>
+    <tr><td><b>Tham số chạy thử</b></td><td>Các ô nhập giá trị cho tham số (ngày bắt đầu, ngày kết thúc…) trước khi Test Run.</td></tr>
+    <tr><td><b>Portal đã thay đổi, cần dạy lại</b></td><td>Cảnh báo hiện khi hệ thống phát hiện portal đã đổi, khuyến cáo ghi lại bản mới.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout tip"><b>Mẹo.</b> Nếu quy trình có ngày tháng (ví dụ khoảng ngày báo cáo), hãy dùng ràng buộc <b>Ngày</b> để tham số hóa — khi chạy, agent có thể truyền các ngày khác nhau mà không cần ghi lại. Khi một bước không tìm được phần tử, mở Step Editor và sửa selector (thử CSS khác hoặc XPath). Dropdown gốc của trang sẽ hiện thành lớp phủ trên Canvas để bạn chọn bình thường.</div>
+
+<div class="callout role"><b>Quyền.</b> Tính năng này dành cho <b>Người xây dựng</b> trong khâu học/dạy agent mới hoặc cập nhật agent hiện có. Những ô chứa thông tin nhạy cảm (mật khẩu, OTP, MST) sẽ tự được gắn nhãn <b>Nhạy cảm</b> và che giấu trong log.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Nếu portal thay đổi giao diện (nút đổi vị trí, form khác đi), hãy bấm <b>Ghi lại</b> để ghi toàn bộ lại, dùng <b>So sánh</b> với phiên bản cũ, rồi quyết định <b>Khôi phục</b> bản cũ hay <b>Kích hoạt</b> bản mới.</div></section><section id="agents" class="feature"><h2>Danh mục Agent (Agent Catalog) &amp; Đề xuất loại Agent</h2>
+
+<p class="meta">Vị trí: <b>— (Đồng đội)</b> · Đường dẫn <code>/agents</code> · Vai trò: <b>Người xây dựng</b> (tuyển &amp; cấu hình đồng đội), <b>Người duyệt</b> (phê duyệt/từ chối loại agent mới)</p>
+
+<p class="lead">Đây là nơi bạn tuyển dụng và cấu hình các "đồng đội AI", đồng thời đề xuất những loại agent mới trước khi đưa vào quy trình làm việc. Người xây dựng dùng <b>Danh mục</b> để tuyển và chỉnh đồng đội; người duyệt dùng trang <b>Đề xuất loại agent</b> để phê duyệt hoặc từ chối các loại mới.</p>
+
+<h3>Tuyển dụng đồng đội mới</h3>
+<ol class="steps">
+  <li>Vào menu <b>— (Đồng đội)</b> trên thanh điều hướng.</li>
+  <li>Nhấn <b>+ Tuyển đồng đội</b>.</li>
+  <li>Nhập <b>tên đồng đội</b> — bắt buộc bắt đầu bằng <kbd>An </kbd> (ví dụ: <b>An Quang</b>, <b>An Lan</b>, <b>An Tin</b>).</li>
+  <li>Chọn <b>loại/vai trò</b> (archetype) ở bộ chọn loại.</li>
+  <li>Cấu hình <b>schema cấu hình</b> nếu loại đó có yêu cầu.</li>
+  <li>Nhấn <b>Tạo</b> để hoàn tất tuyển dụng.</li>
+</ol>
+
+<h3>Xem &amp; tìm danh sách đồng đội</h3>
+<ol class="steps">
+  <li>Vào menu <b>— (Đồng đội)</b>.</li>
+  <li>Gõ tên vào <b>ô tìm kiếm đồng đội</b> để lọc theo tên hiển thị.</li>
+  <li>Dùng <b>Lọc theo loại</b> nếu muốn thu hẹp theo vai trò.</li>
+  <li>Xem trên mỗi card: tên, loại, trạng thái (<b>Hoạt động</b>/<b>Tắt</b>) và 3 năng lực đầu tiên.</li>
+</ol>
+
+<h3>Sửa cấu hình hoặc xoá đồng đội</h3>
+<ol class="steps">
+  <li>Trên Danh mục, nhấn vào <b>card đồng đội</b> cần xử lý — popup chi tiết mở ra.</li>
+  <li>Để sửa: chỉnh <b>schema cấu hình</b> hoặc <b>chính sách retry</b>, rồi nhấn ra ngoài popup để <b>lưu tự động</b>.</li>
+  <li>Để xoá: nhấn nút <b>Xoá</b> (biểu tượng thùng rác màu đỏ), rồi <b>xác nhận</b> trong hộp thoại.</li>
+</ol>
+<div class="callout warn"><b>Lưu ý.</b> Xoá đồng đội là <b>soft-delete</b> (chuyển trạng thái thành <i>archived</i>), không xoá khỏi cơ sở dữ liệu — nhưng vẫn <b>không thể tự hoàn tác</b>. Cần khôi phục thì liên hệ admin.</div>
+
+<h3>Đề xuất loại agent mới</h3>
+<ol class="steps">
+  <li>Vào trang <b>Đề xuất loại agent</b>, chọn tab <b>Đề xuất mới</b>.</li>
+  <li>(Tùy chọn) Chọn ở <b>Dựa trên archetype</b> một loại có sẵn làm cơ sở — config schema sẽ được điền sẵn.</li>
+  <li>Nhập <b>Mã loại đề xuất</b> theo dạng snake_case (ví dụ: <code>custom_fetch</code>, <code>advanced_parser</code>).</li>
+  <li>Viết <b>Lý do</b> cần loại agent mới này.</li>
+  <li>Dán hoặc viết <b>Config schema (JSON)</b> cho cấu hình loại mới.</li>
+  <li>Kiểm tra JSON hợp lệ, rồi nhấn <b>Gửi đề xuất</b> — đề xuất chuyển sang trạng thái <b>Chờ duyệt</b>.</li>
+</ol>
+<div class="callout tip"><b>Mẹo.</b> Mở panel <b>Những thứ đã có sẵn</b> trước khi đề xuất — loại bạn cần có thể đã tồn tại dưới một tên khác, đỡ phải tạo trùng.</div>
+
+<h3>Duyệt hoặc từ chối đề xuất (vai trò Duyệt)</h3>
+<ol class="steps">
+  <li>Vào trang <b>Đề xuất loại agent</b> — tab <b>Chờ duyệt</b> hiển thị số đề xuất đang chờ.</li>
+  <li>Nhấn vào một đề xuất để mở <b>Chi tiết đề xuất</b>: so sánh schema cũ và mới (diff) cùng lịch sử trạng thái.</li>
+  <li>Nhấn <b>Duyệt</b> để phê duyệt — loại mới xuất hiện ngay trong bộ chọn khi tuyển đồng đội.</li>
+  <li>Hoặc nhấn <b>Từ chối</b>, nhập <b>lý do từ chối</b> (bắt buộc), rồi xác nhận.</li>
+</ol>
+
+<h3>Sửa, thu hồi &amp; xem lịch sử đề xuất của mình (vai trò người đề xuất)</h3>
+<ol class="steps">
+  <li>Mở đề xuất của bạn trong tab <b>Chờ duyệt</b> — nếu là chủ sở hữu, nút <b>Sửa</b> và <b>Thu hồi</b> sẽ hiển thị.</li>
+  <li><b>Sửa</b>: chỉnh <b>Lý do</b> hoặc <b>Config schema</b> (mã loại giữ nguyên, không đổi được).</li>
+  <li><b>Thu hồi</b>: hủy đề xuất trước khi được duyệt — <b>không thể hoàn tác</b>.</li>
+  <li>Để xem lịch sử: mở dialog chi tiết, cuộn xuống mục <b>Lịch sử trạng thái</b> — xem từng bước đề xuất, sửa, duyệt, từ chối kèm thời gian và người thực hiện.</li>
+</ol>
+
+<h3>Bảng điều khiển</h3>
+<table class="ref">
+  <thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
+  <tbody>
+    <tr><td><b>+ Tuyển đồng đội</b></td><td>Mở dialog tạo đồng đội mới: nhập tên, chọn loại, cấu hình.</td></tr>
+    <tr><td><b>Ô tìm kiếm đồng đội</b></td><td>Lọc danh sách theo tên hiển thị, cập nhật theo thời gian thực.</td></tr>
+    <tr><td><b>Lọc theo loại</b></td><td>Lọc đồng đội theo loại/vai trò (ví dụ: retriever, analyzer, executor).</td></tr>
+    <tr><td><b>Card đồng đội</b></td><td>Nhấn để mở popup chi tiết: xem/sửa cấu hình, chính sách retry, hoặc xoá.</td></tr>
+    <tr><td><b>Xoá</b> (thùng rác)</td><td>Soft-delete đồng đội — đặt trạng thái thành <i>archived</i>, không xoá khỏi DB.</td></tr>
+    <tr><td><b>Status badge</b></td><td>Hiển thị trạng thái: Hoạt động / Tắt (đồng đội); Chờ duyệt / Đã duyệt / Đã từ chối (đề xuất).</td></tr>
+    <tr><td><b>Tab Đề xuất mới</b></td><td>Form gửi đề xuất loại mới: chọn cơ sở, nhập mã loại, lý do, config schema.</td></tr>
+    <tr><td><b>Dựa trên archetype</b></td><td>Chọn archetype có sẵn làm template — config schema được điền sẵn (không bắt buộc).</td></tr>
+    <tr><td><b>Mã loại đề xuất</b></td><td>Mã định danh duy nhất (snake_case) — bắt buộc, không được trùng.</td></tr>
+    <tr><td><b>Lý do</b></td><td>Giải thích vì sao cần loại mới — giúp người duyệt hiểu bối cảnh.</td></tr>
+    <tr><td><b>Config schema (JSON)</b></td><td>JSON Schema định nghĩa cấu hình loại mới — phải hợp lệ, bắt buộc.</td></tr>
+    <tr><td><b>Gửi đề xuất</b></td><td>Đưa đề xuất vào hàng chờ duyệt — bị vô hiệu hóa nếu mã trống hoặc JSON sai.</td></tr>
+    <tr><td><b>Duyệt</b></td><td>Phê duyệt — loại mới được đăng ký, xuất hiện trong bộ chọn tuyển đồng đội.</td></tr>
+    <tr><td><b>Từ chối</b></td><td>Từ chối đề xuất — yêu cầu nhập lý do (bắt buộc).</td></tr>
+    <tr><td><b>Sửa</b> / <b>Thu hồi</b></td><td>Chỉ chủ sở hữu đề xuất chờ thấy: sửa lý do/schema (mã loại giữ nguyên) hoặc hủy đề xuất.</td></tr>
+    <tr><td><b>Tab Chờ duyệt / Đã duyệt / Đã từ chối / Tất cả</b></td><td>Lọc đề xuất theo trạng thái; các tab đã xử lý chỉ để xem, không thao tác.</td></tr>
+    <tr><td><b>Chi tiết đề xuất</b></td><td>Xem metadata archetype, so sánh schema trước–sau (diff), timeline lịch sử duyệt.</td></tr>
+    <tr><td><b>Những thứ đã có sẵn</b></td><td>Danh sách archetype, công cụ, năng lực hiện có để tham khảo trước khi đề xuất.</td></tr>
+  </tbody>
+</table>
+
+<h3>Mẹo &amp; lưu ý</h3>
+<div class="callout tip"><b>Mẹo.</b> Khi chọn archetype làm cơ sở, config schema được điền sẵn từ template để bạn chỉnh thay vì viết từ đầu. Nếu bạn đã sửa schema, hệ thống sẽ báo rằng việc chọn lại template sẽ <b>ghi đè</b> nội dung đang có.</div>
+
+<div class="callout tip"><b>Mẹo.</b> Sau khi đề xuất được <b>Duyệt</b>, loại agent mới xuất hiện <b>ngay lập tức</b> trong bộ chọn loại khi tuyển đồng đội — không cần tải lại trang. Người duyệt cũng có thể xem diff schema để đánh giá tác động trước khi quyết định.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Tên đồng đội phải viết <b>chính xác</b> dạng <kbd>An Quang</kbd> (có dấu cách sau "An", phân biệt hoa thường) — viết <i>Quang</i> hay <i>An quang</i> sẽ bị lỗi xác thực.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> <b>Mã loại</b> phải snake_case (ví dụ <code>custom_fetch</code>, không phải <i>Custom Fetch</i> hay <i>CustomFetch</i>) và duy nhất toàn cục — trùng sẽ bị từ chối. JSON schema phải hợp lệ; nếu sai cú pháp, nút <b>Gửi đề xuất</b> bị khóa và lỗi hiện ngay tại chỗ (không phải dạng thông báo bật lên).</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Khi <b>Sửa</b> đề xuất, <b>mã loại không thể đổi</b> — chỉ sửa được lý do và config schema. <b>Thu hồi</b> là cuối cùng, không thể hoàn tác; muốn quay lại phải gửi đề xuất mới từ đầu.</div>
+
+<div class="callout role"><b>Quyền.</b> Chỉ <b>chủ sở hữu</b> đề xuất chờ mới thấy nút <b>Sửa</b>/<b>Thu hồi</b>; người khác sẽ bị ẩn dù ở tab Chờ duyệt. Về phạm vi hiển thị: bạn chỉ thấy đề xuất thuộc <b>chuỗi/tenant</b> của mình, còn <b>admin</b> thấy tất cả (kể cả đề xuất cũ chưa gắn chuỗi). Thông báo duyệt/từ chối gửi qua <b>FPT Chat</b> nếu đã cấu hình — kiểm tra email đề xuất đúng để nhận thông báo.</div></section><section id="sessions" class="feature"><h2>Phiên truy cập (Sessions) — kết nối & vault</h2>
+
+<p class="meta">Vị trí: <b>Phiên</b> · Đường dẫn <code>/sessions</code> · Vai trò: <b>Chuyên viên tài chính, Quản trị viên</b>.</p>
+
+<p class="lead">Lưu trữ an toàn phiên đăng nhập vào các hệ thống bên ngoài (CQT, BI, E-Invoice). Phiên được mã hóa trong vault — chỉ các công việc được cấp quyền mới sử dụng tự động, không cần nhập thủ công mỗi lần.</p>
+
+<h3>Tạo phiên mới</h3>
+
+<p>Để đăng nhập lần đầu tiên vào một hệ thống:</p>
+
+<ol class="steps">
+<li>Bấm <b>+ Đăng nhập phiên mới</b> ở góc trên phải.</li>
+<li>Chọn <b>Hệ thống cần đăng nhập</b> (VD: Cổng CQT, BI Internal, E-Invoice).</li>
+<li>Nếu hệ thống có chi nhánh (CQT có Hà Nội, Hồ Chí Minh, Đà Nẵng), chọn <b>Chi nhánh CQT</b> tương ứng.</li>
+<li><b>Tên phiên (tuỳ chọn):</b> ô này hiển thị sẵn một gợi ý dễ nhớ dạng chữ mờ (VD <i>Cổng CQT HCM · 22/07 15:22</i>). Bạn có thể gõ tên riêng, hoặc để trống — khi trống, hệ thống tự đặt đúng tên gợi ý đó, phiên không bao giờ hiển thị "Unknown".</li>
+<li>Bấm <b>Mở cửa sổ đăng nhập</b>. Một cửa sổ trình duyệt giả lập sẽ hiện lên.</li>
+<li>Đăng nhập bình thường bằng tên đăng nhập và mật khẩu của bạn trên hệ thống đó.</li>
+<li>Sau khi đăng nhập thành công, hệ thống tự động lưu phiên. Đóng cửa sổ khi hoàn tất.</li>
+</ol>
+
+<div class="callout tip"><b>Mẹo.</b> Hệ thống hiện tại tự động lưu phiên khi bạn đăng nhập — KHÔNG cần sao chép cookies từ DevTools như trước đây.</div>
+
+<h3>Quản lý phiên</h3>
+
+<p>Danh sách phiên hiển thị các phiên đang hoạt động (status: <b>Sẵn sàng</b>, <b>Hết hạn sau N ngày</b>, hoặc <b>Đã hết hạn</b>). Mỗi phiên có thông tin:</p>
+
+<table class="ref">
+<thead>
+<tr>
+<th>Thông tin</th>
+<th>Ý nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tên phiên</td>
+<td>Tên gợi nhớ bạn đặt (hoặc hệ thống tự sinh). Bấm nút <b>bút chì ✎</b> trên hàng để <b>đổi tên</b> bất cứ lúc nào.</td>
+</tr>
+<tr>
+<td>Tên hệ thống & URL</td>
+<td>Hệ thống mà phiên kết nối tới (VD: hoadondientu.gdt.gov.vn).</td>
+</tr>
+<tr>
+<td>Lấy bởi [tên] lúc [giờ]</td>
+<td>Ai đã tạo phiên này và khi nào.</td>
+</tr>
+<tr>
+<td>Dùng bởi N quy trình</td>
+<td>Các <b>quy trình (Công việc)</b> đang gắn với phiên này, hiển thị dạng thẻ tên. Nếu nhiều hơn 3, phần dư gộp vào nút <b>+N</b> — bấm để xem đầy đủ. Khi chưa gắn quy trình nào, hàng ghi <b>Chưa gắn quy trình</b>.</td>
+</tr>
+<tr>
+<td>Status badge</td>
+<td><b>Sẵn sàng:</b> phiên hoạt động, tồn tại N ngày. <b>Hết hạn sau N ngày:</b> sắp hết hạn. <b>Đã hết hạn:</b> không còn hiệu lực.</td>
+</tr>
+</tbody>
+</table>
+
+<h3>Đăng nhập lại (làm mới phiên)</h3>
+
+<p>Nút <b>↻ Đăng nhập lại</b> hiện trên <b>mọi phiên</b> chưa bị thu hồi — không chỉ phiên hết hạn:</p>
+
+<table class="ref">
+<thead><tr><th>Trạng thái phiên</th><th>Kiểu nút</th><th>Khi nào nên bấm</th></tr></thead>
+<tbody>
+<tr><td><b>Sẵn sàng</b> (xanh, còn hạn)</td><td>Mờ (dự phòng)</td><td>Khi bạn nghi cổng đã huỷ phiên sớm nhưng hệ thống chưa phát hiện, hoặc muốn chủ động làm mới.</td></tr>
+<tr><td><b>Sắp hết hạn</b> (vàng, ≤ 2 ngày)</td><td>Nổi</td><td>Nên đăng nhập lại sớm để tránh gián đoạn.</td></tr>
+<tr><td><b>Chưa rõ hạn</b> (vàng)</td><td>Nổi</td><td>Hệ thống không biết phiên còn sống hay không — đăng nhập lại để chắc chắn.</td></tr>
+<tr><td><b>Đã hết hạn</b> (đỏ)</td><td>Nổi</td><td>Phiên đã chết — bắt buộc đăng nhập lại mới chạy được.</td></tr>
+</tbody>
+</table>
+
+<ol class="steps">
+<li>Trên hàng phiên, bấm <b>↻ Đăng nhập lại</b>.</li>
+<li>Cửa sổ đăng nhập sẽ mở — đăng nhập lại bằng tài khoản của bạn.</li>
+<li>Hệ thống tự động thay thế phiên cũ bằng phiên mới (dời các liên kết workflow/agent sang phiên mới).</li>
+</ol>
+
+<div class="callout tip"><b>Mẹo.</b> Nếu bạn gặp lỗi "phiên chưa sẵn sàng" khi chạy workflow nhưng phiên trên danh sách vẫn hiện "Sẵn sàng" — đó là do cổng đã huỷ phiên trước hạn. Bấm nút mờ "Đăng nhập lại" trên phiên đó để sửa ngay.</div>
+
+<h3>Khi lượt chạy bị chặn vì phiên không sẵn sàng</h3>
+
+<p>Khi bạn bấm <b>Chạy</b> từ trang Khởi chạy mà hệ thống phát hiện phiên chưa sẵn sàng, một <b>banner đỏ chi tiết</b> sẽ hiện với từng phiên lỗi. Mỗi dòng cho biết:</p>
+
+<ul>
+<li><b>Tên phiên</b> (hoặc mã nếu chưa đặt tên).</li>
+<li><b>Lý do</b>: "Phiên đã hết hạn" / "Chưa rõ trạng thái" / "Phiên chưa đăng nhập" / "Phiên đã bị thu hồi" / "Không tìm thấy phiên".</li>
+<li><b>Nút xử lý</b> phù hợp với từng lý do:</li>
+</ul>
+
+<table class="ref">
+<thead><tr><th>Lý do</th><th>Nút</th><th>Bạn cần làm</th></tr></thead>
+<tbody>
+<tr><td>Phiên đã hết hạn / Chưa rõ trạng thái / Chưa đăng nhập</td><td>🔗 <b>Đăng nhập lại</b></td><td>Bấm → chuyển sang trang Phiên truy cập, tìm đúng phiên (được đánh dấu nổi bật) và đăng nhập lại.</td></tr>
+<tr><td>Phiên đã bị thu hồi / Không tìm thấy phiên</td><td>🔗 <b>Gắn phiên khác</b></td><td>Bấm → chuyển sang trang Phiên truy cập, tạo phiên mới hoặc chọn phiên có sẵn để gắn cho bước đang lỗi.</td></tr>
+</tbody>
+</table>
+
+<p>Sau khi xử lý:</p>
+<ol class="steps">
+<li>Mỗi dòng bạn đã bấm xử lý sẽ <b>mờ đi</b> (đánh dấu đã xong).</li>
+<li>Khi tất cả dòng đã xử, nút <b>Chạy lại</b> ở cuối banner sẽ <b>sáng lên</b> — bấm để chạy lại luồng.</li>
+</ol>
+
+<div class="callout warn"><b>Lưu ý.</b> Nút "Chạy lại" chỉ bấm được khi bạn đã xử lý hết mọi phiên lỗi. Hệ thống không tự chạy lại — bạn luôn quyết định khi nào thử lại.</div>
+
+<h3>Huỷ/Xoá phiên</h3>
+
+<ol class="steps">
+<li>Trên hàng phiên, bấm nút xóa (🗑️ hoặc ✕) ở góc phải.</li>
+<li>Xác nhận: 
+<ul>
+<li>Nếu phiên <b>còn hoạt động</b>, hệ thống hỏi "Huỷ phiên này? Phiên sẽ không thể sử dụng lại." → bấm <b>Huỷ phiên</b>.</li>
+<li>Nếu phiên <b>đã hết hạn</b>, hệ thống hỏi "Xoá phiên đã hết hạn này khỏi danh sách?" → bấm <b>Xoá</b>.</li>
+</ul>
+</li>
+<li>Phiên bị huỷ sẽ biến mất khỏi danh sách (audit log vẫn lưu ghi chép).</li>
+</ol>
+
+<div class="callout warn"><b>Lưu ý.</b> Huỷ phiên sẽ cắt đứt tất cả công việc tự động đang dùng phiên đó. Hãy chắc chắn không còn công việc nào cần nó trước khi huỷ.</div>
+
+<h3>Chuyển chủ sở hữu (admin)</h3>
+
+<p>Chỉ <b>quản trị viên</b> mới có quyền chuyển một phiên sang chủ sở hữu khác (VD: khi nhân viên cũ rời công ty).</p>
+
+<ol class="steps">
+<li>Trên hàng phiên, bấm nút chuyển (👤⚙️) ở góc phải.</li>
+<li>Một panel sẽ mở. Nhập <b>tên đăng nhập</b> của chủ mới (VD: <code>nhanvien.b</code>).</li>
+<li>Bấm <b>Chuyển</b>.</li>
+</ol>
+
+<p>Sau khi chuyển:</p>
+
+<ul>
+<li>Chủ mới trở thành người chịu trách nhiệm đăng nhập lại khi phiên hết hạn.</li>
+<li>Các agent vẫn sử dụng phiên như bình thường (liên kết được giữ nguyên).</li>
+<li>Sự kiện được ghi nhật ký cho mục đích kiểm toán.</li>
+</ul>
+
+<h3>Lưu trữ an toàn (Vault)</h3>
+
+<div class="callout role"><b>Quyền.</b> Chỉ công việc được phân quyền (phiên được gắn với agent) mới có thể đọc phiên từ vault.</div>
+
+<p>Mỗi phiên được mã hóa và lưu trữ trong vault (kho lưu trữ an toàn). Khi một công việc cần dùng phiên:</p>
+
+<ul>
+<li>Runtime (máy chủ thực thi) sẽ fetch phiên từ vault chỉ khi công việc được phân quyền sử dụng nó.</li>
+<li>Phiên TTL (thời gian sống) được tính từ token JWT thực trong cookies — nếu token hết hạn, phiên tự động đánh dấu hết hạn.</li>
+<li>Mọi lần sử dụng phiên bởi agent đều được ghi nhật ký tự động để kiểm toán.</li>
+</ul>
+
+<p>Cơ chế này đảm bảo:</p>
+
+<ul>
+<li><b>Không ai (kể cả quản trị viên)</b> có thể đọc cookies/token ngoài các công việc được cấp quyền.</li>
+<li><b>Truy vết đầy đủ:</b> Biết chính xác ai dùng phiên nào, lúc nào, trong công việc gì.</li>
+<li><b>Tự động huỷ:</b> Phiên hết hạn trên cổng = hệ thống tự ghi nhận hết hạn.</li>
+</ul></section></div><div class="group" id="grp-insight"><div class="group-band">Phân tích, cài đặt & gói nghiệp vụ</div><section id="insights" class="feature"><h2>Giá trị & Phân tích (Value, Bottlenecks, Goals)</h2>
+<p class="meta">Vị trí: <b>Menu chính → Giá trị & ROI, Điểm nghẽn, Mục tiêu</b> · Đường dẫn <code>/value</code>, <code>/insights/bottlenecks</code>, <code>/insights/goals</code> · Vai trò: <b>Mọi người</b> (xem), <b>Người viết/Quản trị viên</b> (sửa mục tiêu)</p>
+<p class="lead">Ba trang này giúp bạn theo dõi hiệu suất của các quy trình tự động hóa: từ giá trị kinh tế (ROI) mà chúng mang lại, đến những nơi bị tắc nghẽn cần cải thiện, và các mục tiêu định lượng để đo tiến độ.</p>
+
+<h3>Giá trị & ROI (<code>/value</code>)</h3>
+<p>Trang này trình bày bảng điều khiển tổng hợp về hiệu suất tự động hóa: tỷ lệ tự động hóa, thời gian chu kỳ, tỷ lệ leo thang, và giá trị ròng theo đơn vị tiền tệ.</p>
+
+<ol class="steps">
+  <li><b>Xem KPI tóm tắt.</b> Giao diện hiển thị 4 chỉ số chính trong các thẻ:</li>
+  <ul style="margin: 0.5em 0 1em 1.5em; list-style-type: disc;">
+    <li><b>Tỷ lệ tự động hóa:</b> % bước quyết định được xử lý tự động</li>
+    <li><b>Thời gian chu kỳ p50:</b> Trung vị thời gian để hoàn thành một quy trình</li>
+    <li><b>Tỷ lệ leo thang:</b> % lần cần phê duyệt của người</li>
+    <li><b>Giá trị ròng (ước tính):</b> Lợi nhuận ròng từ tự động hóa (khi đã cấu hình giả định)</li>
+  </ul>
+  <li><b>Chọn khoảng thời gian.</b> Nhấn các nút <kbd>7d</kbd>, <kbd>30d</kbd>, <kbd>90d</kbd> ở góc trên phải để xem dữ liệu của tuần, tháng, hoặc quý vừa qua.</li>
+  <li><b>Xem biểu đồ xu hướng.</b> Chọn chỉ số từ thả xuống <b>Metric</b> (tỷ lệ tự động hóa, tỷ lệ leo thang, thời gian chu kỳ, giá trị ròng, hoặc chi phí), rồi chọn khoảng thời gian <b>Bucket</b> (ngày, tuần, tháng) để xem biểu đồ đường theo thời gian.</li>
+  <li><b>Xem bảng chi tiết.</b> Bảng <b>Breakdown</b> (Chi tiết) liệt kê hiệu suất của từng quy trình hoặc miền. Chọn <b>By flow</b> (Theo quy trình) hoặc <b>By domain</b> (Theo miền) để nhóm dữ liệu khác nhau.</li>
+  <li><b>Cấu hình giả định ROI (nếu có quyền).</b> Nhấn nút <b>How are these computed?</b> (Cách tính toán?) ở dưới cùng để mở phần giải thích. Nếu bạn có quyền sửa (người viết hoặc quản trị viên), nhấn <b>Configure ROI assumptions</b> (Cấu hình giả định ROI) để nhập:</li>
+  <ul style="margin: 0.5em 0 1em 1.5em; list-style-type: disc;">
+    <li>Số phút công sức thủ công mỗi bước</li>
+    <li>Chi phí lao động khác loại mỗi giờ (USD/h)</li>
+    <li>Chi phí token mỗi 1.000 token (USD)</li>
+  </ul>
+  <li>Nhấn <b>Save assumptions</b> (Lưu giả định) để áp dụng. Các tính toán ROI sẽ cập nhật tức thời.</li>
+</ol>
+
+<div class="callout tip"><b>Mẹo.</b> Kiểm tra banner cảnh báo ở đầu trang — nếu hiện <em>"ROI assumptions are not configured"</em> (Giá trị ròng sẽ hiển thị N/A), hãy cấu hình giả định để thấy con số tiền thực tế.</div>
+
+<h3>Chẩn đoán điểm nghẽn (<code>/insights/bottlenecks</code>)</h3>
+<p>Trang này giúp bạn phát hiện những nơi xảy ra tắc nghẽn: chỗ người dùng phải chờ lâu, hoặc nơi có quá nhiều yêu cầu phê duyệt, hoặc các bước lặp lại thất bại thường xuyên.</p>
+
+<ol class="steps">
+  <li><b>Xem các KPI tóm tắt.</b> Ba thẻ hiển thị:</li>
+  <ul style="margin: 0.5em 0 1em 1.5em; list-style-type: disc;">
+    <li><b>Bottlenecks found:</b> Số lượng điểm tắc nghẽn được phát hiện</li>
+    <li><b>Runs in window:</b> Tổng số lần chạy quy trình trong khoảng thời gian</li>
+    <li><b>Top constraint:</b> Tắc nghẽn hàng đầu cần ưu tiên</li>
+  </ul>
+  <li><b>Lọc theo khoảng thời gian và miền.</b> Nhập tên miền (ví dụ: <kbd>finance</kbd>, <kbd>legal</kbd>) vào ô <b>Domain</b> để chỉ xem tắc nghẽn trong lĩnh vực đó. Chọn khoảng thời gian (<kbd>7d</kbd>, <kbd>30d</kbd>, <kbd>90d</kbd>) với các nút ở góc trên phải.</li>
+  <li><b>Xem biểu đồ thời gian chờ.</b> Phần <b>Wait-time of the top gate</b> (Thời gian chờ của cổng hàng đầu) hiển thị phân phối thời gian chờ (p50, p95, max) cho điểm tắc nghẽn hàng đầu. Điều này giúp bạn hiểu người dùng phải chờ bao lâu.</li>
+  <li><b>Xem biểu đồ tỷ lệ leo thang.</b> Phần <b>Escalation density by agent/policy</b> (Tỷ lệ leo thang theo tác nhân/chính sách) hiển thị yêu cầu phê duyệt cao nhất. Agent nào có tỷ lệ cao cần đánh giá lại logic quyết định.</li>
+  <li><b>Xem bảng tắc nghẽn được xếp hạng.</b> Bảng <b>Ranked bottlenecks</b> liệt kê toàn bộ tắc nghẽn theo điểm hợp chất (score) từ cao xuống thấp. Cột <b>Score</b> là thước đo mức độ nghiêm trọng.</li>
+  <li><b>Nhấn một hàng để xem bằng chứng.</b> Khi bạn chọn một tắc nghẽn, một bảng trượt mở ra ở bên phải hiển thị:</li>
+  <ul style="margin: 0.5em 0 1em 1.5em; list-style-type: disc;">
+    <li>Danh sách các lần chạy (run ID) và bước (step ID) liên quan</li>
+    <li>Nút <b>Create objective from this</b> (Tạo mục tiêu từ cái này) — nhấn để tạo mục tiêu tự động từ tắc nghẽn</li>
+  </ul>
+</ol>
+
+<div class="callout warn"><b>Lưu ý.</b> Nếu bạn thấy nhãn <em>"low confidence"</em> trên một tắc nghẽn, có nghĩa là dữ liệu mẫu còn ít — hãy xem xét lại trước khi quyết định.</div>
+
+<h3>Mục tiêu & lộ trình (<code>/insights/goals</code>)</h3>
+<p>Trang này cho phép bạn định nghĩa các mục tiêu định lượng (ví dụ: "Giảm tỷ lệ leo thang xuống dưới 15% vào cuối tháng") và theo dõi tiến độ của chúng so với đường cơ sở.</p>
+
+<ol class="steps">
+  <li><b>Xem KPI tóm tắt.</b> Ba thẻ hiển thị số lượng mục tiêu theo trạng thái:</li>
+  <ul style="margin: 0.5em 0 1em 1.5em; list-style-type: disc;">
+    <li><b>On track:</b> Mục tiêu đang đạt được tiến độ kỳ vọng</li>
+    <li><b>At risk:</b> Mục tiêu có nguy cơ không hoàn thành</li>
+    <li><b>Off track:</b> Mục tiêu đã bị lùi lại so với mục tiêu</li>
+  </ul>
+  <li><b>Tạo mục tiêu mới (nếu có quyền).</b> Nhấn nút <b>New objective</b> (Mục tiêu mới) ở góc trên phải. Một biểu mẫu mở ra với các ô:</li>
+  <ul style="margin: 0.5em 0 1em 1.5em; list-style-type: disc;">
+    <li><b>Title:</b> Tên mục tiêu (ví dụ: "Giảm tỷ lệ leo thang xuống 15%")</li>
+    <li><b>Metric:</b> Chỉ số cần theo dõi (ví dụ: escalation_rate, cycle_time, automation_rate)</li>
+    <li><b>Direction:</b> <b>Decrease</b> (Giảm) hay <b>Increase</b> (Tăng)</li>
+    <li><b>Baseline value:</b> Giá trị hiện tại khi tạo mục tiêu</li>
+    <li><b>Target value:</b> Giá trị mục tiêu cần đạt</li>
+    <li><b>Horizon date:</b> Ngày dự kiến hoàn thành</li>
+    <li><b>Domain (optional):</b> Lĩnh vực cụ thể (để trống = áp dụng toàn bộ)</li>
+  </ul>
+  <li>Nhấn <b>Create objective</b> (Tạo mục tiêu) để lưu.</li>
+  <li><b>Theo dõi từng mục tiêu.</b> Mỗi mục tiêu hiển thị dưới dạng thẻ với:</li>
+  <ul style="margin: 0.5em 0 1em 1.5em; list-style-type: disc;">
+    <li>Tên và chỉ số (metric key)</li>
+    <li>Giá trị cơ sở, giá trị hiện tại (Now), và giá trị mục tiêu</li>
+    <li>Thanh tiến độ % so với mục tiêu</li>
+    <li>Trạng thái: <b>On track</b>, <b>At risk</b>, hoặc <b>Off track</b></li>
+  </ul>
+  <li><b>Xem biểu đồ quỹ đạo.</b> Nhấn <b>Show trajectory</b> (Hiển thị quỹ đạo) trên thẻ mục tiêu để mở biểu đồ đường theo thời gian, so sánh:</li>
+  <ul style="margin: 0.5em 0 1em 1.5em; list-style-type: disc;">
+    <li><b>Realized:</b> Giá trị thực tế theo dõi (đường liền)</li>
+    <li><b>Expected:</b> Giá trị kỳ vọng dựa trên tốc độ cải thiện (đường chấm)</li>
+    <li><b>Target:</b> Đường ngang chỉ giá trị mục tiêu</li>
+  </ul>
+  <li><b>Sửa mục tiêu (nếu có quyền).</b> Nhấn <b>Edit</b> ở dưới thẻ để sửa tiêu đề, giá trị mục tiêu, hoặc ngày dự kiến hoàn thành.</li>
+  <li><b>Tạo từ tắc nghẽn (phím tắt).</b> Trên trang <b>Chẩn đoán điểm nghẽn</b>, bạn có thể nhấn <b>Create objective from this</b> trong bảng trượt bằng chứng — nó sẽ mở mục tiêu mới với tiêu đề và loại tắc nghẽn được điền sẵn.</li>
+</ol>
+
+<div class="callout tip"><b>Mẹo.</b> Hãy tạo mục tiêu từ các tắc nghẽn hàng đầu mà bạn muốn cải thiện — nó sẽ liên kết tự động để dễ theo dõi.</div>
+
+<h3>Quyền truy cập</h3>
+<table class="ref">
+  <thead>
+    <tr>
+      <th>Hành động</th>
+      <th>Quyền</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Xem các trang (Value, Bottlenecks, Goals)</td>
+      <td>Mọi người</td>
+    </tr>
+    <tr>
+      <td>Cấu hình giả định ROI</td>
+      <td>Người viết hoặc Quản trị viên</td>
+    </tr>
+    <tr>
+      <td>Tạo / sửa mục tiêu</td>
+      <td>Người viết hoặc Quản trị viên</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout role"><b>Quyền.</b> Người xem (read-only) có thể xem tất cả ba trang nhưng không thể sửa giả định ROI hoặc tạo mục tiêu. Để có quyền sửa, bạn cần vai trò chứa quyền <em>"write:goals"</em> hoặc <em>"admin"</em>.</div></section><section id="settings" class="feature"><h2>Cài đặt cá nhân (Settings)</h2>
+<p class="meta">Vị trí: <b>Cài đặt</b> · Đường dẫn <code>/settings</code> · Vai trò: <b>Mọi người dùng</b> (quản trị viên nền tảng có thêm phần Quản trị hệ thống)</p>
+<p class="lead">Trang Cài đặt giúp bạn điều chỉnh giao diện, thông báo, ngôn ngữ, định dạng ngày, mật độ thông tin, xem thông tin bảo mật và hồ sơ cá nhân của mình.</p>
+
+<h3>Ngôn ngữ &amp; vùng (🌐)</h3>
+<p class="lead">Đổi ngôn ngữ giao diện và cách hiển thị ngày tháng.</p>
+<ol class="steps">
+  <li>Tìm thẻ <b>Ngôn ngữ &amp; vùng</b> (🌐).</li>
+  <li>Mở ô <b>Ngôn ngữ</b> rồi chọn <b>Tiếng Việt</b> hoặc <b>English</b>.</li>
+  <li>Hệ thống hiện thông báo <b>Tải lại trang để áp dụng ngôn ngữ mới</b> — bạn làm mới trang để đổi ngôn ngữ.</li>
+  <li>Mở ô <b>Định dạng ngày</b> rồi chọn <kbd>dd/MM/yyyy</kbd> hoặc <kbd>yyyy-MM-dd</kbd>; thay đổi được lưu tự động.</li>
+  <li>Xem ô <b>Múi giờ</b> (chỉ đọc) — hiển thị <b>Asia/Ho_Chi_Minh (UTC+7)</b> do quản trị viên cấu hình.</li>
+</ol>
+
+<h3>Giao diện (🎨)</h3>
+<p class="lead">Chọn chủ đề sáng/tối, mật độ thông tin và giảm hoạt ảnh.</p>
+<ol class="steps">
+  <li>Tìm thẻ <b>Giao diện</b> (🎨).</li>
+  <li>Mở ô <b>Chủ đề</b> và chọn <b>Theo hệ thống (auto)</b>, <b>Sáng</b> hoặc <b>Tối</b>.</li>
+  <li>Bên dưới <b>Mật độ thông tin</b>, nhấn nút để chọn <b>Dày đặc (cho power user)</b>, <b>Vừa phải (mặc định)</b> hoặc <b>Thoáng (truy cập)</b>.</li>
+  <li>Đánh dấu ô <b>Giảm hoạt ảnh</b> nếu muốn tắt hoạt ảnh; tùy chọn được lưu tự động.</li>
+</ol>
+
+<h3>Thông báo (🔔)</h3>
+<p class="lead">Bật/tắt các kênh nhận thông báo và xem trạng thái FPT Chat.</p>
+<ol class="steps">
+  <li>Tìm thẻ <b>Thông báo</b> (🔔).</li>
+  <li>Đánh dấu hoặc bỏ đánh dấu ô <b>In-app</b> để bật/tắt thông báo hiện trong ứng dụng.</li>
+  <li>Đánh dấu hoặc bỏ đánh dấu ô <b>Email</b> để bật/tắt thông báo qua email.</li>
+  <li>Xem khung <b>FPT Chat</b> (chỉ đọc) — trạng thái có thể là <b>Đang hoạt động</b>, <b>Bật · chưa cấu hình</b> hoặc <b>Đang tắt</b>.</li>
+</ol>
+
+<h3>Bảo mật (🔐)</h3>
+<p class="lead">Xem và quản lý xác thực 2 lớp, đăng nhập SSO, phiên đăng nhập.</p>
+<ol class="steps">
+  <li>Tìm thẻ <b>Bảo mật</b> (🔐).</li>
+  <li>Nếu hệ thống dùng Keycloak: xem ba mục <b>MFA</b>, <b>SSO</b>, <b>Phiên &amp; thiết bị</b> kèm nhãn <b>Quản lý qua Keycloak</b>.</li>
+  <li>Nhấn <b>Quản lý trong Keycloak →</b> để mở tài khoản Keycloak bên ngoài và chỉnh ở đó.</li>
+  <li>Nếu hệ thống dùng dev-auth: bạn sẽ thấy thông báo <b>Đang dùng xác thực phát triển — không khả dụng</b>.</li>
+</ol>
+
+<h3>Hồ sơ của tôi (👤)</h3>
+<p class="lead">Xem nhanh thông tin tài khoản của bạn.</p>
+<ol class="steps">
+  <li>Tìm thẻ <b>Hồ sơ của tôi</b> (👤).</li>
+  <li>Xem avatar (chữ viết tắt của tên), <b>Tên</b>, <b>Vai trò</b> (dạng code) và <b>Email</b> — đây là thông tin chỉ đọc.</li>
+</ol>
+
+<h3>Hoạt động</h3>
+<p class="lead">Xem chính sách lưu dữ liệu telemetry.</p>
+<ol class="steps">
+  <li>Tìm thẻ <b>Hoạt động</b>.</li>
+  <li>Đọc thông tin: dữ liệu telemetry được lưu tối đa <b>90 ngày</b> và sau đó tự động xoá.</li>
+</ol>
+
+<h3>Quản trị hệ thống (🛡 — chỉ quản trị viên)</h3>
+<p class="lead">Lối tắt tới các công cụ quản trị nền tảng (chỉ hiện khi tài khoản của bạn có vai trò <code>platform.admin</code>).</p>
+<ol class="steps">
+  <li>Đăng nhập bằng tài khoản có vai trò <b>platform.admin</b>.</li>
+  <li>Cuộn xuống cuối trang và tìm thẻ <b>Quản trị hệ thống</b> (🛡).</li>
+  <li>Nhấn liên kết tới công cụ cần dùng: <b>Tenant</b>, <b>Lĩnh vực</b>, <b>Ma trận RBAC</b> hoặc <b>Cờ tính năng</b>.</li>
+</ol>
+<div class="callout role"><b>Quyền.</b> Thẻ <b>Quản trị hệ thống</b> và 4 liên kết công cụ chỉ hiển thị với người có vai trò <code>platform.admin</code>. Người dùng thường không thấy phần này.</div>
+
+<h3>Bảng điều khiển</h3>
+<table class="ref">
+  <thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
+  <tbody>
+    <tr><td><b>Ngôn ngữ</b></td><td>Chọn Tiếng Việt hoặc English — đổi ngôn ngữ toàn ứng dụng (cần tải lại trang để áp dụng).</td></tr>
+    <tr><td><b>Định dạng ngày</b></td><td>Chọn <kbd>dd/MM/yyyy</kbd> hoặc <kbd>yyyy-MM-dd</kbd> — đổi cách hiển thị ngày/tháng/năm trên toàn ứng dụng.</td></tr>
+    <tr><td><b>Múi giờ</b></td><td>Chỉ đọc, hiển thị <b>Asia/Ho_Chi_Minh (UTC+7)</b> — do quản trị viên cấu hình.</td></tr>
+    <tr><td><b>Chủ đề</b></td><td>Chọn <b>Theo hệ thống (auto)</b>, <b>Sáng</b> hoặc <b>Tối</b> — lưu trên thiết bị này.</td></tr>
+    <tr><td><b>Mật độ thông tin</b></td><td>3 nút: <b>Dày đặc (cho power user)</b>, <b>Vừa phải (mặc định)</b>, <b>Thoáng (truy cập)</b> — thay đổi khoảng cách/độ thoáng của giao diện.</td></tr>
+    <tr><td><b>Giảm hoạt ảnh</b></td><td>Ô đánh dấu (<code>prefers-reduced-motion</code>) — tắt hoạt ảnh cho người nhạy cảm với chuyển động.</td></tr>
+    <tr><td><b>In-app</b></td><td>Ô đánh dấu — bật/tắt thông báo hiện trong ứng dụng (lưu trên máy chủ).</td></tr>
+    <tr><td><b>Email</b></td><td>Ô đánh dấu — bật/tắt thông báo qua email (lưu lựa chọn trên máy chủ).</td></tr>
+    <tr><td><b>FPT Chat</b></td><td>Khung chỉ đọc, hiển thị trạng thái kênh cấp tổ chức — người dùng không tự bật/tắt.</td></tr>
+    <tr><td><b>Xác thực 2 lớp (MFA)</b></td><td>Hàng chỉ đọc kèm nhãn <b>Quản lý qua Keycloak</b> — cấu hình ở tài khoản Keycloak bên ngoài.</td></tr>
+    <tr><td><b>Đăng nhập SSO</b></td><td>Hàng chỉ đọc kèm nhãn <b>Quản lý qua Keycloak</b> — xác thực được ủy quyền cho Keycloak.</td></tr>
+    <tr><td><b>Phiên &amp; thiết bị</b></td><td>Hàng chỉ đọc kèm liên kết <b>Quản lý trong Keycloak →</b> — xem/thu hồi phiên ở tài khoản Keycloak.</td></tr>
+    <tr><td><b>Hồ sơ của tôi</b></td><td>Hiển thị avatar, tên, vai trò (dạng code), email — thông tin cá nhân chỉ đọc.</td></tr>
+    <tr><td><b>Quản trị hệ thống</b></td><td>4 liên kết: Tenant, Lĩnh vực, Ma trận RBAC, Cờ tính năng — chỉ hiển thị với vai trò <code>platform.admin</code>.</td></tr>
+  </tbody>
+</table>
+
+<h3>Mẹo &amp; lưu ý</h3>
+<div class="callout tip"><b>Mẹo.</b> Bạn có thể đổi nhanh <b>Chủ đề</b> sáng/tối ngay ở thanh trên cùng mà không cần vào Cài đặt.</div>
+<div class="callout tip"><b>Mẹo.</b> Chọn <b>Dày đặc</b> khi có nhiều dữ liệu cần xem; chọn <b>Thoáng (truy cập)</b> nếu bạn gặp khó khăn khi đọc. <b>Giảm hoạt ảnh</b> sẽ tự bật theo tùy chọn hệ thống (<code>prefers-reduced-motion</code>) nếu bạn không tắt thủ công.</div>
+<div class="callout warn"><b>Lưu ý.</b> Đổi <b>Ngôn ngữ</b> phải <b>tải lại trang</b> mới có hiệu lực. Nếu bạn đổi ngôn ngữ qua menu bên cạnh mà Cài đặt chưa đồng bộ, hãy làm mới trang.</div>
+<div class="callout warn"><b>Lưu ý.</b> Hiện <b>FPT Chat</b> là kênh gửi thông báo thực tế duy nhất. Lựa chọn <b>Email</b> được lưu nhưng pipeline gửi email chưa được kết nối. Nếu FPT Chat ở trạng thái <b>Bật · chưa cấu hình</b>, thông báo có thể không gửi được do thiếu cấu hình.</div>
+<div class="callout warn"><b>Lưu ý.</b> Phần <b>Bảo mật</b> được quản lý hoàn toàn bên ngoài ứng dụng ở Keycloak — trang Cài đặt chỉ hiển thị trạng thái và liên kết, không có nút chỉnh trực tiếp.</div>
+<div class="callout warn"><b>Lưu ý.</b> Khi bật/tắt thông báo, hệ thống hiện thông báo <b>Đã lưu cài đặt</b>; nếu lưu lỗi sẽ báo <b>Lỗi</b>. <b>Định dạng ngày</b> chỉ áp dụng cho phần hiển thị — một số bộ chọn ngày vẫn có thể dùng định dạng khác tùy ngữ cảnh.</div></section><section id="marketplace" class="feature"><h2>Gói nghiệp vụ (Domain pack) — cách bật & quản lý</h2>
+<p class="meta">Vị trí: <b>Quản trị → Domain</b> · Đường dẫn <code>/admin/domains</code> · Vai trò: <b>Quản trị viên</b></p>
+<p class="lead">Gói nghiệp vụ (domain pack) là tập hợp các quy trình, mẫu agent, và chính sách tuân thủ cho từng lĩnh vực kinh doanh (tài chính, pháp lý, thương mại điện tử…). Tại đây, bạn có thể cấu hình danh sách các gói, bật/tắt chúng cho từng khách hàng, và quản lý tuân thủ pháp lý.</p>
+
+<h3>Danh sách gói nghiệp vụ</h3>
+<ol class="steps">
+<li>Truy cập <b>Quản trị → Domain</b> từ menu trái.</li>
+<li>Bạn sẽ thấy bảng liệt kê tất cả các gói đã tạo, với cột Tên, Slug, Lĩnh vực (Vertical), Vai trò chủ sở hữu, và Trạng thái.</li>
+<li>Để bật/tắt một gói, click <b>Bật/Tắt</b> trên hàng tương ứng. Trạng thái sẽ thay đổi từ "Đang hoạt động" sang "Không hoạt động".</li>
+<li>Để chỉnh sửa tên, lĩnh vực, hoặc vai trò, click <b>Chỉnh sửa</b>, sửa các trường, rồi click <b>Lưu</b>.</li>
+</ol>
+
+<h3>Tạo gói nghiệp vụ mới</h3>
+<ol class="steps">
+<li>Click <b>Tạo gói</b> (nút ở góc trên phải).</li>
+<li>Điền các thông tin bắt buộc:
+<ul>
+<li><b>Slug</b> (ví dụ: <code>tax_reconciliation</code>) — định danh duy nhất, không dấu cách, dùng kỹ thuật.</li>
+<li><b>Tên</b> (ví dụ: Quản lý thuế) — tên hiển thị cho người dùng.</li>
+<li><b>Lĩnh vực</b> (tuỳ chọn) (ví dụ: <code>finance</code>) — phân loại theo ngành kinh doanh.</li>
+<li><b>Vai trò chủ sở hữu</b> (tuỳ chọn) (ví dụ: <code>finance.manager</code>) — vai trò được phép quản lý gói này.</li>
+<li><b>Vai trò phê duyệt mặc định</b> (tuỳ chọn) (ví dụ: <code>finance.director</code>) — vai trò phê duyệt mặc định cho các yêu cầu liên quan gói này.</li>
+</ul>
+</li>
+<li>Click <b>Tạo</b> để lưu gói mới.</li>
+</ol>
+
+<h3>Quản lý tuân thủ pháp lý (NIST & Redaction)</h3>
+<p>Mỗi gói có hai khía cạnh tuân thủ:</p>
+<table class="ref">
+<thead><tr><th>Chức năng</th><th>Ý nghĩa</th></tr></thead>
+<tbody>
+<tr><td><b>NIST</b> (nút ở cột Hành động)</td><td>Cấu hình tiêu chuẩn bảo mật NIST: định nghĩa các nhóm kiểm soát, yêu cầu tuân thủ. Mỗi thay đổi được kiểm toán và lưu phiên bản.</td></tr>
+<tr><td><b>Redaction</b> (nút ở cột Hành động)</td><td>Xác định dữ liệu cá nhân (PII) cần che giấu, chính sách làm mờ dữ liệu. Cũng được kiểm toán + lưu phiên bản.</td></tr>
+</tbody>
+</table>
+<ol class="steps">
+<li>Click <b>NIST</b> hoặc <b>Redaction</b> trên hàng của gói muốn cấu hình.</li>
+<li>Bảng điều khiển sẽ mở bên phải. Chỉnh sửa các thiết lập, rồi click <b>Lưu</b>.</li>
+<li>Hệ thống sẽ lưu phiên bản cũ, bạn có thể xem lịch sử thay đổi qua tab Nhật ký.</li>
+</ol>
+
+<h3>Gán gói cho khách hàng (Tenant)</h3>
+<p>Phía dưới danh sách gói là <b>ma trận Khách hàng × Gói</b>. Ở đây bạn kiểm soát gói nào được kích hoạt cho khách hàng nào:</p>
+<ol class="steps">
+<li>Tìm hàng của khách hàng, cột của gói.</li>
+<li>Click vào ô để bật/tắt gói cho khách hàng đó.</li>
+<li>Thay đổi được lưu ngay lập tức.</li>
+</ol>
+
+<div class="callout warn"><b>Lưu ý.</b> Giao diện Marketplace tự phục vụ (nơi nhân viên có thể duyệt và cài đặt gói độc lập) đang được phát triển và chưa khả dụng. Hiện tại, toàn bộ cấu hình gói được quản lý bởi các quản trị viên qua trang này và qua các script onboarding do đội vận hành thực hiện.</div>
+
+<div class="callout role"><b>Quyền.</b> Chỉ <b>Quản trị viên nền tảng</b> (<code>platform.admin</code>) mới có quyền truy cập trang Quản trị Domain.</div></section></div><div class="group" id="grp-admin"><div class="group-band">Quản trị (Admin)</div><section id="admin-users" class="feature"><h2>Quản trị · Người dùng & Phân quyền</h2>
+
+<p class="meta">Vị trí: <b>Quản trị → Người dùng & Phân quyền</b> · Đường dẫn <code>/admin/users</code> · Vai trò: <b>Quản trị viên</b></p>
+
+<p class="lead">Quản lý danh sách người dùng hệ thống, gán vai trò, và điều chỉnh quyền truy cập. Mỗi người dùng gắn với một chuỗi cửa hàng và có thể mang nhiều vai trò cùng lúc (ví dụ: vừa là Lãnh đạo Tài chính vừa là Người phê duyệt).</p>
+
+<h3>Danh sách người dùng</h3>
+
+<p>Giao diện hiển thị bảng danh sách tất cả người dùng với các cột:</p>
+
+<table class="ref">
+  <thead>
+    <tr>
+      <th>Cột</th>
+      <th>Ý nghĩa</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><b>Người dùng</b></td>
+      <td>Họ tên (hoặc tên đăng nhập) và email</td>
+    </tr>
+    <tr>
+      <td><b>Phòng ban</b></td>
+      <td>Phòng/bộ phận mà người dùng thuộc về (nếu có)</td>
+    </tr>
+    <tr>
+      <td><b>Chuỗi</b></td>
+      <td>Chuỗi cửa hàng: FPT Shop hay Long Châu</td>
+    </tr>
+    <tr>
+      <td><b>Vai trò</b></td>
+      <td>Danh sách vai trò hiện tại (nhấn nút để sửa)</td>
+    </tr>
+    <tr>
+      <td><b>Trạng thái</b></td>
+      <td>Công tắc bật/tắt tài khoản (Đang bật/Đã tắt)</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Dùng ô <b>Tìm kiếm</b> để lọc theo tên, email, tên đăng nhập hay phòng ban.</p>
+
+<h3>Tạo người dùng mới</h3>
+
+<ol class="steps">
+  <li>Nhấn nút <kbd>Người dùng mới</kbd> ở góc trên cùng bên phải.</li>
+  <li>Điền thông tin bắt buộc:
+    <ul>
+      <li><b>Tên đăng nhập:</b> Định danh duy nhất (vd: nhanvien.a)</li>
+      <li><b>Email:</b> Địa chỉ email hợp lệ (vd: nhanvien.a@frt.vn)</li>
+      <li><b>Chuỗi:</b> Chọn FPT Shop hoặc Long Châu</li>
+    </ul>
+  </li>
+  <li>Điền thông tin tùy chọn:
+    <ul>
+      <li><b>Họ tên:</b> Tên đầy đủ của người dùng</li>
+      <li><b>Mật khẩu tạm thời:</b> Nếu không điền, hệ thống tự tạo. Người dùng sẽ phải đổi mật khẩu khi đăng nhập lần đầu.</li>
+    </ul>
+  </li>
+  <li>Chọn <b>Vai trò</b> bằng cách tích vào các hộp kiểm. Một người dùng có thể có nhiều vai trò.</li>
+  <li>Nhấn <kbd>Người dùng mới</kbd> để tạo. Khi thành công, bảng sẽ tự cập nhật.</li>
+</ol>
+
+<div class="callout tip">
+  <b>Mẹo.</b> Nếu bạn chỉ biết các vai trò cơ bản (Quản trị viên, Người duyệt, Vận hành, Xem), đừng lo — hệ thống luôn tải danh sách vai trò đầy đủ từ máy chủ. Nếu máy chủ tạm không phản hồi, danh sách sẽ hiển thị 4 vai trò fallback cơ bản để bạn vẫn có thể thao tác.
+</div>
+
+<h3>Gán vai trò & sửa quyền</h3>
+
+<ol class="steps">
+  <li>Trong bảng danh sách, tìm người dùng cần sửa quyền.</li>
+  <li>Nhấn nút <b>Vai trò</b> (cột "Vai trò") để mở bảng chọn vai trò. Nút này có nhãn kỹ thuật: <kbd>Sửa quyền cho {tên}</kbd>.</li>
+  <li>Trong popup, tích hoặc bỏ tích các hộp kiểm để gán hoặc loại bỏ vai trò.</li>
+  <li>Thay đổi sẽ được lưu ngay khi bạn bỏ tích/tích một vai trò (không cần nhấn nút lưu thêm).</li>
+  <li>Nếu hệ thống tải được danh sách vai trò đầy đủ, bạn sẽ thấy tất cả ~17 vai trò trong hệ thống. Nếu máy chủ không phản hồi, sẽ hiển thị 4 vai trò fallback.</li>
+</ol>
+
+<p>Danh sách vai trò bao gồm:</p>
+
+<table class="ref">
+  <thead>
+    <tr>
+      <th>Vai trò</th>
+      <th>Ý nghĩa</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><b>platform.admin</b></td>
+      <td>Quản trị viên nền tảng — truy cập toàn bộ và không bị giới hạn đơn vị</td>
+    </tr>
+    <tr>
+      <td><b>finance.tax_lead</b></td>
+      <td>Lãnh đạo thuế — duyệt các quyết định liên quan thuế</td>
+    </tr>
+    <tr>
+      <td><b>finance.operator</b></td>
+      <td>Vận hành tài chính — thực hiện các tác vụ tài chính hằng ngày</td>
+    </tr>
+    <tr>
+      <td><b>finance.approver</b></td>
+      <td>Người phê duyệt tài chính — phê duyệt giao dịch tài chính</td>
+    </tr>
+    <tr>
+      <td><b>finance.auditor</b></td>
+      <td>Kiểm toán tài chính — xem xét và kiểm tra báo cáo</td>
+    </tr>
+    <tr>
+      <td><b>finance.bank_ops</b></td>
+      <td>Vận hành ngân hàng — xử lý tương tác ngân hàng</td>
+    </tr>
+    <tr>
+      <td><b>workflow.publish</b></td>
+      <td>Người xuất bản quy trình — xuất bản quy trình công việc</td>
+    </tr>
+    <tr>
+      <td><b>builder.finance</b></td>
+      <td>Xây dựng tài chính — chỉnh sửa mẫu tài chính trong Quy trình</td>
+    </tr>
+    <tr>
+      <td><b>builder.tax</b></td>
+      <td>Xây dựng thuế — chỉnh sửa mẫu thuế trong Quy trình</td>
+    </tr>
+    <tr>
+      <td><b>hr.lead</b></td>
+      <td>Lãnh đạo nhân sự — lãnh đạo chức năng nhân sự</td>
+    </tr>
+    <tr>
+      <td><b>hr.operator</b></td>
+      <td>Vận hành nhân sự — thực hiện tác vụ nhân sự</td>
+    </tr>
+    <tr>
+      <td><b>hr.approver</b></td>
+      <td>Người phê duyệt nhân sự — phê duyệt yêu cầu nhân sự</td>
+    </tr>
+    <tr>
+      <td><b>hr.auditor</b></td>
+      <td>Kiểm toán nhân sự — kiểm tra báo cáo nhân sự</td>
+    </tr>
+    <tr>
+      <td><b>legal.lead</b></td>
+      <td>Lãnh đạo pháp chế — lãnh đạo chức năng pháp chế</td>
+    </tr>
+    <tr>
+      <td><b>legal.operator</b></td>
+      <td>Vận hành pháp chế — thực hiện tác vụ pháp chế</td>
+    </tr>
+    <tr>
+      <td><b>legal.approver</b></td>
+      <td>Người phê duyệt pháp chế — phê duyệt yêu cầu pháp chế</td>
+    </tr>
+    <tr>
+      <td><b>legal.auditor</b></td>
+      <td>Kiểm toán pháp chế — kiểm tra báo cáo pháp chế</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <b>Lưu ý.</b> Nếu quản trị viên hiện tại là người duy nhất mang vai trò <b>platform.admin</b>, bạn sẽ không thể loại bỏ vai trò này khỏi tài khoản của chính mình (để tránh khóa truy cập hệ thống). Tương tự, bạn không thể tự vô hiệu hóa tài khoản của mình. Nếu cần, hãy yêu cầu quản trị viên khác thực hiện.
+</div>
+
+<h3>Bật/tắt tài khoản người dùng</h3>
+
+<ol class="steps">
+  <li>Trong cột <b>Trạng thái</b>, tìm người dùng cần bật/tắt.</li>
+  <li>Nhấn công tắc <b>chuyển đổi</b> (toggle) để bật hoặc tắt tài khoản.</li>
+  <li>Trạng thái sẽ cập nhật ngay. Nếu tắt tài khoản, người dùng sẽ không thể đăng nhập cho đến khi bạn bật lại.</li>
+</ol>
+
+<div class="callout role">
+  <b>Quyền.</b> Chỉ người dùng có vai trò <b>platform.admin</b> mới có thể truy cập trang này và thực hiện các thao tác quản lý. Nếu bạn không thấy nút "Người dùng mới" hoặc không thể click vào vai trò, hãy kiểm tra xem bạn có quyền quản trị không bằng cách xem hồ sơ cá nhân (Cài đặt → Hồ sơ của tôi).
+</div></section><section id="admin-policies" class="feature"><h2>Quản trị · Chính sách phê duyệt</h2>
+<p class="meta">Vị trí: <b>Quản trị → Chính sách phê duyệt</b> · Đường dẫn <code>/admin/policies</code> · Vai trò: <b>Quản trị viên hệ thống</b></p>
+<p class="lead">Cấu hình ba ngưỡng số kiểm soát cách hệ thống phê duyệt xử lý giao dịch theo giá trị: tự động duyệt, leo thang, và số người duyệt tối đa. Chính sách áp dụng cho toàn nền tảng.</p>
+
+<h3>Xem chính sách phê duyệt hiện tại</h3>
+<ol class="steps">
+  <li>Từ menu <b>Quản trị</b>, chọn <b>Chính sách phê duyệt</b> (hoặc mở đường dẫn <code>/admin/policies</code>).</li>
+  <li>Trang sẽ tải ba trường nhập với giá trị hiện tại — nếu chưa cấu hình, hệ thống hiển thị giá trị mặc định.</li>
+</ol>
+
+<h3>Cấu hình tự động duyệt</h3>
+<ol class="steps">
+  <li>Nhập giá trị VND vào ô <b>Tự động duyệt dưới (VND)</b>.</li>
+  <li>Giao dịch có giá trị <b>dưới</b> ngưỡng này sẽ tự động được duyệt mà không cần con người can thiệp.</li>
+  <li>Nhập <kbd>0</kbd> để tắt tính năng tự động duyệt.</li>
+</ol>
+
+<h3>Cấu hình ngưỡng leo thang</h3>
+<ol class="steps">
+  <li>Nhập giá trị VND vào ô <b>Ngưỡng leo thang (VND)</b>.</li>
+  <li>Giao dịch có giá trị <b>từ ngưỡng này trở lên</b> sẽ được đánh dấu là "leo thang" và yêu cầu sự chú ý cao hơn.</li>
+  <li>Nhập <kbd>0</kbd> để tắt tính năng leo thang.</li>
+</ol>
+
+<h3>Cấu hình số người duyệt tối đa</h3>
+<ol class="steps">
+  <li>Nhập một số nguyên dương vào ô <b>Số người duyệt tối đa</b>.</li>
+  <li>Đây là số lượng nhân viên phê duyệt riêng biệt cần thiết để hoàn tất quorum phê duyệt.</li>
+  <li>Giá trị tối thiểu phải là <kbd>1</kbd>.</li>
+</ol>
+
+<h3>Lưu chính sách</h3>
+<ol class="steps">
+  <li>Sau khi nhập hoặc chỉnh sửa các giá trị, nhấn nút <b>Lưu chính sách</b>.</li>
+  <li>Hệ thống xác thực giá trị: phải là số không âm, và số người duyệt phải <b>≥ 1</b>.</li>
+  <li>Nếu thành công, bạn thấy thông báo <b>Đã lưu chính sách</b>.</li>
+  <li>Nếu có lỗi, bạn thấy <b>Lỗi lưu chính sách</b> — hãy kiểm tra lại các giá trị đã nhập.</li>
+</ol>
+
+<h3>Bảng điều khiển</h3>
+<table class="ref">
+  <thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
+  <tbody>
+    <tr><td><b>Tự động duyệt dưới (VND)</b></td><td>Ô nhập số thập phân (VND). Giao dịch có giá trị nhỏ hơn giá trị này được hệ thống tự động phê duyệt, không cần người can thiệp. Nhập <kbd>0</kbd> để tắt.</td></tr>
+    <tr><td><b>Ngưỡng leo thang (VND)</b></td><td>Ô nhập số thập phân (VND). Giao dịch có giá trị từ giá trị này trở lên được đánh dấu "leo thang" — yêu cầu xử lý ưu tiên cao hơn. Nhập <kbd>0</kbd> để tắt.</td></tr>
+    <tr><td><b>Số người duyệt tối đa</b></td><td>Ô nhập số nguyên dương. Giới hạn số nhân viên phê duyệt riêng biệt cần thiết để hoàn tất phê duyệt. Phải là 1 hoặc lớn hơn.</td></tr>
+    <tr><td><b>Lưu chính sách</b></td><td>Nút lưu các thay đổi vào hệ thống. Khi đang xử lý, nút hiển thị "Đang lưu...".</td></tr>
+  </tbody>
+</table>
+
+<div class="callout tip"><b>Mẹo.</b> Tự động duyệt và leo thang hoạt động độc lập: bạn có thể chỉ dùng tự động duyệt, chỉ dùng leo thang, hoặc cả hai cùng lúc.</div>
+
+<div class="callout tip"><b>Mẹo.</b> Nếu một giao dịch vừa thỏa điều kiện tự động duyệt vừa thỏa leo thang (giá trị nằm giữa hai ngưỡng), hệ thống ưu tiên leo thang. Giao dịch sẽ không bao giờ tự động duyệt nếu đồng thời bị xác định là leo thang — an toàn tuyệt đối cho giao dịch giá trị cao.</div>
+
+<div class="callout tip"><b>Mẹo.</b> Giá trị mặc định khi chưa cấu hình: tự động duyệt = 0 (tắt), leo thang = 0 (tắt), số người duyệt = 1. Bạn cần chủ động mở rộng các ngưỡng này.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Số người duyệt tối đa luôn áp dụng cho mọi giao dịch, bất kể giá trị — không bị ảnh hưởng bởi tự động duyệt hay leo thang.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Tất cả giá trị phải là số không âm; số người duyệt phải là số nguyên dương (≥ 1). Nếu lưu thất bại, hãy kiểm tra lại các giá trị này.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Chính sách lưu ở mức nền tảng (global), không theo từng chi nhánh hay phòng ban — ảnh hưởng đến tất cả giao dịch trên toàn hệ thống. Không có chức năng hoàn nguyên (undo): lưu sẽ ghi đè giá trị cũ ngay lập tức.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Thay đổi chính sách có hiệu lực ngay với các giao dịch mới — các giao dịch đang chờ phê duyệt không bị ảnh hưởng.</div>
+
+<div class="callout role"><b>Quyền.</b> Trang này yêu cầu quyền quản trị (<code>rbac.admin</code>). Nếu không có quyền, bạn sẽ bị từ chối truy cập.</div></section><section id="admin-departments" class="feature"><h2>Quản trị · Phòng ban</h2>
+<p class="meta">Vị trí: <b>Quản trị → Phòng ban</b> · Đường dẫn <code>/admin/departments</code> · Vai trò: <b>Quản trị viên</b></p>
+<p class="lead">Quản lý danh sách phòng ban của tổ chức: tạo phòng ban mới, xem toàn bộ phòng ban (kể cả phòng ban đã vô hiệu), tìm kiếm và lọc theo tên, slug hoặc lĩnh vực.</p>
+
+<div class="callout role"><b>Quyền.</b> Chỉ người có quyền <b>departments.admin</b> mới truy cập được trang này (mặc định là <b>platform.admin</b>). Nếu không thấy mục Phòng ban trong menu Quản trị, hãy liên hệ quản trị viên cấp cao để được cấp quyền.</div>
+
+<h3>Xem danh sách toàn bộ phòng ban</h3>
+<ol class="steps">
+<li>Vào menu <b>Quản trị → Phòng ban</b>.</li>
+<li>Hệ thống tải và hiển thị <b>bảng danh sách phòng ban</b>, bao gồm cả những phòng ban đã vô hiệu.</li>
+<li>Bảng gồm 3 cột: <b>Tên phòng ban</b> · <b>Slug</b> · <b>Lĩnh vực</b>.</li>
+<li>Nếu chưa có phòng ban nào, hệ thống sẽ hiển thị thông báo danh sách trống.</li>
+</ol>
+
+<h3>Tìm kiếm phòng ban</h3>
+<ol class="steps">
+<li>Trên thanh công cụ, gõ từ khóa vào ô <kbd>Tìm phòng ban…</kbd>.</li>
+<li>Hệ thống tự động lọc theo 3 tiêu chí: <b>tên phòng ban</b>, <b>slug</b>, hoặc <b>lĩnh vực</b> (không phân biệt hoa/thường).</li>
+<li>Danh sách cập nhật <b>ngay lập tức</b> khi bạn gõ.</li>
+</ol>
+<div class="callout tip"><b>Mẹo.</b> Tìm kiếm không phân biệt hoa/thường — gõ <kbd>tech</kbd> hay <kbd>TECH</kbd> đều ra cùng kết quả.</div>
+
+<h3>Tạo phòng ban mới</h3>
+<ol class="steps">
+<li>Nhấn nút <b>Tạo phòng ban</b> trên thanh công cụ.</li>
+<li>Cửa sổ <b>Tạo phòng ban mới</b> hiện lên.</li>
+<li>Điền <b>Tên phòng ban</b> (bắt buộc) — ví dụ: <i>Kỹ thuật</i>, <i>Tiếp thị</i>.</li>
+<li>Điền <b>Slug</b> (bắt buộc) — định danh duy nhất, không được trùng — ví dụ: <kbd>tech</kbd>, <kbd>marketing</kbd>.</li>
+<li>Điền <b>Lĩnh vực</b> (tùy chọn) — ví dụ: <kbd>general</kbd>. Nếu bỏ trống, hệ thống mặc định là <b>general</b>.</li>
+<li>Nhấn <b>Tạo phòng ban</b>. Nút sẽ hiển thị <b>Đang tạo…</b> khi đang xử lý, sau đó báo thành công hoặc báo lỗi nếu slug trùng / dữ liệu không hợp lệ.</li>
+<li>Danh sách tự động cập nhật để hiển thị phòng ban vừa tạo.</li>
+</ol>
+<div class="callout tip"><b>Mẹo.</b> Muốn đóng cửa sổ mà không lưu, nhấn nút <b>Hủy</b>.</div>
+
+<h3>Sắp xếp danh sách</h3>
+<ol class="steps">
+<li>Nhấn vào <b>tiêu đề cột</b> (Tên phòng ban, Slug, hoặc Lĩnh vực) để sắp xếp tăng/giảm.</li>
+<li>Bảng tự động sắp xếp lại theo cột bạn chọn.</li>
+</ol>
+
+<h3>Bảng điều khiển</h3>
+<table class="ref">
+<thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
+<tbody>
+<tr><td>Ô tìm kiếm <kbd>Tìm phòng ban…</kbd></td><td>Nhập từ khóa để lọc phòng ban theo tên, slug hoặc lĩnh vực.</td></tr>
+<tr><td>Nút <b>Tạo phòng ban</b></td><td>Mở cửa sổ hộp thoại để tạo phòng ban mới.</td></tr>
+<tr><td><b>Bảng danh sách phòng ban</b></td><td>Hiển thị tất cả phòng ban với 3 cột: Tên, Slug, Lĩnh vực. Nhấn tiêu đề cột để sắp xếp.</td></tr>
+<tr><td><b>Cửa sổ Tạo phòng ban mới</b></td><td>Biểu mẫu nhập: Tên phòng ban (bắt buộc), Slug (bắt buộc), Lĩnh vực (tùy chọn).</td></tr>
+<tr><td>Nút <b>Hủy</b></td><td>Đóng cửa sổ hộp thoại mà không lưu.</td></tr>
+<tr><td>Nút <b>Tạo phòng ban</b> (trong hộp thoại)</td><td>Gửi dữ liệu để tạo phòng ban. Hiển thị <b>Đang tạo…</b> khi đang xử lý.</td></tr>
+</tbody>
+</table>
+
+<h3>Mẹo và lưu ý</h3>
+<div class="callout tip"><b>Mẹo.</b> <b>Slug</b> là định danh duy nhất — không để trống, không trùng với phòng ban khác, nên viết thường không dấu (ví dụ: <kbd>tech</kbd>, <kbd>sales</kbd>, <kbd>hr</kbd>).</div>
+<div class="callout tip"><b>Mẹo.</b> <b>Lĩnh vực</b> dùng để phân loại phòng ban theo nhóm dọc tổ chức và tích hợp với các bộ lọc khác trong hệ thống. Bỏ trống thì mặc định là <b>general</b>.</div>
+<div class="callout tip"><b>Mẹo.</b> Danh sách hiển thị <b>tất cả</b> phòng ban, kể cả phòng ban đã vô hiệu — bạn vẫn xem được phòng ban cũ khi cần.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Nếu slug bị trùng, bạn sẽ nhận lỗi <b>DEPARTMENT_EXISTS</b> — hãy đặt slug khác.</div>
+<div class="callout warn"><b>Lưu ý.</b> <b>Tên phòng ban</b> và <b>Slug</b> đều bắt buộc; bỏ trống sẽ nhận thông báo <b>Vui lòng nhập đầy đủ</b>. Slug phải hợp lệ (không ký tự đặc biệt, không khoảng trắng), nếu không sẽ nhận lỗi <b>VALIDATION_ERROR</b>.</div>
+<div class="callout warn"><b>Lưu ý.</b> Trang này chỉ <b>tạo mới</b>, không thể chỉnh sửa hoặc xóa phòng ban trực tiếp. Việc <b>gán người dùng vào phòng ban</b> được làm ở trang <b>Quản trị · Người dùng</b>, còn cấu hình chính sách phê duyệt cho phòng ban được làm ở nơi khác.</div>
+<div class="callout warn"><b>Lưu ý.</b> Mỗi lần tạo phòng ban đều được ghi vào <b>nhật ký kiểm toán</b> kèm người thực hiện, thời gian, slug và lĩnh vực.</div></section><section id="admin-tenants" class="feature"><h2>Quản trị · Chuỗi / Tenants</h2>
+<p class="meta">Vị trí: <b>Quản trị → Tenant</b> · Đường dẫn <code>/admin/tenants</code> · Vai trò: <b>Quản trị viên nền tảng</b> (quyền <code>tenants.admin</code>).</p>
+<p class="lead">Quản lý danh bạ chuỗi tập trung — FPT Shop, Long Châu, hub FRT — để chỉnh siêu dữ liệu hiển thị (tên, logo, màu), bật/tắt chuỗi và cấu hình per-tenant. Đây là nguồn chân lý duy nhất cho mục lục chuỗi hiển thị trong bộ chuyển chuỗi.</p>
+
+<div class="callout warn"><b>Lưu ý.</b> Danh bạ này <b>không phải ranh giới bảo mật</b>. Danh tính chuỗi thực tế của người dùng đến từ JWT (claim <code>chain</code>) khi đăng nhập. Danh bạ chỉ kiểm soát phần hiển thị (tên, logo, màu, trạng thái) trong giao diện.</div>
+
+<h3>Xem danh sách toàn bộ chuỗi</h3>
+<ol class="steps">
+  <li>Vào menu <b>Quản trị</b> → <b>Tenant</b>.</li>
+  <li>Trang hiển thị <b>Bảng Tenant</b> liệt kê tất cả chuỗi, kể cả chuỗi đã bị tắt.</li>
+  <li>Mỗi hàng cho thấy: logo và tên hiển thị, <b>Slug</b> (mã định danh), <b>Nhãn phụ</b>, công tắc <b>Kích hoạt</b> và nút <b>Sửa</b>.</li>
+</ol>
+
+<h3>Tạo chuỗi mới</h3>
+<ol class="steps">
+  <li>Nhấn nút <b>Thêm tenant</b> ở góc trên bên phải.</li>
+  <li>Trong hộp thoại <b>Tạo tenant</b>, điền <b>Slug</b> (bắt buộc): chỉ chữ thường, số, gạch dưới, gạch ngang; dài 2–40 ký tự. Slug phải khớp claim <code>chain</code> trong JWT.</li>
+  <li>Điền <b>Tên hiển thị</b> (bắt buộc) — tên chuỗi mà người dùng sẽ thấy.</li>
+  <li>Tùy chọn: điền <b>Nhãn phụ</b> (ví dụ <kbd>FRT · Long Châu</kbd>), <b>Logo (chữ viết tắt)</b> (tối đa 3 ký tự) và <b>Màu thương hiệu</b> (mã hex, ví dụ <kbd>#3b82f6</kbd>).</li>
+  <li>Nhấn <b>Thêm tenant</b> để lưu. Chuỗi mới xuất hiện ngay trong bảng.</li>
+</ol>
+<div class="callout warn"><b>Lưu ý.</b> Nếu <b>Slug</b> đã tồn tại, hệ thống báo lỗi trùng (mã 409 <code>TENANT_EXISTS</code>) — hãy chọn slug khác. Nếu slug sai định dạng (có chữ hoa, khoảng trắng hoặc ký tự đặc biệt), form sẽ từ chối (lỗi 422).</div>
+
+<h3>Sửa siêu dữ liệu chuỗi</h3>
+<ol class="steps">
+  <li>Trong bảng, nhấn nút <b>Sửa</b> trên hàng chuỗi cần chỉnh.</li>
+  <li>Hộp thoại <b>Sửa tenant · [slug]</b> mở ra với các trường: <b>Tên hiển thị</b>, <b>Nhãn phụ</b>, <b>Logo</b>, <b>Màu thương hiệu</b>.</li>
+  <li>Chỉnh các trường cần thiết, rồi nhấn <b>Lưu thay đổi</b>.</li>
+  <li>Hộp thoại đóng và danh sách được làm mới.</li>
+</ol>
+<div class="callout warn"><b>Lưu ý.</b> <b>Slug không sửa được</b> sau khi tạo — đây là khóa duy nhất. Nếu nhập sai slug, bạn phải tạo một chuỗi mới với slug đúng.</div>
+
+<h3>Bật / tắt chuỗi</h3>
+<ol class="steps">
+  <li>Trong bảng, tại cột <b>Kích hoạt</b>, nhấn <b>Công tắc</b> trên hàng chuỗi.</li>
+  <li>Trạng thái chuyển đổi ngay: <b>Đang bật</b> ↔ <b>Đã tắt</b>, không cần mở hộp thoại.</li>
+  <li>Chuỗi bị tắt sẽ ẩn khỏi bộ chuyển chuỗi công khai, nhưng vẫn xuất hiện trong danh sách quản trị này.</li>
+</ol>
+
+<h3>Bảng điều khiển</h3>
+<table class="ref">
+  <thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
+  <tbody>
+    <tr><td><b>Thêm tenant</b></td><td>Mở hộp thoại tạo chuỗi mới với các trường: slug, tên hiển thị, nhãn phụ, logo, màu thương hiệu.</td></tr>
+    <tr><td><b>Bảng Tenant</b></td><td>Liệt kê tất cả chuỗi (đang bật và đã tắt). Các cột: Tenant (tên + logo), Slug, Nhãn phụ, Kích hoạt (công tắc), Thao tác (nút Sửa).</td></tr>
+    <tr><td><b>Công tắc Kích hoạt</b></td><td>Bật/tắt trạng thái chuỗi tức thì mà không cần mở hộp thoại. Thay đổi phản ánh ngay trên bộ chuyển chuỗi công khai.</td></tr>
+    <tr><td><b>Sửa</b></td><td>Mở hộp thoại chỉnh sửa tên hiển thị, nhãn phụ, logo và màu thương hiệu cho từng chuỗi (slug giữ nguyên).</td></tr>
+    <tr><td><b>Slug</b></td><td>Mã định danh duy nhất của chuỗi, phải khớp claim <code>chain</code> trong JWT. Định dạng: chữ thường, số, gạch dưới, gạch ngang; 2–40 ký tự. Ví dụ: <kbd>fptshop</kbd>, <kbd>long_chau</kbd>.</td></tr>
+    <tr><td><b>Tên hiển thị</b></td><td>Tên chuỗi hiển thị cho người dùng (bắt buộc khi tạo).</td></tr>
+    <tr><td><b>Nhãn phụ</b></td><td>Mô tả ngữ cảnh chuỗi, ví dụ <kbd>FRT · Long Châu</kbd>. Hiển thị trong bộ chuyển chuỗi và bảng quản trị.</td></tr>
+    <tr><td><b>Logo (chữ viết tắt)</b></td><td>Tối đa 3 ký tự hiển thị trong vòng tròn avatar. Nếu để trống, dùng 2 ký tự đầu của slug (ví dụ <kbd>fptshop</kbd> → <kbd>FP</kbd>).</td></tr>
+    <tr><td><b>Màu thương hiệu</b></td><td>Mã hex (#RRGGBB) làm nền cho vòng tròn logo. Nếu để trống, dùng màu thương hiệu mặc định của hệ thống.</td></tr>
+  </tbody>
+</table>
+
+<div class="callout role"><b>Quyền.</b> Chỉ <b>Quản trị viên nền tảng</b> có quyền <code>tenants.admin</code> (mặc định = <code>platform.admin</code>) mới truy cập và thao tác được trang này. Mỗi lần tạo hoặc sửa đều ghi nhật ký kiểm tra (audit log) kèm tên người thực hiện và chi tiết trường thay đổi.</div>
+
+<div class="callout tip"><b>Mẹo.</b> Danh sách quản trị cho thấy <b>tất cả</b> chuỗi kể cả chuỗi đã tắt, trong khi bộ chuyển chuỗi công khai chỉ hiển thị chuỗi đang bật. Muốn tạm ẩn một chuỗi khỏi người dùng mà không xóa, chỉ cần tắt <b>Công tắc Kích hoạt</b>.</div>
+
+<div class="callout tip"><b>Mẹo.</b> Các chuỗi mặc định của hệ thống là <kbd>frt</kbd> (hub), <kbd>fptshop</kbd> (FPT Shop) và <kbd>long_chau</kbd> (Long Châu). Những slug này đã khớp sẵn với claim JWT, không cần tạo lại.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Slug trong danh bạ phải khớp với claim <code>chain</code> trong JWT của người dùng. Ví dụ người dùng có claim <code>chain='long_chau'</code> chỉ thấy chuỗi <kbd>long_chau</kbd>. Nếu slug sai hoặc thiếu trong danh bạ, chuỗi sẽ bị ẩn khỏi bộ chuyển chuỗi, nhưng người dùng có JWT hợp lệ vẫn không bị chặn — danh bạ chỉ quản lý hiển thị, không kiểm soát quyền truy cập.</div></section><section id="admin-domains" class="feature"><h2>Quản trị · Domain (Gói nghiệp vụ, Redaction PII, NIST)</h2>
+<p class="meta">Vị trí: <b>Quản trị → Domain</b> · Đường dẫn <code>/admin/domains</code> · Vai trò: <b>Quản trị viên</b></p>
+<p class="lead">Trang Quản trị Domain cho phép cấu hình các gói nghiệp vụ (domain) của hệ thống: bật/tắt từng domain, quản lý chính sách che dữ liệu nhạy cảm (PII redaction), cài đặt khung NIST, và giới hạn quyền truy cập theo từng khách hàng (tenant).</p>
+
+<h3>1. Danh sách Domain và trạng thái</h3>
+<ol class="steps">
+  <li>Từ menu <b>Quản trị</b> → <b>Domain</b>, bạn sẽ thấy bảng liệt kê tất cả các domain được định nghĩa trong hệ thống.</li>
+  <li>Mỗi dòng hiển thị: tên domain, mã định danh (slug), phân ngành (vertical), vai trò chủ sở hữu, và trạng thái.</li>
+  <li>Sử dụng công tắc <b>Bật/Tắt</b> ở cột "Trạng thái" để kích hoạt hoặc vô hiệu hóa một domain. Domain tắt sẽ không có sẵn cho người dùng.</li>
+</ol>
+
+<h3>2. Tạo domain mới</h3>
+<ol class="steps">
+  <li>Nhấn nút <b>Tạo</b> ở phía trên bảng. Cửa sổ "Tạo Domain" sẽ mở ra.</li>
+  <li>Điền các trường bắt buộc:
+    <ul style="margin-top: 0.5em; margin-left: 1em;">
+      <li><b>Mã (slug)</b>: Định danh duy nhất, chỉ dùng chữ thường, gạch ngang, gạch chân. Ví dụ: <kbd>tax_reconciliation</kbd></li>
+      <li><b>Tên</b>: Tên hiển thị cho người dùng cuối.</li>
+    </ul>
+  </li>
+  <li>Điền các trường tùy chọn:
+    <ul style="margin-top: 0.5em; margin-left: 1em;">
+      <li><b>Phân ngành (vertical)</b>: Loại công việc, ví dụ <kbd>finance</kbd> (Tài chính).</li>
+      <li><b>Vai trò chủ sở hữu</b>: Vai trò có quyền quản lý domain này, ví dụ <kbd>finance.manager</kbd>.</li>
+      <li><b>Vai trò phê duyệt mặc định</b>: Vai trò mặc định duyệt các hành động trong domain, ví dụ <kbd>finance.director</kbd>.</li>
+    </ul>
+  </li>
+  <li>Nhấn <b>Tạo</b> để lưu. Hệ thống sẽ hiển thị thông báo thành công hoặc lỗi.</li>
+</ol>
+
+<h3>3. Chỉnh sửa thông tin Domain</h3>
+<ol class="steps">
+  <li>Từ bảng danh sách, chọn domain cần sửa, rồi nhấn nút <b>Chỉnh sửa</b> ở cuối dòng.</li>
+  <li>Cửa sổ "Chỉnh sửa Domain" sẽ hiển thị các trường: tên, phân ngành, vai trò chủ sở hữu, và vai trò phê duyệt mặc định.</li>
+  <li>Thay đổi thông tin cần thiết, rồi nhấn <b>Lưu</b>.</li>
+  <li><b>Lưu ý:</b> Mã domain (slug) không thể thay đổi sau khi tạo.</li>
+</ol>
+
+<h3>4. Cấu hình che dữ liệu nhạy cảm (PII Redaction)</h3>
+<p style="margin: 0.5em 0;">Redaction Policy cho phép bạn kiểm soát cách dữ liệu nhạy cảm được ẩn đi trong các báo cáo và ghi nhận của domain. Mỗi tính năng (feature) có ba lựa chọn che dữ liệu riêng biệt:</p>
+<ol class="steps">
+  <li>Từ bảng danh sách, chọn domain, rồi nhấn nút <b>Redaction</b> ở cuối dòng.</li>
+  <li>Một bảng điều khiển sẽ mở ra ở bên cạnh màn hình, hiển thị danh sách các tính năng của domain.</li>
+  <li>Với mỗi tính năng, bạn có ba công tắc để bật/tắt:
+    <table class="ref">
+      <thead>
+        <tr>
+          <th>Tùy chọn</th>
+          <th>Ý nghĩa</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><b>Che danh tính</b></td>
+          <td>Ẩn tên, định danh cá nhân, email và thông tin nhận dạng khác. Bật lên khi domain xử lý dữ liệu cá nhân nhạy cảm.</td>
+        </tr>
+        <tr>
+          <td><b>Che giá trị mẫu</b></td>
+          <td>Loại bỏ các số liệu cụ thể, ví dụ lương, hóa đơn, hoặc số lượng trong báo cáo. Giữ cấu trúc dữ liệu nhưng che chi tiết.</td>
+        </tr>
+        <tr>
+          <td><b>Giữ số tiền khi đã ẩn danh</b></td>
+          <td>Nếu "Che danh tính" đang bật, hãy bật cái này để vẫn hiển thị <i>số lượng / số tiền</i> (nhưng không hiện ai nhận hoặc gửi). Tắt nó để ẩn cả số tiền.</td>
+        </tr>
+      </tbody>
+    </table>
+  </li>
+  <li>Tất cả thay đổi được lưu tự động. Hệ thống ghi lại phiên bản và người cập nhật cuối.</li>
+</ol>
+<div class="callout warn"><b>Lưu ý.</b> Tất cả cập nhật redaction policy được kiểm toán và lưu phiên bản. Nên cẩn thận khi thay đổi để tránh làm lộ hoặc che quá mức dữ liệu.</div>
+
+<h3>5. Cài đặt khung NIST (Compliance)</h3>
+<p style="margin: 0.5em 0;">NIST Profile xác định các yêu cầu tuân thủ (compliance) cho mỗi domain: các kiểm soát bắt buộc, ngưỡng độ tin cậy, giới hạn wdelegation, v.v.</p>
+<ol class="steps">
+  <li>Từ bảng danh sách, chọn domain, rồi nhấn nút <b>NIST</b> ở cuối dòng.</li>
+  <li>Một bảng điều khiển sẽ mở ra, hiển thị các trường cấu hình:</li>
+  <li>Cấu hình các tùy chọn:
+    <table class="ref">
+      <thead>
+        <tr>
+          <th>Trường</th>
+          <th>Mô tả</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><b>Welegation tối đa (L1–L5)</b></td>
+          <td>Mức độ tối đa mà các quyết định có thể được uỷ thác cho AI. <kbd>L5</kbd> = tự động hoàn toàn; <kbd>L1</kbd> = yêu cầu phê duyệt manual.</td>
+        </tr>
+        <tr>
+          <td><b>Ngưỡng độ tin cậy</b></td>
+          <td>Điểm số từ 0 đến 1. Chỉ kết quả AI có độ tin cậy ≥ ngưỡng này mới được xử lý tự động.</td>
+        </tr>
+        <tr>
+          <td><b>Ngưỡng số tiền (VND)</b></td>
+          <td>Giao dịch lớn hơn số tiền này sẽ bị đưa ra phê duyệt thủ công, không kể độ tin cậy.</td>
+        </tr>
+        <tr>
+          <td><b>Kiểm soát bắt buộc</b></td>
+          <td>Danh sách các mã kiểm soát NIST (một dòng mỗi mã), ví dụ <kbd>PR.AC-1</kbd>, <kbd>PR.AC-4</kbd>. Domain phải tuân thủ tất cả.</td>
+        </tr>
+        <tr>
+          <td><b>Tùy chọn bổ sung</b></td>
+          <td>Các cặp khóa = giá trị (một dòng mỗi cặp), ví dụ <kbd>max_ai_turns=5</kbd>. Giành cho cài đặt quản trị viên tiên tiến.</td>
+        </tr>
+      </tbody>
+    </table>
+  </li>
+  <li>Nhấn <b>Lưu</b> để cập nhật. Các thay đổi được kiểm toán và lưu phiên bản.</li>
+</ol>
+<div class="callout warn"><b>Lưu ý.</b> Các cài đặt NIST được kiểm toán. Thay đổi sẽ ảnh hưởng đến hành vi tự động hóa và phê duyệt của tất cả quy trình trong domain.</div>
+
+<h3>6. Giới hạn truy cập Domain theo Tenant (Khách hàng)</h3>
+<p style="margin: 0.5em 0;">Ma trận Tenant × Domain cho phép bạn kiểm soát từng khách hàng (tenant) được phép sử dụng những domain nào. Mặc định, nếu một tenant không có ràng buộc nào, nó có thể sử dụng <i>tất cả</i> domain.</p>
+<ol class="steps">
+  <li>Cuộn xuống dưới bảng danh sách domain, bạn sẽ thấy phần <b>"Giới hạn truy cập Domain theo Tenant"</b>.</li>
+  <li>Từ danh sách thả xuống <b>"Chọn Tenant"</b>, chọn một khách hàng.</li>
+  <li>Danh sách các domain sẽ xuất hiện, mỗi domain có một công tắc:
+    <ul style="margin-top: 0.5em; margin-left: 1em;">
+      <li>Nếu tenant chưa có ràng buộc nào (lần đầu bật công tắc), hệ thống sẽ bắt đầu giới hạn nó. Sau đó, chỉ domain được bật mới có sẵn cho tenant đó.</li>
+      <li>Tắt công tắc để từ chối tenant quyền truy cập domain đó.</li>
+    </ul>
+  </li>
+  <li>Các thay đổi được lưu tự động. Thông báo sẽ xác nhận hoặc cảnh báo lỗi.</li>
+</ol>
+<div class="callout tip"><b>Mẹo.</b> Bạn có thể kiểm soát từng domain riêng lẻ cho mỗi tenant. Nếu cần cung cấp toàn bộ domain cho một tenant, chỉ cần không bật bất kỳ công tắc nào — mặc định nó sẽ có toàn quyền truy cập.</div>
+
+<h3>7. Ghi chú về Data Redaction</h3>
+<div class="callout role"><b>Quyền.</b> Chỉ quản trị viên (vai trò <code>platform.admin</code>) mới có thể tạo, sửa, hoặc xóa domain, cũng như thay đổi cài đặt NIST và redaction policy.</div>
+<ul style="margin: 0.5em 0;">
+  <li><b>Che danh tính nhưng giữ số tiền:</b> Khi "Che danh tính" và "Giữ số tiền khi đã ẩn danh" cùng bật, báo cáo sẽ ẩn tên người hoặc đơn vị liên quan, nhưng vẫn hiển thị các số lượng hoặc số tiền (vì chúng không tiết lộ danh tính riêng lẻ).</li>
+  <li><b>Kiểm toán cả hai chế độ:</b> Các thay đổi về redaction và NIST đều được ghi nhập lịch sử với phiên bản và người cập nhật, giúp kiểm tra lại các quyết định tuân thủ.</li>
+</ul></section><section id="admin-rbac" class="feature"><h2>Quản trị · RBAC (Ma trận quyền)</h2>
+
+<p class="meta">Vị trí: <b>Quản trị → RBAC</b> · Đường dẫn <code>/admin/rbac</code> · Vai trò: <b>Quản trị viên</b></p>
+
+<p class="lead">Quản lý ma trận RBAC (Role-Based Access Control): xem và điều chỉnh quyền hạn của từng vai trò trong hệ thống. Hệ thống dùng 17 vai trò để điều khiển quyền truy cập 33 tính năng khác nhau.</p>
+
+<h3>Hiểu ma trận RBAC</h3>
+
+<p>Ma trận RBAC gồm:</p>
+<ul>
+  <li><strong>17 vai trò:</strong> các nhóm nhân sự cố định trong mã (platform.admin, finance.tax_lead, finance.operator, …). Vai trò không thể thêm/xóa trong giao diện—chúng được định nghĩa bởi kiến trúc hệ thống.</li>
+  <li><strong>33 quyền:</strong> các hành động cụ thể (đọc/sửa value-metrics, tạo công việc, phê duyệt agent-type, …). Mỗi quyền áp dụng cho một hoặc nhiều vai trò.</li>
+  <li><strong>Nguyên tắc DENY mặc định:</strong> một vai trò <em>không</em> được phép làm gì cả, trừ khi quyền đó rõ ràng giao cho vai trò đó trong ma trận.</li>
+</ul>
+
+<p>Ví dụ: vai trò "finance.operator" được phép <b>tạo/sửa công việc</b> (inbox.write), nhưng <b>không được phép phê duyệt agent-type</b> (không có quyền agent_type.review).</p>
+
+<h3>Xem và sửa quyền</h3>
+
+<ol class="steps">
+  <li>Vào trang RBAC. Bạn thấy bảng liệt kê 33 quyền, mỗi dòng cho một quyền:
+    <ul>
+      <li><b>Cột "Quyền":</b> mã quyền (ví dụ "inbox.write") và mô tả tiếng Việt.</li>
+      <li><b>Cột "Vai trò":</b> những vai trò nào hiện có quyền này (dạng badge).</li>
+      <li><b>Cột "Nguồn":</b> badge xanh "DB" = giá trị tùy chỉnh đã lưu; badge xám "Mặc định" = chưa chỉnh sửa, dùng giá trị code.</li>
+      <li><b>Cột "Hành động":</b> nút <kbd>Sửa</kbd>.</li>
+    </ul>
+  </li>
+  <li>Nhấn <kbd>Sửa</kbd> trên dòng của quyền cần thay đổi. Cửa sổ mở ra, hiển thị:
+    <ul>
+      <li>Danh sách 17 vai trò dưới dạng checkbox.</li>
+      <li>Hàng chữ "Vai trò mặc định: …" nhắc giá trị gốc từ mã.</li>
+      <li>Nếu là quyền admin (ví dụ "Quản trị ma trận RBAC"), dòng cảnh báo: <em>"Vai trò platform.admin được khóa và không thể xóa."</em></li>
+    </ul>
+  </li>
+  <li>Chọn/bỏ chọn các vai trò cần cấp/thu hồi quyền:
+    <ul>
+      <li>Tick checkbox → vai trò đó được quyền.</li>
+      <li>Bỏ tick → vai trò bị thu hồi quyền.</li>
+      <li>Với quyền admin-class (có dòng "platform.admin được khóa"), checkbox "platform.admin" luôn bị tắt—bạn không thể bỏ quyền này khỏi admin.</li>
+    </ul>
+  </li>
+  <li>Nhấn <kbd>Lưu</kbd>. Nếu thành công:
+    <ul>
+      <li>Cửa sổ đóng.</li>
+      <li>Dòng quyền đó trong bảng cập nhật: cột "Vai trò" hiển thị danh sách mới, cột "Nguồn" chuyển sang badge "DB" (xanh).</li>
+      <li>Hệ thống ghi nhận thay đổi ngay lập tức—các endpoint sẽ kiểm tra quyền mới từ ma trận, không cần khởi động lại.</li>
+    </ul>
+  </li>
+</ol>
+
+<h3>Các quy tắc cần biết</h3>
+
+<div class="callout tip">
+  <b>Mẹo.</b> Nếu bạn sửa sai, bạn có thể sửa lại bất kỳ lúc nào. Chỉ cần nhấn <kbd>Sửa</kbd> lần nữa, chọn lại vai trò, và <kbd>Lưu</kbd>.
+</div>
+
+<div class="callout warn">
+  <b>Lưu ý.</b> Không được để <b>không một vai trò nào</b> có quyền. Nếu bạn bỏ chọn hết, nút <kbd>Lưu</kbd> sẽ báo lỗi "Cần phải chọn ít nhất một vai trò". Cách khắc phục: chọn lại ít nhất một vai trò trước khi lưu.
+</div>
+
+<div class="callout warn">
+  <b>Lưu ý.</b> Với quyền có dòng "<em>platform.admin được khóa và không thể xóa</em>", checkbox "platform.admin" không thể bỏ. Điều này bảo vệ hệ thống khỏi việc vô tình khóa tất cả admin ra khỏi quyền quản trị. Vai trò "platform.admin" <b>luôn luôn</b> có những quyền này.
+</div>
+
+<div class="callout role">
+  <b>Quyền.</b> Chỉ <b>Quản trị viên (platform.admin)</b> mới có thể vào trang này và sửa ma trận RBAC. Vai trò khác không thấy trang này và không thể thay đổi cấu hình quyền.
+</div>
+
+<h3>Các quyền thường gặp</h3>
+
+<table class="ref">
+  <thead>
+    <tr>
+      <th>Quyền</th>
+      <th>Ý nghĩa</th>
+      <th>Vai trò thường có</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>inbox.read</code></td>
+      <td>Đọc hộp thư công việc</td>
+      <td>finance.tax_lead, finance.operator, finance.approver, finance.auditor, platform.admin</td>
+    </tr>
+    <tr>
+      <td><code>inbox.write</code></td>
+      <td>Tạo/sửa/hoàn tất công việc</td>
+      <td>finance.tax_lead, finance.operator, finance.approver, platform.admin</td>
+    </tr>
+    <tr>
+      <td><code>agent_type.propose</code></td>
+      <td>Đề xuất agent-type mới</td>
+      <td>builder.finance, builder.tax, finance.tax_lead, finance.operator, platform.admin</td>
+    </tr>
+    <tr>
+      <td><code>agent_type.review</code></td>
+      <td>Duyệt/từ chối agent-type</td>
+      <td>finance.approver, platform.admin</td>
+    </tr>
+    <tr>
+      <td><code>audit.read</code></td>
+      <td>Đọc nhật ký audit</td>
+      <td>finance.auditor, finance.tax_lead, platform.admin</td>
+    </tr>
+    <tr>
+      <td><code>rbac.admin</code></td>
+      <td>Quản trị ma trận RBAC (quyền này)</td>
+      <td>platform.admin (khóa, không thể xóa)</td>
+    </tr>
+    <tr>
+      <td><code>tenants.admin</code></td>
+      <td>Quản trị tenant</td>
+      <td>platform.admin (khóa, không thể xóa)</td>
+    </tr>
+    <tr>
+      <td><code>domains.admin</code></td>
+      <td>Quản trị domain</td>
+      <td>platform.admin (khóa, không thể xóa)</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Khắc phục sự cố</h3>
+
+<p><strong>Tôi không thấy trang RBAC:</strong> Bạn không có vai trò Quản trị viên. Liên hệ quản trị viên hệ thống để được cấp quyền.</p>
+
+<p><strong>Lưu sửa đổi bị lỗi (toàn đỏ):</strong> Kiểm tra:</p>
+<ul>
+  <li>Bạn đã chọn ít nhất một vai trò? (không được để trống)</li>
+  <li>Nếu là quyền admin-class, bạn đã giữ "platform.admin"? (nó phải bị chọn)</li>
+  <li>Nếu cả hai điều trên OK, hệ thống có thể gặp lỗi tạm thời. Thử lại sau vài giây.</li>
+</ul></section><section id="admin-settings" class="feature"><h2>Quản trị · Cài đặt hệ thống (Feature flags)</h2>
+<p class="meta">Vị trí: <b>Quản trị → Cờ tính năng</b> · Đường dẫn <code>/admin/settings</code> · Vai trò: <b>Quản trị viên nền tảng</b> (cần quyền <code>admin_flags.manage</code>)</p>
+<p class="lead">Bật/tắt từng tính năng cho từng tenant ngay lúc hệ thống đang chạy, không cần triển khai lại. Override theo tenant sẽ thắng giá trị mặc định toàn hệ, và mọi thay đổi đều được ghi kiểm toán tự động.</p>
+
+<div class="callout role"><b>Quyền.</b> Chỉ <b>Quản trị viên nền tảng</b> (platform.admin) có quyền <code>admin_flags.manage</code> mới chỉnh được. Bạn là người quản lý <b>tất cả</b> tenant chứ không thuộc về tenant nào, nên luôn phải chọn tenant đích rõ ràng trước khi thay đổi.</div>
+
+<h3>Xem danh sách cờ tính năng của một tenant</h3>
+<ol class="steps">
+<li>Vào menu <b>Quản trị</b> → <b>Cờ tính năng</b>.</li>
+<li>Chọn tenant cần xem ở dropdown <b>Tenant áp dụng</b>.</li>
+<li>Xem danh sách các cờ của tenant đó: mỗi dòng hiển thị tên cờ, mô tả, badge <b>Nguồn</b> giá trị, badge cảnh báo rủi ro (nếu có) và công tắc bật/tắt.</li>
+</ol>
+
+<h3>Bật/tắt một cờ tính năng</h3>
+<ol class="steps">
+<li>Chọn tenant ở dropdown <b>Tenant áp dụng</b>.</li>
+<li>Tìm cờ cần thay đổi trong danh sách.</li>
+<li>Đọc các badge cảnh báo (nếu có) để hiểu rủi ro trước khi thao tác.</li>
+<li>Nhấp <b>Công tắc bật/tắt</b> để bật hoặc tắt cờ.</li>
+<li>Nếu là cờ rủi ro cao (hành động thật hoặc bảo mật), xác nhận ở cửa sổ popup hiện ra; nhấp <kbd>OK</kbd>.</li>
+<li>Chờ thông báo <b>Đã cập nhật cờ tính năng</b>. Thay đổi áp dụng ngay tức thì và được ghi kiểm toán.</li>
+</ol>
+
+<h3>Hiểu nguồn giá trị của một cờ</h3>
+<p class="lead">Badge <b>Nguồn</b> bên cạnh mỗi cờ cho biết giá trị hiện tại đến từ đâu:</p>
+<table class="ref">
+<thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
+<tbody>
+<tr><td>Badge <b>Theo tenant</b></td><td>Cờ đã được override riêng cho tenant này — giá trị bạn thấy là do bạn (hoặc admin khác) đặt riêng.</td></tr>
+<tr><td>Badge <b>Mặc định (env)</b></td><td>Cờ lấy giá trị từ biến môi trường của server. Giá trị có thể khác nhau giữa các môi trường (production / staging / dev).</td></tr>
+<tr><td>Badge <b>Mặc định</b></td><td>Cờ lấy giá trị từ Settings mặc định của hệ thống.</td></tr>
+</tbody>
+</table>
+
+<h3>Quản lý cờ "Hành động thật" (rủi ro cao)</h3>
+<ol class="steps">
+<li>Tìm cờ có <b>badge đỏ "Hành động thật"</b> (ví dụ <b>FRTAI · nộp lại thật</b>).</li>
+<li>Đọc kỹ mô tả: bật cờ này sẽ thực hiện hành động <b>THẬT</b> trên hệ thống ngoài (ví dụ cổng thuế) — không có "chạy thử", không "hoàn tác".</li>
+<li>Chỉ bật sau khi hiểu rõ hậu quả: mọi hành động đều tác động lên hệ thống thực.</li>
+<li>Khi bật, hệ thống hỏi xác nhận: <i>"Bật [tên cờ]? Thao tác này thực hiện hành động THẬT…"</i>.</li>
+<li>Nhấp <kbd>OK</kbd> để xác nhận. Thao tác được ghi kiểm toán với tên admin, tenant, tên cờ và giá trị mới.</li>
+</ol>
+
+<h3>Quản lý cờ "Nhạy cảm bảo mật"</h3>
+<ol class="steps">
+<li>Tìm cờ có <b>badge vàng "Nhạy cảm bảo mật"</b> (ví dụ <b>Bật che PII</b>, <b>Chế độ chỉ dữ liệu tổng hợp</b>).</li>
+<li>Khi bật: hệ thống cảnh báo <i>"Đây là thay đổi nhạy cảm bảo mật"</i> — xác nhận đây là thay đổi có chủ đích.</li>
+<li>Khi tắt: cảnh báo nổi bật <i>"Tắt [tên cờ]? Thao tác này LÀM YẾU một kiểm soát bảo mật… dữ liệu chưa che có thể tới model"</i>.</li>
+<li>Nhấp <kbd>OK</kbd> khi đã hiểu rõ rủi ro. Mọi thay đổi (cả hai hướng) đều được ghi kiểm toán, không bao giờ im lặng.</li>
+</ol>
+
+<h3>Bảng badge cảnh báo</h3>
+<table class="ref">
+<thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
+<tbody>
+<tr><td><b>Badge Hành động thật</b> (đỏ)</td><td>Cờ làm hành động THẬT không thể đảo ngược trên hệ thống ngoài (ví dụ cổng thuế). Yêu cầu xác nhận <b>khi bật</b> (tắt là an toàn, áp dụng ngay).</td></tr>
+<tr><td><b>Badge Nhạy cảm bảo mật</b> (vàng)</td><td>Cờ liên quan tới kiểm soát bảo mật hoặc che PII. Yêu cầu xác nhận <b>ở cả hai hướng</b> (bật và tắt) và đều được ghi kiểm toán.</td></tr>
+<tr><td><b>Badge Nguồn</b></td><td>Cho biết giá trị hiện tại đến từ Theo tenant / Mặc định (env) / Mặc định.</td></tr>
+</tbody>
+</table>
+
+<div class="callout tip"><b>Mẹo.</b> Override theo tenant chỉ ảnh hưởng tới tenant đó; các tenant khác vẫn giữ giá trị env hoặc mặc định của họ. Xem badge <b>Nguồn</b> để biết cờ đang dùng giá trị nào — nếu là <b>Theo tenant</b>, bạn có thể trả về mặc định bằng cách tắt override (khi mặc định là OFF).</div>
+
+<div class="callout tip"><b>Mẹo.</b> Tất cả thay đổi được ghi kiểm toán tức thì: ai, khi nào, tenant nào, cờ nào, giá trị mới là gì. Không có thay đổi "lặng lẽ" — nếu bạn không tự tin với một cờ rủi ro cao, đừng tiếp tục.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Cờ <b>FRTAI · nộp lại thật</b> khi bật sẽ thực hiện hành động THẬT ngay lập tức trên cổng thuế — không có "chạy thử" và không "hoàn tác". Đây là rủi ro cao, hãy suy tính kỹ trước khi bật.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Cờ <b>Bật che PII</b> mặc định BẬT để bảo vệ. Nếu tắt, dữ liệu chứa danh tính sẽ gửi thẳng tới AI model mà không che. Cờ <b>Chế độ chỉ dữ liệu tổng hợp</b> mặc định BẬT (M1 — chỉ dữ liệu tổng hợp); tắt nó (M2) cho phép layer AI chạm dữ liệu sản xuất thực — một thay đổi bảo mật lớn.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Tắt một cờ đang override <b>không phải là xoá giá trị</b> — cờ sẽ revert về giá trị env hoặc mặc định. Nếu thấy cảnh báo <i>"không thể cập nhật cờ tính năng"</i>, hãy kiểm tra quyền của bạn (cần <code>admin_flags.manage</code>). Dropdown <b>Tenant áp dụng</b> chỉ hiển thị các tenant có trong cơ sở dữ liệu — nếu tenant không xuất hiện, tenant đó có thể chưa được đăng ký hoặc không hoạt động.</div></section></div><div class="group" id="grp-ref"><div class="group-band">Tham chiếu</div><section id="roles-matrix" class="feature"><h2>Vai trò &amp; quyền — ai làm được gì</h2>
+
+<p class="meta">Vị trí: <b>Quản trị → RBAC</b> · Đường dẫn <code>/admin/rbac</code> · Vai trò: <b>Quản trị viên</b></p>
+
+<p class="lead">Hệ thống sử dụng ma trận quyền kiểm soát ai có thể làm gì. Mỗi vai trò được gán một bộ quyền cụ thể trên từng tính năng. Quản trị viên có thể xem và điều chỉnh ma trận này mà không cần khởi động lại ứng dụng.</p>
+
+<h3>17 vai trò trong hệ thống</h3>
+
+<table class="ref">
+<thead>
+<tr>
+<th>Nhóm</th>
+<th>Vai trò</th>
+<th>Mô tả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td rowspan="1"><b>Quản trị</b></td>
+<td><code>platform.admin</code></td>
+<td>Quản trị viên nền tảng — toàn quyền trên hệ thống</td>
+</tr>
+<tr>
+<td rowspan="5"><b>Tài chính / Kế toán</b></td>
+<td><code>finance.tax_lead</code></td>
+<td>Quản lý thuế — soạn workflow, duyệt công việc, quản lý chính sách</td>
+</tr>
+<tr>
+<td><code>finance.operator</code></td>
+<td>Nhân viên kế toán — tạo công việc, xem báo cáo, đề xuất agent</td>
+</tr>
+<tr>
+<td><code>finance.approver</code></td>
+<td>Người duyệt phê duyệt — duyệt công việc, xem chính sách, duyệt agent</td>
+</tr>
+<tr>
+<td><code>finance.auditor</code></td>
+<td>Kiểm toán viên — xem báo cáo, nhật ký audit, chính sách</td>
+</tr>
+<tr>
+<td><code>finance.bank_ops</code></td>
+<td>Nhân viên đối soát ngân hàng — chuyên xử lý bank reconciliation</td>
+</tr>
+<tr>
+<td rowspan="3"><b>Xây dựng / Workflow</b></td>
+<td><code>workflow.publish</code></td>
+<td>Người công bố workflow — publish / dry-run workflow draft</td>
+</tr>
+<tr>
+<td><code>builder.finance</code></td>
+<td>Kỹ sư tài chính — xây dựng template workflow kế toán, gọi MCP</td>
+</tr>
+<tr>
+<td><code>builder.tax</code></td>
+<td>Kỹ sư thuế — xây dựng template workflow thuế, gọi MCP</td>
+</tr>
+<tr>
+<td rowspan="4"><b>Nhân sự</b></td>
+<td><code>hr.lead</code></td>
+<td>Quản lý nhân sự — soạn workflow HR, duyệt công việc</td>
+</tr>
+<tr>
+<td><code>hr.operator</code></td>
+<td>Nhân viên HR — tạo công việc HR, xem báo cáo</td>
+</tr>
+<tr>
+<td><code>hr.approver</code></td>
+<td>Người duyệt HR — duyệt công việc HR, xem chính sách</td>
+</tr>
+<tr>
+<td><code>hr.auditor</code></td>
+<td>Kiểm toán HR — xem báo cáo HR, nhật ký audit</td>
+</tr>
+<tr>
+<td rowspan="4"><b>Pháp lý</b></td>
+<td><code>legal.lead</code></td>
+<td>Quản lý pháp lý — soạn workflow pháp lý, duyệt công việc</td>
+</tr>
+<tr>
+<td><code>legal.operator</code></td>
+<td>Nhân viên pháp lý — tạo công việc pháp lý, xem báo cáo</td>
+</tr>
+<tr>
+<td><code>legal.approver</code></td>
+<td>Người duyệt pháp lý — duyệt công việc pháp lý, xem chính sách</td>
+</tr>
+<tr>
+<td><code>legal.auditor</code></td>
+<td>Kiểm toán pháp lý — xem báo cáo pháp lý, nhật ký audit</td>
+</tr>
+</tbody>
+</table>
+
+<h3>Ma trận 33 quyền chính</h3>
+
+<p>Hệ thống quản lý 33 quyền riêng biệt. Mỗi quyền có thể được gán cho một bộ vai trò cụ thể. Dưới đây là những quyền chính nhất:</p>
+
+<table class="ref">
+<thead>
+<tr>
+<th>Quyền</th>
+<th>Mô tả</th>
+<th>Vai trò mặc định</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td colspan="3"><b>Chỉ báo &amp; báo cáo (Metrics, Goals, Diagnosis)</b></td>
+</tr>
+<tr>
+<td><code>metrics.read</code></td>
+<td>Xem value-metrics (ROI, hiệu suất)</td>
+<td>Finance: Lead, Op, Appr, Aud; Admin</td>
+</tr>
+<tr>
+<td><code>metrics.write</code></td>
+<td>Sửa ROI assumptions trong metrics</td>
+<td>Finance Lead; Admin</td>
+</tr>
+<tr>
+<td><code>goals.read</code></td>
+<td>Xem mục tiêu (goals)</td>
+<td>Finance: Lead, Op, Appr, Aud; Admin</td>
+</tr>
+<tr>
+<td><code>goals.write</code></td>
+<td>Tạo / sửa mục tiêu</td>
+<td>Finance Lead; Admin</td>
+</tr>
+<tr>
+<td><code>diagnosis.read</code></td>
+<td>Xem chẩn đoán bottleneck</td>
+<td>Finance: Lead, Op, Appr, Aud; Admin</td>
+</tr>
+<tr>
+<td><code>diagnosis.write</code></td>
+<td>Refresh snapshot chẩn đoán</td>
+<td>Finance Lead; Admin</td>
+</tr>
+<tr>
+<td colspan="3"><b>Công việc &amp; Hộp thư (Inbox)</b></td>
+</tr>
+<tr>
+<td><code>inbox.read</code></td>
+<td>Xem hộp thư công việc</td>
+<td>Finance: Lead, Op, Appr, Aud; Admin</td>
+</tr>
+<tr>
+<td><code>inbox.write</code></td>
+<td>Tạo / sửa / claim / hoàn tất công việc</td>
+<td>Finance: Lead, Op, Appr; Admin</td>
+</tr>
+<tr>
+<td><code>approvals.inbox_read</code></td>
+<td>Xem hộp thư phê duyệt (legacy)</td>
+<td>Finance: Lead, Appr; Admin</td>
+</tr>
+<tr>
+<td colspan="3"><b>Xây dựng Workflow &amp; Agent</b></td>
+</tr>
+<tr>
+<td><code>builder.publish</code></td>
+<td>Publish / dry-run workflow draft</td>
+<td>Workflow Publish, Builder Finance, Builder Tax; Admin</td>
+</tr>
+<tr>
+<td><code>builder_v3.assist</code></td>
+<td>Trợ lý builder v3 (explain / validate / suggest)</td>
+<td>Workflow Publish, Builder Finance, Builder Tax; Admin</td>
+</tr>
+<tr>
+<td><code>mcp.invoke</code></td>
+<td>Gọi MCP (catalog + rpc)</td>
+<td>Builder Finance, Builder Tax, Finance Lead, Op; Admin</td>
+</tr>
+<tr>
+<td><code>agent_type.propose</code></td>
+<td>Đề xuất loại agent mới</td>
+<td>Builder Finance, Builder Tax, Finance Lead, Op; Admin</td>
+</tr>
+<tr>
+<td><code>agent_type.review</code></td>
+<td>Duyệt / từ chối đề xuất agent-type</td>
+<td>Finance Approver; Admin</td>
+</tr>
+<tr>
+<td><code>agent_type.list</code></td>
+<td>Liệt kê tất cả đề xuất agent-type</td>
+<td>Builder, Finance Lead, Op, Appr; Admin</td>
+</tr>
+<tr>
+<td colspan="3"><b>Đội nhóm AI (Teams)</b></td>
+</tr>
+<tr>
+<td><code>teams.list</code></td>
+<td>Liệt kê AI team drafts (chỉ xem của mình)</td>
+<td>Tất cả vai trò (quản lý theo chủ sở hữu)</td>
+</tr>
+<tr>
+<td colspan="3"><b>Chính sách &amp; Quản trị</b></td>
+</tr>
+<tr>
+<td><code>policy.read</code></td>
+<td>Xem policy + quyết định policy</td>
+<td>Finance: Lead, Appr, Aud; Admin</td>
+</tr>
+<tr>
+<td><code>domain_pack.review</code></td>
+<td>Duyệt domain-pack</td>
+<td>Finance Approver; Admin</td>
+</tr>
+<tr>
+<td><code>cross_domain.run</code></td>
+<td>Khởi chạy run cross-domain</td>
+<td>Finance: Lead, Op, Appr; Admin</td>
+</tr>
+<tr>
+<td colspan="3"><b>Kiểm toán &amp; Ghi chép</b></td>
+</tr>
+<tr>
+<td><code>audit.read</code></td>
+<td>Xem nhật ký audit</td>
+<td>Finance: Aud, Lead; Admin</td>
+</tr>
+<tr>
+<td><code>recording.manage</code></td>
+<td>Ghi / quản lý phiên ghi (recording library)</td>
+<td>Finance Lead; Admin</td>
+</tr>
+<tr>
+<td><code>uploads.preview</code></td>
+<td>Xem trước upload đối soát (CQT/BI)</td>
+<td>Finance: Lead, Op; Admin</td>
+</tr>
+<tr>
+<td colspan="3"><b>Dòng sự kiện theo thời gian thực (SSE)</b></td>
+</tr>
+<tr>
+<td><code>sse.run</code></td>
+<td>SSE: nhận sự kiện run</td>
+<td>Finance: Lead, Op, Appr, Aud; Admin</td>
+</tr>
+<tr>
+<td><code>sse.approvals</code></td>
+<td>SSE: nhận luồng phê duyệt</td>
+<td>Finance: Lead, Appr; Admin</td>
+</tr>
+<tr>
+<td colspan="3"><b>Quản trị hệ thống (chỉ Admin)</b></td>
+</tr>
+<tr>
+<td><code>admin_flags.manage</code></td>
+<td>Quản lý admin-flags</td>
+<td>Admin</td>
+</tr>
+<tr>
+<td><code>tenants.admin</code></td>
+<td>Quản trị tenant (công ty / chi nhánh)</td>
+<td>Admin</td>
+</tr>
+<tr>
+<td><code>domains.admin</code></td>
+<td>Quản trị domain / governance</td>
+<td>Admin</td>
+</tr>
+<tr>
+<td><code>agents.admin</code></td>
+<td>Quản trị danh sách agent</td>
+<td>Admin</td>
+</tr>
+<tr>
+<td><code>rbac.admin</code></td>
+<td>Quản trị ma trận RBAC</td>
+<td>Admin</td>
+</tr>
+<tr>
+<td><code>departments.admin</code></td>
+<td>Quản trị phòng ban</td>
+<td>Admin</td>
+</tr>
+<tr>
+<td><code>tools.admin</code></td>
+<td>Quản trị metadata công cụ</td>
+<td>Admin</td>
+</tr>
+<tr>
+<td><code>archetypes.admin</code></td>
+<td>Quản trị metadata archetype</td>
+<td>Admin</td>
+</tr>
+<tr>
+<td><code>capabilities.admin</code></td>
+<td>Quản trị catalog capability</td>
+<td>Admin</td>
+</tr>
+</tbody>
+</table>
+
+<h3>Hướng dẫn xem &amp; sửa ma trận RBAC</h3>
+
+<ol class="steps">
+<li>Đăng nhập với tài khoản <b>Quản trị viên</b>.</li>
+<li>Vào <b>Quản trị → RBAC</b>.</li>
+<li>Màn hình hiển thị bảng 17 vai trò × 33 quyền — mỗi ô thể hiện liệu vai trò đó có quyền đó hay không.</li>
+<li>Để <b>thêm quyền</b> cho một vai trò: nhấn ô tương ứng để đánh dấu.</li>
+<li>Để <b>gỡ quyền</b>: nhấn lại ô để bỏ đánh dấu (ngoại trừ admin-class permissions luôn giữ <code>platform.admin</code>).</li>
+<li>Nhấn <b>Lưu</b> để cập nhật. Thay đổi có hiệu lực ngay, không cần khởi động lại.</li>
+</ol>
+
+<div class="callout role">
+<b>Quyền.</b> Chỉ <b>Quản trị viên</b> có thể truy cập và sửa ma trận RBAC.
+</div>
+
+<div class="callout warn">
+<b>Lưu ý.</b> Một số quyền được đánh dấu <b>admin-floor</b> — có nghĩa là vai trò <code>platform.admin</code> không thể bị xóa khỏi đó. Điều này đảm bảo quản trị viên không bao giờ vô tình tự khoá mình ra khỏi hệ thống.
+</div>
+
+<div class="callout tip">
+<b>Mẹo.</b> Khi thêm vai trò mới cho nhân viên, hãy xem bảng trên để chọn vai trò phù hợp. Ví dụ: nếu họ cần xem báo cáo nhưng không duyệt công việc, gán <code>finance.auditor</code> thay vì <code>finance.approver</code>.
+</div></section><section id="glossary" class="feature"><h2>Thuật ngữ (Glossary)</h2>
+<p class="meta">Vị trí: <b>Trợ giúp → Thuật ngữ</b> (hoặc <b>Cài đặt → Glossary</b>) · Đường dẫn <code>—</code> · Vai trò: <b>Tất cả người dùng</b> (đặc biệt Finance Lead, Phê duyệt, Kiểm toán, Quản trị viên)</p>
+<p class="lead">Bộ từ điển tham chiếu chính thức của AgentOps — giải thích ngắn gọn các thuật ngữ chính (Agent, Team, Run, Step, Domain Pack, Tenant, Phê duyệt, Ngưỡng, Vault, RBAC, CASAN…) để bạn đọc tài liệu, đào tạo nhân viên mới và làm việc với hệ thống một cách thống nhất.</p>
+
+<h3>Tra cứu nghĩa của một thuật ngữ</h3>
+<ol class="steps">
+<li>Mở phần Thuật ngữ: nhấn icon <b>Trợ giúp / Glossary</b> (nếu có) hoặc vào <b>Cài đặt → Glossary</b>.</li>
+<li>Gõ từ khóa vào ô <b>Tìm kiếm</b> để lọc nhanh, hoặc cuộn danh sách <b>Thuật ngữ</b>.</li>
+<li>Đọc phần <b>Định nghĩa</b> (1-2 câu) và <b>Ví dụ</b> để hiểu ngữ cảnh sử dụng.</li>
+<li>Nhấn vào <b>Thuật ngữ liên quan</b> để mở các khái niệm có quan hệ (ví dụ: Agent Instance ↔ Agent Type).</li>
+</ol>
+
+<h3>Hiểu quan hệ giữa các thành phần</h3>
+<ol class="steps">
+<li>Xem sơ đồ phân cấp: <b>Agent Type → Agent Instance → Workflow → Run → Step</b>.</li>
+<li>Tra cứu để hiểu mối liên hệ <b>Domain Pack ↔ Tenant ↔ Principal</b>.</li>
+<li>Ghi nhớ ba "cánh cửa" kiểm soát: <b>Session Vault</b>, <b>Redactor</b> và <b>Governance Gate</b>.</li>
+</ol>
+
+<h3>Dùng để đào tạo nhân viên mới</h3>
+<ol class="steps">
+<li>Dùng Thuật ngữ làm tài liệu tham khảo chính thức khi onboarding.</li>
+<li>Liên kết trang Thuật ngữ vào wiki / tài liệu onboarding của công ty.</li>
+<li>Dùng nút <b>Print / Export</b> để xuất Glossary ra PDF/markdown, chiếu slide các term chính trong buổi training đầu tiên.</li>
+</ol>
+
+<h3>Các điều khiển trên màn hình</h3>
+<table class="ref">
+<thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
+<tbody>
+<tr><td><b>Glossary (Thuật ngữ)</b></td><td>Danh sách kèm định nghĩa của tất cả thuật ngữ chính trong hệ thống.</td></tr>
+<tr><td><b>Tìm kiếm</b></td><td>Lọc nhanh thuật ngữ theo từ khóa.</td></tr>
+<tr><td><b>Định nghĩa</b></td><td>Giải thích ngắn (1-2 câu) cho mỗi thuật ngữ.</td></tr>
+<tr><td><b>Ví dụ</b></td><td>Ngữ cảnh hoặc ví dụ thực tế khi dùng thuật ngữ.</td></tr>
+<tr><td><b>Thuật ngữ liên quan</b></td><td>Liên kết tới các term có quan hệ (ví dụ: Agent Instance ↔ Agent Type).</td></tr>
+<tr><td><b>Print / Export</b></td><td>Xuất Glossary dạng PDF hoặc markdown để dùng cho training.</td></tr>
+</tbody>
+</table>
+
+<h3>Một số thuật ngữ cốt lõi</h3>
+<table class="ref">
+<thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
+<tbody>
+<tr><td><b>Agent Type</b></td><td>Khuôn mẫu (template) nền tảng của một loại agent.</td></tr>
+<tr><td><b>Agent Instance</b></td><td>Cấu hình cụ thể của người dùng từ một Agent Type (trên UI gọi là "đồng đội").</td></tr>
+<tr><td><b>Workflow</b></td><td>Sơ đồ (DAG) kết nối một hoặc nhiều Agent Instance.</td></tr>
+<tr><td><b>Run</b></td><td>Một lần thực thi của workflow (lần chạy).</td></tr>
+<tr><td><b>Step</b></td><td>Một node / một lần thực thi của agent trong một Run.</td></tr>
+<tr><td><b>Domain Pack</b></td><td>Module dọc theo nghiệp vụ (ví dụ: tax, hr, bank).</td></tr>
+<tr><td><b>Tenant</b></td><td>Đơn vị / pháp nhân sử dụng hệ thống.</td></tr>
+<tr><td><b>Principal</b></td><td>Ngữ cảnh danh tính lấy từ JWT (user_id, roles, tenant, domains) — dùng cho RBAC &amp; audit.</td></tr>
+<tr><td><b>Session Vault</b></td><td>Kho mã hóa lưu thông tin đăng nhập (credentials) — không ai, kể cả admin, đọc được.</td></tr>
+<tr><td><b>Governance Gate</b></td><td>Điểm kiểm tra chính sách trong workflow (ví dụ: bắt buộc phê duyệt nếu số tiền vượt ngưỡng).</td></tr>
+<tr><td><b>Phê duyệt (Approval)</b></td><td>Hành động duyệt hoặc từ chối một yêu cầu.</td></tr>
+<tr><td><b>Escalation</b></td><td>Đẩy yêu cầu lên cấp cao hơn khi vượt ngưỡng (thường là chi phí / rủi ro).</td></tr>
+<tr><td><b>Delegation Level (L0-L5)</b></td><td>Cấp độ tự chủ của agent theo CASAN — L0 chỉ quan sát, L5 tự chủ hoàn toàn.</td></tr>
+<tr><td><b>RBAC</b></td><td>Phân quyền theo vai trò — quyết định ai được làm gì.</td></tr>
+<tr><td><b>CASAN</b></td><td>Khung đánh giá mức trưởng thành của workflow (Capability, Autonomy, Safety, Accountability, Neutrality).</td></tr>
+</tbody>
+</table>
+
+<div class="callout tip"><b>Mẹo.</b> Các thuật ngữ chia làm 2 nhóm dễ nhớ: (1) <b>Cấu trúc / Kiến trúc</b> — Agent, Workflow, Run, Step, Domain Pack, Tenant; và (2) <b>Kiểm soát / Bảo mật</b> — Principal, Redactor, Session Vault, Governance Gate, RBAC, CASAN.</div>
+
+<div class="callout tip"><b>Mẹo.</b> Phân biệt ba khái niệm dễ lẫn: <b>Agent Type</b> là khuôn mẫu nền tảng, còn <b>Agent Instance</b> là cấu hình cụ thể của bạn. <b>Workflow</b> nối nhiều Agent Instance, <b>Run</b> là một lần chạy, <b>Step</b> là một node trong lần chạy đó.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Đừng nhầm <b>Domain Pack</b> (module dọc theo nghiệp vụ: tax, hr, bank) với <b>Domain</b> (lĩnh vực / đơn vị kinh doanh). Đây là hai khái niệm khác nhau.</div>
+
+<div class="callout warn"><b>Lưu ý.</b> Bản dịch Anh - Việt đôi khi không tương ứng 1:1 (ví dụ "Run" có nơi gọi "Lần thực hiện", có nơi gọi "Lần chạy"; "Agent Instance" trên UI hiển thị là "đồng đội"). Hãy luôn dùng bản dịch chính thức trong Glossary để giữ thống nhất.</div>
+
+<div class="callout role"><b>Quyền.</b> <b>CASAN</b> và <b>Delegation Level (L0-L5)</b> là khung quản trị nâng cao. Đa số người dùng cuối không cần biết chi tiết — chỉ cần hiểu Delegation Level quyết định mức tự chủ (autonomy) mà agent được phép thực hiện.</div></section></div></main>
+  <footer>
+    AgentOps — Sổ tay Hướng dẫn Sử dụng · Tài liệu nội bộ FPT Retail · Sinh tự động từ mã nguồn, đối chiếu hành vi thực tế của ứng dụng.
+  </footer>
+</div>
+</body>
+</html>

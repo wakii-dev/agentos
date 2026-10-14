@@ -1,0 +1,33 @@
+# ATLAS Detection Rule: AML.T0051 — LLM Prompt Injection
+# Triggers on prompt_guardrail block events
+title: ATLAS T0051 - Prompt Injection Detected
+id: atlas-t0051-prompt-injection
+status: production
+level: high
+description: Detects prompt injection attempts blocked by guardrail
+references:
+  - https://atlas.mitre.org/techniques/AML.T0051
+logsource:
+  product: agentops
+  service: prompt_guardrail
+detection:
+  selection:
+    event_type: "guardrail.blocked"
+    reason|contains:
+      - "direct_injection"
+      - "indirect_injection"
+  condition: selection
+  timeframe: 5m
+  threshold:
+    count: 3
+    field: tenant_id
+fields:
+  - tenant_id
+  - agent_id
+  - reason
+  - payload_hash
+falsepositives:
+  - Security testing / red-team exercises (exclude via tag)
+tags:
+  - atlas.t0051
+  - severity.high

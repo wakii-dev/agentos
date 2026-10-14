@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Security Assessment 2026-06-01 · AgentOps</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f7; --paper: #ffffff; --paper-2: #fafafb;
+    --ink: #1d1d1f; --ink-2: #2c2c2e; --muted: #6e6e73;
+    --line: #d2d2d7; --line-soft: #e5e5ea;
+    --accent: #007a78; --accent-soft: #eaf6f5;
+    --ok: #166534; --ok-bg: #dcfce7; --warn: #92400e; --warn-bg: #fef3c7;
+    --err: #991b1b; --err-bg: #fee2e2; --info: #1e40af; --info-bg: #dbeafe;
+    --p0: #991b1b; --p0-bg: #fee2e2; --p1: #9a3412; --p1-bg: #ffedd5;
+    --p2: #92400e; --p2-bg: #fef3c7; --p3: #1e40af; --p3-bg: #dbeafe;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111113; --paper: #1c1c1e; --paper-2: #2c2c2e;
+      --ink: #f5f5f7; --ink-2: #e5e5e7; --muted: #98989d;
+      --line: #3a3a3c; --line-soft: #2c2c2e; --accent: #00b3b0; --accent-soft: #0d2e2d;
+      --ok: #4ade80; --ok-bg: #052e16; --warn: #fbbf24; --warn-bg: #451a03;
+      --err: #f87171; --err-bg: #450a0a; --info: #60a5fa; --info-bg: #172554;
+      --p0: #f87171; --p0-bg: #450a0a; --p1: #fb923c; --p1-bg: #431407;
+      --p2: #fbbf24; --p2-bg: #451a03; --p3: #60a5fa; --p3-bg: #172554;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 56px 32px 96px; }
+  .eyebrow { text-transform: uppercase; letter-spacing: 0.08em; font-size: 12px; font-weight: 600; color: var(--accent); margin-bottom: 8px; }
+  h1 { font-size: 38px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 16px; line-height: 1.1; }
+  .lede { font-size: 18px; color: var(--ink-2); max-width: 860px; margin: 0; }
+  .meta { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line-soft); font-size: 14px; color: var(--muted); }
+  .meta strong { color: var(--ink); font-weight: 600; margin-right: 6px; }
+  section { margin-top: 48px; }
+  h2 { font-size: 25px; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line-soft); }
+  h3 { font-size: 17px; font-weight: 600; margin: 26px 0 10px; }
+  p, li { color: var(--ink-2); }
+  ul, ol { padding-left: 22px; margin: 0 0 14px; }
+  code { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line-soft); color: var(--ink); word-break: break-word; }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .card { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 14px; padding: 22px 26px; margin: 16px 0; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+  .card.crit { border-left: 4px solid var(--p0); }
+  .badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+  .b-ok { background: var(--ok-bg); color: var(--ok); } .b-warn { background: var(--warn-bg); color: var(--warn); } .b-info { background: var(--info-bg); color: var(--info); }
+  .p0 { background: var(--p0-bg); color: var(--p0); } .p1 { background: var(--p1-bg); color: var(--p1); }
+  .p2 { background: var(--p2-bg); color: var(--p2); } .p3 { background: var(--p3-bg); color: var(--p3); }
+  .done { color: var(--ok); font-weight: 600; } .open { color: var(--warn); font-weight: 600; }
+  @media print {
+    :root {
+      color-scheme: light;
+      --bg: #ffffff; --paper: #ffffff; --paper-2: #fafafb;
+      --ink: #1d1d1f; --ink-2: #2c2c2e; --muted: #6e6e73;
+      --line: #d2d2d7; --line-soft: #e5e5ea; --accent: #007a78; --accent-soft: #eaf6f5;
+      --ok: #166534; --ok-bg: #dcfce7; --warn: #92400e; --warn-bg: #fef3c7;
+      --err: #991b1b; --err-bg: #fee2e2; --info: #1e40af; --info-bg: #dbeafe;
+      --p0: #991b1b; --p0-bg: #fee2e2; --p1: #9a3412; --p1-bg: #ffedd5;
+      --p2: #92400e; --p2-bg: #fef3c7; --p3: #1e40af; --p3-bg: #dbeafe;
+    }
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    @page { size: A4; margin: 14mm 12mm; }
+    html, body { background: #fff; }
+    .wrap { max-width: none; padding: 0; }
+    .card, .pill, .verdict { break-inside: avoid; }
+    tr, .finding-h { break-inside: avoid; }
+    h2 { break-after: avoid; }
+    section { margin-top: 28px; }
+  }
+  .finding-h { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font-size: 17px; font-weight: 700; }
+  .kv { font-size: 13px; color: var(--muted); margin: 2px 0; }
+  .kv strong { color: var(--ink-2); font-weight: 600; }
+  .verdict { background: var(--p0-bg); border: 1px solid var(--p0); border-radius: 14px; padding: 18px 22px; margin: 24px 0; }
+  .verdict strong { color: var(--p0); }
+  .scoreboard { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
+  .pill { flex: 1; min-width: 120px; background: var(--paper); border: 1px solid var(--line-soft); border-radius: 12px; padding: 14px 18px; text-align: center; }
+  .pill .n { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+  .pill .l { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-top: 4px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--line-soft); }
+  footer { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--line-soft); font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Security Assessment · Architect Board</div>
+    <h1>AgentOps — Security Assessment</h1>
+    <p class="lede">Đánh giá bảo mật toàn diện do một <em>Security Architect Board</em> gồm 4 chuyên gia thực hiện song song trên 4 domain: AuthZ &amp; Multi-tenant, AI/LLM &amp; PII, Infra/Supply-chain, và Application Security. Read-only audit ở mức code, mọi finding có file:line + remediation cụ thể.</p>
+    <div class="meta">
+      <span><strong>Slug</strong> security-assessment-2026-06-01</span>
+      <span><strong>Date</strong> 2026-06-01</span>
+      <span><strong>Board</strong> 4 architects (opus)</span>
+      <span><strong>Scope</strong> services/api · services/runtime · services/ui · infra · CI</span>
+      <span><strong>Method</strong> read-only, code-level</span>
+    </div>
+  </header>
+
+  <section>
+    <h2>Board Verdict</h2>
+    <div class="verdict">
+      <p style="margin:0 0 6px"><strong>⛔ KHÔNG ĐỦ ĐIỀU KIỆN SHIP PROD</strong></p>
+      <p style="margin:0">Kiến trúc nền (tenant-from-token, fail-closed RBAC, SessionVault ownership model, SQL parameterized, CORS restrictive) <strong>thiết kế tốt</strong>. Các lỗ hổng nghiêm trọng đến từ <em>áp dụng pattern không nhất quán</em> + <em>secrets thật bị commit vào git</em> — không phải lỗi thiết kế. Có 5 phát hiện P0 chặn ship, cần xử lý theo roadmap bên dưới.</p>
+    </div>
+    <div class="scoreboard">
+      <div class="pill"><div class="n" style="color:var(--p0)">5</div><div class="l">P0 · Critical</div></div>
+      <div class="pill"><div class="n" style="color:var(--p1)">8</div><div class="l">P1 · High</div></div>
+      <div class="pill"><div class="n" style="color:var(--p2)">6</div><div class="l">P2 · Medium</div></div>
+      <div class="pill"><div class="n" style="color:var(--p3)">3</div><div class="l">P3 · Low</div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Cross-cutting Root Causes</h2>
+    <ol>
+      <li><strong>Secrets sống bị commit vào git</strong> — vi phạm chính §6 của quy trình nội bộ. 3 nhóm credential thật, đang vận hành, nằm trong file git-tracked (đã xác nhận bằng <code>git ls-files</code>).</li>
+      <li><strong>Guardrail enforce ở caller, không ở gateway</strong> — redaction PII, injection defense, rate limit, tenant scoping đều theo kiểu "ai nhớ thì làm". Bất kỳ code path nào quên là leak/bypass. Đây là thiết kế <em>fail-open</em>.</li>
+      <li><strong>Một lỗ rò → lộ toàn bộ</strong> — path traversal (P0-3) đọc được biến môi trường, mà env chứa đúng <code>ANTHROPIC_API_KEY</code> / <code>AGENTOPS_VAULT_KEY</code> / DB DSN. Hai P0 cộng hưởng thành thảm họa.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>P0 — Critical (block ship)</h2>
+
+    <div class="card crit">
+      <div class="finding-h"><span class="badge p0">P0-1</span> Live secrets committed vào git</div>
+      <div class="kv"><strong>File:</strong> <code>infra/helm/agentops-worker/values.yaml:21-37</code>, <code>agentops-api/values.yaml:60</code>, <code>infra/keycloak/realm-export.json:105,127,151</code></div>
+      <div class="kv"><strong>Loại:</strong> Keycloak per-chain client secrets · Fernet vault key (<code>AGENTOPS_VAULT_KEY</code>) · MinIO root creds (<code>minioadmin/minioadmin12345</code>)</div>
+      <div class="kv"><strong>Khai thác:</strong> Ai có repo read → mint token per-chain (phá tenant isolation FPTShop/Long Châu), giải mã <em>mọi</em> session vault, truy cập object store chứa dữ liệu tài chính.</div>
+      <div class="kv"><strong>Fix:</strong> <span class="tag">INCIDENT</span> Rotate NGAY cả 3 nhóm tại provider → <code>git filter-repo</code> + force-push-with-lease. Chuyển sang ExternalSecret (mirror pattern API đã làm). Thêm deploy-guard từ chối known-leaked value.</div>
+    </div>
+
+    <div class="card crit">
+      <div class="finding-h"><span class="badge p0">P0-2</span> Cross-tenant IDOR trên <code>/workflows/*</code></div>
+      <div class="kv"><strong>File:</strong> <code>services/api/routes_workflows.py:91-228</code></div>
+      <div class="kv"><strong>Mô tả:</strong> Bảng <code>workflows</code> không có cột tenant; mọi endpoint dùng <code>WHERE id=%s</code> không scope tenant; <code>list_workflows</code> trả về workflow của <em>tất cả</em> tenant.</div>
+      <div class="kv"><strong>Khai thác:</strong> FPTShop <code>finance.operator</code> đọc/sửa/xoá/publish workflow của Long Châu (ID enumerable, lại còn được <code>list</code> phát ra). Vi phạm trực tiếp ranh giới pháp lý hard-isolation.</div>
+      <div class="kv"><strong>Fix:</strong> Thêm cột <code>tenant</code> vào <code>workflows</code> + <code>workflow_versions</code>; populate từ <code>tenant_of(p)</code> lúc create; thêm <code>AND tenant=%s</code> mọi SELECT/UPDATE/DELETE; filter <code>list_workflows</code> theo tenant (mirror <code>_assert_run_tenant</code> ở <code>routes_runs_views.py:185</code>).</div>
+    </div>
+
+    <div class="card crit">
+      <div class="finding-h"><span class="badge p0">P0-3</span> Path traversal → arbitrary file read</div>
+      <div class="kv"><strong>File:</strong> <code>services/api/app.py:215-245</code> → <code>services/runtime/preview.py:33,107-110</code></div>
+      <div class="kv"><strong>Mô tả:</strong> <code>UploadPreviewRequest.cqt_files/bi_file</code> nhận path string thô từ body, đưa thẳng vào <code>Path(...)</code> + pandas read. Không bind <code>UPLOAD_DIR/username</code>, không reject <code>..</code>/absolute (endpoint <code>/uploads</code> làm đúng, preview bỏ qua).</div>
+      <div class="kv"><strong>Khai thác:</strong> <code>POST {"bi_file":"/proc/self/environ"}</code> → đọc <code>ANTHROPIC_API_KEY</code>, vault key, DB DSN từ env; đọc file upload của tenant khác.</div>
+      <div class="kv"><strong>Fix:</strong> Resolve mỗi input dưới <code>(UPLOAD_DIR/p.username).resolve()</code>, reject nếu escape root hoặc không phải file. Tốt hơn: nhận <code>upload_id</code> token, resolve server-side.</div>
+    </div>
+
+    <div class="card crit">
+      <div class="finding-h"><span class="badge p0">P0-4</span> PII thật gửi thẳng LLM (<code>/ai/chat</code>)</div>
+      <div class="kv"><strong>File:</strong> <code>services/api/routes_ai.py:358-393</code></div>
+      <div class="kv"><strong>Mô tả:</strong> <code>body.message</code>/<code>body.history</code> forward verbatim, không Redactor, không <code>is_blocked()</code>, không <code>dataset_kind</code>. <span class="tag">OWASP LLM06 / LLM01</span></div>
+      <div class="kv"><strong>Khai thác:</strong> User dán hoá đơn/MST/tên KH thật → identity gửi không mask tới Anthropic + prompt cache. Chat cũng là bề mặt injection cao nhất nhưng zero guardrail.</div>
+      <div class="kv"><strong>Fix:</strong> <span class="tag">GATEWAY</span> Bắt buộc <code>redaction_policy</code> + <code>is_blocked()</code> bên trong <code>LLMService.complete()</code> (fail-closed) — đóng luôn P0-5/P1 indirect injection ở cùng chỗ thay vì tin từng caller.</div>
+    </div>
+
+    <div class="card crit">
+      <div class="finding-h"><span class="badge p0">P0-5</span> SSRF + thiếu HITL/authz lúc tool chạy</div>
+      <div class="kv"><strong>File:</strong> <code>services/runtime/browser_worker.py:395</code>, <code>builtin_tools.py:18-43</code>, <code>services/api/_recording_shared.py:24</code> → <code>browser_session.py:111</code></div>
+      <div class="kv"><strong>Mô tả:</strong> <code>page.goto(url)</code> / <code>http_fetch</code> nhận URL tuỳ ý, không allowlist, không chặn private/link-local IP. <code>requires_approval</code>/<code>dry_run</code> chỉ enforce lúc <em>author DSL</em>, không lúc tool <em>chạy</em>. Cookie từ SessionVault được đính kèm. <span class="tag">OWASP LLM08 / API7-SSRF</span></div>
+      <div class="kv"><strong>Khai thác:</strong> Injected content → fetch <code>http://169.254.169.254/latest/meta-data/</code> hoặc internal service → exfil cloud-metadata / session cookie.</div>
+      <div class="kv"><strong>Fix:</strong> Egress allowlist (https-only, reject RFC1918/loopback/link-local/metadata sau DNS resolve, chặn redirect tới private IP) trước mọi <code>goto</code>/<code>fetch</code>; gate tool state-changing qua <code>PolicyEngine.evaluate()</code> trả <code>escalate</code> lúc execution.</div>
+    </div>
+  </section>
+
+  <section>
+    <h2>P1 — High (trước prod)</h2>
+    <table>
+      <tr><th>ID</th><th>Lỗ hổng</th><th>File:line</th><th>Fix tóm tắt</th></tr>
+      <tr><td><span class="badge p1">P1-1</span></td><td>Tenant lấy từ request body + không role gate (notification escalation)</td><td><code>routes_notification.py:264-311</code></td><td><code>require_role("platform.admin")</code> + derive tenant từ token</td></tr>
+      <tr><td><span class="badge p1">P1-2</span></td><td>Indirect injection từ nội dung browser/KB không qua defense layer</td><td><code>browser_worker.py:411</code>, retrieval path</td><td>Chạy tool-output qua cùng defense + output validation</td></tr>
+      <tr><td><span class="badge p1">P1-3</span></td><td>Redaction regex-only; Presidio fail-open; span overlap; bỏ sót tên Latin/email/phone</td><td><code>runtime/ai/redactor.py:117-198</code></td><td>Presidio bắt buộc (fail-closed ở prod), thêm recognizer, merge span, <code>assert_no_leak</code> quét cả source fields</td></tr>
+      <tr><td><span class="badge p1">P1-4</span></td><td>Injection defense scrub-not-block (vẫn gửi prompt đã sửa); output validation không enforce</td><td><code>injection_defense.py:32</code>, <code>directive_parser.py:397</code></td><td>High-confidence injection → reject; enforce <code>validate_output</code></td></tr>
+      <tr><td><span class="badge p1">P1-5</span></td><td>Không rate limit trên <code>/auth/login</code>, <code>/ai/*</code>, replay/test-run</td><td><code>app.py:171</code>, <code>routes_ai.py</code>, <code>routes_recording_library.py:121</code></td><td><code>check_tenant_limit</code>: login per-IP, AI per-tenant ceiling thấp</td></tr>
+      <tr><td><span class="badge p1">P1-6</span></td><td>CI thiếu secret-scan/SAST/dep-scan/container-scan (lý do P0-1 lọt); pre-commit chỉ quét <code>.py</code></td><td><code>.gitlab-ci.yml</code>, <code>.githooks/pre-commit</code></td><td>Thêm gitleaks/semgrep/trivy/bandit <strong>blocking</strong>; pre-commit phủ cả <code>infra/</code> YAML</td></tr>
+      <tr><td><span class="badge p1">P1-7</span></td><td>Worker pod chạy root, không securityContext (giữ vault key + client secrets)</td><td><code>agentops-worker/templates/deployment.yaml</code></td><td>Mirror hardening API (runAsNonRoot, drop ALL caps, RO rootfs, seccomp)</td></tr>
+      <tr><td><span class="badge p1">P1-8</span></td><td>Default creds Postgres/Keycloak (<code>admin/admin</code>) + Keycloak TLS off; thiếu negative JWT tests</td><td>bootstrap values; <code>tests/test_auth.py</code></td><td>Strong creds; bật TLS non-local; thêm test reject alg=none/tamper/expiry/aud</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>P2 / P3 — Medium / Low (trong sprint)</h2>
+    <table>
+      <tr><th>ID</th><th>Lỗ hổng</th><th>File:line</th></tr>
+      <tr><td><span class="badge p2">P2-1</span></td><td>RBAC typo <code>platform_admin</code> ≠ <code>platform.admin</code> (latent fail-open)</td><td><code>cross_domain/rbac.py:30</code></td></tr>
+      <tr><td><span class="badge p2">P2-2</span></td><td>Rate-limit fail-open / per-process bypass khi Redis down + multi-replica</td><td><code>_teams_rate_limit.py:39</code>, <code>rate_limiter.py:58</code></td></tr>
+      <tr><td><span class="badge p2">P2-3</span></td><td>Exception detail leak ra client (pandas/boto/JWT internals)</td><td><code>app.py:238</code>, <code>auth.py:281,341</code>, <code>routes_recording_library.py:229</code></td></tr>
+      <tr><td><span class="badge p2">P2-4</span></td><td>Vault không có key-rotation; fallback base64 (no-crypto); tenant <code>__legacy__</code> rộng</td><td><code>session_vault.py:58-74</code></td></tr>
+      <tr><td><span class="badge p2">P2-5</span></td><td>Floating deps (<code>&gt;=</code>/<code>^</code>), không lockfile Python → build không reproducible</td><td><code>requirements.txt</code>, <code>package.json</code></td></tr>
+      <tr><td><span class="badge p2">P2-6</span></td><td>Test ATLAS còn <code>assert True</code> placeholder; thiếu test PII-leak/SSRF/e2e injection; <code>dataset_gate</code> mismatch 500 chat</td><td><code>tests/security/test_atlas_techniques.py</code>, <code>dataset_gate.py:18</code></td></tr>
+      <tr><td><span class="badge p3">P3-1</span></td><td>JWT trong <code>localStorage</code> + token trong URL query (<code>?t=</code>/<code>?token=</code>) → log/Referer leak</td><td><code>ui/src/lib/api.ts:57</code>, <code>auth.py:318-354</code>, <code>routes_recording.py:135</code></td></tr>
+      <tr><td><span class="badge p3">P3-2</span></td><td><code>current_principal_or_token</code> bỏ phân loại service-principal</td><td><code>auth.py:347-354</code></td></tr>
+      <tr><td><span class="badge p3">P3-3</span></td><td><code>minio:latest</code> trong dev compose; marketplace dùng <code>p.tenant_id</code> không fail-closed</td><td><code>docker-compose.dev.yml:20</code>, <code>routes_marketplace.py:83</code></td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Done Well (giữ làm chuẩn)</h2>
+    <ul>
+      <li><span class="badge b-ok">SECURE</span> <code>tenant_of()</code> fail-closed (403 <code>NO_TENANT</code>, không username fallback) — áp dụng đúng trên runs/sessions/recording/teams.</li>
+      <li><span class="badge b-ok">SECURE</span> JWT verification: RS256-pinned, JWKS-backed, <code>aud</code>+<code>iss</code> verified, không chấp nhận <code>alg=none</code>.</li>
+      <li><span class="badge b-ok">SECURE</span> <code>require_role</code> validate closed-set <code>VALID_ROLES</code> lúc import → typo crash boot thay vì 403 ngầm.</li>
+      <li><span class="badge b-ok">SECURE</span> SQL parameterized toàn bộ — mọi f-string SQL chỉ nội suy tên cột whitelist, value luôn qua bind param.</li>
+      <li><span class="badge b-ok">SECURE</span> CORS explicit origin/methods/headers — không có wildcard + credentials.</li>
+      <li><span class="badge b-ok">SECURE</span> SessionVault ownership + tenant gate fail-closed; de-tokenization map chỉ in-memory server-side, không bao giờ gửi model.</li>
+      <li><span class="badge b-ok">SECURE</span> Audit log chỉ lưu hash/token-count, không lưu raw prompt/PII; DSL authoring strip model-supplied permissions.</li>
+      <li><span class="badge b-ok">SECURE</span> API deployment hardened (runAsNonRoot, RO rootfs, drop caps, seccomp, NetworkPolicy, resource limits); <code>DEV_AUTH</code> force-off ở prod/staging.</li>
+      <li><span class="badge b-ok">SECURE</span> No <code>dangerouslySetInnerHTML</code>/<code>innerHTML</code> sink trong UI → React auto-escaping nguyên vẹn.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Remediation Roadmap</h2>
+    <table>
+      <tr><th>Phase</th><th>Nội dung</th><th>Findings</th><th>Ghi chú</th></tr>
+      <tr><td><strong>0 · Hôm nay</strong></td><td>Rotate 3 nhóm secret → scrub git history (filter-repo + force-push-with-lease)</td><td>P0-1</td><td class="open">Incident, không phải refactor. Làm trước mọi việc khác.</td></tr>
+      <tr><td><strong>1 · P0 còn lại</strong></td><td>workflow tenant column · path sanitize preview · redaction+guardrail vào <code>LLMService.complete()</code> · egress allowlist</td><td>P0-2…P0-5</td><td>P0-4 ở gateway đóng luôn P1-2/P1-4</td></tr>
+      <tr><td><strong>2 · P1</strong></td><td>CI security stages · worker hardening · rate limits · Presidio fail-closed · notification role gate</td><td>P1-1…P1-8</td><td>Trước prod</td></tr>
+      <tr><td><strong>3 · P2/P3</strong></td><td>Lockfiles · vault key rotation · test gaps · token storage · exception sanitize</td><td>P2/P3</td><td>Trong sprint</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Open Questions</h2>
+    <ul>
+      <li>Realm-export.json đã từng import vào UAT/prod chưa? Nếu rồi → các tài khoản seed password <code>demo</code> + client secret đang live ở đó, phải audit ngay.</li>
+      <li>Có nên chuyển toàn bộ SPA sang httpOnly + SameSite cookie (P3-1) hay giữ localStorage + thêm download token ngắn hạn riêng?</li>
+      <li>AGENTOPS_VAULT_KEY rotation: cần MultiFernet để re-encrypt blob cũ — backfill khi nào, downtime ra sao?</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>References</h2>
+    <ul>
+      <li>Board domain 1 — AuthZ &amp; Multi-tenant Isolation (8 findings)</li>
+      <li>Board domain 2 — AI/LLM &amp; PII Redaction (8 findings, OWASP LLM Top 10)</li>
+      <li>Board domain 3 — Infra / Supply-chain / Vault (9 findings)</li>
+      <li>Board domain 4 — Application Security (6 findings, OWASP API/Web Top 10)</li>
+      <li>Liên quan: <code>docs/specs/tenant-model-hardening.html</code>, <code>docs/specs/recording-session-auth-model.html</code></li>
+    </ul>
+  </section>
+
+  <footer>
+    Generated by Security Architect Board · 2026-06-01 · read-only assessment, no files modified during audit.
+    Severity: P0 critical (block ship) · P1 high (trước prod) · P2 medium · P3 low.
+  </footer>
+</div>
+</body>
+</html>

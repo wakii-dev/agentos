@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Phase 3 — DB Migration + CRUD API — SDD</title>
+<style>
+:root { --bg: #fafafa; --fg: #1d1d1f; --muted: #6e6e73; --border: #e5e5e7; --accent: #0071e3; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1d1d1f; --fg: #f5f5f7; --muted: #86868b; --border: #424245; --accent: #2997ff; } }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; background: var(--bg); color: var(--fg); line-height: 1.6; padding: 3rem 2rem; max-width: 900px; margin: 0 auto; }
+h1 { font-size: 2rem; font-weight: 700; margin-bottom: 0.5rem; }
+h2 { font-size: 1.4rem; font-weight: 600; margin: 2.5rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; }
+h3 { font-size: 1.1rem; font-weight: 600; margin: 1.5rem 0 0.5rem; }
+p, li { color: var(--fg); margin-bottom: 0.5rem; }
+code { background: var(--border); padding: 0.15em 0.4em; border-radius: 4px; font-size: 0.9em; }
+pre { background: var(--border); padding: 1rem; border-radius: 8px; overflow-x: auto; margin: 1rem 0; font-size: 0.85em; }
+table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--border); }
+th { font-weight: 600; color: var(--muted); font-size: 0.85em; text-transform: uppercase; }
+.meta { color: var(--muted); font-size: 0.9rem; margin-bottom: 2rem; }
+</style>
+</head>
+<body>
+<h1>Phase 3 — DB Migration + CRUD API</h1>
+<p class="meta">SDD • 2026-05-22 • AgentOps Platform</p>
+
+<h2>Context</h2>
+<p>AgentOps platform migrates from dual-driver (SQLite + PostgreSQL) to PostgreSQL-only for production, with a SQLite-backed TestStore for unit tests. Workflows move from file-based templates to database-backed CRUD. Agents gain config_json for instance-level configuration.</p>
+
+<h2>Requirements</h2>
+<ul>
+<li>Remove SQLite from production Store — PostgreSQL only via psycopg (sync)</li>
+<li>Migration script: add workflows/workflow_versions/workflow_schedules tables + extend agents</li>
+<li>Agents CRUD API: create/read/update/delete with config validation</li>
+<li>Workflows CRUD API: create/read/update/clone/publish/versions/delete</li>
+<li>Seed script: import templates/*.json into workflows table</li>
+<li>All 458+ existing tests must continue passing</li>
+</ul>
+
+<h2>Design Decisions</h2>
+<h3>Store Architecture</h3>
+<p><code>Store()</code> is now a factory function that returns <code>PgStore</code> for postgresql:// URLs or <code>TestStore</code> for anything else. Production code always uses PgStore. Tests use TestStore (SQLite-backed) for fast isolated execution.</p>
+
+<h3>SQL Dialect Handling</h3>
+<p>App.py writes SQL with <code>%s</code> placeholders (PostgreSQL style). TestStore's <code>_exec()</code> auto-converts <code>%s</code> → <code>?</code> for SQLite. Both stores expose <code>_json()</code> that returns the appropriate wrapper (psycopg.Json vs json.dumps string).</p>
+
+<h3>Migration Strategy</h3>
+<p>Phase 3 migration is idempotent (DO $$ blocks for ADD COLUMN IF NOT EXISTS, CREATE TABLE IF NOT EXISTS). Applied lazily at API boot via <code>ensure_phase3()</code>.</p>
+
+<h2>File Changes</h2>
+<table>
+<tr><th>File</th><th>Change</th></tr>
+<tr><td><code>services/runtime/store.py</code></td><td>Rewritten: Store factory + PgStore (PostgreSQL only)</td></tr>
+<tr><td><code>services/runtime/test_store.py</code></td><td>New: TestStore (SQLite-backed for tests)</td></tr>
+<tr><td><code>services/runtime/__init__.py</code></td><td>Updated docstring</td></tr>
+<tr><td><code>services/runtime/migrations_phase3.py</code></td><td>New: Phase 3 DDL + ensure_phase3()</td></tr>
+<tr><td><code>services/api/config.py</code></td><td>Default DB_URL → postgresql://, keep DB_PATH shim</td></tr>
+<tr><td><code>services/api/app.py</code></td><td>Workflows CRUD (DB-backed), Agents CRUD (DB-backed), Phase 3 migration boot</td></tr>
+<tr><td><code>scripts/seed_db.py</code></td><td>New: seed workflows + agents from templates</td></tr>
+<tr><td><code>services/tests/conftest.py</code></td><td>Updated for new Store architecture</td></tr>
+<tr><td><code>services/tests/test_phase3_crud.py</code></td><td>New: 19 tests for agents + workflows CRUD</td></tr>
+<tr><td><code>services/tests/test_agent_work_routes.py</code></td><td>Seed agents into DB for endpoint tests</td></tr>
+<tr><td><code>services/tests/test_phase4a_registry.py</code></td><td>Seed agents into DB for API test</td></tr>
+<tr><td><code>services/tests/uat/conftest.py</code></td><td>Seed workflows for UAT tests</td></tr>
+</table>
+
+<h2>Verification</h2>
+<pre>
+$ python -m pytest services/ -q --timeout=60
+478 passed, 29 skipped, 1 deselected
+
+$ AGENTOPS_DB_URL=sqlite:///tmp/seed_test.db python scripts/seed_db.py
+[seed_db] Seeded 8 workflows
+[seed_db] Seeded 14 agents
+</pre>
+
+<h2>API Endpoints</h2>
+<h3>Agents</h3>
+<table>
+<tr><th>Method</th><th>Path</th><th>Description</th></tr>
+<tr><td>GET</td><td>/agents</td><td>List all active agents with config_json</td></tr>
+<tr><td>GET</td><td>/agents/:id</td><td>Get single agent with full config</td></tr>
+<tr><td>POST</td><td>/agents</td><td>Create agent (name must start with 'An ', config validated)</td></tr>
+<tr><td>PUT</td><td>/agents/:id</td><td>Update agent fields</td></tr>
+<tr><td>PUT</td><td>/agents/:id/config</td><td>Update config_json only</td></tr>
+<tr><td>DELETE</td><td>/agents/:id</td><td>Soft-delete (status=archived)</td></tr>
+</table>
+
+<h3>Workflows</h3>
+<table>
+<tr><th>Method</th><th>Path</th><th>Description</th></tr>
+<tr><td>GET</td><td>/workflows</td><td>List all non-archived workflows from DB</td></tr>
+<tr><td>GET</td><td>/workflows/:id</td><td>Get workflow with definition_json</td></tr>
+<tr><td>POST</td><td>/workflows</td><td>Create new workflow</td></tr>
+<tr><td>PUT</td><td>/workflows/:id</td><td>Update workflow</td></tr>
+<tr><td>POST</td><td>/workflows/:id/clone</td><td>Clone workflow</td></tr>
+<tr><td>POST</td><td>/workflows/:id/publish</td><td>Publish + create version record</td></tr>
+<tr><td>GET</td><td>/workflows/:id/versions</td><td>List version history</td></tr>
+<tr><td>DELETE</td><td>/workflows/:id</td><td>Soft-delete (status=archived)</td></tr>
+</table>
+</body>
+</html>

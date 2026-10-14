@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan: Continuous Eval (drift gate) + spike MCP client (RAI)</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #1c2530; --muted: #5b6b7c;
+    --line: #dbe2e9; --accent: #0b6e99; --warn: #a8443c; --ok: #2f7a52;
+    --chip: #eef2f5; --code: #edf1f4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #10161c; --card: #171f28; --ink: #e4eaf0; --muted: #93a3b3;
+      --line: #2b3642; --accent: #52b4db; --warn: #e08a82; --ok: #5cb889;
+      --chip: #1f2933; --code: #202a34;
+    }
+  }
+  body { background: var(--bg); color: var(--ink); margin: 0;
+         font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+         font-size: 15.5px; line-height: 1.6; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { font-size: 1.7rem; line-height: 1.25; margin: 0 0 6px; letter-spacing: -0.01em; }
+  h2 { font-size: 1.2rem; margin: 2.2em 0 0.6em; }
+  h3 { font-size: 1.02rem; margin: 1.5em 0 0.4em; }
+  p { margin: 0 0 0.9em; }
+  .lede { color: var(--muted); font-size: 1.02rem; margin-bottom: 12px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 24px; }
+  .tag { background: var(--chip); border: 1px solid var(--line); border-radius: 99px;
+         padding: 2px 10px; font-size: 0.78rem; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+          padding: 16px 20px; margin: 14px 0; }
+  .card.warn { border-left: 3px solid var(--warn); }
+  .card h3 { margin-top: 0; }
+  code { background: var(--code); border-radius: 4px; padding: 0.1em 0.35em;
+         font-family: Consolas, "Cascadia Mono", Menlo, monospace; font-size: 0.85em; }
+  pre { background: var(--code); border: 1px solid var(--line); border-radius: 8px;
+        padding: 12px 14px; overflow-x: auto; font-size: 0.82rem; line-height: 1.5; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.88rem; margin: 10px 0 20px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .pri { font-weight: 700; white-space: nowrap; }
+  .p0 { color: var(--warn); } .p1 { color: var(--accent); } .p2 { color: var(--muted); }
+  ul, ol { margin: 0 0 1em; padding-left: 1.3em; }
+  li { margin-bottom: 4px; }
+  .footer { margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--line);
+            color: var(--muted); font-size: 0.85rem; }
+  .flow { font-family: Consolas, "Cascadia Mono", Menlo, monospace; font-size: 0.8rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Continuous Eval (drift gate) + spike MCP client (RAI)</h1>
+<p class="lede">Đóng khoảng trống Verification-runtime: golden-run eval chạy định kỳ canh model/prompt drift,
+kết quả trendable — và song song, spike MCP client đầu tiên nối bộ tool RAI có sẵn vào tool system của platform.</p>
+<div class="tags">
+  <span class="tag">2026-07-15</span>
+  <span class="tag">nhánh: feat/continuous-eval (off ci)</span>
+  <span class="tag">Track A: eval lane · Track B: MCP spike</span>
+  <span class="tag">nguồn: recon 3 explorer 15/07</span>
+</div>
+
+<div class="card">
+  <h3>TL;DR</h3>
+  <p>Gần như toàn bộ building block đã có sẵn nhưng đang rời rạc: <code>run_corpus --no-mock</code> đã biết
+  replay golden fact-pack qua đúng đường <code>generate_narrative</code> production; pipeline QA-scoring
+  (LLM judge → bảng <code>qa_scores</code>) hoàn chỉnh nhưng chỉ chạy on-demand; GitLab đã có sẵn pattern
+  scheduled-pipeline (4 job tiền lệ). Track A chỉ cần <em>nối</em> chúng: đưa eval gate về GitLab (hiện chỉ nằm
+  ở GitHub mirror — có thể đang không chạy ở đâu cả), thêm job nightly <code>--no-mock</code>, thêm bảng
+  <code>eval_results</code> cho trend, và lịch calibration in-cluster cho QA-scoring. Track B cắm SDK
+  <code>mcp</code> vào seam <code>binding.invoke_tool</code> — chỗ này được xây sẵn <em>chính xác cho việc này</em>
+  và hiện chưa có caller nào — với default fail-closed (risk high, L3, không vào default_tools).</p>
+</div>
+
+<div class="card warn">
+  <h3>⚠ Quyết định phải chốt trước khi commit bất cứ gì (Stage 0)</h3>
+  <ol>
+    <li><strong>655 file đang bị stage gỡ khỏi index</strong> (kiểu <code>git rm --cached</code> — file còn trên đĩa,
+      commit kế tiếp sẽ un-track), gồm <code>.gitlab-ci.yml</code>, <code>Makefile</code>, <code>pyproject.toml</code>,
+      toàn bộ <code>docs/</code>. Nếu là chủ đích (tách repo public?) thì plan này phải biết file nào còn được
+      version-control; nếu là tai nạn thì cần <code>git restore --staged</code> trước.</li>
+    <li><strong>Eval gate hiện có thể không chạy ở đâu cả:</strong> <code>run_corpus --all</code> và
+      <code>run_retrieval_eval --all</code> chỉ nằm trong <code>.github/workflows/ci.yml</code> (mirror phụ,
+      không xác minh được có chạy không) — không có trong <code>.gitlab-ci.yml</code> (CI chính, origin =
+      git2.fptshop.com.vn). Cần xác nhận GitHub mirror có sống không.</li>
+    <li><strong>Thông số MCP RAI:</strong> repo không có bất kỳ config/URL/transport nào của "RAI"
+      (trong repo, RAI chỉ là Responsible-AI checklist AIMS-RAI-001). Cần: endpoint, transport
+      (streamable HTTP / SSE / stdio?), auth (Keycloak token / API key / mTLS?), và vị trí mạng
+      (IP nội bộ sẽ bị NetworkPolicy chặn egress private-CIDR — cần exception).</li>
+    <li><strong>Nightly no-mock chạy bằng model nào:</strong> Anthropic API (cần masked CI variable) hay
+      endpoint tự host (ollama/vLLM — GitLab shared runner nhiều khả năng không với tới → phải chạy in-cluster).</li>
+  </ol>
+</div>
+
+<h2>1. Bối cảnh &amp; hiện trạng (đã recon 15/07)</h2>
+<ul>
+  <li><code>services/runtime/ai/eval/harness.py</code> + <code>run_corpus.py</code>: harness golden-corpus
+    grounding cho narrative, có sẵn 2 chế độ — <code>--mock</code> (deterministic, gate PR) và
+    <code>--no-mock</code> (gọi <code>generate_narrative</code> production = drift check thật).
+    Corpus tại <code>services/tests/eval_corpus/</code> (finance/tax/cross_domain + retrieval).
+    Kết quả chỉ in JSON ra stdout, <strong>không lưu đâu cả</strong>.</li>
+  <li><code>services/runtime/scoring/</code>: pipeline QA-scoring hội thoại hoàn chỉnh, LLM judge từng bước +
+    tổng điểm deterministic, sink vào bảng <code>qa_scores</code> (upsert idempotent) — nhưng
+    <strong>không có route/activity/schedule nào gọi</strong>. <code>qa_scoring_bakeoff.compute_calibration</code>
+    (MAE/agreement vs human golden) là metric drift dựng sẵn; human golden là PII, gitignore tại
+    <code>docs/requirements/ecom/</code> → không bao giờ đưa lên CI ngoài cluster.</li>
+  <li>Archetype <code>evaluator</code>: cả 3 eval_method (<code>llm_judge/golden_dataset/rule_based</code>)
+    đều là <strong>stub</strong> — chỉ có config schema, không có runtime. Không xây iteration đầu trên nó.</li>
+  <li>Scheduling có 2 tiền lệ: GitLab scheduled pipelines (<code>e2e-full</code>, <code>perf-gate</code>,
+    <code>chaos-weekly</code>, <code>redteam-24x7</code> — artifact pattern sẵn) và Temporal Schedules
+    in-platform (<code>temporal_schedule.py</code> + <code>workflow_schedules</code>). Không có k8s CronJob nào — đừng tạo pattern mới.</li>
+  <li>Tool system "MCP-shaped" nhưng đóng: <code>ToolRegistry</code> + descriptor validate theo
+    <code>mcp_schema.json</code> (risk_level, delegation L0–L5), gate deny-by-default tại
+    <code>binding.py</code>. <strong><code>invoke_tool()</code> chưa có caller nào — docstring nói rõ nó được
+    xây chờ "the FIRST executable tool (e.g. a future MCP tool)"</strong>. 3 builtin đều handler=None.
+    Chưa có MCP SDK trong dependency (httpx/anyio — deps của SDK — đã có).</li>
+  <li>Chốt chặn đã biết: cờ <code>enabled</code> trong <code>tool_catalog</code> <strong>không được enforce</strong>
+    (kill-switch chết); NetworkPolicy worker chặn egress private-CIDR; bảng L0–L5 trong
+    <code>docs/conventions/tool-mcp-protocol.md</code> đang <strong>ngược</strong> với semantics CASAN mà code enforce.</li>
+</ul>
+
+<h2>2. Kiến trúc lane eval</h2>
+<pre class="flow">
+                       ┌──────────────── PR/MR gate (mock, deterministic) ────────────────┐
+  eval_corpus/*.json ──┤  GitLab MR lane: run_corpus --all --mock · run_retrieval_eval    │→ đỏ/xanh
+                       └──────────────────────────────────────────────────────────────────┘
+                       ┌──────────────── Nightly drift (real LLM) ────────────────────────┐
+  fact_packs (golden) ─┤  GitLab schedule: run_corpus --all --no-mock --sink pg           │→ eval_results (PG)
+                       │  + stamp model/prompt-version vào từng row                        │   └→ Grafana trend + alert
+                       └──────────────────────────────────────────────────────────────────┘
+                       ┌──────────────── Nightly calibration (PII, in-cluster) ───────────┐
+  golden hội thoại ────┤  Temporal Schedule → ScoringPipeline (rubric+tier pin)           │→ qa_scores
+  (docs/requirements)  │  + compute_calibration MAE/agreement vs human golden             │   └→ alert khi vượt ngưỡng
+                       └──────────────────────────────────────────────────────────────────┘
+</pre>
+
+<h2>3. Deliverables</h2>
+<table>
+  <thead><tr><th>#</th><th>Pri</th><th>Deliverable</th><th>Exit criteria (kiểm chứng được)</th></tr></thead>
+  <tbody>
+    <tr><td>A1</td><td class="pri p0">P0</td>
+      <td>Đưa eval gate về CI chính: thêm <code>run_corpus --all</code> (mock) + <code>run_retrieval_eval --all</code>
+        vào <code>.gitlab-ci.yml</code> lane MR (mirror bước đang chỉ có ở GitHub ci.yml:30-33).</td>
+      <td>MR pipeline GitLab fail khi corpus fail; job xanh trên nhánh hiện tại.</td></tr>
+    <tr><td>A2</td><td class="pri p0">P0</td>
+      <td>Job nightly drift: GitLab job gate <code>$CI_PIPELINE_SOURCE == "schedule"</code> (mẫu: redteam-24x7)
+        chạy <code>run_corpus --all --no-mock</code> với credential LLM (masked variable); stamp model +
+        prompt-version vào report; artifact 90 ngày. Tạo Pipeline Schedule server-side.</td>
+      <td>Chạy đúng lịch (kiểm tra 2 đêm liên tiếp); tự fail khi pass-rate &lt; ngưỡng
+        (<code>--min-pass-rate</code>); artifact tải được.</td></tr>
+    <tr><td>A3</td><td class="pri p1">P1</td>
+      <td>Sink trendable: bảng <code>eval_results</code> (theo mẫu <code>qa_scores</code> +
+        <code>PgScoreSink</code>): eval_date, domain, case_id, model, verdict_correct,
+        grounding_violation, score. <code>run_corpus --sink pg</code>. Panel Grafana + ngưỡng alert.</td>
+      <td>Query được time-series theo case/domain; 1 panel Grafana hiển thị pass-rate 14 ngày.</td></tr>
+    <tr><td>A4</td><td class="pri p1">P1</td>
+      <td>Calibration probe in-cluster: Temporal Schedule chạy ScoringPipeline nightly trên bộ hội thoại golden
+        cố định (rubric + tier pin), <code>compute_calibration</code> vs human golden, alert khi MAE/agreement
+        vượt ngưỡng. (PII → tuyệt đối không ra ngoài cluster.)</td>
+      <td>Schedule hiển thị trong <code>workflow_schedules</code>; 2 đêm kết quả liên tiếp trong
+        <code>qa_scores</code> với model provenance.</td></tr>
+    <tr><td>A5</td><td class="pri p2">P2</td>
+      <td>Composer/intake drift: pin bộ golden analyses; nightly re-run
+        <code>generate_agent_specs</code> → <code>contract_validate</code> + so <code>compute_spec_hash</code>
+        với spec đã pin.</td>
+      <td>Báo cáo nightly liệt kê spec đổi hash + lỗi contract mới.</td></tr>
+    <tr><td>A6</td><td class="pri p2">P2</td>
+      <td>(Product-shaped, sau) Implement <code>evaluator.golden_dataset</code> delegate về EvalHarness +
+        keyed-tolerant diff (<code>_intake_golden</code>) — eval trở thành flow platform, schedule bằng
+        <code>workflow_schedules</code> như mọi flow.</td>
+      <td>1 flow eval kéo golden_dataset_ref chạy được từ builder, kết quả pass/fail theo pass_threshold.</td></tr>
+    <tr><td>B1</td><td class="pri p0">P0</td>
+      <td>Spike MCP client: dep <code>mcp</code> (SDK chính thức, streamable HTTP); module mới
+        <code>services/runtime/tools/mcp_remote.py</code>; worker-boot discovery <code>tools/list</code> →
+        register ToolDescriptor prefix <code>rai_*</code> (risk=high, delegation=L3,
+        <strong>không</strong> vào default_tools của bất kỳ archetype nào); handler đóng trên session
+        <code>tools/call</code>; đổi <code>invoke_tool</code> sang async (chưa có caller — đổi miễn phí).</td>
+      <td>Test integration (marker <code>network</code>) list + gọi 1 tool RAI thật qua
+        <code>invoke_tool</code>; spec khai <code>allowed_tools: [rai_x]</code> validate pass,
+        spec không khai → deny.</td></tr>
+    <tr><td>B2</td><td class="pri p1">P1</td>
+      <td>Op kind mới <code>tool_call</code> trong operations registry (params: tool_name, arguments) gọi
+        <code>invoke_tool</code> trong activity; đăng ký cặp <code>ARCHETYPE_OP_FAMILY</code> +
+        intake_mapper map (<code>test_op_family.py</code> pin 2 chỗ này).</td>
+      <td>1 flow demo chạy op gọi tool RAI end-to-end trên kind; kết quả + duration vào
+        run_steps/agent_invocations audit.</td></tr>
+    <tr><td>B3</td><td class="pri p1">P1</td>
+      <td>Hardening trước khi mở rộng: enforce cờ <code>enabled</code> (kill-switch) trong
+        seed_and_load_registry + invoke_tool; egress exception NetworkPolicy cho endpoint RAI;
+        timeout client &lt; activity timeout, phân loại lỗi MCP deterministic vs transport retryable;
+        sửa bảng L0–L5 ngược trong <code>docs/conventions/tool-mcp-protocol.md</code>.</td>
+      <td>Tắt <code>enabled</code> → invoke_tool deny ngay không cần redeploy; test phân loại lỗi;
+        doc khớp code.</td></tr>
+    <tr><td>B4</td><td class="pri p2">P2</td>
+      <td>Synergy: nếu bộ RAI có tool đánh giá (responsible-AI checks), nối làm scorer phụ trong lane A3/A4
+        (một cột điểm thêm trong eval_results).</td>
+      <td>1 RAI check chạy trong nightly, điểm xuất hiện trong trend.</td></tr>
+  </tbody>
+</table>
+
+<h2>4. Quyết định thiết kế</h2>
+<ul>
+  <li><strong>Không xây trên archetype evaluator trước</strong> — eval_method chưa có runtime; lane dev-side
+    (run_corpus/CI) rẻ hơn nhiều và có ngay. A6 chỉ làm khi cần sản phẩm hoá.</li>
+  <li><strong>GitLab schedule cho gate dev-side, Temporal Schedule cho việc đụng PII/DB in-cluster</strong> —
+    đúng 2 tiền lệ sẵn có; không thêm k8s CronJob (pattern mới, zero tiền lệ trong infra/).</li>
+  <li><strong>Drift = replay golden cố định qua đường production</strong>, không phải chấm live traffic —
+    <code>ai_invocations</code> hiện chỉ lưu request/response hash nên replay production là bất khả thi;
+    nếu sau này cần, phải mở rộng capture (redacted + sampled) trước — để backlog, ngoài scope.</li>
+  <li><strong>MCP transport: streamable HTTP</strong> (SSE fallback) — RAI là service từ xa; stdio nghĩa là spawn
+    subprocess trong pod worker, chống lại security model k8s. Config qua env
+    (<code>AGENTOPS_RAI_MCP_URL</code> + secret) theo pattern Settings hiện có, inject qua helm values.</li>
+  <li><strong>Fail-closed cho tool ngoài:</strong> risk=high + L3 mặc định (chỉ bind được archetype L3+:
+    transform/report/action/notify/db_insert + L4 sentinel/evaluator), cấp cho agent duy nhất qua
+    <code>allowed_tools</code> tường minh trong spec (validator đã gate sẵn). Admin nới per-tool qua
+    <code>PUT /admin/tools/{name}</code> hiện có.</li>
+  <li><strong>Không dùng <code>ssrf_check_url</code> cho endpoint RAI</strong> (nó cấm private IP by design —
+    đúng cho URL user nhập, sai cho endpoint operator cấu hình); endpoint RAI là trusted config, pin +
+    allowlist riêng, không bao giờ nhận URL MCP từ input của user/agent.</li>
+</ul>
+
+<h2>5. Phasing</h2>
+<ol>
+  <li><strong>Stage 0 — chốt 4 câu hỏi ở card đỏ</strong> (không code).</li>
+  <li><strong>Stage 1 (P0):</strong> A1 + A2 (eval gate về GitLab, nightly no-mock) · B1 (spike MCP —
+    chạy được ngay khi có endpoint RAI, độc lập với Track A). Verification: exit criteria từng dòng +
+    <code>make test</code> sạch.</li>
+  <li><strong>Stage 2 (P1):</strong> A3 (eval_results + Grafana) · A4 (calibration in-cluster) ·
+    B2 + B3 (op kind + hardening).</li>
+  <li><strong>Stage 3 (P2):</strong> A5 (composer drift) · B4 (RAI làm scorer) · cân nhắc A6.</li>
+</ol>
+
+<h2>6. Non-goals</h2>
+<ul>
+  <li>Không implement đầy đủ 3 eval_method của archetype evaluator trong iteration này.</li>
+  <li>Không chấm live production traffic (chặn bởi ai_invocations hash-only — backlog riêng).</li>
+  <li>Không tenant-scope tool catalog (registry hiện global; cần dimension mới — để sau nếu RAI tool phân theo tenant).</li>
+  <li>Không nối RAI tools vào chat_agent/intake (TOOL_EXECUTORS là seam riêng, không đi qua ToolRegistry — integration thứ hai, plan riêng).</li>
+  <li>Không thêm k8s CronJob.</li>
+</ul>
+
+<div class="footer">
+  Trạng thái: <strong>PLAN — chờ review</strong> · Nguồn hiện trạng: recon 3 explorer 15/07/2026
+  (eval-infra / ci-conventions / mcp-surface) · Người lập: Claude (phiên continuous-eval) ·
+  Chưa commit — chờ user xác nhận theo commit rules của repo.
+</div>
+
+</div>
+</body>
+</html>

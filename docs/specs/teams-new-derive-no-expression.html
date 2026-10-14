@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Spec — "Tạo cột" không cần gõ + cột có dấu cách</title>
+<style>
+:root{--bg:#fbfbfd;--fg:#1d1d1f;--muted:#6e6e73;--line:#e3e3e8;--card:#fff;--accent:#0071e3;--ok:#1a7f37;--code:#f5f5f7;}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--fg:#f5f5f7;--muted:#98989d;--line:#2a2a2e;--card:#1c1c1e;--accent:#2997ff;--ok:#30d158;--code:#161618;}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding:52px 24px 120px}h1{font-size:32px;letter-spacing:-.02em;margin:0 0 6px;font-weight:680}
+h2{font-size:21px;margin:40px 0 12px;font-weight:640;padding-top:16px;border-top:1px solid var(--line)}
+.sub{color:var(--muted);font-size:17px;margin:0 0 8px}code{background:var(--code);padding:2px 6px;border-radius:6px;font:13px/1.5 "SF Mono",ui-monospace,Menlo,monospace}
+pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow:auto;font:12.5px/1.5 "SF Mono",ui-monospace,Menlo,monospace}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin:14px 0}
+table{border-collapse:collapse;width:100%;margin:8px 0;font-size:14.5px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted)}
+.pill{display:inline-block;font-size:12px;font-weight:640;padding:3px 10px;border-radius:999px;border:1px solid var(--line)}.ok{color:var(--ok)}ul{padding-left:20px}li{margin:5px 0}.tag{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 7px;margin-right:6px}
+</style></head><body><div class="wrap">
+
+<h1>"Tạo cột" không cần gõ + cột có dấu cách</h1>
+<p class="sub">teams/new — tạo cột mới bằng cách chọn 2 cột + phép (Nối/+/−/×/÷) từ dropdown, không phải gõ công thức; và tham chiếu được cột có dấu cách ("Ký hiệu HĐ").</p>
+<p><span class="tag">slug: teams-new-derive-no-expression</span><span class="tag">FE+BE+test</span></p>
+
+<h2>Changelog</h2>
+<div class="card"><table><tr><th>Ngày</th><th>Thay đổi</th></tr>
+<tr><td>2026-06-16</td><td>Khởi tạo + implement. Trigger: yêu cầu "Tạo cột MAP = Ký hiệu HĐ & Số HĐ Đỏ" (Excel <code>=AF&amp;B</code>) + tổng quát cộng/trừ/nhân/chia cột. Hiện phải gõ <code>str(...)+str(...)</code>, và cột có dấu cách thì <code>ExprSyntaxError</code> (đã ghi ở OQ của filter — nay giải quyết).</td></tr>
+<tr><td>2026-06-16</td><td><b>Senior review Pass 2 — 3 fix.</b> [P0] probe context của <code>derive_column</code> chưa bind <code>col</code> dict → derive cột-có-dấu-cách CRASH qua op thật ("col not defined"); fix: probe bind <code>col</code> (qua <code>_ProbeCols</code> raise <code>NameNotDefined</code> khi thiếu key → vẫn fail-closed). [P1] concat <code>str(12.0)</code>→"12.0" (pandas upcast int→float khi có NaN) làm khóa MAP lệch; [P2] <code>str(None)</code>→"None" độc khóa. Cả hai gộp 1 primitive engine <code>cell_text()</code> (Excel <code>&amp;</code>: null→"", integral-float→int). Compose dùng <code>cell_text({lref}) + cell_text({rref})</code>.</td></tr></table></div>
+
+<h2>Requirements</h2>
+<div class="card"><table>
+<tr><th>ID</th><th>Yêu cầu</th><th></th></tr>
+<tr><td>R-1</td><td>Builder "Tạo cột" không gõ công thức: Tên cột mới + Cách tính (Nối/Cộng/Trừ/Nhân/Chia/Tự do) + Cột 1 + Cột 2 (+ dấu nối khi Nối).</td><td><span class="pill ok">done</span></td></tr>
+<tr><td>R-2</td><td>Nối chuỗi = Excel <code>&amp;</code> → <code>str(L)+str(R)</code> (an toàn cả khi cột là số); số học → <code>L op R</code>.</td><td><span class="pill ok">done</span></td></tr>
+<tr><td>R-3</td><td><b>Cột có dấu cách</b> ("Ký hiệu HĐ") tham chiếu được — qua <code>col['…']</code>. Áp dụng cho CẢ derive lẫn filter.</td><td><span class="pill ok">done</span></td></tr>
+<tr><td>R-4</td><td>Giữ ô "Biểu thức tự do" (escape-hatch) + chèn-cột chip; tương thích ngược (<code>derivations</code>/<code>{field,expr}</code>).</td><td><span class="pill ok">done</span></td></tr>
+<tr><td>R-5</td><td>Giá trị/cột escape an toàn vào biểu thức sandbox.</td><td><span class="pill ok">done</span></td></tr>
+</table></div>
+
+<h2>Design</h2>
+<div class="card">
+<p><b>Cốt lõi — tham chiếu cột có dấu cách:</b> các op derive (<code>derive_column.py</code>) và predicate (<code>_predicate.py</code>) bind thêm một dict <code>col</code> vào context mỗi dòng (<code>context = {**row_map, "col": row_map}</code>). Khoá là chuỗi nên <code>col['Ký hiệu HĐ']</code> hợp lệ (đã verify); tên trần vẫn chạy cho cột định danh sạch (vd <code>Tien_x</code>).</p>
+<p><b>Contract (params op derive):</b></p>
+<pre>{ "as": "MAP",
+  "kind": "concat" | "add" | "sub" | "mul" | "div" | "expr",
+  "left": "Ký hiệu HĐ", "right": "Số HĐ Đỏ", "sep": "" }     // structured
+{ "as": "CL", "kind": "expr", "expr": "Tien_x - Tien_y" }      // free escape-hatch</pre>
+<p><b>BE compose</b> (<code>_intake_build_transforms._normalize_derivations</code> + <code>_compose_derive_expr</code>): structured → một <code>{as, expr}</code>; <code>_col_ref(name)</code> (shared, ở <code>_intake_filter_rules</code>) = tên trần nếu <code>isidentifier()</code> else <code>col[json]</code>. Filter (<code>_compose_one</code>) dùng cùng <code>_col_ref</code> → filter cũng xử lý cột có dấu cách.</p>
+<p><b>Concat = Excel <code>&amp;</code> faithful</b> (Pass 2): mỗi hạng tử concat dựng qua <code>_concat_term(ref)</code> = <code>cell_text(ref)</code> — primitive thuần ở <code>expr_engine</code>: <code>null</code>→<code>""</code> (dòng outer-join không khớp; không sinh chữ "None"), <code>float</code> nguyên <code>12.0</code>→<code>"12"</code> (pandas upcast int→float khi cột có NaN; không sinh "12.0") → khóa MAP khớp file kia. Op <code>derive_column</code> probe (frame 0 dòng) bind <code>col</code> qua <code>_ProbeCols</code> (raise <code>NameNotDefined</code> khi thiếu key) → cột thiếu vẫn fail-closed như tên trần, KHÔNG lặng sinh cột rỗng.</p>
+<p><b>FE</b> <code>OpChainPickers2.DerivePicker</code>: select "Cách tính" → builder (2 ColumnCombobox + dấu nối) hoặc ô "Tự do" + chip chèn cột (token an toàn <code>col['…']</code>). i18n vi/en.</p>
+</div>
+
+<h2>Verification</h2>
+<div class="card"><ul>
+<li>BE: 9 test derive (concat Excel-&amp;, sep, cộng/trừ/nhân/chia, cột có dấu cách EVALUATE đúng trên engine, refuse khi thiếu, free-expr) + 12 filter + 49 intake-builder pass. Cột "Ký hiệu HĐ"&amp;"Số HĐ Đỏ" → "AB/24E12".</li>
+<li>FE: tsc + eslint sạch; i18n JSON valid.</li>
+<li>Deploy ho-agentops → thêm op "Tạo cột", chọn cột + phép → dry-run.</li>
+</ul></div>
+
+<h2>Open Questions</h2>
+<div class="card"><ul><li>Builder hiện gộp 2 cột/1 phép. Công thức nhiều hạng tử (a+b−c) → dùng ô "Tự do", hoặc nối nhiều bước derive. Builder n-hạng-tử là sprint sau nếu cần.</li></ul></div>
+
+<h2>Reviewer Log</h2>
+<div class="card"><h3>Pass 1 — 2026-06-16</h3><p class="muted">Implement + self-verify; §5/§6 trước commit.</p>
+<h3>Pass 2 — 2026-06-16 (senior review + patch)</h3>
+<ul>
+<li><b>[P0] derive cột-có-dấu-cách CRASH qua op thật.</b> <code>derive_column.py</code> probe (frame 0 dòng) chỉ bind <code>{name: None}</code>, KHÔNG bind <code>col</code> dict → expr <code>col['Ký hiệu HĐ']</code> raise "col not defined" → abort cả op. Test cũ chỉ <code>_eval</code> trực tiếp (bind <code>col</code> tay) nên miss. Fix: probe bind <code>col</code> qua <code>_ProbeCols(dict)</code> với <code>__missing__</code> raise <code>NameNotDefined</code> → cột thiếu vẫn fail-closed như tên trần. +2 op-test.</li>
+<li><b>[P1] concat float-fidelity.</b> <code>str(12.0)</code>→"12.0" (pandas upcast int→float khi có NaN) → khóa MAP lệch khi join file kia có int <code>12</code>.</li>
+<li><b>[P2] concat null → "None".</b> <code>str(None)</code> sinh chữ "None" vào khóa.</li>
+<li><b>Fix P1+P2:</b> 1 primitive engine <code>cell_text()</code> (whitelisted, thuần): null→"", integral-float→int, bool/str/frac giữ nguyên. <code>_compose_derive_expr</code> dùng <code>cell_text(L)+cell_text(R)</code>. +3 test (null-safe, integral-float, static-safe check_expr).</li>
+<li><b>Security:</b> tên/giá trị cột độc qua <code>col[json.dumps(name)]</code> / FE <code>JSON.stringify</code> → string-literal dict-key, KHÔNG break sandbox (verify: <code>A"]; __import__("os") #</code> → trả về data, không thực thi). <code>col</code> là tên dành riêng — cột tên thật "col" bị dict che (documented, chấp nhận). <code>cell_text</code> qua <code>check_expr</code> sạch. Verdict: <b>fail-closed</b>.</li>
+<li><b>Tech freshness:</b> simpleeval 1.0.7 (latest). <code>NameNotDefined</code> là public export, constructor <code>(name, expression)</code> đúng API doc (Context7-verified) — không deprecated.</li>
+<li><b>Test:</b> 591 BE pass (derive/filter/builder/op/expr-engine/pentest/validator). FE eslint+tsc sạch, i18n vi/en parity 13/13.</li>
+</ul>
+</div>
+</div></body></html>

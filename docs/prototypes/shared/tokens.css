@@ -1,0 +1,116 @@
+/* HO AgentOps — UX prototype shared tokens
+ * Updated 2026-05-17 (round 3):
+ *   - Manual theme override: [data-theme="light"|"dark"] on <html>
+ *     - If user picks a theme it's pinned in localStorage
+ *     - If no choice, bootstrap inline script falls back to OS preference
+ *       (prefers-color-scheme) — set at first paint to avoid FOUC
+ *   - Multi-tenant theming: FRT (slate) / FPTShop (cam) / Long Châu (xanh dược)
+ *   - --accent (teal #007a78) stable across tenants AND themes
+ *   - Status colors decoupled from brand
+ */
+
+/* ============================================================
+ * BRAND COLOR per tenant (independent of theme)
+ * --brand drives logo, hero CTA, active nav, brand-soft surfaces
+ * ============================================================ */
+
+:root, [data-tenant="frt"] {
+  color-scheme: light dark;
+  --brand: #0F172A;
+  --brand-ink: #ffffff;
+  --tenant-label: "FRT Hội sở";
+}
+[data-tenant="fptshop"] {
+  --brand: #F37021;
+  --brand-ink: #ffffff;
+  --tenant-label: "FPT Shop";
+}
+[data-tenant="longchau"] {
+  --brand: #0066B3;
+  --brand-ink: #ffffff;
+  --tenant-label: "Long Châu";
+}
+
+/* ============================================================
+ * LIGHT THEME (default; matches no [data-theme] OR [data-theme="light"])
+ * ============================================================ */
+
+:root,
+[data-theme="light"] {
+  /* Functional accent (stable) */
+  --accent: #007a78;
+  --accent-soft: #eaf6f5;
+  --accent-ink: #ffffff;
+
+  /* Neutrals */
+  --bg: #f5f5f7;
+  --paper: #ffffff;
+  --paper-2: #fafafb;
+  --ink: #1d1d1f;
+  --ink-2: #2c2c2e;
+  --muted: #6e6e73;
+  --line: #d2d2d7;
+  --line-soft: #e5e5ea;
+  --shadow: 0 18px 60px rgba(0, 0, 0, .05);
+  --shadow-overlay: 0 24px 80px rgba(0, 0, 0, .18);
+
+  /* Status (semantic) */
+  --status-info: #1e40af;    --status-info-bg: #dbeafe;
+  --status-warn: #92400e;    --status-warn-bg: #fef3c7;
+  --status-ok:   #166534;    --status-ok-bg:   #dcfce7;
+  --status-err:  #991b1b;    --status-err-bg:  #fee2e2;
+  --status-neutral: #475569; --status-neutral-bg: #e2e8f0;
+
+  --risk-low: var(--status-ok);    --risk-low-bg: var(--status-ok-bg);
+  --risk-med: var(--status-warn);  --risk-med-bg: var(--status-warn-bg);
+  --risk-high: var(--status-err);  --risk-high-bg: var(--status-err-bg);
+}
+
+/* Light-mode brand-soft (warm hint of brand) */
+:root, [data-theme="light"], [data-tenant="frt"]   { --brand-soft: #e2e8f0; }
+[data-theme="light"][data-tenant="fptshop"],  [data-tenant="fptshop"]  { --brand-soft: #fff1e6; }
+[data-theme="light"][data-tenant="longchau"], [data-tenant="longchau"] { --brand-soft: #e6f0fa; }
+
+/* ============================================================
+ * DARK THEME (explicit [data-theme="dark"])
+ * ============================================================ */
+
+[data-theme="dark"] {
+  --bg: #111113;
+  --paper: #1c1c1e;
+  --paper-2: #18181a;
+  --ink: #f5f5f7;
+  --ink-2: #e5e5e7;
+  --muted: #a1a1a6;
+  --line: #3a3a3c;
+  --line-soft: #2c2c2e;
+  --shadow: 0 18px 60px rgba(0, 0, 0, .45);
+  --accent-soft: #0d2421;
+  --status-info-bg: #1c2a4a; --status-info: #93c5fd;
+  --status-warn-bg: #3a2913; --status-warn: #fcd34d;
+  --status-ok-bg: #122a1a;   --status-ok: #86efac;
+  --status-err-bg: #3a1414;  --status-err: #fca5a5;
+  --status-neutral-bg: #2c2c2e; --status-neutral: #cbd5e1;
+}
+
+[data-theme="dark"][data-tenant="frt"]      { --brand-soft: #1e293b; }
+[data-theme="dark"][data-tenant="fptshop"]  { --brand-soft: #2a1810; }
+[data-theme="dark"][data-tenant="longchau"] { --brand-soft: #0d1c2e; }
+
+/* ============================================================
+ * Shared (radius, spacing, typography, motion)
+ * ============================================================ */
+
+:root {
+  --r-1: 6px;  --r-2: 10px;  --r-3: 14px;  --r-4: 18px;  --r-pill: 999px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-10: 40px; --s-12: 48px;
+  --ff-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --ff-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --t-fast: 120ms ease-out;
+  --t-base: 180ms ease-out;
+  --t-slow: 280ms cubic-bezier(.2, .8, .2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --t-fast: 0ms; --t-base: 0ms; --t-slow: 0ms; }
+}

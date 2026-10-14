@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ADR — Portal v2 Experience Layer cố tình KHÔNG có op-chain edit surface</title>
+<style>
+  :root {
+    --bg:#f5f5f7; --card:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#e3e3e6;
+    --accent:#0071e3; --ok:#1d8a4e; --warn:#b25000; --err:#c4264a; --code-bg:#f2f2f4;
+    color-scheme: light dark; font-synthesis:none; -webkit-font-smoothing:antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#000; --card:#1c1c1e; --ink:#f5f5f7; --muted:#98989d; --line:#2c2c2e;
+      --accent:#2997ff; --ok:#30d158; --warn:#ff9f0a; --err:#ff453a; --code-bg:#2c2c2e; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+    line-height:1.6; padding:48px 20px; }
+  .wrap { max-width:900px; margin:0 auto; }
+  h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 4px; line-height:1.15; }
+  .sub { color:var(--muted); font-size:15px; margin-bottom:28px; }
+  h2 { font-size:21px; letter-spacing:-.01em; margin:36px 0 12px; padding-bottom:6px; border-bottom:1px solid var(--line); }
+  h3 { font-size:16px; margin:20px 0 8px; }
+  section.card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px 26px; margin-bottom:18px; }
+  code { font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace; background:var(--code-bg); padding:1px 6px; border-radius:5px; font-size:13px; }
+  ul,ol { padding-left:22px; } li { margin:5px 0; }
+  table { width:100%; border-collapse:collapse; margin:12px 0; font-size:14px; }
+  th,td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .status { display:inline-block; font-size:12px; font-weight:700; padding:2px 12px; border-radius:999px; background:rgba(178,80,0,.14); color:var(--warn); }
+  .muted { color:var(--muted); }
+  .diagram { margin:18px 0; }
+  .flow { display:flex; flex-wrap:wrap; align-items:stretch; gap:0; margin:14px 0; }
+  .fnode { flex:1 1 0; min-width:150px; background:var(--code-bg); border:1px solid var(--line); border-radius:12px; padding:12px 14px; font-size:13px; }
+  .fnode .t { font-weight:600; display:block; margin-bottom:2px; }
+  .fnode .d { color:var(--muted); font-size:12px; }
+  .fnode.good { border-color:var(--ok); }
+  .fnode.act { border-color:var(--accent); }
+  .farrow { align-self:center; color:var(--muted); font-size:20px; padding:0 10px; flex:0 0 auto; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="muted" style="margin:0 0 4px; font-size:13px; letter-spacing:.04em; text-transform:uppercase;">Architecture Decision Record</p>
+  <h1>Portal v2 Experience Layer cố tình KHÔNG có op-chain edit surface</h1>
+  <div class="sub">
+    ADR slug <code>adr-v2-experience-layer-no-opchain-surface</code> ·
+    Author <code>dieppnn@fpt.com</code> (M) · Ngày 2026-09-08 ·
+    <span class="status">PROPOSED — chờ B (KhoiPD) review</span>
+  </div>
+
+  <section class="card">
+    <h2>Status</h2>
+    <p><strong>Proposed.</strong> ADR này là <em>tài liệu con</em> phục vụ triển khai Portal v2, sinh ra từ yêu cầu tường minh của spec cha
+    <code>docs/specs/portal_v2/v2-experience-layer.html §(e) ADR carve-out</code> và
+    <code>v2-setup-flow.html</code> (edit surface = understanding-canvas + chat, 0 op-chain).
+    Trạng thái cuối cùng do B (KhoiPD, Approver) chốt. Vì đây là deviation kiến trúc so với
+    <code>teams-wizard-architecture.md</code> INV-2, ADR phải tồn tại trước khi conformance-gate cho phép merge code v2.</p>
+  </section>
+
+  <section class="card">
+    <h2>Context</h2>
+    <p><code>.kiro/steering/teams-wizard-architecture.md</code> <strong>INV-2</strong> quy định: mọi thao tác sửa op-chain phải đi qua
+    <em>MỘT</em> shared edit surface duy nhất — <code>OpChainEditorCore</code> (presentational) + Container mỏng per-step +
+    shape-adapter <code>agentOpAdapter.ts</code>. Câu chữ literal: <em>“op-chain sửa qua form ở mọi step”</em>.</p>
+    <p>Sự cố gốc (2026-06-21) khiến rule này ra đời: wizard <code>teams/new</code> mọc <strong>ba</strong> op-chain edit surface phân kỳ
+    (friendly ở step Phân tích, chỉ-mô-tả ở Đề xuất, quá kỹ thuật ở Đặc tả) → user sửa được ở bước này nhưng không sửa có nghĩa ở bước khác.
+    Root cause: UI per-step mọc ad-hoc thay vì một component chung.</p>
+    <p>Portal v2 (spec cha <code>v2-experience-layer.html</code>) là lớp trải nghiệm outcome-first cho <strong>95% user nghiệp vụ tài chính</strong>.
+    Luận điểm lõi: user KHÔNG được buộc nghĩ bằng khái niệm kỹ thuật (<em>agent · op-chain · DAG · persona · trial · activate</em>) để ra một báo cáo.
+    Vì vậy Tier-0/Tier-1 sửa <em>ý định</em> qua <strong>form domain</strong> (chọn cột/kỳ/loại trừ), <strong>understanding-canvas</strong>
+    (câu-văn hiểu-biết + preview kết quả), <strong>chat</strong>, và <strong>toggle</strong> (phí %/T+1/sai số ₫/refund) — chứ không phải qua thao tác op-chain.</p>
+    <p>Điều này <em>va</em> với câu chữ literal của INV-2 (“sửa op-chain qua form ở mọi step”): ở Tier-0/1 sẽ không có op-chain form nào cả.</p>
+  </section>
+
+  <section class="card">
+    <h2>Decision</h2>
+    <p><strong>Cấp carve-out tường minh:</strong> Portal v2 Tier-0 và Tier-1 <strong>KHÔNG phơi op-chain edit surface dưới bất kỳ dạng nào.</strong>
+    Op-chain edit surface <em>chỉ</em> tồn tại ở <strong>Tier-2 = builder v1</strong> — đúng cái <code>OpChainEditorCore</code> shared hiện có,
+    <em>giữ nguyên, không đổi, không nhân bản</em>.</p>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode good"><span class="t">Tier-0 / Tier-1 (v2 — NEW)</span><span class="d">Sửa ý định qua form domain · understanding-canvas · chat · toggle. KHÔNG op-chain surface.</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Tier-2 (builder v1 — FROZEN)</span><span class="d">Op-chain sửa qua <code>OpChainEditorCore</code> shared — surface DUY NHẤT, không đổi.</span></div>
+      </div>
+    </div>
+    <p>Hệ quả trực tiếp: v2 <strong>thêm 0 (không) op-chain edit surface mới</strong>. Toàn bộ số lượng op-chain surface trong hệ thống
+    vẫn đúng bằng MỘT (cái ở Tier-2). Do đó quyết định này <strong>tuân thủ tinh thần INV-2</strong> (chống phân kỳ surface — vốn là mục tiêu thật của rule),
+    dù lệch câu chữ literal “sửa op-chain qua form ở mọi step”.</p>
+  </section>
+
+  <section class="card">
+    <h2>Vì sao KHÔNG vi phạm tinh thần INV-2</h2>
+    <table>
+      <tr><th>Mối lo của INV-2</th><th>Portal v2 xử lý thế nào</th></tr>
+      <tr><td>Nhiều op-chain surface phân kỳ (component thứ 2, 3) với capability khác nhau.</td><td>v2 tạo 0 op-chain surface. Không có component thứ 2/3 để phân kỳ.</td></tr>
+      <tr><td>“Editor” chỉ-mô-tả/read-only nơi user thực sự cần đổi param.</td><td>v2 không giả vờ cho sửa op-chain. Chỗ user cần đổi param (cột/kỳ/tolerance/phí) là <em>form domain + toggle</em>, sửa được thật.</td></tr>
+      <tr><td>State field song song nhân bản thứ reducer đã sở hữu.</td><td>v2 không đụng op-chain state model; op-chain vẫn thuộc builder v1 + <code>DraftState</code> hiện có.</td></tr>
+      <tr><td>Tách một step khỏi workflow (không flow kết quả về).</td><td>Escalation Tier-0→1→2 giữ nguyên state (template + data + workflow) — đi xuống là lộ thêm chi tiết, không làm lại.</td></tr>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>Alternatives đã cân nhắc (và loại)</h2>
+    <ul>
+      <li><strong>A. Nhúng <code>OpChainEditorCore</code> vào Tier-0/1.</strong> Loại — phá luận điểm zero-jargon của v2; user nghiệp vụ đối mặt op-chain lại đúng rào cản adoption mà v2 sinh ra để gỡ.</li>
+      <li><strong>B. Dựng một op-chain editor “đơn giản hoá” riêng cho v2.</strong> Loại — đây CHÍNH LÀ anti-pattern INV-2 (surface thứ 2 phân kỳ). Cấm tuyệt đối.</li>
+      <li><strong>C. Sửa câu chữ INV-2 trong steering.</strong> Loại — không thuộc thẩm quyền của ADR triển khai; và INV-2 vẫn đúng cho wizard teams/new. Carve-out phạm vi hẹp (chỉ Tier-0/1 của v2) là đủ.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Consequences</h2>
+    <h3>Tích cực</h3>
+    <ul>
+      <li>Giữ đúng invariant “một op-chain surface” của toàn hệ thống — không tăng bề mặt phân kỳ.</li>
+      <li>Tier-0/1 zero-jargon, adoption-first cho 95% user.</li>
+      <li>Builder v1 (Tier-2) không bị đụng → 0 regression rủi ro cho expert flow.</li>
+    </ul>
+    <h3>Ràng buộc phải enforce (nếu không → carve-out bị lạm dụng)</h3>
+    <ul>
+      <li><strong>Copy-lint zero-jargon</strong> (en + vi) trên mọi string Tier-0/1: blocklist <code>agent · archetype · op-chain · DAG · persona · trial · activate</code> → 0 hit.</li>
+      <li><strong>Grep gate:</strong> 0 mount <code>OpChainEditorCore</code> / op-chain editor trong code Tier-0/1 của v2.</li>
+      <li><strong>Escalation giữ state:</strong> Tier-0→1→2 kế thừa template + data + workflow, không nhập lại.</li>
+      <li>Nơi user cần đổi param thật (cột/kỳ/loại trừ/phí/tolerance) PHẢI có form/toggle sửa được — không được để read-only giả.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>References</h2>
+    <ul>
+      <li>Spec cha: <code>docs/specs/portal_v2/v2-experience-layer.html</code> §(e) ADR carve-out; <code>v2-setup-flow.html</code> R-4 (edit surface = canvas + chat, 0 op-chain).</li>
+      <li>Rule bị deviate: <code>.kiro/steering/teams-wizard-architecture.md</code> INV-2.</li>
+      <li>Shared core (giữ nguyên ở Tier-2): <code>services/ui/src/pages-next/teamCreation/OpChainEditorCore.tsx</code>, <code>components/builder/agentOpAdapter.ts</code>.</li>
+      <li>FE deviation process: <code>.kiro/steering/frontend.md</code> §4 + <code>docs/conventions/frontend-architecture.md</code>.</li>
+    </ul>
+    <p class="muted">Open question (chuyển từ spec cha OQ-5): chốt cách đánh số ADR trong <code>docs/adr/</code> và có gộp ADR này với ADR “v2 experience layer” tổng thể không — chờ B.</p>
+  </section>
+</div>
+</body>
+</html>

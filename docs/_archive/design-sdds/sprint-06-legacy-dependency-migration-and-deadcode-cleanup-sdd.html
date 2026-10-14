@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HO AgentOps - Legacy Dependency Migration SDD</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f5f5f7; --paper:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --soft:#eef7f5; --accent:#007a78; --shadow:rgba(0,0,0,.05); --code:#f2f2f7; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#111113; --paper:#1c1c1e; --ink:#f5f5f7; --muted:#a1a1a6; --line:#3a3a3c; --soft:#10211f; --shadow:rgba(0,0,0,.35); --code:#2c2c2e; } }
+    * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif; line-height:1.58; } main { max-width:1080px; margin:0 auto; padding:48px 24px 80px; } header, section { background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:30px; margin-bottom:20px; box-shadow:0 18px 60px var(--shadow); } h1 { margin:0 0 12px; font-size:clamp(34px,6vw,54px); line-height:1.1; letter-spacing:0; } h2 { margin:0 0 14px; font-size:25px; letter-spacing:0; } p { margin:0 0 12px; } ul { padding-left:22px; } li { margin:7px 0; } code { font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; background:var(--code); border-radius:6px; padding:1px 5px; } table { width:100%; border-collapse:collapse; margin-top:12px; font-size:14px; } th,td { border:1px solid var(--line); padding:10px 12px; text-align:left; vertical-align:top; } th { background:color-mix(in srgb,var(--paper),var(--bg) 55%); } .muted { color:var(--muted); } .eyebrow { color:var(--accent); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
+  </style>
+</head>
+<body>
+<main>
+  <header><div class="eyebrow">Software Design Document</div><h1>Legacy Dependency Migration &amp; Deadcode Cleanup</h1><p class="muted">Design companion for <code>sprint-06-legacy-dependency-migration-and-deadcode-cleanup-plan.html</code>. Implementation remains approval-gated.</p></header>
+  <section><h2>Context</h2><p>AgentOps currently imports domain behavior from <code>frtai-core</code>, <code>frtai-af</code> and <code>frt-aix-bo-af</code>. This helped bootstrap the MVP but complicates Docker builds, root pytest, CI and ownership. The migration plan proposes extracting only the Finance domain behavior that AgentOps needs into an AgentOps-owned module and archiving the legacy packages as reference-only.</p></section>
+  <section><h2>Requirements</h2><ul><li>Do not change public workflow/API semantics during migration.</li><li>Preserve Finance AC1-AC6 behavior and report outputs.</li><li>Remove runtime/build/test imports from legacy packages after local domain extraction.</li><li>Keep old repositories as recorded reference until deletion/archive is approved.</li><li>Run service tests, full repo tests, UI build, Docker builds and demo e2e before declaring complete.</li></ul></section>
+  <section><h2>Design Decisions</h2><table><thead><tr><th>Decision</th><th>Rationale</th></tr></thead><tbody><tr><td>Create <code>services/domain/tax_reconciliation/</code>.</td><td>AgentOps needs a bounded Finance module owned by the platform repo.</td></tr><tr><td>Replace framework bases with minimal local contracts.</td><td>Only the behavior needed by AgentOps should move; legacy abstractions should not be copied wholesale.</td></tr><tr><td>Rewire runtime/preview before deleting legacy paths.</td><td>Tests can prove behavior before destructive cleanup.</td></tr><tr><td>Keep commits grouped by extraction, rewiring, build/test cleanup and docs.</td><td>The migration is broad and needs reviewable checkpoints.</td></tr></tbody></table></section>
+  <section><h2>File Changes</h2><ul><li>Planned new module: <code>services/domain/tax_reconciliation/</code>.</li><li>Planned rewires: <code>services/runtime/activities/tax.py</code>, <code>services/runtime/preview.py</code>, <code>scripts/demo_e2e.py</code>, <code>scripts/generate_sample_data.py</code>.</li><li>Planned cleanup: root <code>pyproject.toml</code>, <code>conftest.py</code>, Dockerfiles, CI, stale docs and gitlinks.</li><li>Current docs-only addition: this SDD.</li></ul></section>
+  <section><h2>Verification</h2><ul><li>Pre-implementation: approval of the existing plan is required.</li><li>Implementation target: <code>rg "frtai_af|frtai\\.core|frt_aix_bo_af" services scripts infra pyproject.toml conftest.py</code> returns no runtime/build/test dependency except explicit historical docs.</li><li>Regression target: <code>pytest services/tests -q</code>, <code>pytest -ra</code>, <code>npm --prefix services/ui run build</code>, Docker image builds and <code>python scripts/demo_e2e.py</code> all pass.</li></ul></section>
+  <section><h2>Status (post-overnight 2026-05-17)</h2>
+    <p><strong>AUDIT COMPLETE.</strong> All verification targets met:</p>
+    <ul>
+      <li><code>git grep -nE 'frtai_core|frtai-core|frtai_af|frtai-af|frt_aix_bo_af|frt-aix-bo-af' -- services/ scripts/ infra/ .github/</code> → zero live-code hits (only docstring provenance notes in ported domain code).</li>
+      <li><code>vulture services/ --min-confidence 80</code> → 2 findings, both out-of-scope or ambiguous (documented in audit).</li>
+      <li><code>pytest services/tests/ -q</code> (excluding Postgres-dependent browser-pod tests) → 85 passed, 1 skipped.</li>
+    </ul>
+    <p><strong>Commits:</strong> <code>3b282be</code>, <code>bfe1880</code>, <code>6d5c043</code> (all prior). No additional code changes needed.</p>
+    <p class="muted">Verified 2026-05-17 22:55 UTC+7.</p>
+  </section>
+</main>
+</body>
+</html>

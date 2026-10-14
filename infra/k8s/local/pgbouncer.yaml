@@ -1,0 +1,190 @@
+# PgBouncer (transaction pooling) in front of the Postgres PRIMARY — R-9 / T-3.
+#
+# WHY: at 25k-scale the API scales horizontally (R-7) to N pods × a psycopg pool each;
+# without a server-side pooler that fans out to far more Postgres backends than
+# max_connections (100, shared with Temporal/Keycloak). PgBouncer in `pool_mode =
+# transaction` multiplexes many short KB-turn transactions onto a small server pool
+# (a KB turn releases its connection before the LLM wait, TD-0315 — so transaction
+# pooling fits perfectly).
+#
+# PREPARED STATEMENTS: the app disables psycopg server-side prepared statements behind
+# the pooler (prepare_threshold=None — services/runtime/db_scaling.py), the portable fix
+# for "prepared statement does not exist" under transaction pooling. The app's DSN gets a
+# `?pgbouncer=true` marker (wired by Stage 2) so db_pool strips it + flips the flag.
+#
+# AUTH: SCRAM pass-through — the userlist holds the agentops SCRAM *verifier* copied
+# verbatim from pg_authid (NOT plaintext, NOT md5), and the SAME secret authenticates
+# BOTH the client→PgBouncer and PgBouncer→Postgres legs. The userlist is a Secret
+# generated at install time by infra/helm/bootstrap/install-data-ha.sh (nothing secret is
+# committed). This ini carries NO credential, so it is a plain ConfigMap.
+#
+# LIGHTEST / PORTABLE: a standalone Deployment + Service on the community edoburu image
+# (pure k8s, no chart, no bitnami licensing) — matches this repo's raw-manifest infra
+# add-ons (redis.yaml). Portable to FPT Cloud / AWS as-is; on AWS you may instead point
+# the app DSN at RDS Proxy (also a transaction pooler — same ?pgbouncer=true marker).
+# DO NOT apply directly; Stage 2 runs install-data-ha.sh which creates the userlist
+# Secret first, then applies this. See docs/runbook/data-ha-local.md.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pgbouncer-config
+  labels:
+    app: pgbouncer
+data:
+  pgbouncer.ini: |
+    [databases]
+    ; No user/password here → SCRAM pass-through uses the userlist verifier for the
+    ; server login too (same secret as pg_authid). dbname/host explicit.
+    agentops = host=postgres-postgresql.ho-agentops-infra.svc.cluster.local port=5432 dbname=agentops
+
+    [pgbouncer]
+    listen_addr = 0.0.0.0
+    listen_port = 6432
+    ; Client AND server auth via the SCRAM verifier in the userlist (pass-through).
+    auth_type = scram-sha-256
+    auth_file = /etc/pgbouncer/userlist.txt
+    ; Read-only stats access so an operator (+ the Stage-2 verify) can run SHOW POOLS /
+    ; SHOW STATS over TCP. agentops is the only app principal; `stats_users` is READ-ONLY
+    ; (it cannot PAUSE/RESUME/KILL — that would need admin_users). (E2-int observability)
+    stats_users = agentops
+    ; Transaction pooling: release the server connection after each transaction (R-9).
+    pool_mode = transaction
+    max_client_conn = 1000
+    ; Server connections per (db,user). PG max_connections=100 is shared with Temporal
+    ; (~8) + Keycloak; 25 + 5 reserve leaves ample headroom. Stage-2 perf may tune.
+    default_pool_size = 25
+    min_pool_size = 2
+    reserve_pool_size = 5
+    reserve_pool_timeout = 3
+    server_idle_timeout = 240
+    ; Defense-in-depth: the app sets prepare_threshold=None so it issues none, but keep
+    ; PgBouncer's own named-prepared-statement tracking on (its default) for any other
+    ; client that might use them under transaction pooling.
+    max_prepared_statements = 200
+    ; SESSION SAFETY TIMEOUTS (TD-0345). The app passes its GUCs in the libpq `options`
+    ; startup parameter (ONE builder: db_pool.session_options() → `-c
+    ; idle_in_transaction_session_timeout=… -c statement_timeout=…`), on BOTH the pooled
+    ; and the direct-connect path. PgBouncer only honours parameters inside `options` that
+    ; it TRACKS; everything else listed in `ignore_startup_parameters` is accepted and
+    ; then DISCARDED. Listing `options` there alone (the previous config) therefore made
+    ; the timeouts silently ineffective behind the pooler — the app believed it had set a
+    ; guard that never reached Postgres. Not a theoretical risk: `statement_timeout` is
+    ; opt-in (default 0/off), so an operator enabling it would have got nothing.
+    ;
+    ; `track_extra_parameters` is the mechanism PgBouncer documents for exactly this:
+    ; `options` support was added in 1.20.0 and "only works for PostgreSQL parameters
+    ; that PgBouncer tracks through track_extra_parameters". A tracked parameter that
+    ; Postgres does not report back (neither of these is GUC_REPORT) is taken from the
+    ; client's startup packet and applied to the server connection whenever that client
+    ; becomes active — which is precisely what `pool_mode = transaction` needs, and why
+    ; a client-side session `SET` is NOT the fix here (in transaction pooling each
+    ; transaction may land on a different server connection, so a session-level SET
+    ; belongs to whichever backend happened to serve it).
+    ;   Keep `options` in ignore_startup_parameters too: that only makes the UNKNOWN
+    ; parameters inside `options` ignorable, so tracked ones still apply while e.g.
+    ; extra_float_digits cannot reject the connection.
+    ;   Values stay owned by the app (config_flags_extra) — nothing is duplicated here,
+    ; so changing AGENTOPS_DB_{IDLE_IN_TXN,STATEMENT}_TIMEOUT_MS still takes effect
+    ; through the pooler. `services/tests/test_pgbouncer_session_timeouts.py` pins this
+    ; list to the GUCs session_options() actually emits.
+    ;   Residual, documented: before PgBouncer 1.26 a tracked-but-unreported parameter
+    ; is not RESET for a later client that did not specify it (upstream #1576), so the
+    ; value can stick on a reused server connection. Harmless here — `agentops` is the
+    ; only principal on this pool and every app connection sends the same values — and
+    ; the role-level `ALTER ROLE agentops SET idle_in_transaction_session_timeout` from
+    ; install-data-ha.sh remains as a server-side floor.
+    track_extra_parameters = idle_in_transaction_session_timeout,statement_timeout
+    ignore_startup_parameters = extra_float_digits,options,search_path
+    server_tls_sslmode = disable
+    ; Attribution in pg_stat_activity (co-tenant with Temporal/Keycloak).
+    application_name_add_host = 1
+    log_connections = 0
+    log_disconnections = 0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pgbouncer
+  labels:
+    app: pgbouncer
+spec:
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: pgbouncer
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: pgbouncer
+    spec:
+      containers:
+        - name: pgbouncer
+          # Pinned community image (PgBouncer 1.24.1 ≥ 1.22 → prepared-statement tracking
+          # available). Mounts our own ini + userlist (the image uses them when present
+          # and DATABASE_URL is unset).
+          image: edoburu/pgbouncer:v1.24.1-p1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: pgbouncer
+              containerPort: 6432
+              protocol: TCP
+          volumeMounts:
+            - name: config
+              mountPath: /etc/pgbouncer/pgbouncer.ini
+              subPath: pgbouncer.ini
+              readOnly: true
+            - name: userlist
+              mountPath: /etc/pgbouncer/userlist.txt
+              subPath: userlist.txt
+              readOnly: true
+          readinessProbe:
+            tcpSocket:
+              port: 6432
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 1
+            failureThreshold: 6
+          livenessProbe:
+            tcpSocket:
+              port: 6432
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 1
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+      volumes:
+        - name: config
+          configMap:
+            name: pgbouncer-config
+        - name: userlist
+          secret:
+            # Generated by install-data-ha.sh from the live pg_authid SCRAM verifier.
+            secretName: pgbouncer-userlist
+      terminationGracePeriodSeconds: 30
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pgbouncer
+  labels:
+    app: pgbouncer
+spec:
+  type: ClusterIP
+  ports:
+    - name: pgbouncer
+      port: 6432
+      targetPort: 6432
+      protocol: TCP
+  selector:
+    app: pgbouncer

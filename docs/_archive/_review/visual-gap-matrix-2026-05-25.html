@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Visual Parity Gap Matrix · 2026-05-25</title>
+<style>
+:root{--bg:#fafafa;--paper:#fff;--paper-2:#f5f5f7;--ink:#1d1d1f;--ink-2:#424245;--muted:#86868b;--line:#d2d2d7;--line-soft:#e5e5ea;--accent:#007a78;--accent-soft:#d0eeed;--status-ok:#2c7a7b;--status-warn:#b7791f;--status-err:#c53030;--status-info:#2b6cb0;--r-1:6px;--r-2:10px;--r-3:14px;--depth-1:0 1px 2px rgba(0,0,0,.04),0 1px 3px rgba(0,0,0,.06);--depth-2:0 4px 16px rgba(0,0,0,.06),0 2px 4px rgba(0,0,0,.04);--t-base:180ms cubic-bezier(.22,1,.36,1)}
+[data-theme="dark"]{--bg:#0d0d0f;--paper:#161618;--paper-2:#1c1c1e;--ink:#f5f5f7;--ink-2:#c7c7cc;--muted:#8e8e93;--line:#2c2c2e;--line-soft:#232325;--accent-soft:#0d3030;--depth-1:0 1px 2px rgba(0,0,0,.4),0 1px 3px rgba(0,0,0,.6);--depth-2:0 4px 16px rgba(0,0,0,.5),0 2px 4px rgba(0,0,0,.4)}
+@media(prefers-color-scheme:dark){html:not([data-theme="light"]){--bg:#0d0d0f;--paper:#161618;--paper-2:#1c1c1e;--ink:#f5f5f7;--ink-2:#c7c7cc;--muted:#8e8e93;--line:#2c2c2e;--line-soft:#232325;--accent-soft:#0d3030;--depth-1:0 1px 2px rgba(0,0,0,.4),0 1px 3px rgba(0,0,0,.6);--depth-2:0 4px 16px rgba(0,0,0,.5),0 2px 4px rgba(0,0,0,.4)}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",system-ui,sans-serif;font-size:15px;line-height:1.55;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
+.shell{max-width:1100px;margin:0 auto;padding:48px 32px 80px}
+@media(max-width:640px){.shell{padding:24px 16px 48px}}
+header{margin-bottom:40px}
+header h1{font-size:clamp(24px,4vw,36px);font-weight:700;letter-spacing:-.02em;margin-bottom:8px}
+header p{color:var(--muted);font-size:14px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:600}
+.chip-p0{background:#c5303020;color:var(--status-err)}
+.chip-p1{background:#b7791f20;color:var(--status-warn)}
+.chip-p2{background:#2b6cb020;color:var(--status-info)}
+.chip-p3{background:var(--paper-2);color:var(--muted)}
+.chip-total{background:var(--accent-soft);color:var(--accent)}
+.theme-toggle{position:fixed;top:16px;right:16px;z-index:100;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--paper);cursor:pointer;display:grid;place-items:center;box-shadow:var(--depth-1);font-size:16px}
+.filters{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:24px;align-items:center}
+.filters select{padding:6px 12px;border-radius:var(--r-1);border:1px solid var(--line);background:var(--paper);color:var(--ink);font-size:13px;cursor:pointer}
+.filters label{font-size:12px;color:var(--muted);font-weight:500}
+table{width:100%;border-collapse:collapse;font-size:13px;background:var(--paper);border-radius:var(--r-2);overflow:hidden;box-shadow:var(--depth-1)}
+thead{background:var(--paper-2)}
+th{padding:10px 12px;text-align:left;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);border-bottom:1px solid var(--line-soft)}
+td{padding:8px 12px;border-bottom:1px solid var(--line-soft);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr.hidden{display:none}
+.cell-pass{color:var(--status-ok);text-align:center}
+.cell-fail{color:var(--status-err);text-align:center;cursor:pointer}
+.cell-fail:hover{background:var(--paper-2)}
+.badge{display:inline-block;min-width:18px;height:18px;line-height:18px;text-align:center;border-radius:9px;font-size:10px;font-weight:700;padding:0 5px}
+.badge-count{background:var(--status-err);color:#fff;margin-left:2px}
+.route-name{font-weight:500;white-space:nowrap}
+h2{font-size:20px;font-weight:600;margin:40px 0 16px;letter-spacing:-.01em}
+.findings{display:grid;gap:12px}
+.finding-card{background:var(--paper);border:1px solid var(--line-soft);border-radius:var(--r-2);padding:16px;box-shadow:var(--depth-1)}
+.finding-card.hidden{display:none}
+.finding-header{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.finding-id{font-weight:700;font-size:13px;font-family:ui-monospace,monospace}
+.sev{padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700}
+.sev-P0{background:#c5303020;color:var(--status-err)}
+.sev-P1{background:#b7791f20;color:var(--status-warn)}
+.sev-P2{background:#2b6cb020;color:var(--status-info)}
+.sev-P3{background:var(--paper-2);color:var(--muted)}
+.finding-meta{font-size:12px;color:var(--muted);margin-bottom:6px}
+.finding-meta code{background:var(--paper-2);padding:1px 4px;border-radius:3px;font-size:11px}
+.finding-fix{font-size:13px;color:var(--ink-2)}
+.overflow-wrap{overflow-x:auto}
+</style>
+</head>
+<body>
+<button class="theme-toggle" onclick="toggleTheme()" aria-label="Toggle theme">◐</button>
+<div class="shell">
+<header>
+<h1>Visual Parity Gap Matrix · 2026-05-25</h1>
+<p>Combined spec (A1–A5, A8) + visual (A6, A7, A9) axis analysis across 27 routes</p>
+<div class="chips">
+<span class="chip chip-p0">P0: 0</span>
+<span class="chip chip-p1">P1: 23</span>
+<span class="chip chip-p2">P2: 22</span>
+<span class="chip chip-p3">P3: 5</span>
+<span class="chip chip-total">Total: 50</span>
+</div>
+</header>
+
+<div class="filters">
+<div><label>Route</label><br><select id="f-route"><option value="all">All Routes</option></select></div>
+<div><label>Axis</label><br><select id="f-axis"><option value="all">All Axes</option><option value="A1">A1 Token</option><option value="A2">A2 Component</option><option value="A3">A3 Spacing</option><option value="A4">A4 Typography</option><option value="A5">A5 Motion</option><option value="A6">A6 Responsive</option><option value="A7">A7 Theming</option><option value="A8">A8 Depth</option><option value="A9">A9 A11y</option></select></div>
+<div><label>Severity</label><br><select id="f-sev"><option value="all">All</option><option value="P0">P0</option><option value="P1">P1</option><option value="P2">P2</option><option value="P3">P3</option></select></div>
+</div>
+
+<div class="overflow-wrap">
+<table id="matrix">
+<thead><tr><th>Route</th><th>A1</th><th>A2</th><th>A3</th><th>A4</th><th>A5</th><th>A6</th><th>A7</th><th>A8</th><th>A9</th></tr></thead>
+<tbody id="matrix-body"></tbody>
+</table>
+</div>
+
+<h2>Findings Detail</h2>
+<div class="findings" id="findings-list"></div>
+</div>
+<script>
+const ROUTES=["/login","/dashboard","/templates","/templates/:id/run","/agents","/runs","/runs/:id","/runs/:id/audit","/audit","/approvals","/sessions","/settings","/builder","/builder/:templateId","/teams/new","/marketplace","/marketplace/:id","/marketplace/publish","/marketplace/installs","/onboarding","/onboarding/review","/admin/users","/admin/runners","/admin/policies","/admin/departments","/admin/domain-packs","/diagnostic"];
+const AXES=["A1","A2","A3","A4","A5","A6","A7","A8","A9"];
+const FINDINGS=[
+{id:"F-A2-001",axis:"A2",routes:["/templates"],severity:"P1",file:"services/ui/src/pages-next/Templates.tsx:120",screenshot:null,dsRef:"design-system.md §6.1",fix:"Replace raw <input type=\"search\"> with <Input> from shadcn"},
+{id:"F-A2-002",axis:"A2",routes:["/templates"],severity:"P2",file:"services/ui/src/pages-next/Templates.tsx:137",screenshot:null,dsRef:"design-system.md §6.1",fix:"Replace raw <button> tab with shadcn <Tabs> or <Button variant=\"ghost\">"},
+{id:"F-A2-003",axis:"A2",routes:["/templates/:id/run"],severity:"P2",file:"services/ui/src/pages-next/RunNew.tsx:301",screenshot:null,dsRef:"design-system.md §6.1",fix:"Replace raw <button> toggle with shadcn <Toggle> or Switch"},
+{id:"F-A2-004",axis:"A2",routes:["/runs"],severity:"P2",file:"services/ui/src/pages-next/Runs.tsx:245",screenshot:null,dsRef:"design-system.md §6.1",fix:"Replace raw <button> tab with shadcn <Tabs>"},
+{id:"F-A2-005",axis:"A2",routes:["/runs"],severity:"P1",file:"services/ui/src/pages-next/Runs.tsx:289",screenshot:null,dsRef:"design-system.md §6.1",fix:"Replace raw <input type=\"search\"> with <Input> from shadcn"},
+{id:"F-A2-006",axis:"A2",routes:["/runs/:id/audit","/audit"],severity:"P1",file:"services/ui/src/pages-next/AuditTimeline.tsx:205",screenshot:null,dsRef:"design-system.md §6.1",fix:"Replace raw <input type=\"date\"> with <Input> from shadcn"},
+{id:"F-A2-007",axis:"A2",routes:["/sessions"],severity:"P2",file:"services/ui/src/pages-next/Sessions.tsx:333",screenshot:null,dsRef:"design-system.md §6.1",fix:"Replace raw <button> with <Button variant=\"ghost\" size=\"icon\">"},
+{id:"F-A2-008",axis:"A2",routes:["/sessions"],severity:"P2",file:"services/ui/src/pages-next/Sessions.tsx:412",screenshot:null,dsRef:"design-system.md §6.1",fix:"Replace raw <button> with <Button variant=\"outline\"> with active state"},
+{id:"F-A2-009",axis:"A2",routes:["/settings"],severity:"P2",file:"services/ui/src/pages-next/Settings.tsx:171",screenshot:null,dsRef:"design-system.md §6.1",fix:"Replace raw <button> with <Button variant=\"ghost\" size=\"sm\"> or <Toggle>"},
+{id:"F-A2-010",axis:"A2",routes:["/settings"],severity:"P3",file:"services/ui/src/pages-next/Settings.tsx:249",screenshot:null,dsRef:"design-system.md §6.1",fix:"Replace raw <button> with <Button variant=\"link\" size=\"sm\">"},
+{id:"F-A2-011",axis:"A2",routes:["/settings"],severity:"P3",file:"services/ui/src/pages-next/Settings.tsx:337",screenshot:null,dsRef:"design-system.md §6.1",fix:"Replace raw <input type=\"checkbox\"> with <Checkbox> from shadcn"},
+{id:"F-A2-012",axis:"A2",routes:["/teams/new"],severity:"P2",file:"services/ui/src/pages-next/TeamCreation.tsx:193",screenshot:null,dsRef:"design-system.md §6.1",fix:"Replace raw <button> with <Button variant=\"secondary\" size=\"sm\">"},
+{id:"F-A2-013",axis:"A2",routes:["/teams/new"],severity:"P1",file:"services/ui/src/pages-next/TeamCreation.tsx:322",screenshot:null,dsRef:"design-system.md §6.1",fix:"Replace raw <input> with <Input> (also lines 516, 520)"},
+{id:"F-A2-014",axis:"A2",routes:["/teams/new"],severity:"P1",file:"services/ui/src/pages-next/TeamCreation.tsx:527",screenshot:null,dsRef:"design-system.md §6.1",fix:"Replace raw <input type=\"checkbox\"> with <Checkbox> from shadcn"},
+{id:"F-A2-015",axis:"A2",routes:["/teams/new"],severity:"P1",file:"services/ui/src/pages-next/TeamCreation.tsx:482",screenshot:null,dsRef:"design-system.md §6.2",fix:"Replace raw <table> with <DataTable> from foundation"},
+{id:"F-A2-016",axis:"A2",routes:["/marketplace"],severity:"P1",file:"services/ui/src/pages-next/marketplace/Marketplace.tsx:32",screenshot:null,dsRef:"design-system.md §6.1",fix:"Replace raw <input type=\"search\"> with <Input> from shadcn"},
+{id:"F-A2-017",axis:"A2",routes:["/onboarding"],severity:"P3",file:"services/ui/src/pages-next/onboarding/OnboardingWizard.tsx:105",screenshot:null,dsRef:"design-system.md §6.2",fix:"Consider <FileDrop> from composite (sr-only file input is common pattern)"},
+{id:"F-A2-018",axis:"A2",routes:["/diagnostic"],severity:"P1",file:"services/ui/src/pages-next/diagnostic/Diagnostic.tsx:190",screenshot:null,dsRef:"design-system.md §6.1",fix:"Replace all 5 raw buttons (L190,195,259,278,294) with <Button> variants"},
+{id:"F-A2-019",axis:"A2",routes:["/diagnostic"],severity:"P1",file:"services/ui/src/pages-next/diagnostic/Diagnostic.tsx:241",screenshot:null,dsRef:"design-system.md §6.1",fix:"Replace raw <input> with <Input> from shadcn"},
+{id:"F-A2-020",axis:"A2",routes:["/diagnostic"],severity:"P1",file:"services/ui/src/pages-next/diagnostic/Diagnostic.tsx:166",screenshot:null,dsRef:"design-system.md §6.2",fix:"Replace raw <table> with <DataTable> from foundation"},
+{id:"F-A4-001",axis:"A4",routes:["/runs/:id/audit","/audit"],severity:"P2",file:"services/ui/src/pages-next/AuditTimeline.tsx:329",screenshot:null,dsRef:"design-system.md §8",fix:"Use text-[11px] (tiny) or text-[13px] (small)"},
+{id:"F-A4-002",axis:"A4",routes:["/runs/:id/audit","/audit"],severity:"P2",file:"services/ui/src/pages-next/AuditTimeline.tsx:331",screenshot:null,dsRef:"design-system.md §8",fix:"Use text-[11px] (tiny token)"},
+{id:"F-A4-003",axis:"A4",routes:["/teams/new"],severity:"P2",file:"services/ui/src/pages-next/TeamCreation.tsx:418",screenshot:null,dsRef:"design-system.md §8",fix:"Use text-[11px] (tiny token)"},
+{id:"F-A4-004",axis:"A4",routes:["/diagnostic"],severity:"P2",file:"services/ui/src/pages-next/diagnostic/Diagnostic.tsx:77",screenshot:null,dsRef:"design-system.md §8",fix:"Use text-[11px] (tiny) — SVG radar chart context may justify exception"},
+{id:"F-A4-005",axis:"A4",routes:["/runs/:id"],severity:"P2",file:"services/ui/src/components/composite/EventContextRow.tsx:48",screenshot:null,dsRef:"design-system.md §8",fix:"Use text-[11px] (tiny token) — affects 5 instances"},
+{id:"F-A4-006",axis:"A4",routes:["/builder/:templateId"],severity:"P2",file:"services/ui/src/components/builder/CopilotPanelV3.tsx:110",screenshot:null,dsRef:"design-system.md §8",fix:"Use text-[11px] (tiny) or text-[13px] (small)"},
+{id:"F-A4-007",axis:"A4",routes:["/builder/:templateId"],severity:"P2",file:"services/ui/src/components/builder/CopilotPanelV3.tsx:96",screenshot:null,dsRef:"design-system.md §8",fix:"Use text-[11px] (tiny token)"},
+{id:"F-A4-008",axis:"A4",routes:["/builder/:templateId"],severity:"P2",file:"services/ui/src/components/builder/CopilotPanel.tsx:57",screenshot:null,dsRef:"design-system.md §8",fix:"Use text-[13px] (small token)"},
+{id:"F-A4-009",axis:"A4",routes:["/builder/:templateId"],severity:"P2",file:"services/ui/src/components/builder/StepNode.tsx:26",screenshot:null,dsRef:"design-system.md §8",fix:"Use text-[11px] (tiny token)"},
+{id:"F-A4-010",axis:"A4",routes:["/builder/:templateId"],severity:"P2",file:"services/ui/src/components/builder/StepNode.tsx:39",screenshot:null,dsRef:"design-system.md §8",fix:"Use text-[11px] (tiny token)"},
+{id:"F-A4-011",axis:"A4",routes:ROUTES,severity:"P2",file:"services/ui/src/components/AppShell.tsx:232",screenshot:null,dsRef:"design-system.md §8",fix:"Use text-[11px] (tiny token)"},
+{id:"F-A4-012",axis:"A4",routes:ROUTES,severity:"P2",file:"services/ui/src/components/AppShell.tsx:294",screenshot:null,dsRef:"design-system.md §8",fix:"Use text-[11px] (tiny token)"},
+{id:"F-A4-013",axis:"A4",routes:["/runs/:id"],severity:"P2",file:"services/ui/src/components/RunDetail/AgentNode.tsx:75",screenshot:null,dsRef:"design-system.md §8",fix:"Use text-[11px] (tiny token)"},
+{id:"F-A4-014",axis:"A4",routes:["/builder/:templateId"],severity:"P2",file:"services/ui/src/components/builder/AgentPicker.tsx:52",screenshot:null,dsRef:"design-system.md §8",fix:"Use text-[11px] (tiny token)"},
+{id:"F-A4-015",axis:"A4",routes:["/runs/:id"],severity:"P2",file:"services/ui/src/components/RunDetail/PhaseHeader.tsx:62",screenshot:null,dsRef:"design-system.md §8",fix:"Use text-[11px] (tiny token)"},
+{id:"F-A4-016",axis:"A4",routes:["/runs/:id"],severity:"P2",file:"services/ui/src/components/RunDetail/AgentDetailPanel.tsx:155",screenshot:null,dsRef:"design-system.md §8",fix:"Use text-[11px] (tiny token)"},
+{id:"F-A4-017",axis:"A4",routes:["/runs/:id"],severity:"P2",file:"services/ui/src/components/RunDetail/TrustSignalsBanner.tsx:116",screenshot:null,dsRef:"design-system.md §8",fix:"Use text-[11px] (tiny token)"},
+{id:"F-A4-018",axis:"A4",routes:["/builder/:templateId"],severity:"P2",file:"services/ui/src/components/builder/DirectivePanel.tsx:109",screenshot:null,dsRef:"design-system.md §8",fix:"Use text-[11px] (tiny token)"},
+{id:"F-A6-001",axis:"A6",routes:ROUTES.filter(r=>r!=="/login"&&r!=="/builder/:templateId"),severity:"P1",file:"services/ui/src/components/ai/ChatSidebar.tsx:81",screenshot:"thumbnails/mobile/frt-light/dashboard.png",dsRef:"design-system.md §5",fix:"ChatSidebar covers 100% viewport at 320px. Add mobile width reduction or use Sheet with backdrop."},
+{id:"F-A6-002",axis:"A6",routes:["/builder/:templateId"],severity:"P2",file:null,screenshot:"thumbnails/mobile/frt-light/builder-canvas.png",dsRef:"design-system.md §5 — md:hidden gate",fix:"Builder canvas shows 'Cần màn hình lớn hơn' at 320px. Stage 4 concern."},
+{id:"F-A6-003",axis:"A6",routes:["/dashboard"],severity:"P2",file:null,screenshot:"thumbnails/mobile/frt-light/dashboard.png",dsRef:"design-system.md §5 — Data tables",fix:"Recent runs table clips column headers at 320px. Add overflow-x-auto or responsive column hiding."},
+{id:"F-A6-004",axis:"A6",routes:["/runs"],severity:"P2",file:null,screenshot:"thumbnails/mobile/frt-light/runs.png",dsRef:"design-system.md §5 — Toolbar filters",fix:"Tab labels clip at 320px. Use shorter labels or scrollable tab bar."},
+{id:"F-A6-005",axis:"A6",routes:["/diagnostic"],severity:"P2",file:null,screenshot:"thumbnails/mobile/frt-light/diagnostic.png",dsRef:"design-system.md §5",fix:"Radar chart SVG may not scale properly at 320px."},
+{id:"F-A7-001",axis:"A7",routes:ROUTES,severity:"P3",file:null,screenshot:"thumbnails/desktop/frt-light/dashboard.png",dsRef:"design-system.md §3.2",fix:"Brand differentiation verified OK. FRT=purple, FPT Shop=orange, Long Châu=blue. No action."},
+{id:"F-A7-002",axis:"A7",routes:ROUTES,severity:"P3",file:null,screenshot:"thumbnails/desktop/frt-dark/dashboard.png",dsRef:"design-system.md §3.1",fix:"Dark mode verified OK. No light bleeding detected. No action."},
+{id:"F-A9-001",axis:"A9",routes:["/templates"],severity:"P1",file:"services/ui/src/pages-next/Templates.tsx:254",screenshot:null,dsRef:"design-system.md §6.3",fix:"Icon-only edit button uses title instead of aria-label. Add aria-label."},
+{id:"F-A9-002",axis:"A9",routes:["/sessions"],severity:"P2",file:"services/ui/src/pages-next/Sessions.tsx:409",screenshot:null,dsRef:"frontend.md — Missing htmlFor",fix:"Label for entity selector has no htmlFor. Add id + htmlFor or aria-labelledby."},
+{id:"F-A9-003",axis:"A9",routes:["/templates/:id/run"],severity:"P1",file:"services/ui/src/pages-next/RunNew.tsx:427",screenshot:null,dsRef:"frontend.md — Missing htmlFor",fix:"Label for FileDrop has no htmlFor. Add id to FileDrop, htmlFor to Label."},
+{id:"F-A9-004",axis:"A9",routes:["/runs/:id/audit","/audit"],severity:"P1",file:"services/ui/src/pages-next/AuditTimeline.tsx:203",screenshot:null,dsRef:"frontend.md — a11y",fix:"Raw date inputs wrapped in label — valid but replace with <Input> (overlaps F-A2-006)."},
+{id:"F-A9-005",axis:"A9",routes:["/runs/:id/audit","/audit"],severity:"P1",file:"services/ui/src/pages-next/AuditTimeline.tsx:205",screenshot:null,dsRef:"frontend.md — a11y",fix:"Raw date input lacks explicit aria-label. Replace with <Input> component."}
+];
+
+function toggleTheme(){const h=document.documentElement;h.dataset.theme=h.dataset.theme==='dark'?'light':'dark'}
+function getRouteFindings(route,axis){return FINDINGS.filter(f=>f.routes.includes(route)&&f.axis===axis)}
+function buildMatrix(){
+const tbody=document.getElementById('matrix-body');
+const routeSelect=document.getElementById('f-route');
+ROUTES.forEach(r=>{
+const opt=document.createElement('option');opt.value=r;opt.textContent=r;routeSelect.appendChild(opt);
+const tr=document.createElement('tr');tr.dataset.route=r;
+const tdR=document.createElement('td');tdR.className='route-name';tdR.textContent=r;tr.appendChild(tdR);
+AXES.forEach(ax=>{
+const td=document.createElement('td');
+const fs=getRouteFindings(r,ax);
+if(fs.length===0){td.className='cell-pass';td.textContent='✅';}
+else{td.className='cell-fail';td.innerHTML='❌'+(fs.length>1?'<span class="badge badge-count">'+fs.length+'</span>':'');td.onclick=()=>{document.getElementById('f-route').value=r;document.getElementById('f-axis').value=ax;applyFilters();document.getElementById('findings-list').scrollIntoView({behavior:'smooth'});}}
+tr.appendChild(td);});
+tbody.appendChild(tr);});}
+function buildFindings(){
+const list=document.getElementById('findings-list');
+FINDINGS.forEach(f=>{
+const card=document.createElement('div');card.className='finding-card';card.dataset.routes=JSON.stringify(f.routes);card.dataset.axis=f.axis;card.dataset.severity=f.severity;
+card.innerHTML='<div class="finding-header"><span class="finding-id">'+f.id+'</span><span class="sev sev-'+f.severity+'">'+f.severity+'</span><span style="color:var(--muted);font-size:12px">'+f.axis+'</span></div>'
++'<div class="finding-meta">'+(f.file?'<code>'+f.file+'</code> · ':'')+'DS: '+f.dsRef+(f.screenshot?' · 📸 '+f.screenshot:'')+'</div>'
++'<div class="finding-meta" style="font-size:11px;color:var(--muted)">Routes: '+f.routes.slice(0,5).join(', ')+(f.routes.length>5?' +('+(f.routes.length-5)+' more)':'')+'</div>'
++'<div class="finding-fix">'+f.fix+'</div>';
+list.appendChild(card);});}
+function applyFilters(){
+const route=document.getElementById('f-route').value;
+const axis=document.getElementById('f-axis').value;
+const sev=document.getElementById('f-sev').value;
+document.querySelectorAll('#matrix-body tr').forEach(tr=>{
+const r=tr.dataset.route;
+const show=(route==='all'||r===route);
+tr.classList.toggle('hidden',!show);});
+document.querySelectorAll('.finding-card').forEach(card=>{
+const rs=JSON.parse(card.dataset.routes);
+const matchRoute=route==='all'||rs.includes(route);
+const matchAxis=axis==='all'||card.dataset.axis===axis;
+const matchSev=sev==='all'||card.dataset.severity===sev;
+card.classList.toggle('hidden',!(matchRoute&&matchAxis&&matchSev));});}
+document.getElementById('f-route').onchange=applyFilters;
+document.getElementById('f-axis').onchange=applyFilters;
+document.getElementById('f-sev').onchange=applyFilters;
+buildMatrix();buildFindings();
+if(window.matchMedia('(prefers-color-scheme:dark)').matches&&!document.documentElement.dataset.theme){document.documentElement.dataset.theme='dark';}
+</script>
+</body>
+</html>

@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Conformance Closure (RBAC + SSE + Bundled Cleanup) — Plan · HO AgentOps</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f7;
+    --paper: #ffffff;
+    --paper-2: #fafafb;
+    --ink: #1d1d1f;
+    --ink-2: #2c2c2e;
+    --muted: #6e6e73;
+    --line: #d2d2d7;
+    --line-soft: #e5e5ea;
+    --accent: #007a78;
+    --accent-soft: #eaf6f5;
+    --ok: #166534;
+    --ok-bg: #dcfce7;
+    --warn: #92400e;
+    --warn-bg: #fef3c7;
+    --err: #991b1b;
+    --err-bg: #fee2e2;
+    --info: #1e40af;
+    --info-bg: #dbeafe;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111113;
+      --paper: #1c1c1e;
+      --paper-2: #2c2c2e;
+      --ink: #f5f5f7;
+      --ink-2: #e5e5e7;
+      --muted: #98989d;
+      --line: #3a3a3c;
+      --line-soft: #2c2c2e;
+      --accent: #00b3b0;
+      --accent-soft: #0d2e2d;
+      --ok: #4ade80;
+      --ok-bg: #052e16;
+      --warn: #fbbf24;
+      --warn-bg: #451a03;
+      --err: #f87171;
+      --err-bg: #450a0a;
+      --info: #60a5fa;
+      --info-bg: #172554;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--ink);
+    font-family: var(--font); font-size: 16px; line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 56px 32px 96px; }
+  header.doc-head { margin-bottom: 48px; }
+  .eyebrow { text-transform: uppercase; letter-spacing: 0.08em; font-size: 12px; font-weight: 600; color: var(--accent); margin-bottom: 8px; }
+  h1 { font-size: 42px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 16px; line-height: 1.1; }
+  .lede { font-size: 18px; color: var(--ink-2); max-width: 760px; margin: 0; }
+  .meta { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line-soft); font-size: 14px; color: var(--muted); }
+  .meta strong { color: var(--ink); font-weight: 600; margin-right: 6px; }
+  section { margin-top: 56px; }
+  h2 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 8px; display: flex; align-items: baseline; gap: 12px; }
+  h2 .num { color: var(--muted); font-weight: 500; font-size: 20px; }
+  h3 { font-size: 18px; font-weight: 600; margin: 28px 0 10px; }
+  h4 { font-size: 14px; font-weight: 600; margin: 18px 0 6px; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
+  p { margin: 0 0 12px; color: var(--ink-2); }
+  ul, ol { padding-left: 22px; margin: 0 0 14px; }
+  li { margin: 5px 0; color: var(--ink-2); }
+  code { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line-soft); color: var(--ink); }
+  .card { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 14px; padding: 22px 26px; margin: 14px 0; }
+  .card.accent { border-left: 3px solid var(--accent); }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; background: var(--paper); border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  th { background: var(--paper-2); font-weight: 600; font-size: 12px; color: var(--ink); text-transform: uppercase; letter-spacing: 0.04em; }
+  tr:last-child td { border-bottom: none; }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.err { background: var(--err-bg); color: var(--err); }
+  .pill.info { background: var(--info-bg); color: var(--info); }
+  .pill.muted { background: var(--paper-2); color: var(--muted); border: 1px solid var(--line-soft); }
+  .callout { background: var(--accent-soft); border-left: 3px solid var(--accent); padding: 14px 18px; border-radius: 8px; margin: 18px 0; font-size: 14px; }
+  .callout strong { color: var(--accent); }
+  .callout.warn { background: var(--warn-bg); border-left-color: var(--warn); }
+  .callout.warn strong { color: var(--warn); }
+  .callout.ok { background: var(--ok-bg); border-left-color: var(--ok); }
+  .callout.ok strong { color: var(--ok); }
+  .phase { display: flex; gap: 18px; margin: 12px 0; padding: 16px 20px; background: var(--paper); border: 1px solid var(--line-soft); border-radius: 10px; }
+  .phase .badge { flex-shrink: 0; width: 60px; height: 60px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 700; line-height: 1.1; font-size: 13px; }
+  .phase .badge small { font-size: 10px; font-weight: 500; opacity: 0.7; margin-top: 2px; }
+  .phase .body { flex: 1; }
+  .phase .body h4 { margin: 0 0 4px; text-transform: none; letter-spacing: 0; font-size: 16px; color: var(--ink); }
+  .phase .body p { margin: 0 0 8px; font-size: 14px; }
+  .footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line-soft); color: var(--muted); font-size: 13px; }
+  hr { border: none; height: 1px; background: var(--line-soft); margin: 40px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="doc-head">
+  <div class="eyebrow">Plan · Post-Roadmap-Reset Conformance Closure</div>
+  <h1>Conformance Closure (RBAC + SSE + Bundled Cleanup)</h1>
+  <p class="lede">
+    Đóng toàn bộ gap còn lại sau Roadmap Reset trong một plan thống nhất: ADR-0005 SSE BE handlers + ADR-0006 RBAC retrofit + Helm hardening + Approval schema migration + i18n cleanup + SQLite removal + ruff mandatory. Forcing function: deadline allowlist <strong>2026-07-19</strong>.
+  </p>
+  <div class="meta">
+    <div><strong>Owner:</strong> PM (vendor.01@frt.vn) — single decision-maker</div>
+    <div><strong>Drafted:</strong> 2026-05-20</div>
+    <div><strong>Status:</strong> <span class="pill ok">PM-locked 2026-05-20 — ready for sub-agent DAG</span></div>
+    <div><strong>Deadline:</strong> 2026-07-19 (60d, allowlist expiry)</div>
+    <div><strong>Pillars:</strong> 01 (Foundation), 03 (FE/UX), 04 (Runtime), 05 (Ops)</div>
+    <div><strong>ADRs consumed:</strong> D-002, D-005, D-006</div>
+  </div>
+</header>
+
+<div class="callout ok">
+  <strong>PM decisions locked 2026-05-20:</strong>
+  Q1 → C2 (add 2 new BE roles · workflow.publish + builder.&lt;dept&gt;) ·
+  Q2 → YES bundle Helm P1 hardening ·
+  Q3 → bundle ALL 3 optional (approval schema migration + i18n cleanup + SQLite/ruff) ·
+  Q5 → SDD riêng tại <code>docs/design/rbac-sse-gap-closure-sdd.html</code>.
+  Plan ready for implementation; sub-agent DAG có thể bắt đầu.
+</div>
+
+<section id="section-1">
+  <h2><span class="num">01</span> Mục tiêu &amp; Non-goals</h2>
+
+  <h3>Mục tiêu (8 streams)</h3>
+  <ul>
+    <li><strong>A · RBAC retrofit:</strong> Wire 9 unauth endpoints sang auth dependency phù hợp → xoá khỏi <code>scripts/.be-checks-allowlist.json</code>.</li>
+    <li><strong>B · SSE BE handlers:</strong> Implement 3 endpoints theo ADR-0005 envelope → ADR-0005 status Accepted (no gap).</li>
+    <li><strong>C · Role expansion (C2):</strong> Add <code>workflow.publish</code> + <code>builder.finance</code> + <code>builder.tax</code> vào <code>services/api/auth.py</code> + Keycloak SEED_USERS → ADR-0006 status Accepted.</li>
+    <li><strong>D · Allowlist retire:</strong> Concurrent với A/B/C — allowlist final = empty array; CI green mandatory.</li>
+    <li><strong>E · Helm hardening:</strong> Add <code>securityContext</code> (runAsNonRoot, drop ALL caps, readOnlyRootFilesystem) + replace plaintext <code>"minioadmin12345"</code> bằng ExternalSecret reference.</li>
+    <li><strong>F · Approval schema migration:</strong> Migrate <code>ApprovalCard.tsx</code> + <code>SwipeableApprovalCard.tsx</code> + <code>useOfflineApprovals.ts</code> sang <code>{reason_category, reason_note}</code> snake_case theo ADR-0002.</li>
+    <li><strong>G · i18n cleanup:</strong> Move hardcoded VN strings ("Đang tải", "Đã xảy ra lỗi", "Thử lại") sang <code>intl.formatMessage</code>; add VN+EN keys.</li>
+    <li><strong>H · SQLite removal + ruff mandatory:</strong> Remove <code>services/api/app.py:72</code> SQLite fallback + flip <code>ruff</code> từ <code>--exit-zero</code> → mandatory trong <code>.gitlab-ci.yml</code>.</li>
+  </ul>
+
+  <h3>Non-goals</h3>
+  <ul>
+    <li>Không re-design RBAC matrix — chỉ extend với 2 roles đã quyết.</li>
+    <li>Không re-design SSE envelope — đã lock ở ADR-0005.</li>
+    <li>Không refactor business logic.</li>
+    <li>Không thêm feature mới (S8/S10/S11/S12/S13–S15 backlog).</li>
+    <li>Không đổi tech stack (vẫn FastAPI + Temporal + React 19 + Postgres + LGTM).</li>
+  </ul>
+</section>
+
+<section id="section-2">
+  <h2><span class="num">02</span> Hiện trạng — Inventory of gaps</h2>
+
+  <h3>2.1 RBAC — 4 endpoint gốc (ADR-0006 §Identified Gaps)</h3>
+  <table>
+    <thead><tr><th>Endpoint</th><th>File:Line</th><th>Lock role</th></tr></thead>
+    <tbody>
+      <tr><td><code>GET /api/runs/{run_id}/contributions</code></td><td><code>services/api/app.py:814</code></td><td><code>require_role("finance.tax_lead","finance.operator","finance.approver","finance.auditor","platform.admin")</code></td></tr>
+      <tr><td><code>GET /api/runs/{run_id}/agent-work</code></td><td><code>services/api/app.py:832</code></td><td>same as above (finance.* + platform.admin)</td></tr>
+      <tr><td><code>GET /api/inbox</code></td><td><code>services/api/app.py:925</code></td><td><code>require_role("finance.approver","finance.tax_lead","platform.admin")</code></td></tr>
+      <tr><td><code>GET /api/runs/{run_id}/audit</code></td><td><code>services/api/app.py:971</code></td><td><code>require_role("finance.auditor","platform.admin")</code></td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.2 RBAC — 5 endpoint phát hiện W4.1</h3>
+  <table>
+    <thead><tr><th>Endpoint</th><th>Class</th><th>Lock auth</th></tr></thead>
+    <tbody>
+      <tr><td><code>GET /api/agents</code></td><td>Catalog read</td><td><code>Depends(current_principal)</code></td></tr>
+      <tr><td><code>GET /api/agents/{id}</code></td><td>Catalog read</td><td><code>Depends(current_principal)</code></td></tr>
+      <tr><td><code>GET /api/capabilities</code></td><td>Catalog read</td><td><code>Depends(current_principal)</code></td></tr>
+      <tr><td><code>POST /api/internal/agent-invocations/{id}/progress</code></td><td>Internal callback</td><td><code>Depends(verify_internal_token)</code> (uses <code>BROWSER_WORKER_INTERNAL_TOKEN</code>)</td></tr>
+      <tr><td><code>POST /api/internal/agent-invocations/{id}/finish</code></td><td>Internal callback</td><td><code>Depends(verify_internal_token)</code></td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.3 SSE — 3 BE handler thiếu</h3>
+  <table>
+    <thead><tr><th>FE consumer</th><th>Endpoint</th><th>BE state</th></tr></thead>
+    <tbody>
+      <tr><td><code>services/ui/src/lib/sse.ts</code></td><td><code>GET /api/runs/{id}/events</code></td><td>❌ Missing</td></tr>
+      <tr><td><code>services/ui/src/hooks/useSSE.ts</code> · Approvals</td><td><code>GET /api/approvals/stream</code></td><td>❌ Missing</td></tr>
+      <tr><td><code>services/ui/src/hooks/useSSE.ts</code> · Runs</td><td><code>GET /api/runs/stream</code></td><td>❌ Missing</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.4 Role mismatch — Option C2 chốt</h3>
+  <table>
+    <thead><tr><th>FE reference</th><th>Resolution (C2)</th></tr></thead>
+    <tbody>
+      <tr><td><code>admin.platform</code></td><td>FE rename → <code>platform.admin</code> (canonical existing BE)</td></tr>
+      <tr><td><code>workflow.publish</code></td><td>Add as NEW BE role in <code>auth.py</code> + Keycloak realm config + SEED_USERS</td></tr>
+      <tr><td><code>builder.finance</code></td><td>Add as NEW BE role</td></tr>
+      <tr><td><code>builder.tax</code></td><td>Add as NEW BE role</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.5 Helm anti-patterns (BE conv §8 P1)</h3>
+  <ul>
+    <li><code>infra/helm/agentops-api/templates/deployment.yaml</code> — missing <code>securityContext</code> block (PSA restricted sẽ reject).</li>
+    <li><code>infra/helm/agentops-api/values.yaml:33</code> — plaintext <code>"minioadmin12345"</code> placeholder. Phải dùng <code>externalSecrets.targetSecretName</code>.</li>
+  </ul>
+
+  <h3>2.6 Approval schema (ADR-0002 Implementation Tasks)</h3>
+  <ul>
+    <li><code>services/ui/src/components/composite/ApprovalCard.tsx</code> — currently uses ad-hoc shape, migrate sang <code>{reason_category, reason_note}</code> snake_case.</li>
+    <li><code>services/ui/src/components/composite/SwipeableApprovalCard.tsx</code> — same.</li>
+    <li><code>services/ui/src/hooks/useOfflineApprovals.ts</code> — same.</li>
+  </ul>
+
+  <h3>2.7 i18n hardcoded strings (UX conv §10-§11 P2)</h3>
+  <ul>
+    <li><code>services/ui/src/components/composite/LoadingSkeleton.tsx:12</code> — "Đang tải" → <code>intl.formatMessage({ id: 'common.loading' })</code>.</li>
+    <li><code>services/ui/src/components/composite/ErrorState.tsx:11,19</code> — "Đã xảy ra lỗi", "Thử lại".</li>
+    <li>Add keys vào <code>src/i18n/vi.json</code> VÀ <code>src/i18n/en.json</code>.</li>
+  </ul>
+
+  <h3>2.8 SQLite + ruff (BE conv §7 P2 / W4.1 flag)</h3>
+  <ul>
+    <li><code>services/api/app.py:72</code> — SQLite fallback nếu <code>AGENTOPS_DB_URL</code> unset. Remove + fail-fast với clear error.</li>
+    <li><code>.gitlab-ci.yml</code> <code>be-checks</code> job — <code>ruff check services/ --exit-zero</code> → strict (no <code>--exit-zero</code>).</li>
+    <li>Triage ruff findings: trivial fix in same PR; non-trivial → allowlist với ADR ref + 60d expires.</li>
+  </ul>
+</section>
+
+<section id="section-3">
+  <h2><span class="num">03</span> Scope — 8 streams</h2>
+
+  <h3>Stream A — RBAC retrofit (BE)</h3>
+  <div class="card accent">
+    <p>9 endpoint (§2.1 + §2.2). Mỗi endpoint:</p>
+    <ol>
+      <li>Add <code>Depends(...)</code> dependency theo bảng.</li>
+      <li>Add unit test trong <code>services/tests/test_*_auth.py</code> verify 401 unauth + 403 wrong role.</li>
+      <li>Remove entry tương ứng khỏi <code>scripts/.be-checks-allowlist.json</code>.</li>
+    </ol>
+    <p><strong>Pillar:</strong> 04. Estimated 1-2d.</p>
+  </div>
+
+  <h3>Stream B — SSE BE handlers</h3>
+  <div class="card accent">
+    <p>3 endpoint theo ADR-0005 envelope. Pattern: FastAPI <code>StreamingResponse</code> (verify <code>sse-starlette</code> latest via Context7) + async generator + 25s heartbeat + <code>Last-Event-ID</code> replay (cho run scope).</p>
+    <p><strong>Pillar:</strong> 04. Estimated 2-3d.</p>
+  </div>
+
+  <h3>Stream C — Role expansion (BE + Keycloak + FE)</h3>
+  <div class="card accent">
+    <p>Per PM C2 decision:</p>
+    <ol>
+      <li>Add 3 new role strings vào <code>services/api/auth.py</code> SEED_USERS dev catalog + closed-set enum.</li>
+      <li>Update Keycloak realm: add roles trong <code>infra/helm/keycloak/values.yaml</code> realm export (verify path).</li>
+      <li>FE rename <code>admin.platform</code> → <code>platform.admin</code> trong <code>useBuilderRBAC.ts</code> + tất cả các call site grep ra.</li>
+      <li>FE <code>workflow.publish</code> + <code>builder.&lt;dept&gt;</code> check syntax: <code>principal.roles.includes('workflow.publish')</code>.</li>
+      <li>Update ADR-0006 §"FE↔BE Role Reconciliation" section: gap closed, table updated.</li>
+    </ol>
+    <p><strong>Pillar:</strong> 03 + 04. Estimated 2d.</p>
+  </div>
+
+  <h3>Stream D — Allowlist retire</h3>
+  <div class="card accent">
+    <p>Mỗi PR Stream A/B/C/H khi land phải xoá entry tương ứng. Final state: <code>scripts/.be-checks-allowlist.json</code> entries = []. CI <code>be-checks</code> tự fail nếu có endpoint regress.</p>
+    <p><strong>Pillar:</strong> Auto. Estimated 0.5d distributed.</p>
+  </div>
+
+  <h3>Stream E — Helm hardening</h3>
+  <div class="card accent">
+    <p>2 fix:</p>
+    <ol>
+      <li><code>infra/helm/agentops-api/templates/deployment.yaml</code>: add <code>securityContext</code> block (runAsNonRoot true, runAsUser 1000, allowPrivilegeEscalation false, capabilities.drop [ALL], readOnlyRootFilesystem true if app supports).</li>
+      <li><code>infra/helm/agentops-api/values.yaml</code>: remove plaintext password, replace với reference đến ExternalSecret named <code>agentops-api-minio</code> (verify pattern in docs/devops-deployment/secrets-architecture.md).</li>
+    </ol>
+    <p>Test: <code>helm template</code> render OK; manual apply to dev namespace verify pod starts.</p>
+    <p><strong>Pillar:</strong> 05. Estimated 0.5d.</p>
+  </div>
+
+  <h3>Stream F — Approval schema migration (FE)</h3>
+  <div class="card accent">
+    <p>3 file FE → snake_case shape per ADR-0002. Update tests + storybook nếu có. Verify BE API endpoint <code>POST /api/approvals/{id}</code> accepts cùng shape (BE đã dùng <code>{reason_category, reason_note}</code> tại <code>app.py:421-453</code>).</p>
+    <p><strong>Pillar:</strong> 03. Estimated 0.5d.</p>
+  </div>
+
+  <h3>Stream G — i18n cleanup</h3>
+  <div class="card accent">
+    <p>Move 3 hardcoded VN strings sang intl. Add keys VN+EN. Update tests verify <code>intl.formatMessage</code> được gọi.</p>
+    <p>Verify với <code>npm run check:fe</code> + manual smoke test (load page bằng EN locale).</p>
+    <p><strong>Pillar:</strong> 03. Estimated 0.5d.</p>
+  </div>
+
+  <h3>Stream H — SQLite removal + ruff mandatory</h3>
+  <div class="card accent">
+    <p>2 fix:</p>
+    <ol>
+      <li>Remove <code>services/api/app.py:72</code> SQLite fallback. Replace với <code>raise SystemExit("AGENTOPS_DB_URL must be set")</code> + clear error message.</li>
+      <li>Update <code>.gitlab-ci.yml</code> <code>be-checks</code>: remove <code>--exit-zero</code> từ ruff command. Triage findings:
+        <ul>
+          <li>Trivial (&lt;5 LoC, no semantic): fix in this PR.</li>
+          <li>Non-trivial: add tới <code>scripts/.ruff-allowlist.json</code> (NEW) với ADR ref + 60d expires. ADR có thể là 1 mới hoặc extend ADR-0006.</li>
+        </ul>
+      </li>
+    </ol>
+    <p><strong>Pillar:</strong> 04 + 05. Estimated 0.5d (ruff triage maybe more if many findings).</p>
+  </div>
+</section>
+
+<section id="section-4">
+  <h2><span class="num">04</span> Phasing &amp; Timeline (~7-10d)</h2>
+
+  <div class="callout">
+    <strong>DAG strategy:</strong> Streams A/E/F/G/H can run in parallel (disjoint file ownership). Stream B parallel-ish (depends on A for auth wiring of new SSE endpoints). Stream C requires A done (uses role enum). Stream D auto-distributed. Senior review at end.
+  </div>
+
+  <div class="phase">
+    <div class="badge">P1<small>~2d</small></div>
+    <div class="body">
+      <h4>Wave 1 (parallel): Stream A · E · F · G · H</h4>
+      <p>5 sub-agents parallel — disjoint files:</p>
+      <ul style="margin-top:4px;">
+        <li>A: services/api/app.py (9 endpoints) + services/tests/test_*.py</li>
+        <li>E: infra/helm/agentops-api/ (deployment.yaml + values.yaml)</li>
+        <li>F: services/ui/src/components/composite/ApprovalCard.tsx + Swipeable + hooks/useOfflineApprovals.ts</li>
+        <li>G: services/ui/src/components/composite/LoadingSkeleton.tsx + ErrorState.tsx + src/i18n/{vi,en}.json</li>
+        <li>H: services/api/app.py (SQLite line) + .gitlab-ci.yml + scripts/.ruff-allowlist.json + any trivial ruff fixes</li>
+      </ul>
+      <p><strong>Exit:</strong> 5 commits land. CI green. Per-phase reviewer (Opus 4.7) approves Wave 1.</p>
+    </div>
+  </div>
+
+  <div class="phase">
+    <div class="badge">P2<small>~2-3d</small></div>
+    <div class="body">
+      <h4>Wave 2: Stream B (SSE BE)</h4>
+      <p>Sequential after P1 (Stream A's auth scheme on new SSE endpoints reuses pattern). 3 endpoint = 1 commit per. Verify FE consumer connects locally.</p>
+      <p><strong>Exit:</strong> Grep <code>event-stream</code> trong services/api/ ≥ 3 hits. 3 integration tests pass.</p>
+    </div>
+  </div>
+
+  <div class="phase">
+    <div class="badge">P3<small>~2d</small></div>
+    <div class="body">
+      <h4>Wave 3: Stream C (role expansion)</h4>
+      <p>Sequential after P1 (role enum changes don't conflict with A's endpoint wiring but tested together). BE first (auth.py + Keycloak), then FE rename.</p>
+      <p><strong>Exit:</strong> grep "admin.platform" services/ui/ = 0; new 3 roles in auth.py; ADR-0006 status Accepted.</p>
+    </div>
+  </div>
+
+  <div class="phase">
+    <div class="badge">P4<small>~0.5d</small></div>
+    <div class="body">
+      <h4>Stream D — Allowlist retire + ADR close</h4>
+      <p>Verify <code>scripts/.be-checks-allowlist.json</code> entries = []. Update ADR-0005 + ADR-0006 status → Accepted + append "Gap closure" subsection. Update SDD.</p>
+      <p><strong>Exit:</strong> ADRs Accepted. CI green mandatory. allowlist empty.</p>
+    </div>
+  </div>
+
+  <div class="phase">
+    <div class="badge">P5<small>~0.5d</small></div>
+    <div class="body">
+      <h4>Final senior review Opus 4.7</h4>
+      <p>Per CLAUDE.md §5. Verify all 8 streams' deliverables, tech freshness via Context7, no regression. Append final review log to SDD.</p>
+      <p><strong>Exit:</strong> APPROVED · 0 P0–P2. Working tree clean. PM push gate.</p>
+    </div>
+  </div>
+
+  <p><strong>Total:</strong> ~7-10d. Deadline 2026-07-19 (60d) thoải mái — 5-7 tuần buffer.</p>
+</section>
+
+<section id="section-5">
+  <h2><span class="num">05</span> Acceptance Criteria</h2>
+  <ul>
+    <li>✅ 9 endpoints (§2.1 + §2.2) đều có auth dependency phù hợp; <code>scripts/.be-checks-allowlist.json</code> entries = [].</li>
+    <li>✅ 3 SSE endpoints (§2.3) ship với envelope đúng ADR-0005; FE consumers connect successfully.</li>
+    <li>✅ 3 new BE roles (<code>workflow.publish</code>, <code>builder.finance</code>, <code>builder.tax</code>) in <code>auth.py</code> + Keycloak SEED. FE <code>admin.platform</code> renamed to <code>platform.admin</code>.</li>
+    <li>✅ Helm deployment.yaml has securityContext block; values.yaml no plaintext secrets.</li>
+    <li>✅ ApprovalCard + SwipeableApprovalCard + useOfflineApprovals use <code>{reason_category, reason_note}</code> snake_case.</li>
+    <li>✅ LoadingSkeleton + ErrorState use <code>intl.formatMessage</code>; vi.json + en.json have new keys.</li>
+    <li>✅ SQLite fallback removed; ruff mandatory in CI (no <code>--exit-zero</code>); ruff allowlist entries (if any) have ADR refs.</li>
+    <li>✅ ADR-0005 + ADR-0006 status = Accepted (no gap).</li>
+    <li>✅ CI all 4 gates mandatory pass (fe-checks, be-checks, proto-drift-check, ruff).</li>
+    <li>✅ Senior review Opus 4.7 verdict APPROVED · 0 P0–P2.</li>
+    <li>✅ SDD at <code>docs/design/rbac-sse-gap-closure-sdd.html</code> populated section-per-wave.</li>
+    <li>✅ PM push gate respected; orchestrator stops at "ready to push".</li>
+  </ul>
+</section>
+
+<section id="section-6">
+  <h2><span class="num">06</span> Rủi ro &amp; Mitigation</h2>
+  <table>
+    <thead><tr><th>Risk</th><th>Severity</th><th>Mitigation</th></tr></thead>
+    <tbody>
+      <tr><td>Stream A auth breaks FE caller chưa attach token</td><td><span class="pill warn">Medium</span></td><td>Wave 1 reviewer kiểm tra FE consumer cho mỗi endpoint trước khi commit; manual smoke test.</td></tr>
+      <tr><td>SSE handlers leak connection nếu cleanup sai</td><td><span class="pill warn">Medium</span></td><td>Integration test với httpx AsyncClient + verify Connection close. Add metric for active streams.</td></tr>
+      <tr><td>Keycloak role add yêu cầu restart pod</td><td><span class="pill info">Low</span></td><td>Dev environment fine; production cần plan rolling restart in deployment runbook.</td></tr>
+      <tr><td>Helm securityContext breaks app khi readOnlyRootFilesystem true</td><td><span class="pill warn">Medium</span></td><td>Test dev env first; có thể keep readOnlyRootFilesystem false + emptyDir volumes nếu app cần write paths.</td></tr>
+      <tr><td>Ruff strict fails 50+ findings → blocks PR</td><td><span class="pill warn">Medium</span></td><td>Stream H reviewer triages: trivial fix vs allowlist. Worst case extend timeline by 0.5d.</td></tr>
+      <tr><td>i18n EN translations sai ngữ cảnh</td><td><span class="pill info">Low</span></td><td>Use existing keys / patterns from i18n files; PM review nếu cần.</td></tr>
+      <tr><td>Approval schema migration breaks offline sync</td><td><span class="pill warn">Medium</span></td><td>useOfflineApprovals.ts có local storage cache; migration phải handle both old + new shape during transition window. Add migration logic in hook.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="section-7">
+  <h2><span class="num">07</span> Out of scope</h2>
+  <ul>
+    <li>❌ Re-architect RBAC matrix beyond 3 added roles.</li>
+    <li>❌ Re-design SSE envelope.</li>
+    <li>❌ Multi-tenant brand color changes.</li>
+    <li>❌ New feature work (S8/S10/S11/S12 etc.).</li>
+    <li>❌ Phase 4 SDD-only implementations.</li>
+    <li>❌ Migrate tech stack.</li>
+  </ul>
+</section>
+
+<section id="section-8">
+  <h2><span class="num">08</span> Workflow tuân thủ</h2>
+  <ul>
+    <li>Plan này (status PM-locked 2026-05-20) tuân theo <code>~/.claude/CLAUDE.md</code> §1.</li>
+    <li>Implementation theo §2 (Sub-agent DAG) — Wave 1 spawn 5 sub-agent parallel; Wave 2+3 sequential; mỗi wave có per-phase senior reviewer Opus 4.7.</li>
+    <li>SDD: <code>docs/design/rbac-sse-gap-closure-sdd.html</code> (NEW). Append section-per-wave.</li>
+    <li>Conventional commits với footer <code>Stage P&lt;N&gt;-&lt;Stream&gt; — see docs/plans/rbac-sse-gap-closure-plan.html P&lt;N&gt;</code>.</li>
+    <li>Never push (PM push gate). Never amend. Never <code>--no-verify</code>.</li>
+    <li>Final senior review §5 với model <code>claude-opus-4-7</code>.</li>
+    <li>Context7 verify version (FastAPI, sse-starlette, opentelemetry-sdk, react-intl) trước khi pin trong code/SDD.</li>
+  </ul>
+</section>
+
+<section id="section-9">
+  <h2><span class="num">09</span> References</h2>
+  <ul>
+    <li>ADR-0002 Approval schema: <code>docs/roadmap/decisions/0002-approval-reason-schema.md</code></li>
+    <li>ADR-0005 SSE: <code>docs/roadmap/decisions/0005-sse-contract.md</code> (Auto-locked-with-gap → will become Accepted)</li>
+    <li>ADR-0006 RBAC: <code>docs/roadmap/decisions/0006-rbac-matrix.md</code> (Auto-locked-with-gap → will become Accepted)</li>
+    <li>Allowlist: <code>scripts/.be-checks-allowlist.json</code></li>
+    <li>BE conv: <code>docs/conventions/backend-architecture.md</code> (§5 auth, §7 secrets, §8 Helm, §10 telemetry)</li>
+    <li>API conv: <code>docs/conventions/api-contract.md</code> (§6 SSE, §8 auth, §12 anti-patterns)</li>
+    <li>FE conv: <code>docs/conventions/frontend-architecture.md</code> (§6 data fetching/SSE, §8 i18n)</li>
+    <li>UX conv: <code>docs/conventions/ux-design-system.md</code> (§5 copy tone, §6 empty/loading/error patterns)</li>
+    <li>Pillar 03: <code>docs/roadmap/pillars/03-frontend-and-ux.html</code></li>
+    <li>Pillar 04: <code>docs/roadmap/pillars/04-agent-runtime-and-governance.html</code></li>
+    <li>Pillar 05: <code>docs/roadmap/pillars/05-operations-and-deployment.html</code></li>
+    <li>Devops secrets pattern: <code>docs/devops-deployment/secrets-architecture.md</code></li>
+    <li>Workload security: <code>docs/devops-deployment/workload-security.md</code></li>
+  </ul>
+</section>
+
+<section id="section-10">
+  <h2><span class="num">10</span> Q&amp;A — Resolved decisions</h2>
+
+  <div class="callout ok">
+    <strong>All locked 2026-05-20 by PM.</strong> No open questions.
+  </div>
+
+  <table>
+    <thead><tr><th>#</th><th>Question</th><th>PM decision</th><th>Impact</th></tr></thead>
+    <tbody>
+      <tr><td>Q1</td><td>Role recon approach</td><td><span class="pill ok">C2</span></td><td>Stream C extends BE auth.py + Keycloak with 3 new roles. ~2d.</td></tr>
+      <tr><td>Q2</td><td>Bundle Helm P1?</td><td><span class="pill ok">YES</span></td><td>Stream E added. ~0.5d.</td></tr>
+      <tr><td>Q3</td><td>Bundle approval schema migration?</td><td><span class="pill ok">YES</span></td><td>Stream F added. ~0.5d.</td></tr>
+      <tr><td>Q3</td><td>Bundle i18n cleanup?</td><td><span class="pill ok">YES</span></td><td>Stream G added. ~0.5d.</td></tr>
+      <tr><td>Q3</td><td>Bundle SQLite + ruff?</td><td><span class="pill ok">YES</span></td><td>Stream H added. ~0.5d (+ ruff triage variable).</td></tr>
+      <tr><td>Q5</td><td>SDD format</td><td><span class="pill ok">SDD riêng</span></td><td>Tạo <code>docs/design/rbac-sse-gap-closure-sdd.html</code>; không append vào roadmap-reset SDD.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<div class="footer">
+  <p>
+    Plan này tuân theo workflow <code>~/.claude/CLAUDE.md</code> Section 1 (Plan First) — PM đã approve 2026-05-20. Implementation theo Section 2 (Sub-agent DAG) với SDD riêng tại <code>docs/design/rbac-sse-gap-closure-sdd.html</code> và senior review Opus 4.7 ở Section 5.
+  </p>
+  <p>
+    Plan: <code>docs/plans/rbac-sse-gap-closure-plan.html</code><br>
+    Drafted: 2026-05-20 · PM-locked: 2026-05-20 · Branch: <code>main</code> · HEAD at plan commit: <code>0d334df</code><br>
+    Deadline: <strong>2026-07-19</strong> (allowlist expiry)
+  </p>
+</div>
+
+</div>
+</body>
+</html>

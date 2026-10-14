@@ -1,0 +1,342 @@
+"""Knowledge ingestion pipeline.
+
+Supports: Confluence URLs, runbook MD files, domain docs, past-run artifacts.
+Calls redactor (incl HRRedactor for HR namespace) before storage.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+from datetime import date
+from typing import Any
+
+from services.runtime.knowledge.embedding import EmbedKind
+from services.runtime.ai.redactor import (
+    HRRedactor,
+    PolicyRegistry,
+    Redactor,
+    RedactionPolicy,
+    UnknownPolicyError,
+)
+
+logger = logging.getLogger(__name__)
+
+# Chunk size in characters
+CHUNK_SIZE = 512
+CHUNK_OVERLAP = 64
+
+
+def _chunk_text(text: str, chunk_size: int = CHUNK_SIZE, overlap: int = CHUNK_OVERLAP) -> list[str]:
+    """Split text into overlapping chunks."""
+    if not text:
+        return []
+    chunks = []
+    start = 0
+    while start < len(text):
+        end = start + chunk_size
+        chunks.append(text[start:end])
+        start = end - overlap
+        if start >= len(text):
+            break
+    return chunks
+
+
+def _compute_hash(content: str) -> str:
+    return hashlib.sha256(content.encode()).hexdigest()[:32]
+
+
+def _embed_text(text: str, *, kind: EmbedKind = "query") -> list[float]:
+    """Embed a single text via the configured provider (Wave B1, R-01).
+
+    Replaces the former MD5 pseudo-embedding (which made similarity meaningless
+    hash-noise). Production uses a local sentence-transformers multilingual
+    model; tests/CI use a deterministic mock. The backend is config-driven
+    (:mod:`services.api.config`), never a scattered env read.
+    """
+    from .embedding import get_embedding_provider
+
+    return _embed_batch([text], get_embedding_provider(), kind=kind)[0]
+
+
+def _embed_batch(
+    texts: list[str], provider: Any = None, *, kind: EmbedKind = "passage",
+) -> list[list[float]]:
+    """Embed many texts in one provider call, timed for observability (R-10).
+
+    ``kind='passage'`` for stored chunks (default), ``'query'`` for search text."""
+    from services.api.config import get_embedding_backend
+    from .embedding import get_embedding_provider
+    from . import metrics as _m
+
+    if provider is None:
+        provider = get_embedding_provider()
+    if not texts:
+        return []
+    # Label by the stable backend kind (mock|local), NOT the model id — that keeps
+    # the metric's label cardinality bounded and stable across model swaps (R-10).
+    with _m.measure_embedding(backend=get_embedding_backend()):
+        return provider.embed(texts, kind=kind)
+
+
+class KnowledgeIngestor:
+    """Ingests documents into the knowledge base with redaction and chunking."""
+
+    def __init__(self, conn: Any, tenant_id: str, namespace: str = "general"):
+        # Fail-closed tenant (R-03): never accept a None/empty tenant — that was
+        # the shared-bucket bug. A tenant-less caller is a misconfiguration, not
+        # a "default" namespace to write into.
+        if not tenant_id:
+            raise ValueError(
+                "KnowledgeIngestor requires a non-empty tenant_id (fail-closed: "
+                "no shared/None bucket)"
+            )
+        self.conn = conn
+        self.tenant_id = tenant_id
+        self.namespace = namespace
+
+    def _get_redactor(self) -> Redactor:
+        """Return HRRedactor for HR namespace, base Redactor otherwise."""
+        if self.namespace.startswith("hr"):
+            return HRRedactor()
+        return Redactor()
+
+    def _get_redaction_policy(self) -> RedactionPolicy | None:
+        """Get redaction policy for namespace."""
+        registry = PolicyRegistry.get_instance()
+        try:
+            if self.namespace.startswith("hr"):
+                return registry.get("hr", "hr_full")
+            elif self.namespace.startswith("finance"):
+                return registry.get("finance", "r1_nl_to_dsl")
+            return None
+        except UnknownPolicyError:
+            return None
+
+    def ensure_collection(self, name: str, source_type: str = "manual") -> int:
+        """Create or get collection. Returns collection_id."""
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "SELECT id FROM kb_collection WHERE tenant_id=%s AND name=%s",
+                (self.tenant_id, name),
+            )
+            row = cur.fetchone()
+            if row:
+                return row["id"]
+            cur.execute(
+                "INSERT INTO kb_collection (tenant_id, name, source_type) VALUES (%s, %s, %s) RETURNING id",
+                (self.tenant_id, name, source_type),
+            )
+            cid = cur.fetchone()["id"]
+        self.conn.commit()
+        return cid
+
+    def ingest(
+        self,
+        collection_name: str,
+        content: str,
+        source_uri: str = "",
+        source_type: str = "manual",
+        metadata: dict | None = None,
+    ) -> dict[str, Any]:
+        """Ingest a document: redact → chunk → embed → store.
+
+        Returns dict with document_id, chunk_count, redacted flag.
+        """
+        from .rls import set_tenant_scope
+
+        set_tenant_scope(self.conn, self.tenant_id)  # RLS defense-in-depth (R-03)
+        content_hash = _compute_hash(content)
+        collection_id = self.ensure_collection(collection_name, source_type)
+
+        # Check for duplicate
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "SELECT id FROM kb_document WHERE collection_id=%s AND hash=%s",
+                (collection_id, content_hash),
+            )
+            if cur.fetchone():
+                return {"document_id": None, "chunk_count": 0, "skipped": True}
+
+        # Redact before storage
+        redacted = False
+        policy = self._get_redaction_policy()
+        if policy:
+            redactor = self._get_redactor()
+            content, _token_map = redactor.redact(content, policy)
+            redacted = True
+
+        # Store document
+        with self.conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO kb_document (collection_id, source_uri, content, hash, version) "
+                "VALUES (%s, %s, %s, %s, 1) RETURNING id",
+                (collection_id, source_uri, content, content_hash),
+            )
+            doc_id = cur.fetchone()["id"]
+
+        # Chunk and embed — one batched provider call (efficiency + R-10 metric).
+        chunks = _chunk_text(content)
+        meta_json = json.dumps(metadata or {})
+        embeddings = _embed_batch(chunks, kind="passage")
+        with self.conn.cursor() as cur:
+            for i, (chunk_text, embedding) in enumerate(zip(chunks, embeddings)):
+                cur.execute(
+                    "INSERT INTO kb_chunk (document_id, ord, text, embedding, metadata) VALUES (%s, %s, %s, %s, %s)",
+                    (doc_id, i, chunk_text, json.dumps(embedding), meta_json),
+                )
+
+        self.conn.commit()
+        return {"document_id": doc_id, "chunk_count": len(chunks), "redacted": redacted, "skipped": False}
+
+    # ── Structured document ingest (spec kb-policy-chatbot T-3) ───────────────
+
+    def ingest_document(
+        self,
+        *,
+        collection_name: str,
+        markdown: str,
+        title: str,
+        scope_ids: list[int],
+        audience: list[dict[str, Any]] | None = None,
+        doc_code: str | None = None,
+        mime_type: str | None = None,
+        object_key: str | None = None,
+        effective_from: date | None = None,
+        effective_to: date | None = None,
+        owner_contact: str | None = None,
+        supersedes_id: int | None = None,
+        source_id: int | None = None,
+        external_id: str | None = None,
+        source_uri: str = "",
+        source_type: str = "upload",
+        metadata: dict | None = None,
+    ) -> dict[str, Any]:
+        """Ingest already-materialized Markdown as a lifecycle-managed document.
+
+        Structure-aware counterpart of :meth:`ingest` (R-01, R-02, R-04, R-17):
+        splits by Vietnamese legal structure / Markdown headings, writes
+        ``kb_section`` + ``kb_chunk`` (with ``section_path``/``page_from`` and
+        ``passage:``-prefixed embeddings), the visibility rows
+        (``kb_document_audience``) and the applicability rows (``kb_applicability``),
+        then supersedes the previous version.
+
+        Contracts:
+
+        * ``scope_ids`` is REQUIRED — content without applicability must never reach
+          ``ready`` (ADR-0054 §1); an empty list raises ``ValueError``.
+        * ``audience`` may be empty: that is **fail-closed**, not "public" — no
+          audience row means no user can retrieve the document. The API layer passes
+          ``[{"kind": "all"}]`` explicitly when a document is tenant-wide (R-03).
+        * the namespace redaction policy of :meth:`ingest` is applied unchanged.
+        * status walks ``processing`` → (chunks written) → ``ready`` in one
+          transaction; any exception records ``failed`` + ``error_code`` and re-raises.
+
+        Returns ``{document_id, chunk_count, section_count, redacted, skipped,
+        superseded_ids, status}``.
+        """
+        from . import metrics as _m
+        from .doc_ingest import (
+            clear_partial, find_duplicate, find_resumable, insert_document, mark_failed,
+            mark_ready,
+            normalize_audience, normalize_scope_ids, supersede_previous,
+            write_applicability, write_audience, write_chunks, write_sections,
+        )
+        from .rls import set_tenant_scope
+        from .structure import split_document
+
+        scopes = normalize_scope_ids(scope_ids)
+        audience_pairs = normalize_audience(audience)
+        if not (markdown or "").strip():
+            raise ValueError("Nội dung tài liệu rỗng — không có gì để nạp.")
+
+        set_tenant_scope(self.conn, self.tenant_id)  # RLS defense-in-depth (R-03)
+        collection_id = self.ensure_collection(collection_name, source_type)
+        # ensure_collection commits, which ends the transaction and therefore drops
+        # the transaction-local `app.tenant` GUC — re-assert it so every write below
+        # still carries the RLS scope (harmless today since RLS is ENABLE-not-FORCE,
+        # required the day it is FORCEd).
+        set_tenant_scope(self.conn, self.tenant_id)
+
+        content = markdown
+        redacted = False
+        policy = self._get_redaction_policy()
+        if policy:
+            content, _token_map = self._get_redactor().redact(content, policy)
+            redacted = True
+
+        content_hash = _compute_hash(content)
+        resumable = find_resumable(self.conn, collection_id, object_key)
+        if resumable is not None and resumable["status"] == "ready":
+            # A previous attempt of THIS upload already finished — idempotent success.
+            return {"document_id": resumable["id"], "chunk_count": 0, "section_count": 0,
+                    "redacted": redacted, "skipped": True, "superseded_ids": [],
+                    "status": "ready"}
+        duplicate_of = None if resumable else find_duplicate(
+            self.conn, collection_id, content_hash)
+        if duplicate_of is not None:
+            # Report WHICH document already holds this content so the caller (job
+            # row / admin UI) can point at it instead of waiting forever.
+            return {"document_id": duplicate_of, "chunk_count": 0, "section_count": 0,
+                    "redacted": redacted, "skipped": True, "superseded_ids": [],
+                    "status": "duplicate"}
+
+        if resumable is not None:
+            # Same upload, killed mid-way: wipe its partial children and continue on
+            # the SAME row (ids the job row already points at stay valid).
+            doc_id = resumable["id"]
+            clear_partial(self.conn, doc_id)
+        else:
+            doc_id = insert_document(
+                self.conn, collection_id, content=content, content_hash=content_hash,
+                title=title or "", doc_code=doc_code, mime_type=mime_type,
+                object_key=object_key, effective_from=effective_from,
+                effective_to=effective_to, owner_contact=owner_contact,
+                supersedes_id=supersedes_id, source_id=source_id, external_id=external_id,
+                source_uri=source_uri,
+            )
+        # Commit the `processing` row on its own so a later failure still has a row
+        # to flip to `failed` (the admin screen must show WHY an upload failed). The
+        # commit drops the transaction-local RLS GUC; it is re-asserted right before
+        # the writes — NOT here: setting it opens a transaction, and holding that
+        # transaction idle across the minutes-long embed trips the pool's
+        # idle_in_transaction_session_timeout and kills the connection (incident
+        # 2026-10-09, 900-row Q&A workbook).
+        self.conn.commit()
+
+        try:
+            with _m.measure_ingest("structure"):
+                sections, chunks = split_document(content)
+            # Embed BEFORE opening the write transaction: a long document's embed is
+            # CPU-minutes, and holding kb_section/kb_chunk row locks across it is
+            # exactly what stalled a live chat turn (the idempotent boot DDL that
+            # every ``Store()`` runs then waits for AccessExclusive). Nothing in the
+            # embed step touches the DB, so it belongs outside the write window.
+            with _m.measure_ingest("embed"):
+                embeddings = _embed_batch([c.text for c in chunks], kind="passage")
+            with _m.measure_ingest("store"):
+                set_tenant_scope(self.conn, self.tenant_id)
+                section_ids = write_sections(self.conn, doc_id, self.tenant_id, sections)
+                write_chunks(self.conn, doc_id, chunks, section_ids, embeddings, metadata)
+                write_audience(self.conn, doc_id, self.tenant_id, audience_pairs)
+                write_applicability(self.conn, doc_id, self.tenant_id, scopes)
+                superseded = supersede_previous(
+                    self.conn, self.tenant_id, new_document_id=doc_id,
+                    supersedes_id=supersedes_id, source_id=source_id,
+                    external_id=external_id,
+                )
+                mark_ready(self.conn, doc_id)
+                self.conn.commit()
+        except Exception as exc:  # noqa: BLE001 - record `failed` for ANY cause, then
+            # RE-RAISE. The status row is the admin's only signal that an upload died
+            # (R-01), so it must be written whatever broke: parse, embed, or SQL.
+            self.conn.rollback()
+            set_tenant_scope(self.conn, self.tenant_id)
+            mark_failed(self.conn, doc_id, type(exc).__name__)
+            self.conn.commit()
+            logger.exception("kb ingest failed for document %s", doc_id)
+            raise
+
+        return {"document_id": doc_id, "chunk_count": len(chunks),
+                "section_count": len(sections), "redacted": redacted, "skipped": False,
+                "superseded_ids": superseded, "status": "ready"}

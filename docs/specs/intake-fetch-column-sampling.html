@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Intake — Fetch-source column sampling + merge/join produced-columns (no false COLUMN_NOT_IN_SAMPLE)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4; font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p0 { background: rgba(196,38,74,.12); color: var(--err); }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Intake — Fetch-source column sampling</h1>
+  <div class="sub">Spec slug <code>intake-fetch-column-sampling</code> · Owner <code>KhoiPD@fpt.com</code> · extends <code>intake-branch-wiring-trial-gate</code> (đóng false-positive của gate đó cho nguồn fetch) · Born 2026-07-17 từ trace live session <code>ts_42c1004989b0</code> / <code>ts_eea8d785c670</code> (đối-soát report_frt ↔ BC_113 Bravo, tenant fptshop)</div>
+
+  <!-- CHANGELOG -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-07-17</td><td>Initial draft. Born từ trace: record replay OK (test-run xanh, tải <code>BaoCaoQuy_*.csv</code> 17 cột) nhưng "Chạy thật toàn luồng" trước Active vẫn fail. Chạy trực tiếp <code>_contract_issues_for_session</code> trên session live → <strong>8 blocker <code>COLUMN_NOT_IN_SAMPLE</code></strong> trên toàn nhánh <code>report_frt</code>. Đã load header file fetch → 6/6 cột bị chặn (<code>Số RSA</code>, <code>Mã đối soát</code>, <code>Số tiền Thu - Chi</code>, <code>Diễn giải</code>, <code>Hình thức thanh toán</code>, <code>Tình trạng đơn hàng</code>) <strong>đều có thật</strong> → gate false-positive. <span class="gate">Gates: Requirements / Design / Tasks — approved verbally (KhoiPD, "OK làm A+B luôn")</span></td></tr>
+    </table>
+  </section>
+
+  <!-- CONTEXT -->
+  <h2>Context</h2>
+  <section class="card">
+    <p>Spec <code>intake-branch-wiring-trial-gate</code> (R-1) thêm <strong>trial readiness gate</strong> — trial chạy cùng <code>_contract_issues_for_session</code> như activate, fail-loud sớm. Đúng đắn cho team upload. Nhưng nó có <strong>false-positive với nguồn FETCH (browser-recording)</strong>: gate kiểm cột op tham chiếu so với <em>header file mẫu đã UPLOAD</em> (<code>known_sample_columns</code> = union <code>intake_spec.sample_columns</code>). Một nguồn fetch (report.frt.vn qua recording) <strong>không bao giờ được lấy mẫu</strong> — nên mọi cột thật của nó bị coi là "không có trong mẫu".</p>
+
+    <p class="flabel">Bằng chứng (live, read-only CI)</p>
+    <ul>
+      <li><code>intake_spec.sample_columns</code> chỉ có <strong>1 slot</strong> <code>intake:BC_113_BRAVO</code> (49 cột upload). Nhánh <code>report_frt</code> = fetch → KHÔNG có slot.</li>
+      <li><code>agent_recordings.test_result.downloads[]</code> = <code>{filename, minio_key, size_bytes, download_url}</code> — <strong>KHÔNG có <code>columns</code></strong>. Header file fetch chưa từng được bắt.</li>
+      <li>Gate chặn <code>transform_1/2/3_filter</code>, <code>transform_4_normalize</code>, <code>transform_7_group</code> (cột nguồn FRT) + <code>join_8/9</code>, <code>report_output</code> (cột <code>Ma_Doi_soat</code>).</li>
+    </ul>
+
+    <p><strong>Hai gap độc lập gây false-positive:</strong></p>
+    <ol>
+      <li><strong>Gap-A (chính): cột nguồn fetch không được đăng ký.</strong> Gate chỉ biết cột file upload; cột file fetch (có thật trong download của recording) vô hình → false <code>COLUMN_NOT_IN_SAMPLE</code>.</li>
+      <li><strong>Gap-B (phụ): <code>produced_columns</code> bỏ sót merge/join.</strong> <code>intake_column_check.produced_columns()</code> cover derive/aggregate/transform/pivot/unpivot nhưng KHÔNG cover <code>merge</code>/<code>join</code>. Op union sinh cột <code>as</code> (<code>Ma_Doi_soat</code>) nhưng không được thread như "đã-sinh-ra" → ref phía sau bị chặn sai.</li>
+    </ol>
+
+    <p><strong>Invariant (finance safety) giữ nguyên:</strong> gate vẫn fail-loud với cột <em>thật sự</em> phantom. Fix chỉ nạp cột fetch THẬT vào tập "known" (grounding bằng dữ liệu recording đã tải về — <code>harness-first §Context/Validation</code>), và nhận diện đúng output của merge/join. KHÔNG nới lỏng gate (không exempt cả nhánh fetch — sẽ mất khả năng bắt typo cột fetch).</p>
+
+    <p><strong>Non-goal:</strong> KHÔNG xử lý agg auto-rename <code>sum_</code>/<code>first_</code> ở derive (TD-0028/0029 — chuỗi reconcile tên cột); KHÔNG làm dry-run Mode-B fetch. Nếu sau khi gate xanh, op-chain còn lỗi rename runtime → đó là TD-0028, fix batch riêng.</p>
+  </section>
+
+  <!-- REQUIREMENTS -->
+  <h2>Requirements <span class="lock">Gate: approved</span></h2>
+  <section class="card">
+    <h3>R-1 — Gate biết cột thật của nguồn fetch (đóng Gap-A) <span class="pill p0">P0</span></h3>
+    <p><code>_contract_issues_for_session</code> (nguồn duy nhất cho /validate + activate + trial gate) PHẢI hợp cột thật của mỗi op fetch browser-recording — lấy từ header download của test-run xanh gần nhất của recording bound — vào <code>known_columns</code> truyền cho <code>contract_validate</code>. Kết quả: op tham chiếu cột nguồn fetch có thật KHÔNG còn bị <code>COLUMN_NOT_IN_SAMPLE</code>. Generic, không per-usecase.</p>
+
+    <h3>R-2 — Bắt header cột tại test-run recording (đóng Gap-A, nguồn dữ liệu) <span class="pill p1">P1</span></h3>
+    <p>Khi test-run tải file về, PHẢI đọc header và lưu <code>columns</code> vào <code>test_result.downloads[].columns</code> (đọc header-only, best-effort, không làm fail test-run). Để R-1 đọc rẻ (từ DB, không parse lại MinIO). Fallback: nếu recording cũ chưa có <code>columns</code> cached → R-1 load header từ MinIO một lần (bounded).</p>
+
+    <h3>R-3 — <code>produced_columns</code> cover merge/join/union (đóng Gap-B) <span class="pill p1">P1</span></h3>
+    <p><code>intake_column_check.produced_columns()</code> PHẢI trả cột output <code>as</code> của <code>merge</code>/<code>join</code>/<code>vlookup</code> (cột key union như <code>Ma_Doi_soat</code>), để op phía sau tham chiếu nó không bị chặn sai. Permissive (chỉ ADD, không model DROP) — nhất quán triết lý sẵn có.</p>
+
+    <h3>R-4 — Preflight không chặn team fetch đã có dữ liệu thật <span class="pill p2">P2</span></h3>
+    <p><code>NEEDS_SAMPLE_PREFLIGHT</code> (chặn khi "chưa validate với dữ liệu thật") KHÔNG được fire khi team có nguồn fetch với recording test-run xanh (đã có dữ liệu thật). Coi cột fetch tương đương một sample đã validate.</p>
+
+    <h3>R-5 — Determinism + no regression <span class="pill p2">P2</span></h3>
+    <p>Team chỉ-upload sạch hôm nay: gate verdict KHÔNG đổi (fetch resolver trả ∅ khi không có op fetch → known_columns y hệt). Team có cột <em>thật sự</em> phantom vẫn bị chặn. Golden/one-click builtin teams không đổi verdict. Resolver fail-open (lỗi đọc recording → coi như ∅ cột fetch, gate hành xử như cũ — không crash).</p>
+  </section>
+
+  <!-- DESIGN -->
+  <h2>Design <span class="lock">Gate: approved</span></h2>
+  <section class="card">
+    <h3>Failure shape → fix</h3>
+    <p class="flabel">Hôm nay (gate chỉ biết cột upload → false block nhánh fetch)</p>
+    <div class="flow">
+      <div class="fnode good"><span class="t">Recording replay</span><span class="d">tải BaoCaoQuy.csv (17 cột) ✓</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode bad"><span class="t">test_result.downloads</span><span class="d">KHÔNG có columns</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode bad"><span class="t">Gate known_columns</span><span class="d">chỉ 49 cột Bravo (upload)</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode bad"><span class="t">Trial</span><span class="d">8× COLUMN_NOT_IN_SAMPLE → not_ready</span></div>
+    </div>
+    <p class="flabel">Đề xuất (nạp header fetch + produced merge/join)</p>
+    <div class="flow">
+      <div class="fnode good"><span class="t">test-run (A1/R-2)</span><span class="d">lưu downloads[].columns</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode act"><span class="t">recording_fetch_columns</span><span class="d">resolver: recording→header</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode good"><span class="t">known_columns (R-1)</span><span class="d">upload ∪ fetch</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode good"><span class="t">Trial</span><span class="d">0 false block → ready</span></div>
+    </div>
+
+    <h3>Data flow qua boundary (Context grounding)</h3>
+    <p>Header file fetch = "sample" của nguồn fetch, tương đương header file upload — nạp vào cùng tập <code>known_columns</code> mà gate đã dùng. Đây là <strong>grounding Validation bằng dữ liệu thật</strong> (harness §Context/Validation), KHÔNG phải exempt/nới gate.</p>
+
+    <h3>Thay đổi cụ thể</h3>
+    <table>
+      <tr><th>#</th><th>File</th><th>Change</th></tr>
+      <tr><td>B (R-3)</td><td><code>services/runtime/ai/intake_column_check.py</code></td><td><code>produced_columns()</code>: thêm nhánh <code>kind in (merge, join, vlookup)</code> → <code>_add(params["as"])</code>.</td></tr>
+      <tr><td>A1 (R-2)</td><td><code>services/api/routes_recording_library.py</code></td><td><code>_run_replay_job</code>: sau replay, đọc header mỗi download (<code>load_download_frame(max_rows=1)</code>) → set <code>d["columns"]</code>. Helper best-effort <code>_capture_download_columns</code>.</td></tr>
+      <tr><td>A2 (R-1)</td><td><code>services/api/_intake_fetch_columns.py</code> (mới)</td><td><code>recording_fetch_columns(store, recording_ids, tenant_id)</code>: đọc <code>agent_recordings.test_result.downloads[].columns</code> (green) → union; fallback load header MinIO nếu chưa cache. Fail-open.</td></tr>
+      <tr><td>A2 (R-1/R-4)</td><td><code>services/api/_teams_contract.py</code></td><td><code>_contract_issues_for_session</code>: <code>derive_required_sessions(definition)</code> → real recording_ids → <code>recording_fetch_columns</code> → <code>known_columns = (upload ∪ fetch) or None</code>. Preflight chỉ fire khi CẢ upload lẫn fetch đều ∅.</td></tr>
+    </table>
+
+    <h3>Boundary shape (producer → consumer)</h3>
+    <ul>
+      <li><code>_run_replay_job</code> ghi <code>downloads[].columns: string[]</code> → <code>recording_fetch_columns</code> đọc đúng key <code>columns</code> (list[str]). Fallback khi thiếu.</li>
+      <li><code>derive_required_sessions(definition)</code> trả <code>{recording_id, pending}</code> → resolver lọc <code>not pending</code> + <code>_is_real_recording_id</code>. recording_id trong built definition là REAL (build resolved pending→real, xác nhận qua log).</li>
+      <li><code>recording_fetch_columns</code> → <code>known_columns</code> (list[str]) → <code>contract_validate(known_columns=)</code> → <code>column_fidelity_contract_issues</code> (đã nhận list[str]).</li>
+    </ul>
+  </section>
+
+  <!-- TASKS -->
+  <h2>Tasks <span class="lock">Gate: approved</span></h2>
+  <section class="card">
+    <ol>
+      <li><strong>B/R-3</strong> — <code>produced_columns</code> merge/join <code>as</code> + test (<code>test_intake_column_check</code>: union→join→report chain no false block).</li>
+      <li><strong>A1/R-2</strong> — capture <code>downloads[].columns</code> ở <code>_run_replay_job</code> + test (columns persisted; header-read failure không làm fail test-run).</li>
+      <li><strong>A2/R-1</strong> — <code>_intake_fetch_columns.recording_fetch_columns</code> + test (đọc cached columns; fallback MinIO; fail-open).</li>
+      <li><strong>A2/R-1,R-4</strong> — wire vào <code>_contract_issues_for_session</code> (union + preflight skip) + test (fetch cols known → 0 COLUMN_NOT_IN_SAMPLE; upload-only team unchanged).</li>
+      <li><strong>Verify</strong> — chạy toàn bộ test impacted trên local kind PG; real-data: export session + recording cols từ CI, chạy <code>contract_validate</code> patched → 8 blocker → 0 trên nhánh fetch.</li>
+      <li><strong>Senior review</strong> sub-agent (scope / boundary-shape / tech-freshness) + patch loop.</li>
+    </ol>
+  </section>
+
+  <!-- VERIFICATION -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>Unit: <code>test_intake_column_check</code> (B), <code>test_intake_fetch_columns</code> (mới, A2 resolver), <code>_teams_contract</code>/<code>routes_teams</code> gate test (A2), recording test-run columns test (A1) — tất cả xanh trên PG-only harness (kind).</li>
+      <li>Real-data (read-only CI export): built definition của <code>ts_42c1004989b0</code> + header <code>rec_3365a2bc195e</code> → <code>contract_validate(definition, known_columns=upload∪fetch)</code> ⇒ <strong>0 <code>COLUMN_NOT_IN_SAMPLE</code></strong> trên nhánh fetch (từ 8).</li>
+      <li>No-regression: team chỉ-upload → known_columns không đổi; golden gate verdict không đổi.</li>
+    </ul>
+  </section>
+
+  <!-- OPEN QUESTIONS -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <ul>
+      <li><strong>OQ-1 (deferred):</strong> FE column-picker (<code>routes_teams_drafts.agent_input_columns</code>) + dry-run Mode-A cũng nên thấy cột fetch (để user sửa cột nhánh FRT ở form Đặc tả). Tách fast-follow để giữ blast-radius nhỏ; ghi TD nếu không làm trong batch này.</li>
+      <li><strong>OQ-2:</strong> Sau khi gate xanh, nếu op-chain còn lỗi runtime do agg auto-rename (derive ref tên gốc thay vì <code>sum_</code>) → đó là TD-0028, ngoài scope spec này.</li>
+    </ul>
+  </section>
+
+  <!-- REFERENCES -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Gate cha: <code>docs/specs/intake-branch-wiring-trial-gate.html</code> (R-1 trial gate — spec này đóng false-positive fetch của nó).</li>
+      <li>Column check: <code>services/runtime/ai/intake_column_check.py</code>, <code>intake_column_thread.py</code>, <code>services/api/_intake_column_gate.py</code>.</li>
+      <li>Gate wiring: <code>services/api/_teams_contract.py</code> · fetch ops: <code>services/runtime/ai/spec_workflow.py::derive_required_sessions</code> · frame: <code>services/runtime/specs/artifact_data.py::load_download_frame</code>.</li>
+      <li>Ledger: <code>docs/techdebt/TECHDEBT.md</code> TD-0028/0029 (agg rename — related, out of scope).</li>
+    </ul>
+  </section>
+
+  <!-- REVIEWER LOG -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">Append-only. Mỗi pass review thêm một <code>Pass N — YYYY-MM-DD</code>.</p>
+    <h3>Pass 1 — 2026-07-17 (senior review sub-agent)</h3>
+    <p><strong>Verdict: APPROVED</strong> (0 P0/P1, scope 100%). Scope R-1..R-5 + Part A1/A2/B đều ✅ (code + test + wired). Boundary-shape 4/4 OK (downloads[].columns write/read; derive_required_sessions→resolver; resolver list[str]→known_columns→contract_validate; merge <code>as</code>→produced_columns→thread). Tech-freshness: pandas 3.0.3 (Index-truthiness đã xử đúng bằng is-not-None; hết bug ValueError cũ), psycopg 3.3.4 (<code>%s</code> server-side binding, an toàn injection). </p>
+    <p><strong>1×[P2] FIXED:</strong> gate-wiring (R-1 union + R-4 preflight-skip) thiếu test trực tiếp → thêm 6 test vào <code>test_intake_fetch_columns.py</code> (<code>_fetch_source_columns</code> seam + <code>_contract_issues_for_session</code> union/preflight/no-regression). Tests: <strong>152 passed</strong> (PG kind). <strong>4×[P3]</strong> nit KHÔNG patch (giữ scope): fallback đọc downloads[0], <code>%s</code>/<code>?</code> style, <code>_as_result_dict</code> DRY dup với <code>_test_run_fetch_data</code> (OOS), FE <code>DownloadType.columns</code> optional (OQ-1 defer).</p>
+    <h3>Pass 2 — 2026-07-17 (generic-tier senior review)</h3>
+    <p><strong>Verdict: APPROVED</strong>. Generic-tier verdict <strong>YES</strong> — grep production logic cho literal names (<code>Ma_Doi_soat/report_frt/BC_113/Bravo/Số RSA/cqt/tax_</code>): chỉ trong comment/docstring (ghi origin trace), ZERO trong logic. Logic generic: <code>kind in (merge,join,vlookup)→_add(as)</code>; resolver iterate <code>recording_ids</code> + union; <code>derive_required_sessions</code> gom MỌI fetch op; <code>load_download_frame</code> dispatch csv/tsv/xlsx/json/zip. Chạy unchanged cho team khác (3 fetch + 2 upload, xlsx, multi-download). Fix ROOT bằng grounding Validation vào cột fetch thật (KHÔNG exempt). Fail-open KHÔNG false-unblock.</p>
+    <p><strong>2×[P2] FIXED:</strong> (1) <code>_columns_from_minio</code> chỉ đọc <code>downloads[0]</code> → false-block recording pre-A1 có >1 download; patch iterate + union tất cả downloads (+2 test). (2) DRY: extract shared <code>_header_columns(store, download)</code> dùng chung bởi A1 writer + A2 fallback. Boundary 4/4 OK (xác nhận import <code>derive_required_sessions</code> đúng variant <code>spec_workflow</code> có field <code>pending</code>; <code>_GREEN</code> khớp producer <code>status="success"</code>). Tech: pandas 3.0.3 / psycopg 3.3.4 current. <strong>Tests: 110 passed</strong> (independent re-run: unit+regression), real-data verify OLD=5 → NEW=0 (PASS). 3×[P3] còn lại non-blocking. <span class="muted">Pre-push security scan vẫn bắt buộc trước khi ship.</span></p>
+    <h3>Pass 3 — 2026-07-17 (E2E-on-cluster + error-message audit)</h3>
+    <p><strong>Bug do E2E-qua-cluster bắt (MR !376):</strong> deploy code lên CI, chạy gate thật trên session Liên → <code>fetch columns resolved: 0</code> → vẫn block 5. Gốc: <code>_fetch_source_columns</code> resolve recording-id từ <strong>definition/proposal</strong> (giữ <code>rec_pending</code> vì snapshot thiếu <code>config_draft.recording_id</code>) → <code>derive_required_sessions</code> trả <code>pending</code> → lọc hết → 0. Recording THẬT nằm ở <strong>draft-scope <code>workflow_session_bindings</code></strong> (nguồn <code>teams_trial_binding</code> replay). Fix: op pending → recover recording thật từ draft binding. <strong>Bài học:</strong> verify off-cluster inject dữ liệu (bỏ qua chính resolver đang test) = false-pass; path có DB-binding/IO PHẢI E2E qua cluster (<code>deploy.md</code>). E2E deploy <code>ci-12568</code>: gate READY, 0 blocker, resolver 17 cột. ✓</p>
+    <p><strong>Error-message audit (2 nguyên tắc: fail-loud + tường minh/CTA):</strong> phát hiện khi nguồn fetch bound nhưng KHÔNG load được cột (chưa test-run xanh / file không đọc được), resolver fail-open <code>[]</code> → gate rơi vào <code>COLUMN_NOT_IN_SAMPLE</code> generic (<em>"hãy chọn lại đúng tên cột"</em>) — <strong>sai + CTA sai</strong> cho nguồn fetch (không có file mẫu để chọn). Fix: thêm code chặn <code>FETCH_SOURCE_COLUMNS_UNAVAILABLE</code> — message tường minh + CTA đúng (<em>"mở bản ghi → Chạy thử để tải mẫu cột / dạy lại / gắn lại phiên"</em>), prepend để user thấy nguyên nhân thật trước. Happy path (17 cột) không đổi. +2 test. <strong>67 test pass.</strong></p>
+  </section>
+</div>
+</body>
+</html>

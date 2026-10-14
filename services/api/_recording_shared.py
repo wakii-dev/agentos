@@ -1,0 +1,104 @@
+"""Shared models + helpers for the agent-recording routes.
+
+Split out of routes_recording.py (code-health: keep each routes_*.py under the
+400-LOC guardrail). The stateful bits (_active_recordings, the SessionVault
+singleton, _get_store/_get_vault/_vault_tenant) deliberately stay in
+routes_recording.py — tests + app wiring reference them there — and the
+library router imports those from it. This module holds only the stateless
+request models + the WebSocket authenticator, shared by both route modules.
+"""
+
+from __future__ import annotations
+
+from fastapi import HTTPException
+from pydantic import BaseModel
+
+from .auth import Principal
+from .config import DEV_AUTH
+
+
+# ── Models ───────────────────────────────────────────────────────────────────
+
+
+class RecordingStartBody(BaseModel):
+    target_url: str
+    success_pattern: str | None = None
+    # R-06/R-07: reuse a previously-captured login session so the recording
+    # browser lands already authenticated and we record only the fetch steps.
+    session_ref: str | None = None
+    # D4: optional team_session_id so the teach path can write a draft-scoped
+    # binding (workflow_session_bindings) instead of relying only on global
+    # session_agent_binding. The FE wizard passes this from its DraftState.
+    team_session_id: str | None = None
+    # Portal v2: stable source identity used while the fetch agent does not yet
+    # exist. It is valid only together with team_session_id.
+    source_key: str | None = None
+
+
+class TestRunBody(BaseModel):
+    dynamic_params: dict[str, str] = {}
+    session_id: str | None = None
+
+
+class RecordingUpdateBody(BaseModel):
+    recorded_steps: list[dict] | None = None
+    session_phase_end: int | None = None
+
+
+def ws_authenticate(token: str | None, allowed_roles: tuple[str, ...] | None = None) -> Principal:
+    """Validate a JWT for WebSocket connections (no Depends on a WS route)."""
+    if not token:
+        raise HTTPException(401, "missing token")
+    import jwt as pyjwt
+    from .auth import _decode_dev, _decode_keycloak, principal_from_claims
+
+    try:
+        claims = _decode_dev(token) if DEV_AUTH else _decode_keycloak(token)
+    except pyjwt.PyJWTError:
+        raise HTTPException(401, "invalid token")
+    # ONE canonical claims→Principal mapping shared with HTTP current_principal.
+    principal = principal_from_claims(claims)
+    if allowed_roles and not principal.has_any(list(allowed_roles)):
+        raise PermissionError("forbidden")
+    return principal
+
+
+async def ensure_reused_session_alive(vault, session_ref: str, *, tenant_id: str):
+    """TD-0163: probe a REUSED login capture (``recording_start`` ``body.session_ref``)
+    for liveness BEFORE recording against it.
+
+    A DEAD/expired/revoked verdict FAILS LOUD (HTTP 409, clear reason) instead of
+    silently recording against a logged-out portal — a dead capture would land the
+    recording on a login page, so it captures login steps rather than the intended
+    authenticated fetch (silent-wrong at the boundary). An UNKNOWN verdict (probe infra
+    unavailable / not conclusive) DEGRADES to resolvable: teaching is interactive +
+    user-present and the downstream test-run / replay liveness gate remains the backstop,
+    so an infra hiccup never blocks teaching.
+
+    Reuses the ONE keyed probe producer (``session_outcome.probe_session_outcome_for_key``)
+    — no new probe, no per-portal logic (rules.md §0: generic tier). A metadata-dead
+    (expired/revoked) capture is convicted WITHOUT a browser (fast, pool-free); an
+    inconclusive one escalates to the shared browser probe.
+
+    Returns the :class:`ProbeOutcome` (alive/unknown) when recording may proceed; raises
+    :class:`fastapi.HTTPException` (409) when the reused session is dead.
+    """
+    from services.runtime.session_outcome import probe_session_outcome_for_key
+    from services.runtime.session_probe_types import ProbeStatus
+
+    outcome = await probe_session_outcome_for_key(vault, session_ref, tenant_id=tenant_id)
+    if outcome.status is ProbeStatus.DEAD:
+        raise HTTPException(
+            409,
+            {
+                "error": "SESSION_NOT_ALIVE",
+                "reason": outcome.reason.value,
+                "message": (
+                    "Phiên đăng nhập bạn chọn để ghi đã hết hạn hoặc bị thu hồi "
+                    f"({outcome.reason.value}). Hãy đăng nhập lại phiên đó ở mục "
+                    "'Phiên truy cập' rồi thử lại — hoặc ghi mới bằng cách đăng nhập "
+                    "trong lúc ghi (không chọn phiên có sẵn)."
+                ),
+            },
+        )
+    return outcome

@@ -1,0 +1,23 @@
+{{- if .Values.browserWorker.enabled }}
+# Browser-server pool Service (spec browser-record-multiuser-isolation, T-3). Gives
+# the pool a stable in-cluster DNS name + port so the API can
+# `chromium.connect("ws://{{ .Release.Name }}-browser:{{ .Values.browserWorker.serverPort }}/")`.
+# The pod previously had NO Service (the dead queue consumer bound no port) — this is
+# what makes the pool reachable. ClusterIP only (never exposed outside the cluster);
+# credential-bearing storage_state transits this ws hop in-cluster.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-browser
+  labels:
+    app: {{ .Release.Name }}-browser
+spec:
+  type: ClusterIP
+  selector:
+    app: {{ .Release.Name }}-browser
+  ports:
+    - name: ws
+      port: {{ .Values.browserWorker.serverPort }}
+      targetPort: {{ .Values.browserWorker.serverPort }}
+      protocol: TCP
+{{- end }}

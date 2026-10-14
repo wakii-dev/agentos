@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Admin Tenant Feature Flags · AgentOps</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f7; --paper: #ffffff; --paper-2: #fafafb;
+    --ink: #1d1d1f; --ink-2: #2c2c2e; --muted: #6e6e73;
+    --line: #d2d2d7; --line-soft: #e5e5ea;
+    --accent: #007a78; --accent-soft: #eaf6f5;
+    --ok: #166534; --ok-bg: #dcfce7;
+    --warn: #92400e; --warn-bg: #fef3c7;
+    --err: #991b1b; --err-bg: #fee2e2;
+    --info: #1e40af; --info-bg: #dbeafe;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111113; --paper: #1c1c1e; --paper-2: #2c2c2e;
+      --ink: #f5f5f7; --ink-2: #e5e5e7; --muted: #98989d;
+      --line: #3a3a3c; --line-soft: #2c2c2e;
+      --accent: #00b3b0; --accent-soft: #0d2e2d;
+      --ok: #4ade80; --ok-bg: #052e16;
+      --warn: #fbbf24; --warn-bg: #451a03;
+      --err: #f87171; --err-bg: #450a0a;
+      --info: #60a5fa; --info-bg: #172554;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 56px 32px 96px; }
+  header.doc-head { margin-bottom: 48px; }
+  .eyebrow { text-transform: uppercase; letter-spacing: 0.08em; font-size: 12px; font-weight: 600; color: var(--accent); margin-bottom: 8px; }
+  h1 { font-size: 40px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 16px; line-height: 1.1; }
+  .lede { font-size: 18px; color: var(--ink-2); max-width: 880px; margin: 0; }
+  .meta { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line-soft); font-size: 14px; color: var(--muted); }
+  .meta strong { color: var(--ink); font-weight: 600; margin-right: 6px; }
+  section { margin-top: 56px; }
+  h2 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 8px; display: flex; align-items: baseline; gap: 12px; }
+  h2 .num { color: var(--muted); font-weight: 500; font-size: 20px; }
+  h3 { font-size: 18px; font-weight: 600; margin: 28px 0 10px; }
+  h4 { font-size: 14px; font-weight: 600; margin: 18px 0 6px; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
+  p { margin: 0 0 12px; color: var(--ink-2); }
+  ul, ol { padding-left: 22px; margin: 0 0 14px; }
+  li { margin: 5px 0; color: var(--ink-2); }
+  code { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line-soft); color: var(--ink); }
+  pre { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 16px 18px; border-radius: 10px; border: 1px solid var(--line-soft); overflow-x: auto; line-height: 1.5; }
+  pre code { background: transparent; border: none; padding: 0; font-size: 13px; }
+  .card { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 14px; padding: 20px 24px; margin: 14px 0; }
+  .card.accent { border-left: 3px solid var(--accent); }
+  .card.warn { border-left: 3px solid var(--warn); background: var(--warn-bg); }
+  .card.warn p, .card.warn li { color: var(--warn); }
+  .card.err { border-left: 3px solid var(--err); background: var(--err-bg); }
+  .card.err p, .card.err li, .card.err strong { color: var(--err); }
+  .card.ok { border-left: 3px solid var(--ok); background: var(--ok-bg); }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; background: var(--paper); border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  th { background: var(--paper-2); font-weight: 600; font-size: 12px; color: var(--ink); text-transform: uppercase; letter-spacing: 0.04em; }
+  tr:last-child td { border-bottom: none; }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.in { background: var(--info-bg); color: var(--info); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.out { background: var(--paper-2); color: var(--muted); border: 1px solid var(--line-soft); }
+  .pill.p1 { background: var(--warn-bg); color: var(--warn); }
+  .pill.p2 { background: var(--info-bg); color: var(--info); }
+  hr { border: none; border-top: 1px solid var(--line-soft); margin: 32px 0; }
+  .ascii { font-family: var(--font-mono); font-size: 12px; background: var(--paper-2); padding: 14px; border-radius: 10px; border: 1px solid var(--line-soft); white-space: pre; overflow-x: auto; line-height: 1.4; }
+  .toc { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 12px; padding: 16px 20px; margin-bottom: 32px; font-size: 14px; }
+  .toc ol { margin: 8px 0; padding-left: 22px; }
+  .toc a { color: var(--accent); text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="doc-head">
+  <div class="eyebrow">Spec · Feature · Admin Config</div>
+  <h1>Admin Tenant Feature Flags</h1>
+  <p class="lede">Cho <strong>system admin (platform.admin)</strong> bật/tắt feature flag <strong>per-tenant tại runtime</strong> qua một trang Settings, thay vì sửa env + redeploy. Flag đầu tiên: <code>validation.strict_output_schema</code> (Item B — hiện env-only, default OFF; spec Item B đã định hướng "bật per-tenant sau khi đo coverage"). Khung được làm <strong>generic</strong>: một registry whitelist các flag, lưu vào bảng <code>tenant_config</code> đã có, resolve theo thứ tự <em>per-tenant override → env global → Settings default</em>. Tái dùng hạ tầng sẵn có (tenant_config + <code>_upsert_config</code>, <code>require_role</code>, FE admin-page pattern); không dependency mới.</p>
+  <div class="meta">
+    <span><strong>Slug:</strong> <code>admin-tenant-feature-flags</code></span>
+    <span><strong>Date:</strong> 2026-06-06</span>
+    <span><strong>Owner:</strong> BE (config, tenant_config store, routes) · FE (admin Settings page)</span>
+    <span><strong>Risk:</strong> Low-Medium — admin-only surface; flag default OFF giữ nguyên hành vi</span>
+    <span><strong>Status:</strong> <span class="pill warn">Drafted — chờ approve (Requirements · Design · Tasks)</span></span>
+  </div>
+</header>
+
+<nav class="toc">
+  <strong>Mục lục</strong>
+  <ol>
+    <li><a href="#changelog">Changelog</a></li>
+    <li><a href="#context">Context</a></li>
+    <li><a href="#requirements">Requirements</a></li>
+    <li><a href="#design">Design</a></li>
+    <li><a href="#tasks">Tasks — DAG</a></li>
+    <li><a href="#verification">Verification</a></li>
+    <li><a href="#open-questions">Open Questions</a></li>
+    <li><a href="#references">References</a></li>
+    <li><a href="#reviewer-log">Reviewer Log</a></li>
+  </ol>
+</nav>
+
+<section id="changelog">
+  <h2><span class="num">1.</span> Changelog</h2>
+  <table>
+    <thead><tr><th>Date</th><th>Author</th><th>Change</th></tr></thead>
+    <tbody>
+      <tr><td>2026-06-06</td><td>vendor.01@frt.vn</td><td>Initial draft. Nảy sinh từ câu hỏi của user: <code>strict_outputs</code> nên là toggle admin chỉnh runtime. Quyết định (AskUserQuestion): per-tenant qua <code>tenant_config</code>; API + trang admin Settings UI; khung admin-config generic (strict_outputs là flag đầu). Facts từ 2 Explore agent (BE tenant_config + FE admin-page pattern). Tech: tái dùng FastAPI/psycopg/React-query/shadcn Switch đã có — không dependency mới.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="context">
+  <h2><span class="num">2.</span> Context</h2>
+  <ul>
+    <li><code>strict_output_schema()</code> (config.py:426) đọc env <code>AGENTOPS_STRICT_OUTPUT_SCHEMA</code> → Settings default False. <strong>Global, env-only, đổi phải redeploy</strong>; không nhận tenant.</li>
+    <li>Bảng <code>tenant_config (tenant_id, key, value, secret, …)</code> đã có (migrations/multi_tenant.py), <code>UNIQUE(tenant_id,key)</code>. Write helper <code>_upsert_config</code> (routes_metrics, dialect-aware, parameterized). Read chỉ có bản metrics-specific <code>AssumptionsProvider._read</code> — <strong>chưa có generic helper</strong>.</li>
+    <li><code>config.py</code> không import DB (tránh circular: auth.py→config.py). Các module khác đọc tenant_config qua store được inject hoặc lazy import.</li>
+    <li><code>activate_flow.activate_workflow(...)</code> đã có <code>tenant_id</code> trong scope (param) — chỗ gọi <code>validate_spec_dag(strict_outputs=strict_output_schema())</code> (L172).</li>
+    <li>FE đã có pattern admin page (<code>pages-next/admin/Policies.tsx</code>), <code>AdminGuard</code>, nav role-gated (<code>platform.admin</code>), <code>useTenant()</code>, <code>Switch</code> (ui/switch.tsx), i18n vi/en. Có trang <code>Settings.tsx</code> user-level (khác — không admin).</li>
+  </ul>
+</section>
+
+<section id="requirements">
+  <h2><span class="num">3.</span> Requirements <span class="pill out">approval gate</span></h2>
+  <table>
+    <thead><tr><th>ID</th><th>Requirement</th><th>Acceptance</th><th>Prio</th></tr></thead>
+    <tbody>
+      <tr><td><strong>R-1</strong></td><td>Generic flag registry (whitelist) — key, label/description i18n, type bool, default accessor.</td><td>Module registry liệt kê flag; flag đầu <code>validation.strict_output_schema</code>; SET chỉ chấp nhận key ∈ registry (reject key lạ → 400).</td><td><span class="pill p1">P1</span></td></tr>
+      <tr><td><strong>R-2</strong></td><td>Generic tenant_config store helper (get/set) — DRY, dialect-aware, parameterized.</td><td>Module <code>tenant_config_store.py</code>: <code>get_value(tenant,key)→str|None</code>, <code>set_value(tenant,key,value)</code>; routes_metrics <code>_upsert_config</code> refactor để dùng chung (không trùng logic).</td><td><span class="pill p1">P1</span></td></tr>
+      <tr><td><strong>R-3</strong></td><td>Resolution per-tenant: <code>strict_output_schema(tenant_id)</code> = tenant_config override → env → Settings default.</td><td>Có override per-tenant ⇒ dùng; không ⇒ env; không ⇒ default. <code>config.py</code> vẫn DB-free (lazy import store). activate_flow truyền <code>tenant_id</code>.</td><td><span class="pill p1">P1</span></td></tr>
+      <tr><td><strong>R-4</strong></td><td>Admin API: GET danh sách flag + effective value/source theo tenant; PUT set flag per-tenant. platform.admin only, audit.</td><td><code>GET /admin/tenant-flags?tenant_id=</code> trả [{key,label,description,enabled,source}]; <code>PUT /admin/tenant-flags</code> {tenant_id,flag_key,enabled} upsert + <code>store.audit</code>; non-admin → 403; key lạ → 400; tenant target explicit (admin cross-tenant).</td><td><span class="pill p1">P1</span></td></tr>
+      <tr><td><strong>R-5</strong></td><td>FE trang admin Settings: chọn tenant, list flag + Switch bật/tắt, lưu qua API.</td><td>Route <code>/admin/settings</code> (AdminGuard), nav item (chỉ platform.admin thấy), Switch gọi PUT, toast, i18n vi/en. Mirror Policies.tsx.</td><td><span class="pill p1">P1</span></td></tr>
+      <tr><td><strong>R-6</strong></td><td>Không đổi hành vi mặc định: flag default OFF, không tenant nào set ⇒ như hiện tại.</td><td>Test: chưa set ⇒ <code>strict_output_schema()</code>==env/default; activate team untyped vẫn pass khi chưa bật.</td><td><span class="pill p2">P2</span></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="design">
+  <h2><span class="num">4.</span> Design <span class="pill out">approval gate</span></h2>
+
+  <h3>4.1 Luồng</h3>
+  <div class="ascii">Admin UI (/admin/settings)
+   │  chọn tenant + toggle Switch
+   ▼ PUT /admin/tenant-flags {tenant_id, flag_key, enabled}   (platform.admin, audit)
+  tenant_config_store.set_value(tenant, "validation.strict_output_schema", "true")
+   │
+   ▼ tenant_config (tenant_id, key, value)        ◄── UNIQUE(tenant_id,key) upsert
+   …
+  activate_flow.activate_workflow(tenant_id=T)
+   └─ validate_spec_dag(strict_outputs = config.strict_output_schema(tenant_id=T))
+        config.strict_output_schema(T):  tenant_config[T,key] → env → Settings default</div>
+
+  <h3>4.2 BE</h3>
+  <ul>
+    <li><strong>Registry</strong> <code>services/runtime/admin_flags.py</code>: <code>FEATURE_FLAGS = [FlagDef(key="validation.strict_output_schema", label_i18n="admin.flags.strict_output_schema", default=lambda: config.strict_output_schema(), ...)]</code>. Whitelist tra cứu O(1).</li>
+    <li><strong>Store</strong> <code>services/runtime/tenant_config_store.py</code>: <code>get_value(store, tenant, key)</code> (mẫu <code>AssumptionsProvider._read</code>, nuốt pre-migration error → None), <code>set_value(store, tenant, key, value)</code> (logic <code>_upsert_config</code> dời sang đây, generic). routes_metrics <code>_upsert_config</code> gọi lại để DRY.</li>
+    <li><strong>config.py</strong>: <code>strict_output_schema(*, tenant_id: str|None=None)</code> — nếu <code>tenant_id</code>: lazy-import store + <code>get_value</code>; có giá trị ⇒ parse bool; không ⇒ env ⇒ Settings. Giữ DB-free (import trong thân hàm).</li>
+    <li><strong>Route</strong> <code>services/api/routes_admin_flags.py</code>: <code>GET /admin/tenant-flags</code> (require_role platform.admin; tenant từ <code>?tenant_id=</code> bắt buộc; trả list resolve) + <code>PUT</code> (body {tenant_id, flag_key, enabled}; validate key ∈ registry; set + <code>store.audit(event="admin.flag.set", actor, payload)</code>). Register app.py.</li>
+    <li><strong>activate_flow</strong>: đổi <code>strict_output_schema()</code> → <code>strict_output_schema(tenant_id=tenant_id)</code>.</li>
+  </ul>
+  <div class="card warn"><p><strong>Auth (P1):</strong> chỉ <code>platform.admin</code>. Admin cross-tenant nên target tenant phải explicit (query/body), KHÔNG suy từ <code>tenant_of(admin)</code> (admin ở chain riêng). Mọi set ghi audit (actor + target tenant + key + value).</p></div>
+
+  <h3>4.3 FE</h3>
+  <ul>
+    <li><code>pages-next/admin/Settings.tsx</code> (mirror Policies.tsx): chọn tenant (dùng <code>useTenant()</code> hoặc dropdown nếu admin xem nhiều tenant), <code>useQuery</code> <code>listTenantFlags(tenant)</code>, mỗi flag 1 hàng + <code>&lt;Switch&gt;</code> → <code>useMutation</code> <code>setTenantFlag</code> + toast + invalidate.</li>
+    <li>Route <code>/admin/settings</code> trong App.tsx (Protected + AdminGuard + Suspend); nav item trong AppShell ADMIN array (label <code>shell.nav.admin.settings</code>).</li>
+    <li>api.ts: <code>listTenantFlags(tenantId)</code>, <code>setTenantFlag(tenantId, flagKey, enabled)</code> + types.</li>
+    <li>i18n en.json + vi.json: <code>shell.nav.admin.settings</code>, <code>admin.settings.*</code>, <code>admin.flags.strict_output_schema(.desc)</code>.</li>
+  </ul>
+
+  <h3>4.4 Resolution precedence (chốt)</h3>
+  <p><strong>per-tenant tenant_config → env global → Settings default.</strong> Lý do: admin per-tenant là ý định chính (Item B rollout dần); env là default toàn hệ khi tenant chưa cấu hình; Settings là fallback cuối. (Nếu muốn env là "hard kill-switch" thắng cả per-tenant thì đảo — nhưng mặc định để per-tenant thắng cho đúng mục tiêu admin tự chỉnh.)</p>
+</section>
+
+<section id="tasks">
+  <h2><span class="num">5.</span> Tasks — DAG <span class="pill out">approval gate</span></h2>
+  <table>
+    <thead><tr><th>#</th><th>Task</th><th>File</th><th>Req</th></tr></thead>
+    <tbody>
+      <tr><td>T1</td><td><code>tenant_config_store.py</code>: generic get_value/set_value; refactor routes_metrics <code>_upsert_config</code> dùng chung</td><td>runtime/tenant_config_store.py, routes_metrics.py</td><td>R-2</td></tr>
+      <tr><td>T2</td><td><code>admin_flags.py</code> registry (FlagDef + FEATURE_FLAGS + lookup)</td><td>runtime/admin_flags.py</td><td>R-1</td></tr>
+      <tr><td>T3</td><td><code>strict_output_schema(tenant_id=None)</code> resolve per-tenant; activate_flow truyền tenant_id</td><td>config.py, ai/activate_flow.py</td><td>R-3</td></tr>
+      <tr><td>T4</td><td>Route <code>routes_admin_flags.py</code> GET/PUT (platform.admin, validate key, audit) + register app.py</td><td>routes_admin_flags.py, app.py</td><td>R-4</td></tr>
+      <tr><td>T5</td><td>BE tests: resolve precedence; GET/PUT (403 non-admin, 400 key lạ, audit); default-off unchanged</td><td>services/tests/</td><td>R-4,R-6</td></tr>
+      <tr><td>T6</td><td>FE: api.ts client + types; trang admin/Settings.tsx; route + nav; i18n vi/en</td><td>services/ui/src/</td><td>R-5</td></tr>
+      <tr><td>T7</td><td>FE tests (Settings page render + toggle calls setTenantFlag)</td><td>services/ui/src/__tests__/</td><td>R-5</td></tr>
+      <tr><td>T8</td><td>Senior review + security scan §6 + branch→MR</td><td>—</td><td>all</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="verification">
+  <h2><span class="num">6.</span> Verification</h2>
+  <ul>
+    <li>Resolve: unset ⇒ env/default; set tenant T true ⇒ <code>strict_output_schema(T)</code> True chỉ cho T (tenant khác không đổi) — tenant isolation.</li>
+    <li>API: PUT bởi platform.admin set flag; GET phản ánh; non-admin → 403; flag_key lạ → 400; audit row ghi actor+tenant+key.</li>
+    <li>activate_flow: bật strict cho T ⇒ team untyped của T → GRAPH_INVALID; tenant chưa bật ⇒ vẫn pass.</li>
+    <li>FE: trang chỉ hiện cho platform.admin; toggle gọi PUT + toast; reload phản ánh.</li>
+    <li>Default-off: full suite xanh (không tenant nào set ⇒ hành vi như trước).</li>
+  </ul>
+</section>
+
+<section id="open-questions">
+  <h2><span class="num">7.</span> Open Questions <span class="pill ok">resolved 2026-06-06</span></h2>
+  <ul>
+    <li><strong>Scope:</strong> ✔ Per-tenant qua tenant_config (env = global default).</li>
+    <li><strong>Surface:</strong> ✔ API + trang admin Settings UI.</li>
+    <li><strong>Generality:</strong> ✔ Khung generic (registry whitelist), strict_outputs là flag đầu.</li>
+    <li><strong>Precedence (đề xuất):</strong> per-tenant → env → default (per-tenant thắng). Đảo nếu muốn env là hard kill-switch.</li>
+    <li><strong>Target tenant cho admin (đề xuất):</strong> explicit qua query/body; nếu sau muốn admin chọn từ dropdown danh sách tenant thì cần endpoint list-tenants (ngoài scope hiện tại — dùng useTenant + nhập tay trước).</li>
+  </ul>
+</section>
+
+<section id="references">
+  <h2><span class="num">8.</span> References</h2>
+  <ul>
+    <li>BE: <code>migrations/multi_tenant.py</code> (tenant_config), <code>routes_metrics.py</code> (_upsert_config), <code>metrics/value_service.py</code> (_read), <code>config.py:426</code> (strict_output_schema), <code>ai/activate_flow.py:172</code>, <code>auth.py</code> (require_role, Principal, tenant_of), <code>routes_metrics._resolve_tenant</code> (admin scope pattern).</li>
+    <li>FE: <code>pages-next/admin/Policies.tsx</code>, <code>components/AdminGuard.tsx</code>, <code>AppShell.tsx</code> (nav), <code>lib/api.ts</code>, <code>components/ui/switch.tsx</code>, <code>lib/tenant.tsx</code>, <code>i18n/{en,vi}.json</code>.</li>
+    <li>Liên quan: Item B trong <a href="architecture-honest-gaps-closeout.html">architecture-honest-gaps-closeout.html</a> (strict_outputs default OFF, rollout per-tenant). Tenant boundary: <a href="tenant-model-hardening.html">tenant-model-hardening.html</a>.</li>
+  </ul>
+</section>
+
+<section id="reviewer-log">
+  <h2><span class="num">9.</span> Reviewer Log</h2>
+  <p>(append-only.)</p>
+
+  <h3>Pass 1 — 2026-06-06 — Senior architect review (Opus 4.8)</h3>
+  <p><strong>Verdict: APPROVED.</strong> All R-1..R-6 implemented, wired, and tested. No
+  [P0]–[P3] findings requiring a code change; no patches applied.</p>
+
+  <h4>Scope checklist</h4>
+  <table>
+    <thead><tr><th>Req</th><th>Status</th><th>Evidence</th></tr></thead>
+    <tbody>
+      <tr><td>R-1 registry whitelist</td><td><span class="pill ok">✅</span></td><td><code>admin_flags.py</code>: <code>FlagDef</code> + <code>FEATURE_FLAGS</code> + O(1) <code>get_flag</code>; PUT rejects unknown <code>flag_key</code> → 400 (<code>routes_admin_flags.py:99–106</code>). Test <code>test_put_unknown_flag_400</code>.</td></tr>
+      <tr><td>R-2 generic store + DRY</td><td><span class="pill ok">✅</span></td><td><code>tenant_config_store.get_value/set_value</code>; <code>routes_metrics._upsert_config</code> now a thin shim delegating to <code>set_value</code> (SQL byte-identical to old inline; dialect handling preserved). value_metrics suite green.</td></tr>
+      <tr><td>R-3 precedence + DB-free config</td><td><span class="pill ok">✅</span></td><td><code>strict_output_schema(tenant_id=)</code>: per-tenant override → env → Settings default (per §4.4 per-tenant WINS over env). Store lazy-imported inside <code>_tenant_flag_override</code>; broad except → fall through (never raises). <code>activate_flow</code> passes <code>tenant_id</code>. Tests: precedence, isolation, DB-error fall-through.</td></tr>
+      <tr><td>R-4 admin API</td><td><span class="pill ok">✅</span></td><td>GET/PUT gated <code>require_role("platform.admin")</code>; target tenant explicit from request (not <code>tenant_of(admin)</code>); slug normalised/validated (422); audit <code>admin.flag.set</code> with actor+tenant+key+value. Tests: 403, 400, 422, audit, source.</td></tr>
+      <tr><td>R-5 FE admin page</td><td><span class="pill ok">✅</span></td><td>NEW <code>pages-next/admin/Settings.tsx</code> at <code>/admin/settings</code> (Protected+AdminGuard); tenant selector from <code>adminListTenants</code>; per-flag Switch → <code>setTenantFlag</code> + toast + invalidate; source Badge; nav item (admin-only); i18n vi+en. Does NOT clobber user-level <code>/settings</code> (distinct <code>pages-next/Settings.tsx</code>).</td></tr>
+      <tr><td>R-6 default-off unchanged</td><td><span class="pill ok">✅</span></td><td>Default OFF; untyped team still activates when no override + no env (<code>test_untyped_team_activates_when_flag_unset</code>); full activate/dag suites green.</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Verdicts</h4>
+  <ul>
+    <li><strong>Security:</strong> admin-only ✔ (both endpoints <code>require_role(platform.admin)</code>, 403 proven); whitelist ✔ (unknown key → 400 before any write, so no arbitrary <code>tenant_config</code> key writable via this surface); per-tenant isolation ✔ (read keys on <code>(tenant_id,key)</code>; <code>test_tenant_isolation</code> + <code>test_put_stores_text_bool_and_is_isolated</code> prove tenant A's set does not change tenant B's resolution); slug validated ✔; SQL parameterised ✔; audit emitted ✔.</li>
+    <li><strong>Precedence + source badge consistency:</strong> ✔ no drift — the resolver (<code>config.strict_output_schema</code>) and the source reporter (<code>strict_output_schema_source</code>) read the SAME env var <code>AGENTOPS_STRICT_OUTPUT_SCHEMA</code>; GET's <code>_resolve_flag</code> uses the override branch first, then <code>default_resolver</code>/<code>default_source_resolver</code> for the env/default layer. Value stored as TEXT <code>"true"</code>/<code>"false"</code>, parsed via <code>parse_bool</code>.</li>
+    <li><strong>DRY refactor:</strong> ✔ <code>_upsert_config</code> contains no duplicated SQL — it delegates to <code>tenant_config_store.set_value</code>; behavior/dialect handling unchanged (verified diff of old vs new SQL is identical). NOTE: the read-side copy <code>AssumptionsProvider._read</code> still exists (R-2 only mandated the upsert refactor) — optional future DRY, not a gap.</li>
+    <li><strong>Code health:</strong> ✔ all new files well under limits (route 114, registry 91, store 90, FE page 169 LOC); the one broad <code>except</code> in <code>config._tenant_flag_override</code> justified+commented (feature flag must never crash activation); no <code>os.environ</code>/<code>os.getenv</code> outside config.py; English identifiers; i18n both locales.</li>
+  </ul>
+
+  <h4>Findings</h4>
+  <ul>
+    <li><span class="pill p2">P2</span> <em>(informational, no change)</em> The <code>admin.flag.set</code> audit row is written with <code>tenant_id=""</code> (global), so it is visible to any tenant's auditor via <code>list_audit(tenant_id=…)</code> (which returns tenant rows + un-stamped global rows). Payload contains only <code>{tenant_id, flag_key, enabled}</code> — no sensitive data — and this exactly matches the established pattern of the sibling <code>routes_tenants</code> admin audits (<code>admin.tenant.created/updated</code>). Not changed to avoid diverging from the codebase-wide admin-audit convention; a holistic decision (stamp admin audits with target tenant) is out of this MR's scope.</li>
+  </ul>
+
+  <h4>Test results</h4>
+  <ul>
+    <li>BE: <code>test_admin_tenant_flags · test_activate_flow · test_value_metrics_api · test_dag_validator</code> → <strong>75 passed, 1 skipped</strong>.</li>
+    <li>FE: <code>AdminSettings.test.tsx</code> → <strong>3 passed</strong>; <code>tsc --noEmit</code> → <strong>clean (exit 0)</strong>.</li>
+  </ul>
+</section>
+
+</div>
+</body>
+</html>

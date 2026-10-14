@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AgentOps — Vào hệ thống test: thêm host (Windows & macOS)</title>
+<style>
+  :root {
+    --bg:#fbfbfd; --paper:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#e5e5ea;
+    --accent:#0071e3; --ok:#34c759; --warn:#ff9f0a; --err:#ff3b30;
+    --code-bg:#f5f5f7; --vi:#5e5ce6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#000; --paper:#1c1c1e; --ink:#f5f5f7; --muted:#98989d; --line:#38383a; --code-bg:#2a2a2e; --vi:#7d7aff; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+    font:16px/1.65 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif; }
+  .wrap { max-width:1040px; margin:0 auto; padding:48px 24px 140px; }
+  header.hero { margin-bottom:40px; }
+  h1 { font-size:34px; letter-spacing:-.02em; margin:0 0 6px; }
+  .tag { display:inline-block; font-size:12px; font-weight:700; color:#fff; background:var(--accent);
+    padding:2px 10px; border-radius:999px; margin-right:6px; }
+  h2 { font-size:25px; letter-spacing:-.01em; margin:52px 0 6px; padding-top:18px; border-top:1px solid var(--line); }
+  h2 .vi { color:var(--muted); font-weight:500; font-size:18px; }
+  h3 { font-size:17px; margin:26px 0 6px; }
+  .sub { color:var(--muted); font-size:15px; }
+  .bi { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin:14px 0; }
+  .bi > div { min-width:0; }
+  .bi .en::before { content:"EN"; font:700 10px/1 ui-monospace,monospace; color:var(--accent);
+    display:block; margin-bottom:4px; letter-spacing:.08em; }
+  .bi .vi { color:inherit; }
+  .bi .vi::before { content:"VI"; font:700 10px/1 ui-monospace,monospace; color:var(--vi);
+    display:block; margin-bottom:4px; letter-spacing:.08em; }
+  @media (max-width:760px){ .bi { grid-template-columns:1fr; gap:8px; } .bi .vi { padding-top:6px; border-top:1px dashed var(--line); } }
+  code { background:var(--code-bg); padding:1px 6px; border-radius:5px;
+    font:13.5px/1.4 ui-monospace,"SF Mono",monospace; }
+  pre { background:var(--code-bg); border:1px solid var(--line); border-radius:12px;
+    padding:14px 16px; overflow:auto; margin:14px 0; }
+  pre code { background:none; padding:0; font-size:13px; line-height:1.6; }
+  table { width:100%; border-collapse:collapse; margin:14px 0; font-size:14px; }
+  th,td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  .card { background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:16px 18px; margin:16px 0; }
+  .card.warn { border-color:var(--warn); }
+  .card.tip { border-color:var(--accent); }
+  ul,ol { padding-left:20px; }
+  ol.steps > li { margin:10px 0; }
+  a { color:var(--accent); text-decoration:none; }
+  nav.toc { background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:14px 20px; font-size:14px; }
+  kbd { background:var(--code-bg); border:1px solid var(--line); border-bottom-width:2px; border-radius:5px; padding:1px 6px; font:12px ui-monospace,monospace; }
+  .num { color:var(--muted); font-weight:600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <div><span class="tag">Hướng dẫn</span><span class="tag" style="background:var(--vi)">EN / VI</span></div>
+  <h1>Vào hệ thống test — thêm host</h1>
+  <p class="sub">AgentOps · FRT AIX-BO · Windows &amp; macOS · dành cho member · cập nhật 2026-06-04</p>
+  <div class="bi">
+    <div class="en">To open <strong>https://agentops.test</strong>, your machine needs to know where the test system lives. You just add <strong>3 lines</strong> to your <code>hosts</code> file — once, and you're set.</div>
+    <div class="vi">Để mở được <strong>https://agentops.test</strong>, máy của bạn cần biết hệ thống test nằm ở đâu. Bạn chỉ cần thêm <strong>3 dòng</strong> vào file <code>hosts</code> — làm 1 lần, dùng mãi.</div>
+  </div>
+</header>
+
+<nav class="toc">
+  <strong>Mục lục · Contents</strong>
+  <ol>
+    <li><a href="#ip">Server test ở đâu · Where the test server is</a></li>
+    <li><a href="#win">🪟 Windows</a></li>
+    <li><a href="#mac">🍎 macOS</a></li>
+    <li><a href="#login">Đăng nhập · Login</a></li>
+    <li><a href="#trouble">Gặp lỗi? · Troubleshooting</a></li>
+    <li><a href="#remove">Gỡ bỏ · Remove</a></li>
+  </ol>
+</nav>
+
+<!-- 0 -->
+<h2 id="ip"><span class="num">0.</span> Server test ở đâu <span class="vi">/ Where the test server is</span></h2>
+<div class="bi">
+  <div class="en">The test system runs at IP <strong><code>172.30.39.2</code></strong>. Your machine and the server must be on the <strong>same network</strong> (same WiFi/LAN or company VPN). Below are the exact 3 lines to add — copy them as-is.</div>
+  <div class="vi">Hệ thống test chạy tại IP <strong><code>172.30.39.2</code></strong>. Máy bạn và máy server phải <strong>cùng mạng</strong> (cùng WiFi/LAN hoặc VPN công ty). Dưới đây là đúng 3 dòng cần thêm — copy nguyên xi.</div>
+</div>
+<pre><code>172.30.39.2   agentops.test
+172.30.39.2   keycloak.test
+172.30.39.2   s3.agentops.test</code></pre>
+<div class="card tip">
+  <div class="bi" style="margin:0">
+    <div class="en"><strong>Why 3 names?</strong> <code>agentops.test</code> is the app, <code>keycloak.test</code> handles login, and <code>s3.agentops.test</code> serves file uploads/downloads. Missing any one breaks part of the flow.</div>
+    <div class="vi"><strong>Vì sao 3 tên?</strong> <code>agentops.test</code> là app, <code>keycloak.test</code> lo đăng nhập, <code>s3.agentops.test</code> phục vụ upload/tải file. Thiếu 1 dòng là hỏng một phần luồng.</div>
+  </div>
+</div>
+
+<!-- WINDOWS -->
+<h2 id="win"><span class="num">1.</span> 🪟 Trên Windows <span class="vi">/ On Windows</span></h2>
+<ol class="steps">
+  <li>
+    <div class="bi" style="margin:6px 0">
+      <div class="en">Press <kbd>Windows</kbd>, type <code>Notepad</code>.</div>
+      <div class="vi">Bấm phím <kbd>Windows</kbd>, gõ <code>Notepad</code>.</div>
+    </div>
+  </li>
+  <li>
+    <div class="bi" style="margin:6px 0">
+      <div class="en"><strong>Right-click</strong> Notepad → <strong>Run as administrator</strong> (required — otherwise you can't save).</div>
+      <div class="vi"><strong>Chuột phải</strong> vào Notepad → <strong>Run as administrator</strong> (bắt buộc — không thì không lưu được).</div>
+    </div>
+  </li>
+  <li>
+    <div class="bi" style="margin:6px 0">
+      <div class="en">In Notepad: <strong>File → Open</strong>, paste this path and press Enter. If you see no file, switch the filter (bottom-right) from <em>Text Documents</em> to <strong>All Files</strong>.</div>
+      <div class="vi">Trong Notepad: <strong>File → Open</strong>, dán đường dẫn này rồi Enter. Nếu không thấy file, đổi bộ lọc (góc phải dưới) từ <em>Text Documents</em> sang <strong>All Files</strong>.</div>
+    </div>
+    <pre><code>C:\Windows\System32\drivers\etc\hosts</code></pre>
+  </li>
+  <li>
+    <div class="bi" style="margin:6px 0">
+      <div class="en">Scroll to the end and add 3 lines (replace the IP with the real one):</div>
+      <div class="vi">Kéo xuống cuối file, thêm 3 dòng (thay IP bằng IP thật):</div>
+    </div>
+    <pre><code>172.30.39.2   agentops.test
+172.30.39.2   keycloak.test
+172.30.39.2   s3.agentops.test</code></pre>
+  </li>
+  <li>
+    <div class="bi" style="margin:6px 0">
+      <div class="en"><strong>File → Save</strong> (<kbd>Ctrl</kbd>+<kbd>S</kbd>), then open <strong>https://agentops.test</strong>.</div>
+      <div class="vi"><strong>File → Save</strong> (<kbd>Ctrl</kbd>+<kbd>S</kbd>), rồi mở <strong>https://agentops.test</strong>.</div>
+    </div>
+  </li>
+</ol>
+
+<!-- MACOS -->
+<h2 id="mac"><span class="num">2.</span> 🍎 Trên macOS <span class="vi">/ On macOS</span></h2>
+<ol class="steps">
+  <li>
+    <div class="bi" style="margin:6px 0">
+      <div class="en">Open <strong>Terminal</strong> (<kbd>Cmd</kbd>+<kbd>Space</kbd> → type <code>Terminal</code>).</div>
+      <div class="vi">Mở <strong>Terminal</strong> (<kbd>Cmd</kbd>+<kbd>Space</kbd> → gõ <code>Terminal</code>).</div>
+    </div>
+  </li>
+  <li>
+    <div class="bi" style="margin:6px 0">
+      <div class="en">Run this, then Enter. It asks for your Mac password — type it (the screen shows nothing while typing, that's normal).</div>
+      <div class="vi">Gõ lệnh sau rồi Enter. Sẽ hỏi mật khẩu máy — gõ vào (màn hình không hiện ký tự là bình thường).</div>
+    </div>
+    <pre><code>sudo nano /etc/hosts</code></pre>
+  </li>
+  <li>
+    <div class="bi" style="margin:6px 0">
+      <div class="en">Use arrow keys to go to the end, add 3 lines (replace the IP):</div>
+      <div class="vi">Dùng phím mũi tên xuống cuối file, thêm 3 dòng (thay IP):</div>
+    </div>
+    <pre><code>172.30.39.2   agentops.test
+172.30.39.2   keycloak.test
+172.30.39.2   s3.agentops.test</code></pre>
+  </li>
+  <li>
+    <div class="bi" style="margin:6px 0">
+      <div class="en">Save &amp; exit: <kbd>Ctrl</kbd>+<kbd>O</kbd> → <kbd>Enter</kbd> → <kbd>Ctrl</kbd>+<kbd>X</kbd>.</div>
+      <div class="vi">Lưu &amp; thoát: <kbd>Ctrl</kbd>+<kbd>O</kbd> → <kbd>Enter</kbd> → <kbd>Ctrl</kbd>+<kbd>X</kbd>.</div>
+    </div>
+  </li>
+  <li>
+    <div class="bi" style="margin:6px 0">
+      <div class="en">(Optional) Flush DNS cache, then open <strong>https://agentops.test</strong>.</div>
+      <div class="vi">(Tuỳ chọn) Xoá cache DNS, rồi mở <strong>https://agentops.test</strong>.</div>
+    </div>
+    <pre><code>sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder</code></pre>
+  </li>
+</ol>
+
+<!-- LOGIN -->
+<h2 id="login"><span class="num">3.</span> Đăng nhập <span class="vi">/ Login</span></h2>
+<div class="bi">
+  <div class="en">Open <strong>https://agentops.test</strong> and sign in with one of the test accounts below. <strong>Every password is <code>demo</code>.</strong></div>
+  <div class="vi">Mở <strong>https://agentops.test</strong> và đăng nhập bằng một trong các account test dưới đây. <strong>Mọi mật khẩu đều là <code>demo</code>.</strong></div>
+</div>
+<table>
+  <thead><tr><th>Username</th><th>Mật khẩu · Password</th><th>Chain (tenant)</th><th>Vai trò · Role</th></tr></thead>
+  <tbody>
+    <tr><td><code>finance.lead</code></td><td><code>demo</code></td><td>fptshop</td><td>Tax lead + operator — <strong>nên dùng để test chính</strong>, đi được hết luồng · best for testing</td></tr>
+    <tr><td><code>finance.approver</code></td><td><code>demo</code></td><td>fptshop</td><td>Người phê duyệt · approver</td></tr>
+    <tr><td><code>finance.auditor</code></td><td><code>demo</code></td><td>fptshop</td><td>Kiểm toán (chỉ xem) · auditor (read-only)</td></tr>
+    <tr><td><code>workflow.publisher</code></td><td><code>demo</code></td><td>fptshop</td><td>Xuất bản workflow · publish</td></tr>
+    <tr><td><code>builder.finance</code></td><td><code>demo</code></td><td>fptshop</td><td>Builder mảng finance</td></tr>
+    <tr><td><code>builder.tax</code></td><td><code>demo</code></td><td>fptshop</td><td>Builder mảng tax</td></tr>
+    <tr><td><code>admin.platform</code></td><td><code>demo</code></td><td><strong>long_chau</strong></td><td>Platform admin — test cô lập đa tenant · multi-tenant isolation</td></tr>
+  </tbody>
+</table>
+<div class="card tip">
+  <div class="bi" style="margin:0">
+    <div class="en"><strong>Quickest start:</strong> log in as <code>finance.lead</code> / <code>demo</code> and walk the <code>/teams/new</code> flow. Use <code>admin.platform</code> (a different tenant, <code>long_chau</code>) to check tenant isolation — it won't see <code>fptshop</code> data.</div>
+    <div class="vi"><strong>Vào nhanh nhất:</strong> đăng nhập <code>finance.lead</code> / <code>demo</code> rồi đi luồng <code>/teams/new</code>. Dùng <code>admin.platform</code> (tenant khác — <code>long_chau</code>) để thử cô lập tenant — sẽ không thấy dữ liệu của <code>fptshop</code>.</div>
+  </div>
+</div>
+
+<!-- TROUBLESHOOTING -->
+<h2 id="trouble"><span class="num">4.</span> Gặp lỗi? <span class="vi">/ Troubleshooting</span></h2>
+<table>
+  <thead><tr><th>Hiện tượng · Symptom</th><th>Cách xử lý · Fix</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>Báo <strong>"không bảo mật / Your connection is not private"</strong></td>
+      <td>Bình thường với chứng chỉ nội bộ. Bấm <strong>Advanced → Proceed to agentops.test</strong>. · Normal for an internal cert — click Advanced → Proceed.</td>
+    </tr>
+    <tr>
+      <td>Trang không tải / timeout · won't load</td>
+      <td>Kiểm tra: (1) đúng IP chưa, (2) máy bạn &amp; server <strong>cùng mạng/VPN</strong> chưa, (3) thử <code>ping 172.30.39.2</code>. · Check the IP, same network/VPN, and ping the server.</td>
+    </tr>
+    <tr>
+      <td>Windows không cho lưu file hosts · can't save</td>
+      <td>Notepad chưa mở bằng <strong>Run as administrator</strong>. Mở lại đúng cách. · You didn't run Notepad as administrator.</td>
+    </tr>
+    <tr>
+      <td>Đã thêm nhưng vẫn vào trang cũ · still old page</td>
+      <td>Xoá cache DNS (macOS — xem mục 2.5) hoặc khởi động lại trình duyệt. · Flush DNS or restart the browser.</td>
+    </tr>
+    <tr>
+      <td>Đăng nhập chuyển sang <code>keycloak.test</code> rồi lỗi · login error</td>
+      <td>Thiếu dòng <code>keycloak.test</code> — thêm lại cho đủ 3 dòng. · Missing the <code>keycloak.test</code> line — add all 3.</td>
+    </tr>
+    <tr>
+      <td>Upload / tải file hỏng · file upload broken</td>
+      <td>Thiếu dòng <code>s3.agentops.test</code> — thêm lại cho đủ 3 dòng. · Missing <code>s3.agentops.test</code> — add all 3.</td>
+    </tr>
+  </tbody>
+</table>
+
+<!-- REMOVE -->
+<h2 id="remove"><span class="num">5.</span> Gỡ bỏ <span class="vi">/ Remove when done</span></h2>
+<div class="bi">
+  <div class="en">Open the <code>hosts</code> file the same way, delete the 3 lines you added, and save.</div>
+  <div class="vi">Mở lại file <code>hosts</code> như trên, xoá 3 dòng đã thêm, rồi lưu.</div>
+</div>
+
+</div>
+</body>
+</html>

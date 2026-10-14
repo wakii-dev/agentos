@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HO AgentOps — Sprint 10: Bank Reconciliation (S3)</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f5f5f7; --paper:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --accent:#007a78; --soft:#eef7f5; --warn:#a45b00; --danger:#b42318; --ok:#087443; --blue:#0a66c2; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#111113; --paper:#1c1c1e; --ink:#f5f5f7; --muted:#a1a1a6; --line:#3a3a3c; --soft:#12211f; } }
+    * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif; line-height:1.56; }
+    main { max-width:1120px; margin:0 auto; padding:48px 24px 80px; }
+    header, section { background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:30px; margin-bottom:20px; box-shadow:0 18px 60px rgba(0,0,0,.05); }
+    header { padding:42px; }
+    .eyebrow { color:var(--accent); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; margin-bottom:10px; }
+    h1 { margin:0 0 14px; font-size:clamp(32px,5vw,52px); line-height:1.12; } h2 { margin:0 0 14px; font-size:25px; } h3 { margin:20px 0 8px; font-size:17px; } p { margin:0 0 12px; }
+    .muted { color:var(--muted); } .pill { display:inline-flex; border:1px solid var(--line); border-radius:999px; padding:6px 10px; margin:6px 6px 0 0; color:var(--muted); font-size:13px; }
+    table { width:100%; border-collapse:collapse; margin:12px 0 18px; font-size:14px; } th,td { border:1px solid var(--line); padding:10px 12px; text-align:left; vertical-align:top; } th { background:color-mix(in srgb,var(--paper),var(--bg) 55%); }
+    ul,ol { padding-left:22px; margin:10px 0 16px; } li { margin:7px 0; }
+    code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.93em; background:color-mix(in srgb,var(--line),transparent 60%); border-radius:4px; padding:1px 5px; }
+    .callout { border-left:4px solid var(--accent); background:var(--soft); border-radius:0 14px 14px 0; padding:16px 18px; margin:16px 0; }
+    .callout.ok { border-left-color:var(--ok); } .callout.warn { border-left-color:var(--warn); }
+    @media (max-width:760px) { main { padding:28px 14px 56px; } header,section { padding:22px; } table { display:block; overflow-x:auto; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Sprint 10 Plan — Roadmap S3</div>
+    <h1>Bank Reconciliation</h1>
+    <p class="muted">Domain thứ hai trên AgentOps platform: đối soát ngân hàng. Áp dụng domain template từ S4 hardening, reuse platform runtime (Temporal, DSL, approval, artifacts). Validate multi-domain architecture trước khi mở rộng thêm.</p>
+    <div><span class="pill">Duration: 3 tuần</span><span class="pill">Prerequisite: Sprint 09 UAT pass + S4 template hardening done</span><span class="pill">Owner: Finance Domain Lead</span><span class="pill">Date: 17/05/2026</span></div>
+  </header>
+
+  <section>
+    <h2>1. Context</h2>
+    <p>Bank reconciliation là use case phổ biến nhất sau tax reconciliation tại FPT Retail. Flow: so khớp giao dịch từ sao kê ngân hàng (bank statement) với dữ liệu nội bộ (ERP/accounting system) để phát hiện chênh lệch.</p>
+    <p>Đây là domain thứ hai — nếu thành công, chứng minh platform có thể serve nhiều domain mà không cần custom code cho mỗi workflow.</p>
+  </section>
+
+  <section>
+    <h2>2. Requirements Intake</h2>
+    <div class="callout warn">
+      <strong>Gate:</strong> Sprint này chỉ bắt đầu khi Finance team cung cấp đủ:
+      <ul>
+        <li>Sample bank statements (≥ 2 banks, ≥ 1 tháng data)</li>
+        <li>Sample ERP/accounting export (matching period)</li>
+        <li>Matching rules documentation (how they reconcile manually today)</li>
+        <li>Exception handling rules (what happens with unmatched items)</li>
+        <li>Designated domain owner + approver</li>
+      </ul>
+    </div>
+
+    <h3>Expected Data Sources</h3>
+    <table>
+      <thead><tr><th>Source</th><th>Format</th><th>Key Fields</th></tr></thead>
+      <tbody>
+        <tr><td>Bank statement (Vietcombank, BIDV, etc.)</td><td>Excel/CSV/MT940</td><td>Transaction date, amount, reference, counterparty, description</td></tr>
+        <tr><td>ERP/Accounting ledger</td><td>CSV/Excel export from SAP/Oracle/internal</td><td>Posting date, amount, document number, vendor/customer, GL account</td></tr>
+        <tr><td>Payment gateway (optional)</td><td>API/CSV</td><td>Transaction ID, amount, status, merchant reference</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Expected Matching Rules</h3>
+    <table>
+      <thead><tr><th>Rule</th><th>Logic</th><th>Tolerance</th></tr></thead>
+      <tbody>
+        <tr><td>1:1 exact match</td><td>Amount + reference exact match</td><td>0 VND</td></tr>
+        <tr><td>1:1 fuzzy match</td><td>Amount match + date within N days + partial reference</td><td>±1 day, reference similarity ≥ 80%</td></tr>
+        <tr><td>1:N match</td><td>One bank txn = sum of multiple ERP entries</td><td>Sum difference ≤ threshold</td></tr>
+        <tr><td>N:1 match</td><td>Multiple bank txns = one ERP batch payment</td><td>Sum difference ≤ threshold</td></tr>
+        <tr><td>Unmatched bank</td><td>Bank txn with no ERP counterpart</td><td>Flag for investigation</td></tr>
+        <tr><td>Unmatched ERP</td><td>ERP entry with no bank txn</td><td>Flag for investigation</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>3. Deliverables</h2>
+    <table>
+      <thead><tr><th>Deliverable</th><th>Acceptance Criteria</th><th>Files</th></tr></thead>
+      <tbody>
+        <tr><td>Domain module: <code>bank_reconciliation</code></td><td>Follows S4 domain template structure: <code>__init__.py</code>, <code>core.py</code>, <code>reconciler.py</code>, <code>transformers/</code>, <code>detectors/</code>, <code>rules.json</code></td><td><code>services/domain/bank_reconciliation/</code></td></tr>
+        <tr><td>Bank statement transformer</td><td>Parse ≥ 3 bank formats (VCB Excel, BIDV CSV, MT940). Normalize to common schema.</td><td><code>services/domain/bank_reconciliation/transformers/bank_transformer.py</code></td></tr>
+        <tr><td>ERP transformer</td><td>Parse ERP export. Normalize to common schema. Column mapping via MappingAgent.</td><td><code>services/domain/bank_reconciliation/transformers/erp_transformer.py</code></td></tr>
+        <tr><td>Matching engine</td><td>Implement 6 matching rules. Configurable tolerance. Output: matched pairs + unmatched items.</td><td><code>services/domain/bank_reconciliation/reconciler.py</code></td></tr>
+        <tr><td>Anomaly detectors</td><td>Detect: duplicate transactions, unusual amounts, timing anomalies.</td><td><code>services/domain/bank_reconciliation/detectors/</code></td></tr>
+        <tr><td>Workflow DSL template</td><td><code>finance.bank_reconciliation.v1.json</code> — follows same pattern as tax template. Steps: transform_bank, transform_erp, match, detect, report, approval.</td><td><code>templates/finance.bank_reconciliation.v1.json</code></td></tr>
+        <tr><td>Activities</td><td>Temporal activities registered: <code>transform_bank</code>, <code>transform_erp</code>, <code>match_transactions</code>, <code>detect_bank_anomalies</code>, <code>write_bank_reports</code>.</td><td><code>services/runtime/activities/bank.py</code></td></tr>
+        <tr><td>Reports</td><td>Excel output: Matched transactions, Unmatched bank, Unmatched ERP, Summary with totals.</td><td><code>services/domain/bank_reconciliation/reports.py</code></td></tr>
+        <tr><td>Chain config</td><td>At least 1 chain (e.g., "fptshop_bank") with bank-specific rules and theme.</td><td><code>services/domain/bank_reconciliation/chains/</code></td></tr>
+        <tr><td>Tests</td><td>≥ 20 unit tests + 3 integration tests with sample data.</td><td><code>services/tests/test_bank_reconciliation.py</code></td></tr>
+        <tr><td>UI: template visible in "New Run"</td><td>Bank reconciliation template selectable, form renders correct inputs.</td><td>Existing UI (template-driven)</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>4. Timeline</h2>
+    <table>
+      <thead><tr><th>Week</th><th>Focus</th><th>Gate</th></tr></thead>
+      <tbody>
+        <tr><td>Week 1</td><td>Requirements finalization, domain module scaffold, transformers for ≥ 2 bank formats</td><td>Sample data parsed successfully, schema validated</td></tr>
+        <tr><td>Week 2</td><td>Matching engine (all 6 rules), detectors, reports</td><td>Reconciliation produces correct output for sample data</td></tr>
+        <tr><td>Week 3</td><td>DSL template, activities, integration tests, UI verification</td><td>Full E2E: upload → reconcile → download report via UI</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>5. Exit Criteria</h2>
+    <div class="callout ok">
+      <ul>
+        <li>Bank reconciliation template visible and runnable from UI</li>
+        <li>≥ 2 bank statement formats parsed correctly</li>
+        <li>All 6 matching rules implemented and tested</li>
+        <li>E2E flow: upload bank + ERP → match → report → download works</li>
+        <li>Accuracy ≥ 90% vs manual reconciliation on sample data</li>
+        <li>Domain module follows S4 template structure (lint passes)</li>
+        <li>≥ 20 tests pass, CI green</li>
+        <li>No regression on existing tax reconciliation flow</li>
+      </ul>
+    </div>
+  </section>
+
+  <section>
+    <h2>6. Risks</h2>
+    <table>
+      <thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+      <tbody>
+        <tr><td>Requirements not provided by Finance</td><td>Sprint blocked until gate met. Use synthetic data for scaffold work.</td></tr>
+        <tr><td>Bank statement formats vary wildly</td><td>Start with 2 most common banks. Add parsers incrementally.</td></tr>
+        <tr><td>Matching rules too complex for MVP</td><td>Start with 1:1 exact + fuzzy. Add N:1/1:N in iteration.</td></tr>
+        <tr><td>Platform not ready for second domain</td><td>Validate template registration + activity discovery before domain code.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>7. Dependencies</h2>
+    <ul>
+      <li>S4 Domain Template Hardening — provides the skeleton structure</li>
+      <li>Sprint 09 UAT — validates platform stability before adding second domain</li>
+      <li>Finance team — provides requirements, sample data, domain expertise</li>
+      <li>MappingAgent — reused for column mapping of bank/ERP files</li>
+    </ul>
+  </section>
+  <section>
+    <h2>8. Implementation Status (overnight 2026-05-17)</h2>
+    <p class="muted">Scaffold commits — local only, not pushed.</p>
+    <table>
+      <thead><tr><th>Deliverable</th><th>Status</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td>SDD document</td><td>✅ Done</td><td><a href="../design/sprint-10-bank-reconciliation-sdd.html">SDD link</a></td></tr>
+        <tr><td>Domain module scaffold</td><td>✅ Done</td><td><code>services/domain/bank_reconciliation/</code> — 6 matchers, schemas, transformers, reports</td></tr>
+        <tr><td>Workflow template</td><td>✅ Done</td><td><code>templates/bank.reconciliation.v1.json</code></td></tr>
+        <tr><td>Import verification</td><td>✅ Pass</td><td>MATCHERS exports 6 rules, JSON valid, no test regression</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Remaining TBDs (require Finance confirmation)</h3>
+    <ul>
+      <li>Fuzzy description similarity threshold</li>
+      <li>Allowed date drift days for reference-only matching</li>
+      <li>N days for date-window rule</li>
+      <li>Grouping rules for partial (split/merged) matching</li>
+      <li>Bank statement column schema per bank format</li>
+      <li>ERP export column schema</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

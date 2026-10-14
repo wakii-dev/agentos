@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dataset completeness gate — coverage tracking và fail-loud read</title>
+  <style>
+    :root {
+      --bg:#f6f8fb; --card:#fff; --ink:#172033; --muted:#5f6b7a;
+      --line:#dbe2ea; --accent:#315efb; --ok:#067647; --warn:#b54708;
+      --bad:#b42318; --soft:#eef4ff;
+    }
+    * { box-sizing:border-box; }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg:#000; --card:#1c1c1e; --ink:#f5f5f7; --muted:#a1a1a6;
+        --line:#38383a; --accent:#2997ff; --ok:#30d158; --warn:#ff9f0a;
+        --bad:#ff453a; --soft:#222b3d;
+      }
+    }
+    body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 -apple-system,
+      BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif; }
+    main { max-width:1180px; margin:0 auto; padding:32px 24px 64px; }
+    h1 { margin:0 0 8px; font-size:30px; }
+    h2 { margin-top:34px; padding-bottom:8px; border-bottom:2px solid var(--line); }
+    h3 { margin-top:24px; }
+    .sub,.muted { color:var(--muted); }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; margin:16px 0; }
+    .gate { background:var(--card); border-left:4px solid var(--warn); padding:12px 14px; }
+    .ok { color:var(--ok); font-weight:700; }
+    .bad { color:var(--bad); font-weight:700; }
+    code { background:#edf1f7; padding:2px 5px; border-radius:4px; }
+    pre { background:#111827; color:#e5edf8; padding:16px; border-radius:8px; overflow:auto; }
+    table { width:100%; border-collapse:collapse; margin:12px 0; }
+    th,td { border:1px solid var(--line); padding:9px 10px; vertical-align:top; text-align:left; }
+    th { background:var(--soft); }
+    .p1,.p2 { white-space:nowrap; font-weight:700; }
+    .p1 { color:var(--bad); } .p2 { color:var(--warn); }
+    .flow { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:14px 0; }
+    .node { border:1px solid var(--line); background:var(--card); border-radius:8px; padding:9px 12px; }
+    .arrow { color:var(--muted); font-weight:700; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Dataset completeness gate</h1>
+  <div class="sub">
+    Spec slug <code>dataset-completeness-gate</code> · Component con của
+    <code>period-dataset-retention</code> · Owner M: DiepPNN · Architect B: KhoiPD ·
+    Delegation <strong>L3+</strong> · Born 2026-09-29
+  </div>
+  <p class="gate">
+    Approval state của Requirements / Design / Tasks được quản lý out-of-band theo working model.
+    Chỉ được implement sau khi đủ ba approval; A hoàn tất Responsible AI Checklist trước merge;
+    D (human deploy owner) phải được chỉ định trước deploy.
+  </p>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-09-29</td><td>Tạo spec completeness tracking và fail-loud read gate.</td></tr>
+      <tr><td>2026-09-29</td><td>Khóa scope v1: calendar-day gate, no bypass, legacy refetch, server-owned fetch envelope, sample-backed empty fetch và future HITL.</td></tr>
+      <tr><td>2026-09-29</td><td>Áp technology review: PG16 repository evidence, 3-transaction lifecycle, deterministic idempotency, guarded DDL, explicit grants, accounting parity và retention trade-off.</td></tr>
+      <tr><td>2026-09-29</td><td>Khóa source coverage policy: user chọn rõ recording nhận From–To hoặc portal luôn xuất D-1; runtime không suy diễn, và fail-load khi cấu hình lệch recording thực tế.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>
+      <code>dataset_persist</code> đã ghi dữ liệu portal theo <code>business_date</code> và
+      <code>dataset_read</code> đã đọc đúng tenant/dataset/kỳ, chọn latest-then-active rồi bung
+      <code>payload</code> thành DataFrame cho các archetype aggregate/reconcile/report hiện hữu.
+      Khoảng trống còn lại: hệ thống chưa chứng minh được mọi ngày kỳ vọng trong kỳ đã được
+      fetch thành công trước khi cho phép tính toán.
+    </p>
+    <p>
+      Không thể suy completeness chỉ từ record nghiệp vụ: một ngày fetch thành công nhưng
+      không có giao dịch hợp lệ phải được phân biệt với một ngày chưa fetch hoặc fetch lỗi.
+    </p>
+    <div class="flow">
+      <span class="node">Portal fetch</span><span class="arrow">→</span>
+      <span class="node">Persist + coverage</span><span class="arrow">→</span>
+      <span class="node">Read kiểm đủ ngày</span><span class="arrow">→</span>
+      <span class="node">Aggregate / Reconcile / Report</span>
+    </div>
+    <p><strong>Mục tiêu:</strong> lưu bằng chứng coverage theo từng ngày và fail-loud tại
+      <code>dataset_read</code> trước khi trả DataFrame nếu kỳ yêu cầu chưa đầy đủ.</p>
+  </section>
+
+  <h2>Phạm vi</h2>
+  <section class="card">
+    <h3>Trong phạm vi</h3>
+    <ul>
+      <li>Trace một lần fetch/ingest: tenant, dataset, portal, run, khoảng ngày yêu cầu và trạng thái.</li>
+      <li>Trace từng ngày trong batch, kể cả ngày fetch thành công có <code>0 record</code>.</li>
+      <li>V1 kiểm đủ mọi ngày lịch trong khoảng yêu cầu, theo timezone authoritative của dataset.</li>
+      <li>Check coverage bắt buộc trong <code>dataset_read</code> trước khi materialize DataFrame.</li>
+      <li>Error contract machine-readable, audit, trial parity và PostgreSQL/kind evidence.</li>
+    </ul>
+    <h3>Ngoài phạm vi</h3>
+    <ul>
+      <li>Không implement lại aggregate, reconcile hoặc report; tái sử dụng archetype hiện hữu.</li>
+      <li>Không tự động chạy workflow backfill; lỗi chỉ nêu ngày thiếu và hướng xử lý.</li>
+      <li>Không hardcode lịch nghỉ Việt Nam hoặc lịch riêng của portal.</li>
+      <li>Không làm retention archive/purge, per-dataset ACL hoặc unmasked raw access.</li>
+      <li>Không làm HITL/continue-when-incomplete trong v1; đây là feature kế tiếp.</li>
+    </ul>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>C-1</td><td><strong>Coverage là bằng chứng fetch thành công, không phải sự tồn tại của business rows.</strong></td><td>Ngày fetch thành công có 0 record vẫn được xem là covered; ngày không có coverage không được xem là đầy đủ.</td><td class="p1">Must</td></tr>
+      <tr><td>C-2</td><td><strong>Trace batch.</strong> Mỗi lần ingest giữ tenant, dataset, portal snapshot, workflow/run/step, requested range, timestamps và trạng thái.</td><td>Từ một ngày coverage truy ngược được batch và run đã tạo bằng chứng đó.</td><td class="p1">Must</td></tr>
+      <tr><td>C-3</td><td><strong>Coverage per-day.</strong> Một request nhiều ngày sinh đúng một coverage row cho từng ngày kỳ vọng trong requested range.</td><td>Fetch 01–03/09 sinh 3 row, kể cả ngày 02/09 có 0 record.</td><td class="p1">Must</td></tr>
+      <tr><td>C-4</td><td><strong>Atomic with persist.</strong> Business rows, daily coverage và batch transition sang <code>complete</code> commit/rollback cùng nhau.</td><td>Inject lỗi giữa persist: không business row mới, không coverage, batch không complete.</td><td class="p1">Must</td></tr>
+      <tr><td>C-5</td><td><strong>Không coverage giả.</strong> Chỉ batch tải hết pagination và persist thành công mới tạo coverage dùng cho completeness.</td><td>Batch running/failed không thỏa gate.</td><td class="p1">Must</td></tr>
+      <tr><td>C-6</td><td><strong>Expected dates v1.</strong> Mọi ngày lịch trong inclusive range <code>[requested_start, requested_end]</code> đều bắt buộc có coverage; ngày được quy đổi theo timezone authoritative trong dataset catalog.</td><td>Không nhánh theo portal/domain/use-case và chưa thêm calendar policy YAGNI.</td><td class="p1">Must</td></tr>
+      <tr><td>C-7</td><td><strong>Không bypass ở read request.</strong> Caller không được gửi cờ tắt completeness hoặc tiếp tục khi thiếu ngày.</td><td>Direct API/spec edit không thể bỏ check; HITL override không thuộc v1.</td><td class="p1">Must</td></tr>
+      <tr><td>C-8</td><td><strong>Fail-loud trước downstream.</strong> Thiếu ít nhất một ngày thì <code>dataset_read</code> không trả frame và phát lỗi typed chứa ngày thiếu.</td><td>Aggregate/reconcile/report không được dispatch; lỗi có code, range, missing dates và resolution.</td><td class="p1">Must</td></tr>
+      <tr><td>C-9</td><td><strong>Tenant isolation.</strong> Batch/coverage/write/read đều scope tenant từ workflow context, không nhận tenant do client chọn.</td><td>Coverage tenant khác không thể làm kỳ hiện tại thành complete.</td><td class="p1">Must</td></tr>
+      <tr><td>C-10</td><td><strong>Idempotent retry.</strong> Retry cùng batch hoặc refetch cùng ngày không tạo coverage mâu thuẫn; lịch sử batch vẫn truy vết được.</td><td>Retry không nhân coverage trong cùng batch; batch mới có thể cover lại cùng ngày.</td><td class="p1">Must</td></tr>
+      <tr><td>C-11</td><td><strong>Per-day accounting.</strong> Coverage ghi rows fetched/inserted/updated/noop/deduped và giữ invariant theo ngày.</td><td>Mỗi ngày: fetched = inserted + updated + noop + deduped.</td><td class="p2">Should</td></tr>
+      <tr><td>C-12</td><td><strong>Fetch envelope authoritative.</strong> Fetch phải trả requested range, timezone, completion/pagination signal và business date per row; không đủ tín hiệu thì refuse.</td><td>Persist không suy range từ rows và không tự gán mọi row vào ngày workflow chạy.</td><td class="p1">Must</td></tr>
+      <tr><td>C-13</td><td><strong>Audit without raw data.</strong> Ghi audit cho batch complete/failed và read refused/pass, chỉ metadata/count/date.</td><td>Không payload nghiệp vụ hoặc PII trong tracking/audit.</td><td class="p1">Must</td></tr>
+      <tr><td>C-14</td><td><strong>Trial honest.</strong> Mode A có synthetic coverage; Mode B dùng bảng thật trong shared rollback-only transaction.</td><td>Trial thiếu ngày fail; pass/fail không để lại batch/coverage/business rows.</td><td class="p1">Must</td></tr>
+      <tr><td>C-15</td><td><strong>Bounded performance.</strong> Coverage query dùng tenant+dataset+date range và tận dụng lookback ceiling hiện có.</td><td>Không full scan; index plan dùng key/range phù hợp.</td><td class="p2">Should</td></tr>
+      <tr><td>C-16</td><td><strong>Legacy fail-closed.</strong> Business rows có trước feature nhưng chưa có coverage không được suy diễn là đã fetch đủ.</td><td>Read báo thiếu/không có bằng chứng; muốn sử dụng an toàn phải refetch qua pipeline để tạo coverage.</td><td class="p1">Must</td></tr>
+      <tr><td>C-17</td><td><strong>Empty first-fetch.</strong> Dataset mới có lần fetch đầu 0 row chỉ được register từ source schema hoặc sample đã duyệt.</td><td>Không có schema contract thì fail <code>DATASET_SCHEMA_UNAVAILABLE</code>, không tạo dataset/signature rỗng.</td><td class="p1">Must</td></tr>
+      <tr><td>C-18</td><td><strong>Fetch failure.</strong> Fetch/network/pagination lỗi phải dừng flow và không ghi business rows hoặc coverage.</td><td>Lỗi nằm trong run/activity audit hiện hữu; không tạo tracking dataset riêng khi chưa resolve được dataset.</td><td class="p1">Must</td></tr>
+      <tr><td>C-19</td><td><strong>Explicit source coverage mode.</strong> Mỗi dataset writer bắt buộc chọn <code>run_input_range</code> hoặc <code>previous_day</code>; không có default và không suy diễn từ việc thiếu input.</td><td>Thiếu/không rõ mode fail <code>SOURCE_COVERAGE_UNDEFINED</code> ở readiness và runtime.</td><td class="p1">Must</td></tr>
+      <tr><td>C-20</td><td><strong>Recording/config parity.</strong> Mode From–To cần đúng một cặp input ngày và giá trị recording dùng phải đúng giá trị user yêu cầu; mode D-1 không được có date control.</td><td>Mọi mismatch fail <code>SOURCE_DATE_MODE_MISMATCH</code> trước persist, không ghi data/coverage.</td><td class="p1">Must</td></tr>
+      <tr><td>C-21</td><td><strong>Receipt-owned coverage range.</strong> Fetch chỉ phát metadata receipt về recording, completion, reference time và date params thực tế; writer dùng policy đã cấu hình để resolve range.</td><td>Không thay đổi fetch behavior; persist không đọc range trực tiếp từ workflow input hoặc business rows.</td><td class="p1">Must</td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>4.1 Data model</h3>
+    <pre>DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'dataset_catalog_tenant_dataset_uniq'
+          AND conrelid = 'domain.dataset_catalog'::regclass
+    ) THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_constraint c
+            WHERE c.conname = 'dataset_catalog_tenant_dataset_uniq'
+              AND c.conrelid = 'domain.dataset_catalog'::regclass
+              AND c.contype = 'u'
+              AND c.conkey = ARRAY[
+                  (SELECT attnum FROM pg_attribute
+                   WHERE attrelid = c.conrelid AND attname = 'tenant'),
+                  (SELECT attnum FROM pg_attribute
+                   WHERE attrelid = c.conrelid AND attname = 'dataset_id')
+              ]::smallint[]
+        ) THEN
+            RAISE EXCEPTION 'dataset catalog tenant/dataset constraint has unexpected definition';
+        END IF;
+    ELSE
+        ALTER TABLE domain.dataset_catalog
+            ADD CONSTRAINT dataset_catalog_tenant_dataset_uniq
+            UNIQUE (tenant, dataset_id);
+    END IF;
+END
+$$;
+
+CREATE TABLE IF NOT EXISTS domain.dataset_fetch_runs (
+    fetch_id         TEXT PRIMARY KEY,
+    tenant_id        TEXT NOT NULL,
+    dataset_id       TEXT NOT NULL,
+    portal           TEXT NOT NULL,
+    workflow_id      TEXT,
+    run_id           TEXT,
+    step_id          TEXT,
+    requested_start  DATE NOT NULL,
+    requested_end    DATE NOT NULL,
+    status           TEXT NOT NULL CHECK (status IN ('running','complete','failed')),
+    failure_code     TEXT,
+    receipt          JSONB,
+    started_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    completed_at     TIMESTAMPTZ,
+    failed_at        TIMESTAMPTZ,
+    CHECK (requested_start &lt;= requested_end),
+    UNIQUE (fetch_id, tenant_id, dataset_id),
+    FOREIGN KEY (tenant_id, dataset_id)
+        REFERENCES domain.dataset_catalog(tenant, dataset_id)
+        ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS domain.dataset_date_coverage (
+    fetch_id         TEXT NOT NULL,
+    tenant_id        TEXT NOT NULL,
+    dataset_id       TEXT NOT NULL,
+    business_date    DATE NOT NULL,
+    rows_fetched     INTEGER NOT NULL CHECK (rows_fetched &gt;= 0),
+    rows_inserted    INTEGER NOT NULL CHECK (rows_inserted &gt;= 0),
+    rows_updated     INTEGER NOT NULL CHECK (rows_updated &gt;= 0),
+    rows_noop        INTEGER NOT NULL CHECK (rows_noop &gt;= 0),
+    rows_deduped     INTEGER NOT NULL CHECK (rows_deduped &gt;= 0),
+    PRIMARY KEY (fetch_id, business_date),
+    CHECK (rows_fetched = rows_inserted + rows_updated + rows_noop + rows_deduped),
+    FOREIGN KEY (fetch_id, tenant_id, dataset_id)
+        REFERENCES domain.dataset_fetch_runs(fetch_id, tenant_id, dataset_id)
+        ON DELETE RESTRICT
+);
+
+CREATE INDEX IF NOT EXISTS idx_dataset_coverage_lookup
+ON domain.dataset_date_coverage (tenant_id, dataset_id, business_date);
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'domain_reader') THEN
+        GRANT SELECT ON domain.dataset_fetch_runs, domain.dataset_date_coverage
+        TO domain_reader;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'domain_writer') THEN
+        GRANT SELECT, INSERT, UPDATE ON domain.dataset_fetch_runs TO domain_writer;
+        GRANT SELECT, INSERT ON domain.dataset_date_coverage TO domain_writer;
+    END IF;
+END
+$$;</pre>
+    <p>
+      Migration phải thêm constraint/index idempotent và grant tối thiểu có guard cho
+      <code>domain_writer</code>/<code>domain_reader</code> nếu role đã được provision; runtime vẫn
+      fail-closed nếu role bắt buộc không tồn tại. Portal được snapshot ở batch để audit;
+      catalog vẫn là SoT định nghĩa dataset. Composite FK là lớp bảo vệ fail-closed: không thể
+      gắn coverage của tenant A vào dataset của tenant B ngay cả khi app truyền sai tham số.
+      <code>UNIQUE (tenant, dataset_id)</code> là bắt buộc để PostgreSQL chấp nhận composite FK,
+      không phải optimization tùy chọn. Guard phải kiểm tra cả tên lẫn shape và fail nếu cùng tên
+      nhưng sai định nghĩa, theo canonical <code>_FK_DDL</code> hiện hữu.
+    </p>
+    <p>
+      V1 không partition hai bảng tracking: lượng row bị chặn bởi lookback ceiling và nhỏ hơn data
+      plane. Coverage được giữ độc lập khi business partitions bị detach/purge vì nó là audit evidence.
+      Retention/partition coverage là future scope của spec cha; nếu volume thực tế vượt assumption
+      thì partition theo <code>business_date</code> theo tháng, không thêm workaround theo domain.
+    </p>
+
+    <h3>4.2 Expected dates v1</h3>
+    <p>
+      <code>expected_dates</code> là toàn bộ ngày lịch trong inclusive range
+      <code>[period_start, period_end]</code>. Mốc ngày được chuẩn hóa theo timezone authoritative
+      trong <code>business_date_map</code> của dataset catalog. V1 không thêm policy theo dataset,
+      weekday hoặc holiday; nếu sau này có nguồn không chạy hằng ngày thì mở feature riêng thay
+      vì hardcode ngoại lệ theo domain.
+    </p>
+
+    <h3>4.3 Write flow</h3>
+    <ol>
+      <li>Fetch adapter giữ nguyên behavior lấy file và phát metadata-only receipt: recording id, completion/pagination, reference time, date controls, date params thực tế và date params user yêu cầu. Receipt không chứa raw rows.</li>
+      <li>Dataset writer bắt buộc có một <code>coverage_mode</code>. <code>run_input_range</code> chỉ nhận recording có đúng một cặp From–To và hai giá trị effective phải bằng requested; <code>previous_day</code> chỉ nhận recording không có date control và resolve D-1 theo timezone catalog. Không khớp thì fail trước persist.</li>
+      <li>Writer tạo envelope server-owned từ receipt và policy, chứa requested range, timezone, timestamps, portal và tín hiệu fetch/pagination complete. <code>fetch_id</code> là idempotency key deterministic của logical <code>(run_id, step_id)</code>; retry giữ nguyên key, refetch chủ động sinh key mới.</li>
+      <li><code>dataset_register</code> resolve dataset id; batch được gắn với tenant/dataset canonical.</li>
+      <li><code>dataset_persist</code> chuẩn bị row + per-day accounting.</li>
+      <li><strong>Tx1 — header:</strong> <code>INSERT dataset_fetch_runs(status='running') ON CONFLICT (fetch_id) DO NOTHING</code>, đọc lại row và bắt buộc khớp tenant/dataset/run/step/range rồi commit. Identity mismatch phải fail-loud. Nếu row đã <code>complete</code>, retry trả lại receipt từ evidence đã commit và không ghi lại data.</li>
+      <li><strong>Tx2 — atomic data-write:</strong> khóa batch bằng <code>SELECT … FOR UPDATE</code>, kiểm tra lại status, ghi business rows, insert coverage cho mọi expected day và chuyển batch sang <code>complete</code>; tất cả commit/rollback cùng nhau.</li>
+      <li>Ngày không có row vẫn có coverage với mọi count bằng 0.</li>
+      <li><strong>Tx3 — failure:</strong> nếu Tx2 rollback, update batch sang <code>failed</code> bằng câu lệnh có điều kiện <code>WHERE status &lt;&gt; 'complete'</code>, lưu failure code đã sanitize rồi commit. Một retry đã hoàn tất không thể bị attempt cũ ghi đè thành failed.</li>
+      <li>Nếu fetch lỗi trước khi resolve dataset: dừng flow, dùng run/activity audit hiện hữu, không tạo batch/coverage.</li>
+    </ol>
+    <p>
+      Coverage là evidence bất biến theo <code>(fetch_id, business_date)</code>. Không dùng
+      <code>ON CONFLICT DO UPDATE</code> để âm thầm sửa evidence: transaction atomic không thể commit
+      một phần coverage. Idempotency được giải quyết ở batch state-machine; retry sau commit thấy
+      <code>complete</code> và short-circuit, còn PK conflict ở trạng thái khác là invariant violation
+      phải fail-loud. Refetch hợp lệ dùng <code>fetch_id</code> mới và tạo batch history mới.
+    </p>
+    <p>
+      Nhánh empty-frame hiện tại phải bỏ early-return trước coverage. Dataset đã có dùng schema
+      catalog. Dataset mới nhưng lần fetch đầu hoàn toàn rỗng dùng source metadata hoặc sample đã
+      duyệt; thiếu schema contract thì fail <code>DATASET_SCHEMA_UNAVAILABLE</code>, không phát minh
+      column signature từ frame rỗng.
+    </p>
+
+    <h3>4.3.1 Receipt ↔ daily coverage accounting</h3>
+    <table>
+      <tr><th>Persist receipt</th><th>Daily coverage</th><th>Invariant theo fetch</th></tr>
+      <tr><td><code>rows_in</code></td><td><code>rows_fetched</code></td><td><code>SUM(rows_fetched) = receipt.rows_in</code></td></tr>
+      <tr><td><code>rows_inserted</code></td><td><code>rows_inserted</code></td><td><code>SUM(daily) = receipt.rows_inserted</code></td></tr>
+      <tr><td><code>rows_updated</code></td><td><code>rows_updated</code></td><td><code>SUM(daily) = receipt.rows_updated</code></td></tr>
+      <tr><td><code>rows_noop</code></td><td><code>rows_noop</code></td><td><code>SUM(daily) = receipt.rows_noop</code></td></tr>
+      <tr><td><code>rows_deduped</code></td><td><code>rows_deduped</code></td><td><code>SUM(daily) = receipt.rows_deduped</code></td></tr>
+    </table>
+    <p>
+      Mỗi input row được phân bucket theo business date đã parse trước dedupe; row bị loại trùng vẫn
+      thuộc ngày nghiệp vụ của chính nó. Ngoài CHECK theo ngày, runtime phải verify tổng mọi bucket
+      khớp receipt frame-level trước khi commit Tx2.
+    </p>
+
+    <h3>4.4 Read flow</h3>
+    <pre>resolve tenant + dataset + immutable now
+→ resolve [period_start, period_end]
+→ normalize range theo catalog timezone
+→ expected_dates = mọi ngày lịch trong inclusive range
+→ covered_dates(complete batches, tenant, dataset, range)
+→ missing = expected - covered
+→ missing != ∅: audit refused + raise DATASET_PERIOD_INCOMPLETE
+→ missing == ∅: latest-then-active query → payload→DataFrame → PII mask → receipt</pre>
+    <p>
+      Coverage check diễn ra trước khi trả frame. <code>business_dates_present</code> vẫn mô tả
+      ngày có business rows, không còn được dùng như bằng chứng fetch.
+    </p>
+
+    <h3>4.5 Error contract</h3>
+    <pre>{
+  "code": "DATASET_PERIOD_INCOMPLETE",
+  "detail": "Dữ liệu kỳ báo cáo chưa đầy đủ.",
+  "dataset_id": "...",
+  "period_start": "2026-09-01",
+  "period_end": "2026-09-05",
+  "missing_dates": ["2026-09-04"],
+  "resolution": "Chạy lại workflow lấy dữ liệu cho các ngày còn thiếu."
+}</pre>
+    <p>Lỗi là non-retryable trong lần run hiện tại. Sau khi backfill, user chạy lại workflow.</p>
+
+    <h3>4.6 Success receipt</h3>
+    <pre>{
+  "expected_dates_count": 5,
+  "covered_dates_count": 5,
+  "missing_dates": []
+}</pre>
+
+    <h3>4.7 Future HITL — không thuộc v1</h3>
+    <p>
+      V1 luôn fail-loud khi thiếu ngày. Feature HITL sau này có thể pause workflow và cho người có
+      quyền chọn dừng để backfill hoặc tiếp tục. Nếu tiếp tục, quyết định phải được audit cùng actor,
+      missing dates và lý do; mọi output downstream phải mang trạng thái <code>incomplete</code> và
+      UI/report phải cảnh báo rõ. Không được biến HITL tương lai thành bypass im lặng trong request hiện tại.
+    </p>
+  </section>
+
+  <section class="card">
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Decision</th><th>Dependency/version</th><th>Verification</th></tr>
+      <tr><td>Deploy database</td><td>PostgreSQL 16</td><td>Repository-grounded: <code>postgres:16</code>, Bitnami <code>16.4.0</code> và CI <code>pgvector:pg16</code>.</td></tr>
+      <tr><td>CHECK/UNIQUE/composite FK, guarded constraint, advisory-lock migration</td><td>PostgreSQL 16; không thêm dependency</td><td>Đối chiếu canonical migrations <code>domain_period_dataset.py</code>, <code>domain_role_sandbox.py</code> và migration registry hiện hữu.</td></tr>
+      <tr><td>Context7 official PostgreSQL docs</td><td>PostgreSQL 16</td><td><strong>KHÔNG XÁC MINH ĐƯỢC:</strong> Context7 trả <code>Monthly quota exceeded</code>. Gate bắt buộc vẫn mở; repository evidence không tự thay thế Context7 nếu owner chưa đổi rule.</td></tr>
+      <tr><td>Runtime/UI</td><td>Tái sử dụng stack và primitive hiện hữu</td><td>Không đề xuất framework/library mới.</td></tr>
+    </table>
+  </section>
+
+  <h3>Boundary và file map dự kiến</h3>
+  <section class="card">
+    <table>
+      <tr><th>Boundary</th><th>File/module</th><th>Thay đổi dự kiến</th></tr>
+      <tr><td>Migration</td><td><code>migrations/domain_dataset_coverage.py</code> + <code>migrations/__init__.py</code></td><td>Hai bảng, guarded constraint, indexes, explicit role grants; đăng ký sau <code>_apply_domain_period_dataset</code>.</td></tr>
+      <tr><td>Pure gate</td><td><code>activities/dataset_completeness.py</code></td><td>Resolve inclusive calendar dates, validate envelope, per-day accounting, typed exceptions.</td></tr>
+      <tr><td>Catalog/register</td><td><code>dataset_register.py</code>, sink schema</td><td>Dùng catalog timezone; xử schema/sample cho empty first-fetch.</td></tr>
+      <tr><td>Composite wiring</td><td><code>dataset_store.py</code>, activity graph/DAG</td><td>Truyền fetch envelope và dataset id.</td></tr>
+      <tr><td>Write</td><td><code>dataset_persist.py</code></td><td>Batch lifecycle, daily receipt, atomic data+coverage, empty frame.</td></tr>
+      <tr><td>Read</td><td><code>dataset_read.py</code></td><td>Coverage query + fail-loud trước frame.</td></tr>
+      <tr><td>Trial</td><td><code>trial_activity.py</code>, sandbox tests</td><td>Synthetic coverage + PG rollback parity.</td></tr>
+      <tr><td>UI/error</td><td>Dataset editor + error presentation</td><td>Hiển thị ngày thiếu và hướng refetch; không có toggle bypass.</td></tr>
+    </table>
+    <p class="muted">Tách helper/migration mới để không đẩy activity/route hiện hữu chạm ratchet ceiling.</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>CT-0</td><td>Khóa contract fetch envelope, daily calendar gate, legacy refetch và empty-first-fetch.</td><td>B/M</td><td>—</td><td>✅</td></tr>
+      <tr><td>CT-1</td><td>Migration batch/coverage + guarded catalog constraint + indexes + explicit role grants; register sau period-dataset migration; chạy hai lần idempotent và fail nếu existing shape sai.</td><td>M</td><td>CT-0</td><td>✅ code + PG</td></tr>
+      <tr><td>CT-2</td><td>Pure completeness gate + envelope validation + typed error contracts.</td><td>M</td><td>CT-0</td><td>✅</td></tr>
+      <tr><td>CT-3</td><td>Mở rộng register/sink schema cho empty-first-fetch từ source schema/sample đã duyệt.</td><td>M</td><td>CT-1, CT-2</td><td>✅</td></tr>
+      <tr><td>CT-4</td><td>Chuẩn hóa raw fetch receipt, explicit coverage mode và DAG wiring cho receipt/range/fetch id/completion; readiness + runtime fail khi recording/config mismatch.</td><td>M</td><td>CT-2</td><td>✅ pure/UI · PG verification</td></tr>
+      <tr><td>CT-5</td><td>Persist theo Tx1/Tx2/Tx3 state-machine; deterministic fetch id, row lock, complete short-circuit, immutable daily coverage và frame↔daily accounting.</td><td>M</td><td>CT-1, CT-3, CT-4</td><td>✅ code + PG</td></tr>
+      <tr><td>CT-6</td><td>Read completeness gate + audit refused/pass + receipt.</td><td>M</td><td>CT-1, CT-2, CT-5</td><td>✅ contract</td></tr>
+      <tr><td>CT-7</td><td>Mode A/B trial parity và rollback coverage.</td><td>M</td><td>CT-5, CT-6</td><td>✅ contract + PG</td></tr>
+      <tr><td>CT-8</td><td>UI trình bày missing-date error + hướng refetch, không bypass.</td><td>M</td><td>CT-6</td><td>✅</td></tr>
+      <tr><td>CT-9</td><td>Pure/PG/runtime/UI tests + kind E2E evidence.</td><td>M</td><td>CT-1..CT-8</td><td>🟨 pre-review PG suite + pure/UI pass · post-review PG rerun/kind E2E pending</td></tr>
+      <tr><td>CT-10</td><td>Senior review, security scan, RAI approval và deploy soak.</td><td>M/A/D</td><td>CT-9</td><td>🟨 senior review pass · RAI/deploy soak pending</td></tr>
+    </table>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <table>
+      <tr><th>Case</th><th>Expected</th><th>Layer</th></tr>
+      <tr><td>Fetch 3 ngày, ngày giữa 0 row</td><td>3 coverage rows; read pass.</td><td>PG + E2E</td></tr>
+      <tr><td>Thiếu coverage 1 ngày</td><td><code>DATASET_PERIOD_INCOMPLETE</code>; đúng missing date; downstream không chạy.</td><td>Runtime + E2E</td></tr>
+      <tr><td>Persist fail giữa batch</td><td>Không data/coverage partial; batch không complete.</td><td>PG fault injection</td></tr>
+      <tr><td>Crash sau Tx2 commit nhưng trước activity response</td><td>Retry cùng fetch id thấy complete, không ghi lại data/coverage và trả receipt tương đương.</td><td>PG + runtime</td></tr>
+      <tr><td>Attempt cũ ghi failure sau retry thành công</td><td>Conditional Tx3 không đổi complete thành failed.</td><td>PG concurrency</td></tr>
+      <tr><td>Cùng fetch id nhưng identity/range khác</td><td>Fail-loud, không reuse batch sai.</td><td>PG security</td></tr>
+      <tr><td>Fetch pagination chưa hoàn tất</td><td>Không tạo usable coverage.</td><td>Fetch contract</td></tr>
+      <tr><td>Refetch/backfill ngày thiếu</td><td>Batch mới cover ngày; read retry pass.</td><td>PG + E2E</td></tr>
+      <tr><td>Inclusive range qua ranh giới tháng/năm</td><td>Expected set có đủ mọi calendar date theo catalog timezone.</td><td>Pure</td></tr>
+      <tr><td>Legacy rows có data nhưng không coverage</td><td>Fail-closed; refetch qua pipeline tạo coverage rồi read pass.</td><td>PG + runtime</td></tr>
+      <tr><td>Dataset mới + first fetch 0 row</td><td>Schema/sample có sẵn → register + zero coverage; thiếu schema → typed error, không tạo dataset.</td><td>Runtime + PG</td></tr>
+      <tr><td>Network/pagination failure</td><td>Flow dừng; không business rows/batch/coverage mới; run log có lỗi.</td><td>Runtime + E2E</td></tr>
+      <tr><td>Mode From–To nhưng recording không có input ngày, hoặc date default ghi đè input user</td><td><code>SOURCE_DATE_MODE_MISMATCH</code>; không persist.</td><td>Readiness + runtime</td></tr>
+      <tr><td>Mode D-1 nhưng recording có date control</td><td><code>SOURCE_DATE_MODE_MISMATCH</code>; không suy diễn và không persist.</td><td>Readiness + runtime</td></tr>
+      <tr><td>Mode D-1 hợp lệ qua ranh giới UTC/local</td><td>Coverage đúng ngày hôm trước theo timezone catalog.</td><td>Pure + runtime</td></tr>
+      <tr><td>Nhiều ngày nhưng dataset không có cột business date</td><td><code>DATASET_BUSINESS_DATE_AMBIGUOUS</code>; không gán toàn bộ rows vào một ngày.</td><td>Runtime</td></tr>
+      <tr><td>Frame receipt và daily buckets</td><td>SUM từng trường daily bằng đúng receipt frame-level, gồm deduped.</td><td>Pure + PG</td></tr>
+      <tr><td>Migration chạy lần hai / existing constraint sai shape</td><td>Rerun đúng shape no-op; sai shape fail-loud và rollback.</td><td>PG migration</td></tr>
+      <tr><td>Role grants</td><td>Reader chỉ SELECT; writer INSERT/UPDATE/SELECT; role khác bị từ chối.</td><td>PG security</td></tr>
+      <tr><td>Coverage tenant khác</td><td>Không được tính; read fail-closed.</td><td>PG security</td></tr>
+      <tr><td>Mode B trial pass/fail</td><td>Không còn batch/coverage/data/audit nghiệp vụ sau rollback.</td><td>PG trial</td></tr>
+      <tr><td>Latest-then-active + PII</td><td>Behavior hiện hữu không đổi sau khi gate pass.</td><td>Regression</td></tr>
+      <tr><td>Kind ingress flow</td><td>Persist→read pass; xóa coverage→fail; backfill→pass.</td><td>Kind E2E</td></tr>
+    </table>
+  </section>
+
+  <h3>Definition of Done</h3>
+  <section class="card">
+    <ul>
+      <li>Ngày fetch thành công 0 row và ngày chưa fetch được phân biệt bằng executable evidence.</li>
+      <li>Không có đường bypass completeness từ client/workflow definition.</li>
+      <li>Thiếu ngày chặn trước aggregate/reconcile/report với error contract ổn định.</li>
+      <li>Data + coverage atomic, tenant-scoped, least-privilege và audit không chứa raw data.</li>
+      <li>Pure/PG/runtime/UI tests xanh; kind E2E có screenshot + logs.</li>
+      <li>Không file vượt ratchet/ceiling; security scan sạch.</li>
+      <li>Technology verification bằng repository evidence đã được duyệt làm fallback; official-doc check cần chạy lại khi Context7 hết quota block.</li>
+      <li>L3+: A ký Responsible AI Checklist; D sở hữu deploy + soak.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <p>Không còn open question nghiệp vụ cho v1. Các quyết định đã khóa:</p>
+    <table>
+      <tr><th>ID</th><th>Quyết định</th></tr>
+      <tr><td>OQ-1</td><td>V1 bắt buộc mọi calendar date trong requested range; chưa thêm per-dataset calendar policy.</td></tr>
+      <tr><td>OQ-2</td><td>Không suy coverage từ legacy rows; muốn chứng minh lịch sử đầy đủ phải refetch qua pipeline.</td></tr>
+      <tr><td>OQ-3</td><td>Canonical requested range và completion signal lấy từ server-owned fetch envelope.</td></tr>
+      <tr><td>OQ-4</td><td>Empty first-fetch dùng source schema/sample đã duyệt; không có thì fail và không register dataset rỗng.</td></tr>
+      <tr><td>OQ-5</td><td>Fetch lỗi dừng flow, không ghi data/coverage; dùng run/activity audit hiện hữu, không thêm tracking riêng.</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/period_dataset_retention/dataset-persist-activity.html</code></li>
+      <li><code>docs/specs/period_dataset_retention/dataset-read-activity.html</code></li>
+      <li><code>services/runtime/migrations/domain_period_dataset.py</code></li>
+      <li><code>.kiro/steering/rules.md §1</code></li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-09-29 (draft)</h3>
+    <p>
+      Draft được tạo từ review feature period-dataset read/write. Chốt nguyên tắc nền:
+      <strong>business rows không phải coverage evidence</strong>; một batch nhiều ngày cần header
+      trace + daily coverage; zero-row day vẫn complete; read fail trước downstream. Aggregate,
+      reconcile và report tiếp tục tái sử dụng archetype hiện hữu. Chưa implement hoặc thay đổi
+      trạng thái approval trong pass này.
+    </p>
+    <h3>Pass 2 — 2026-09-29 (scope lock)</h3>
+    <p>
+      Khóa v1 theo quyết định user: mọi calendar date trong requested range đều bắt buộc; thiếu ngày
+      thì fail-loud và không dispatch downstream; chưa có bypass/HITL. Legacy phải refetch để sinh
+      coverage, range lấy từ server-owned fetch envelope, empty first-fetch dùng schema/sample đã
+      duyệt, và fetch lỗi dùng run audit hiện hữu mà không tạo coverage. HITL continue-on-incomplete
+      được ghi rõ là future scope với audit + incomplete propagation bắt buộc.
+    </p>
+    <h3>Pass 3 — 2026-09-29 (Kiro technology review)</h3>
+    <p>
+      Kiro xác minh repository đang dùng PostgreSQL 16 và trả kết quả PASS WITH CHANGES; Context7
+      hết quota nên official-doc gate chưa đóng. Design đã áp các finding: guarded composite UNIQUE,
+      explicit grants, Tx1/Tx2/Tx3 lifecycle, deterministic retry, frame↔daily accounting, migration
+      ordering và non-partition retention trade-off. Riêng đề xuất coverage
+      <code>ON CONFLICT DO UPDATE</code> được thay bằng state-machine + complete short-circuit +
+      immutable evidence: Tx2 atomic không thể commit coverage một phần, nên conflict ngoài complete
+      short-circuit là invariant violation và phải fail-loud thay vì sửa audit evidence.
+    </p>
+    <h3>Pass 4 — 2026-09-29 (implementation)</h3>
+    <p>
+      Đã implement migration ledger, server-owned envelope, immutable daily coverage,
+      complete short-circuit, read fail-load, empty-first-fetch schema, Mode A/B contract và
+      UI missing-date guidance. Pure/runtime contract, Ruff, UI unit và ESLint đã pass.
+      PostgreSQL integration đã pass trên PG16 local qua port-forward; kind E2E,
+      security/RAI review và deploy soak còn pending.
+    </p>
+    <h3>Pass 5 — 2026-09-29 (explicit coverage policy)</h3>
+    <p>
+      Bổ sung lựa chọn bắt buộc tại dataset writer cho hai source contract v1:
+      recording nhận From–To hoặc portal tự xuất D-1. Fetch phát raw receipt sau khi tải/parsing
+      thành công; writer mới là nơi diễn giải coverage theo policy. Readiness và runtime cùng
+      fail-load khi config lệch recording, kể cả date default ghi đè giá trị user nhập. Không có
+      nhánh suy diễn thiếu input thành D-1 và không thay đổi behavior fetch hiện hữu.
+    </p>
+    <h3>Pass 6 — 2026-09-29 (senior boundary review)</h3>
+    <p>
+      Đã sửa các finding P1: chỉ runtime param date-like mới được xem là date control;
+      D-1 và batch param dùng <code>business_date_map</code> canonical từ catalog khi dataset
+      được reuse; receipt phản ánh đúng params thực sự gửi vào replay; nhiều local receipt
+      không bị thay bằng upstream receipt; Mode B truyền date inputs thật; test-run fallback
+      đọc frame/metadata cùng snapshot và không claim complete khi preview chạm row cap.
+      Tách PII validator để <code>dataset_persist.py</code> còn 463 LOC. Senior pass 2 không
+      còn finding P0–P3. Tách report-artifact helper để
+      <code>run_agent_spec_exec.py</code> trở lại dưới trần 500 LOC, giữ nguyên import contract và
+      focused regressions pass. Kind E2E, post-review PostgreSQL rerun, RAI và deploy soak vẫn là gate mở.
+    </p>
+  </section>
+</main>
+</body>
+</html>

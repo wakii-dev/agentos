@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Structured field extraction (text → JSON schema)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Structured field extraction (text → JSON theo schema)</h1>
+  <div class="sub">Spec slug <code>structured-field-extraction</code> · Owner <code>dieppnn@fpt.com</code> · Born 2026-08-19 · Kế thừa <code>fetch-document-text-source</code> (Part A)</div>
+
+  <!-- ═══ CHANGELOG ═══ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-08-19</td><td>Initial draft. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-08-19</td><td><strong>B chốt OQ-1..OQ-5:</strong> output canonical là JSON <code>{data,evidence}</code>; scope hiện tại chỉ text/document và chỉ mở seam cho image về sau; user toàn quyền cấu hình tên field, kiểu dữ liệu, mô tả/hướng dẫn trích; config user là SoT cuối thay vì tin tuyệt đối phân tích LLM; một tài liệu tạo một object theo field config; mỗi field kèm source span cho validation/HITL sau. OQ-6..OQ-7 được chốt kỹ thuật: feature key <code>extract_fields</code>, input quá context fail-loud và không truncate.</td></tr>
+      <tr><td>2026-08-19</td><td><strong>Bỏ <code>score</code> khỏi output:</strong> score do LLM tự chấm ⇒ tin LLM quá mức. Evidence mỗi field giữ nguyên cấu trúc nhưng chỉ còn <code>source_span</code> làm provenance đầu ra. Cập nhật R-10, Design, T-3/T-9, Verification, OQ-5.</td></tr>
+      <tr><td>2026-08-24</td><td><strong>Pre-implementation alignment sau khi Part A merge:</strong> khóa biên PII fail-closed trước mọi LLM call; input adapter xử lý <code>DocumentEnvelope</code> inline lẫn <code>DocumentRef</code> spill và mở seam raw text tương lai; output vẫn là JSON <code>{data,evidence}</code> nhưng là terminal ở Phase B; đăng ký <code>extract</code> trong JSON Schema SoT; tách preflight token do hệ thống đếm khỏi usage thực tế do provider trả; giữ cost audit theo cơ chế LLM chung, không nhét observability vào output nghiệp vụ; khóa validation date/name/type/span và giới hạn field qua Settings. Field giữ <code>label</code> nguyên văn cho UI và dùng shared Vietnamese slug SoT tạo <code>name</code> làm JSON key; builder phải khai báo output <code>structured_data</code> và không tự nối report/table sau extract.</td></tr>
+      <tr><td>2026-08-25</td><td><strong>Phase B DONE:</strong> triển khai và E2E Kind hoàn tất đường <code>DocumentEnvelope → extract → structured_data</code>. Phase B chỉ validate contract cấu trúc/type/null của output LLM; không thực hiện grounding hoặc đánh giá tính đúng của claim/evidence. Run <code>run_d2f3c6406cb84dfb</code> đã persist thành công output JSON sau LLM. <span class="lock">DONE</span></td></tr>
+      <tr><td>2026-08-25</td><td><strong>Follow-up do verify Phase C phát hiện — CHỜ B DUYỆT:</strong> Kind E2E
+        <code>run_577fa2388e484e50</code> cho thấy Phase C bắt đúng <code>4/4</code> raw claim do Phase B sinh ra
+        nhưng không grounded. Gap ở producer: đang giao cho LLM tự phát đồng thời value, quote và offset tuyệt đối;
+        structural validator chỉ kiểm shape nên không thể bảo đảm evidence trỏ về source. Đề xuất sửa generic bằng
+        evidence-by-construction deterministic tại Phase B; Phase C vẫn là validator độc lập và không bị nới để che lỗi.
+        <span class="gate">Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-08-25</td><td><strong>B chốt OQ-10 → hướng quote-context grounding (cách B):</strong> Phase B bỏ hẳn
+        offset khỏi contract LLM; LLM chỉ trả <code>value</code> + <code>quote</code> là đoạn ngữ cảnh nguyên văn chứa
+        value. Phase C ground bằng <code>quote ∈ source</code> (chuẩn hóa whitespace) rồi kiểm value rút được từ quote
+        qua typed relation (string=substring, number=quét token số, date/boolean=quét literal) — rule "value khớp một
+        token cùng kiểu trong quote". <code>source_span.start/end</code> hạ thành provenance code-derive best-effort,
+        được phép null khi vẫn verified. Cập nhật R-10/R-12/R-13, Design, T-10..T-12, OQ-10..OQ-11, Verification.
+        <span class="gate">Design / Tasks (R-13) — CHỐT hướng; gate implement mở sau</span></td></tr>
+      <tr><td>2026-08-25</td><td><strong>R-13 DONE:</strong> Kind E2E <code>run_86b179e0c0ce4880</code> chạy thật
+        fetch → Anthropic <code>extract_fields</code> → Phase C → persist <code>structured_data</code>. Ba field grounded
+        được giữ và có offset code-derive; một value lệch hoa/thường so với quote nguồn bị demote null/partial đúng
+        contract. Không có ungrounded claim lọt downstream. <span class="lock">DONE</span></td></tr>
+      <tr><td>2026-08-25</td><td><strong>String normalization follow-up:</strong> B chốt typed relation string dùng
+        Unicode <code>casefold()</code> sau whitespace normalization. Khác biệt hoa/thường được chấp nhận; vẫn giữ dấu,
+        ký tự và dấu câu, không fuzzy/per-field rule. <span class="gate">Kind E2E recheck pending</span></td></tr>
+      <tr><td>2026-08-25</td><td><strong>String casefold follow-up DONE:</strong> unit regression chứng minh
+        <code>Quý III/2026</code> khớp quote chứa <code>quý III/2026</code>; Kind E2E
+        <code>run_c9cd58788a714010</code> trên image mới succeeded với 4/4 field verified, outcome pass và offset
+        code-derive đầy đủ. <span class="lock">DONE</span></td></tr>
+      <tr><td>2026-08-25</td><td><strong>Senior review fold-in (Phase B/C) — 2 finding [P3] đóng:</strong>
+        (1) <b>Đồng bộ giới hạn <code>instruction</code></b>: <code>params_extract</code> (JSON Schema SoT) và
+        <code>extractor</code> config_schema hạ <code>maxLength</code> 2000/none → <b>500</b> khớp Settings default
+        <code>AGENTOPS_EXTRACT_MAX_INSTRUCTION_CHARS</code> (Settings là operational SoT enforce lúc build/execute),
+        theo đúng convention <code>name</code>↔128 — gỡ dải spec-valid-nhưng-runtime-reject. (2) <b>Redaction fail-closed
+        rõ ràng</b>: chuyển import <code>apply_redaction</code>/<code>Redactor</code> ra ngoài <code>try</code> để bug
+        import/deploy không bị dán nhãn "lỗi PII"; broad-catch giữ lại chỉ bọc lời gọi redaction (security posture:
+        fail-closed khi biên PII bất định, giữ chain gốc). <span class="lock">DONE</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══ CONTEXT ═══ -->
+  <h2>Context</h2>
+  <section class="card">
+    <p>Part A (<code>fetch-document-text-source</code>) đã mở đường nạp <b>tài liệu → text (Markdown canonical)</b>
+      qua content-envelope <code>document</code>. Nhưng text đó vẫn là <b>phi cấu trúc</b> — không op nào biến nó
+      thành <b>field có cấu trúc</b> để downstream tổng quát (merge/aggregate/report/db_insert) dùng được.</p>
+    <p>Khảo sát registry sống xác nhận: <b>không archetype nào sở hữu job này</b>. <code>mapping</code> = ánh xạ
+      cột→cột trên <i>dữ liệu bảng</i> (op-family rỗng); <code>narrative</code> = data→<i>đoạn văn</i> (chiều ngược).
+      <code>KNOWN_OP_KINDS</code> <b>không có</b> op trích xuất. Invariant "1 archetype = 1 job" +
+      <code>ARCHETYPE_OP_FAMILY</code> (pin bằng <code>test_op_family.py</code> = inverse của
+      <code>_OP_KIND_TO_AGENT_TYPE</code>) chặn việc "nhét" extraction vào <code>narrative</code>/<code>mapping</code>
+      — làm vậy = 1 archetype ôm 2 job, đúng vết nợ <code>agentic_enrich</code> đã bị gỡ.</p>
+    <p>→ Năng lực này <b>bắt buộc</b> là: <b>archetype mới <code>extractor</code></b> (family AI) + <b>op-kind mới
+      <code>extract</code></b> + <b>verb intake mới</b>. Job của nó: <b>text → field có cấu trúc theo schema người
+      dùng khai báo</b>.</p>
+    <p><b>Nguyên tắc cốt lõi (harness-first §Inv-2):</b> extraction bản chất non-deterministic (LLM đọc text đoán
+      field). Độ tin cậy <b>KHÔNG</b> đến từ "chỉnh prompt cho LLM trích đúng" (unwinnable loop) mà từ <b>harness bọc
+      quanh LLM</b>: (1) LLM bị <b>ép điền vào schema field cố định</b> qua <code>tool_use</code> (constrained), (2)
+      output được <b>validate deterministic fail-loud</b>. Đây là pattern <b>đã có sẵn</b> trong repo
+      (<code>intake_extractor.py</code> + <code>gateway.py</code>) — reuse, không phát minh lại.</p>
+    <p><b>Test case (không phải mục tiêu cuối):</b> team pháp chế đưa 1 bài viết luật (đã qua A → Markdown), khai
+      field mong muốn <code>{số hiệu, ngày ban hành, cơ quan, trích yếu}</code> → hệ thống điền JSON. Đây chỉ là
+      <b>ca kiểm thử</b> validate năng lực tổng quát; năng lực <b>không</b> build riêng cho use case này
+      (architecture-conformance §1).</p>
+    <p><b>Harness mapping:</b> increment của component <b>Validation</b> (schema-constrain + verify fail-loud) +
+      <b>Tool/Orchestration</b> (LLM extraction qua gateway đã gate) + <b>Security</b> (redact PII trước khi vào LLM).
+      Không có logic bespoke ngoài 7 component.</p>
+  </section>
+
+  <!-- ═══ REQUIREMENTS ═══ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr>
+        <td>R-1</td>
+        <td><b>Op-kind mới <code>extract</code></b> trong <code>services/runtime/operations/</code>. Nhận text +
+          cấu hình field đích, gọi LLM <b>qua AI gateway</b> (redact → <code>complete_with_tool</code> forced
+          tool_choice → unredact) để điền field. KHÔNG gọi LLM thô, KHÔNG downloader/HTTP riêng.</td>
+        <td><code>extract</code> ∈ <code>known_kinds()</code> ⇒ tự vào <code>KNOWN_OP_KINDS</code>; op chạy qua
+          <code>gateway</code>; interpreter execute được op; op cũ không đổi hành vi.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-2</td>
+        <td><b>Archetype mới <code>extractor</code></b> (family AI), job duy nhất là text → field JSON.
+          Đăng ký với <code>execution_mode="llm"</code>, <code>category="transform"</code>,
+          <code>delegation_level=L1</code>. User là người quyết định schema field cuối cùng; phân tích ban đầu của
+          LLM chỉ là đề xuất, KHÔNG phải nguồn chân lý.</td>
+        <td><code>extractor</code> đăng ký hợp lệ; user có thể thêm/sửa/xóa/reorder toàn bộ field trước khi chạy;
+          không archetype nào khác bị đổi; giữ invariant "1 archetype = 1 job".</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-3</td>
+        <td><b>Constrained JSON + nullable-by-default.</b> LLM chỉ được điền các field user đã cấu hình qua
+          <code>tool_use</code>, KHÔNG sinh đoạn văn tự do và KHÔNG tự thêm field. Mọi key luôn có trong JSON để
+          shape ổn định, nhưng mọi value đều nullable: không tìm thấy bằng chứng → <code>null</code>, không ép LLM
+          đoán. Validate deterministic sau khi LLM trả.</td>
+        <td>Mỗi field user cấu hình xuất hiện đúng một lần; value đúng type hoặc <code>null</code>; thiếu bằng chứng
+          trả <code>null</code>; field lạ/sai type → OperationError tiếng Việt; không có toggle "bắt buộc phải tìm
+          thấy giá trị"; test chứng minh không hallucinate khi tài liệu thiếu field.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-4</td>
+        <td><b>Biên input — text modality, adapter rõ ràng.</b> Trong Phase B, đường chạy chính nhận đúng một
+          <b><code>DocumentEnvelope</code></b> từ A: tài liệu nhỏ có <code>text</code> inline; tài liệu lớn có
+          <code>DocumentRef</code> và phải resolve qua shared document transport (checksum + run/step scope), không
+          tự đọc object store. Adapter contract mở sẵn nhánh raw text/Markdown để dùng khi Phase A sau này cho phép
+          nhập trực tiếp một đoạn text; Phase B không tự tạo source/UI nhập text mới. Shape khác → fail-loud, KHÔNG silent-coerce.</td>
+        <td>Cả envelope inline và spilled ref từ A đều chạy và cho cùng semantics; raw-text adapter có contract/unit
+          test nhưng chưa mở source UI; bảng/ảnh/raw binary bị từ chối rõ; chỉ một nguồn text mỗi invocation.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-5</td>
+        <td><b>Output canonical chỉ là JSON</b>, không ép thành bảng để chiều pipeline cũ. Một tài liệu → một
+          JSON object theo field user cấu hình, kèm metadata evidence tách riêng. Việc JSON→bảng (nếu cần sau)
+          thuộc adapter/op generic khác, KHÔNG thuộc job của <code>extractor</code>.</td>
+        <td>Output có shape ổn định <code>{"data": {...}, "evidence": {...}}</code>; không trả
+          DataFrame/TableRef; không phát sinh field ngoài config. Trong Phase B, <code>extract</code> là terminal:
+          JSON được persist/hiển thị/API trả về nhưng không nối thẳng vào op bảng. JSON consumer hoặc JSON→table là capability sau.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-6</td>
+        <td><b>Chuỗi registry consistency.</b> Nối <code>extract→extractor</code> ở cả hai
+          <code>_OP_KIND_TO_AGENT_TYPE</code>; <code>ARCHETYPE_OP_FAMILY["extractor"]={"extract"}</code> (=
+          inverse, <code>test_op_family</code> pin); thêm persona cho <code>extractor</code>.</td>
+        <td>Consistency-test xanh; <code>archetype_for_op("extract")=="extractor"</code>; persona coverage pass.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-7</td>
+        <td><b>Verb intake mới <code>extract</code></b> trong <code>intake_schema</code>. Phân tích ban đầu có thể
+          đề xuất field, nhưng user phải được quyền chỉnh toàn bộ trước khi agent chạy.</td>
+        <td>Mapper map <code>extract→extract</code> không refuse; field đề xuất hiển thị editable; thay đổi của user
+          là config cuối cùng được persist và dùng khi execute.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-8</td>
+        <td><b>UI field-builder qua shared edit surface.</b> Trong editor chung, agent <code>extractor</code> có
+          danh sách nhiều dòng/card; mỗi field cho phép user cấu hình <b>tên field</b>, <b>kiểu dữ liệu</b>
+          (string/number/integer/boolean/date), và <b>mô tả/hướng dẫn cách trích</b>. Có thêm/xóa/reorder field;
+          KHÔNG có "required value"; raw JSON Schema chỉ ở advanced.</td>
+        <td>User chỉnh được toàn bộ field ở Phân tích và Đặc tả qua cùng <code>OpChainEditorCore</code> +
+          <code>agentOpAdapter</code>; no-op save round-trip không mất name/type/instruction/order; config được
+          persist qua <code>DraftState</code> và server.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-9</td>
+        <td><b>Mở đường cho modality tương lai, nhưng scope hiện tại chỉ text.</b> Input contract tách khỏi logic
+          schema/validation để sau có thể thêm image adapter trên cùng archetype/op. Đợt này KHÔNG OCR, KHÔNG
+          vision LLM, KHÔNG nhận ảnh.</td>
+        <td>Chỉ text/document adapter được đăng ký; image/binary bị từ chối fail-loud; design không khóa chặt
+          schema/validator vào text để adapter ảnh có thể kế thừa sau mà không đổi output contract.</td>
+        <td><span class="pill p2">Should</span></td>
+      </tr>
+      <tr>
+        <td>R-10</td>
+        <td><b>Evidence + Security + token observability.</b> Mỗi field có <code>source_span</code>;
+          field <code>null</code> có span=null. KHÔNG có <code>score</code>. <b>(R-13 revision, cách B)</b> LLM KHÔNG cung
+          cấp offset — chỉ <code>quote</code> (đoạn ngữ cảnh chứa value); <code>start/end</code> do code derive
+          best-effort, được phép <code>null</code> ngay cả khi verified. Phase B chỉ bảo đảm shape evidence để
+          downstream có đầu vào ổn định; không xác minh quote/offset hoặc ngữ nghĩa claim. Trước <b>mọi</b> LLM call phải đi qua shared policy-driven PII boundary và
+          tuân thủ nguyên quyết định bật/tắt/strict/mask của policy trung tâm; extraction không bypass, không override
+          và không triển khai detector riêng. Khi shared boundary trả token map thì unredact data/evidence trước khi
+          trả output. Mỗi invocation liên kết tenant/run/step/agent và ghi
+          usage provider trả dưới feature <code>extract_fields</code>. Cost tiếp tục theo policy/audit chung của
+          <code>LLMService</code>; op không tính giá riêng và output nghiệp vụ không chứa observability.</td>
+        <td>Verified field có <code>quote</code> grounded (start/end là int hoặc null); null/unverified field có
+          span=null; không có field score; audit
+          ghi provider token, latency/error và cost theo cơ chế chung; correlation truy được invocation theo run/step;
+          PII boundary chung được gọi đúng một lần và lỗi của boundary được propagate fail-loud; JSON
+          <code>{data,evidence}</code> không chứa token/cost.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-11</td>
+        <td><b>Token budget qua config tập trung, không hardcode.</b> Giới hạn request lấy từ
+          <code>Settings</code>: env <code>AGENTOPS_EXTRACT_MAX_INPUT_TOKENS</code> và
+          <code>AGENTOPS_EXTRACT_MAX_OUTPUT_TOKENS</code>. Không dùng <code>os.getenv</code> tại op, không cho user
+          chỉnh policy vận hành này. Preflight (heuristic byte-based, cố ý bảo thủ — KHÔNG phải tokenizer, KHÔNG
+          provider/model-specific) ước lượng toàn request (system + document + field
+          instructions + tool schema + protocol overhead) thành <code>preflight_input_tokens</code>; so với
+          <code>max_input_tokens</code> đặt thấp hơn context window một safety margin. Vượt limit → fail-loud trước call,
+          không truncate/chunk. Đây là guard trước call, khác usage thực tế provider trả sau call.</td>
+        <td>Thiếu/sai env critical → fail-fast; vượt limit không gọi provider, audit trạng thái
+          <code>preflight_rejected</code> kèm actual/limit và UI banner “Dữ liệu quá lớn để AI phân tích”; output cap
+          được truyền provider. Sau call chỉ provider-reported <code>input_tokens/output_tokens</code> là usage thực;
+          nếu provider thiếu usage ghi <code>usage_unavailable</code>, không lấy preflight giả làm usage.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-12</td>
+        <td><b>Validation contract deterministic.</b> Field name sau trim phải non-empty, duy nhất, dùng chữ/số/underscore;
+          date canonical <code>YYYY-MM-DD</code>; number/integer/boolean phải là JSON type thật (integer không nhận bool,
+          number không nhận NaN/Infinity). Mọi key có mặt; thiếu dữ kiện → value/span cùng null. <b>(R-13 revision,
+          cách B)</b> Verified value bắt buộc có <code>quote</code> string đã grounded (<code>quote ∈ source</code> sau
+          chuẩn hóa whitespace + value rút được từ quote theo typed relation); <code>start/end</code> là provenance
+          code-derive — số nguyên không âm với <code>end ≥ start</code>, hoặc <code>null</code> khi không định vị verbatim.
+          Grounding không tin offset do model cung cấp. Giới hạn số field/độ dài name/instruction lấy từ Settings.</td>
+        <td>Sai name/type/date/span-shape (khi span non-null) → OperationError actionable và không persist partial
+          result; test duplicate-after-trim, bool-vs-int, non-finite number, missing evidence, verified-với-offset-null
+          và giới hạn config.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+      <tr>
+        <td>R-13</td>
+        <td><b>Quote-context grounding tại producer + verifier (follow-up từ verify Phase C, cách B — CHỐT 2026-08-25).</b>
+          LLM chỉ trả <code>value</code> (đã chuẩn hóa theo type) và <code>quote</code> — một <b>đoạn ngữ cảnh nguyên văn</b>
+          (câu/mệnh đề) trong tài liệu CHỨA value. LLM <b>không</b> cung cấp offset; contract tool bỏ hẳn
+          <code>start/end</code>. Grounding deterministic: (1) <code>quote ∈ source</code> sau chuẩn hóa whitespace hai
+          vế (domain-neutral, KHÔNG fuzzy); (2) value phải <b>rút được từ quote</b> theo typed relation dùng chung
+          (string = substring; number = quét token số trong quote rồi normalize; date/boolean = quét literal trong quote),
+          rule: <b>value khớp một token cùng kiểu trong quote</b>. Sai một trong hai → field demote về <code>null</code>.
+          <code>source_span.start/end</code> là <b>provenance code-derive best-effort</b> (<code>source.find(quote)</code>),
+          được phép <code>null</code> ngay cả khi field verified. Phase C tiếp tục re-validate độc lập (defense-in-depth).</td>
+        <td>LLM không còn được giao offset. Verified field ⇒ có <code>quote</code> đã grounded (membership + typed
+          recoverability); <code>start/end</code> là int không âm (<code>end ≥ start</code>) hoặc <code>null</code>.
+          Quote không thuộc source, hoặc value không rút được từ quote → demote null, không persist claim non-null.
+          Không fuzzy/semantic match ngoài chuẩn hóa whitespace, không LLM retry săn offset, không rule theo field/domain,
+          không hạ chuẩn Phase C. Corpus golden/adversarial/quote-không-tồn-tại/nhiều-token-cùng-kiểu/PII-sentinel chứng
+          minh không claim ungrounded nào lọt khỏi producer; residual misattribution (value khớp token tình cờ trong
+          quote dài) là giới hạn đã biết (OQ-11), không phải hallucination.</td>
+        <td><span class="pill p1">Must</span></td>
+      </tr>
+    </table>
+  </section>
+
+  <!-- ═══ DESIGN ═══ -->
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Architecture / Flow (visual)</h3>
+    <div class="diagram">
+      <div class="flabel">user-owned extraction contract</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Input</span><span class="d">một document envelope / text Markdown từ A</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Field builder</span><span class="d">label · slug name · type · extraction instruction<br/>user sửa label tự do</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Nullable schema</span><span class="d">mọi key có mặt · value type|null</span></div>
+      </div>
+      <div class="flabel">harness-constrained extraction</div>
+      <div class="flow">
+        <div class="fnode good"><span class="t">AI gateway</span><span class="d">redact → forced tool_use → unredact<br/>feature=extract_fields</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Validate contract</span><span class="d">field set · shape · type · null</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">JSON output</span><span class="d">data + evidence<br/>không DataFrame/TableRef</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Changed (additive)</span><span class="l-ok">New</span></div>
+    </div>
+
+    <h3>Canonical contracts (locked)</h3>
+    <p><b>Field config do user sở hữu:</b></p>
+    <pre>{
+  "fields": [
+    {"name": "document_number", "label": "Số hiệu văn bản", "type": "string", "instruction": "Số hiệu văn bản, thường ở đầu tài liệu"},
+    {"name": "issued_date", "label": "Ngày ban hành", "type": "date", "instruction": "Ngày văn bản được ban hành"}
+  ]
+}</pre>
+    <p>UI build JSON Schema nội bộ: mọi key cấu hình phải xuất hiện để shape ổn định, nhưng value là
+      <code>type | null</code>. Không có field nào buộc LLM phải tìm ra giá trị.</p>
+    <p><b>Output canonical:</b></p>
+    <pre>{
+  "data": {
+    "document_number": "123/QĐ-ABC",
+    "issued_date": null
+  },
+  "evidence": {
+    "document_number": {"status": "verified", "source_span": {"start": 0, "end": 24, "quote": "Quyết định số 123/QĐ-ABC"}},
+    "issued_date": {"status": "empty", "source_span": null}
+  }
+}</pre>
+    <p>Evidence per field = <code>{status, source_span}</code>, KHÔNG có <code>score</code> (score do LLM tự chấm là
+      tin LLM quá mức). <code>quote</code> là <b>đoạn ngữ cảnh</b> chứa value (không phải token trần); <code>start/end</code>
+      là provenance code-derive best-effort và được phép <code>null</code> ngay cả khi <code>status="verified"</code>.
+      Theo cách B (CHỐT 2026-08-25), Phase C ground bằng <code>quote ∈ source</code> + value rút được từ quote theo
+      typed relation — không còn tin offset do model cung cấp.</p>
+    <h3>Phase B follow-up — quote-context grounding (cách B · CHỐT 2026-08-25)</h3>
+    <p><b>Nguồn finding:</b> khi verify Phase C trên Kind E2E <code>run_577fa2388e484e50</code>, provider call và
+      fetch đều thành công nhưng C phải demote <code>4/4</code> raw claim của B vì value/span không grounded. C đã làm
+      đúng nhiệm vụ và ngăn dữ liệu sai xuống downstream; kết quả này đồng thời chứng minh producer B chưa tạo evidence
+      đủ tin cậy.</p>
+    <p><b>Nguyên nhân gốc:</b> contract cũ yêu cầu model sinh ba thông tin phụ thuộc nhau
+      (<code>value</code>, <code>quote</code>, <code>start/end</code>). Constrained JSON chỉ khóa shape/type, không làm model
+      đếm offset chính xác. Chỉ cần lệch 1 ký tự, điều kiện <code>source[start:end] == quote</code> ở Phase C fail → demote,
+      dù quote thật sự có trong tài liệu. Đây là lỗi abstraction tổng quát (perfect-the-LLM), không phải lỗi riêng tài liệu
+      pháp luật hay bốn field của run trên.</p>
+    <p><b>Quyết định (cách B):</b> tách bạch <i>grounding</i> (tính đúng) khỏi <i>offset</i> (provenance hiển thị).
+      Grounding chỉ cần membership + typed recoverability; offset là thứ code tự derive, không phải cổng đúng/sai.</p>
+    <ol>
+      <li>LLM trả <code>{value, quote}</code>: <code>value</code> là dạng máy đã chuẩn hóa theo type; <code>quote</code>
+        là đoạn ngữ cảnh nguyên văn (câu/mệnh đề) chứa value. Tool schema <b>bỏ hẳn</b> <code>start/end</code> —
+        model không còn được giao offset.</li>
+      <li><b>Grounding deterministic (Phase C, cùng model-visible text):</b> (a) <code>quote ∈ source</code> sau
+        chuẩn hóa whitespace hai vế; nếu không → unverified. (b) value <b>rút được từ quote</b> theo typed relation
+        dùng chung: <code>string</code> = normalized + Unicode-casefold value là substring của quote; <code>number</code> = quét token số
+        trong quote (reuse <code>_NUM_PATTERN</code>/<code>_decimal_candidates</code>) và value khớp một token;
+        <code>date</code> = <code>_date_from_quote</code> (đã sẵn, quét date trong đoạn); <code>boolean</code> = quote
+        chứa literal map đúng value. Rule chung: <b>value khớp một token cùng kiểu trong quote</b>. Không → unverified.</li>
+      <li><b>Nới <code>_type_relation</code></b> từ <i>equality</i> sang <i>contains/scan</i> cho string/number/boolean;
+        <code>date</code> giữ nguyên (đã scan). Đây là thay đổi generic dùng chung cho cả producer lẫn verifier,
+        KHÔNG per-field/per-domain.</li>
+      <li><b>Offset provenance:</b> khi verified, code derive <code>start/end</code> bằng <code>source.find(quote)</code>
+        (raw source, verbatim); không tìm thấy verbatim (chỉ khớp sau chuẩn hóa whitespace) → <code>start/end = null</code>
+        nhưng field vẫn verified và giữ <code>quote</code>. Empty/unverified → <code>source_span = null</code>.</li>
+      <li>Phase C vẫn re-validate độc lập trước restore PII; B không bypass C, C không sửa hộ output producer.</li>
+    </ol>
+    <p><b>Ranh giới:</b> chỉ chuẩn hóa whitespace (KHÔNG fuzzy/semantic match, KHÔNG bỏ dấu, KHÔNG Levenshtein), không
+      LLM retry để săn offset, không hardcode label/từ khóa/ngành, không hạ chuẩn Phase C. Value không rút được từ quote
+      hoặc quote không thuộc source → demote null (an toàn, quan sát được); structural contract sai vẫn fail-loud.
+      <b>Giới hạn đã biết (OQ-11):</b> với value cực ngắn, value có thể khớp một token <i>tình cờ</i> trong quote dài
+      → misattribution (LLM chọn sai token/quote), KHÔNG phải hallucination; grounding tầng này chỉ đảm bảo value tồn
+      tại trong đoạn được trích, phần chọn đúng token là trách nhiệm ngữ nghĩa của LLM khi chọn quote.</p>
+    <p><b>Terminal contract Phase B:</b> runtime bọc object trên bằng <code>content_kind="structured_data"</code>,
+      persist/hiển thị/trả qua API. Nó không mang token hay cost trong payload nghiệp vụ và chưa được cấp quyền đi vào op bảng. Runtime
+      phải refuse chain <code>extract→merge/aggregate/report</code> rõ ràng; JSON consumer/adapter là follow-up riêng.</p>
+    <p><b>Observability side-channel:</b> audit invocation dùng feature <code>extract_fields</code>, correlation
+      tenant/run/step/agent và lưu <code>preflight_input_tokens</code> (guard trước call), provider-reported
+      <code>input_tokens/output_tokens</code> (usage sau call), latency/status/error và <code>cost_usd</code> theo policy
+      chung. Các trường này không làm đổi output nghiệp vụ.</p>
+
+    <h3>Changes (tất cả additive)</h3>
+    <ul>
+      <li><b><code>operations/extract.py</code></b>: nhận document envelope inline/ref qua shared resolver hoặc raw-text
+        adapter tương lai + field config; build nullable tool schema; qua shared PII fail-closed boundary rồi forced
+        tool call feature <code>extract_fields</code>; unredact và validate JSON + evidence; không trả bảng.</li>
+      <li><b>Archetype <code>extractor</code></b>: <code>execution_mode="llm"</code>,
+        <code>category="transform"</code>, <code>delegation_level=L1</code>; config là danh sách field
+        <code>{name,type,instruction}</code>.</li>
+      <li><b>Registry + intake</b>: nối op↔archetype↔persona↔verb đầy đủ, giữ consistency tests.</li>
+      <li><b>Operation Schema SoT</b>: thêm <code>extract</code> và <code>params_extract</code> vào
+        <code>operation_kinds.schema.json</code>; runtime kind, validator, synthesizer và FE taxonomy derive/được pin từ SoT.</li>
+      <li><b>FE shared editor</b>: thêm field-builder vào <code>OpChainEditorCore</code> qua adapter hiện có;
+        không tạo editor riêng. LLM có thể prefill field nhưng user thêm/sửa/xóa/reorder và config user được persist.</li>
+      <li><b>Input contract</b>: đợt này chỉ đăng ký text/document. Giữ interface adapter để image kế thừa sau;
+        không implement OCR/vision/stub giả trong scope này.</li>
+      <li><b>Token policy</b>: preflight counter đọc <code>settings.extract_max_input_tokens</code> và
+        <code>settings.extract_max_output_tokens</code> (nguồn env/ConfigMap). Bộ đếm là heuristic byte-based bảo thủ
+        (KHÔNG phải tokenizer thật, KHÔNG provider/model-specific) — chỉ làm guard rẻ chặn request quá lớn trước call;
+        vượt input budget → fail-loud, không truncate. Output budget được truyền làm
+        cap cho provider. Preflight count không được dùng thay provider usage; chunk+merge field là follow-up riêng.</li>
+      <li><b>Validation policy Phase B</b>: compiler/validator thuần kiểm tra field-name/type/date/nullable và shape
+        của evidence; không ground quote/offset/claim. Limits field/name/instruction lấy từ Settings, không hardcode ở UI/op.</li>
+      <li><b>Quote-context grounding (follow-up R-13, cách B — CHỐT)</b>: bỏ <code>start/end</code> khỏi tool schema; LLM
+        trả <code>value + quote</code> (đoạn ngữ cảnh chứa value). Grounding = <code>quote ∈ source</code> (chuẩn hóa
+        whitespace) + value rút được từ quote qua <code>_type_relation</code> đã nới sang contains/scan
+        (string=substring, number=quét token số, date/boolean=quét literal). Offset code-derive best-effort, nullable.
+        Reuse <code>_NUM_PATTERN</code>/<code>_decimal_candidates</code>/<code>_date_from_quote</code> sẵn có; không tạo
+        validator domain riêng, không lấy Phase C làm producer.</li>
+    </ul>
+
+    <h3>Reuse-first</h3>
+    <table>
+      <tr><th>Cần</th><th>Reuse cái đã có</th></tr>
+      <tr><td>Constrained LLM extraction</td><td><code>LLMService.complete_with_tool</code> + <code>gateway.py</code>.</td></tr>
+      <tr><td>Tool schema + validation</td><td>jsonschema + <code>validate_*</code> pattern của <code>intake_schema.py</code>.</td></tr>
+      <tr><td>Security/token audit</td><td>Shared policy-driven redaction boundary + assert-no-leak trước call; <code>ai_invocations</code> + OTel lưu preflight count, provider usage, correlation và cost theo cơ chế chung.</td></tr>
+      <tr><td>Token config</td><td><code>Settings</code> + env/ConfigMap; không đọc env rải rác, không hardcode limit trong op.</td></tr>
+      <tr><td>UI editing</td><td><code>OpChainEditorCore</code> + <code>agentOpAdapter</code> + <code>DraftState</code>.</td></tr>
+    </table>
+
+    <h3>Technology validation — 2026-08-19</h3>
+    <ul>
+      <li><b>Anthropic Python SDK:</b> repo đang khai báo <code>anthropic&gt;=0.39</code>, môi trường hiện tại
+        <code>0.120.2</code>, PyPI latest stable <code>0.122.0</code>. Context7 xác nhận stable
+        <code>client.messages.create(..., tools=..., tool_choice=...)</code> vẫn là API hiện hành; named
+        <code>tool_choice</code> + tắt parallel tool use ép đúng một tool call, và tool schema hiện hỗ trợ
+        <code>strict</code>. Implementation tiếp tục đi qua gateway/LLMService hiện có, không gọi beta API trực tiếp
+        và không thêm dependency.</li>
+      <li><b>jsonschema:</b> repo/môi trường dùng <code>4.26.0</code>, cũng là latest stable trên PyPI tại thời điểm
+        verify. Context7 xác nhận pattern hiện hành là <code>Draft202012Validator.check_schema()</code> rồi validate
+        instance; field bắt buộc xuất hiện phải nằm trong <code>required</code>, còn value nullable biểu diễn bằng
+        union type với <code>null</code>; <code>additionalProperties=false</code> chặn field ngoài config.</li>
+    </ul>
+
+    <h3>Zero-impact contract</h3>
+    <ul>
+      <li>Nhánh <code>extract</code> chỉ reachable khi flow có agent <code>extractor</code>.</li>
+      <li>Không đổi op/archetype cũ; không ép output JSON vào pipeline bảng.</li>
+      <li>Không thêm dependency mới; LLM path lazy import.</li>
+      <li>Không sửa cách tính cost chung của <code>LLMService</code>; extraction không tự tính và không expose cost/token trong <code>{data,evidence}</code>.</li>
+    </ul>
+  </section>
+
+  <!-- ═══ TASKS ═══ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Xây nullable field-schema compiler + validator thuần từ <code>{name,type,instruction}</code>: name/type/date/finite-number, mọi key có mặt nhưng nullable, limits từ Settings. Unit/property tests. (R-3,R-8,R-12)</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>Foundation trước call: Settings/env max input/output + field limits; provider/model-aware full-request token counter; gọi shared policy-driven PII boundary nguyên trạng (không override policy/detector). Test policy result được tuân thủ, safety margin và không gọi provider khi token reject. (R-10,R-11,R-12)</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>Op <code>extract.py</code>: resolve document inline/DocumentRef qua shared transport, raw-text adapter seam, PII boundary, forced tool_use <code>extract_fields</code>, JSON terminal output; refuse shape/chain sai. (R-1,R-4,R-5,R-9..R-11)</td><td>M</td><td>T-1,T-2</td><td>✅</td></tr>
+      <tr><td>T-4</td><td>Evidence contract validator của Phase B: null↔span null; non-null bắt buộc source_span đúng shape <code>{start,end,quote}</code>; không score và không grounding nội dung. (R-10,R-12)</td><td>M</td><td>T-3</td><td>✅</td></tr>
+      <tr><td>T-5</td><td>Đăng ký <code>extract</code>/<code>params_extract</code> trong operation JSON Schema SoT; runtime registry + archetype <code>extractor</code> (llm/transform/L1), op-family, 2 maps, persona và taxonomy pins. (R-2,R-6)</td><td>M</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-6</td><td>Intake verb <code>extract</code>; LLM chỉ prefill đề xuất, config user là SoT cuối. Test map-or-refuse + persistence. (R-7)</td><td>M</td><td>T-5</td><td>✅</td></tr>
+      <tr><td>T-7</td><td>FE field-builder qua shared <code>OpChainEditorCore</code>: add/delete/reorder + name/type/instruction, không required toggle; round-trip adapter + DraftState persist; banner token-limit actionable. (R-8,R-11)</td><td>M</td><td>T-5</td><td>✅</td></tr>
+      <tr><td>T-8</td><td>Observability: audit <code>preflight_input_tokens</code>/actual limit khi reject; provider-reported token sau call; latency/status/error/cost theo shared LLM policy; correlation tenant/run/step/agent; usage thiếu→<code>usage_unavailable</code>. (R-10,R-11)</td><td>M</td><td>T-2,T-3</td><td>✅</td></tr>
+      <tr><td>T-9</td><td>E2E kind: A DocumentEnvelope→extract→terminal structured JSON; raw-text/DocumentRef adapter có contract tests; PII dùng shared boundary; null/span-shape/type/date validation; token reject trước call; provider usage/cost audit; chain bảng bị refuse; flow cũ không đổi. Evidence thực tế: <code>run_d2f3c6406cb84dfb</code>. (R-3..R-12)</td><td>M</td><td>T-4,T-6,T-7,T-8</td><td>✅</td></tr>
+      <tr><td>T-10</td><td>Bỏ <code>start/end</code> khỏi tool <code>submit_extracted_fields</code>; evidence LLM chỉ còn <code>quote</code> (đoạn ngữ cảnh nguyên văn chứa value). Cập nhật system prompt: quote trọn câu/mệnh đề chứa value, không mảnh vụn, không tự đếm offset. Schema generic từ field config. (R-13)</td><td>M</td><td>T-1,T-3</td><td>✅</td></tr>
+      <tr><td>T-11</td><td>Đổi grounding <code>verify_span</code>→quote-membership: <code>quote ∈ source</code> (chuẩn hóa whitespace) + value rút được từ quote qua <code>_type_relation</code> nới sang contains/scan (string=substring, number=quét token reuse <code>_NUM_PATTERN</code>, boolean=quét literal, date giữ nguyên). Offset code-derive <code>source.find(quote)</code> best-effort, nullable. Unit/property tests: quote-context nhiều dạng số/ngày/boolean, whitespace lệch, quote không tồn tại, nhiều token cùng kiểu, value ngắn misattribution, PII sentinel. (R-13)</td><td>M</td><td>T-10</td><td>✅</td></tr>
+      <tr><td>T-12</td><td>Nới invariant contract: verified value ⇒ quote grounded, <code>start/end</code> int hoặc null. Regression + Kind E2E lại cùng use case đã lộ gap: B không phát claim ungrounded; C vẫn bắt payload adversarial khi gọi độc lập. Pin zero-impact cho field tùy ý, trial, narrative/table, PII remap. Ghi run/evidence mới vào Reviewer Log. (R-10,R-12,R-13)</td><td>M</td><td>T-11</td><td>✅</td></tr>
+      <tr><td>T-13</td><td>Áp Unicode <code>casefold()</code> cho string typed relation sau normalize whitespace; giữ dấu/ký tự/dấu câu, không fuzzy. Test case-only match và negative khác dấu/nội dung; Kind E2E recheck cùng source hiện tại. (R-13)</td><td>M</td><td>T-11</td><td>✅</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <!-- ═══ VERIFICATION ═══ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>User tự cấu hình nhiều field với name/type/instruction; add/delete/reorder và sửa đề xuất ban đầu.</li>
+      <li>Một document Markdown từ A → đúng một JSON object <code>{data,evidence}</code>; không DataFrame/TableRef.</li>
+      <li>Cả envelope inline và spilled DocumentRef được resolve qua shared transport; raw-text adapter seam có contract test nhưng chưa mở source/UI trong Phase B.</li>
+      <li>Field không có trong tài liệu → key vẫn có, value=null, source_span=null; LLM không bị ép đoán.</li>
+      <li>Field non-null có quote/offset đúng shape; Phase B không ground nội dung span; không có field score.</li>
+      <li>Input ảnh/binary bị từ chối; token input vượt giới hạn env → fail-loud trước khi gọi LLM; không OCR/vision/truncate.</li>
+      <li>Mọi provider call đi qua shared policy-driven PII boundary; extraction không bypass/override policy và propagate lỗi fail-loud; khi có token map, data/evidence được unredact trước khi trả.</li>
+      <li>Preflight count/limit và provider usage không bị nhập làm một; provider token + cost theo shared policy được audit với run/step correlation, không nằm trong JSON nghiệp vụ.</li>
+      <li>Date/name/type/finite-number/span-shape và limits từ Settings có negative tests; sai structural contract không persist partial result.</li>
+      <li><code>extract</code> là terminal trong Phase B; nối output vào op bảng bị refuse actionable.</li>
+      <li>Registry/persona/FE↔BE taxonomy tests xanh; full suite cũ xanh; E2E qua kind theo deploy.md §11.</li>
+      <li><b>Follow-up R-13 (cách B):</b> với cùng nguồn của <code>run_577fa2388e484e50</code>, field chỉ verified khi
+        <code>quote ∈ source</code> (chuẩn hóa whitespace) VÀ value rút được từ quote theo typed relation; quote không
+        thuộc source hoặc value không khớp token cùng kiểu trong quote → demote null. LLM không cung cấp offset;
+        <code>start/end</code> do code derive best-effort và có thể null khi vẫn verified. Ngày kiểu
+        <code>25/08/2026</code> trong đoạn ngữ cảnh phải map đúng value ISO <code>2026-08-25</code>.</li>
+      <li><b>Boundary B→C:</b> <code>_type_relation</code> (contains/scan) dùng chung cho producer lẫn verifier; test
+        chứng minh C vẫn re-validate độc lập — payload adversarial (quote bịa, value không có trong quote) đưa thẳng
+        vào C vẫn bị demote. Nới whitespace-normalize KHÔNG được biến thành fuzzy match.</li>
+    </ul>
+  </section>
+
+  <!-- ═══ OPEN QUESTIONS ═══ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Output canonical là bảng hay JSON?</td><td class="ok">CHỐT: chỉ JSON <code>{data,evidence}</code>. Không ép theo pipeline bảng làm sai nhiệm vụ extractor; JSON→bảng là capability khác nếu cần.</td><td>2026-08-19</td></tr>
+      <tr><td>OQ-2</td><td>Có làm ảnh/scan ngay không?</td><td class="ok">CHỐT: không. Đợt này chỉ text/document; chỉ giữ seam để image adapter kế thừa cùng op/schema/validator sau.</td><td>2026-08-19</td></tr>
+      <tr><td>OQ-3</td><td><code>category</code>/delegation và ai sở hữu field config?</td><td class="ok">CHỐT: <code>transform</code> + L1. LLM chỉ prefill; user toàn quyền config name/type/instruction và config user là SoT cuối.</td><td>2026-08-19</td></tr>
+      <tr><td>OQ-4</td><td>Một hay nhiều record?</td><td class="ok">CHỐT: một nguồn text/tài liệu → một JSON object; trích đúng các field user config. Multi-entity array ngoài scope.</td><td>2026-08-19</td></tr>
+      <tr><td>OQ-5</td><td>Có confidence/provenance không?</td><td class="ok">CHỐT: mỗi field có <code>source_span</code> (quote + offset), KHÔNG có score. Phase B chỉ phát và kiểm tra shape evidence; không tự kết luận evidence đúng. Cấu trúc <code>evidence</code> giữ nguyên làm đầu vào cho capability sau.</td><td>2026-08-19</td></tr>
+      <tr><td>OQ-6</td><td>Ghi nhận usage và tính tiền thế nào?</td><td class="ok">CHỐT 2026-08-24: tuân theo hệ thống hiện tại. Provider-reported <code>input_tokens/output_tokens</code>, latency/status/error và <code>cost_usd</code> theo shared <code>LLMService</code> được lưu ở audit feature <code>extract_fields</code>, liên kết tenant/run/step/agent. Op không tự tính giá; JSON nghiệp vụ không chứa observability. Provider thiếu usage → <code>usage_unavailable</code>, không giả bằng preflight count.</td><td>2026-08-24</td></tr>
+      <tr><td>OQ-7</td><td>Giới hạn token đặt ở đâu?</td><td class="ok">CHỐT 2026-08-24: limits ở central Settings/env. <code>preflight_input_tokens</code> do provider/model-aware counter đếm toàn request trước call và so với limit có safety margin dưới context window; vượt → <code>preflight_rejected</code>, không gọi LLM/không truncate, banner “Dữ liệu quá lớn để AI phân tích”. Usage thực sau call chỉ lấy từ provider. Chunking follow-up.</td><td>2026-08-24</td></tr>
+      <tr><td>OQ-8</td><td>JSON extraction có đi tiếp vào pipeline bảng không?</td><td class="ok">CHỐT: output vẫn chính xác là JSON <code>{data,evidence}</code>, được persist/hiển thị/API trả về, nhưng <code>extract</code> là terminal trong Phase B. JSON consumer/JSON→table là capability generic riêng sau.</td><td>2026-08-24</td></tr>
+      <tr><td>OQ-9</td><td>Validation field/evidence khóa thế nào?</td><td class="ok">CHỐT PHASE B: date ISO <code>YYYY-MM-DD</code>; name non-empty/unique dùng chữ-số-underscore; JSON type strict; thiếu dữ kiện→null; non-null bắt buộc source_span đúng shape. Sai structural contract fail toàn op; grounding nội dung ngoài scope. Limits lấy từ Settings.</td><td>2026-08-24</td></tr>
+      <tr><td>OQ-10</td><td>Phase B nên chữa gap offset/value do verify C phát hiện ở tầng nào?</td><td class="ok">CHỐT 2026-08-25 (cách B): tách grounding khỏi offset. Bỏ offset khỏi contract LLM; LLM trả value + quote (đoạn ngữ cảnh chứa value). Grounding = <code>quote ∈ source</code> (chuẩn hóa whitespace) + value rút được từ quote qua typed relation (rule: value khớp một token cùng kiểu trong quote). Offset code-derive best-effort, nullable. Không nới Phase C, không fuzzy/retry/per-domain.</td><td>2026-08-25</td></tr>
+      <tr><td>OQ-11</td><td>Value cực ngắn khớp token tình cờ trong quote dài thì sao?</td><td class="ok">CHỐT 2026-08-25: chấp nhận là giới hạn đã biết — đây là misattribution (LLM chọn quote/token), KHÔNG phải hallucination. Grounding tầng này chỉ đảm bảo value tồn tại trong đoạn được trích. Không đẻ regex token-boundary per-type để chữa (tránh trượt per-case). Ghi nhận, không block.</td><td>2026-08-25</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══ REFERENCES ═══ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Spec liên quan: <code>docs/specs/document-ingestion/fetch-document-text-source.html</code> (Part A — cung cấp document envelope input).</li>
+      <li>Steering: <code>harness-first.md</code> (Validation/Tool/Security — reliability từ harness không từ LLM), <code>architecture-conformance.md</code> (no per-case, generic tier), <code>teams-wizard-architecture.md</code> (INV-2 shared edit surface), <code>bmad.md</code> (delegation L1+), <code>infrastructure.md</code>, <code>deploy.md §11</code>.</li>
+      <li>Code — pattern reuse: <code>services/runtime/ai/intake_extractor.py</code>, <code>services/runtime/ai/gateway.py</code>, <code>services/runtime/ai/llm_service.py</code> (<code>complete_with_tool</code>), <code>services/runtime/ai/intake_schema.py</code> (<code>build_intake_tool_schema</code>, <code>validate_intake</code>).</li>
+      <li>Code — registry: <code>services/runtime/operations/__init__.py</code> (<code>known_kinds</code>), <code>services/runtime/agent_types/__init__.py</code> (<code>register_archetype</code>, <code>ARCHETYPE_OP_FAMILY</code>), <code>services/runtime/ai/intake_mapper.py</code> + <code>_intake_build_transforms.py</code> (<code>_OP_KIND_TO_AGENT_TYPE</code>), <code>services/runtime/ai/persona_registry.py</code>, <code>services/runtime/ai/intake_schema.py</code> (<code>TRANSFORM_OPS</code>, <code>TRANSFORM_OP_TO_PRIMITIVE</code>).</li>
+      <li>Code — FE: <code>services/ui/src/pages-next/teamCreation/OpChainEditorCore.tsx</code>, <code>OpChainPickers*.tsx</code>, <code>services/ui/src/components/builder/agentOpAdapter.ts</code>.</li>
+      <li>Test pin: <code>services/tests/test_op_family.py</code>, <code>test_persona_registry.py</code>, <code>test_fe_be_op_taxonomy_pin.py</code>, <code>test_intake_mapper.py</code>.</li>
+      <li>Template: <code>docs/specs/_template.html</code>.</li>
+    </ul>
+  </section>
+
+  <!-- ═══ REVIEWER LOG (append-only) ═══ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-08-19</h3>
+    <p>Bản nháp khởi tạo (chưa review). Chưa implement — chờ approve 3 gate (Requirements / Design / Tasks).
+      OQ-1..7 chờ chốt trước khi lock Design. Senior review loop chạy sau khi implement (review-quality.md §5).</p>
+    <p><b>2026-08-24 — implementation pass:</b> T-1..T-8 đã implement và chạy unit/integration trên PostgreSQL kind qua port-forward; FE typecheck và 112 adapter tests xanh. T-9 vẫn để mở vì chưa rebuild/deploy image theo quyền sở hữu D của user.</p>
+    <h3>Pass 1 — 2026-08-19</h3>
+    <p><strong>Planning update theo quyết định B:</strong> OQ-1..OQ-7 đã được chuyển thành contract trong R-2..R-11,
+      Design và Tasks: JSON-only; text-only hiện tại; user-owned field config <code>name/type/instruction</code>;
+      một document→một object; per-field source span (không score); feature <code>extract_fields</code>; quá context fail-loud.
+      Technology validation: Anthropic SDK installed 0.120.2/latest 0.122.0, stable Messages tools/tool_choice API;
+      jsonschema installed/latest 4.26.0, Draft 2020-12 validator pattern. Chưa implement; ba approval gate vẫn chờ B.</p>
+    <h3>Pass 2 — 2026-08-24</h3>
+    <p><strong>Source-alignment sau Part A merge:</strong> cập nhật Requirements/Design/Tasks theo runtime thật:
+      document inline/ref + raw-text seam; PII shared fail-closed boundary; operation JSON Schema SoT; terminal JSON;
+      validation deterministic; token preflight tách provider usage; audit/cost giữ policy chung và có correlation.
+      B đã duyệt các quyết định chức năng OQ-8/OQ-9 và hướng token/cost. Chưa implement; approval gate triển khai
+      vẫn cần được ghi nhận ngoài HTML theo governance hiện hành.</p>
+    <h3>Pass 3 — 2026-08-25 · DONE</h3>
+    <p><strong>Implementation + E2E closeout:</strong> T-1..T-9 hoàn tất. Kind run <code>run_d2f3c6406cb84dfb</code>
+      chứng minh Phase A tải/chuẩn hóa HTML thành DocumentEnvelope và Phase B gọi LLM rồi persist terminal
+      <code>structured_data</code> với <code>{data,evidence}</code>. Đã sửa circular import ở document path và xác nhận
+      provider usage/cost audit. Verify cuối: PostgreSQL Kind <code>30 passed</code>; UI extraction/adapter
+      <code>147 passed</code>; TypeScript + ESLint xanh; full staged pre-commit OK (secret/PII, file-size,
+      guardrails và structured-error contract). Scope Phase B dừng tại raw structured output sau LLM + structural contract validation;
+      không ghi nhận thiết kế hoặc hướng triển khai grounding trong log này.</p>
+    <p><strong>Lý do khóa các giới hạn vận hành:</strong> đây là budget sản phẩm để chặn trước khi gọi LLM,
+      không phải tuyên bố context window của model. <code>50.000</code> input token là điểm cân bằng đã chốt sau khi
+      cân nhắc 20k/80k: đủ dư địa cho trang pháp luật lớn sau bước làm sạch HTML nhưng giảm rủi ro chi phí so với 80k;
+      phần budget chưa dùng không bị thành phần khác “chiếm”. <code>4.096</code> output token kế thừa mức output hiện tại
+      của hệ thống và đủ cho JSON nhiều trường. <code>50</code> field tránh request sinh schema quá rộng nhưng vẫn rộng
+      hơn nhu cầu form nghiệp vụ phổ biến. <code>128</code> ký tự cho field name bảo đảm slug/key còn tương thích tốt với
+      JSON/schema/downstream. <code>500</code> ký tự instruction cho phép mô tả nghiệp vụ rõ nhưng giới hạn prompt phình
+      theo số field. Khi preflight vượt 50.000 thì runtime từ chối trước provider; các giới hạn field/name/instruction
+      cũng từ chối trước LLM.</p>
+    <p><strong>Số đo thật của E2E:</strong> nguồn Phase A là HTML <code>48.638 byte</code>; extraction preflight đếm
+      <code>3.832</code> input token (7,7% budget). Claude <code>claude-sonnet-4-6</code> trả usage
+      <code>3.555</code> input, <code>639</code> output (15,6% output budget), <code>0</code> cache-read và
+      <code>1.542</code> cache-creation token. Theo bảng giá Sonnet-class đang là SoT trong
+      <code>llm_cost.py</code> — input $3/M, output $15/M, cache-write $3,75/M — chi phí audit là
+      <code>$0,026033</code> cho request: $0,010665 input + $0,009585 output + $0,0057825 cache-write.
+      Mức tham chiếu nếu dùng đủ 50k fresh-input + 4.096 output là khoảng <code>$0,21144</code>, chưa tính biến động
+      cache/provider; đây là budget tham khảo, không phải cam kết hóa đơn. Workflow persisted có 5 field (10% budget),
+      field name dài nhất 22/128 ký tự và instruction dài nhất 65/500 ký tự. UI/mission trong evidence hiển thị
+      “4 trường” nhưng params thực tế có thêm <code>phan_tram_giam</code> do user test tự điền thêm field sau phân tích; pass log ghi nguyên trạng quan sát, không sửa
+      hoặc suy diễn để làm đẹp kịch bản.</p>
+    <p><strong>UI evidence:</strong> ảnh <code>codex-clipboard-3da0293f-d6af-4d48-abbd-72705a4d34e4.png</code>
+      ghi nhận workflow <code>wf_36d59a9251fb</code>, run <code>run_d2f3c6406cb84dfb</code> thành công và đủ 2/2 agent
+      fetch → extract.</p>
+    <h3>Pass 4 — 2026-08-25 · Senior review (feature-review gate)</h3>
+    <p><strong>Findings + patch:</strong> (P3) <code>count_request_tokens</code> có ternary chết
+      <code>divisor = 3 if provider=="anthropic" else 3</code> và docstring/spec ghi "provider/model-aware
+      tokenizer" trong khi thực tế là heuristic <code>bytes/3</code> — không phải tokenizer, không phân biệt
+      provider/model. B chốt: guard chỉ cần chặn thô. Đã bỏ ternary + tham số <code>provider</code>, đổi docstring và
+      wording R-11/§Design sang "heuristic byte-based bảo thủ" cho đúng thực tế (guard fail-loud vẫn giữ nguyên). (P3)
+      <code>extract._metadata</code> đọc key <code>redaction_report["policy_key"]</code> không tồn tại (shape thật là
+      <code>{tokens_created, skipped, reason}</code>) → field audit <code>redaction_policy_key</code> luôn vắng; đã
+      thay bằng <code>redaction_reason</code> (key có thật).</p>
+    <p><strong>Out-of-scope change gỡ khỏi changeset (quyết định B):</strong>
+      <code>analysis_grounding.prune_ungrounded_human_work</code> (mới trong changeset này) wire vào
+      <code>job_analyzer</code> + <code>_teams_contract</code> → đổi hành vi phân tích của MỌI use case, ngoài scope spec
+      extraction; dùng heuristic substring marker XÓA business_rule/human_gate ⇒ rủi ro gỡ nhầm HITL gate hợp lệ
+      (governance) + không phủ hết domain. <b>B quyết: gỡ HẲN khỏi commit này</b> (xóa module + test + 2 điểm wiring;
+      không ghi techdebt vì không giữ lại nợ) để re-test extraction E2E xem flow có thực sự cần grounding không —
+      quyết định hướng đúng (vd grounding-by-construct: analyzer đính quote nguồn + validator deterministic) như một
+      change/spec RIÊNG sau. <b>Cần verify khi re-test:</b> activate của flow fetch→extract có bị
+      <code>BUSINESS_RULE_UNCOVERED</code> chặn oan không (đây là lý do prune từng được thêm).</p>
+    <p><strong>Re-test xác nhận KHÔNG gãy (2026-08-25):</strong> sau khi gỡ hẳn grounding, rebuild + deploy
+      (pod <code>agentops-api</code> mới), chạy lại qua gate Phân tích với session <code>ts_26bde4302994</code>.
+      Log API cho thấy flow <code>intake → intake/confirm → graph/operations → trial 200 → validate 200</code>,
+      <b>KHÔNG</b> xuất hiện <code>BUSINESS_RULE_UNCOVERED</code> và <b>0</b> error/traceback cho session (chỉ còn
+      WARNING hạ tầng sẵn có: pgvector chưa bật, legacy persona rows). Kết luận: prune <code>prune_ungrounded_human_work</code>
+      là <b>thừa</b> đối với flow extraction — gỡ đi không làm gãy gate Phân tích. Không giữ nợ, không cần ledger.</p>
+    <h3>Pass 5 — 2026-08-25 · Phase C verification follow-up — CHỜ B DUYỆT</h3>
+    <p><strong>Nguồn finding:</strong> Phase C Kind E2E, team <code>ts_0f7d7e3dafa7</code> → workflow
+      <code>wf_fce7c9e3ce45</code> → run <code>run_577fa2388e484e50</code>. Phase C bắt và demote đúng
+      <code>4/4</code> raw claim không grounded do B cung cấp; persisted output là <code>structured_data</code>, toàn bộ
+      data null, evidence unverified và outcome partial. Không có giá trị sai lọt downstream, nên đây không phải lỗi C
+      mà là producer-quality gap của B được C làm lộ.</p>
+    <p><strong>Đề xuất fix để review:</strong> R-13 + T-10..T-12 chuyển ownership canonical offset từ LLM sang
+      deterministic evidence proposal adapter. Adapter exact-search trên cùng model-visible source, kiểm type relation
+      generic và chỉ assemble unique proven span; zero/ambiguous candidate degrade về null. Phase C tiếp tục
+      re-validation độc lập. Cấm fuzzy match, first-occurrence shortcut, retry chữa cháy, rule theo field/domain và mọi
+      cách nới validator để làm đẹp tỷ lệ pass. Chưa implement; chờ B duyệt Requirements / Design / Tasks.</p>
+    <h3>Pass 6 — 2026-08-25 · B chốt hướng (quote-context grounding, cách B) — planning update</h3>
+    <p><strong>Verdict (B = DiepPNN):</strong> APPROVED hướng fix của Pass 5 nhưng chọn <b>cách B</b> đơn giản hơn đề
+      xuất "evidence-by-construction + unique candidate" ban đầu. Root cause được xác nhận: producer giao LLM đếm offset
+      tuyệt đối (perfect-the-LLM, sai tier harness); Phase C chỉ <i>lộ</i> chứ không phải thủ phạm.</p>
+    <p><strong>Thiết kế đã khóa:</strong> (1) tách <i>grounding</i> (đúng/sai) khỏi <i>offset</i> (provenance). (2) LLM trả
+      <code>value + quote</code>, quote = đoạn ngữ cảnh nguyên văn chứa value; tool schema bỏ hẳn <code>start/end</code>.
+      (3) Grounding = <code>quote ∈ source</code> (chuẩn hóa whitespace 2 vế) + value rút được từ quote qua
+      <code>_type_relation</code> nới sang contains/scan (string=substring, number=quét token số reuse
+      <code>_NUM_PATTERN</code>, date=<code>_date_from_quote</code> sẵn có, boolean=quét literal); rule "value khớp một
+      token cùng kiểu trong quote". (4) <code>source_span.start/end</code> code-derive best-effort qua
+      <code>source.find(quote)</code>, được phép null khi vẫn verified — <b>nới invariant</b> "non-null value ⇒ có offset".
+      (5) Phase C vẫn re-validate độc lập (defense-in-depth), không bị nới.</p>
+    <p><strong>Cập nhật spec:</strong> R-10/R-12 (nới invariant offset), R-13 (rewrite theo cách B), Design §Phase B
+      follow-up (rewrite) + output example, T-10..T-12, OQ-10 (CHỐT) + OQ-11 (giới hạn misattribution value ngắn),
+      Verification. Giới hạn đã biết: value cực ngắn có thể khớp token tình cờ trong quote dài (misattribution, không
+      phải bịa) — OQ-11, chấp nhận không hack token-boundary per-type.</p>
+    <p><strong>Chưa implement (T-10..T-12 = ⬜).</strong> Đây là planning update; code + senior review loop + Kind E2E
+      chạy sau khi B mở gate implement.</p>
+    <h3>Pass 7 — 2026-08-25 · Implementation verification (Kind E2E còn chờ)</h3>
+    <p><strong>Đã implement:</strong> tool schema và prompt bỏ offset model; raw structural SoT nhận quote-only;
+      Phase C dùng quote-membership + typed relation generic; unverified giữ offered value/quote nhưng source_span null;
+      publish unredact trước rồi derive offset best-effort trên source gốc. T-10/T-11 hoàn tất; T-12 chưa đóng vì
+      chưa có run Kind mới.</p>
+    <p><strong>Evidence local:</strong> PostgreSQL focused suites <code>52 passed</code>; narrative grounding regression
+      <code>12 passed</code>; extraction corpus <code>2/2</code> verdict đúng; Ruff, py_compile và diff-check xanh.
+      Rebuild API/worker bị chặn trước deploy do Harbor trả <code>401 Unauthorized</code> khi resolve base image
+      <code>harbor.frt.vn/frt/python:3.12-slim</code>. Không live-patch pod; cần registry auth rồi rebuild để chạy T-12.</p>
+    <h3>Pass 8 — 2026-08-25 · R-13 DONE</h3>
+    <p><strong>Kind E2E closeout:</strong> workflow <code>wf_084d0da4e45b</code> → run
+      <code>run_86b179e0c0ce4880</code> succeeded. Fetch persist DocumentEnvelope HTML <code>48.668 byte</code>;
+      provider invocation thật <code>extract_fields</code> dùng <code>claude-sonnet-4-6</code> (3.555 input / 731 output
+      token). Canonical output có <code>content_kind="structured_data"</code>, outcome partial: 3 field verified với
+      offset code-derive; <code>ngay_co_hieu_luc</code> bị demote vì offered value <code>Quý III/2026</code> không là
+      substring case-sensitive của quote nguồn chứa <code>quý III/2026</code>. Offered value/quote được giữ để review,
+      source_span null; không ungrounded value lọt downstream. T-10..T-12 hoàn tất.</p>
+    <h3>Pass 9 — 2026-08-25 · Unicode casefold follow-up</h3>
+    <p><strong>Decision + implementation:</strong> string typed relation dùng Unicode <code>casefold()</code> sau
+      normalize whitespace. Fix generic này chấp nhận khác biệt hoa/thường như <code>Quý</code>/<code>quý</code> nhưng
+      không bỏ dấu hoặc fuzzy-match nội dung khác. Unit regression đã thêm; T-13 chờ Kind E2E mới.</p>
+    <h3>Pass 10 — 2026-08-25 · String casefold follow-up DONE</h3>
+    <p><strong>Evidence:</strong> unit regression xác nhận khác biệt case-only <code>Quý</code>/<code>quý</code> verified,
+      còn khác dấu/nội dung vẫn reject. Kind E2E image mới: workflow <code>wf_084d0da4e45b</code> → run
+      <code>run_c9cd58788a714010</code> succeeded; fetch + Anthropic thật, 4/4 field verified,
+      <code>validation.outcome="pass"</code>, mọi field có offset code-derive. Provider lần này trả
+      <code>quý III/2026</code> cùng case với quote; vì vậy E2E là zero-regression evidence, còn nhánh khác-case được pin
+      bằng unit test. T-13 hoàn tất.</p>
+
+    <h3>Pass 11 — 2026-08-25 · Senior review fold-in (2 finding [P3])</h3>
+    <p><strong>Reviewer:</strong> senior architect (Claude Opus 4.8). <strong>Scope:</strong> toàn diff Phase B/C
+      (54 files). Verdict <b>APPROVED</b>: kiến trúc generic-tier (component Validation + Tool/Orchestration +
+      Security), scope đủ R-1..R-13 (B) + R-1..R-10 (C), boundary khớp (audit INSERT 30 cột ↔ migration; FE picker ↔
+      <code>params_extract</code>; <code>raise/lowerExtract</code> round-trip identity; extract terminal enforce),
+      security scan PASS, i18n en/vi balanced 12/12. Lõi deterministic tái lập độc lập 26/26 check.</p>
+    <p><strong>Findings đóng (đều [P3], generic-tier, không per-case):</strong></p>
+    <ul>
+      <li><b>[P3] Instruction limit inconsistency</b> — ba gate dùng số khác nhau (Settings 500 / JSON Schema 2000 /
+        archetype none) tạo dải instruction 500–2000 char pass schema nhưng bị runtime từ chối. <b>Fix:</b> hạ
+        <code>maxLength</code> ở <code>operation_kinds.schema.json §params_extract.instruction</code> và
+        <code>extractor_archetype.py</code> config_schema về <b>500</b> (+ <code>name</code> maxLength 128), khớp Settings
+        default; thêm comment ghi rõ Settings là operational SoT. Verify: instruction 500 accepted, 501 rejected nhất
+        quán ở cả schema lẫn <code>validate_field_config</code>.</li>
+      <li><b>[P3] Redaction broad-catch có thể che bug import</b> — <code>try</code> bọc cả import lẫn lời gọi
+        <code>apply_redaction</code>, nên ImportError/bug deploy bị dán nhãn "Không thể áp dụng chính sách bảo vệ PII".
+        <b>Fix:</b> đưa import ra ngoài <code>try</code>; broad-catch nay chỉ bọc thực thi redaction — fail-closed có chủ
+        đích (không gửi tài liệu tới LLM khi biên PII bất định), giữ <code>from exc</code> chain để chẩn đoán.</li>
+    </ul>
+    <p><strong>Verify sau fix:</strong> <code>py_compile</code> + JSON Schema valid; <code>extractor</code> vẫn đăng ký
+      hợp lệ; <code>extract ∈ known_kinds()</code>, <code>archetype_for_op("extract")=="extractor"</code>. Không đụng
+      hành vi op cũ (additive). Không finding [P0]–[P2] tồn đọng.</p>
+  </section>
+
+</div>
+</body>
+</html>

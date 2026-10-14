@@ -1,0 +1,9 @@
+node_modules/
+dist/
+test-results/
+*.local
+.DS_Store
+
+# Playwright (lane KB E2E — xem playwright.config.ts)
+playwright-report/
+e2e/.auth/

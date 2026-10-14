@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Orchestration Runtime Review — AgentOps (2026-06)</title>
+<style>
+ :root{--bg:#fbfbfd;--fg:#1d1d1f;--muted:#6e6e73;--line:#e3e3e6;--card:#fff;--accent:#0071e3;
+   --p0:#d70015;--p1:#c93400;--p2:#b25000;--p3:#6e6e73;--ok:#1d8a4e;--chip:#f2f2f4;--code:#f5f5f7}
+ @media(prefers-color-scheme:dark){:root{--bg:#000;--fg:#f5f5f7;--muted:#98989d;--line:#2a2a2d;--card:#1c1c1e;--chip:#2a2a2d;--code:#1c1c1e;--accent:#2997ff}}
+ *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
+ .wrap{max-width:1060px;margin:0 auto;padding:60px 28px 120px}
+ h1{font-size:40px;letter-spacing:-.02em;margin:0 0 6px}h2{font-size:26px;margin:56px 0 14px;padding-top:16px;border-top:1px solid var(--line)}h3{font-size:19px;margin:30px 0 8px}
+ .sub{color:var(--muted);font-size:18px}.meta{color:var(--muted);font-size:13px;margin:16px 0 0}
+ code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:12.5px;background:var(--code);padding:1px 6px;border-radius:5px}
+ table{width:100%;border-collapse:collapse;margin:14px 0;font-size:13.5px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+ .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px;margin:14px 0}
+ .sev{font-weight:700;font-size:11px;padding:2px 8px;border-radius:20px;color:#fff;white-space:nowrap}
+ .s0{background:var(--p0)}.s1{background:var(--p1)}.s2{background:var(--p2)}.s3{background:var(--p3)}
+ .v{font-weight:700;font-size:12px;padding:3px 10px;border-radius:20px}
+ .v-cond{background:#fff4e5;color:#9a5b00}.v-no{background:#ffe5e8;color:#a3071a}.v-yes{background:#e3f6ec;color:#0f6b39}
+ @media(prefers-color-scheme:dark){.v-cond{background:#3a2a10;color:#ffcf8f}.v-no{background:#3a1418;color:#ff9aa6}.v-yes{background:#0f2e1d;color:#7fe0a6}}
+ .ok{color:var(--ok);font-weight:600}ul{padding-left:22px} .lead{font-size:17px}
+ blockquote{margin:12px 0;padding:10px 16px;border-left:3px solid var(--accent);background:var(--chip);border-radius:0 10px 10px 0}
+ .axis{display:inline-block;font-weight:700;font-size:11px;padding:1px 7px;border-radius:6px;background:var(--chip);color:var(--muted)}
+</style></head><body><div class="wrap">
+
+<h1>Orchestration Runtime Review</h1>
+<p class="sub">AgentOps — Temporal orchestration core + inter-agent mechanism: read-only deep-read, findings &amp; vision-aligned prioritization</p>
+<p class="meta">read-only review against code · review base main <code>89635a3</code> · method: 2 multi-agent deep-reads (orchestration code-read, 13 agents; vision re-investigation, 7 agents) ·
+ line numbers verified against current code where cited, else marked <code>(≈)</code> ·
+ companion: architecture-board-review-2026-06.html, data-architecture-review.html · memory: <code>project_orchestration_architecture</code>, <code>project_agentops_enterprise_vision</code></p>
+
+<div class="card" style="border-color:var(--p1);border-width:2px">
+<p style="margin:0 0 6px"><strong>VISION CORRECTION — lăng kính ưu tiên đã được sửa gốc</strong></p>
+<p class="lead" style="margin:0">Bản review này <strong>KHÔNG</strong> đánh giá platform như một <em>"finance/tax compliance tool"</em>. Đó là khung sai (owner đính chính 2× — 2026-05-22 &amp; 2026-06-09).
+Vision đúng (verify từ 6 nguồn, confidence cao): <strong>nền tảng AgentOps cấp doanh nghiệp cho TOÀN FPT Retail — một "AI assembly line"</strong>, kiến trúc <strong>core ngang + domain-pack dọc</strong>;
+finance/tax chỉ là <strong>MVP domain #0</strong>. Mục tiêu trưởng thành <strong>CASAN Cấp 1→5</strong> (hiện ~3.4 Standard+, target 5 Native) + thang ủy quyền <strong>AI Delegation L0→L5</strong> per-agent.
+"Compliance" trong scorecard = <strong>AI-governance/AI-security</strong> (NIST AI RMF, OWASP Agentic, ISO 42001, EU AI Act), không phải tuân thủ thuế. Mọi xếp hạng dưới đây neo vào lăng kính này.</p>
+</div>
+
+<h2>Tóm tắt kiến trúc orchestration</h2>
+<p class="lead">Có hai nghĩa "orchestration": <strong>design-time</strong> (LLM đề xuất đồ thị <code>{nodes, edges}</code> — bản thiết kế) và <strong>run-time</strong> (Temporal thực thi <code>WorkflowDefinition</code> đã compile). Ba engine cùng tiêu thụ một DSL (<code>services/runtime/dsl.py</code>), chỉ một là production:</p>
+<table>
+  <tr><th>Engine</th><th>File</th><th>Thực tế</th></tr>
+  <tr><td><strong>Temporal <code>RunWorkflow</code></strong></td><td><code>services/runtime/workflow.py</code></td><td><span class="v v-yes">PROD</span> — <strong>[cập nhật 2026-06-11]</strong> nay chạy <strong>true intra-run parallel frontier</strong> (<code>_run_frontier</code>, dep-filtered Kahn + <code>asyncio.gather</code>, gated <code>intra-run-parallel-frontier-v1</code>; legacy linear loop giữ verbatim cho replay) — honor <code>depends_on</code>/<code>parallel_groups</code> (P1-3 → MR-N, runtime-proven). workflow_id == run_id; mọi I/O đẩy vào <code>@activity.defn</code> để giữ deterministic. <em>(Mô tả gốc: "lặp tuần tự, không fan-out" — đã hết hiệu lực sau MR-G topo-sort + MR-N parallel.)</em></td></tr>
+  <tr><td><code>Executor</code> + <code>DAGScheduler</code></td><td><code>executor.py</code>, <code>dag_scheduler.py</code></td><td><span class="v v-cond">DEV-ONLY</span> — topo-sort + parallel frontier (prod nay cũng có qua MR-N). Prod fail-loud 503 khi Temporal unavailable (không fallback).</td></tr>
+  <tr><td><code>CrossDomainOrchestrator</code></td><td><code>cross_domain/*.py</code></td><td><span class="v v-yes">REAL</span> — <strong>[cập nhật 2026-06-11]</strong> theater ĐÃ KẾT THÚC (P1-5 → MR-P): fabricated <code>_execute_and_persist</code> bị XOÁ; <code>mode='simulated'</code> (default) KHÔNG persist gì; <code>mode='real'</code> compile thành <code>WorkflowDefinition</code> thật rồi start <code>RunWorkflow</code> thật trên worker; tenant load-bearing qua <code>enforce_cross_domain_access</code>. <em>(Mô tả gốc: "THEATER — ghi hardcode succeeded" — đã hết hiệu lực.)</em></td></tr>
+</table>
+
+<h3>Agents gọi nhau như thế nào</h3>
+<p>Handoff = <strong>cạnh tĩnh của một DAG</strong> chốt tại activate (<code>step.depends_on</code>), KHÔNG phải dynamic supervisor/router, KHÔNG phải LLM tool-call handoff. Output→input qua một <strong>"blackboard" dict dùng chung</strong>: sau mỗi step, output ghi <code>vars_[step_id]</code> + flatten từng key (setdefault); step kế resolve input qua chuỗi <code>${ref}</code>. Wiring tạo tại <code>ai/spec_workflow.py::build_workflow_definition</code> (edges→depends_on, name-based binding). Persona <code>display_name</code> ("An Quang"…) chỉ là presentation; <code>agent_id</code>/<code>capability_id</code> là khóa binding. <code>AgentRouter.select</code> chọn <em>implementation cho 1 capability</em> — KHÔNG chọn node kế tiếp. LangGraph dead ở runtime (<code>_adapter_type</code> hardcode <code>activity</code>).</p>
+
+<h2>Lăng kính ưu tiên (thay cho "compliance")</h2>
+<table>
+  <tr><th>Trục</th><th>Nghĩa</th></tr>
+  <tr><td><span class="axis">a · CORE</span></td><td>Correctness / reliability / multi-tenant / observability của <strong>runtime ngang dùng chung</strong> mọi domain. Lỗi ở đây nhân lên trên toàn bộ vertical.</td></tr>
+  <tr><td><span class="axis">b · CASAN</span></td><td>Autonomy/maturity: HITL đáng tin, auditability, <strong>autonomy thật chứ không theater</strong>. Điều kiện để leo Cấp 4→5 và kích hoạt delegation L3+.</td></tr>
+  <tr><td><span class="axis">c · THROUGHPUT</span></td><td>Luận điểm assembly-line: tốc độ = moat ("16M concurrent logic streams"). Engine phải song song hoá + cô lập tải.</td></tr>
+</table>
+
+<h2 style="color:#0f6b39">✅ Status — 2026-06-11 (100% CLOSED · runtime-proven)</h2>
+<p>Đây là review <em>seed</em> (precursor của board review). Toàn bộ finding ở đây đã được board review hợp nhất, <strong>re-verify LIVE trên code, FIX qua 8 MR (A–H), rồi ĐÓNG NỐT phần residual qua wave MR-J … MR-Q</strong> — xem bảng chi tiết tại <code>docs/architecture/orchestrator-architecture-board-review-2026-06.html</code> §"Remediation Status — 2026-06-11" + spec <code>docs/specs/orchestration-core-prod-execution-fixes.html</code> (Session 2026-06-11 closure).</p>
+<ul>
+  <li><strong>FIXED (block-ship + correctness):</strong> ai_generated/noop chạy trên Temporal (MR-A) · scheduled-run + tenant runs row (MR-B) · namespace (MR-C) · cache data-loss (MR-D) · risk-gating + deny-default + policy_decisions Postgres (MR-E) · approval idempotency + no-wedge + cancel-clobber (MR-F) · topo-sort fan-in (MR-G) · governance_gate enforce parity (MR-H). Deployed local k8s, pods 1/1, /health 200; determinism replay GREEN.</li>
+  <li><strong style="color:#0f6b39">CÒN LẠI: KHÔNG CÒN (ALL CLOSED).</strong> Mọi item từng là "remaining" nay đã đóng: cross-domain theater <strong>ĐÃ KẾT THÚC</strong> — fabricated <code>_execute_and_persist</code> bị XOÁ, <code>mode='simulated'</code> không persist, <code>mode='real'</code> chạy <code>RunWorkflow</code> thật (P1-5 → <strong>MR-P</strong>) · fetch-step routing sang fetch-queue đã wire (P1-9 → <strong>MR-N</strong>, gated, flag default OFF) · scheduled-fetch service-session (F-1 → <strong>MR-O</strong>) · cache fidelity / evidence_refs (P0-5 residual → <strong>MR-M</strong>) · P2/P3 cleanup — <code>_task_id</code> (P2-1) + live <code>attempt</code> (P2-3) + single-write <code>run_steps</code> (P3-2) + namespaced/fail-loud <code>${ref}</code> (P3-3) + DSL vocab (P2-2) → <strong>MR-M/MR-N</strong>. Phần coverage "no real E2E" cũng đóng bởi <strong>MR-Q</strong> (7 proofs trên real <code>WorkflowEnvironment</code>, hard-fail flag). 2 test fail là PRE-EXISTING (không do remediation), không phải remediation gap.</li>
+  <li><strong>Independent final gate (2026-06-11):</strong> 30 findings → 29 closed + 1 refuted (REF-1 langgraph by-design), ZERO open; 20 runtime-proven trên real <code>WorkflowEnvironment</code>. Xem §"Reviewer Log — Pass 2026-06-11" cuối tài liệu này.</li>
+</ul>
+
+<h2>Consolidated findings (re-ranked theo vision đúng)</h2>
+<table>
+  <tr><th>Rank</th><th>Finding</th><th>Trục</th><th>WHY + evidence</th><th>Status</th></tr>
+  <tr>
+    <td><span class="sev s0">P0</span><br>F1</td>
+    <td><strong>Temporal governance gate KHÔNG enforce.</strong> Trên prod engine <code>policy_evaluate</code> chỉ <em>ghi</em> PolicyDecision; không tự chặn <code>deny</code>/escalate. An toàn chỉ dựa convention "side-effect nằm sau approval step". In-process executor thì enforce thật (<code>_handle_governance_gate</code>) → engine-parity gap.</td>
+    <td><span class="axis">b</span> <span class="axis">a</span></td>
+    <td><strong>Autonomy theater = chí mạng cho CASAN.</strong> Cả thang L0–L5 lẫn leo Cấp 4/5 đứng trên giả định "gate chặn được hành động". Defect nằm trong chính lõi ngang → phá lời hứa control-plane của <em>mọi</em> domain; vi phạm fail-closed. <code>workflow.py:403-426 (≈)</code></td>
+    <td><strong style="color:#0f6b39">FIXED</strong> (board P1-2) — MR-H base; <span class="ok">runtime-proven</span> MR-Q <code>test_proof_governance_deny.py</code> (deny → non-retryable <code>GOVERNANCE_DENIED</code>, run FAILED, protected step never ran, real <code>policy_decisions</code> row)</td>
+  </tr>
+  <tr>
+    <td><span class="sev s0">P0</span><br>F2</td>
+    <td><strong>Scheduled/cron runs bypass <code>store.create_run</code>.</strong> <code>ScheduleActionStartWorkflow("RunWorkflow", args=[run_id="scheduled_*", …])</code> dispatch thẳng khi cron fire → không có <code>runs</code> row (<code>set_run_status</code> UPDATE match 0 dòng), không tenant-stamp, không session-bind mà <code>start_run</code> làm.</td>
+    <td><span class="axis">a</span> <span class="axis">b</span></td>
+    <td><strong>Thủng tenant-isolation + audit cho TOÀN BỘ chế độ tự vận hành</strong> (Autopilot — chính thứ Cấp 5 bán). Tenant là invariant bất biến của lõi (JWT chain, server-authoritative). Leak/mất-audit ở đây nhân trên mọi domain × mọi tenant. <code>routes_workflows.py:353-365</code></td>
+    <td><strong style="color:#0f6b39">FIXED</strong> (board P0-2/P0-3) — MR-B base; <span class="ok">runtime-proven</span> MR-Q <code>test_proof_scheduled_run.py</code> (two firings → two distinct tenant-stamped <code>runs</code> rows via <code>store.create_run</code>, <code>run.created</code> audit, tenant-scoped <code>list_runs</code> visibility). F-1 scheduled-fetch session → MR-O</td>
+  </tr>
+  <tr>
+    <td><span class="sev s1">P1</span><br>F3</td>
+    <td><strong>CrossDomainOrchestrator ghi fake <code>succeeded</code>.</strong> <code>enterprise_service._execute_and_persist</code> INSERT <code>agent_invocations</code> succeeded (started==finished), KHÔNG gọi AgentRuntime/activity/LLM. FE chỉ render accountability graph. <strong>[cập nhật 2026-06-11]</strong> đã hết — xem Status.</td>
+    <td><span class="axis">b</span> <span class="axis">c</span></td>
+    <td><strong>Cross-domain orchestration (≥3 domain/1 workflow) = năng lực ĐỊNH NGHĨA Cấp 5</strong> (roadmap §5). <strong style="color:#0f6b39">Theater ĐÃ KẾT THÚC (past tense):</strong> sau MR-P, đường này compile thành <code>WorkflowDefinition</code> thật và delegate sang <code>RunWorkflow</code> thật — <code>mode='simulated'</code> không persist, <code>mode='real'</code> start worker. Yêu cầu "xây thật, cấm vá" đã được đáp ứng. <code>cross_domain/enterprise_service.py</code></td>
+    <td><strong style="color:#0f6b39">FIXED</strong> (board P1-5) — MR-P (với D2); <code>_execute_and_persist</code> XOÁ; <code>test_cross_domain_enterprise</code> + <code>test_cross_domain_rbac</code> (31 passed)</td>
+  </tr>
+  <tr>
+    <td><span class="sev s1">P1</span><br>F6</td>
+    <td><strong>Temporal chạy steps TUẦN TỰ, bỏ qua <code>parallel_groups</code>.</strong> <code>orchestration_designer</code> emit <code>parallel_groups</code> nhưng <code>RunWorkflow.run</code> loop tuần tự không khai thác; parallel chỉ có ở <code>DAGScheduler</code> (dev-only).</td>
+    <td><span class="axis">c</span> <span class="axis">a</span></td>
+    <td><strong>Đánh thẳng luận điểm tốc độ = moat.</strong> Parity gap design↔runtime; throughput của <em>mọi</em> domain bị giới hạn. Không P0 vì correctness vẫn đúng (chỉ chậm). <code>workflow.py:350 (≈)</code> · <code>dag_scheduler.py</code></td>
+    <td><strong style="color:#0f6b39">FIXED</strong> (board P1-3) — MR-G topo-sort base + MR-N true parallel frontier (<code>_run_frontier</code>); <span class="ok">runtime-proven</span> MR-Q <code>test_proof_parallel.py</code> (mutual-rendezvous — chỉ pass dưới true concurrency)</td>
+  </tr>
+  <tr>
+    <td><span class="sev s2">P2</span><br>F5</td>
+    <td><strong>Worker không khai báo concurrency/queue isolation.</strong> <code>Worker(client, task_queue, workflows, activities)</code> — không <code>max_concurrent_activities</code>/poller (SDK default 100), không tách task queue giữa fetch 2h và control-plane 30s.</td>
+    <td><span class="axis">c</span> <span class="axis">a</span></td>
+    <td>Khi assembly-line scale, fetch dài bóp nghẹt activity điều phối ngắn → đói tài nguyên xuyên domain. P2 vì tuning/capacity, chưa gây sai/mất dữ liệu. <code>worker.py:300-312</code></td>
+    <td><strong style="color:#0f6b39">FIXED</strong> (board P1-9) — MR-N: worker concurrency bounded (<code>worker.py:436</code>) + fetch-step routing sang fetch-queue (gated, flag OFF); <code>test_fetch_queue_routing</code> (34 passed, two-queue WorkflowEnvironment)</td>
+  </tr>
+  <tr>
+    <td><span class="sev s2">P2</span><br>F4</td>
+    <td><strong>Cancel status divergence.</strong> API ghi DB <code>cancelled</code>; run-level <code>except Exception</code> bắt <code>CancelledError</code> injected → <code>set_run_status(failed)</code> có thể đè ngược <code>cancelled</code>.</td>
+    <td><span class="axis">a</span></td>
+    <td>Tính toàn vẹn observability của lõi (kill-switch là primitive control-plane L0–L5). Sai trạng thái làm nhiễu audit/metrics nhưng không phá execution → P2. <code>workflow.py:352 (≈)</code></td>
+    <td><strong style="color:#0f6b39">CONFIRMED + FIXED</strong> (board P3-1) — production fix MR-F (commit <code>5745b6f</code>: <code>except CancelledError</code> caught FIRST + store terminal guard); <span class="ok">runtime-proven</span> MR-Q <code>test_proof_cancel.py</code> (cancel stays <code>cancelled</code>). Không còn SUSPECTED</td>
+  </tr>
+  <tr>
+    <td><span class="sev s3">P3</span><br>F7</td>
+    <td><strong>LangGraph dead code + dep nặng không dùng.</strong> <code>LanggraphAdapter</code> đăng ký nhưng <code>_adapter_type</code> hardcode <code>activity</code>; <code>MappingAgent</code> StateGraph chỉ test gọi. <code>langgraph&gt;=0.2.0</code> chưa exercise ở runtime. <strong>[cập nhật 2026-06-11]</strong> phần "dep không dùng" đã bị BÁC BỎ — xem Status.</td>
+    <td><span class="axis">a</span> (code health)</td>
+    <td>Không đe doạ vision; thuần debt/bloat (attack surface + build time). Dọn khi tiện theo guardrail "No dead dependency".</td>
+    <td><strong style="color:#0f6b39">PARTIALLY REFUTED (REF-1)</strong> — gate xác nhận <code>mapping_agent.py:166</code> import + compile + invoke <code>StateGraph</code> THẬT lúc runtime (<code>:207</code>); <code>langgraph&gt;=0.2.0</code> khai báo ở <code>requirements.txt:27</code> → <strong>PHẢI GIỮ dependency</strong>. Chỉ đường dispatch <code>LanggraphAdapter</code> là dead (optional cleanup, không bắt buộc)</td>
+  </tr>
+</table>
+
+<h2>Cái gì DỊCH CHUYỂN vs xếp hạng "compliance" (đã loại)</h2>
+<ul>
+  <li><strong>F1 vọt lên P0 đỉnh.</strong> Dưới lăng kính compliance dễ tha ("đã có approval step phía sau"); dưới lăng kính đúng nó là <em>autonomy theater</em> — phá chính tiền đề L0–L5/CASAN. Defect của lõi ngang, không phải domain finance.</li>
+  <li><strong>F2 lên P0 ngang F1.</strong> Không phải "edge case của cron" mà thủng tenant-isolation + audit cho toàn bộ Autopilot (sản phẩm Cấp 5).</li>
+  <li><strong>F3 &amp; F6 lên P1.</strong> Không phải "tính năng tương lai": F3 là năng lực định nghĩa Cấp 5 (cấm theater); F6 là chính luận điểm throughput. Cả hai là parity gap design↔runtime.</li>
+  <li><strong>F5, F4 xuống P2; F7 P3.</strong> Không đụng correctness/tenant/autonomy ngay — capacity (F5), observability-accuracy (F4), debt (F7).</li>
+</ul>
+
+<h2>Sequence khuyến nghị (plan-first)</h2>
+<div class="card">
+<ol>
+  <li><strong>VERIFY trước (rẻ, tránh band-aid):</strong> chỉ còn <strong>F4</strong> — viết test inject <code>CancelledError</code> vào <code>RunWorkflow.run</code> + assert DB cuối là <code>cancelled</code> không bị <code>set_run_status(failed)</code> đè. F1/F2/F5/F6 đã confirmed tận file:line → vào thẳng spec.</li>
+  <li><strong>Spec</strong> 1 file <code>docs/specs/orchestration-core-parity-&lt;slug&gt;.html</code> — gộp 7 findings thành "Horizontal-Core Orchestration Parity &amp; Trust", §Requirements chia theo 3 trục, 3 approval gate out-of-band. §Design dùng <strong>Context7</strong> verify Temporal Python SDK mới nhất (<code>workflow.patched</code>, <code>Worker(max_concurrent_activities=…)</code>, multi-task-queue, <code>ApplicationError</code>).</li>
+  <li><strong>Branch→MR theo rủi ro</strong> (mỗi MR trace 1 requirement; branch→MR→merge không commit thẳng main; §6 secret-scan trước commit):
+    <ul>
+      <li><strong>MR1 (P0): F1+F2</strong> — <code>governance_gate</code> branch self-enforcing trên Temporal (deny/escalate, gated bằng <code>workflow.patched</code> giữ determinism) + route mọi scheduled fire qua <code>create_run</code> (runs row + tenant-stamp + session-bind).</li>
+      <li><strong>MR2 (P1): F6</strong> — đưa topo-sort/parallel-frontier vào <code>RunWorkflow</code>, khai thác <code>parallel_groups</code> (giữ per-step governance/audit/tenant).</li>
+      <li><strong>MR3 (P1): F3</strong> — wire CrossDomain chạy AgentRuntime/activity thật, bỏ fake-succeeded; FE POST thật.</li>
+      <li><strong>MR4 (P2): F5+F4</strong> — set <code>max_concurrent_activities</code> + tách task queue (fetch dài vs control-plane); sửa cancel clobber.</li>
+      <li><strong>MR5 (P3): F7</strong> — gỡ LangGraph adapter dead code + drop dependency.</li>
+    </ul>
+  </li>
+  <li><strong>Consolidate:</strong> đọc lại spec, check từng deliverable ✅/❌ (E2E: scheduled run thật ra <code>runs</code> row + audit; governance deny thật chặn; cross-domain run thật có invocations thật), spawn senior reviewer (Opus 4.8) + tech-freshness (Context7) theo §5.</li>
+</ol>
+</div>
+
+<h2>Load-bearing files</h2>
+<table>
+  <tr><th>File</th><th>Liên quan</th></tr>
+  <tr><td><code>services/runtime/workflow.py</code></td><td>F1 (<code>:403-426 (≈)</code> gate không enforce), F6 (<code>:350 (≈)</code> loop tuần tự), F4 (<code>:352 (≈)</code> except run-level)</td></tr>
+  <tr><td><code>services/api/routes_workflows.py</code></td><td>F2 (<code>:353-365</code> <code>ScheduleActionStartWorkflow</code> bypass <code>create_run</code>)</td></tr>
+  <tr><td><code>services/runtime/worker.py</code></td><td>F5 (<code>:300-312</code> <code>Worker(...)</code> không concurrency/queue isolation)</td></tr>
+  <tr><td><code>services/runtime/cross_domain/enterprise_service.py</code></td><td>F3 (<code>:137-177 (≈)</code> fake <code>succeeded</code>)</td></tr>
+  <tr><td><code>services/runtime/dag_scheduler.py</code> · <code>executor.py</code></td><td>F6 (parallel chỉ tồn tại ở đây — dev-only path)</td></tr>
+  <tr><td><code>services/runtime/agents/runtime_adapters.py</code></td><td>F7 (<code>LanggraphAdapter</code> dead — <code>_adapter_type</code> hardcode <code>activity</code>)</td></tr>
+  <tr><td><code>services/runtime/ai/spec_workflow.py</code></td><td>Inter-agent wiring (edges→depends_on, <code>${ref}</code> binding)</td></tr>
+</table>
+
+<h2>References</h2>
+<ul>
+  <li>Vision: <code>docs/architecture/the-ai-assembly-line-strategic-imperatives-for-ceos.pdf</code>, <code>Phương-pháp-luận-FPT-CASAN…pdf</code>, <code>agentops-casan-roadmap-to-level-5.pdf</code> (p.9 §1.5 delegation L0–L5, p.27 §5 Cấp 5), <code>agentops-casan-readiness-scorecard.pdf</code>, <code>agentops-technical-architecture.pdf</code> (§1.1 p.4 core-ngang/domain-pack).</li>
+  <li>Companion: <code>architecture-board-review-2026-06.html</code> (đã ghi nhận engine divergence + silent-fallback, đóng !69), <code>data-architecture-review.html</code>.</li>
+  <li>Related spec (cần wire thật cho F3): <code>docs/specs/enterprise-orchestration-cross-domain.html</code>.</li>
+  <li>Memory: <code>project_orchestration_architecture</code>, <code>project_agentops_enterprise_vision</code>, <code>project_multi_tenant_chains</code>.</li>
+</ul>
+<p class="meta">Synthesized from 2 multi-agent deep-reads (orchestration code-read: 13 agents; vision re-investigation: 7 agents). Confirmed findings cited to current file:line; <code>(≈)</code> = derived from a slightly stale snapshot (~+74 lines), structure verified.</p>
+
+<h2 style="color:#0f6b39">Reviewer Log — Pass 2026-06-11 (append-only · closure)</h2>
+<p class="meta">Append-only per CLAUDE.md §2.2. This entry records closure of the 7 runtime findings (F1–F7) against the merged code. The original finding text above is preserved verbatim; only the Status cells + present-tense "theater"/"sequential" framing were updated to past tense.</p>
+
+<div class="card" style="border-color:var(--ok)">
+<h3 style="margin-top:0">F1–F7 → board IDs → closing MR</h3>
+<table>
+  <tr><th>This doc</th><th>Board ID</th><th>Status</th><th>Closing MR + proof</th></tr>
+  <tr><td>F1 governance gate not enforced</td><td>P1-2</td><td><strong style="color:#0f6b39">FIXED</strong></td><td>MR-H base; <span class="ok">runtime-proven</span> MR-Q <code>test_proof_governance_deny.py</code></td></tr>
+  <tr><td>F2 scheduled runs bypass create_run</td><td>P0-2/P0-3</td><td><strong style="color:#0f6b39">FIXED</strong></td><td>MR-B base; <span class="ok">runtime-proven</span> MR-Q <code>test_proof_scheduled_run.py</code>; F-1 fetch-session → MR-O</td></tr>
+  <tr><td>F3 cross-domain fake succeeded (theater)</td><td>P1-5</td><td><strong style="color:#0f6b39">FIXED</strong></td><td>MR-P — <code>_execute_and_persist</code> DELETED; simulated persists nothing, real starts <code>RunWorkflow</code>; static + 31 passed</td></tr>
+  <tr><td>F6 Temporal sequential, ignores parallel_groups</td><td>P1-3</td><td><strong style="color:#0f6b39">FIXED</strong></td><td>MR-G topo-sort + MR-N true parallel; <span class="ok">runtime-proven</span> MR-Q <code>test_proof_parallel.py</code></td></tr>
+  <tr><td>F5 worker no concurrency/queue isolation</td><td>P1-9</td><td><strong style="color:#0f6b39">FIXED</strong></td><td>MR-N — bounded concurrency + fetch-queue routing (gated, flag OFF); 34 passed</td></tr>
+  <tr><td>F4 cancel status clobbered to failed</td><td>P3-1</td><td><strong style="color:#0f6b39">CONFIRMED + FIXED</strong></td><td>production fix MR-F (commit <code>5745b6f</code>); <span class="ok">runtime-proven</span> MR-Q <code>test_proof_cancel.py</code> — no longer SUSPECTED</td></tr>
+  <tr><td>F7 langgraph "dead dep, remove"</td><td>REF-1</td><td><span class="tag" style="background:var(--chip);color:var(--muted)">REFUTED</span></td><td>langgraph genuinely used at runtime (<code>mapping_agent.py:166/207</code>, declared <code>requirements.txt:27</code>) — dependency KEPT; only the adapter dispatch path is dead</td></tr>
+</table>
+
+<h3>Independent final-gate verdict</h3>
+<p>The 7 findings here were consolidated into the board review and closed by the original wave (MR-A … MR-H) plus the closure wave <strong>MR-J … MR-Q</strong>. A 4-verifier + critic workflow re-read every finding against the merged code (file:line evidence + MR + <code>runtime_proven</code> flag) and ran the MR-Q harness live: <strong style="color:#0f6b39">30 findings → 29 closed + 1 refuted (REF-1 / F7, by-design), ZERO open; 20 runtime-proven on a real <code>temporalio WorkflowEnvironment</code></strong> (MR-Q, 7 proofs, <code>AGENTOPS_PROOF_REQUIRE_TEMPORAL=1</code> = HARD FAIL on missing binary → cannot silently skip; verified 7 passed + 134 supporting). The "no real E2E" coverage caveat the seed/board carried is therefore CLOSED. Full per-finding table + the 8-MR ledger: <code>docs/architecture/orchestrator-architecture-board-review-2026-06.html</code> §"Remediation Status — 2026-06-11" and the SDD <code>docs/specs/orchestration-core-prod-execution-fixes.html</code> §"Session 2026-06-11 closure".</p>
+</div>
+
+</div></body></html>

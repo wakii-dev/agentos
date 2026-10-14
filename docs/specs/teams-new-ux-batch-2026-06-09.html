@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>SDD — Teams/New UX Batch 2026-06-09</title>
+<style>
+ :root{--bg:#fbfbfd;--fg:#1d1d1f;--muted:#6e6e73;--line:#e3e3e6;--card:#fff;--accent:#0071e3;--ok:#1d8a4e;--warn:#c93400;--p1:#c93400;--code:#f5f5f7;--tag-bg:#e8f0fe;--tag-fg:#1a56db;--tag-ok:#e3f6ec;--tag-ok-fg:#0f6b39;--tag-warn:#fff3e0;--tag-warn-fg:#c45e00;--tag-neutral:#efefef;--tag-neutral-fg:#4a4a4a}
+ @media(prefers-color-scheme:dark){:root{--bg:#000;--fg:#f5f5f7;--muted:#98989d;--line:#2a2a2d;--card:#1c1c1e;--code:#1c1c1e;--accent:#2997ff;--tag-bg:#1a2a4a;--tag-fg:#6ea8fe;--tag-ok:#0d2e1c;--tag-ok-fg:#4cd786;--tag-warn:#2e1800;--tag-warn-fg:#f9a825;--tag-neutral:#2a2a2d;--tag-neutral-fg:#aaa}}
+ *{box-sizing:border-box}
+ body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+ .wrap{max-width:1040px;margin:0 auto;padding:56px 28px 120px}
+ h1{font-size:38px;letter-spacing:-.025em;margin:0 0 6px;font-weight:700}
+ h2{font-size:22px;font-weight:700;margin:52px 0 14px;padding-top:16px;border-top:1.5px solid var(--line);letter-spacing:-.01em}
+ h3{font-size:16px;font-weight:700;margin:28px 0 8px;color:var(--fg)}
+ h4{font-size:14px;font-weight:600;margin:18px 0 4px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+ .sub{color:var(--muted);font-size:19px;font-weight:400;line-height:1.4;margin:4px 0 0}
+ .meta{color:var(--muted);font-size:13px;margin:14px 0 0}
+ p{margin:6px 0 10px}
+ code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:12.5px;background:var(--code);padding:1px 6px;border-radius:5px}
+ pre{background:var(--code);padding:14px 16px;border-radius:10px;overflow:auto;font-size:12.5px;line-height:1.5;margin:10px 0}
+ table{width:100%;border-collapse:collapse;margin:14px 0;font-size:13.5px}
+ th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+ th{color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+ tr:last-child td{border-bottom:none}
+ .req{font-weight:700;color:var(--accent)}
+ ul,ol{padding-left:22px;margin:6px 0 10px}
+ li{margin:3px 0}
+ blockquote{margin:14px 0;padding:12px 18px;border-left:3px solid var(--accent);background:var(--code);border-radius:0 10px 10px 0;font-size:14.5px}
+ .tag{display:inline-block;font-size:11px;font-weight:600;padding:2px 9px;border-radius:20px;letter-spacing:.02em}
+ .tag-planned{background:var(--tag-bg);color:var(--tag-fg)}
+ .tag-inprogress{background:var(--tag-warn);color:var(--tag-warn-fg)}
+ .tag-shipped{background:var(--tag-ok);color:var(--tag-ok-fg)}
+ .tag-s{background:var(--tag-neutral);color:var(--tag-neutral-fg)}
+ .decision{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:10px 0}
+ .decision-label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:4px}
+ .decision-taken{font-size:14px;font-weight:600;color:var(--fg);margin:2px 0 4px}
+ .decision-rationale{font-size:13px;color:var(--muted);margin:0}
+ .section-task{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 26px;margin:22px 0}
+ .open-q{border-left:3px solid var(--warn);background:var(--code);border-radius:0 8px 8px 0;padding:8px 14px;margin:6px 0;font-size:13.5px}
+ .legend{display:flex;gap:16px;flex-wrap:wrap;margin:16px 0}
+ .legend-item{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+ .group-block{border:1px solid var(--line);border-radius:12px;padding:18px 22px;margin:16px 0;background:var(--card)}
+ .group-title{font-size:15px;font-weight:700;margin:0 0 6px}
+ .checklist li{list-style:none;padding-left:0}
+ .checklist li::before{content:"\2610 ";color:var(--muted)}
+ hr.task-sep{border:none;border-top:1px solid var(--line);margin:36px 0}
+ .file-path{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:12px;background:var(--code);padding:2px 8px;border-radius:5px;display:inline-block;margin:1px 0}
+</style>
+</head><body><div class="wrap">
+
+<h1>Teams/New UX Batch — 2026-06-09</h1>
+<p class="sub">6 bug/UX fixes cho luồng tạo đội (teams/new) + lỗi điều hướng trắng trang — FPT Retail AgentOps</p>
+<p class="meta">slug <code>teams-new-ux-batch-2026-06-09</code> · created 2026-06-09 · stack: FastAPI + Temporal + Postgres (BE) · React 19 + Vite 6 + react-router 6 + react-intl (FE) · tenant boundary = Keycloak JWT <code>chain</code> claim · autonomous execution authorized — quyết định ghi tại đây cho review buổi sáng</p>
+
+<div class="legend">
+  <div class="legend-item"><span class="tag tag-planned">Planned</span> chưa bắt đầu</div>
+  <div class="legend-item"><span class="tag tag-inprogress">In progress</span> đang thực thi</div>
+  <div class="legend-item"><span class="tag tag-shipped">Shipped</span> MR merged, deployed</div>
+</div>
+
+<h2>Changelog</h2>
+<ul>
+  <li><b>2026-06-09</b> — Spec tạo. Investigation 7-agent hoàn tất (root-cause cả 6 issue + map backend spine). Context7 verify: Vite <code>vite:preloadError</code> (stale-chunk recovery chính thức) + React 19 error boundary (class component vẫn là cơ chế chuẩn).</li>
+</ul>
+
+<h2>Context</h2>
+<p>User báo 6 vấn đề sau khi dùng platform thực tế. Tất cả nằm ở FE-heavy nhưng 3 issue cần thay đổi backend (persistence/audit, schedule_mode, tool metadata). Gom thành 3 nhóm ship tuần tự (tránh write-conflict trên <code>TeamCreation.tsx</code> + i18n):</p>
+<ul>
+  <li><b>Group N</b> (Navigation) — Issue 1: trắng trang khi navigate.</li>
+  <li><b>Group T</b> (Teams lifecycle) — Issue 2 (step 1 file optional + audit), Issue 3 (step 5 sửa lịch chạy), Issue 4 (chế độ chạy thủ công).</li>
+  <li><b>Group P</b> (Proposal UX) — Issue 5 (tool picker thân thiện tiếng Việt), Issue 6 (chi tiết xử lý data của agent rõ ràng + sửa được).</li>
+</ul>
+<p>Tham chiếu: <code>[[project_overnight_batch]]</code> (batch trước trên cùng các file), <code>[[project_teams_new_graph_invalid_bug]]</code>, <code>[[project_agent_personas_an_names]]</code>.</p>
+
+<h2>Status Table</h2>
+<table>
+  <thead><tr><th>Group</th><th>Issues</th><th>Scope</th><th>Status</th><th>MR</th></tr></thead>
+  <tbody>
+    <tr><td><b>N</b> · Navigation</td><td>1</td><td>ErrorBoundary + vite:preloadError reload-once + route-reset</td><td><span class="tag tag-shipped">Shipped</span></td><td>!106</td></tr>
+    <tr><td><b>G</b> · Guardrail gate</td><td>—</td><td>local pre-commit gate (secret+PII staged-diff, all filetypes, diff-scoped health) — user-requested option A</td><td><span class="tag tag-shipped">Shipped</span></td><td>!107</td></tr>
+    <tr><td><b>T</b> · Teams lifecycle</td><td>2, 3, 4</td><td>step1 OR-gate + audit · step5 editable schedule · manual mode (schedule_mode)</td><td><span class="tag tag-shipped">Shipped</span></td><td>!108</td></tr>
+    <tr><td><b>P</b> · Proposal UX</td><td>5, 6</td><td>tool picker tiếng Việt + nhóm · agent operations rõ ràng + editable</td><td><span class="tag tag-shipped">Shipped</span></td><td>!109</td></tr>
+  </tbody>
+</table>
+<p><b>Group G (option A — local guardrail gate, user-requested 2026-06-09):</b> consolidated the two conflicting pre-commit hooks into ONE active gate (<code>core.hooksPath=.githooks</code>) that scans the staged diff on-machine BEFORE commit/MR/push: <code>scripts/secret-scan.sh</code> (§6.3.1 catalog + PII, new-file full-content + added-lines, whitelist, bash 3.2, 30-assertion selftest) always; <code>eslint --quiet</code> diff-scoped on staged UI files (errors-only — no lock-out from pre-existing repo debt); <code>lint-guardrails.sh --staged</code> for .py (new violation = BLOCK, pre-existing = WARN); proto-drift when prototypes touched. Dead-hook footgun removed. Review caught a P0 (placeholder heuristic downgraded real keys to INFO); dogfood caught a path-substring false-negative (<code>latest_sync.py</code> matched <code>*test_*.py</code>) — both fixed + regression-guarded. MR !107.</p>
+
+<h2>Requirements</h2>
+
+<h3>R-1 · Sửa lỗi trắng trang khi điều hướng (Issue 1)</h3>
+<p><span class="req">AC-1.1</span> Khi một lazy chunk import lỗi (stale-chunk 404 sau deploy, network) hoặc một page throw lúc render, app KHÔNG được unmount toàn bộ → trắng trang.</p>
+<p><span class="req">AC-1.2</span> Stale-chunk: tự reload trang MỘT lần (guard chống loop bằng sessionStorage), người dùng không phải bấm refresh thủ công.</p>
+<p><span class="req">AC-1.3</span> Lỗi render khác: hiển thị fallback tiếng Việt (tiêu đề + mô tả + nút "Tải lại trang"), không trắng trang.</p>
+<p><span class="req">AC-1.4</span> Khi điều hướng sang route khác, error state reset (không kẹt fallback).</p>
+
+<h3>R-2 · Step 1: file là tùy chọn, mô tả đủ điều kiện, lưu cho audit (Issue 2)</h3>
+<p><span class="req">AC-2.1</span> Nút "Phân tích" enable khi (có file) HOẶC (mô tả không rỗng sau trim) — KHÔNG bắt buộc file. Chỉ block khi cả hai đều rỗng (tên đội vẫn bắt buộc).</p>
+<p><span class="req">AC-2.2</span> Quy trình đơn giản: user chỉ gõ mô tả, không cần file, vẫn đi tiếp được.</p>
+<p><span class="req">AC-2.3</span> Cả file (metadata) lẫn mô tả gõ tay được lưu vào session draft + ghi audit event (input_sources: file bool, file_name, typed_description_present) để truy vết sau.</p>
+
+<h3>R-3 · Step 5: sửa được lịch chạy sau khi hoàn thành (Issue 3)</h3>
+<p><span class="req">AC-3.1</span> Sau khi activate, màn hình hoàn thành KHÔNG chỉ hiển thị "Đã giao việc cho đội!" — phải có chỗ xem + chỉnh lịch chạy (mode + biểu thức lịch).</p>
+<p><span class="req">AC-3.2</span> Lưu lịch mới qua endpoint cập nhật schedule có sẵn (<code>PUT /v1/workflows/{id}/schedule</code>), parse ngôn ngữ tự nhiên ở backend (KHÔNG parse cron ở client).</p>
+
+<h3>R-4 · Step 5: chế độ chạy thủ công (Issue 4)</h3>
+<p><span class="req">AC-4.1</span> Step 5 cho chọn "Thủ công (chạy khi yêu cầu)" — không cần nhập lịch; activate thành công không có cron, không tạo Temporal schedule.</p>
+<p><span class="req">AC-4.2</span> Workflow manual-only vẫn trigger được từ trang công việc (run-now). UI surface rõ trạng thái "Chỉ chạy thủ công" vs "Đã lên lịch".</p>
+<p><span class="req">AC-4.3</span> Đổi qua lại auto ⇄ manual sau activate: auto→manual pause/gỡ Temporal schedule; manual→auto tạo lại schedule khi có cron.</p>
+
+<h3>R-5 · Tool picker thân thiện tiếng Việt (Issue 5)</h3>
+<p><span class="req">AC-5.1</span> Tool picker ở trang đề xuất hiển thị tên + mô tả tiếng Việt thân thiện, nhóm theo category; KHÔNG còn liệt kê ID kỹ thuật tiếng Anh dạng monospace làm nhãn chính.</p>
+<p><span class="req">AC-5.2</span> ID kỹ thuật chỉ còn là chi tiết phụ (tooltip / dòng nhỏ). Không có tool nào hiện nhãn thuần tiếng Anh khi UI đang tiếng Việt.</p>
+
+<h3>R-6 · Chi tiết xử lý data của agent rõ ràng + sửa được (Issue 6)</h3>
+<p><span class="req">AC-6.1</span> Trên thẻ agent ở trang đề xuất, hiển thị danh sách "Thao tác" dạng câu tiếng Việt cụ thể (vd: "lấy cột A + cột B", "xoá cột D", "làm sạch ô trống") thay vì chỉ mission chung chung.</p>
+<p><span class="req">AC-6.2</span> Mỗi thao tác có thể chỉnh sửa được (sửa mô tả) và lưu vào spec của agent.</p>
+<p><span class="req">AC-6.3</span> Nếu agent_spec thiếu (LLM lag) → degrade nhẹ (ẩn section), không vỡ trang.</p>
+
+<h2>Design</h2>
+
+<h3>Design N · ErrorBoundary + stale-chunk recovery</h3>
+<p><b>Root cause:</b> <span class="file-path">services/ui/src/App.tsx</span> bọc mọi page <code>React.lazy</code> chỉ trong <code>Suspense</code> — KHÔNG có ErrorBoundary nào trong toàn UI (grep = 0). Lazy import lỗi / page throw → propagate không ai bắt → React unmount cả cây → trắng trang. Reload thủ công nạp lại <code>index.html</code> nên hồi phục.</p>
+<p><b>Fix (2 lớp phòng thủ):</b></p>
+<ol>
+  <li><b>Lớp 1 — preloadError</b> trong <span class="file-path">services/ui/src/main.tsx</span>: <code>window.addEventListener('vite:preloadError', ...)</code> → reload-once (guard <code>sessionStorage</code> key <code>ag_chunk_reload</code>). Đây là cơ chế chính thức của Vite cho version-skew (Context7 verified). Clear guard sau khi load thành công.</li>
+  <li><b>Lớp 2 — ErrorBoundary</b> class component mới <span class="file-path">services/ui/src/components/ErrorBoundary.tsx</span> (theo mẫu <code>neon-flow-app/src/components/ErrorBoundary.tsx</code>): <code>getDerivedStateFromError</code> + <code>componentDidCatch</code>. Nếu là chunk-error message → reload-once; còn lại → fallback tiếng Việt + nút Tải lại. Wrapper <code>ErrorBoundaryReset</code> dùng <code>useLocation()</code> reset error state khi <code>pathname</code> đổi. Bọc <code>AppRoutes</code> trong <code>App.tsx</code> (đã nằm trong <code>BrowserRouter</code> ở main.tsx, nên <code>useLocation</code> hợp lệ).</li>
+</ol>
+<div class="decision"><div class="decision-label">Decision</div><div class="decision-taken">Custom class ErrorBoundary (không thêm dep <code>react-error-boundary</code>)</div><div class="decision-rationale">Khớp pattern có sẵn ở neon-flow-app; React 19 vẫn dùng class boundary chuẩn; tránh thêm dependency.</div></div>
+<p><b>Hardening (note, không block):</b> ingress <code>agentops.test</code> nên set <code>Cache-Control: no-cache</code> trên <code>index.html</code> để preloadError reload nạp HTML mới (Vite doc). Ghi follow-up.</p>
+<p><b>i18n keys mới:</b> <code>error.boundary.title</code>, <code>error.boundary.description</code>, <code>error.boundary.reload</code> (vi + en).</p>
+
+<h3>Design T · step1 OR-gate + audit · step5 schedule editor + manual mode</h3>
+<h4>T-a · Step 1 (Issue 2)</h4>
+<ul>
+  <li><b>FE</b> <span class="file-path">TeamCreation.tsx</span>: đổi gate <code>handleAnalyze</code> + <code>disabled</code> từ <code>!file || !name.trim()</code> → <code>(!file &amp;&amp; !description.trim()) || !name.trim()</code>.</li>
+  <li><b>BE</b> <span class="file-path">routes_teams.py</span> POST <code>/from-requirement</code>: <code>file: UploadFile | None = File(default=None)</code>; gate xử lý file bằng <code>if file:</code>; text = nối description + (parsed file text nếu có); persist <code>typed_description</code> vào session; bổ sung audit <code>after_state.input_sources</code>.</li>
+  <li><b>Store</b> <span class="file-path">teams_session_store.py</span>: thêm field <code>typed_description</code> vào session blob (Postgres + InMemory).</li>
+</ul>
+<h4>T-b · schedule_mode (Issue 3 + 4)</h4>
+<ul>
+  <li><b>Migration</b> <span class="file-path">services/runtime/migrations/...</span>: <code>ALTER TABLE workflow_schedules ADD COLUMN schedule_mode TEXT NOT NULL DEFAULT 'auto' CHECK(schedule_mode IN ('auto','manual','paused'))</code> — idempotent (kiểm tra cột tồn tại trước), + self-heal cho SQLite test-store. Lưu TEXT, không int.</li>
+  <li><b>activate_flow.py</b>: thêm param <code>schedule_mode='auto'</code>; chỉ <code>parse_schedule</code> + tạo Temporal schedule khi <code>auto</code>; manual → cron=None, enabled=False, không Temporal. <b>Lưu ý:</b> cron_expression hiện <code>NOT NULL</code> → cần cho phép NULL hoặc dùng sentinel <code>''</code> cho manual (chọn: <code>ALTER ... DROP NOT NULL</code> idempotent, hoặc lưu chuỗi rỗng — quyết định lúc implement, ưu tiên DROP NOT NULL nếu an toàn, fallback <code>''</code>).</li>
+  <li><b>routes_teams.py ActivateBody</b>: thêm <code>schedule_mode: Literal['auto','manual']='auto'</code>; chỉ require <code>schedule</code> khi auto.</li>
+  <li><b>routes_workflows.py</b> <code>PUT /{wf_id}/schedule</code>: nhận <code>schedule_mode</code> + ngôn ngữ tự nhiên <code>schedule</code> (parse server-side qua <code>parse_schedule</code>, KHÔNG ở client); xử lý chuyển mode (pause/tạo lại Temporal).</li>
+  <li><b>FE step5</b> <span class="file-path">TeamCreation.tsx</span>: state <code>scheduleMode</code> + <code>editingSchedule</code>; activate gửi <code>schedule_mode</code>; màn hình hoàn thành hiển thị mode + next_run + nút "Chỉnh sửa lịch chạy" → form chọn auto/manual + ô lịch (chỉ auto); lưu qua helper <code>teamUpdateWorkflowSchedule</code> trong <span class="file-path">lib/api.ts</span>. Manual hiện hint "chỉ chạy khi yêu cầu từ trang công việc".</li>
+  <li><b>draftReducer.ts</b>: <code>ActivationResult</code> thêm <code>schedule_mode</code>.</li>
+</ul>
+<h4>T-c · manual visibility (Issue 4)</h4>
+<ul>
+  <li><b>BE</b> <span class="file-path">routes_workflows.py</span> GET <code>/{id}</code>: thêm <code>is_scheduled</code> (có schedule enabled hay không).</li>
+  <li><b>FE</b> <span class="file-path">Templates.tsx</span>: badge "Đã lên lịch" / "Chỉ chạy thủ công"; nút run-now (đã có qua RunNew) vẫn hoạt động cho manual-only (backend đã cho phép — không block).</li>
+</ul>
+<div class="decision"><div class="decision-label">Decision</div><div class="decision-taken">Parse lịch ngôn ngữ tự nhiên ở BACKEND</div><div class="decision-rationale">Finding gợi ý gọi <code>parse_schedule</code> ở client là sai (đó là hàm Python). FE gửi chuỗi NL; <code>parse_schedule</code> chạy server-side cả ở activate lẫn update.</div></div>
+
+<h3>Design P · tool picker tiếng Việt + agent operations rõ ràng/editable</h3>
+<h4>P-a · Tool picker (Issue 5)</h4>
+<ul>
+  <li><b>BE</b> <span class="file-path">services/runtime/tools/registry.py</span>: <code>ToolDescriptor</code> thêm field tùy chọn <code>display_name</code> + <code>category</code> (backward compatible, vào <code>to_dict()</code>). <span class="file-path">builtin_tools.py</span>: gán display_name tiếng Việt + category cho các tool builtin. <code>GET /v1/tools</code> tự trả qua to_dict.</li>
+  <li><b>FE</b> <span class="file-path">types/api.ts</span> <code>ToolDescriptor</code> thêm <code>display_name?</code> + <code>category?</code>. <span class="file-path">components/builder/ToolRow.tsx</span>: nhãn chính = <code>display_name || name</code> (font thường, không monospace); ID kỹ thuật xuống dòng phụ nhỏ. <span class="file-path">ToolPicker.tsx</span>: nhóm theo category. i18n fallback map keyed by tool id cho tool chưa có display_name backend.</li>
+</ul>
+<h4>P-b · Agent operations (Issue 6)</h4>
+<ul>
+  <li><b>Data đã có:</b> <code>agent_spec.operations[]</code> mỗi op có <code>kind</code>, <code>params</code>, <code>description</code> (đã embed trong propose response — <code>routes_teams.py</code>). <span class="file-path">AgentIOFlow.tsx</span> đã có <code>describeOp</code> + <code>OperationRow</code> render đẹp nhưng chỉ ở tab Đặc tả.</li>
+  <li><b>FE</b> <span class="file-path">TeamCreation.tsx</span> thẻ agent (Phase 2): thêm <code>&lt;details&gt;</code> "Thao tác (N)" render từng op = <code>op.description || describeOp(op.kind, op.params)</code>. Export <code>describeOp</code> từ AgentIOFlow để tái dùng. <code>AgentData</code> (draftReducer) thêm <code>agent_spec?</code>.</li>
+  <li><b>Editable:</b> mỗi op cho inline-edit description → lưu qua đường edit spec có sẵn (<code>_teams_spec.py prepare_spec_edit</code> / endpoint edit agent spec). Giữ <code>TeamCreation.tsx</code> không phình quá — extract helper component nếu cần.</li>
+  <li><b>BE (tùy chọn, chất lượng):</b> <span class="file-path">spec_generator.py _SYSTEM_PROMPT</span> thêm rule: mỗi op description PHẢI nêu tên cột/field cụ thể.</li>
+</ul>
+
+<h2>Tasks (DAG)</h2>
+<p>Tuần tự N → T → P (cùng đụng <code>TeamCreation.tsx</code> + i18n → tránh conflict). Mỗi group: workflow implement → review đa chiều → fix → §6 scan → branch → MR → merge → deploy local k8s.</p>
+<ol>
+  <li><b>Group N</b>: ErrorBoundary.tsx + main.tsx preloadError + App.tsx wrap + i18n + vitest. → MR, deploy <code>ui</code>.</li>
+  <li><b>Group T</b>: migration schedule_mode + activate_flow + routes_teams (step1 + activate) + routes_workflows (schedule update + is_scheduled) + store + FE step1 gate + step5 editor + Templates badge + api.ts + i18n + tests. → MR, deploy <code>api+worker+ui</code>.</li>
+  <li><b>Group P</b>: registry display_name/category + builtin_tools + routes_mcp + types + ToolRow/ToolPicker + AgentIOFlow export describeOp + TeamCreation operations details + editable + draftReducer + i18n + tests. → MR, deploy <code>api+ui</code>.</li>
+</ol>
+
+<h2>Verification</h2>
+<h3>FE (vitest + tsc)</h3>
+<ul>
+  <li>N: ErrorBoundary bắt render-throw → fallback hiện; reset khi đổi route; chunk-error → reload-once (mock).</li>
+  <li>T: gate cho phép description-only / file-only, block khi cả 2 rỗng; step5 hiện schedule editor + manual hint.</li>
+  <li>P: ToolRow render display_name (không monospace) + fallback name; thẻ agent hiện Thao tác từ operations.</li>
+</ul>
+<h3>BE (pytest)</h3>
+<ul>
+  <li>T: POST /from-requirement không file vẫn 200 + audit input_sources; activate schedule_mode='manual' không cron OK; PUT schedule đổi mode.</li>
+  <li>P: GET /v1/tools trả display_name/category.</li>
+</ul>
+<h3>E2E (Playwright thủ công sau deploy)</h3>
+<ul class="checklist">
+  <li>Navigate qua nhiều trang không trắng trang.</li>
+  <li>teams/new chỉ gõ mô tả → đi tiếp; step5 chọn Manual → activate → trang công việc trigger được.</li>
+  <li>Tool picker tiếng Việt; thẻ agent An Tú hiện thao tác rõ ràng + sửa được.</li>
+</ul>
+
+<h2>Open Questions</h2>
+<div class="open-q">Q-N1: Auto-reload nên có spinner "Đang tải lại..." 500ms hay reload im lặng? → mặc định reload im lặng + guard, đơn giản nhất.</div>
+<div class="open-q">Q-T1: auto→manual nên pause hay delete Temporal schedule? → pause (giữ để re-activate, ít rủi ro mất lịch sử).</div>
+<div class="open-q">Q-T2: cron_expression NOT NULL — DROP NOT NULL (idempotent) vs sentinel ''? → quyết định lúc implement, ưu tiên DROP NOT NULL.</div>
+<div class="open-q">Q-P1: display_name lưu đa ngôn ngữ trong registry hay 1 field tiếng Việt + i18n override? → 1 field tiếng Việt + i18n fallback map cho tool chưa gán.</div>
+
+<h2>References</h2>
+<ul>
+  <li>Investigation findings: <code>/tmp/teamsux_findings.json</code> (7 agents).</li>
+  <li>Vite preloadError: github.com/vitejs/vite docs/guide/build.md (Load Error Handling) — Context7.</li>
+  <li>Mẫu boundary: <code>neon-flow-app/src/components/ErrorBoundary.tsx</code>.</li>
+  <li>Backend spine: routes_teams.py, teams_session_store.py, activate_flow.py, schedule_parser.py, routes_workflows.py, ai_team_audit.py, registry.py, spec_generator.py.</li>
+</ul>
+
+<h2>Reviewer Log</h2>
+<p class="meta">Append-only. Mỗi pass review thêm h3 <code>Pass N — YYYY-MM-DD</code>.</p>
+
+<h3>Pass 1 — 2026-06-09 (Group N + G + T)</h3>
+<ul>
+  <li><b>N</b> (MR !106): 3-dim review caught 2× P2 (over-matching chunk regex; AC-1.2 boundary-level test gap) — fixed. Independently re-verified: tsc 0, vitest 10/10, §6 CLEAN. Initial deploy used stale local main (pull auth lag) → caught + redeployed from the merge commit. Follow-up: ingress should set <code>Cache-Control: no-cache</code> on index.html.</li>
+  <li><b>G</b> (MR !107, option A): adversarial review caught a P0 (placeholder heuristic downgraded real provider keys to INFO → would let secrets through), P1 (private-key exception too loose), P2 (rename bypass). Dogfood by hand caught a path-substring false-negative — any file whose name contains "test" (<code>latest_sync.py</code> matched <code>*test_*.py</code>) bypassed the scanner; fixed by anchoring to a path boundary + regression-guard assertion. Self-scan whitelist added (the scanner source legitimately holds the pattern catalog + synthetic vectors). selftest 30/30, clean-tree BLOCK=0.</li>
+  <li><b>T</b> (MR !108): BE+FE parallel on a pinned contract; 3-dim review caught P1 (BE <code>form_draft</code> whitelist dropped <code>scheduleMode</code> → manual selection lost on resume) + P1 (manual→auto never created the Temporal schedule) + P2s — fixed. Decisions: Q-T1 auto→manual PAUSES Temporal; Q-T2 kept cron NOT NULL with <code>''</code> sentinel for manual (no constraint change). Consistency catch: Group G's hook-shim broke <code>stage7-ci-enforcement.test.ts</code> (asserted old hook content) — reconciled the test to the consolidated <code>.githooks</code> gate. Gate dogfood on real Python caught its own false positives (config-scatter matched a bare <code>os.environ[...]</code> write in a test; sqlite check matched the word "sqlite" in a comment) — fixed at root (reads-only pattern; real-usage sqlite pattern) + adversarially re-verified the gate still BLOCKs real <code>os.getenv</code> / <code>import sqlite3</code>. Re-verified: BE 96 passed/1 skip, FE 444/444, tsc 0, migration applied (api 1/1, /health 200).</li>
+  <li><b>P</b> (MR !109): BE adds optional <code>display_name</code>+<code>category</code> to <code>ToolDescriptor</code> (+ <code>mcp_schema.json</code> additionalProperties fix the contract missed) + Vietnamese builtin labels; FE renders friendly VN tool name+desc (i18n-first) with raw id secondary, groups by category, fixes the pre-existing ToolPicker <code>jsx-a11y/label-has-associated-control</code> error; agent cards get an expandable plain-Vietnamese "Thao tác" list (shared <code>describeOp</code>) editable inline via the EXISTING <code>PATCH /{session}/agents/{id}/spec</code> (no invented endpoint). 3-dim review caught P1 (tool description still English — VN <code>tool.&lt;id&gt;.desc</code> i18n was dead code) — fixed to i18n-first. Re-verified: BE 49 passed, FE tsc 0, eslint 0 errors, vitest 61 passed.</li>
+</ul>
+
+</div></body></html>

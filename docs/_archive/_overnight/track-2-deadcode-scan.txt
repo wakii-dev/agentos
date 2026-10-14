@@ -1,0 +1,41 @@
+# Dead Code Scan — Track 2 Legacy Cleanup
+# Tool: vulture 2.16 --min-confidence 80 --exclude '__pycache__,services/tests'
+# Date: 2026-05-17 22:57 UTC+7
+# Working dir: /Users/koi/Documents/workspaces/frt-aix-bo
+
+## Vulture Output (raw)
+
+services/api/app.py:27: unused import '_browser_sessions' (90% confidence)
+services/runtime/activities/tax.py:134: unused variable 'recon_result' (100% confidence)
+
+## Analysis
+
+### 1. services/api/app.py:27 — unused import '_browser_sessions' (90%)
+   - Import: `from ..runtime.browser_session import BrowserSession, _sessions as _browser_sessions`
+   - Status: SKIP — file is modified by track-2l (browser-pod). Not this track's scope.
+   - The import was likely added as part of the browser-pod feature (Sprint 02l).
+
+### 2. services/runtime/activities/tax.py:134 — unused variable 'recon_result' (100%)
+   - Context: `recon_result` is a **function parameter** of `write_reports()`, not a local variable.
+   - The parameter is part of the activity's public contract (called by the workflow executor).
+   - Removing it would break callers that pass `recon_result=...`.
+   - Status: AMBIGUOUS — document only. May be intentionally reserved for future use
+     or the function may need to incorporate it. Not safe to delete.
+
+## Legacy-specific scan (frtai_core / frtai_af / frt_aix_bo_af imports)
+
+grep -rnE 'from (frtai|frt_aix_bo_af)|import (frtai|frt_aix_bo_af)' services/ scripts/ infra/ .github/
+Result: NO HITS
+
+All legacy package imports have been successfully removed from live code paths.
+
+## sys.path hack scan
+
+grep -nE 'sys\.path\.insert|sys\.path\.append' services/ scripts/
+Hits:
+  scripts/demo_e2e.py:115       — adds repo ROOT for standalone script execution (legitimate)
+  scripts/generate_sample_data.py:12 — adds repo ROOT for standalone script execution (legitimate)
+  services/conftest.py:13       — adds repo ROOT for pytest discovery (legitimate)
+
+Verdict: All 3 are standard Python repo-root path setup patterns, NOT legacy frtai hacks.
+These enable `services.*` imports when running scripts/tests without `pip install -e .`.

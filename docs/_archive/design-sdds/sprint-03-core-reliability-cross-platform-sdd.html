@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HO AgentOps - Core Reliability SDD</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f5f5f7; --paper:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --soft:#eef7f5; --accent:#007a78; --shadow:rgba(0,0,0,.05); --code:#f2f2f7; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#111113; --paper:#1c1c1e; --ink:#f5f5f7; --muted:#a1a1a6; --line:#3a3a3c; --soft:#10211f; --shadow:rgba(0,0,0,.35); --code:#2c2c2e; } }
+    * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif; line-height:1.58; }
+    main { max-width:1080px; margin:0 auto; padding:48px 24px 80px; } header, section { background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:30px; margin-bottom:20px; box-shadow:0 18px 60px var(--shadow); }
+    h1 { margin:0 0 12px; font-size:clamp(34px,6vw,54px); line-height:1.1; letter-spacing:0; } h2 { margin:0 0 14px; font-size:25px; letter-spacing:0; } p { margin:0 0 12px; } ul { padding-left:22px; } li { margin:7px 0; } code { font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; background:var(--code); border-radius:6px; padding:1px 5px; }
+    table { width:100%; border-collapse:collapse; margin-top:12px; font-size:14px; } th,td { border:1px solid var(--line); padding:10px 12px; text-align:left; vertical-align:top; } th { background:color-mix(in srgb,var(--paper),var(--bg) 55%); } .muted { color:var(--muted); } .eyebrow { color:var(--accent); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
+  </style>
+</head>
+<body>
+<main>
+  <header><div class="eyebrow">Software Design Document</div><h1>Core Reliability &amp; Cross-Platform Patch</h1><p class="muted">Design companion for Sprint 3 / roadmap S1.5.</p></header>
+  <section><h2>Context</h2><p>FRTAI tools run through MCP clients and browser automation, so long operations can disconnect clients and OS-specific path/browser behavior can break otherwise correct workflows. Stage S1.5 adds small shared helpers instead of repeating defensive code in every domain package.</p></section>
+  <section><h2>Requirements</h2><ul><li>Wrap tool bodies with predictable error handling.</li><li>Emit heartbeat messages during long async work.</li><li>Centralize Windows event-loop, OneDrive and long-path checks.</li><li>Use cross-platform path comparisons.</li><li>Add rotating file logging and exports.</li></ul></section>
+  <section><h2>Design Decisions</h2><table><thead><tr><th>Decision</th><th>Rationale</th></tr></thead><tbody><tr><td><code>tool_safe</code> is a decorator with optional error factory.</td><td>Domains can return either strings or structured Pydantic outputs without the helper knowing domain schemas.</td></tr><tr><td><code>heartbeat</code> is an async context manager.</td><td>It composes around login/download/report phases and guarantees cleanup on cancellation.</td></tr><tr><td>Platform checks live in <code>frtai.core.platform</code>.</td><td>They are environment concerns shared by all domains.</td></tr><tr><td>Compatibility tests scan for forbidden patterns.</td><td>This keeps cross-platform rules from regressing silently.</td></tr></tbody></table></section>
+  <section><h2>File Changes</h2><ul><li><code>frtai-core/src/frtai/core/tool_helpers.py</code>, <code>platform.py</code>, <code>paths.py</code>, <code>logging_setup.py</code>.</li><li><code>frtai-core/src/frtai/core/__init__.py</code> exports the helpers.</li><li><code>frtai-core/tests/test_tool_helpers.py</code>, <code>test_platform.py</code>, <code>test_paths.py</code>, <code>test_logging_setup.py</code>, <code>test_codebase_compat.py</code>.</li><li><code>frtai-core/CHANGELOG.md</code> records the patch.</li></ul></section>
+  <section><h2>Verification</h2><ul><li>Expected: <code>pytest frtai-core/tests/test_tool_helpers.py frtai-core/tests/test_platform.py frtai-core/tests/test_paths.py frtai-core/tests/test_logging_setup.py frtai-core/tests/test_codebase_compat.py -q</code>.</li><li>Coverage: roadmap S1.5 tasks S15-01 through S15-09 are mapped in the companion plan.</li><li>Documentation audit 17/05/2026: <code>frtai-core/docs/ROADMAP.md</code> and <code>frtai-core/CHANGELOG.md</code> now reflect the implemented S1.5 helper surface.</li></ul></section>
+</main>
+</body>
+</html>

@@ -1,0 +1,103 @@
+# Region: EU (Frankfurt) — GDPR Compliance
+# Usage: helm upgrade agentops-api infra/helm/agentops-api -f infra/helm/regions/values-eu.yaml
+region:
+  code: eu
+  name: EU (Frankfurt)
+  primary: false
+  dataResidency: eu
+  latencyTargetMs: 20
+  regulatoryFramework:
+    - gdpr
+    - eu-ai-act
+    - nis2
+
+image:
+  repository: eu.gcr.io/agentops-prod/agentops-api
+  tag: latest
+  pullPolicy: IfNotPresent
+
+# ┌──────────────────────────────────────────────────────────────────┐
+# │ HARD CONSTRAINT: API replicaCount MUST be 1.                        │
+# │ services/api/sse_bus.py is an in-process pub-sub bus — multi-replica│
+# │ silently drops SSE events (runs/approvals/inbox live updates) for   │
+# │ clients pinned to a different replica. Do NOT raise until a         │
+# │ cross-replica bus (Postgres LISTEN/NOTIFY or Redis pub-sub) ships.  │
+# │ Tracking: architecture-board-review-2026-06 gating #2 (SRE P0).     │
+# └──────────────────────────────────────────────────────────────────┘
+replicaCount: 1
+
+env:
+  AGENTOPS_REGION: "eu"
+  AGENTOPS_DATA_RESIDENCY: "eu"
+  AGENTOPS_DB_URL: "postgresql://agentops:INJECT-VIA-SECRET@postgres-eu.agentops.svc.cluster.local:5432/agentops"
+  AGENTOPS_TEMPORAL_HOST: "temporal-frontend-eu.agentops.svc.cluster.local:7233"
+  AGENTOPS_TEMPORAL_NAMESPACE: "agentops-eu"
+  AGENTOPS_S3_ENDPOINT: "https://minio-eu.agentops.svc.cluster.local:9000"
+  AGENTOPS_S3_BUCKET: "agentops-artifacts-eu"
+  AGENTOPS_REDIS_URL: "redis://redis-sentinel-eu.agentops.svc.cluster.local:26379/0"
+  AGENTOPS_KMS_REGION: "europe-west3"
+  AGENTOPS_KMS_KEY_ID: "alias/agentops-eu-master"
+  AGENTOPS_ENVIRONMENT: "production"
+  # PROD must fail loud if Temporal is unreachable — no non-durable in-process
+  # fallback (services/api/config.get_require_temporal). Base chart default is
+  # false so dev/local keeps the fallback; only prod overlays flip this true.
+  AGENTOPS_REQUIRE_TEMPORAL: "true"
+  # GDPR-specific: enforce data deletion on tenant offboarding
+  AGENTOPS_GDPR_AUTO_PURGE: "true"
+  AGENTOPS_GDPR_RETENTION_DAYS: "90"
+  # Company Keycloak (non-secret URLs/identifiers). CI overrides issuer/jwks per env.
+  AGENTOPS_KEYCLOAK_ISSUER: "https://<company-keycloak>/realms/agentops"
+  AGENTOPS_KEYCLOAK_JWKS_URL: "https://<company-keycloak>/realms/agentops/protocol/openid-connect/certs"
+  AGENTOPS_KEYCLOAK_AUDIENCE: "agentops-api"
+
+ingress:
+  enabled: true
+  className: nginx
+  host: api.agentops.eu
+  tls:
+    enabled: true
+    secretName: agentops-eu-tls
+
+edgeCache:
+  enabled: true
+  provider: cloudflare
+  zone: agentops.eu
+  ttlSeconds: 300
+  bypassPaths:
+    - /api/v1/runs
+    - /api/v1/sse
+    - /api/v1/auth
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: 1000m
+    memory: 2Gi
+
+# Autoscaling DISABLED: an HPA would override the pinned replicaCount=1 and
+# scale the API past the SSE single-replica invariant (see replicaCount note
+# above). Re-enable only after the cross-replica SSE bus ships.
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 1
+  targetCPUUtilization: 70
+
+# Defense-in-depth: the API chart HPA template reads .Values.hpa.* — keep it
+# pinned off so no HorizontalPodAutoscaler ever targets the API.
+hpa:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 1
+
+# Secret delivery (2026-07-27, TD-0133): the app charts now FAIL the render while
+# `secrets.AGENTOPS_DB_URL` is still the `REPLACE-ME…` placeholder, because the Secret is
+# listed after the ConfigMap in envFrom — the placeholder would win and every /teams/*
+# request would 500 on pods that report Ready. This overlay is a DEPLOYED topology, where
+# the real DSN arrives from the secret manager (External Secrets Operator), so it states
+# exactly that. Supply the real value with `-f secret.yaml` or
+# `--set externalSecrets.useExternalSecrets=true`.
+secrets:
+  AGENTOPS_DB_URL: "__SET_BY_SECRET_MANAGER__"

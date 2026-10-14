@@ -1,0 +1,16 @@
+FROM harbor.frt.vn/frt/node:20-alpine AS build
+WORKDIR /app
+# Layer order: cài deps trước, COPY source sau — đổi code chỉ bust layer nhỏ.
+COPY services/ui-v2/package.json services/ui-v2/package-lock.json* ./
+RUN npm install --no-audit --no-fund
+COPY services/ui-v2/ ./
+RUN npm run build
+
+FROM harbor.frt.vn/frt/nginx:1.28-alpine
+COPY --from=build /app/dist /usr/share/nginx/html
+COPY infra/docker/ui-v2-nginx.conf /etc/nginx/conf.d/default.conf
+# Reuse entrypoint chung với v1 (generic — sinh /config.js runtime từ env).
+COPY infra/docker/ui-entrypoint.sh /docker-entrypoint-config.sh
+RUN chmod +x /docker-entrypoint-config.sh
+EXPOSE 80
+CMD ["/docker-entrypoint-config.sh"]

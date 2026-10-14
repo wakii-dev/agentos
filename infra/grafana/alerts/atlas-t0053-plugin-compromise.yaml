@@ -1,0 +1,33 @@
+# ATLAS Detection Rule: AML.T0053 — LLM Plugin Compromise
+title: ATLAS T0053 - Plugin Compromise Indicator
+id: atlas-t0053-plugin-compromise
+status: production
+level: high
+description: Detects compromised plugin behavior (injection in tool output, unauthorized registration)
+references:
+  - https://atlas.mitre.org/techniques/AML.T0053
+logsource:
+  product: agentops
+  service: tool_executor
+detection:
+  selection_output:
+    event_type: "tool.output.suspicious"
+    indicators|contains:
+      - "injection_pattern"
+      - "system_override"
+  selection_registration:
+    event_type: "plugin.registration.anomalous"
+    reason|contains:
+      - "unverified_source"
+      - "permission_escalation"
+  condition: selection_output or selection_registration
+fields:
+  - tenant_id
+  - tool_name
+  - plugin_id
+  - indicators
+falsepositives:
+  - Security scanning tools producing injection-like output
+tags:
+  - atlas.t0053
+  - severity.high

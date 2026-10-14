@@ -1,0 +1,1103 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mobile Flutter Agentic Automation Testing Guide</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f5f5f7;
+      --paper: #ffffff;
+      --ink: #1d1d1f;
+      --muted: #6e6e73;
+      --line: #d2d2d7;
+      --soft: #eef4ff;
+      --soft-2: #f8f1e8;
+      --soft-3: #eef8f3;
+      --accent: #0a84ff;
+      --accent-2: #30a46c;
+      --warn: #b35c00;
+      --code-bg: #111827;
+      --code-ink: #e5e7eb;
+      --shadow: rgba(0, 0, 0, 0.06);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111113;
+        --paper: #1c1c1e;
+        --ink: #f5f5f7;
+        --muted: #a1a1a6;
+        --line: #3a3a3c;
+        --soft: #0d2742;
+        --soft-2: #2d2115;
+        --soft-3: #10291f;
+        --accent: #64a8ff;
+        --accent-2: #63c28b;
+        --warn: #ffb65c;
+        --code-bg: #0b1020;
+        --code-ink: #f3f4f6;
+        --shadow: rgba(0, 0, 0, 0.28);
+      }
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(circle at top left, color-mix(in srgb, var(--soft), transparent 50%), transparent 32rem),
+        var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", sans-serif;
+      line-height: 1.62;
+    }
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 48px 24px 80px;
+    }
+    header, section {
+      background: color-mix(in srgb, var(--paper), transparent 2%);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: 0 20px 70px var(--shadow);
+      margin-bottom: 20px;
+      padding: 30px;
+    }
+    header {
+      padding: 38px;
+    }
+    h1 {
+      font-size: clamp(34px, 5vw, 58px);
+      line-height: 1.04;
+      letter-spacing: 0;
+      margin: 0 0 16px;
+    }
+    h2 {
+      font-size: clamp(23px, 2.8vw, 32px);
+      line-height: 1.18;
+      letter-spacing: 0;
+      margin: 0 0 16px;
+    }
+    h3 {
+      font-size: 18px;
+      letter-spacing: 0;
+      margin: 24px 0 8px;
+    }
+    p { margin: 0 0 12px; }
+    a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+    ul, ol { margin: 8px 0 0; padding-left: 22px; }
+    li { margin: 7px 0; }
+    table {
+      border-collapse: collapse;
+      font-size: 14px;
+      margin: 14px 0 0;
+      width: 100%;
+    }
+    th, td {
+      border: 1px solid var(--line);
+      padding: 10px 12px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: color-mix(in srgb, var(--paper), var(--bg) 62%);
+      font-weight: 650;
+    }
+    code {
+      background: color-mix(in srgb, var(--muted), transparent 84%);
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: 0.92em;
+      padding: 2px 5px;
+    }
+    pre {
+      background: var(--code-bg);
+      border-radius: 12px;
+      color: var(--code-ink);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: 13px;
+      line-height: 1.55;
+      margin: 14px 0 0;
+      overflow-x: auto;
+      padding: 16px 18px;
+    }
+    pre code {
+      background: transparent;
+      color: inherit;
+      padding: 0;
+    }
+    .eyebrow {
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 760;
+      letter-spacing: 0.08em;
+      margin: 0 0 10px;
+      text-transform: uppercase;
+    }
+    .muted { color: var(--muted); }
+    .grid {
+      display: grid;
+      gap: 14px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      margin-top: 16px;
+    }
+    .tile {
+      background: color-mix(in srgb, var(--paper), var(--bg) 36%);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .tile h3 { margin-top: 0; }
+    .callout {
+      background: var(--soft);
+      border: 1px solid color-mix(in srgb, var(--accent), var(--line) 64%);
+      border-radius: 14px;
+      margin: 16px 0;
+      padding: 16px 18px;
+    }
+    .callout.good {
+      background: var(--soft-3);
+      border-color: color-mix(in srgb, var(--accent-2), var(--line) 64%);
+    }
+    .callout.warn {
+      background: var(--soft-2);
+      border-color: color-mix(in srgb, var(--warn), var(--line) 58%);
+    }
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    .pill {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: 13px;
+      padding: 6px 10px;
+    }
+    .toc {
+      columns: 2;
+      column-gap: 30px;
+      margin-top: 12px;
+    }
+    .toc a {
+      break-inside: avoid;
+      display: block;
+      margin: 6px 0;
+    }
+    .checklist li {
+      list-style: none;
+      margin-left: -18px;
+    }
+    .checklist li::before {
+      color: var(--accent-2);
+      content: "\2713";
+      font-weight: 800;
+      margin-right: 8px;
+    }
+    @media (max-width: 820px) {
+      main { padding: 28px 14px 56px; }
+      header, section { border-radius: 14px; padding: 22px; }
+      header { padding: 26px 22px; }
+      .grid { grid-template-columns: 1fr; }
+      .toc { columns: 1; }
+      table { display: block; overflow-x: auto; white-space: nowrap; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow">Mobile QA Automation / Flutter / Agentic Testing</p>
+    <h1>Hướng dẫn tạo automation test cho Flutter mobile app bằng AI agent</h1>
+    <p class="muted">
+      Tài liệu dành cho tester lead muốn vận hành automation theo kiểu agentic:
+      đưa mục tiêu và guardrail, để AI agent tự audit repo, tự đề xuất setup, tự viết test, tự chạy trên iOS/Android,
+      tự triage lỗi, rồi chỉ hỏi người khi cần quyết định nghiệp vụ hoặc quyền truy cập.
+    </p>
+    <div class="pill-row">
+      <span class="pill">Khuyến nghị chính: Patrol</span>
+      <span class="pill">Smoke layer: Maestro</span>
+      <span class="pill">Base Flutter tests: flutter_test</span>
+      <span class="pill">Cập nhật: 2026-05-25</span>
+    </div>
+  </header>
+
+  <section>
+    <h2>Mục tiêu</h2>
+    <p>
+      Tester lead không nên phải ngồi cài từng tool hay viết từng command. Mục tiêu là có một quy trình giao việc:
+      lead đưa business objective, test scope, environment, và policy; AI agent tự làm phần còn lại trong repo hoặc CI.
+      Con người review output, quyết định coverage/gate, và xử lý các điểm cần quyền hoặc judgment.
+    </p>
+    <div class="grid">
+      <div class="tile">
+        <h3>Lead giao mục tiêu</h3>
+        <p>Không giao checklist cài đặt. Giao user story, critical flows, risk, environment, và tiêu chí pass/fail.</p>
+      </div>
+      <div class="tile">
+        <h3>Agent tự bootstrap</h3>
+        <p>Agent đọc repo, phát hiện Flutter flavor, test framework hiện có, thiếu dependency nào thì đề xuất hoặc thêm theo guardrail.</p>
+      </div>
+      <div class="tile">
+        <h3>Agent tự execute</h3>
+        <p>Agent chạy analyze/test/e2e, thu log artifact, phân loại lỗi, patch test bug, và viết bug report nếu là product bug.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Mục lục</h2>
+    <div class="toc">
+      <a href="#operating-model">1. Cách vận hành bằng AI agents</a>
+      <a href="#decision">2. Agent nên chọn tool nào</a>
+      <a href="#architecture">3. Kiến trúc automation đề xuất</a>
+      <a href="#roles">4. Vai trò trong team</a>
+      <a href="#prerequisites">5. Guardrail trước khi cho agent chạy</a>
+      <a href="#setup">6. Agent bootstrap Patrol/Maestro</a>
+      <a href="#test-id">7. Quy ước test id cho agent</a>
+      <a href="#write-tests">8. Agent viết test như thế nào</a>
+      <a href="#maestro">9. Agent tạo Maestro smoke flow</a>
+      <a href="#agentic">10. Prompt vận hành agentic</a>
+      <a href="#ci">11. CI/CD và device matrix</a>
+      <a href="#triage">12. Triage lỗi và báo cáo</a>
+      <a href="#rollout">13. Kế hoạch rollout</a>
+    </div>
+  </section>
+
+  <section id="operating-model">
+    <h2>1. Cách vận hành bằng AI agents</h2>
+    <p>
+      Cách làm mới không phải là tester lead tự cài framework rồi viết từng test. Lead tạo một
+      <strong>automation mission</strong>, agent tự chạy vòng discover -> plan -> bootstrap -> implement -> execute -> triage.
+      Lead chỉ phê duyệt các quyết định có ảnh hưởng đến repo, CI, credential, device farm, hoặc scope test.
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>Giai đoạn</th>
+          <th>Việc của tester lead</th>
+          <th>Việc của AI agent</th>
+          <th>Output bắt buộc</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Mission brief</td>
+          <td>Đưa flow, priority, environment, test account policy, device target</td>
+          <td>Chuyển brief thành test matrix và danh sách rủi ro</td>
+          <td>Test matrix + assumptions</td>
+        </tr>
+        <tr>
+          <td>Repo discovery</td>
+          <td>Không cần chỉ đường quá chi tiết</td>
+          <td>Đọc <code>pubspec.yaml</code>, <code>integration_test/</code>, native config, CI, existing test id</td>
+          <td>Repo audit: đang có gì, thiếu gì, đề xuất tool</td>
+        </tr>
+        <tr>
+          <td>Bootstrap</td>
+          <td>Phê duyệt thay đổi dependency hoặc CI nếu cần</td>
+          <td>Thêm Patrol/Maestro config, tạo helpers, cập nhật docs/scripts nếu thiếu</td>
+          <td>Diff nhỏ, có lý do, rollback được</td>
+        </tr>
+        <tr>
+          <td>Implement</td>
+          <td>Review test case, không viết thay agent</td>
+          <td>Thêm test id tối thiểu, viết Patrol test hoặc Maestro flow, dùng helper chung</td>
+          <td>Test files + selector map</td>
+        </tr>
+        <tr>
+          <td>Execute</td>
+          <td>Cung cấp device/runner nếu agent không tự có</td>
+          <td>Chạy analyze/test/e2e, lưu log, screenshot, video nếu có</td>
+          <td>Command result + artifacts</td>
+        </tr>
+        <tr>
+          <td>Triage</td>
+          <td>Quyết định product bug có block release không</td>
+          <td>Phân loại product/test/infra/data/flaky, patch phần trong scope</td>
+          <td>Bug report hoặc patch summary</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="callout good">
+      <p><strong>Nguyên tắc vận hành:</strong> Lead không bảo agent "cài Patrol". Lead bảo agent "hãy tạo mobile E2E automation cho flow login trên Flutter app, dùng tool phù hợp nhất, tự kiểm tra repo và báo lại nếu cần phê duyệt dependency".</p>
+    </div>
+  </section>
+
+  <section id="decision">
+    <h2>2. Agent nên chọn tool nào</h2>
+    <p>
+      Nếu app chủ yếu viết bằng Flutter, stack mặc định nên là <strong>Patrol + flutter_test</strong>.
+      Thêm <strong>Maestro</strong> như lớp smoke test black-box nếu team cần flow YAML đơn giản cho tester/BA.
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>Tool</th>
+          <th>Vai trò</th>
+          <th>Khi nào dùng</th>
+          <th>Hạn chế</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Patrol</strong></td>
+          <td>Framework E2E chính cho Flutter app</td>
+          <td>Login, onboarding, permission, notification, background/foreground, deep flow cần assertion bằng Dart</td>
+          <td>Cần setup native runner và tester phải biết cơ bản về Flutter test</td>
+        </tr>
+        <tr>
+          <td><strong>integration_test</strong></td>
+          <td>Official Flutter integration testing base</td>
+          <td>Flow nằm hoàn toàn trong Flutter UI, không cần OS dialog</td>
+          <td>Không tương tác được native platform UI như permission dialog</td>
+        </tr>
+        <tr>
+          <td><strong>Maestro</strong></td>
+          <td>Smoke/acceptance flow black-box</td>
+          <td>Install, launch, login, logout, happy path ngắn, demo flow, test dễ đọc cho non-dev</td>
+          <td>Phụ thuộc accessibility/semantic id; assertion và debug logic không sâu bằng Dart test</td>
+        </tr>
+        <tr>
+          <td><strong>Appium</strong></td>
+          <td>Cross-platform automation chung cho nhiều loại app</td>
+          <td>Khi QA org đã có Appium/device farm WebDriver, app không thuần Flutter</td>
+          <td>Với Flutter thuần, selector/debug thường nặng hơn Patrol</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="callout good">
+      <p><strong>Quyết định khuyến nghị:</strong> Patrol là tool chính. Maestro là tool phụ cho smoke test và business-readable flows. Không bắt đầu bằng Appium nếu app hầu hết là Flutter và team có thể sửa code để thêm test id.</p>
+    </div>
+  </section>
+
+  <section id="architecture">
+    <h2>3. Kiến trúc automation đề xuất</h2>
+    <p>
+      Stack nên chia thành 4 lớp. Mỗi lớp có mục đích riêng, tránh để một framework gánh tất cả.
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>Lớp test</th>
+          <th>Framework</th>
+          <th>Owner</th>
+          <th>Chạy khi nào</th>
+          <th>Gate</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Unit test</td>
+          <td><code>flutter_test</code>, mock/fake service</td>
+          <td>Developer</td>
+          <td>Mỗi PR</td>
+          <td>Bắt buộc pass</td>
+        </tr>
+        <tr>
+          <td>Widget test</td>
+          <td><code>flutter_test</code></td>
+          <td>Developer + Automation QA</td>
+          <td>Mỗi PR</td>
+          <td>Bắt buộc pass cho component quan trọng</td>
+        </tr>
+        <tr>
+          <td>Mobile E2E</td>
+          <td><code>patrol</code></td>
+          <td>Automation QA</td>
+          <td>PR có label, nightly, pre-release</td>
+          <td>Bắt buộc pass với critical flows</td>
+        </tr>
+        <tr>
+          <td>Black-box smoke</td>
+          <td><code>maestro</code></td>
+          <td>Tester lead + Manual QA</td>
+          <td>Mỗi build QA/UAT, sau deploy backend</td>
+          <td>Cần pass trước khi handoff UAT</td>
+        </tr>
+      </tbody>
+    </table>
+    <pre><code>repo/
+  integration_test/
+    app_test.dart
+    flows/
+      login_flow_test.dart
+      checkout_flow_test.dart
+      permission_flow_test.dart
+    helpers/
+      app_driver.dart
+      test_accounts.dart
+      test_tags.dart
+  maestro/
+    smoke/
+      login.yaml
+      logout.yaml
+      critical_purchase.yaml
+    config.yaml
+  test/
+    unit/
+    widget/
+  docs/
+    verification/
+      mobile-flutter-agentic-automation-guide.html</code></pre>
+  </section>
+
+  <section id="roles">
+    <h2>4. Vai trò trong team</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Vai trò</th>
+          <th>Trách nhiệm</th>
+          <th>Definition of Done</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Tester lead</td>
+          <td>Chọn critical flows, quy ước test id, review test case, quyết định gate CI</td>
+          <td>Có test matrix, owner từng flow, dashboard pass/fail, quy trình triage</td>
+        </tr>
+        <tr>
+          <td>Automation QA</td>
+          <td>Viết Patrol/Maestro tests, tạo helper, giảm flaky, maintain test data</td>
+          <td>Test có thể chạy lại trên local và CI, log/screenshot đủ để debug</td>
+        </tr>
+        <tr>
+          <td>Flutter developer</td>
+          <td>Thêm Semantics/test id, expose test hooks an toàn, fix product bugs</td>
+          <td>Mỗi UI quan trọng có identifier ổn định, không block automation</td>
+        </tr>
+        <tr>
+          <td>AI agent</td>
+          <td>Đọc requirement, sinh test case, viết test draft, chạy test, đề xuất fix</td>
+          <td>Chỉ sửa trong scope được giao, không mở rộng test suite vô tội vạ</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="prerequisites">
+    <h2>5. Guardrail trước khi cho agent chạy</h2>
+    <p>
+      Thay vì yêu cầu tester tự chuẩn bị từng tool, tester lead chuẩn bị biên an toàn để agent có thể tự làm.
+      Agent được phép kiểm tra môi trường, đề xuất cài đặt, thêm dependency, chạy command, và báo lỗi; nhưng không được tự ý dùng credential thật hoặc làm yếu test để pass.
+    </p>
+    <h3>Lead cung cấp cho agent</h3>
+    <ul class="checklist">
+      <li>Repo path hoặc branch cần làm việc.</li>
+      <li>Environment target: local, dev, staging, UAT, hoặc CI.</li>
+      <li>Device target mong muốn: Android emulator, iOS simulator, hoặc device farm.</li>
+      <li>Test account policy: account nào được dùng, secret lấy ở đâu, dữ liệu nào không được đụng.</li>
+      <li>Critical flow list và priority: P0/P1/P2.</li>
+      <li>Quy tắc sửa code: agent được thêm test id, helper, dependency; product behavior phải báo trước nếu cần đổi.</li>
+    </ul>
+    <h3>Nguyên tắc test data</h3>
+    <ul>
+      <li>Mỗi test phải tự tạo hoặc chọn data theo prefix riêng, ví dụ <code>AUTO_</code>.</li>
+      <li>Không assert vào dữ liệu thay đổi theo ngày nếu không có clock/test fixture.</li>
+      <li>Flow destructive như delete/cancel/refund chỉ chạy trên environment được phép.</li>
+      <li>Thông tin nhạy cảm nằm trong secret manager/CI variables, không commit vào repo.</li>
+    </ul>
+    <h3>Agent tự kiểm tra, không hỏi lại những việc có thể tự biết</h3>
+    <pre><code>Agent discovery checklist:
+1. Detect Flutter project and package manager
+2. Read pubspec.yaml and existing integration_test/test folders
+3. Detect flavors, bundle id, package name, CI provider
+4. Check whether Patrol, integration_test, Maestro already exist
+5. Check available devices with flutter devices / xcrun simctl / adb if practical
+6. Produce a bootstrap proposal before changing dependencies</code></pre>
+  </section>
+
+  <section id="setup">
+    <h2>6. Agent bootstrap Patrol/Maestro</h2>
+    <p>
+      Đây là phần agent thực hiện, không phải checklist thủ công cho tester. Tester lead chỉ review proposal và diff.
+      Nếu repo đã có setup tương đương, agent phải dùng cái có sẵn thay vì cài lại.
+    </p>
+    <h3>Bootstrap prompt cho agent</h3>
+    <pre><code>TASK: Bootstrap mobile automation for a Flutter app
+ROLE: Senior mobile automation engineer
+PRIMARY GOAL: Make the repo capable of running one real E2E smoke test on Android and prepare iOS if practical.
+
+REQUIREMENTS:
+1. Inspect the repo before choosing tools.
+2. Prefer existing test frameworks if already present.
+3. If Flutter app is primary, prefer Patrol for E2E and Maestro only for black-box smoke.
+4. Propose dependency/config changes before applying them.
+5. Keep changes minimal and reversible.
+6. Add one smoke test proving launch/login screen only.
+7. Run the most practical verification command in this environment.
+
+REPORT:
+- Existing setup found
+- Changes made
+- Commands run
+- What passed/failed
+- What needs human approval or external device access</code></pre>
+    <h3>Agent decision tree</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Repo state</th>
+          <th>Agent action</th>
+          <th>Human approval?</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Đã có Patrol</td>
+          <td>Dùng existing helpers, thêm test mới theo convention</td>
+          <td>Không, trừ khi cần credential/device</td>
+        </tr>
+        <tr>
+          <td>Chỉ có <code>integration_test</code></td>
+          <td>Đề xuất nâng lên Patrol nếu flow cần native dialog; nếu không thì giữ integration_test</td>
+          <td>Có, nếu thêm dependency/native config</td>
+        </tr>
+        <tr>
+          <td>Chưa có E2E</td>
+          <td>Đề xuất Patrol bootstrap + một smoke test nhỏ</td>
+          <td>Có</td>
+        </tr>
+        <tr>
+          <td>Đã có Appium/Maestro platform chung</td>
+          <td>Không thay thế ngay; thêm Patrol như Flutter-native layer nếu có lợi</td>
+          <td>Có, vì ảnh hưởng strategy</td>
+        </tr>
+      </tbody>
+    </table>
+    <h3>Fallback command agent có thể dùng</h3>
+    <p class="muted">Các lệnh này là toolbox cho agent, không phải hướng dẫn tester phải gõ tay.</p>
+    <pre><code>flutter pub add patrol --dev
+flutter pub get
+dart pub global activate patrol_cli
+patrol develop
+flutter devices
+patrol test -t integration_test/smoke_test.dart
+maestro test maestro/smoke/</code></pre>
+    <h3>Smoke test đầu tiên agent nên tạo</h3>
+    <pre><code>// integration_test/smoke_test.dart
+import 'package:flutter_test/flutter_test.dart';
+import 'package:patrol/patrol.dart';
+import 'package:my_app/main.dart';
+
+void main() {
+  patrolTest('app launches and shows login screen', ($) async {
+    await $.pumpWidgetAndSettle(const MyApp());
+
+    expect($(#loginScreen), findsOneWidget);
+    expect($(#loginButton), findsOneWidget);
+  });
+}</code></pre>
+    <div class="callout warn">
+      <p><strong>Lưu ý:</strong> Nếu agent cần thay đổi native Android/iOS config, thêm dependency mới, hoặc chạm CI, phải ghi rõ lý do và diff. Lead approve trước khi merge.</p>
+    </div>
+  </section>
+
+  <section id="test-id">
+    <h2>7. Quy ước test id cho agent</h2>
+    <p>
+      Automation mobile chỉ ổn định khi UI có identifier ổn định. Tester lead không cần tự đi thêm từng id,
+      nhưng cần bắt agent tạo selector map và chỉ thêm id tối thiểu, đúng convention.
+    </p>
+    <h3>Quy ước đặt tên</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Loại màn hình</th>
+          <th>Pattern</th>
+          <th>Ví dụ</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Screen root</td>
+          <td><code>{feature}Screen</code></td>
+          <td><code>loginScreen</code>, <code>checkoutScreen</code></td>
+        </tr>
+        <tr>
+          <td>Input</td>
+          <td><code>{feature}{FieldName}Field</code></td>
+          <td><code>loginEmailField</code>, <code>profilePhoneField</code></td>
+        </tr>
+        <tr>
+          <td>Button</td>
+          <td><code>{feature}{Action}Button</code></td>
+          <td><code>loginSubmitButton</code>, <code>cartCheckoutButton</code></td>
+        </tr>
+        <tr>
+          <td>List item</td>
+          <td><code>{feature}Item_{stableId}</code></td>
+          <td><code>orderItem_12345</code></td>
+        </tr>
+        <tr>
+          <td>Toast/error</td>
+          <td><code>{feature}{State}Message</code></td>
+          <td><code>loginInvalidPasswordMessage</code></td>
+        </tr>
+      </tbody>
+    </table>
+    <h3>Khuyến nghị trong Flutter</h3>
+    <pre><code>const loginEmailField = Key('loginEmailField');
+const loginSubmitButton = Key('loginSubmitButton');
+
+Semantics(
+  identifier: 'loginEmailField',
+  label: 'Email',
+  textField: true,
+  child: TextField(
+    key: loginEmailField,
+  ),
+);
+
+Semantics(
+  identifier: 'loginSubmitButton',
+  button: true,
+  child: ElevatedButton(
+    key: loginSubmitButton,
+    onPressed: onSubmit,
+    child: const Text('Đăng nhập'),
+  ),
+);</code></pre>
+    <div class="callout">
+      <p><strong>Rule cho agent:</strong> Nếu thiếu selector, agent được thêm <code>Semantics(identifier: ...)</code> hoặc <code>Key</code> tối thiểu. Không đổi text UI, không đổi behavior, không thêm test-only shortcut nếu chưa được approve.</p>
+    </div>
+  </section>
+
+  <section id="write-tests">
+    <h2>8. Agent viết test như thế nào</h2>
+    <p>
+      Tester lead không cần viết Dart test. Lead review test case và assertion. Agent chịu trách nhiệm đọc existing pattern,
+      viết test theo helper chung, chạy được, và không làm yếu assertion để lấy pass giả.
+    </p>
+    <h3>Prompt implement cho agent</h3>
+    <pre><code>TASK: Implement approved Flutter mobile E2E tests
+FRAMEWORK: Use Patrol unless repo already has an approved alternative
+SCOPE:
+- [TC-MOB-001] Login succeeds with valid staging account
+- [TC-MOB-002] Invalid password shows clear error and stays on login screen
+
+RULES:
+1. Re-read existing test helpers and selector conventions first.
+2. Add missing semantic identifiers only when necessary.
+3. Create reusable helper only if at least two tests need it.
+4. Run analyze/test command practical in this environment.
+5. If app behavior is broken, report product bug instead of weakening the test.
+
+OUTPUT:
+- Files changed
+- Test cases implemented
+- Commands run
+- Failures classified
+- Follow-up needed from human</code></pre>
+    <h3>Template một test flow tốt</h3>
+    <pre><code>import 'package:flutter_test/flutter_test.dart';
+import 'package:patrol/patrol.dart';
+import 'package:my_app/main.dart';
+
+void main() {
+  patrolTest(
+    'login succeeds with valid staging account',
+    nativeAutomatorConfig: const NativeAutomatorConfig(
+      packageName: 'com.company.app.staging',
+      bundleId: 'com.company.app.staging',
+    ),
+    ($) async {
+      await $.pumpWidgetAndSettle(const MyApp());
+
+      await $(#loginEmailField).enterText('automation@example.com');
+      await $(#loginPasswordField).enterText('correct-password');
+      await $(#loginSubmitButton).tap();
+
+      await $.pumpAndSettle();
+      expect($(#homeScreen), findsOneWidget);
+      expect($(#homeGreetingText), findsOneWidget);
+    },
+  );
+}</code></pre>
+    <h3>Xử lý permission dialog</h3>
+    <pre><code>patrolTest('user allows location permission during onboarding', ($) async {
+  await $.pumpWidgetAndSettle(const MyApp());
+
+  await $(#onboardingStartButton).tap();
+  await $(#allowLocationButton).tap();
+
+  await $.platform.mobile.selectFineLocation();
+  await $.platform.mobile.grantPermissionWhenInUse();
+
+  expect($(#locationEnabledStep), findsOneWidget);
+});</code></pre>
+    <h3>App background/foreground</h3>
+    <pre><code>patrolTest('cart state survives background and reopen', ($) async {
+  await $.pumpWidgetAndSettle(const MyApp());
+
+  await $(#productItem_1001).tap();
+  await $(#addToCartButton).tap();
+
+  await $.platform.mobile.pressHome();
+  await $.platform.mobile.openApp();
+
+  expect($(#cartBadge), findsOneWidget);
+  expect($(#cartBadge).text, '1');
+});</code></pre>
+    <h3>Quy tắc viết assertion</h3>
+    <ul>
+      <li>Assert vào màn hình đích và một data point quan trọng, không chỉ assert "không crash".</li>
+      <li>Mỗi test chỉ nên cover một business intent rõ ràng.</li>
+      <li>Không dùng sleep cố định trừ khi bắt buộc; ưu tiên <code>pumpAndSettle</code> và wait theo element.</li>
+      <li>Helper dùng chung nằm trong <code>integration_test/helpers/</code>, không copy-paste login flow vào mỗi file.</li>
+    </ul>
+  </section>
+
+  <section id="maestro">
+    <h2>9. Agent tạo Maestro smoke flow</h2>
+    <p>
+      Maestro phù hợp để agent tạo flow smoke ngắn, đọc được như checklist. Lead dùng nó để review business path nhanh,
+      còn Patrol vẫn là nơi kiểm tra logic phức tạp và native interaction sâu hơn.
+    </p>
+    <h3>Prompt tạo smoke flow</h3>
+    <pre><code>TASK: Create Maestro smoke flows for Flutter app
+SCOPE: Launch, login, logout, and one P0 business happy path
+RULES:
+1. Use accessibility/semantic id where available.
+2. Keep each flow under 40 steps.
+3. Do not duplicate Patrol deep E2E coverage.
+4. Run maestro test if Maestro CLI and a device are available.
+5. If selector is missing, report the required Flutter Semantics identifier.</code></pre>
+    <h3>Cấu trúc đề xuất</h3>
+    <pre><code>maestro/
+  config.yaml
+  smoke/
+    01_launch.yaml
+    02_login.yaml
+    03_logout.yaml
+    04_critical_checkout.yaml</code></pre>
+    <h3>Flow ví dụ</h3>
+    <pre><code># maestro/smoke/02_login.yaml
+appId: com.company.app.staging
+---
+- launchApp
+- tapOn:
+    id: "loginEmailField"
+- inputText: "automation@example.com"
+- tapOn:
+    id: "loginPasswordField"
+- inputText: "correct-password"
+- tapOn:
+    id: "loginSubmitButton"
+- assertVisible:
+    id: "homeScreen"</code></pre>
+    <h3>Chạy local</h3>
+    <pre><code>maestro test maestro/smoke/02_login.yaml</code></pre>
+    <div class="callout">
+      <p><strong>Rule:</strong> Maestro flow không nên dài quá 30-40 steps. Nếu flow dài hơn, tách thành nhiều smoke flows hoặc chuyển sang Patrol để có helper và assertion tốt hơn.</p>
+    </div>
+  </section>
+
+  <section id="agentic">
+    <h2>10. Prompt vận hành agentic</h2>
+    <p>
+      Đây là phần quan trọng nhất. Tester lead nên vận hành bằng các prompt nhiệm vụ rõ ràng,
+      mỗi prompt có scope, quyền được sửa, output bắt buộc, và điều kiện dừng.
+    </p>
+    <h3>Mission prompt: từ requirement đến test plan</h3>
+    <pre><code>TASK: Build an agentic mobile automation plan for this Flutter app
+ROLE: Senior mobile automation test architect
+CONTEXT:
+- App type: Flutter mobile app
+- Target platforms: Android first, iOS second
+- Business flow: [paste requirement / user story / acceptance criteria]
+- Environment: [local/dev/staging/UAT]
+- Test data policy: [allowed accounts, reset rules, forbidden data]
+
+REQUIREMENTS:
+1. Inspect the repo before making recommendations.
+2. Identify existing test frameworks, app flavors, selectors, and CI setup.
+3. Recommend the smallest useful stack. Prefer Patrol for Flutter E2E.
+4. Produce test cases with priority and risk.
+5. List required semantic identifiers or test data gaps.
+6. Do not edit files yet.
+
+OUTPUT:
+- Current repo testing baseline
+- Recommended stack and reason
+- Test matrix
+- Required repo changes
+- Questions that truly need human decision</code></pre>
+    <h3>Implementation prompt: agent tự sửa repo</h3>
+    <pre><code>TASK: Implement the approved mobile automation tests
+ROLE: Senior Flutter automation engineer
+APPROVED TEST CASES:
+- [TC-MOB-001] ...
+- [TC-MOB-002] ...
+
+PERMISSIONS:
+- You may add/update tests, test helpers, semantic identifiers, and test documentation.
+- You may propose dependency/CI changes, but explain them before applying if broad.
+- You may run local commands needed for verification.
+
+DO NOT:
+- Use real personal accounts or secrets.
+- Weaken assertions to make tests pass.
+- Change production behavior unless the requirement explicitly needs it.
+- Add unrelated refactors.
+
+DONE WHEN:
+1. Tests are implemented.
+2. Verification command was run or blocker is documented.
+3. Failures are classified as product/test/infra/data/flaky.
+4. Final report includes files changed, commands run, result, and next action.</code></pre>
+    <h3>Agentic loop</h3>
+    <ol>
+      <li><strong>Discover:</strong> Agent đọc user story, existing tests, selectors, app flavor, test data.</li>
+      <li><strong>Draft:</strong> Agent tạo test case table trước khi viết code nếu flow mới hoặc có business risk.</li>
+      <li><strong>Implement:</strong> Agent thêm Patrol test, helper, và test id tối thiểu nếu cần.</li>
+      <li><strong>Execute:</strong> Agent chạy test trên device target, thu log, screenshot/video nếu framework có.</li>
+      <li><strong>Classify:</strong> Agent phân loại lỗi thành product bug, test bug, infra issue, data issue, hoặc flaky.</li>
+      <li><strong>Patch:</strong> Agent chỉ sửa test bug/selector/helper trong scope. Product bug thì viết report.</li>
+      <li><strong>Report:</strong> Agent tổng kết files changed, tests run, pass/fail, residual risk.</li>
+    </ol>
+    <h3>Review prompt: agent khác review lại</h3>
+    <pre><code>TASK: Senior review the mobile automation changes
+ROLE: Senior QA automation architect
+FILES TO REVIEW: [changed files]
+
+CHECK:
+1. Are tests meaningful for the business requirement?
+2. Are selectors stable and accessible?
+3. Are waits robust without arbitrary sleeps?
+4. Are product bugs separated from test bugs?
+5. Are Android/iOS differences handled?
+6. Is CI impact reasonable?
+
+PATCH:
+- Fix test bugs directly if safe and in scope.
+- Do not change product behavior or expand coverage beyond approved scope.
+
+REPORT:
+- Issues found
+- Fixes applied
+- Tests run
+- Remaining risk</code></pre>
+  </section>
+
+  <section id="ci">
+    <h2>11. CI/CD và device matrix</h2>
+    <p>
+      Lead không cần tự viết pipeline từ đầu. Agent có thể đọc CI hiện có, đề xuất job nhỏ nhất,
+      rồi thêm pipeline khi được approve. Bắt đầu với Android emulator trên PR/nightly, iOS simulator trên macOS runner nếu có.
+    </p>
+    <h3>Device matrix giai đoạn 1</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Target</th>
+          <th>Loại</th>
+          <th>Tần suất</th>
+          <th>Mục đích</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Android API gần latest stable</td>
+          <td>Emulator</td>
+          <td>Mỗi PR có label <code>mobile-e2e</code> và nightly</td>
+          <td>Gate chính cho critical flows</td>
+        </tr>
+        <tr>
+          <td>iOS latest simulator</td>
+          <td>Simulator</td>
+          <td>Nightly và pre-release</td>
+          <td>Bắt lỗi iOS-specific</td>
+        </tr>
+        <tr>
+          <td>Android low-end profile</td>
+          <td>Emulator/device farm</td>
+          <td>Pre-release</td>
+          <td>Performance và timing issue</td>
+        </tr>
+        <tr>
+          <td>Real devices</td>
+          <td>Firebase Test Lab / BrowserStack / internal lab</td>
+          <td>Release candidate</td>
+          <td>Hardware, permission, camera, notification, OEM behavior</td>
+        </tr>
+      </tbody>
+    </table>
+    <h3>Pipeline mẫu</h3>
+    <p class="muted">Đây là mẫu để agent tham chiếu khi repo chưa có convention CI rõ ràng.</p>
+    <pre><code>stages:
+  - analyze
+  - unit_widget
+  - mobile_e2e
+  - smoke
+
+analyze:
+  script:
+    - flutter pub get
+    - flutter analyze
+
+unit_widget:
+  script:
+    - flutter test
+
+patrol_android:
+  script:
+    - flutter pub get
+    - patrol test -t integration_test/flows/login_flow_test.dart
+  artifacts:
+    when: always
+    paths:
+      - build/reports/
+      - test-results/
+
+maestro_smoke:
+  script:
+    - maestro test maestro/smoke/</code></pre>
+    <h3>Chính sách gate</h3>
+    <ul>
+      <li>PR thường: unit/widget bắt buộc, Patrol chỉ chạy khi có thay đổi vào mobile flow quan trọng hoặc label.</li>
+      <li>Nightly: chạy toàn bộ critical Patrol suite trên Android, iOS nếu có runner.</li>
+      <li>Release candidate: chạy Patrol critical + Maestro smoke + một vòng device farm nếu khả thi.</li>
+      <li>Flaky test không được bỏ qua im lặng. Phải có ticket, owner, và hạn fix.</li>
+    </ul>
+    <h3>Prompt cho agent cập nhật CI</h3>
+    <pre><code>TASK: Add mobile E2E automation to CI
+ROLE: CI/CD engineer for Flutter mobile testing
+
+REQUIREMENTS:
+1. Inspect existing CI files first.
+2. Add the smallest job that runs approved mobile tests.
+3. Prefer label/manual trigger for expensive E2E jobs.
+4. Always upload logs/screenshots/test-results when available.
+5. Do not break existing CI stages.
+
+OUTPUT:
+- CI files changed
+- Trigger behavior
+- Required secrets/runners
+- Estimated runtime
+- Verification result</code></pre>
+  </section>
+
+  <section id="triage">
+    <h2>12. Triage lỗi và báo cáo</h2>
+    <p>
+      Lỗi automation mobile cần được phân loại nhanh, nếu không team sẽ mất niềm tin vào suite.
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>Loại lỗi</th>
+          <th>Dấu hiệu</th>
+          <th>Xử lý</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Product bug</td>
+          <td>User flow đúng nhưng app hiện sai, crash, API trả sai, data mất</td>
+          <td>Tạo bug report, giữ assertion, không làm test yếu đi</td>
+        </tr>
+        <tr>
+          <td>Test bug</td>
+          <td>Selector sai, test data sai, helper không đợi đúng state</td>
+          <td>Sửa test/helper, thêm log nếu cần</td>
+        </tr>
+        <tr>
+          <td>Infra issue</td>
+          <td>Emulator không boot, runner hết disk, Xcode/Android SDK lỗi</td>
+          <td>Re-run một lần, nếu lặp lại thì tạo infra ticket</td>
+        </tr>
+        <tr>
+          <td>Data issue</td>
+          <td>Account lock, seed data bị dùng chung, backend staging chưa reset</td>
+          <td>Reset data, tách test account, thêm setup/teardown</td>
+        </tr>
+        <tr>
+          <td>Flaky</td>
+          <td>Pass/fail không ổn định với cùng code và data</td>
+          <td>Gắn tag flaky, thu bằng chứng, fix wait/selector/data race</td>
+        </tr>
+      </tbody>
+    </table>
+    <h3>Bug report mẫu từ AI agent</h3>
+    <pre><code>Title: [Mobile][Android] Login success does not navigate to Home
+Environment: staging, Android emulator API [x], app build [version]
+Test: integration_test/flows/login_flow_test.dart
+Command: patrol test -t integration_test/flows/login_flow_test.dart
+Expected: After valid credentials, #homeScreen is visible
+Actual: App remains on #loginScreen and shows loading spinner for more than 30s
+Evidence: screenshot path, logs path, video path
+Triage: Product bug suspected. API /login returned 200, but navigation state did not update.
+Impact: Blocks critical login flow automation and UAT smoke.</code></pre>
+  </section>
+
+  <section id="rollout">
+    <h2>13. Kế hoạch rollout</h2>
+    <h3>Week 1: Agent readiness</h3>
+    <ul class="checklist">
+      <li>Tester lead tạo mission brief template và prompt chuẩn.</li>
+      <li>Agent chạy repo discovery, báo testing baseline và đề xuất stack.</li>
+      <li>Lead approve strategy: Patrol chính, Maestro smoke nếu cần.</li>
+      <li>Agent tạo bootstrap PR nhỏ với một smoke test đầu tiên.</li>
+    </ul>
+    <h3>Week 2: Critical flows bằng agent</h3>
+    <ul class="checklist">
+      <li>Lead chọn 3-5 P0 flows, agent tạo test matrix.</li>
+      <li>Agent implement Patrol tests và selector map.</li>
+      <li>Agent tạo Maestro smoke flow cho launch/login/logout nếu hữu ích.</li>
+      <li>Agent chạy verification và tạo triage report.</li>
+    </ul>
+    <h3>Week 3: CI, iOS và native cases</h3>
+    <ul class="checklist">
+      <li>Agent đề xuất CI job và artifact policy.</li>
+      <li>Agent mở rộng sang iOS simulator nếu runner có sẵn.</li>
+      <li>Agent cover permission dialog, notification/deeplink nếu app có.</li>
+      <li>Lead lập triage board cho flaky/product/test/data issue.</li>
+    </ul>
+    <h3>Week 4: Scale agent workflow</h3>
+    <ul class="checklist">
+      <li>Đặt rule PR label <code>mobile-e2e</code> để chạy Patrol.</li>
+      <li>Dùng reviewer agent kiểm tra test mới trước khi merge.</li>
+      <li>Review 5-10 test do AI agent tạo, rút convention.</li>
+      <li>Dashboard pass rate, duration, flaky count, critical flow coverage.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Checklist cho tester lead</h2>
+    <ul class="checklist">
+      <li>Có mission brief template cho mỗi automation request.</li>
+      <li>Có rule agent được sửa gì, phải hỏi gì, không được làm gì.</li>
+      <li>Có owner cho mỗi critical flow và priority P0/P1/P2.</li>
+      <li>Có selector convention để agent tự thêm id ổn định.</li>
+      <li>Có test data policy và secret policy rõ ràng.</li>
+      <li>CI có artifact khi fail: log, screenshot, video nếu có.</li>
+      <li>Flaky test có SLA fix, không để suite đỏ ngẫu nhiên kéo dài.</li>
+      <li>AI agent không được làm yếu assertion để pass.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Nguồn tham khảo chính</h2>
+    <ul>
+      <li><a href="https://docs.flutter.dev/testing/integration-tests">Flutter integration testing documentation</a></li>
+      <li><a href="https://patrol.leancode.co/">Patrol documentation</a></li>
+      <li><a href="https://docs.maestro.dev/">Maestro documentation</a></li>
+      <li><a href="https://firebase.google.com/docs/test-lab">Firebase Test Lab documentation</a></li>
+    </ul>
+    <p class="muted">
+      Ghi chú: Lựa chọn trong tài liệu này dựa trên app chủ yếu viết bằng Flutter và nhu cầu agentic automation.
+      Nếu app có nhiều native screen riêng, webview phức tạp, hoặc team đã có Appium platform sẵn, nên review lại stack.
+    </p>
+  </section>
+</main>
+</body>
+</html>

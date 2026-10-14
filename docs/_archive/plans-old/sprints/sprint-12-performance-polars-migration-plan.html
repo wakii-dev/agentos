@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HO AgentOps — Sprint 12: Performance Phase 3 — Polars Migration (S7)</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f5f5f7; --paper:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --accent:#007a78; --soft:#eef7f5; --warn:#a45b00; --danger:#b42318; --ok:#087443; --blue:#0a66c2; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#111113; --paper:#1c1c1e; --ink:#f5f5f7; --muted:#a1a1a6; --line:#3a3a3c; --soft:#12211f; } }
+    * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif; line-height:1.56; }
+    main { max-width:1120px; margin:0 auto; padding:48px 24px 80px; }
+    header, section { background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:30px; margin-bottom:20px; box-shadow:0 18px 60px rgba(0,0,0,.05); }
+    header { padding:42px; }
+    .eyebrow { color:var(--accent); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; margin-bottom:10px; }
+    h1 { margin:0 0 14px; font-size:clamp(32px,5vw,48px); line-height:1.12; } h2 { margin:0 0 14px; font-size:25px; } h3 { margin:20px 0 8px; font-size:17px; } p { margin:0 0 12px; }
+    .muted { color:var(--muted); } .pill { display:inline-flex; border:1px solid var(--line); border-radius:999px; padding:6px 10px; margin:6px 6px 0 0; color:var(--muted); font-size:13px; }
+    table { width:100%; border-collapse:collapse; margin:12px 0 18px; font-size:14px; } th,td { border:1px solid var(--line); padding:10px 12px; text-align:left; vertical-align:top; } th { background:color-mix(in srgb,var(--paper),var(--bg) 55%); }
+    ul,ol { padding-left:22px; margin:10px 0 16px; } li { margin:7px 0; }
+    code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.93em; background:color-mix(in srgb,var(--line),transparent 60%); border-radius:4px; padding:1px 5px; }
+    pre { background:#111827; color:#f5f5f7; padding:16px; border-radius:12px; overflow-x:auto; font-size:13px; } pre code { background:none; padding:0; }
+    .callout { border-left:4px solid var(--accent); background:var(--soft); border-radius:0 14px 14px 0; padding:16px 18px; margin:16px 0; }
+    .callout.ok { border-left-color:var(--ok); } .callout.warn { border-left-color:var(--warn); } .callout.danger { border-left-color:var(--danger); }
+    @media (max-width:760px) { main { padding:28px 14px 56px; } header,section { padding:22px; } table { display:block; overflow-x:auto; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Sprint 12 Plan — Roadmap S7</div>
+    <h1>Performance Phase 3: Polars Migration</h1>
+    <p class="muted">Migrate hot-path DataFrame operations từ pandas sang Polars LazyFrame để giảm memory footprint và tăng throughput cho datasets lớn. Trigger-based: chỉ bắt đầu khi data vượt ngưỡng.</p>
+    <div><span class="pill">Duration: 3 tuần</span><span class="pill">Trigger: data &gt;500MB hoặc memory pressure observed</span><span class="pill">Owner: Performance Engineer</span><span class="pill">Date: 17/05/2026</span></div>
+  </header>
+
+  <section>
+    <h2>1. Trigger Conditions</h2>
+    <div class="callout warn">
+      <strong>Sprint này chỉ bắt đầu khi ≥ 1 điều kiện sau xảy ra:</strong>
+      <ul>
+        <li>Single reconciliation run xử lý &gt; 500MB data (≈ 500K+ rows)</li>
+        <li>Worker pod OOMKilled hoặc memory &gt; 80% limit trong production</li>
+        <li>Run duration &gt; 10 phút cho dataset mà user expect &lt; 2 phút</li>
+        <li>Multi-core processing needed (pandas GIL bottleneck observed)</li>
+      </ul>
+      <p>Nếu chưa trigger → sprint này remain deferred. Không migrate preemptively.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Scope — Hot Paths to Migrate</h2>
+    <table>
+      <thead><tr><th>Hot Path</th><th>Current (pandas)</th><th>Target (Polars)</th><th>Expected Improvement</th></tr></thead>
+      <tbody>
+        <tr><td>CQT transform</td><td><code>pd.read_excel</code> → DataFrame ops</td><td><code>pl.read_excel</code> → LazyFrame → collect</td><td>2-5x faster, 60% less memory</td></tr>
+        <tr><td>BI transform</td><td><code>pd.read_csv</code> (UTF-16) → normalize</td><td><code>pl.scan_csv</code> → lazy transforms</td><td>3-10x faster for large files</td></tr>
+        <tr><td>Reconciliation join</td><td><code>pd.merge</code> on key columns</td><td><code>pl.LazyFrame.join</code></td><td>2-4x faster, streaming possible</td></tr>
+        <tr><td>Detector scans</td><td>Iterative DataFrame filtering</td><td>Polars expressions (vectorized)</td><td>5-20x faster for complex filters</td></tr>
+        <tr><td>Report generation</td><td><code>df.to_excel</code> via openpyxl</td><td><code>pl.DataFrame.write_excel</code></td><td>Moderate (I/O bound)</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>3. Deliverables</h2>
+    <table>
+      <thead><tr><th>Deliverable</th><th>Acceptance Criteria</th><th>Files</th></tr></thead>
+      <tbody>
+        <tr><td>Benchmark harness</td><td>Reproducible benchmark script: run pandas vs Polars on same data (100K, 500K, 1M rows). Output: time, peak memory, correctness diff.</td><td><code>scripts/benchmark_polars.py</code></td></tr>
+        <tr><td>Polars transformers (tax domain)</td><td><code>TaxTransformerPolars</code> class: same interface as pandas version. LazyFrame throughout. Collect only at boundaries.</td><td><code>services/domain/tax_reconciliation/transformers/tax_transformer_polars.py</code></td></tr>
+        <tr><td>Polars reconciler</td><td><code>TaxReconcilerPolars</code>: join + diff logic in Polars. Same output schema as pandas version.</td><td><code>services/domain/tax_reconciliation/reconciler_polars.py</code></td></tr>
+        <tr><td>Polars detectors</td><td>All 3 detectors (gap, logic_error, unissued) rewritten with Polars expressions.</td><td><code>services/domain/tax_reconciliation/detectors/*_polars.py</code></td></tr>
+        <tr><td>Backend selector</td><td>Runtime config <code>AGENTOPS_DATAFRAME_BACKEND=polars|pandas</code>. Default: pandas. Activities auto-select implementation.</td><td><code>services/runtime/activities/tax.py</code></td></tr>
+        <tr><td>Compatibility layer</td><td>Adapter that converts Polars ↔ pandas at boundaries (report writer, stash/load). Zero change to workflow DSL or API.</td><td><code>services/domain/_shared/df_compat.py</code></td></tr>
+        <tr><td>Bank domain Polars (if exists)</td><td>Same migration for bank_reconciliation if Sprint 10 is done.</td><td><code>services/domain/bank_reconciliation/*_polars.py</code></td></tr>
+        <tr><td>Regression tests</td><td>For every migrated function: output of Polars version == pandas version (within float tolerance). ≥ 30 test cases.</td><td><code>services/tests/test_polars_parity.py</code></td></tr>
+        <tr><td>Benchmark results document</td><td>Published results: before/after for each hot path. Memory reduction %. Speed improvement %.</td><td><code>docs/verification/polars-benchmark-results.md</code></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>4. Timeline</h2>
+    <table>
+      <thead><tr><th>Week</th><th>Focus</th><th>Gate</th></tr></thead>
+      <tbody>
+        <tr><td>Week 1</td><td>Benchmark harness + Polars transformers (CQT + BI)</td><td>Benchmark runs. Transformers produce identical output to pandas.</td></tr>
+        <tr><td>Week 2</td><td>Polars reconciler + detectors + backend selector</td><td>Full pipeline runs with <code>BACKEND=polars</code>. Output matches pandas.</td></tr>
+        <tr><td>Week 3</td><td>Compatibility layer + regression tests + benchmark report + bank domain (if applicable)</td><td>All tests pass. Benchmark shows ≥ 2x improvement. No regression.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>5. Exit Criteria</h2>
+    <div class="callout ok">
+      <ul>
+        <li>Benchmark proves ≥ 2x speed improvement on 500K row dataset</li>
+        <li>Memory usage reduced ≥ 40% for same dataset</li>
+        <li>100% output parity: Polars results == pandas results (within float tolerance 1e-6)</li>
+        <li>Backend selector works: switch via env var, no code change needed</li>
+        <li>Existing tests pass with both backends</li>
+        <li>No regression on small datasets (&lt;10K rows) — Polars not slower than pandas</li>
+        <li>Benchmark results documented and reviewed</li>
+        <li>CI runs tests with both backends</li>
+      </ul>
+    </div>
+  </section>
+
+  <section>
+    <h2>6. Migration Strategy</h2>
+    <ol>
+      <li><strong>Dual-write period:</strong> Both pandas and Polars implementations coexist. Backend selector chooses at runtime.</li>
+      <li><strong>Canary:</strong> Deploy with <code>BACKEND=polars</code> on staging. Run same data. Compare outputs.</li>
+      <li><strong>Promote:</strong> After 1 week canary with zero diff → flip production to Polars.</li>
+      <li><strong>Deprecate:</strong> After 1 month stable → remove pandas implementations (or keep as fallback).</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>7. Risks</h2>
+    <table>
+      <thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+      <tbody>
+        <tr><td>Polars API breaking changes</td><td>Pin exact version. Use stable API only (no <code>pl.internals</code>).</td></tr>
+        <tr><td>Edge case differences (NaN handling, date parsing)</td><td>Extensive parity tests. Document known differences.</td></tr>
+        <tr><td>openpyxl/xlsxwriter compat with Polars</td><td>Convert to pandas at report boundary only. Minimal overhead.</td></tr>
+        <tr><td>Team unfamiliar with Polars</td><td>Provide cheat sheet. Polars expressions are more readable than pandas once learned.</td></tr>
+        <tr><td>Premature optimization</td><td>Strict trigger conditions. Don't start until data proves need.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>8. Non-Goals</h2>
+    <ul>
+      <li>Rewriting UI or API layer — only data processing hot paths</li>
+      <li>Changing workflow DSL or template format</li>
+      <li>Distributed computing (Dask, Spark) — Polars single-node is sufficient for projected scale</li>
+      <li>Removing pandas entirely — keep as fallback option</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>9. Dependencies</h2>
+    <ul>
+      <li><code>polars</code> package (pin version at sprint start, verify via Context7)</li>
+      <li>Existing test fixtures with known-good pandas outputs (baseline for parity)</li>
+      <li>Production monitoring data proving trigger condition met</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>10. Implementation Status (overnight 2026-05-17)</h2>
+    <p class="muted">Foundation scaffold committed locally. Full migration deferred until trigger conditions met.</p>
+    <table>
+      <thead><tr><th>Deliverable</th><th>Status</th><th>Commit</th></tr></thead>
+      <tbody>
+        <tr><td>SDD</td><td>✅ Done</td><td><code>docs/design/sprint-12-performance-polars-migration-sdd.html</code></td></tr>
+        <tr><td>Optional dep (pyproject.toml + requirements.txt)</td><td>✅ Done</td><td><code>feat(track-7-polars): add polars optional dep + benchmark harness</code></td></tr>
+        <tr><td>Backend selector</td><td>✅ Done</td><td><code>services/runtime/perf/backend.py</code></td></tr>
+        <tr><td>Benchmark harness</td><td>✅ Done</td><td><code>services/runtime/perf/benchmark_harness.py</code></td></tr>
+        <tr><td>Dual-write guard</td><td>✅ Done</td><td><code>services/runtime/perf/dual_write.py</code></td></tr>
+        <tr><td>Tests (4)</td><td>✅ 3 pass, 1 skip (polars not installed)</td><td><code>services/tests/test_perf_backend.py</code></td></tr>
+      </tbody>
+    </table>
+    <h3>Benchmark Commands</h3>
+    <pre><code># Run backend tests
+pytest services/tests/test_perf_backend.py -v
+
+# Run benchmarks (requires polars + pytest-benchmark installed)
+pip install ".[polars,perf]"
+pytest services/runtime/perf/benchmark_harness.py --benchmark-only</code></pre>
+  </section>
+</main>
+</body>
+</html>

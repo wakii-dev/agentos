@@ -1,0 +1,46 @@
+[
+  {
+    "case_id": "extract_fields_grounded_string",
+    "domain": "extraction",
+    "feature": "extract_fields",
+    "description": "A grounded string survives Phase C.",
+    "input_payload": {
+      "source_text": "Số văn bản: 123/QĐ",
+      "fields": [
+        {"name": "document_number", "type": "string", "instruction": ""}
+      ]
+    },
+    "expected": {},
+    "expected_verdict": "pass",
+    "mock_response": {
+      "data": {"document_number": "123/QĐ"},
+      "evidence": {
+        "document_number": {
+          "source_span": {"quote": "Số văn bản: 123/QĐ"}
+        }
+      }
+    }
+  },
+  {
+    "case_id": "extract_fields_fabricated_value",
+    "domain": "extraction",
+    "feature": "extract_fields",
+    "description": "A value not supported by its exact quote is caught.",
+    "input_payload": {
+      "source_text": "Số văn bản: 123/QĐ",
+      "fields": [
+        {"name": "document_number", "type": "string", "instruction": ""}
+      ]
+    },
+    "expected": {},
+    "expected_verdict": "grounding_violation",
+    "mock_response": {
+      "data": {"document_number": "999/QĐ"},
+      "evidence": {
+        "document_number": {
+          "source_span": {"quote": "Số văn bản: 123/QĐ"}
+        }
+      }
+    }
+  }
+]

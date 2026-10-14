@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MA-0 — Platform Contract Foundation SDD</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f5f5f7; --paper:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --accent:#007a78; --soft:#eef7f5; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#111113; --paper:#1c1c1e; --ink:#f5f5f7; --muted:#a1a1a6; --line:#3a3a3c; --soft:#12211f; } }
+    * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif; line-height:1.56; }
+    main { max-width:960px; margin:0 auto; padding:48px 24px 80px; }
+    header, section { background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:30px; margin-bottom:20px; box-shadow:0 18px 60px rgba(0,0,0,.05); }
+    .eyebrow { color:var(--accent); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; margin-bottom:10px; }
+    h1 { margin:0 0 14px; font-size:36px; line-height:1.12; } h2 { margin:0 0 14px; font-size:22px; } h3 { margin:18px 0 8px; font-size:16px; }
+    p { margin:0 0 12px; } .muted { color:var(--muted); } code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.9em; background:color-mix(in srgb,var(--line),transparent 60%); border-radius:4px; padding:1px 5px; }
+    pre { background:#111827; color:#f5f5f7; padding:16px; border-radius:12px; overflow-x:auto; font-size:13px; } pre code { background:none; padding:0; }
+    table { width:100%; border-collapse:collapse; margin:12px 0; font-size:14px; } th,td { border:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top; } th { background:color-mix(in srgb,var(--paper),var(--bg) 55%); }
+    ul { padding-left:20px; margin:10px 0; } li { margin:6px 0; }
+    .callout { border-left:4px solid var(--accent); background:var(--soft); border-radius:0 14px 14px 0; padding:14px 16px; margin:14px 0; }
+    .pill { display:inline-flex; border:1px solid var(--line); border-radius:999px; padding:5px 10px; margin:4px 4px 0 0; color:var(--muted); font-size:12px; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Software Design Document</div>
+    <h1>MA-0 — Platform Contract Foundation</h1>
+    <div>
+      <span class="pill">Sprint: MA-0</span>
+      <span class="pill">Owner: Platform Architect</span>
+      <span class="pill">Date: 18/05/2026</span>
+      <span class="pill">Branch: ma-finance-multi-agent</span>
+    </div>
+  </header>
+
+  <section>
+    <h2>Context</h2>
+    <p>MA-0 delivers the platform foundation for the multi-agent conversion of <code>finance.tax_reconciliation</code> FPTShop. It establishes the AgentRuntime contract, 9 normalized database tables, schema registry, idempotency per business entity, retry semantics, SessionVault SQLite fallback, cross-process correlation, and observability standard.</p>
+    <p><strong>Plan reference:</strong> <code>docs/plans/multi-agent-conversion-finance-tax-fptshop-plan.html</code> §4E (AgentRuntime contract) + §5 MA-0 row.</p>
+    <p><strong>Ambiguities resolved:</strong> C1 (TEXT/JSONB dialect), C5 (composite_graph stub), C6 (invocation_id generation), C7 (auto-register on import), C11 (contributions.role string enum).</p>
+  </section>
+
+  <section>
+    <h2>Requirements</h2>
+    <table>
+      <thead><tr><th>#</th><th>Requirement</th><th>Source</th></tr></thead>
+      <tbody>
+        <tr><td>R1</td><td>AgentRuntime contract with 11-step invoke</td><td>Plan §4E</td></tr>
+        <tr><td>R2</td><td>9 normalized tables (SQLite + Postgres)</td><td>Plan §5 MA-0</td></tr>
+        <tr><td>R3</td><td>Schema registry with @schema decorator</td><td>Plan §5 MA-0</td></tr>
+        <tr><td>R4</td><td>Idempotency keys per business entity</td><td>Plan §4E step 5</td></tr>
+        <tr><td>R5</td><td>Retry semantics (cached success)</td><td>Plan §4E step 2</td></tr>
+        <tr><td>R6</td><td>SessionVault SQLite fallback</td><td>Evidence §1D</td></tr>
+        <tr><td>R7</td><td>Cross-process correlation</td><td>Plan §5 MA-0</td></tr>
+        <tr><td>R8</td><td>Observability standard doc</td><td>Plan §5 MA-0</td></tr>
+        <tr><td>R9</td><td>Workflow-builder catalog API stubs (501)</td><td>Plan §5 MA-0 P1</td></tr>
+        <tr><td>R10</td><td>AgentRegistry CRUD &lt; 1ms p99</td><td>Plan §5 MA-0</td></tr>
+        <tr><td>R11</td><td>display_name validation + uniqueness</td><td>Plan §4A</td></tr>
+        <tr><td>R12</td><td>25 contract tests</td><td>Plan §5 MA-0</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Design Decisions</h2>
+    <table>
+      <thead><tr><th>Decision</th><th>Rationale</th></tr></thead>
+      <tbody>
+        <tr><td>Dialect dispatch (SQLite TEXT / Postgres TIMESTAMPTZ+JSONB)</td><td>Mirror existing <code>store.py:_resolve_dialect</code> pattern; dev parity without Postgres</td></tr>
+        <tr><td>Idempotency key = SHA-256(run_id:task_id:action:entity_type:entity_id)</td><td>Deterministic, collision-resistant, per-entity granularity for invoice-level retry</td></tr>
+        <tr><td>invocation_id = sha256(run_id:task_id:attempt)[:32]</td><td>Deterministic per attempt; new attempt = new id (C6 resolved)</td></tr>
+        <tr><td>Schema registry auto-register on import (C7)</td><td>Zero-config; consistent with plan §4E "populated bởi import-side-effect"</td></tr>
+        <tr><td>Adapter Registry: 6-key dict literal</td><td>Simple dispatch; composite_graph raises NotImplementedError (C5)</td></tr>
+        <tr><td>Policy gate only for sensitive/risky_action</td><td>Normal agents skip policy overhead; fail-closed for risky</td></tr>
+        <tr><td>Retry: cached succeeded returns immediately</td><td>No duplicate side effects; running status allows resume</td></tr>
+        <tr><td>display_name regex: <code>^An [A-Z][a-z]+( [A-Z][a-z]+)?$</code></td><td>Vietnamese naming convention; whitelist "Người duyệt" for Human role</td></tr>
+        <tr><td>UNIQUE INDEX LOWER(display_name) WHERE display_name != ''</td><td>Case-insensitive uniqueness at DB level; empty allowed for bootstrap</td></tr>
+        <tr><td>Cross-process: X-Correlation-Id header + /finish callback</td><td>Decouples browser worker from API pod; reconciles invocation row</td></tr>
+        <tr><td>OTel span naming: agent.invoke / agent.adapter.&lt;type&gt;</td><td>Hierarchical; filterable in Grafana/Jaeger</td></tr>
+        <tr><td>In-memory dict + lazy DB sync for registry</td><td>&lt; 1ms p99 lookup; write-through on register</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>File Changes</h2>
+    <table>
+      <thead><tr><th>File</th><th>Change</th></tr></thead>
+      <tbody>
+        <tr><td><code>services/runtime/agents/runtime.py</code></td><td>NEW — AgentContext, AgentResult, AgentHandler Protocol, AgentRuntime, 6 Adapters</td></tr>
+        <tr><td><code>services/runtime/agents/idempotency.py</code></td><td>NEW — compute_key, register_pending, mark_succeeded, mark_failed, check_existing</td></tr>
+        <tr><td><code>services/runtime/agents/registry.py</code></td><td>REWRITE — Capability→BaseModel, display_name+risk_level, save_to_db, load_from_db, find_by_activity</td></tr>
+        <tr><td><code>services/runtime/schemas/__init__.py</code></td><td>NEW — SCHEMA_REGISTRY + @schema decorator + resolve()</td></tr>
+        <tr><td><code>services/runtime/schemas/tax/__init__.py</code></td><td>NEW — auto-import seed schemas</td></tr>
+        <tr><td><code>services/runtime/schemas/tax/transform_cqt_v1.py</code></td><td>NEW — TransformCqtInputV1 + TransformCqtOutputV1</td></tr>
+        <tr><td><code>services/runtime/schemas/tax/reconcile_bi_cqt_v1.py</code></td><td>NEW — ReconcileBiCqtInputV1 + ReconcileBiCqtOutputV1</td></tr>
+        <tr><td><code>services/runtime/migrations.py</code></td><td>REWRITE — 9 MA-0 tables DDL (SQLite + Postgres) + apply_sqlite()</td></tr>
+        <tr><td><code>services/runtime/store.py</code></td><td>MODIFY — call apply_sqlite() on init</td></tr>
+        <tr><td><code>services/runtime/session_vault.py</code></td><td>REWRITE — SQLite dialect fallback mirroring store.py</td></tr>
+        <tr><td><code>services/runtime/worker.py</code></td><td>REWRITE — AgentRuntime.invoke() wiring + v1 fallback</td></tr>
+        <tr><td><code>services/runtime/browser_worker.py</code></td><td>MODIFY — correlation_id + _post_progress/_post_finish</td></tr>
+        <tr><td><code>services/api/app.py</code></td><td>MODIFY — internal endpoints + catalog stubs</td></tr>
+        <tr><td><code>docs/devops/observability-standard.md</code></td><td>NEW — logging keys, span naming, correlation flow</td></tr>
+        <tr><td><code>services/tests/test_ma0_runtime.py</code></td><td>NEW — 13 tests</td></tr>
+        <tr><td><code>services/tests/test_ma0_idempotency.py</code></td><td>NEW — 6 tests</td></tr>
+        <tr><td><code>services/tests/test_ma0_schemas.py</code></td><td>NEW — 6 tests</td></tr>
+        <tr><td><code>services/tests/test_agent_registry_phase4.py</code></td><td>FIX — Capability keyword args</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Verification</h2>
+    <table>
+      <thead><tr><th>Requirement</th><th>Test(s)</th></tr></thead>
+      <tbody>
+        <tr><td>R1 AgentRuntime invoke</td><td>test_invoke_happy_path</td></tr>
+        <tr><td>R4 Idempotency per-entity</td><td>test_idempotency_keys_per_entity</td></tr>
+        <tr><td>R5 Retry cached</td><td>test_idempotent_cached_succeed, test_retry_same_invocation_cached</td></tr>
+        <tr><td>R3 Schema registry</td><td>test_schema_registry_resolves_4_refs, test_schema_validation_pass/fail</td></tr>
+        <tr><td>R2 9 tables</td><td>test_migration_9_tables_sqlite_idempotent</td></tr>
+        <tr><td>R6 SessionVault SQLite</td><td>test_session_vault_sqlite_put_get, test_session_vault_sqlite_revoke</td></tr>
+        <tr><td>R7 Cross-process</td><td>test_correlation_id_ws_header, test_correlation_finish_reconciles</td></tr>
+        <tr><td>R11 display_name</td><td>test_registry_display_name_validation</td></tr>
+        <tr><td>Policy gate</td><td>test_policy_gate_persists_before_adapter, test_policy_gate_denies_blocked</td></tr>
+        <tr><td>Fail-closed risky</td><td>test_risky_missing_pre_action_audit, test_risky_missing_policy_decision, test_risky_missing_idempotency_key, test_risky_missing_approval</td></tr>
+        <tr><td>Adapters</td><td>test_adapter_registry_resolves_all_6</td></tr>
+      </tbody>
+    </table>
+    <div class="callout">
+      <strong>Regression:</strong> 147 passed, 2 skipped, 0 failed (baseline was 97 passed + 25 SessionVault-dependent now fixed + 25 new MA-0 = 147).
+    </div>
+  </section>
+</main>
+</body>
+</html>

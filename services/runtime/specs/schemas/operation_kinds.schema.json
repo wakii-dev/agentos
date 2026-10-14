@@ -1,0 +1,521 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://frt-aix-bo/specs/operation_kinds.schema.json",
+  "title": "Operation kinds registry",
+  "description": "Single-source schema for the parameterized operation vocabulary (agent-fidelity spec R-03/R-04). Every operation in an agent_spec MUST have a `kind` from this registry; the interpreter is fail-closed on unknown kinds. Each kind constrains its `params`. `expr:`-prefixed strings are evaluated by the hardened expression engine, never raw eval.",
+  "$defs": {
+    "expr": {
+      "type": "string",
+      "description": "Either a literal, or `expr: <expression>` evaluated by services.runtime.specs.expr_engine.",
+      "minLength": 1
+    },
+    "fieldName": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "derivVec": {
+      "type": "object",
+      "description": "Optional vectorised-arithmetic fast-path descriptor the intake composer attaches to an add/sub/mul derivation so `derive_column` computes the column without a per-row loop (no MAX_PREDICATE_ROWS cap — the 1M-row gross-margin case). Operands are coerced locale-aware; the sibling `expr` remains the per-row fallback. Additive + backward-compatible (omit it for the per-row path).",
+      "required": ["op", "left", "right"],
+      "properties": {
+        "op": { "type": "string", "enum": ["+", "-", "*"] },
+        "left": { "$ref": "#/$defs/fieldName" },
+        "right": { "$ref": "#/$defs/fieldName" }
+      },
+      "additionalProperties": false
+    },
+    "transformRule": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["drop_rows", "keep_rows", "rename", "cast", "derive", "fill", "dedupe", "normalize"]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "drop_rows" } } },
+          "then": { "$ref": "#/$defs/rowFilterRule" }
+        },
+        {
+          "if": { "properties": { "type": { "const": "keep_rows" } } },
+          "then": { "$ref": "#/$defs/rowFilterRule" }
+        },
+        {
+          "if": { "properties": { "type": { "const": "rename" } } },
+          "then": {
+            "required": ["map"],
+            "properties": { "map": { "type": "object", "minProperties": 1, "additionalProperties": { "$ref": "#/$defs/fieldName" } } }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "cast" } } },
+          "then": {
+            "required": ["field", "to_type"],
+            "properties": {
+              "field": { "$ref": "#/$defs/fieldName" },
+              "to_type": { "type": "string", "minLength": 1 },
+              "format": { "type": "string" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "derive" } } },
+          "then": {
+            "required": ["field", "value"],
+            "properties": { "field": { "$ref": "#/$defs/fieldName" }, "value": { "$ref": "#/$defs/expr" } }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "fill" } } },
+          "then": { "required": ["field"], "properties": { "field": { "$ref": "#/$defs/fieldName" } } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "normalize" } } },
+          "then": {
+            "required": ["field", "ops"],
+            "properties": {
+              "field": { "$ref": "#/$defs/fieldName" },
+              "as": { "$ref": "#/$defs/fieldName" },
+              "ops": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "enum": ["strip_apostrophe", "trim", "upper", "lower", "lstrip_zeros", "alnum", "date"]
+                }
+              },
+              "date_format": { "type": "string" }
+            }
+          }
+        }
+      ]
+    },
+    "filterCondition": {
+      "type": "object",
+      "description": "ONE structured filter condition (Q3 Depth-2 — teams-wizard-coherence). A column-anchored comparison the executor evaluates directly, with no derived predicate string. `value` is OPTIONAL (a symbolic comparator with no value defaults to 0 at run time); `ci` (case-insensitive) applies to the text tests (contains/not_contains/startswith) and defaults to true at run time.",
+      "required": ["column", "op"],
+      "properties": {
+        "column": { "$ref": "#/$defs/fieldName" },
+        "op": {
+          "type": "string",
+          "enum": ["==", "!=", ">", ">=", "<", "<=", "contains", "not_contains", "startswith", "in"]
+        },
+        "value": {},
+        "ci": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "rowFilterRule": {
+      "description": "Shared then-shape for the `keep_rows`/`drop_rows` transform rules. A rule carries EITHER the legacy `predicate` (an `expr:` string — backward-compatible) OR a structured `conditions[]` (Q3 Depth-2 — the run-time representation the executor evaluates natively) joined by `match`. Exactly one of the two forms is present (`oneOf`); predicate-only stays valid for every existing spec/golden.",
+      "properties": {
+        "predicate": { "$ref": "#/$defs/expr" },
+        "conditions": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/filterCondition" }
+        },
+        "match": {
+          "type": "string",
+          "enum": ["all", "any"],
+          "description": "How `conditions[]` combine: `all` = AND (default at run time), `any` = OR. Ignored for the predicate form."
+        }
+      },
+      "oneOf": [
+        { "required": ["predicate"] },
+        { "required": ["conditions"] }
+      ]
+    },
+    "params_merge": {
+      "type": "object",
+      "required": ["mode"],
+      "properties": {
+        "mode": { "type": "string", "enum": ["concat", "join", "union"] },
+        "expected_parts": { "type": "integer", "minimum": 1 },
+        "on_missing_part": { "type": "string", "enum": ["fail", "warn", "ignore"], "default": "fail" },
+        "dedupe_key": { "type": "array", "items": { "$ref": "#/$defs/fieldName" } },
+        "dedupe_strategy": { "type": "string", "enum": ["keep_first", "keep_last", "none"], "default": "none" },
+        "join_key": { "type": "array", "items": { "$ref": "#/$defs/fieldName" } },
+        "mark_unmatched": { "type": "boolean", "description": "mode=join: add a `_join_status` column (both / left_only / right_only) so a row WITHOUT a match can be listed for a person instead of shipping with blank looked-up fields." },
+        "join_how": { "type": "string", "enum": ["inner", "left", "right", "outer"] },
+        "left_on": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/fieldName" },
+          "description": "mode=join: the key column name(s) on the LEFT (first) input when the two sides use DIFFERENT names (asymmetric join, e.g. Số RSA ↔ OrderCode). Pair with right_on; omit join_key."
+        },
+        "right_on": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/fieldName" },
+          "description": "mode=join: the key column name(s) on the RIGHT (second) input for an asymmetric join. Must line up 1:1 with left_on."
+        },
+        "key_normalize": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["trim", "upper", "lower", "strip_leading_zeros", "digits_only", "strip_apostrophe", "alnum"] },
+          "description": "Canonicalise the join/union key(s) on BOTH sides before matching (drop a leading Excel-TEXT apostrophe, trim, case-fold, …) so formatting-only differences do not surface as false misses."
+        },
+        "union_columns": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/fieldName" },
+          "description": "mode=union: the key column to pull from EACH input frame, ALIGNED to input_ref order (e.g. ['PaymentRequestCode','Mã đối soát']). Each is projected + renamed to `as`, stacked vertically, then de-duplicated into ONE distinct key column (the reconciliation key spine)."
+        },
+        "as": {
+          "allOf": [{ "$ref": "#/$defs/fieldName" }],
+          "description": "mode=union: the single output column name the unioned keys are written to (e.g. 'Ma_Doi_soat'). Defaults to the first union_columns entry when omitted."
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "mode": { "const": "join" } } },
+          "then": {
+            "anyOf": [
+              { "required": ["join_key"] },
+              { "required": ["left_on", "right_on"] }
+            ]
+          }
+        },
+        {
+          "if": { "properties": { "mode": { "const": "union" } } },
+          "then": { "required": ["union_columns"] }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "params_transform": {
+      "type": "object",
+      "required": ["rules"],
+      "properties": {
+        "rules": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/transformRule" } }
+      },
+      "additionalProperties": false
+    },
+    "params_reconcile": {
+      "type": "object",
+      "required": ["left_ref", "right_ref", "key"],
+      "properties": {
+        "left_ref": { "type": "string", "minLength": 1 },
+        "right_ref": { "type": "string", "minLength": 1 },
+        "key": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/fieldName" } },
+        "compare_fields": { "type": "array", "items": { "$ref": "#/$defs/fieldName" } },
+        "tolerance": { "type": "number", "minimum": 0 },
+        "on_mismatch": { "type": "string", "enum": ["flag", "fail", "drop"], "default": "flag" },
+        "key_normalize": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["trim", "upper", "lower", "strip_leading_zeros", "digits_only"] }
+        }
+      },
+      "additionalProperties": false
+    },
+    "params_detect": {
+      "type": "object",
+      "required": ["checks"],
+      "properties": {
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "predicate": { "$ref": "#/$defs/expr" },
+              "conditions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/filterCondition" } },
+              "match": { "type": "string", "enum": ["all", "any"] },
+              "reason": { "type": "string" },
+              "severity": { "type": "string", "enum": ["info", "warn", "error"], "default": "warn" }
+            },
+            "oneOf": [{ "required": ["predicate"] }, { "required": ["conditions"] }],
+            "additionalProperties": false
+          }
+        },
+        "emit": {
+          "type": "string",
+          "enum": ["valid", "exceptions", "summary"],
+          "description": "Partition mode (exceptions for human confirmation): 'valid' = rows no 'error' check fires on; 'exceptions' = rows any check fires on, with check_id/reason/severity; 'summary' = {total, valid, exceptions, blocked, by_check}. Omit for the legacy findings table."
+        }
+      },
+      "additionalProperties": false
+    },
+    "params_aggregate": {
+      "type": "object",
+      "required": ["group_by", "aggregations"],
+      "properties": {
+        "group_by": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/fieldName" } },
+        "aggregations": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["field", "func", "as"],
+            "properties": {
+              "field": { "$ref": "#/$defs/fieldName" },
+              "func": { "type": "string", "enum": ["sum", "count", "mean", "min", "max", "nunique", "first", "last"] },
+              "as": { "$ref": "#/$defs/fieldName" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "params_derive_column": {
+      "type": "object",
+      "description": "Parameters for the `derive_column` op (đối-soát domain). Adds/overwrites computed columns from safe `expr_engine` expressions, evaluated per row in declared order (a later derivation may reference an earlier one). `derivations` is canonical; `rules` is an accepted alias (exactly one may be present).",
+      "properties": {
+        "derivations": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["as", "expr"],
+            "properties": {
+              "as": { "$ref": "#/$defs/fieldName" },
+              "expr": { "$ref": "#/$defs/expr" },
+              "_vec": { "$ref": "#/$defs/derivVec" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "rules": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["as", "expr"],
+            "properties": {
+              "as": { "$ref": "#/$defs/fieldName" },
+              "expr": { "$ref": "#/$defs/expr" },
+              "_vec": { "$ref": "#/$defs/derivVec" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "column_formats": {
+          "type": "object",
+          "description": "Date format of each TEXT date column a derivation reads with a `dt_*` primitive, e.g. {\"Thời gian vào\": \"dd/MM/yyyy HH:mm:ss\"} (spec derive-date-format R-8). The op parses those columns ONCE, vectorised, with this EXPLICIT format before evaluating any expression — it never guesses. A column that already arrives as a real date (Excel datetime) needs no entry; a TEXT date column with no entry makes the op REFUSE loudly instead of producing a wrong column.",
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        }
+      },
+      "oneOf": [
+        { "required": ["derivations"] },
+        { "required": ["rules"] }
+      ],
+      "additionalProperties": false
+    },
+    "params_pivot": {
+      "type": "object",
+      "description": "Parameters for the `pivot` op — pandas `pivot_table` cross-tab, flattened to a flat-column frame. At least one of `index`/`columns` is required; `values` empty pivots every non-key column. Result columns are deterministically named + sorted.",
+      "properties": {
+        "index": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/fieldName" } },
+        "columns": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/fieldName" } },
+        "values": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/fieldName" } },
+        "aggfunc": { "type": "string", "enum": ["sum", "count", "mean", "min", "max", "nunique", "first", "last", "median"], "default": "sum" }
+      },
+      "anyOf": [
+        { "required": ["index"], "properties": { "index": { "minItems": 1 } } },
+        { "required": ["columns"], "properties": { "columns": { "minItems": 1 } } }
+      ],
+      "additionalProperties": false
+    },
+    "params_unpivot": {
+      "type": "object",
+      "description": "Parameters for the `unpivot` op — wide-to-long reshape (pandas `melt`), the inverse of `pivot`. `id_vars` are kept as identifiers; every remaining column (or the explicit `value_vars`, in declared order) is folded into two output columns `var_name` (original column name) + `value_name` (cell value). `dropna` drops rows whose value cell is NaN (domain-string filters like 'Off' stay in a follow-up `transform.drop_rows`).",
+      "required": ["id_vars"],
+      "properties": {
+        "id_vars": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/fieldName" } },
+        "value_vars": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/fieldName" } },
+        "var_name": { "$ref": "#/$defs/fieldName", "default": "variable" },
+        "value_name": { "$ref": "#/$defs/fieldName", "default": "value" },
+        "dropna": { "type": "boolean", "default": true }
+      },
+      "additionalProperties": false
+    },
+    "params_report": {
+      "type": "object",
+      "anyOf": [
+        { "required": ["format"] },
+        { "required": ["deliverables"] }
+      ],
+      "properties": {
+        "format": { "type": "string", "enum": ["xlsx", "csv", "pdf", "text", "md", "txt", "docx", "attachment"] },
+        "language": { "type": "string", "enum": ["vi", "en"], "default": "vi" },
+        "deliverables": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "required": ["channel", "format"],
+            "properties": {
+              "channel": { "type": "string", "enum": ["inline", "download"] },
+              "format": { "type": "string", "enum": ["xlsx", "csv", "pdf", "text", "md", "txt", "docx", "attachment"] },
+              "filename": { "type": "string" },
+              "template": {
+                "type": "object",
+                "description": "xlsx download: fill a sheet of an input workbook copy instead of a new workbook (spec excel-multi-sheet-selection R-9).",
+                "required": ["input", "sheet"],
+                "properties": {
+                  "input": { "type": "string", "minLength": 1 },
+                  "sheet": { "type": "string", "minLength": 1 },
+                  "sheet_pattern": { "type": "string", "minLength": 1 }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "template": { "type": "string" },
+        "columns": { "type": "array", "items": { "$ref": "#/$defs/fieldName" } },
+        "column_map": {
+          "type": "array",
+          "description": "Output-schema columns built at the report on the final frame: {as, from} copies/renames a real column, {as, value} is a constant, {as, row_number} is a running number from that int (e.g. STT). Applied before `columns` selects/orders.",
+          "items": {
+            "type": "object",
+            "required": ["as"],
+            "properties": {
+              "as": { "$ref": "#/$defs/fieldName" },
+              "from": { "$ref": "#/$defs/fieldName" },
+              "value": { "type": ["string", "number", "boolean"] },
+              "row_number": { "type": "integer" }
+            },
+            "oneOf": [{ "required": ["from"] }, { "required": ["value"] }, { "required": ["row_number"] }],
+            "additionalProperties": false
+          }
+        },
+        "filename": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "params_fetch": {
+      "type": "object",
+      "required": ["source"],
+      "properties": {
+        "source": { "type": "string", "enum": ["recording", "live", "upload", "api", "url"] },
+        "content_kind": { "type": "string", "enum": ["table", "document", "binary"], "description": "Shape produced by this fetch. Upload defaults to table; URL is document; opaque portal downloads may be binary." },
+        "recording_id": { "type": "string" },
+        "source_key": { "type": "string", "description": "Stable draft-scoped identity for a workflow input source." },
+        "target_url": { "type": "string", "format": "uri", "description": "Portal URL used to reconcile a provisional recording." },
+        "access_method": { "type": "string" },
+        "url": { "type": "string" },
+        "params": { "type": "object" },
+        "method": { "type": "string", "enum": ["GET", "POST", "PUT"], "default": "GET" },
+        "query": { "type": "object", "additionalProperties": { "type": "string" } },
+        "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+        "body": { "type": "object" },
+        "response_format": { "type": "string", "enum": ["json", "csv", "xlsx"], "default": "json" },
+        "record_path": { "type": "string" },
+        "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 120, "default": 30 },
+        "name": { "type": "string", "description": "`upload` source: the key into the run's uploaded files (ctx.extra['uploads'][name]); defaults to the op id when absent." },
+        "expected": { "type": "array", "items": { "type": "string" }, "description": "`upload` source: expected column names — an FE/validation hint (not yet enforced by the runtime)." },
+        "sheet": { "type": "string", "minLength": 1, "description": "Workbook download/upload: exact sheet to read (spec excel-multi-sheet-selection R-6)." },
+        "sheet_pattern": { "type": "string", "minLength": 1, "description": "Workbook download/upload: confirmed period pattern for a renamed sheet ('*' = one digit run, R-7)." },
+        "dynamic_params": { "type": "object", "additionalProperties": { "type": "string" }, "description": "`recording` source: replay placeholder values for {{runtime.<key>}} bindings." },
+        "session_phase_end": { "type": "integer", "minimum": 0, "description": "`recording` source: index splitting the captured login phase from the fetch phase." },
+        "auth": {
+          "type": "object",
+          "description": "API auth config. The raw secret is NEVER stored here — only secret_ref (a vault key). Per-type field validity is enforced in the canonicalizer/route layer.",
+          "properties": {
+            "type": { "type": "string", "enum": ["none", "bearer", "api_key", "basic", "oauth2_client_credentials", "login_exchange"], "default": "none" },
+            "secret_ref": { "type": "string" },
+            "header_name": { "type": "string" },
+            "token_url": { "type": "string" },
+            "client_id": { "type": "string" },
+            "scope": { "type": "string" },
+            "login_url": { "type": "string" },
+            "username": { "type": "string" },
+            "token_json_path": { "type": "string" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "source": { "const": "recording" } } },
+          "then": { "required": ["recording_id"] }
+        },
+        {
+          "if": { "properties": { "source": { "const": "api" } } },
+          "then": { "required": ["url"] }
+        },
+        {
+          "if": { "properties": { "source": { "const": "url" } } },
+          "then": { "required": ["url"] }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "params_llm_generate": {
+      "type": "object",
+      "description": "Parameters for the `llm_generate` op (W4 T-4.1). The prompt is sent to the LLM via the existing LLMService gateway. `${ref}` placeholders in `prompt`/`system_prompt` are substituted from the run blackboard (upstream op outputs + declared inputs) BEFORE the call. In a pre-activation trial the op returns a deterministic fail-closed mock — it never calls the real LLM on sample data.",
+      "required": ["prompt"],
+      "properties": {
+        "prompt": { "type": "string", "minLength": 1, "description": "User prompt template; may contain `${ref}` placeholders resolved against the blackboard." },
+        "system_prompt": { "type": "string", "description": "Optional system prompt template (also `${ref}`-substituted)." },
+        "feature": { "type": "string", "minLength": 1, "default": "narrative", "description": "LLMService feature key (drives model tier + cost attribution)." },
+        "model_tier": { "type": "string", "enum": ["auto", "light", "standard", "heavy"], "default": "auto" },
+        "max_tokens": { "type": "integer", "minimum": 1, "maximum": 8192, "default": 1024 },
+        "output": { "type": "string", "enum": ["text"], "default": "text", "description": "Shape of the op output. `text` returns the generated string." },
+        "output_field": { "$ref": "#/$defs/fieldName", "description": "When the input is a table, write the generated text into this column instead of returning a bare string." },
+        "cost_budget_usd": { "type": "number", "minimum": 0, "description": "Per-op USD ceiling; may only TIGHTEN the global `settings.llm_op_cost_budget_usd`, never loosen it." }
+      },
+      "additionalProperties": false
+    },
+    "params_extract": {
+      "type": "object",
+      "required": ["fields"],
+      "properties": {
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["name", "type", "instruction"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[^\\W\\s][\\w]*$", "maxLength": 128 },
+              "label": { "type": "string", "minLength": 1, "description": "Original user-facing field name; name is its canonical slug JSON key." },
+              "type": { "type": "string", "enum": ["string", "number", "integer", "boolean", "date"] },
+              "instruction": { "type": "string", "maxLength": 500, "description": "Mirrors the Settings default AGENTOPS_EXTRACT_MAX_INSTRUCTION_CHARS (=500) — that Settings value is the operational SoT enforced at build/execute; this static ceiling matches its default so a schema-valid spec is never rejected only at runtime (same convention as name↔extract_max_field_name_chars)." }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "operation": {
+      "type": "object",
+      "required": ["id", "kind", "params"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract"] },
+        "description": { "type": "string", "description": "Human-readable, one-line summary of what this operation does (shown in the Đầu vào→Thao tác→Đầu ra view); traces to source_br." },
+        "source_br": { "type": "array", "items": { "type": "string" }, "description": "Business-rule ids this operation implements." },
+        "input_ref": {
+          "oneOf": [
+            { "type": "string", "minLength": 1 },
+            { "type": "array", "items": { "type": "string", "minLength": 1 } }
+          ]
+        },
+        "params": { "type": "object" },
+        "provenance": {
+          "type": "object",
+          "description": "Op-level lineage back-pointer to the source work-chain op this operation was normalized from (Q4 — teams-wizard-coherence). OPTIONAL + additive: an op WITHOUT it stays valid; an op WITH it traces to its origin so the wizard can render '← từ Phân tích: [op gốc]'. `intake_idx` is the 0-based index of the source op in its entry-mode list; `entry_mode` is which ingestion lane produced it ('intake' = structured intake transforms, 'analysis' = classic analysis detailed_operations). Distinct semantics from `source_br` (business-rule trace), so NOT reused. Left open (no additionalProperties) for additive lineage fields in later phases.",
+          "properties": {
+            "intake_idx": { "type": "integer" },
+            "entry_mode": { "type": "string" }
+          }
+        }
+      },
+      "allOf": [
+        { "if": { "properties": { "kind": { "const": "merge" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_merge" } } } },
+        { "if": { "properties": { "kind": { "const": "transform" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_transform" } } } },
+        { "if": { "properties": { "kind": { "const": "reconcile" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_reconcile" } } } },
+        { "if": { "properties": { "kind": { "const": "detect" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_detect" } } } },
+        { "if": { "properties": { "kind": { "const": "report" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_report" } } } },
+        { "if": { "properties": { "kind": { "const": "fetch" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_fetch" } } } },
+        { "if": { "properties": { "kind": { "const": "aggregate" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_aggregate" } } } },
+        { "if": { "properties": { "kind": { "const": "derive_column" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_derive_column" } } } },
+        { "if": { "properties": { "kind": { "const": "pivot" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_pivot" } } } },
+        { "if": { "properties": { "kind": { "const": "unpivot" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_unpivot" } } } },
+        { "if": { "properties": { "kind": { "const": "llm_generate" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_llm_generate" } } } },
+        { "if": { "properties": { "kind": { "const": "extract" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_extract" } } } }
+      ],
+      "additionalProperties": false
+    }
+  }
+}

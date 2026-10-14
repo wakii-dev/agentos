@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>HO AgentOps — Sprint 15 Accessibility &amp; Mobile SDD</title>
+<style>
+  :root{color-scheme:light dark;--bg:#f5f5f7;--paper:#fff;--ink:#1d1d1f;--muted:#6e6e73;--line:#d2d2d7;--soft:#fdecec;--accent:#ED1C24}
+  @media (prefers-color-scheme: dark){:root{--bg:#111113;--paper:#1c1c1e;--ink:#f5f5f7;--muted:#a1a1a6;--line:#3a3a3c;--soft:#2a0e10}}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Segoe UI",sans-serif;line-height:1.58}
+  main{max-width:1080px;margin:0 auto;padding:44px 24px 72px}
+  header,section{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:30px;margin-bottom:20px;box-shadow:0 18px 60px rgba(0,0,0,.05)}
+  h1{margin:0 0 12px;font-size:clamp(32px,5.5vw,52px);line-height:1.1}h2{margin:0 0 14px;font-size:24px}h3{margin:20px 0 8px;font-size:17px}
+  p{margin:0 0 12px}ul,ol{margin:8px 0 0;padding-left:22px}li{margin:6px 0}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;background:rgba(127,127,127,.12);padding:1px 5px;border-radius:5px;font-size:.92em}
+  .muted{color:var(--muted)}.eyebrow{color:var(--accent);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+  table{width:100%;border-collapse:collapse;font-size:14px;margin-top:12px}
+  th,td{border:1px solid var(--line);padding:9px 11px;text-align:left;vertical-align:top}
+  th{background:color-mix(in srgb,var(--paper),var(--bg) 55%)}
+</style></head><body><main>
+<header>
+  <p class="eyebrow">Sprint 15 · SDD</p>
+  <h1>Accessibility, Mobile PWA &amp; Admin — design</h1>
+  <p class="muted">PWA shell + offline approver inbox, formal WCAG 2.1 AA remediation, multi-channel push (Teams + Zalo), and admin surfaces (RBAC matrix, runners, policies, department onboarding). Built on the 2026 FE stack from Sprint 13 (per <code>docs/ux/fe-stack-assessment-2026-05.md</code>); new deps: <code>vite-plugin-pwa</code>, <code>idb-keyval</code>, <code>@tanstack/query-async-storage-persister</code>, <code>@use-gesture/react</code>.</p>
+</header>
+
+<section>
+  <h2>Design Decisions</h2>
+  <table>
+    <thead><tr><th>Decision</th><th>Rationale</th></tr></thead>
+    <tbody>
+      <tr><td><strong><code>vite-plugin-pwa</code></strong> (wraps Workbox 7 under the hood) + <strong><code>idb-keyval</code></strong> on IndexedDB for inbox cache.</td><td><code>vite-plugin-pwa</code> is the zero-config standard for Vite apps in 2026 — generates manifest + service worker + workbox config + asset precaching with one plugin entry. <code>idb-keyval</code> gives a Promise-based ergonomic API over raw IndexedDB.</td></tr>
+      <tr><td>Offline cache for TanStack Query approvals via <strong><code>@tanstack/query-async-storage-persister</code></strong> + <code>persistQueryClient</code>.</td><td>Same TanStack Query client used in Sprint 13 — its persister plugin handles rehydration on app open with stale-while-revalidate. Avoids parallel cache layer.</td></tr>
+      <tr><td>Optimistic decision UI via React 19 <strong><code>useOptimistic</code></strong> on the offline-queue dispatch.</td><td>Already part of the React 19 baseline from Sprint 13; "Đã duyệt" appears instantly, syncs in background, auto-reverts if server rejects on reconnect — exactly the offline-friendly approver UX.</td></tr>
+      <tr><td>Mobile gestures via <strong><code>@use-gesture/react</code></strong> (swipe-to-approve / swipe-to-reject on inbox rows).</td><td>Best-in-class React gesture lib; small bundle (~5 KB gzip); composes with dnd-kit and xyflow without conflict.</td></tr>
+      <tr><td>Offline decisions = optimistic UI + server-side last-writer-wins.</td><td>Avoid complex CRDT; show conflict banner if server rejects on reconnect. Acceptable given low write rate (one approver typically owns a queue).</td></tr>
+      <tr><td>Notification fan-out is server-driven; UI just toggles channels per user.</td><td>Keeps secrets (Teams webhook URL) server-side; channel-specific rate limiting / formatting centralized.</td></tr>
+      <tr><td>Admin pages reuse the Sprint 13 component library; no new design language.</td><td>Consistency; existing tokens cover dense / admin-grade layouts.</td></tr>
+      <tr><td>RBAC matrix uses Keycloak SCIM sync for source-of-truth on users; AgentOps owns the role-mapping.</td><td>Avoid duplicating user storage; AD/Entra-driven user lifecycle still works.</td></tr>
+      <tr><td>WCAG audit by external partner (e.g. Deque); internal team can't certify own work.</td><td>Independent attestation required for FRT compliance.</td></tr>
+      <tr><td>Command palette is RBAC-aware client + server side.</td><td>Hidden ≠ disabled; backend still enforces; UI just declutters.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>API additions</h2>
+  <pre style="background:#0f172a;color:#e2e8f0;padding:14px 16px;border-radius:8px;font-size:12.5px;overflow-x:auto;">
+GET    /api/me/notifications/channels             # current user channel prefs
+PUT    /api/me/notifications/channels             # { in_app, email, teams, zalo }
+POST   /api/me/notifications/test                 # send test message via enabled channels
+
+POST   /api/approvals/sync                        # body: [{approval_id, status, reason_category, reason_note, decided_at, client_request_id}]
+       Returns: 200 with per-item { applied | conflict | error }
+
+# Admin
+GET    /api/admin/users                           # paged, filter by department/role
+POST   /api/admin/users/:id/roles                 # body: { add: [], remove: [] }
+GET    /api/admin/runners                         # health snapshot (links to Grafana)
+GET    /api/admin/policies                        # approval policies per (dept, template)
+PUT    /api/admin/policies                        # body: { dept, template, threshold, approvers[] }
+POST   /api/admin/policies/preview                # body: { user, template } → "if user runs template now, who approves?"
+POST   /api/admin/departments                     # body: { key, label, icon, default_roles }
+GET    /api/admin/departments/:key/provisioning   # progress of background job</pre>
+</section>
+
+<section>
+  <h2>PWA manifest highlights</h2>
+  <pre style="background:#0f172a;color:#e2e8f0;padding:14px 16px;border-radius:8px;font-size:12.5px;overflow-x:auto;">
+{
+  "name": "AgentOps · FRT Hội sở",
+  "short_name": "AgentOps",
+  "start_url": "/?source=pwa",
+  "display": "standalone",
+  "theme_color": "#ED1C24",
+  "background_color": "#f5f5f7",
+  "icons": [
+    { "src": "/icons/192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Inbox duyệt", "url": "/approvals" },
+    { "name": "Lượt chạy", "url": "/runs" }
+  ]
+}</pre>
+</section>
+
+<section>
+  <h2>Verification</h2>
+  <ul>
+    <li>External WCAG 2.1 AA audit report attached to release notes; zero serious / critical findings remaining.</li>
+    <li>Lighthouse PWA ≥ 90; app installable from Chrome (Android) + Safari (iOS).</li>
+    <li>Offline UAT: 3 approvals decided offline → reconnect → all 3 synced; conflict banner shown if any rejected by server.</li>
+    <li>Mobile UAT: 2 approvers complete Journey B in ≤ 90 s each; SUS ≥ 78.</li>
+    <li>Admin UAT: platform team onboards mock department + 20 users via UI in ≤ 30 minutes; no shell access used.</li>
+    <li>Teams + Zalo: notifications delivered within 30 s of approval assignment; deep-link opens slide-over.</li>
+    <li>Command palette: keyboard-only navigation; hidden commands per role enforced server-side.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Track 10 — Implementation Notes (PWA + Admin Scaffolds)</h2>
+  <p class="muted">Implemented 2026-05-17 · Sprint 15 scaffolding phase</p>
+  <h3>Installed Packages</h3>
+  <table>
+    <thead><tr><th>Package</th><th>Version</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td><code>vite-plugin-pwa</code></td><td>1.3.0</td><td>PWA manifest + service worker generation</td></tr>
+      <tr><td><code>idb-keyval</code></td><td>6.2.2</td><td>IndexedDB key-value store for offline inbox</td></tr>
+      <tr><td><code>@use-gesture/react</code></td><td>10.3.1</td><td>Touch/mouse gesture hooks (swipe-to-approve)</td></tr>
+      <tr><td><code>@tanstack/query-async-storage-persister</code></td><td>5.100.10</td><td>TanStack Query offline persistence</td></tr>
+      <tr><td><code>@tanstack/react-query-persist-client</code></td><td>5.100.10</td><td>PersistQueryClientProvider for React</td></tr>
+    </tbody>
+  </table>
+  <h3>File Changes</h3>
+  <table>
+    <thead><tr><th>File</th><th>Change</th></tr></thead>
+    <tbody>
+      <tr><td><code>vite.config.ts</code></td><td>Added VitePWA plugin with manifest (name: AgentOps, registerType: autoUpdate)</td></tr>
+      <tr><td><code>public/icons/icon-192.svg</code></td><td>Placeholder SVG icon (TBD: design)</td></tr>
+      <tr><td><code>public/icons/icon-512.svg</code></td><td>Placeholder SVG icon (TBD: design)</td></tr>
+      <tr><td><code>src/lib/offline-inbox.ts</code></td><td>idb-keyval wrappers + TanStack async storage persister</td></tr>
+      <tr><td><code>src/pages-next/admin/Users.tsx</code></td><td>RBAC matrix stub with DataTable</td></tr>
+      <tr><td><code>src/pages-next/admin/Runners.tsx</code></td><td>Worker health cards + Grafana link stub</td></tr>
+      <tr><td><code>src/pages-next/admin/Policies.tsx</code></td><td>Approval threshold form skeleton</td></tr>
+      <tr><td><code>src/pages-next/admin/Departments.tsx</code></td><td>Department onboarding wizard with Tabs</td></tr>
+      <tr><td><code>src/App.jsx</code></td><td>Admin routes mounted behind AGENTOPS_UI_NEXT flag</td></tr>
+    </tbody>
+  </table>
+  <h3>Manifest Location</h3>
+  <p>Generated at build time → <code>dist/manifest.webmanifest</code>. Source config in <code>vite.config.ts</code> VitePWA options. Icons at <code>public/icons/</code>.</p>
+  <h3>Build Verification</h3>
+  <p><code>npm run build</code> → 0 errors, 802ms. PWA v1.3.0 generateSW mode, 9 precache entries (367.83 KiB). Output: <code>dist/sw.js</code>, <code>dist/workbox-*.js</code>, <code>dist/manifest.webmanifest</code>, <code>dist/registerSW.js</code>.</p>
+</section>
+</main></body></html>
+
+<!-- ============================================================
+     D14 wave: S15 implementation 2026-05-18
+     ============================================================ -->
+<section id="d14-wave">
+<h2>D14 wave: S15 implementation 2026-05-18</h2>
+
+<h3>Context7 Tech Freshness Verified</h3>
+<table>
+<tr><th>Library</th><th>Version Used</th><th>Latest</th><th>Status</th></tr>
+<tr><td>vite-plugin-pwa</td><td>1.3.0</td><td>1.3.x</td><td>✅ OK — generateSW + autoUpdate + clientsClaim + skipWaiting current API</td></tr>
+<tr><td>@tanstack/query-async-storage-persister</td><td>5.100.10</td><td>5.x</td><td>✅ OK — createAsyncStoragePersister API current</td></tr>
+<tr><td>@tanstack/react-query-persist-client</td><td>5.100.10</td><td>5.x</td><td>✅ OK — persistQueryClient API current</td></tr>
+<tr><td>@use-gesture/react</td><td>10.3.1</td><td>10.x</td><td>✅ OK — useDrag + swipe detection current</td></tr>
+<tr><td>idb-keyval</td><td>6.2.2</td><td>6.2.x</td><td>✅ OK — get/set/del/createStore API current</td></tr>
+<tr><td>jest-axe</td><td>9.0.0</td><td>9.x</td><td>✅ OK — toHaveNoViolations compatible with vitest</td></tr>
+</table>
+
+<h3>Files Changed</h3>
+<ul>
+<li><code>vite.config.ts</code> — PWA enabled unconditionally, workbox runtime caching (NetworkFirst for /api, CacheFirst for assets/fonts), clientsClaim + skipWaiting</li>
+<li><code>public/manifest.webmanifest</code> — NEW: full manifest with icons 192/512 (SVG + PNG), theme_color #2563eb, display standalone</li>
+<li><code>public/icons/icon-192.png</code> — NEW: 192×192 PNG icon</li>
+<li><code>public/icons/icon-512.png</code> — NEW: 512×512 PNG icon</li>
+<li><code>src/lib/offline-inbox.ts</code> — REWRITTEN: real idb-keyval persistence with createStore, background sync on online event, pending queue, syncPendingDecisions</li>
+<li><code>src/lib/queryClient.ts</code> — REWRITTEN: persistQueryClient wired with asyncStoragePersister, gcTime 24h, retry 2</li>
+<li><code>src/lib/api.js</code> — MODIFIED: added admin API methods (adminListUsers, adminUpdateUserRole, adminListRunners, adminListPolicies, adminSavePolicy, adminListDepartments, adminCreateDepartment)</li>
+<li><code>src/hooks/useOfflineApprovals.ts</code> — NEW: hook wiring offline-inbox + useOptimistic + TanStack Query for approval flow</li>
+<li><code>src/pages-next/admin/Users.tsx</code> — REWRITTEN: real useQuery/useMutation, RBAC matrix table, edit role inline</li>
+<li><code>src/pages-next/admin/Runners.tsx</code> — REWRITTEN: real useQuery, runner cards with status + Grafana link</li>
+<li><code>src/pages-next/admin/Policies.tsx</code> — REWRITTEN: real useQuery/useMutation, editable form with save</li>
+<li><code>src/pages-next/admin/Departments.tsx</code> — REWRITTEN: real useQuery/useMutation, list + create form</li>
+<li><code>src/components/composite/SwipeableApprovalCard.tsx</code> — NEW: @use-gesture/react swipe-to-approve/reject</li>
+<li><code>src/components/ui/SkipToContent.tsx</code> — NEW: skip-to-content link for keyboard nav</li>
+<li><code>src/App.jsx</code> — MODIFIED: skip-to-content link, nav→semantic &lt;nav&gt;, main landmark with id="main-content"</li>
+<li><code>src/styles.css</code> — MODIFIED: added sr-only utility, mobile responsive breakpoints, touch target 44px minimum</li>
+<li><code>src/__tests__/setup.ts</code> — NEW (replaces setup.js): jest-axe toHaveNoViolations matcher</li>
+<li><code>src/__tests__/a11y-admin.test.tsx</code> — NEW: axe WCAG 2.1 AA tests for all 4 admin pages</li>
+<li><code>src/__tests__/offline-inbox.test.ts</code> — NEW: offline persistence + sync tests with IDB mock</li>
+<li><code>package.json</code> — MODIFIED: added jest-axe@9.0.0 devDependency</li>
+</ul>
+
+<h3>Test Output</h3>
+<pre>
+Test Files  8 passed (8)
+     Tests  37 passed (37)
+  Duration  1.08s
+
+A11y tests (jest-axe): 4 admin pages — 0 violations (WCAG 2.1 AA)
+Offline tests: 6 tests — all pass (loadInbox, saveInbox, appendDecision, syncPending, networkFailure, clearAll)
+</pre>
+
+<h3>PWA Artifacts</h3>
+<pre>
+dist/sw.js                  1952 bytes
+dist/manifest.webmanifest    764 bytes
+dist/icons/icon-192.png      593 bytes
+dist/icons/icon-192.svg      192 bytes
+dist/icons/icon-512.png     2200 bytes
+dist/icons/icon-512.svg      192 bytes
+</pre>
+
+<h3>Design Decisions</h3>
+<ul>
+<li>PWA enabled unconditionally (removed VITE_PWA_ENABLED gate) — registerType autoUpdate with skipWaiting + clientsClaim handles SW upgrades safely</li>
+<li>Runtime caching: NetworkFirst for /api (fresh data priority), CacheFirst for images/fonts (performance)</li>
+<li>Offline inbox uses dedicated createStore('agentops-offline', 'inbox') to isolate from other IDB usage</li>
+<li>Background sync: auto-triggers on 'online' event; manual sync available via useOfflineApprovals.manualSync()</li>
+<li>Admin pages built against expected API schema — BE endpoints may not exist yet (documented as BE gap)</li>
+<li>All interactive elements have min-height 44px for touch targets (WCAG 2.5.5)</li>
+<li>Vietnamese labels used throughout admin pages for i18n consistency</li>
+</ul>
+</section>

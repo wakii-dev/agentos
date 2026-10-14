@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Tuyển quân — AI Agent Chain | FPT Retail</title>
+<meta name="description" content="Tuyển 5 anh tài máu me build AI Agent Chain — chuỗi agent của FPT Retail." />
+<style>
+  :root {
+    --bg: #ffffff;
+    --bg-elev: #f5f5f7;
+    --bg-card: #ffffff;
+    --text: #1d1d1f;
+    --text-soft: #515154;
+    --text-mute: #86868b;
+    --accent: #0071e3;
+    --accent-soft: #0071e31a;
+    --border: #d2d2d7;
+    --border-soft: #e8e8ed;
+    --success: #00875a;
+    --quote-bg: #f5f5f7;
+    --code-bg: #f5f5f7;
+    --shadow: 0 1px 2px rgba(0,0,0,0.04), 0 8px 24px rgba(0,0,0,0.04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000;
+      --bg-elev: #1c1c1e;
+      --bg-card: #1c1c1e;
+      --text: #f5f5f7;
+      --text-soft: #c7c7cc;
+      --text-mute: #98989d;
+      --accent: #2997ff;
+      --accent-soft: #2997ff1f;
+      --border: #38383a;
+      --border-soft: #2c2c2e;
+      --success: #30d158;
+      --quote-bg: #1c1c1e;
+      --code-bg: #1c1c1e;
+      --shadow: 0 1px 2px rgba(0,0,0,0.4), 0 8px 24px rgba(0,0,0,0.3);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 17px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  .wrap {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 80px 24px 120px;
+  }
+  .eyebrow {
+    display: inline-block;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 16px;
+  }
+  h1 {
+    font-size: clamp(40px, 6vw, 64px);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.05;
+    margin: 0 0 20px;
+  }
+  h1 .grad {
+    background: linear-gradient(135deg, #0071e3 0%, #ac39ff 60%, #ff375f 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .lede {
+    font-size: 22px;
+    line-height: 1.45;
+    color: var(--text-soft);
+    font-weight: 400;
+    letter-spacing: -0.01em;
+    margin: 0 0 56px;
+    max-width: 620px;
+  }
+  h2 {
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    margin: 72px 0 16px;
+  }
+  h3 {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+    margin: 40px 0 12px;
+  }
+  h3 .emoji {
+    margin-right: 6px;
+  }
+  p { margin: 0 0 16px; }
+  p + p { margin-top: 0; }
+  strong { font-weight: 600; color: var(--text); }
+  em { color: var(--text-soft); }
+  a {
+    color: var(--accent);
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
+    transition: border-color 0.15s;
+  }
+  a:hover { border-bottom-color: var(--accent); }
+
+  ul, ol {
+    padding-left: 22px;
+    margin: 0 0 20px;
+  }
+  li {
+    margin-bottom: 10px;
+    color: var(--text-soft);
+  }
+  li strong { color: var(--text); }
+
+  .hero-card {
+    background: var(--bg-elev);
+    border-radius: 24px;
+    padding: 32px 32px 28px;
+    margin: 32px 0 56px;
+    border: 1px solid var(--border-soft);
+  }
+  .hero-card .label {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-mute);
+    margin-bottom: 8px;
+  }
+  .hero-card .title {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    margin: 0;
+  }
+  .hero-card .sub {
+    font-size: 16px;
+    color: var(--text-soft);
+    margin-top: 8px;
+  }
+
+  blockquote {
+    margin: 24px 0;
+    padding: 20px 24px;
+    background: var(--quote-bg);
+    border-left: 3px solid var(--accent);
+    border-radius: 0 12px 12px 0;
+    font-size: 18px;
+    line-height: 1.5;
+    color: var(--text);
+  }
+  blockquote p { margin: 0; }
+
+  .vision-quote {
+    background: linear-gradient(135deg, #0071e30d 0%, #ac39ff0d 100%);
+    border-left: 3px solid var(--accent);
+    padding: 24px 28px;
+    border-radius: 0 16px 16px 0;
+    font-size: 20px;
+    line-height: 1.5;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    color: var(--text);
+    margin: 24px 0 32px;
+  }
+  @media (prefers-color-scheme: dark) {
+    .vision-quote {
+      background: linear-gradient(135deg, #2997ff14 0%, #ac39ff14 100%);
+    }
+  }
+
+  .layer {
+    background: var(--bg-card);
+    border: 1px solid var(--border-soft);
+    border-radius: 20px;
+    padding: 28px 28px 20px;
+    margin: 20px 0;
+    box-shadow: var(--shadow);
+  }
+  .layer h3 {
+    margin-top: 0;
+    margin-bottom: 8px;
+  }
+  .layer .layer-tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    margin-bottom: 12px;
+  }
+  .layer .desc {
+    font-size: 16px;
+    color: var(--text-soft);
+    margin-bottom: 16px;
+  }
+  .layer .desc em {
+    color: var(--text-mute);
+    font-style: italic;
+  }
+  .layer ul {
+    margin-bottom: 4px;
+  }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin: 24px 0 32px;
+  }
+  @media (max-width: 600px) {
+    .stats { grid-template-columns: 1fr; }
+  }
+  .stat {
+    background: var(--bg-elev);
+    border-radius: 16px;
+    padding: 20px;
+    text-align: center;
+  }
+  .stat .num {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    line-height: 1.1;
+  }
+  .stat .lbl {
+    font-size: 13px;
+    color: var(--text-mute);
+    margin-top: 4px;
+  }
+
+  .closing {
+    margin-top: 80px;
+    padding: 40px 32px;
+    background: var(--bg-elev);
+    border-radius: 24px;
+    text-align: center;
+  }
+  .closing .pull {
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    line-height: 1.4;
+    color: var(--text);
+    margin: 0 auto 24px;
+    max-width: 560px;
+    font-style: italic;
+  }
+  .closing .cta {
+    font-size: 18px;
+    color: var(--text-soft);
+    margin: 0;
+  }
+  .closing .signoff {
+    margin-top: 28px;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .ps {
+    margin-top: 40px;
+    padding-top: 24px;
+    border-top: 1px solid var(--border-soft);
+    font-size: 14px;
+    color: var(--text-mute);
+    font-style: italic;
+  }
+
+  hr {
+    border: none;
+    border-top: 1px solid var(--border-soft);
+    margin: 56px 0;
+  }
+
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 24px;
+    font-size: 14px;
+    color: var(--text-mute);
+  }
+  .meta span {
+    background: var(--bg-elev);
+    padding: 6px 12px;
+    border-radius: 999px;
+  }
+  .meta strong {
+    color: var(--text);
+  }
+
+  code {
+    font-family: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+    font-size: 0.92em;
+    padding: 2px 6px;
+    background: var(--code-bg);
+    border-radius: 6px;
+  }
+
+  .summary {
+    margin: 32px 0 0;
+    padding: 24px 28px;
+    background: var(--bg-elev);
+    border-radius: 20px;
+    font-size: 18px;
+    line-height: 1.5;
+    color: var(--text);
+  }
+  .summary strong { font-weight: 600; }
+</style>
+</head>
+<body>
+<main class="wrap">
+
+  <span class="eyebrow">FPT Retail · Internal Recruitment · 2026</span>
+  <h1>Tuyển quân.<br /><span class="grad">AI Agent Chain.</span></h1>
+  <p class="lede">Tìm 5 anh tài máu me, sẵn sàng build những thứ chưa ai từng build ở FRT.</p>
+
+  <div class="hero-card">
+    <div class="label">Chuyện là thế này</div>
+    <p class="title">FPT Retail đang bước vào kỷ nguyên AI Transformation.</p>
+    <p class="sub">Không phải kiểu "thêm vài cái chatbot cho có" — mà là làm thật, build thật, deploy thật. Và để chiến tuyến này không lẻ loi, tôi đang lập một biệt đội mới.</p>
+  </div>
+
+  <h2>🤖 AI Agent Chain — Chuỗi Agent của FRT</h2>
+  <p>Không phải team. Không phải squad. Đây là <strong>một chuỗi</strong> — nơi mỗi mắt xích là một con người máu lửa, mỗi project là một con agent thật sự sống và chạy trong production, phục vụ hàng triệu khách hàng và hàng chục nghìn nhân viên FRT.</p>
+
+  <hr />
+
+  <h2>🎯 Chúng ta sẽ làm gì?</h2>
+
+  <p style="font-weight: 600; font-size: 18px; margin-bottom: 12px;">Một câu thôi:</p>
+
+  <div class="vision-quote">
+    Build lại FPT Retail thành công ty <strong>AI-Native</strong> — agent ở mọi tầng, từ HO ra tới quầy thuốc, từ chiến lược tới giao dịch, từ back-office tới khách hàng cuối.
+  </div>
+
+  <p>Không phải "công ty có dùng AI". Không phải "thêm vài chatbot cho đẹp slide".</p>
+
+  <p><strong>AI-Native</strong> nghĩa là: agent không phải feature — agent là <strong>chất liệu vận hành</strong> của công ty. Mỗi quyết định, mỗi quy trình, mỗi giao dịch đều có thể được augment, đề xuất, hoặc tự động hoá bởi agent. Tổ chức phẳng hơn, quyết định nhanh hơn, ai cũng có một "đồng nghiệp AI" đứng cạnh.</p>
+
+  <p>Và FRT là một trong những <strong>sân chơi lớn nhất Việt Nam</strong> để làm chuyện đó:</p>
+
+  <div class="stats">
+    <div class="stat">
+      <div class="num">2</div>
+      <div class="lbl">Mô hình kinh doanh<br/>(FPT Shop · Long Châu)</div>
+    </div>
+    <div class="stat">
+      <div class="num">1000s</div>
+      <div class="lbl">Cửa hàng trên toàn quốc</div>
+    </div>
+    <div class="stat">
+      <div class="num">10M+</div>
+      <div class="lbl">Khách hàng · giao dịch</div>
+    </div>
+  </div>
+
+  <p style="color: var(--text-mute); font-size: 15px; margin-bottom: 32px;">Dữ liệu thật. Vấn đề thật. Tiền thật. Tác động đo được.</p>
+
+  <p style="font-weight: 600; font-size: 18px;">Chuỗi AI Agent Chain sẽ phủ <strong>cả 3 tầng</strong>:</p>
+
+  <div class="layer">
+    <span class="layer-tag">HO Layer</span>
+    <h3>🏢 AI cho tầng chiến lược &amp; điều hành</h3>
+    <p class="desc">Cấp tập đoàn không thiếu data — thiếu agent biết đặt câu hỏi đúng và trả lời nhanh.</p>
+    <ul>
+      <li><strong>Strategy &amp; Insight Agent</strong> — hỏi bằng tiếng Việt, agent trả lời từ data warehouse, BI, P&amp;L, traffic, tồn kho. Không cần đợi report tuần.</li>
+      <li><strong>Internal Knowledge Agent</strong> — SOP, policy, finance rule, IT runbook, HR handbook. Toàn bộ tri thức công ty hỏi đáp được tức thì.</li>
+      <li><strong>Planning &amp; Forecasting Agent</strong> — demand forecast, sales planning, pricing simulation, scenario "what-if". Có agent đứng sau, ai cũng chạy được.</li>
+    </ul>
+  </div>
+
+  <div class="layer">
+    <span class="layer-tag">BO Layer</span>
+    <h3>🏭 AI vận hành Back-Office</h3>
+    <p class="desc"><em>Đây là chỗ chuỗi đang chạy mạnh nhất hiện tại — proof rằng vision này không phải PowerPoint.</em></p>
+    <ul>
+      <li><strong>Multi-Agent Finance Automation cho Long Châu</strong> — suite 5 domain (COD/GSM, E-Wallet, Tax, Revenue/COGS, Cash reconciliation), có cross-domain orchestrator điều phối.</li>
+      <li><strong>FPT Shop Tax E2E</strong> — agent tự đăng nhập einvoice portal (CQT) + BI, tự đối soát thuế end-to-end với session vault, retry, evidence capture.</li>
+      <li><strong>Bank Reconciliation</strong> ở quy mô retail — fuzzy matching, multi-source, multi-currency.</li>
+      <li><strong>Ops Automation</strong> — HR, AP/AR, procurement, audit trail tự động.</li>
+      <li><strong>HO AgentOps Platform</strong> — Agent Registry, Policy Engine, Observability, Workflow Builder. <em>"AWS cho agent"</em> của FRT — để mọi team trong tập đoàn build agent trên đó.</li>
+    </ul>
+  </div>
+
+  <div class="layer">
+    <span class="layer-tag">FO Layer</span>
+    <h3>🏪 AI ra tới cửa hàng &amp; khách hàng</h3>
+    <p class="desc">Đây là tầng <strong>chưa ai ở FRT chạm tới đúng cách</strong> — và là chỗ impact lớn nhất.</p>
+    <ul>
+      <li><strong>Sales Copilot</strong> cho nhân viên FPT Shop / Long Châu — tư vấn sản phẩm, cross-sell, check tồn kho, so sánh đơn thuốc, gợi ý thay thế khi hết hàng. Ngay trên thiết bị tại quầy.</li>
+      <li><strong>Pharmacist Assistant</strong> cho Long Châu — tra cứu tương tác thuốc, liều dùng, chống chỉ định, tư vấn theo bệnh án. <em>Agent đứng cạnh dược sĩ, không thay dược sĩ.</em></li>
+      <li><strong>Customer Agent</strong> — chăm sóc trước/trong/sau bán, hỏi đáp 24/7, theo dõi đơn, gợi ý sản phẩm cá nhân hoá.</li>
+      <li><strong>Store Ops Agent</strong> — quản lý ca, quản lý tồn, cảnh báo bất thường, training nhân viên mới. Agent làm "store manager phụ".</li>
+    </ul>
+  </div>
+
+  <div class="layer">
+    <span class="layer-tag">Glue Layer</span>
+    <h3>🌐 Chỗ chuỗi tạo ra khác biệt</h3>
+    <p class="desc">Cái khó nhất — và đắt giá nhất — không phải build từng agent. Mà là:</p>
+    <ul>
+      <li><strong>Agent talk to agent</strong> — finance agent nói chuyện với inventory agent, sales agent nói chuyện với pricing agent.</li>
+      <li><strong>Human ↔ Agent handoff</strong> — khi nào agent tự quyết, khi nào escalate, escalate cho ai, audit thế nào.</li>
+      <li><strong>Trust layer</strong> — observability, policy, governance đủ chặt để agent được tin ra quyết định, kiểm toán đóng dấu được, rủi ro kiểm soát được.</li>
+      <li><strong>FPT Chat làm "OS"</strong> — agent push, hỏi, approve ngay trong app nhân viên đang dùng hàng ngày.</li>
+    </ul>
+  </div>
+
+  <div class="summary">
+    <strong>Tóm lại:</strong> bạn vào chuỗi này không phải để "làm vài cái agent". Bạn vào để <strong>tham gia tái thiết kế cách một tập đoàn 30,000 người vận hành</strong> trong kỷ nguyên AI. Cơ hội như vậy ở Việt Nam, đếm trên đầu ngón tay.
+  </div>
+
+  <hr />
+
+  <h2>👀 Tôi đang tìm ai?</h2>
+  <p>Không quan trọng bạn đang ở vị trí nào, level nào, team nào trong FRT. Tôi tìm:</p>
+  <ul>
+    <li><strong>Người máu me AI</strong> — đọc paper tối, code prototype sáng, chia sẻ Twitter/X tech feed như reflex.</li>
+    <li><strong>Người đã/đang nghịch agent</strong> — LangChain, LangGraph, AutoGen, CrewAI, n8n, hay self-built — tất cả đều welcome.</li>
+    <li><strong>Người dám nhận bài toán mơ hồ</strong> — không cần spec rõ ràng, tự đào, tự define, tự ship.</li>
+    <li><strong>Người không sợ production</strong> — biết debug, biết observability, biết một cái agent "chạy được" khác xa "chạy ổn định".</li>
+    <li><strong>Người chia sẻ được</strong> — vì chuỗi này sẽ là nơi lan toả AI ra toàn FRT, không phải ốc đảo riêng.</li>
+  </ul>
+
+  <p style="margin-top: 24px;"><strong>Bonus point</strong> nếu bạn:</p>
+  <ul>
+    <li>Đã từng viết evals cho LLM</li>
+    <li>Hiểu được vì sao prompt engineering không chỉ là "viết prompt"</li>
+    <li>Có project AI cá nhân trên GitHub / Hugging Face / blog</li>
+    <li>Đam mê đủ để... đọc hết tin tuyển dụng này 😄</li>
+  </ul>
+
+  <hr />
+
+  <h2>🎁 Bạn sẽ có gì?</h2>
+  <ul>
+    <li><strong>Sandbox thật</strong> — budget API, GPU, tool. Không phải xin từng dollar.</li>
+    <li><strong>Bài toán thật</strong> — data thật, user thật, impact đo được.</li>
+    <li><strong>Đồng đội thật</strong> — 4 người còn lại cũng máu me như bạn.</li>
+    <li><strong>Quyền tự chủ</strong> — chọn stack, chọn cách làm, miễn là kết quả ra.</li>
+    <li><strong>Direct line tới CTO</strong> — tôi sẽ làm việc trực tiếp với chuỗi này, không qua nhiều tầng.</li>
+  </ul>
+
+  <hr />
+
+  <h2>📬 Cách apply</h2>
+  <p>Nhắn thẳng cho tôi qua <strong>FPTChat</strong>:</p>
+  <ol>
+    <li><strong>Một đoạn ngắn</strong> (3–5 dòng) — vì sao bạn muốn vào chuỗi này.</li>
+    <li><strong>Một thứ AI bạn từng làm</strong> — link repo, demo, screenshot, hoặc kể lại. Không cần hoàn hảo, cần thật.</li>
+    <li><strong>Một bài toán AI Agent ở FRT</strong> mà bạn nghĩ đáng giải nhất — và bạn sẽ tiếp cận thế nào (1 trang là đủ).</li>
+  </ol>
+
+  <blockquote>
+    Không cần CV format chuẩn. Không cần cover letter sến súa. Tôi đọc cái số 3 đầu tiên.
+  </blockquote>
+
+  <div class="meta">
+    <span><strong>Deadline:</strong> [điền deadline]</span>
+    <span><strong>Interview:</strong> nói chuyện trực tiếp, kiểu cafe, không kiểu HR</span>
+  </div>
+
+  <div class="closing">
+    <p class="pull">"AI không thay thế được con người. Nhưng những người dùng AI sẽ thay thế những người không dùng."</p>
+    <p class="cta">Nếu bạn đã đọc đến đây và tim đang đập nhanh hơn bình thường — <strong>đó là dấu hiệu</strong>.<br/>Apply đi.</p>
+    <p class="cta" style="margin-top: 16px;">Hẹn gặp ở chuỗi.</p>
+    <div class="signoff">— CTO, FPT Retail</div>
+  </div>
+
+  <p class="ps">P/S: Ai forward bài này cho người bạn nghĩ là phù hợp — cảm ơn trước. Chuỗi mạnh là nhờ network mạnh. 🔗</p>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,350 @@
+{
+  "schema_version": 1,
+  "manifest_id": "repository-assurance-v1",
+  "description": "Canonical additive path-class to required CI job and non-job evidence contract.",
+  "job_order": [
+    "fe-checks",
+    "be-checks",
+    "phase4-postgres-contract",
+    "fresh-db-migrate-pg",
+    "temporal-cancel-e2e",
+    "runtime-proof",
+    "conformance-gate",
+    "proto-drift-check",
+    "security-test",
+    "domain-pack-check",
+    "assurance-selftest"
+  ],
+  "evidence_order": [
+    "gitlab-ci-lint"
+  ],
+  "evidence_catalog": {
+    "gitlab-ci-lint": {
+      "type": "non_job",
+      "description": "Deterministic GitLab CI lint evidence for the exact CI definition content."
+    }
+  },
+  "path_classes": [
+    {
+      "id": "frontend",
+      "matchers": [
+        {
+          "kind": "prefix",
+          "value": "services/ui/"
+        },
+        {
+          "kind": "prefix",
+          "value": "services/ui-v2/"
+        },
+        {
+          "kind": "exact",
+          "value": "scripts/.fe-checks-allowlist.json"
+        }
+      ],
+      "required_jobs": [
+        "fe-checks",
+        "conformance-gate",
+        "proto-drift-check",
+        "security-test"
+      ],
+      "required_evidence": []
+    },
+    {
+      "id": "backend_runtime_store",
+      "matchers": [
+        {
+          "kind": "prefix",
+          "value": "services/api/"
+        },
+        {
+          "kind": "prefix",
+          "value": "services/runtime/"
+        },
+        {
+          "kind": "prefix",
+          "value": "services/tests/"
+        },
+        {
+          "kind": "prefix",
+          "value": "services/infra/"
+        },
+        {
+          "kind": "exact",
+          "value": "services/time_utils.py"
+        },
+        {
+          "kind": "exact",
+          "value": "scripts/.be-checks-allowlist.json"
+        }
+      ],
+      "required_jobs": [
+        "be-checks",
+        "phase4-postgres-contract",
+        "fresh-db-migrate-pg",
+        "temporal-cancel-e2e",
+        "runtime-proof",
+        "conformance-gate",
+        "security-test"
+      ],
+      "required_evidence": []
+    },
+    {
+      "id": "domain",
+      "matchers": [
+        {
+          "kind": "prefix",
+          "value": "services/domain/"
+        }
+      ],
+      "required_jobs": [
+        "be-checks",
+        "phase4-postgres-contract",
+        "fresh-db-migrate-pg",
+        "temporal-cancel-e2e",
+        "runtime-proof",
+        "conformance-gate",
+        "security-test",
+        "domain-pack-check"
+      ],
+      "required_evidence": []
+    },
+    {
+      "id": "infra_browser_deploy",
+      "matchers": [
+        {
+          "kind": "prefix",
+          "value": "infra/"
+        },
+        {
+          "kind": "root_glob",
+          "value": "Dockerfile*"
+        },
+        {
+          "kind": "prefix",
+          "value": "scripts/deploy/"
+        },
+        {
+          "kind": "exact",
+          "value": "scripts/ci/tls_trust_contract.py"
+        },
+        {
+          "kind": "exact",
+          "value": "scripts/verify-postgres-bootstrap-render.sh"
+        },
+        {
+          "kind": "prefix",
+          "value": "deploy/"
+        }
+      ],
+      "required_jobs": [
+        "be-checks",
+        "phase4-postgres-contract",
+        "fresh-db-migrate-pg",
+        "temporal-cancel-e2e",
+        "runtime-proof",
+        "conformance-gate",
+        "security-test"
+      ],
+      "required_evidence": []
+    },
+    {
+      "id": "ci_definition",
+      "matchers": [
+        {
+          "kind": "exact",
+          "value": ".gitlab-ci.yml"
+        },
+        {
+          "kind": "prefix",
+          "value": ".gitlab/"
+        },
+        {
+          "kind": "prefix",
+          "value": "scripts/ci/"
+        },
+        {
+          "kind": "exact",
+          "value": "scripts/lint-guardrails.sh"
+        },
+        {
+          "kind": "exact",
+          "value": ".gitignore"
+        }
+      ],
+      "required_jobs": [
+        "conformance-gate",
+        "security-test",
+        "assurance-selftest"
+      ],
+      "required_evidence": [
+        "gitlab-ci-lint"
+      ]
+    },
+    {
+      "id": "backend_support_services",
+      "matchers": [
+        {
+          "kind": "prefix",
+          "value": "services/integrations/"
+        },
+        {
+          "kind": "prefix",
+          "value": "services/notifications/"
+        },
+        {
+          "kind": "prefix",
+          "value": "services/iso42001/"
+        },
+        {
+          "kind": "prefix",
+          "value": "services/marketplace/"
+        },
+        {
+          "kind": "exact",
+          "value": "services/__init__.py"
+        },
+        {
+          "kind": "exact",
+          "value": "services/conftest.py"
+        }
+      ],
+      "required_jobs": [
+        "be-checks",
+        "conformance-gate",
+        "security-test"
+      ],
+      "required_evidence": []
+    },
+    {
+      "id": "sdk_domain_pack",
+      "matchers": [
+        {
+          "kind": "prefix",
+          "value": "services/sdk/"
+        }
+      ],
+      "required_jobs": [
+        "be-checks",
+        "conformance-gate",
+        "security-test",
+        "domain-pack-check"
+      ],
+      "required_evidence": []
+    },
+    {
+      "id": "templates_policies_fixtures",
+      "matchers": [
+        {
+          "kind": "prefix",
+          "value": "templates/"
+        },
+        {
+          "kind": "prefix",
+          "value": "policies/"
+        },
+        {
+          "kind": "prefix",
+          "value": "sample_data/"
+        }
+      ],
+      "required_jobs": [
+        "be-checks",
+        "runtime-proof",
+        "conformance-gate",
+        "security-test"
+      ],
+      "required_evidence": []
+    },
+    {
+      "id": "repo_tooling",
+      "matchers": [
+        {
+          "kind": "prefix",
+          "value": "scripts/"
+        },
+        {
+          "kind": "prefix",
+          "value": ".githooks/"
+        },
+        {
+          "kind": "prefix",
+          "value": ".github/"
+        },
+        {
+          "kind": "prefix",
+          "value": ".vscode/"
+        },
+        {
+          "kind": "exact",
+          "value": "Makefile"
+        },
+        {
+          "kind": "exact",
+          "value": "conftest.py"
+        },
+        {
+          "kind": "exact",
+          "value": ".dockerignore"
+        }
+      ],
+      "required_jobs": [
+        "be-checks",
+        "conformance-gate",
+        "security-test",
+        "assurance-selftest"
+      ],
+      "required_evidence": []
+    },
+    {
+      "id": "dependencies",
+      "matchers": [
+        {
+          "kind": "exact",
+          "value": "pyproject.toml"
+        },
+        {
+          "kind": "exact",
+          "value": "services/requirements.txt"
+        }
+      ],
+      "required_jobs": [
+        "be-checks",
+        "phase4-postgres-contract",
+        "fresh-db-migrate-pg",
+        "conformance-gate",
+        "security-test"
+      ],
+      "required_evidence": []
+    }
+  ],
+  "docs_fallback": {
+    "id": "docs_only",
+    "matchers": [
+      {
+        "kind": "prefix",
+        "value": "docs/"
+      },
+      {
+        "kind": "prefix",
+        "value": ".kiro/"
+      },
+      {
+        "kind": "root_glob",
+        "value": "*.md"
+      },
+      {
+        "kind": "prefix",
+        "value": "services/oss-toolkit/"
+      },
+      {
+        "kind": "root_glob",
+        "value": "*.html"
+      }
+    ],
+    "required_jobs": [
+      "conformance-gate",
+      "security-test"
+    ],
+    "required_evidence": []
+  }
+}

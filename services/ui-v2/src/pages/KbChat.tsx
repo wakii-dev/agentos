@@ -1,0 +1,208 @@
+/**
+ * Trang "Hỏi đáp quy định" (spec kb-policy-chatbot T-7 · R-06, R-07, R-09, R-17, R-18).
+ *
+ * Hội thoại mở theo URL (`/kb-chat/:conversationId`) để refresh + Back/Forward giữ
+ * đúng lịch sử — cùng pattern với `/teams/:sessionId`. Toàn bộ nghiệp vụ stream ở
+ * `components/kb/useKbChat.ts`; trang này chỉ dựng layout + ghép câu hỏi ↔ câu trả lời.
+ */
+import { useMemo } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { ApiError } from "@/lib/http";
+import { TIM } from "@/lib/kbLabels";
+import type { KbMessage, KbScopeOption } from "@/lib/kbTypes";
+import { Button, ErrorNote, PageHeader, Spinner } from "@/components/ui";
+import { ChatBubble } from "@/components/kb/ChatBubble";
+import { ChatComposer } from "@/components/kb/ChatComposer";
+import { ConversationList } from "@/components/kb/ConversationList";
+import { ScopeBanner } from "@/components/kb/ScopeBanner";
+import { TimGreeting } from "@/components/kb/TimGreeting";
+import { useKbChat } from "@/components/kb/useKbChat";
+import { useTranscriptScroll } from "@/components/kb/useTranscriptScroll";
+
+/** Nhãn "Áp dụng cho" của CHÍNH tin đó (persist trên kb_message.scope_id). */
+function messageScope(m: KbMessage): KbScopeOption | null {
+  if (m.role !== "assistant" || m.scope_id == null) return null;
+  return { id: m.scope_id, label: m.scope_label ?? "" };
+}
+
+/** Câu hỏi gần nhất TRƯỚC một câu trả lời — dùng để hỏi lại khi chọn phạm vi. */
+function questionBefore(messages: KbMessage[], index: number): string {
+  for (let i = index - 1; i >= 0; i -= 1) {
+    if (messages[i].role === "user") return messages[i].content;
+  }
+  return "";
+}
+
+function detailErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.status === 404) {
+    return "Không tìm thấy hội thoại này (hoặc hội thoại không thuộc về bạn).";
+  }
+  if (error instanceof ApiError && error.status === 403) {
+    return "Bạn chưa được cấp quyền dùng trợ lý quy định (kb.read).";
+  }
+  return "Không tải được hội thoại — vui lòng thử lại.";
+}
+
+export function KbChatPage() {
+  const { conversationId } = useParams<{ conversationId?: string }>();
+  const navigate = useNavigate();
+  const chat = useKbChat(conversationId, (id) => navigate(`/kb-chat/${id}`, { replace: true }));
+
+  const messages = chat.messages;
+  const myScopes = useMemo(() => chat.myScopes.data?.scopes ?? [], [chat.myScopes.data]);
+  /** Lựa chọn đóng khi mở lại hội thoại cũ: `scope_options` không được lưu theo tin. */
+  const fallbackOptions = useMemo<KbScopeOption[]>(
+    () => myScopes.map((s) => ({ id: s.id, label: s.label })),
+    [myScopes],
+  );
+
+  const streaming = !!chat.live?.streaming;
+  const empty = !conversationId || (messages.length === 0 && !chat.live && !chat.detail.isLoading);
+  /** Mở hội thoại ⇒ xuống đáy; nạp tin cũ hơn ⇒ giữ nguyên chỗ đang đọc. */
+  const { scrollRef, keepPositionForOlder } = useTranscriptScroll(
+    conversationId, messages.length, chat.live?.text.length ?? 0,
+  );
+  const loadOlder = () => {
+    keepPositionForOlder();
+    void chat.detail.fetchNextPage();
+  };
+
+  return (
+    <>
+      <PageHeader title="Hỏi đáp quy định" desc={TIM.pageDesc} />
+      <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
+        <ConversationList
+          items={chat.conversationItems}
+          activeId={conversationId}
+          loading={chat.conversations.isLoading}
+          hasMore={!!chat.conversations.hasNextPage}
+          loadingMore={chat.conversations.isFetchingNextPage}
+          loadMoreError={chat.conversations.isFetchNextPageError}
+          onSelect={(id) => navigate(`/kb-chat/${id}`)}
+          onCreate={() => navigate("/kb-chat")}
+          onLoadMore={() => chat.conversations.fetchNextPage()}
+        />
+
+        <section className="flex min-w-0 flex-col gap-4">
+          {/* Lỗi của TOÀN transcript (trang đầu / nạp lại). Lỗi riêng của trang cũ
+              hơn hiện cạnh nút "Xem tin cũ hơn" bên dưới, không xoá phần đã đọc. */}
+          {chat.detail.isError && !chat.detail.isFetchNextPageError && (
+            <ErrorNote message={detailErrorMessage(chat.detail.error)} />
+          )}
+          {chat.myScopes.isError && (
+            <ErrorNote message="Không tải được danh mục phạm vi — bạn vẫn hỏi được, trợ lý sẽ hỏi lại nếu cần." />
+          )}
+
+          {/* Nhãn phạm vi bền vững (R-5 phương án B): nói rõ "ống kính" đang áp
+              + nút bỏ chọn (gửi clear_scope ở lượt kế qua chooseScope(null)). */}
+          <ScopeBanner scope={chat.activeScope} onClear={() => chat.chooseScope(null)} />
+
+          {/* Vùng cuộn của transcript: trang đầu là các tin MỚI NHẤT và khung mở
+              ra ở đáy; các trang cũ hơn chèn lên đầu qua nút dưới đây. */}
+          <div
+            ref={scrollRef}
+            className="flex max-h-[calc(100vh-24rem)] min-h-0 flex-col gap-4 overflow-y-auto"
+            aria-live="polite"
+            aria-busy={streaming}
+            aria-label="Nội dung hội thoại"
+          >
+            {chat.detail.isLoading && <Spinner label="Đang tải hội thoại…" />}
+
+            {chat.detail.hasNextPage && !chat.detail.isFetchNextPageError && (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={loadOlder}
+                disabled={chat.detail.isFetchingNextPage}
+                aria-label="Xem tin cũ hơn"
+                className="w-full justify-center border-dashed text-xs"
+              >
+                {chat.detail.isFetchingNextPage
+                  ? <Spinner label="Đang tải tin cũ hơn…" />
+                  : "Xem tin cũ hơn"}
+              </Button>
+            )}
+
+            {chat.detail.isFetchNextPageError && (
+              <div className="flex flex-col gap-2">
+                <ErrorNote message="Không tải được tin cũ hơn." />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={loadOlder}
+                  disabled={chat.detail.isFetchingNextPage}
+                  aria-label="Thử tải lại tin cũ hơn"
+                  className="w-full justify-center text-xs"
+                >
+                  {chat.detail.isFetchingNextPage
+                    ? <Spinner label="Đang tải tin cũ hơn…" />
+                    : "Thử lại"}
+                </Button>
+              </div>
+            )}
+
+            {empty && !chat.detail.isError && (
+              <TimGreeting onPick={(question) => chat.send(question)} disabled={streaming} />
+            )}
+
+            {messages.map((m, index) => (
+              <ChatBubble
+                key={m.id}
+                role={m.role}
+                text={m.content}
+                verdict={m.verdict}
+                citations={m.citations}
+                scope={messageScope(m)}
+                scopeOptions={fallbackOptions}
+                standaloneQuestion={m.standalone_question}
+                clarifyOptions={m.clarify_options}
+                messageId={m.role === "assistant" ? m.id : null}
+                feedback={m.feedback}
+                onPickScope={(scope) => chat.resendWithScope(questionBefore(messages, index), scope)}
+                onPickSection={(option) =>
+                  chat.resendWithSection(questionBefore(messages, index), option)
+                }
+              />
+            ))}
+
+            {chat.live && (
+              <>
+                <ChatBubble role="user" text={chat.live.question} />
+                <ChatBubble
+                  role="assistant"
+                  text={chat.live.text}
+                  streaming={chat.live.streaming}
+                  toolNote={chat.live.toolNote}
+                  progress={chat.live.progress}
+                  verdict={chat.live.done?.verdict ?? null}
+                  citations={chat.live.done?.citations ?? []}
+                  scope={chat.live.done?.scope ?? null}
+                  scopeOptions={chat.live.done?.scope_options ?? []}
+                  standaloneQuestion={chat.live.standaloneQuestion}
+                  clarifyOptions={chat.live.done?.clarify_options ?? []}
+                  contact={chat.live.done?.contact ?? ""}
+                  messageId={chat.live.done?.message_id ?? null}
+                  onPickScope={(scope) => chat.resendWithScope(chat.live?.question ?? "", scope)}
+                  onPickSection={(option) =>
+                    chat.resendWithSection(chat.live?.question ?? "", option)
+                  }
+                />
+              </>
+            )}
+
+            {chat.streamError && <ErrorNote message={chat.streamError} />}
+          </div>
+
+          <ChatComposer
+            scopes={myScopes}
+            activeScope={chat.activeScope}
+            onChangeScope={chat.chooseScope}
+            onSend={(message) => chat.send(message)}
+            onStop={chat.stop}
+            streaming={streaming}
+          />
+        </section>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,798 @@
+{
+  "steps": [
+    {
+      "step": 1,
+      "phase": "Khám phá · Nhập tên đội",
+      "intent": "Điền tên cho đội mới",
+      "expect": "Ô tên đội hiển thị tên vừa nhập",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-09-30T18:11:16.769Z",
+      "uiMs": 27,
+      "budgetMs": 5000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/01-before.png",
+        "after": "screens/01-after.png"
+      },
+      "server": [],
+      "vitals": [
+        {
+          "name": "TTFB",
+          "value": 79.10000002384186,
+          "rating": "good",
+          "page": "/teams/new"
+        },
+        {
+          "name": "FCP",
+          "value": 616,
+          "rating": "good",
+          "page": "/teams/new"
+        },
+        {
+          "name": "LCP",
+          "value": 880,
+          "rating": "good",
+          "page": "/teams/new"
+        },
+        {
+          "name": "CLS",
+          "value": 0.0029529175307034467,
+          "rating": "good",
+          "page": "/teams/new"
+        }
+      ],
+      "hints": []
+    },
+    {
+      "step": 2,
+      "phase": "Khám phá · Tải lên tài liệu yêu cầu",
+      "intent": "Tải file tài liệu yêu cầu để trợ lý phân tích",
+      "expect": "File được đính kèm, nút Phân tích sẵn sàng",
+      "result": "fail",
+      "note": "",
+      "error": "locator.setInputFiles: Error: Node is not an HTMLInputElement · Call log: · - waiting for getByRole('button', { name: 'Tải lên tài liệu yêu cầu' }).first() · - locator resolved to <div tabindex=\"0\" role=\"button\" data-testid=\"phase-1-upload\" aria-label=\"Tải lên tài liệu yêu cầu\" class=\"border-2 border-dashed rounded-lg p-8 text-center cursor-pointer hover:border-primary/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring\">…</div>",
+      "startedAt": "2026-09-30T18:11:42.499Z",
+      "uiMs": 8,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/02-before.png",
+        "after": "screens/02-after.png"
+      },
+      "server": [],
+      "vitals": [],
+      "hints": []
+    },
+    {
+      "step": 3,
+      "phase": "Khám phá · Tải tài liệu yêu cầu lên",
+      "intent": "Tải file usecase1-price_intel.docx để trợ lý phân tích",
+      "expect": "File được đính kèm, nút 'Phân tích' bật lên",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-09-30T18:12:10.760Z",
+      "uiMs": 23,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/03-before.png",
+        "after": "screens/03-after.png"
+      },
+      "server": [],
+      "vitals": [
+        {
+          "name": "LCP",
+          "value": 79240,
+          "rating": "poor",
+          "page": "/teams/new"
+        }
+      ],
+      "hints": [
+        {
+          "kind": "vital",
+          "severity": "P2",
+          "page": "/teams/new",
+          "message": "LCP 79240 ms trên /teams/new > 2500"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "phase": "Khám phá · Bắt đầu phân tích tài liệu yêu cầu",
+      "intent": "Bấm nút Phân tích để trợ lý xử lý tài liệu",
+      "expect": "Hệ thống bắt đầu phân tích, hiện trạng thái đang xử lý",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-09-30T18:12:34.784Z",
+      "uiMs": 78,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/04-before.png",
+        "after": "screens/04-after.png"
+      },
+      "server": [
+        {
+          "handler": "POST /v1/teams/from-requirement",
+          "calls": 1,
+          "totalMs": 8114,
+          "avgMs": 8114
+        },
+        {
+          "handler": "GET /health",
+          "calls": 1,
+          "totalMs": 14,
+          "avgMs": 14
+        }
+      ],
+      "vitals": [
+        {
+          "name": "INP",
+          "value": 72,
+          "rating": "good",
+          "page": "/teams/new"
+        },
+        {
+          "name": "CLS",
+          "value": 0.07917462705761316,
+          "rating": "good",
+          "page": "/teams/new"
+        }
+      ],
+      "hints": []
+    },
+    {
+      "step": 5,
+      "phase": "Khám phá · Chờ hệ thống phân tích tài liệu xong",
+      "intent": "Đợi trợ lý AI phân tích file, chưa bấm gì thêm",
+      "expect": "Sau khi chờ, nút Phân tích đổi trạng thái và hiện kết quả độ tin cậy",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-09-30T18:15:00.429Z",
+      "uiMs": 30015,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/approvals",
+          "status": 200,
+          "ms": 74,
+          "bytes": 116
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/05-before.png",
+        "after": "screens/05-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /approvals",
+          "calls": 1,
+          "totalMs": 60,
+          "avgMs": 60
+        },
+        {
+          "handler": "GET /health",
+          "calls": 9,
+          "totalMs": 30,
+          "avgMs": 3
+        }
+      ],
+      "vitals": [],
+      "hints": []
+    },
+    {
+      "step": 6,
+      "phase": "Khám phá · Dựng đội sau khi phân tích xong (độ tin cậy 100%)",
+      "intent": "Bấm nút Dựng đội để hệ thống đề xuất danh sách agent",
+      "expect": "Chuyển sang bước 2 Đề xuất, danh sách agent bắt đầu tạo",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-09-30T18:16:15.940Z",
+      "uiMs": 53,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/teams/ts_945ab6169afe/intake/confirm",
+          "status": 200,
+          "ms": 178,
+          "bytes": 610
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/06-before.png",
+        "after": "screens/06-after.png"
+      },
+      "server": [],
+      "vitals": [],
+      "hints": []
+    },
+    {
+      "step": 7,
+      "phase": "Khám phá · Chờ hệ thống dựng đội và hiện danh sách agent đề xuất",
+      "intent": "Kiên nhẫn chờ hệ thống xử lý sau khi bấm Dựng đội, chưa bấm lại nút",
+      "expect": "Màn hình chuyển sang bước 2 Đề xuất hoặc hiện danh sách các agent được gợi ý",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-09-30T18:17:30.922Z",
+      "uiMs": 30012,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/approvals",
+          "status": 200,
+          "ms": 29,
+          "bytes": 116
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/07-before.png",
+        "after": "screens/07-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /health",
+          "calls": 9,
+          "totalMs": 29,
+          "avgMs": 3
+        },
+        {
+          "handler": "GET /approvals",
+          "calls": 1,
+          "totalMs": 14,
+          "avgMs": 14
+        }
+      ],
+      "vitals": [],
+      "hints": []
+    },
+    {
+      "step": 8,
+      "phase": "Khám phá · Chờ hệ thống dựng đội và hiện danh sách agent đề xuất",
+      "intent": "Kiên nhẫn chờ sau khi đã bấm Dựng đội, không bấm lại nút",
+      "expect": "Màn hình chuyển sang bước 2 Đề xuất và hiện danh sách agent",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-09-30T18:18:41.095Z",
+      "uiMs": 30033,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/approvals",
+          "status": 200,
+          "ms": 35,
+          "bytes": 116
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/08-before.png",
+        "after": "screens/08-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /health",
+          "calls": 9,
+          "totalMs": 23,
+          "avgMs": 3
+        },
+        {
+          "handler": "GET /approvals",
+          "calls": 1,
+          "totalMs": 14,
+          "avgMs": 14
+        }
+      ],
+      "vitals": [],
+      "hints": []
+    },
+    {
+      "step": 9,
+      "phase": "Khám phá · Chờ hệ thống dựng đội và hiện danh sách agent đề xuất",
+      "intent": "Kiên nhẫn chờ sau khi đã bấm Dựng đội, không bấm lại nút",
+      "expect": "Màn hình chuyển sang bước 2 Đề xuất và hiện danh sách các agent",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-09-30T18:20:23.327Z",
+      "uiMs": 30023,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/approvals",
+          "status": 200,
+          "ms": 58,
+          "bytes": 116
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/09-before.png",
+        "after": "screens/09-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /approvals",
+          "calls": 1,
+          "totalMs": 53,
+          "avgMs": 53
+        },
+        {
+          "handler": "GET /health",
+          "calls": 10,
+          "totalMs": 21,
+          "avgMs": 2
+        }
+      ],
+      "vitals": [],
+      "hints": []
+    },
+    {
+      "step": 10,
+      "phase": "Khám phá · Chờ hệ thống dựng đội và hiện danh sách agent đề xuất",
+      "intent": "Kiên nhẫn chờ sau khi đã bấm Dựng đội, không bấm lại nút",
+      "expect": "Bước chuyển sang '2. Đề xuất' và hiện danh sách agent, hoặc hệ thống báo rõ đang xử lý/còn thiếu cấu hình",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-09-30T18:22:24.222Z",
+      "uiMs": 30028,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/approvals",
+          "status": 200,
+          "ms": 17,
+          "bytes": 116
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/10-before.png",
+        "after": "screens/10-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /health",
+          "calls": 10,
+          "totalMs": 20,
+          "avgMs": 2
+        },
+        {
+          "handler": "GET /approvals",
+          "calls": 1,
+          "totalMs": 12,
+          "avgMs": 12
+        }
+      ],
+      "vitals": [],
+      "hints": []
+    },
+    {
+      "step": 11,
+      "phase": "Khám phá · Chờ hệ thống dựng đội và hiện danh sách agent đề xuất",
+      "intent": "Tiếp tục chờ sau khi bấm Dựng đội, chưa bấm lại nút",
+      "expect": "Màn hình chuyển sang bước 2 Đề xuất kèm danh sách agent",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-09-30T18:24:05.230Z",
+      "uiMs": 30025,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/approvals",
+          "status": 200,
+          "ms": 21,
+          "bytes": 116
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/11-before.png",
+        "after": "screens/11-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /health",
+          "calls": 9,
+          "totalMs": 16,
+          "avgMs": 2
+        },
+        {
+          "handler": "GET /approvals",
+          "calls": 1,
+          "totalMs": 12,
+          "avgMs": 12
+        }
+      ],
+      "vitals": [],
+      "hints": []
+    },
+    {
+      "step": 12,
+      "phase": "Khám phá · Chuyển sang bước Đề xuất để xem danh sách agent",
+      "intent": "Phân tích đã xong (độ tin cậy 100%), giờ bấm Dựng đội để hệ thống đề xuất đội ngũ agent",
+      "expect": "Chuyển sang Bước 2/5 (Đề xuất) và hiện danh sách các agent được gợi ý",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-09-30T18:25:56.786Z",
+      "uiMs": 33,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/teams/ts_945ab6169afe/intake/confirm",
+          "status": 200,
+          "ms": 138,
+          "bytes": 610
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/12-before.png",
+        "after": "screens/12-after.png"
+      },
+      "server": [],
+      "vitals": [],
+      "hints": []
+    },
+    {
+      "step": 13,
+      "phase": "Khám phá · Chờ hệ thống đề xuất danh sách agent sau khi bấm Dựng đội",
+      "intent": "Kiên nhẫn chờ hệ thống xử lý và hiện danh sách agent đề xuất, không bấm lại nút",
+      "expect": "Màn hình chuyển sang bước 2 (Đề xuất) và hiện danh sách các agent",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-09-30T18:27:23.005Z",
+      "uiMs": 30026,
+      "budgetMs": 5000,
+      "verdict": "slow",
+      "url": "/teams/new",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/approvals",
+          "status": 200,
+          "ms": 17,
+          "bytes": 116
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/13-before.png",
+        "after": "screens/13-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /health",
+          "calls": 9,
+          "totalMs": 19,
+          "avgMs": 2
+        },
+        {
+          "handler": "GET /approvals",
+          "calls": 1,
+          "totalMs": 8,
+          "avgMs": 8
+        }
+      ],
+      "vitals": [],
+      "hints": [
+        {
+          "kind": "slow-step",
+          "severity": "P2",
+          "message": "Bước mất 30026 ms > ngưỡng 5000 ms; request chậm nhất GET /api/approvals 17 ms"
+        },
+        {
+          "kind": "frontend-bound",
+          "severity": "P3",
+          "message": "Server chỉ xử lý 27 ms trong 30026 ms của bước — nghẽn ở frontend / render / tải bundle"
+        }
+      ]
+    },
+    {
+      "step": 14,
+      "phase": "Khám phá · Chờ hệ thống hoàn tất dựng đội và hiện danh sách agent đề xuất",
+      "intent": "Kiên nhẫn chờ thêm sau khi đã bấm Dựng đội, không bấm lại nút",
+      "expect": "Bước 2 'Đề xuất' được mở khoá và danh sách agent hiện ra",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-09-30T18:29:08.672Z",
+      "uiMs": 30022,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/approvals",
+          "status": 200,
+          "ms": 27,
+          "bytes": 116
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/14-before.png",
+        "after": "screens/14-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /health",
+          "calls": 9,
+          "totalMs": 21,
+          "avgMs": 2
+        },
+        {
+          "handler": "GET /approvals",
+          "calls": 1,
+          "totalMs": 8,
+          "avgMs": 8
+        }
+      ],
+      "vitals": [],
+      "hints": []
+    },
+    {
+      "step": 15,
+      "phase": "Khám phá · Chờ hệ thống dựng đội và hiện danh sách agent đề xuất (bước 2)",
+      "intent": "Kiên nhẫn chờ thêm sau khi đã bấm Dựng đội, không bấm lại nút",
+      "expect": "Màn hình chuyển sang bước 2 (Đề xuất) và hiện danh sách agent được đề xuất",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-09-30T18:30:35.184Z",
+      "uiMs": 30022,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/approvals",
+          "status": 200,
+          "ms": 31,
+          "bytes": 116
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/15-before.png",
+        "after": "screens/15-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /health",
+          "calls": 9,
+          "totalMs": 23,
+          "avgMs": 3
+        },
+        {
+          "handler": "GET /approvals",
+          "calls": 1,
+          "totalMs": 17,
+          "avgMs": 17
+        }
+      ],
+      "vitals": [],
+      "hints": []
+    },
+    {
+      "step": 16,
+      "phase": "Khám phá · Chờ hệ thống dựng đội và hiện danh sách agent đề xuất (bước 2 — Đề xu",
+      "intent": "Kiên nhẫn chờ sau khi đã bấm Dựng đội, không bấm lại nút",
+      "expect": "Màn hình chuyển sang bước 2 Đề xuất và hiện danh sách các agent",
+      "result": "pass",
+      "note": "URL /teams/new",
+      "startedAt": "2026-09-30T18:32:29.970Z",
+      "uiMs": 30015,
+      "budgetMs": 240000,
+      "verdict": "ok",
+      "url": "/teams/new",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/approvals",
+          "status": 200,
+          "ms": 23,
+          "bytes": 116
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/16-before.png",
+        "after": "screens/16-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /health",
+          "calls": 9,
+          "totalMs": 21,
+          "avgMs": 2
+        },
+        {
+          "handler": "GET /approvals",
+          "calls": 1,
+          "totalMs": 11,
+          "avgMs": 11
+        }
+      ],
+      "vitals": [],
+      "hints": []
+    }
+  ],
+  "findings": [
+    {
+      "kind": "expectation",
+      "severity": "P1",
+      "step": 2,
+      "message": "locator.setInputFiles: Error: Node is not an HTMLInputElement · Call log: · - waiting for getByRole('button', { name: 'Tải lên tài liệu yêu cầu' }).first() · - locator resolved to <div tabindex=\"0\" role=\"button\" data-testid=\"phase-1-upload\" aria-label=\"Tải lên tài liệu yêu cầu\" class=\"border-2 border-dashed rounded-lg p-8 text-center cursor-pointer hover:border-primary/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring\">…</div>",
+      "evidence": {
+        "url": "/teams/new"
+      }
+    },
+    {
+      "kind": "suspicion",
+      "severity": "P3",
+      "step": 2,
+      "message": "Người dùng ảo cho rằng bước \"Tải file tài liệu yêu cầu để trợ lý phân tích\" không như kỳ vọng: Nút 'Tải lên tài liệu yêu cầu' không phải input file nên setInputFiles lỗi; thử tải lên bằng ô input[type=file] mặc định",
+      "evidence": {
+        "url": "/teams/new"
+      }
+    },
+    {
+      "kind": "perf",
+      "severity": "P2",
+      "step": 1,
+      "message": "LCP 79240 ms trên /teams/new > 2500 (trang mở ở bước 1; nội dung lớn nhất hiện muộn)",
+      "evidence": {
+        "hint": "vital"
+      }
+    },
+    {
+      "kind": "stuck",
+      "severity": "P2",
+      "step": 4,
+      "message": "Request chưa xong sau 8 s: POST /api/v1/teams/from-requirement",
+      "evidence": {
+        "inflight": [
+          "POST /api/v1/teams/from-requirement"
+        ]
+      }
+    },
+    {
+      "kind": "perf",
+      "severity": "P2",
+      "step": 13,
+      "message": "Bước mất 30026 ms > ngưỡng 5000 ms; request chậm nhất GET /api/approvals 17 ms",
+      "evidence": {
+        "hint": "slow-step"
+      }
+    },
+    {
+      "kind": "perf",
+      "severity": "P3",
+      "step": 13,
+      "message": "Server chỉ xử lý 27 ms trong 30026 ms của bước — nghẽn ở frontend / render / tải bundle",
+      "evidence": {
+        "hint": "frontend-bound"
+      }
+    }
+  ],
+  "checks": []
+}

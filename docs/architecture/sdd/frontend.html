@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SDD — Frontend (services/ui)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  h4 { font-size: 14px; margin: 16px 0 6px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p0 { background: rgba(196,38,74,.12); color: var(--err); }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .done { color: var(--ok); font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SDD — Frontend (<code>services/ui</code>)</h1>
+  <div class="sub">Software Design Document · React 18 + Vite + TypeScript SPA · TanStack Query state · react-router-dom routing · react-intl (vi default) · Tailwind + shadcn/ui · Grounded against the actual tree at <code>services/ui/src</code> (file:line cited). Part of the <code>docs/architecture/sdd/</code> set.</div>
+
+  <!-- CHANGELOG -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-06-16</td><td>Initial SDD. Authored from the Phase-A discovery map (<code>_discovery-map.json</code> area <code>fe</code>) then verified against the live code — route map (<code>App.tsx</code>), the <code>api.ts</code> gateway + SSE (<code>lib/sse.ts</code>, <code>useSSE</code>, <code>useAgentWork</code>), the <code>teamCreation/</code> wizard suite, <code>RunDetail</code> + agent-work graph, admin/*, and the state-management providers. Records 3 live findings the map flagged: V2-naming drift, dead <code>Builder.tsx</code>, and screens lacking e2e. Plus one NEW finding: <code>FetchSourcePicker</code> still offers the dead <code>live</code> source.</td></tr>
+    </table>
+  </section>
+
+  <!-- CONTEXT -->
+  <h2>Context</h2>
+  <section class="card">
+    <p>The frontend is a single-page React application served by Vite, mounted at <code>App.tsx</code>. It is a <strong>thin presentation + orchestration layer</strong> over the FastAPI backend: there is exactly one HTTP door — <code>src/lib/api.ts</code> (the <code>api</code> object, ~1437 LOC) — and one SSE door — <code>src/lib/sse.ts</code> (<code>connectSSE</code>). No component talks to <code>fetch()</code> directly; all server state flows through TanStack Query keyed off <code>api.*</code> calls.</p>
+    <p>The product is bilingual (Vietnamese default, English opt-in) via <code>react-intl</code>; every user-facing string is an i18n message id resolved from <code>src/i18n/{vi,en}.json</code> (<code>lib/i18n.tsx:3-19</code>). The app is multi-tenant (FPTShop / Long Châu) but tenant is a <em>view/branding</em> concern on the FE — the security boundary is the JWT <code>chain</code> claim enforced server-side. Theme (light/dark), density, reduce-motion, and locale are persisted in <code>localStorage</code>.</p>
+    <p>Five functional areas, in nav order (<code>components/AppShell.tsx</code>): <strong>Core flow</strong> (Dashboard · Templates · Runs · RunDetail/RunNew · Approvals · Audit · Sessions), <strong>Insights</strong> (ValueDashboard · Bottlenecks · Goals), <strong>Authoring</strong> (Teams · TeamCreation wizard · AgentOrg · AgentTypeProposals), <strong>Tasks</strong> (HumanTasks), and <strong>Admin</strong> (7 pages, guarded by <code>AdminGuard</code>).</p>
+    <p class="muted">Scope note: this SDD documents <em>structure + data-flow + state patterns</em> and the test-phase gaps. It is not a UX spec; per-screen interaction specs live under <code>docs/specs/*.html</code>.</p>
+  </section>
+
+  <!-- TECH STACK -->
+  <h2>Tech &amp; Layering</h2>
+  <section class="card">
+    <table>
+      <tr><th>Layer</th><th>Tech / file</th><th>Role</th></tr>
+      <tr><td>Routing</td><td><code>react-router-dom</code> · <code>App.tsx</code></td><td>Lazy-loaded route table; <code>Protected</code> + <code>AdminGuard</code> wrappers; <code>*</code> → dashboard/login.</td></tr>
+      <tr><td>Server state</td><td><code>@tanstack/react-query</code> · <code>lib/queryClient.ts</code></td><td>Single <code>QueryClient</code> (staleTime 30s, retry 2, no refetch-on-focus). Queries keyed by domain (<code>['runs']</code>, <code>['approvals']</code>, <code>['agent-work', id]</code>…).</td></tr>
+      <tr><td>HTTP gateway</td><td><code>lib/api.ts</code></td><td>One <code>call&lt;T&gt;()</code> wrapper → <code>BASE</code> (<code>/api</code>); Bearer + <code>Accept-Language</code>; 401→login bounce; <code>ApiError</code> typed throws.</td></tr>
+      <tr><td>Realtime</td><td><code>@microsoft/fetch-event-source</code> · <code>lib/sse.ts</code></td><td>SSE with exponential backoff (1→30s) + offline detection; <code>useSSE</code> hook invalidates query keys; chat token-stream lives in <code>api.ts</code>.</td></tr>
+      <tr><td>Local/UI state</td><td>React Context · <code>lib/{theme,prefs,tenant,i18n}.tsx</code></td><td>Theme, density/reduce-motion, tenant branding, locale — all <code>localStorage</code>-backed providers wrapping the tree in <code>App.tsx:168-182</code>.</td></tr>
+      <tr><td>Complex form state</td><td><code>useReducer</code> · <code>teamCreation/draftReducer.ts</code></td><td>The 5-phase team wizard's durable draft is a reducer (single source of truth); server is the SoT it syncs to.</td></tr>
+      <tr><td>Components</td><td>shadcn/ui (Radix + cmdk) · <code>components/ui/*</code></td><td>30+ low-level primitives; foundation (<code>MetricCard</code>, <code>DataTable</code>); feature suites (<code>builder/*</code>, <code>RunDetail/*</code>, <code>approvals/*</code>, <code>teamCreation/*</code>).</td></tr>
+      <tr><td>Graph viz</td><td><code>@xyflow/react</code> · <code>neon-flow/*</code> · <code>NeonOrchestrationDiagram</code></td><td>Agent-work DAG (RunDetail) + orchestration DAG (TeamCreation Phase 3).</td></tr>
+      <tr><td>Telemetry / PWA</td><td><code>lib/telemetry.ts</code>, <code>sw-registration.ts</code></td><td><code>page.view</code> span per route change (<code>App.tsx:125-133</code>); optional service worker.</td></tr>
+    </table>
+  </section>
+
+  <!-- ROUTE MAP -->
+  <h2>Route &amp; Screen Map</h2>
+  <section class="card">
+    <p>All routes are <code>React.lazy</code> code-split and wrapped in <code>&lt;Suspend&gt;</code> (a Suspense boundary). Authenticated routes wrap in <code>&lt;Protected&gt;</code> (redirects to <code>/login</code> when <code>api.isAuthed()</code> is false, <code>App.tsx:70-72</code>); admin routes add <code>&lt;AdminGuard&gt;</code>. Source of truth: <code>App.tsx:74-114</code>.</p>
+
+    <h3>Routed screens (28)</h3>
+    <table>
+      <tr><th>Path</th><th>Component (file)</th><th>Export name</th><th>Group</th></tr>
+      <tr><td><code>/login</code></td><td>Login</td><td><code>LoginV2</code></td><td>public</td></tr>
+      <tr><td><code>/dashboard</code></td><td>Dashboard</td><td><code>DashboardV2</code></td><td>core</td></tr>
+      <tr><td><code>/templates</code></td><td>Templates</td><td><code>TemplatesV2</code></td><td>core</td></tr>
+      <tr><td><code>/templates/:id/run</code></td><td>RunNew</td><td><code>RunNewV2</code></td><td>core</td></tr>
+      <tr><td><code>/runs</code></td><td>Runs</td><td><code>RunsV2</code></td><td>core</td></tr>
+      <tr><td><code>/runs/:id</code></td><td>RunDetail</td><td><code>RunDetailV2</code></td><td>core</td></tr>
+      <tr><td><code>/runs/:id/audit</code> · <code>/audit</code></td><td>AuditTimeline</td><td><code>AuditTimelineV2</code></td><td>core</td></tr>
+      <tr><td><code>/approvals</code></td><td>Approvals</td><td><code>ApprovalsV2</code></td><td>core</td></tr>
+      <tr><td><code>/sessions</code></td><td>Sessions</td><td><code>SessionsV2</code></td><td>core</td></tr>
+      <tr><td><code>/value</code></td><td>ValueDashboard</td><td><code>ValueDashboard</code></td><td>insights</td></tr>
+      <tr><td><code>/insights/bottlenecks</code></td><td>insights/Bottlenecks</td><td><code>Bottlenecks</code></td><td>insights</td></tr>
+      <tr><td><code>/insights/goals</code></td><td>insights/Goals</td><td><code>Goals</code></td><td>insights</td></tr>
+      <tr><td><code>/teams</code></td><td>Teams</td><td><code>Teams</code></td><td>authoring</td></tr>
+      <tr><td><code>/teams/new</code></td><td>TeamCreation</td><td><code>TeamCreation</code></td><td>authoring</td></tr>
+      <tr><td><code>/agents</code></td><td>AgentCatalog</td><td><code>AgentCatalogV2</code></td><td>authoring</td></tr>
+      <tr><td><code>/agents/org</code></td><td>AgentOrg</td><td><code>AgentOrg</code></td><td>authoring</td></tr>
+      <tr><td><code>/agent-type-proposals</code></td><td>AgentTypeProposals</td><td><code>AgentTypeProposals</code></td><td>authoring</td></tr>
+      <tr><td><code>/tasks</code></td><td>HumanTasks</td><td><code>HumanTasks</code></td><td>tasks</td></tr>
+      <tr><td><code>/settings</code></td><td>Settings</td><td><code>SettingsV2</code></td><td>core</td></tr>
+      <tr><td><code>/builder/agents/:agentId/recording-studio</code></td><td>builder/RecordingStudio</td><td>—</td><td>teach</td></tr>
+      <tr><td><code>/builder/agents/:agentId/recordings/:recordingId/review</code></td><td>builder/RecordingReview</td><td>—</td><td>teach</td></tr>
+      <tr><td><code>/builder/agents/:agentId/recordings/:recordingId/edit</code></td><td>builder/StepEditor</td><td>—</td><td>teach</td></tr>
+      <tr><td><code>/admin/users</code></td><td>admin/Users</td><td><code>UsersV2</code></td><td>admin</td></tr>
+      <tr><td><code>/admin/policies</code></td><td>admin/Policies</td><td><code>PoliciesV2</code></td><td>admin</td></tr>
+      <tr><td><code>/admin/departments</code></td><td>admin/Departments</td><td><code>DepartmentsV2</code></td><td>admin</td></tr>
+      <tr><td><code>/admin/tenants</code></td><td>admin/Tenants</td><td><code>TenantsV2</code></td><td>admin</td></tr>
+      <tr><td><code>/admin/domains</code></td><td>admin/Domains</td><td><code>AdminDomains</code></td><td>admin</td></tr>
+      <tr><td><code>/admin/rbac</code></td><td>admin/Rbac</td><td><code>Rbac</code></td><td>admin</td></tr>
+      <tr><td><code>/admin/settings</code></td><td>admin/Settings</td><td><code>AdminSettings</code></td><td>admin</td></tr>
+    </table>
+    <p class="muted">Redirects: <code>/builder</code> and <code>/builder/:templateId</code> → <code>/teams</code> (the visual node-graph editor is retired; <code>App.tsx:96-97</code>). The catch-all <code>*</code> → <code>/dashboard</code> (authed) or <code>/login</code>.</p>
+
+    <h3>Unrouted / WIP pages (dead code — no route in <code>App.tsx</code>)</h3>
+    <table>
+      <tr><th>File(s)</th><th>Intended feature</th><th>Status</th></tr>
+      <tr><td><code>pages-next/Builder.tsx</code> (<code>BuilderV2</code>) · <code>pages-next/BuilderEntry.tsx</code></td><td>Retired visual node-graph builder</td><td><span class="pill p2">dead</span> Only imported by a test (<code>__tests__/stage6-pwa-tenant.test.tsx:20</code>), never by <code>App.tsx</code>. Routes redirect to <code>/teams</code>.</td></tr>
+      <tr><td><code>pages-next/marketplace/{Marketplace,ListingDetail,MyInstalls,PublisherPortal}.tsx</code></td><td>Domain/template marketplace (browse + install + publish)</td><td><span class="pill p2">WIP</span> No route. <code>e2e/flows/marketplace.spec.ts</code> + unit test exist but the screens are unreachable from the shell.</td></tr>
+      <tr><td><code>pages-next/onboarding/{OnboardingWizard,OnboardingReviewQueue}.tsx</code></td><td>Auto-onboarding of new domains</td><td><span class="pill p2">WIP</span> No route. <code>e2e/flows/onboarding-wizard.spec.ts</code> exists but no shell entry.</td></tr>
+      <tr><td><code>pages-next/diagnostic/Diagnostic.tsx</code></td><td>CASAN maturity assessment wizard</td><td><span class="pill p2">WIP</span> No route. <code>api.diagnosticQuestions</code> / <code>api.submitDiagnostic</code> exist but the page is unreachable.</td></tr>
+      <tr><td><code>pages-next/admin/DomainPacks.tsx</code></td><td>Domain-pack management</td><td><span class="pill p2">unrouted</span> Component present (<code>DomainPacks</code>) but no route registered.</td></tr>
+    </table>
+    <p class="muted">These are not bugs — they are planned features whose backend often exists (marketplace, onboarding, diagnostic all have <code>api.ts</code> methods) but whose shell wiring was never landed. The test phase should treat them as <em>not user-reachable</em> and not assert against them via the nav.</p>
+  </section>
+
+  <!-- TEAM CREATION WIZARD -->
+  <h2>Feature Area — Team Creation wizard (<code>/teams/new</code>)</h2>
+  <section class="card">
+    <p>The flagship authoring surface and by far the largest screen (<code>pages-next/TeamCreation.tsx</code>, ~2954 LOC) plus a dedicated subcomponent suite under <code>pages-next/teamCreation/</code> (16 files, ~3222 LOC). It replaced the retired node-graph builder with an AI-native flow.</p>
+
+    <h3>Five-phase state machine</h3>
+    <p>The phases are <code>['recruit', 'propose', 'orchestrate', 'trial', 'activate']</code> (<code>draftReducer.ts:14</code>, <code>type Phase</code>). The whole durable draft is a <strong>reducer</strong> (<code>TeamCreation.tsx:378</code> <code>useReducer(draftReducer, initialDraftState)</code>) — every state writer is a <code>dispatch(...)</code>, the reducer is the single source of truth, and the backend teams-session is the SoT it syncs to. On resume, <code>resumePhase()</code> (<code>draftReducer.ts:309-313</code>) derives the furthest reachable phase from stored phase + presence of agents/activation.</p>
+    <ul>
+      <li><strong>recruit</strong> — upload requirement doc / describe; <code>api.teamFromRequirement</code> analyzes (domain, business rules, suggested agents, required sessions).</li>
+      <li><strong>propose</strong> — <code>api.teamPropose</code> generates the team structure. A determinate 3-step checklist (<code>propose-checklist-step-*</code>, <code>TeamCreation.tsx:294-321</code>) bridges the 1–2 min POST.</li>
+      <li><strong>orchestrate</strong> — the op-chain editor + graph; edits POST to <code>/v1/teams/{id}/graph/operations</code> via typed <code>GraphOperation</code> ops (<code>api.ts:107-127</code>).</li>
+      <li><strong>trial</strong> — dry-run (sample) and/or real trial; <code>TrialMode = 'sample' | 'real'</code> (<code>draftReducer.ts:71</code>), live progress fed by the SSE topic.</li>
+      <li><strong>activate</strong> — schedule + supervisor + notify form; <code>api.teamActivate</code> publishes a runnable workflow. A publish-gate (<code>publishGateEnforced</code>) blocks activation until the trial is green.</li>
+    </ul>
+    <p>Two entry modes (<code>EntryMode = 'wizard' | 'conversational'</code>, <code>draftReducer.ts:22</code>, <code>EntryModeSelector.tsx</code>): the established 5-phase form, or a chat-first beta where the AI interviews then builds on the canvas. The mode is persisted server-side so a resumed draft re-opens in its original mode.</p>
+
+    <h3>Key subcomponents</h3>
+    <table>
+      <tr><th>Component (file)</th><th>Responsibility</th></tr>
+      <tr><td><code>OpChainEditor.tsx</code> (507 LOC)</td><td>Editable op-chain + column-aware pickers + per-op dry-run (spec <code>teams-new-intake-mapping-layer.html</code> R-03a/R-05/R-06). Normalizes verbs (join/merge/vlookup → join; group/aggregate → group; filter/derive/pivot/reconcile) to a small editor-kind set (<code>OpChainEditor.tsx:50-55</code>); fills params from the uploaded sample's real columns via <code>POST /intake/sample-columns</code> and round-trips through <code>POST /intake/confirm</code> so the readiness <code>MISSING_OP_PARAM</code> item clears.</td></tr>
+      <tr><td><code>FetchSourcePicker.tsx</code> (100 LOC)</td><td>Per fetch-op dropdown choosing the data SOURCE. Picking calls the non-LLM PATCH <code>api.setFetchSource → /operations/{op}/fetch-source</code> (optimistic, reverts on error, <code>FetchSourcePicker.tsx:47-62</code>). <span class="pill p1">finding</span> still lists the dead <code>live</code> source (<code>FetchSourcePicker.tsx:23-24</code>) — see Findings F4.</td></tr>
+      <tr><td><code>ApiSourceConfig.tsx</code> (269 LOC)</td><td>Config panel rendered only for a fetch op whose <code>source==="api"</code>. Edits non-secret request/auth config (url/method/query/headers/body/format/record_path) via the fetch-source PATCH; the secret VALUE goes separately to the vault via <code>setFetchSecret</code> and is NEVER echoed back (shows "•••• đã lưu"). 6 auth types incl. <code>oauth2_client_credentials</code> + <code>login_exchange</code> (<code>ApiSourceConfig.tsx:14-19</code>).</td></tr>
+      <tr><td><code>DryRunPanel.tsx</code> (227 LOC)</td><td>Sample upload + per-op dry-run (R-06) + golden-fixture upload (R-10). Lifts the dry-run result up (<code>onResult</code>) so the editor derives upstream-column suggestions, and lifts the uploaded <code>File[]</code> up (<code>onSamplesChange</code>) so join-key discovery reuses the same upload — one upload feeds both pickers and the dry-run.</td></tr>
+      <tr><td><code>IntakePanel.tsx</code> (484 LOC)</td><td>The "Cổng vào" structured-intake surface (gated by the per-tenant <code>intake.structured</code> flag). Renders the mapped/unmapped/readiness proposal from <code>intake_mapper</code> (<code>api.ts:129-193</code> contract) and mounts the OpChainEditor when there are editable transforms.</td></tr>
+      <tr><td><code>AgentOperationsList.tsx</code> · <code>OpChainPickers{,2}.tsx</code> · <code>OpRowParts.tsx</code> · <code>ScheduleEditor.tsx</code></td><td>Per-agent op cards, the join/group/reconcile/filter/derive/pivot pickers, sample-uploader + org-line row parts, and the activate-phase schedule editor.</td></tr>
+      <tr><td><code>GateNotice</code> (inline in <code>TeamCreation.tsx:344</code>)</td><td>Persistent reason banner above a wizard "Tiếp" button explaining why advancing is blocked (e.g. an untaught fetch agent) — the gate-UX teaching banner.</td></tr>
+    </table>
+    <p class="muted">Chat is a persistent assistant reachable in all phases. Its token stream is special: it streams on the chat POST response itself (<code>api.ts:995</code> <code>fetchEventSource(.../chat)</code>), NOT via the global sse_bus, and is single-flight + non-retrying (a half-streamed reply is never retried; <code>api.ts:1045-1049</code>).</p>
+  </section>
+
+  <!-- RUN DETAIL + AGENT WORK -->
+  <h2>Feature Area — Runs &amp; RunDetail + Agent-Work graph</h2>
+  <section class="card">
+    <p><code>pages-next/Runs.tsx</code> (<code>RunsV2</code>) is a paginated table that stays live via SSE: <code>useSSE({ url: '/api/runs/stream', queryKeys: [['runs']] })</code> (<code>Runs.tsx:87</code>) — an event invalidates the <code>['runs']</code> query, which TanStack Query refetches.</p>
+    <p><code>pages-next/RunDetail.tsx</code> (<code>RunDetailV2</code>, 603 LOC) is the per-run forensic view. It composes a dedicated suite under <code>components/RunDetail/</code>:</p>
+    <ul>
+      <li><code>useAgentWork(id)</code> (<code>hooks/useAgentWork.ts</code>) fetches the augmented work-graph (<code>api.getAgentWork</code>) and keeps it fresh with a hybrid strategy: a 5s <code>refetchInterval</code> while non-terminal (off once terminal, <code>useAgentWork.ts:21-24</code>) PLUS an SSE channel on <code>/api/runs/{id}/events</code> that invalidates <code>['agent-work', id]</code> + <code>['run', id]</code> on <code>agent.transitioned</code> / <code>run.*</code> events (<code>useAgentWork.ts:36-48</code>). The SSE effect depends on a boolean <code>isTerminal</code> (not the raw status) so it does not tear down/reopen on every node update (senior-review P2 fix noted inline).</li>
+      <li><code>AgentWorkDAGView</code> (<code>RunDetail.tsx:464</code>) renders the multi-agent work graph (the Neon/@xyflow DAG) with per-agent selection → <code>AgentDetailPanel</code>.</li>
+      <li><code>TrustSignalsBanner</code> (shown while <code>awaiting_approval</code>, <code>RunDetail.tsx:415</code>), <code>FinalReportSection</code> (inline result so a user can verify without download), <code>RerunAgentModal</code> (per-agent retry), <code>PhaseHeader</code> / <code>RunHeaderCard</code>.</li>
+    </ul>
+    <p class="muted">Known UX debt (memory): the per-agent identity is under-surfaced and the Agent Work Graph has had layout issues at scale (fitView min-zoom clamp + no-refit-on-async). The graph nodes can pass <code>toBeVisible</code> while off-screen — relevant when writing e2e (assert content, not just node presence).</p>
+  </section>
+
+  <!-- OTHER FEATURE AREAS -->
+  <h2>Feature Areas — Templates, Dashboards, Inbox/Approvals, Admin, Agents</h2>
+  <section class="card">
+    <h3>Templates &amp; RunNew</h3>
+    <p><code>Templates.tsx</code> (<code>TemplatesV2</code>) is the workflow gallery (search, domain/department filter, clone, quick-run). <code>RunNew.tsx</code> (<code>RunNewV2</code>) parameterizes a run with dynamic fields from the template schema, file inputs, and a dry-run preview. (Note: a single <code>BUG #2</code> comment at <code>RunNew.tsx:108</code> on a recording runtime param — no tracker ref.)</p>
+
+    <h3>Dashboard &amp; ValueDashboard</h3>
+    <p><code>Dashboard.tsx</code> (<code>DashboardV2</code>) is the operational entry: KPI cards (<code>MetricCard</code>), quick actions, recent runs, pending approvals. <code>ValueDashboard.tsx</code> is the business-insights page (ROI, cost/value USD, trend, cycle time, escalation rate, user-editable assumptions over 30d/90d windows) backed by the <code>value-metrics</code> types (<code>api.ts:52-59</code>). Bottlenecks + Goals (<code>insights/*</code>) are the diagnosis + objective-tracking pages backed by the <code>insights</code> types (<code>api.ts:60-68</code>).</p>
+
+    <h3>Inbox / Approvals + SSE</h3>
+    <p><code>Approvals.tsx</code> (<code>ApprovalsV2</code>) is the quorum-decision queue. It is SSE-live: <code>useSSE({ url: '/api/approvals/stream', queryKeys: [['approvals']] })</code> (<code>Approvals.tsx:61</code>). The decision UI lives in <code>components/approvals/ApprovalDetailSheet.tsx</code> + <code>GovernanceBadges.tsx</code>; a decision POSTs <code>api.decideApproval</code> with a typed <code>ApprovalDecisionPayload</code>. The shell badge (<code>AppShell.tsx:60</code> nav item with <code>badge: 'pending'</code>) reflects the pending count. <code>HumanTasks.tsx</code> is the separate human-intervention task queue (<code>/tasks</code>).</p>
+
+    <h3>Admin (7 pages, guarded)</h3>
+    <p>Every <code>/admin/*</code> route is wrapped in <code>&lt;AdminGuard&gt;</code> (<code>App.tsx:105-111</code>) on top of <code>&lt;Protected&gt;</code>. Pages: Users (KC user CRUD + role assignment), Policies (approval thresholds/escalations), Departments, Tenants (registry + per-tenant flags), Domains (vertical master data + NIST + redaction), Rbac (role→permission matrix), Settings (system flags/integrations). These are the admin surfaces over the config-SoT migration (Postgres-backed registries).</p>
+
+    <h3>Agents</h3>
+    <p><code>AgentCatalog.tsx</code> (<code>AgentCatalogV2</code>) browses agents; <code>AgentOrg.tsx</code> is the "Nhân sự Agent" org-chart (Department → Team → persona "An X", via @xyflow + dagre); <code>AgentTypeProposals.tsx</code> is the proposed-new-archetype approval queue.</p>
+  </section>
+
+  <!-- API CLIENT + SSE -->
+  <h2>API Client Gateway (<code>lib/api.ts</code>) &amp; SSE</h2>
+  <section class="card">
+    <h3>The single <code>call&lt;T&gt;()</code> gateway</h3>
+    <p>All ~100+ endpoint methods on the exported <code>api</code> object route through one private <code>call&lt;T&gt;(path, opts)</code> (<code>api.ts:471-501</code>). Behavior:</p>
+    <ul>
+      <li><strong>Base</strong>: <code>BASE = import.meta.env.VITE_API_BASE || "/api"</code> (<code>api.ts:434</code>).</li>
+      <li><strong>Auth</strong>: Bearer from <code>localStorage['agentops.token']</code> (<code>api.ts:443-474</code>); the user blob under <code>agentops.user</code>.</li>
+      <li><strong>Locale</strong>: <code>Accept-Language</code> from <code>localStorage['aops.locale']</code> (default <code>vi</code>, <code>api.ts:475</code>) so the backend can localize error detail.</li>
+      <li><strong>Body</strong>: auto-JSON unless <code>FormData</code>/string (file uploads pass <code>FormData</code> through untouched, <code>api.ts:477-482</code>).</li>
+      <li><strong>401</strong> → <code>redirectToLogin('expired')</code>: clears token+user and bounces to <code>/login?next=...&amp;reason=...</code> (idempotent if already on <code>/login</code>, <code>api.ts:456-465, 484-487</code>).</li>
+      <li><strong>403 NO_TENANT</strong> → re-auth bounce (token minted before the chain claim existed); a <em>normal</em> role-403 does NOT bounce — it throws <code>ApiError(403)</code> (<code>api.ts:493-497</code>). Login itself guards the loop: a fresh token with no <code>chain</code> claim throws <code>NO_TENANT_ASSIGNED</code> instead of looping (<code>api.ts:540-542</code>, <code>jwtChain()</code> decodes the claim client-side without verifying).</li>
+      <li><strong>Response</strong>: JSON or blob by content-type (<code>api.ts:499-500</code>); errors carry the raw body in a typed <code>ApiError</code> (<code>lib/api-errors.ts</code>) → rendered via <code>formatApiError()</code>.</li>
+    </ul>
+    <p>Logout clears the token+user AND the tenant pin/selection so the next device user does not inherit a pinned tenant view (<code>api.ts:547-557</code>; the BE still binds request→tenant from the verified JWT chain — this is a view reset only).</p>
+
+    <h3>SSE — three doors</h3>
+    <table>
+      <tr><th>Channel</th><th>Mechanism</th><th>Consumer</th></tr>
+      <tr><td>Runs / Approvals / Run events</td><td><code>connectSSE()</code> in <code>lib/sse.ts</code> → <code>useSSE</code> hook (invalidate query keys) or <code>useAgentWork</code></td><td><code>Runs.tsx</code>, <code>Approvals.tsx</code>, <code>RunDetail</code></td></tr>
+      <tr><td>Team trial progress</td><td><code>connectSSE</code> on <code>/v1/teams/{id}/stream</code></td><td><code>TeamCreation.tsx:785</code></td></tr>
+      <tr><td>AI chat token stream</td><td><code>fetchEventSource</code> directly in <code>api.ts:995</code> (streams on the chat POST, returns an <code>abort()</code> fn)</td><td>TeamCreation chat thread</td></tr>
+    </table>
+    <p><code>connectSSE</code> (<code>sse.ts:23-76</code>) attaches the Bearer from <code>agentops.token</code>, uses an exponential backoff ladder <code>1→2→4→8→16→30s</code> (<code>sse.ts:14</code>), throws <code>FatalSSEError</code> on non-retryable 4xx (≠429) to stop the library's retry loop, emits <code>connected | reconnecting | offline</code> state, and keeps streaming when the tab is hidden (<code>openWhenHidden: true</code>). <code>useSSE</code> adds a polling fallback: after 3 consecutive SSE errors it switches to a <code>setInterval(invalidate, 10s)</code> poll (<code>useSSE.ts:42-47, 52-54</code>) so the UI stays fresh even if SSE is unavailable. <code>useAgentWork</code> layers a 5s query <code>refetchInterval</code> while the run is non-terminal on top of its SSE channel.</p>
+  </section>
+
+  <!-- STATE MANAGEMENT -->
+  <h2>State-Management Patterns</h2>
+  <section class="card">
+    <p>Three tiers, deliberately separated:</p>
+    <ol>
+      <li><strong>Server state → TanStack Query.</strong> One <code>queryClient</code> (<code>queryClient.ts</code>): <code>staleTime 30s</code>, <code>retry 2</code>, <code>refetchOnWindowFocus: false</code>. Realtime freshness is achieved by SSE → <code>invalidateQueries</code> (push) layered over interval refetch (pull). Mutations call <code>api.*</code> then invalidate the relevant key(s) (e.g. tenant switch invalidates <code>['workflows']</code>).</li>
+      <li><strong>Global UI/preference state → React Context, <code>localStorage</code>-backed.</strong> Providers wrap the tree in <code>App.tsx:168-182</code> (outer→inner): <code>TenantProvider</code> → <code>ThemeProvider</code> → <code>PrefsProvider</code> → <code>I18nProvider</code>.
+        <ul>
+          <li><code>theme.tsx</code> — light/dark, key <code>aops.theme</code> (default dark).</li>
+          <li><code>prefs.tsx</code> — density + reduce-motion, keys <code>aops.density</code> / <code>aops.reduceMotion</code>; <code>usePrefs()</code> throws outside the provider (fail-loud).</li>
+          <li><code>tenant.tsx</code> — tenant branding/selection, keys <code>aops.tenant</code> / <code>aops.tenant.pinned</code> (the canonical SoT for these two key strings, replicated by literal in <code>api.ts:440-441</code> to avoid an import cycle — kept in sync by comment).</li>
+          <li><code>i18n.tsx</code> — locale (key <code>aops.locale</code>, default <code>vi</code>) feeding <code>react-intl</code>'s <code>IntlProvider</code> with <code>vi.json</code> / <code>en.json</code>.</li>
+        </ul>
+      </li>
+      <li><strong>Complex local form state → <code>useReducer</code>.</strong> The team wizard's durable draft is the canonical example (<code>draftReducer.ts</code>, ~542 LOC): a typed <code>DraftState</code> + discriminated action union, with all writers as <code>dispatch</code>. This keeps the 5-phase machine's invariants (phase monotonicity, trial-mode green flags, resume hydration) in one tested module (<code>__tests__/draftReducer.test.ts</code>). Simpler screens use plain <code>useState</code>.</li>
+    </ol>
+    <p>Cross-cutting: <code>AppErrorBoundary</code> wraps the routes (<code>App.tsx:138, 159</code>) so a render crash on one screen shows a friendly fallback rather than a white screen (the white-screen ErrorBoundary fix). <code>emitSpan('page.view')</code> on every route change (<code>App.tsx:125-133</code>) is a no-op when telemetry is disabled.</p>
+  </section>
+
+  <!-- FINDINGS -->
+  <h2>Findings (for the test &amp; cleanup phases)</h2>
+  <section class="card">
+    <h4>F1 <span class="pill p2">P2</span> Dead <code>Builder.tsx</code> / <code>BuilderEntry.tsx</code></h4>
+    <p>The retired node-graph builder (<code>pages-next/Builder.tsx</code> = <code>BuilderV2</code>, 157 LOC; <code>BuilderEntry.tsx</code>, 131 LOC) is not routed and not imported by <code>App.tsx</code> — only by a test (<code>__tests__/stage6-pwa-tenant.test.tsx:20</code>). Safe to delete (drop that test import too). The <code>/builder*</code> routes already redirect to <code>/teams</code>.</p>
+
+    <h4>F2 <span class="pill p2">P3</span> V2-naming inconsistency</h4>
+    <p>Page export names are inconsistently suffixed <code>V2</code>: most core/admin pages use it (<code>DashboardV2</code>, <code>RunsV2</code>, <code>RunDetailV2</code>, <code>SettingsV2</code>, <code>UsersV2</code>, <code>PoliciesV2</code>, <code>DepartmentsV2</code>, <code>TenantsV2</code>, <code>AgentCatalogV2</code>…) while newer pages do not (<code>Teams</code>, <code>TeamCreation</code>, <code>AgentOrg</code>, <code>HumanTasks</code>, <code>ValueDashboard</code>, <code>Bottlenecks</code>, <code>Goals</code>, <code>AgentTypeProposals</code>, <code>AdminDomains</code>, <code>Rbac</code>, <code>AdminSettings</code>). The suffix signals nothing (there is no V1 alongside) — a left-over from the pages-next migration. Cosmetic; normalize when convenient (no behavior change, the route map binds by file import not export name).</p>
+
+    <h4>F3 <span class="pill p2">P2</span> Unrouted WIP pages with live backends</h4>
+    <p>Marketplace (4), Onboarding (2), Diagnostic (1), and <code>admin/DomainPacks.tsx</code> are dead in the shell despite having <code>api.ts</code> methods (and in several cases e2e specs under <code>e2e/flows/</code>). Decide per-feature: wire a route + nav entry, or remove the page + its <code>api.ts</code> methods. The dangling e2e specs (<code>marketplace.spec.ts</code>, <code>onboarding-wizard.spec.ts</code>) will mislead coverage until then.</p>
+
+    <h4>F4 <span class="pill p1">P1</span> <code>FetchSourcePicker</code> still offers the dead <code>live</code> source</h4>
+    <p>The api-fetch spec (<code>docs/specs/teams-new-api-fetch-source.html</code> RA-01) called to remove the dead <code>live</code> source, but <code>FetchSourcePicker.tsx:23-24</code> still lists <code>{ id: 'live', label: 'Kết nối trực tiếp' }</code> in <code>SOURCES</code>. A user can pick it; <code>live</code> has no executor and fail-closes at run time → misleading UX. Verify the canonicalizer/schema also dropped it; remove the option from the picker (+ vi/en i18n) to honor RA-01.</p>
+
+    <h4>F5 <span class="pill p2">P3</span> <code>neon-flow/</code> directory permissions</h4>
+    <p>The actively-used <code>components/neon-flow/</code> folder reportedly has restricted perms (<code>drwx------</code>) — unusual for a tracked source dir. Harmless to runtime but worth normalizing to match siblings.</p>
+  </section>
+
+  <!-- TEST COVERAGE -->
+  <h2>Test Coverage &amp; Gaps (test-phase input)</h2>
+  <section class="card">
+    <p>e2e is the strong suite: <strong>69 spec files</strong> under <code>services/ui/e2e/</code> (comprehensive 01–27, contracts, flows, usecases 1–7 + alepay/tax create, smoke). Unit coverage is thinner: ~40 <code>__tests__/*</code> files, but of the routed page screens only ~7 have a page-level unit test (Dashboard, Templates, Runs, RunDetail, RunNew, Settings, Teams) — roughly a third.</p>
+
+    <h4>Routed screens lacking a dedicated e2e (verified — no spec navigates to them)</h4>
+    <table>
+      <tr><th>Route</th><th>Gap</th></tr>
+      <tr><td><code>/value</code></td><td>No spec exercises ValueDashboard trend interactions / assumption editing / 30d–90d window switch.</td></tr>
+      <tr><td><code>/insights/bottlenecks</code></td><td>No drill-down-to-run spec; bottleneck rank tables untested e2e.</td></tr>
+      <tr><td><code>/insights/goals</code></td><td>No KPI-target creation / progress-tracking spec.</td></tr>
+      <tr><td><code>/agent-type-proposals</code></td><td>No approve/reject flow spec.</td></tr>
+      <tr><td><code>/tasks</code> (HumanTasks)</td><td>No task-completion / queue-filter spec.</td></tr>
+      <tr><td><code>/admin/rbac</code></td><td>No role/permission-matrix-edit spec (unit test exists, e2e does not).</td></tr>
+      <tr><td><code>/admin/domains</code></td><td>No vertical/domain CRUD + pack-assignment spec.</td></tr>
+      <tr><td><code>/admin/settings</code></td><td>No feature-flag toggle spec (only the intake-enable helper touches admin settings).</td></tr>
+    </table>
+
+    <h4>Feature-interaction gaps (within otherwise-covered screens)</h4>
+    <ul>
+      <li><strong>TeamCreation OpChainEditor</strong> — drag/reorder ops, step duplication, inline param validation, per-op dry-run error rendering.</li>
+      <li><strong>RunDetail AgentWorkDAGView</strong> — Neon graph at scale (layout, drag/pan/zoom); assert node CONTENT not just presence (off-screen nodes still pass <code>toBeVisible</code>).</li>
+      <li><strong>Settings</strong> — API key rotation (secure display, copy, revoke).</li>
+      <li><strong>ApiSourceConfig</strong> — verify the secret is never echoed back after save (no-echo assertion); 6 auth modes round-trip.</li>
+    </ul>
+
+    <h4>Unrouted pages with dangling e2e</h4>
+    <p><code>e2e/flows/marketplace.spec.ts</code> and <code>e2e/flows/onboarding-wizard.spec.ts</code> exist but the screens are unreachable (F3). Either keep them skipped/quarantined or remove until the routes land — do not count them as coverage.</p>
+  </section>
+
+  <!-- OPEN QUESTIONS -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <ul>
+      <li><strong>OQ-1</strong> — Marketplace / Onboarding / Diagnostic: ship (route + nav) or remove? Their <code>api.ts</code> methods + e2e specs imply intent but they are user-unreachable today.</li>
+      <li><strong>OQ-2</strong> — F4 (<code>live</code> source) needs cross-checking against the canonicalizer + schema to confirm whether removing it from the picker is purely FE or also needs a BE enum prune.</li>
+      <li><strong>OQ-3</strong> — Is the V2 naming worth a sweeping rename, or leave as-is (cosmetic, no functional impact)?</li>
+    </ul>
+  </section>
+
+  <!-- REFERENCES -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Routing: <code>services/ui/src/App.tsx</code>; nav: <code>src/components/AppShell.tsx</code>.</li>
+      <li>Gateway/SSE: <code>src/lib/api.ts</code>, <code>src/lib/sse.ts</code>, <code>src/hooks/useSSE.ts</code>, <code>src/hooks/useAgentWork.ts</code>.</li>
+      <li>State: <code>src/lib/{queryClient,theme,prefs,tenant,i18n}.tsx</code>; wizard reducer <code>src/pages-next/teamCreation/draftReducer.ts</code>.</li>
+      <li>Wizard suite: <code>src/pages-next/teamCreation/*</code> (OpChainEditor, ApiSourceConfig, FetchSourcePicker, DryRunPanel, IntakePanel…).</li>
+      <li>RunDetail suite: <code>src/components/RunDetail/*</code>; graph: <code>src/components/neon-flow/*</code>, <code>services/neon-flow/NeonOrchestrationDiagram.tsx</code>.</li>
+      <li>Discovery map (area <code>fe</code>): <code>docs/architecture/_discovery-map.json</code>.</li>
+      <li>Related specs: <code>docs/specs/teams-new-intake-mapping-layer.html</code>, <code>docs/specs/teams-new-api-fetch-source.html</code>.</li>
+    </ul>
+  </section>
+
+  <!-- REVIEWER LOG -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">Append-only. Each pass adds an <code>h3</code>, never overwrites history.</p>
+    <h3>Pass 0 — 2026-06-16 — Authoring</h3>
+    <p>Drafted from the discovery map then grounded against the live tree: route table (<code>App.tsx:74-114</code>), gateway (<code>api.ts:434-501</code>), SSE (<code>sse.ts</code>, <code>useSSE.ts</code>, <code>useAgentWork.ts</code>), wizard (<code>draftReducer.ts:14-22</code> + <code>teamCreation/*</code>), RunDetail (<code>RunDetail.tsx:19-25,80,415-464</code>), AppShell nav (<code>AppShell.tsx:53-79</code>), and the state providers. Export names verified by grep (F2). Confirmed dead <code>Builder.tsx</code> import is test-only (F1). NEW finding F4: <code>FetchSourcePicker.tsx:23-24</code> still exposes the dead <code>live</code> source contrary to the api-fetch spec RA-01.</p>
+  </section>
+</div>
+</body>
+</html>

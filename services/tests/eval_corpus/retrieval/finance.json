@@ -1,0 +1,21 @@
+{
+  "domain": "finance",
+  "documents": [
+    {"id": "fin_roi", "text": "ROI and value tracking measures automation savings: hours saved per workflow run multiplied by the loaded labor rate, minus token cost, gives the net realized value for each automated finance task."},
+    {"id": "fin_recon", "text": "Invoice reconciliation matches each supplier invoice against the general ledger entry and the purchase order. Unmatched invoices are flagged for manual review before the period close."},
+    {"id": "fin_cashflow", "text": "Cash flow forecasting projects liquidity over the next thirteen weeks using expected receipts and scheduled disbursements, highlighting any week where the closing balance turns negative."},
+    {"id": "fin_budget", "text": "Budget variance analysis compares actual spend against the approved budget for each department, attributing favorable or unfavorable variance to volume, rate, or timing differences."},
+    {"id": "fin_ap", "text": "Accounts payable governs vendor payment terms, scheduling disbursements to capture early-payment discounts while respecting net thirty and net sixty agreements with each supplier."},
+    {"id": "fin_revrec", "text": "Revenue recognition defers contract revenue and releases it as performance obligations are satisfied over the service period, in line with the five-step recognition standard."},
+    {"id": "fin_expense", "text": "Expense report approval enforces a per-category threshold policy: amounts above the manager limit escalate to finance, and missing receipts block reimbursement until provided."}
+  ],
+  "queries": [
+    {"query": "how is ROI and automation savings tracked for a workflow", "relevant": ["fin_roi"]},
+    {"query": "reconcile supplier invoice against the general ledger", "relevant": ["fin_recon"]},
+    {"query": "cash flow liquidity forecast over coming weeks", "relevant": ["fin_cashflow"]},
+    {"query": "budget variance by department actual versus approved", "relevant": ["fin_budget"]},
+    {"query": "vendor payment terms net thirty accounts payable discount", "relevant": ["fin_ap"]},
+    {"query": "deferred revenue recognition over the contract service period", "relevant": ["fin_revrec"]},
+    {"query": "expense report approval threshold and missing receipts", "relevant": ["fin_expense"]}
+  ]
+}

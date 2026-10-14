@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>SDD — Trial UX: lỗi tường minh + CTA (item #1)</title>
+<style>
+:root{--bg:#fbfbfd;--card:#fff;--ink:#1d1d1f;--sub:#6e6e73;--line:#e5e5ea;--acc:#0071e3;--ok:#1d8a4e;--warn:#b25000;--bad:#c0341d;--code:#f5f5f7}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--ink:#f5f5f7;--sub:#98989d;--line:#2c2c2e;--acc:#0a84ff;--ok:#30d158;--warn:#ff9f0a;--bad:#ff453a;--code:#161618}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.62 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:940px;margin:0 auto;padding:52px 24px 96px}h1{font-size:32px;font-weight:680;letter-spacing:-.02em;margin:0 0 4px}
+.lede{color:var(--sub);font-size:17px;margin:0 0 28px}h2{font-size:21px;font-weight:640;margin:36px 0 10px;padding-top:18px;border-top:1px solid var(--line)}h3{font-size:16px;font-weight:640;margin:20px 0 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin:12px 0}
+code{background:var(--code);border-radius:6px;padding:1px 6px;font:13px/1.5 "SF Mono",ui-monospace,Menlo,monospace}
+pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow:auto;font:12.5px/1.55 "SF Mono",ui-monospace,Menlo,monospace}
+table{border-collapse:collapse;width:100%;margin:10px 0;font-size:13.5px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--sub);font-weight:600}
+.tag{display:inline-block;font-size:11.5px;font-weight:640;padding:2px 9px;border-radius:980px;border:1px solid var(--line)}.b{color:var(--bad)}.w{color:var(--warn)}.o{color:var(--ok)}.a{color:var(--acc)}
+ul{margin:6px 0 6px 2px;padding-left:20px}li{margin:5px 0}.muted{color:var(--sub)}
+.pill{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:980px}
+.act{background:rgba(48,209,88,.16);color:var(--ok)}.non{background:rgba(152,152,157,.18);color:var(--sub)}.new{background:rgba(10,132,255,.16);color:var(--acc)}
+</style></head><body><div class="wrap">
+
+<h1>Trial UX — lỗi tường minh + CTA</h1>
+<p class="lede">SDD cho <b>item #1</b> của <code>post-functional-hardening</code>. Làm cho mọi lỗi trial <b>actionable</b> hiện thông điệp tiếng Việt rõ ràng + một CTA, tái dùng <b>đúng cơ chế CTA sẵn có</b> (SessionNotBoundError → "gắn phiên đăng nhập", và <code>presentTrialError</code> → mở Đặc tả/dạy lại). Generic, no per-usecase. Không commit (orchestrator review + scan + commit).</p>
+
+<div class="card"><b>BMAD roles:</b> B = orchestrator/human (định hướng item #1), M = agent này (phân tích + code + test), A = orchestrator (senior review + security scan), D = orchestrator (commit + ship). Delegation L2 (UX + display-only BE enrichment; không đổi public contract, không đổi engine verdict).</div>
+
+<h2>1 · Context — vấn đề gốc</h2>
+<p>Pattern ĐÚNG đã có (commit <code>bfaf807</code>): một fetch phát-lại-bản-ghi thiếu phiên đăng nhập raise <code>SessionNotBoundError</code> ⊂ <code>OperationError</code>; trang Run phân loại nó (<code>mapErrorToCta</code> → category <code>session</code>) và hiện CTA "Tạo phiên đăng nhập mới" (<code>BindSessionDialog</code>); <code>agentIdFromReason</code> bóc <code>agent '&lt;id&gt;'</code> để CTA nhắm đúng bước.</p>
+<p><b>Nhưng trong TRIAL (Mode B)</b>, <code>trial_recording._replay_recording_fetch</code> <b>nuốt MỌI lỗi replay về <code>None</code></b> (<code>except Exception → None</code>) → op fetch fail-close thành <code>FetchNotAvailable</code> → <code>error_code:"fetch"</code> chung chung → FE chỉ hiện CTA "dạy lại". Lý do actionable cụ thể (đặc biệt <b>session unavailable → gắn phiên</b>, đúng pattern vàng) bị mất. Đây là gap chính.</p>
+
+<h2>2 · Error inventory (audit end-to-end)</h2>
+<p>Quét <code>trial_runner.py</code> · <code>trial_recording.py</code> · <code>specs/trial.py</code> · <code>routes_teams_trial.py</code> · FE <code>TeamCreation.tsx</code> + <code>trial-errors.ts</code>.</p>
+<table>
+<thead><tr><th>#</th><th>Lỗi / kết cục</th><th>Nguồn</th><th>Loại</th><th>Thông điệp + CTA</th></tr></thead>
+<tbody>
+<tr><td>A1</td><td>Cột không có trong dữ liệu thật (aggregate/derive/reconcile/pivot/transform)</td><td>interpreter <code>OperationError</code></td><td><span class="pill act">actionable</span></td><td><span class="pill non">đã có</span> "cột không có" + gợi-ý-gần-đúng + danh sách cột + CTA <b>Sửa ở Đặc tả</b></td></tr>
+<tr><td>A2</td><td>Fetch chưa sẵn sàng (Mode A; recording chưa dạy / upload)</td><td><code>FetchNotAvailable</code> code <code>fetch</code></td><td><span class="pill act">actionable</span></td><td><span class="pill non">đã có</span> CTA <b>dạy lại</b>; recording đã dạy → "Đã dạy ✓, chạy thật sau Kích hoạt" (no CTA)</td></tr>
+<tr><td><b>A3</b></td><td><b>Phiên đăng nhập thiếu/hết hạn</b> (Mode B, recording đã dạy)</td><td><code>SessionNotBoundError</code> (trước đây bị nuốt→fetch)</td><td><span class="pill act">actionable</span></td><td><span class="pill new">MỚI</span> "Phiên đăng nhập chưa gắn/hết hạn…" + CTA <b>Gắn phiên đăng nhập</b> (tái dùng <code>BindSessionDialog</code>)</td></tr>
+<tr><td><b>A4</b></td><td><b>Bản ghi chạy nhưng không tải được tệp / selector hỏng</b> (Mode B)</td><td><code>RuntimeError</code> (trước đây bị nuốt→fetch)</td><td><span class="pill act">actionable</span></td><td><span class="pill new">MỚI</span> "Bản ghi đã chạy nhưng không tải được tệp — trang/selector có thể đã đổi…" + CTA <b>dạy lại</b> (kể cả recording đã dạy)</td></tr>
+<tr><td>A5</td><td>Tiêu chí nghiệm thu fail (status=fail)</td><td>acceptance eval</td><td><span class="pill act">actionable</span></td><td><span class="pill non">đã có</span> danh sách per-criterion Đạt/Không/Tư-vấn</td></tr>
+<tr><td>A6</td><td>Đội rỗng (chưa propose)</td><td><code>EMPTY_TEAM</code> → route 400</td><td><span class="pill act">actionable</span></td><td><span class="pill non">đã có</span> toast lỗi (formatApiError)</td></tr>
+<tr><td>N1</td><td>Bước AI chạy mô phỏng (mock)</td><td><code>llm_simulated</code></td><td><span class="pill non">không-actionable</span></td><td>"AI mô phỏng, chạy thật sau Kích hoạt" (no CTA)</td></tr>
+<tr><td>N2</td><td>Recording đã dạy mô phỏng trong Mode A (by design)</td><td>code <code>fetch</code></td><td><span class="pill non">không-actionable</span></td><td>"Đã dạy ✓…" (no CTA)</td></tr>
+<tr><td>N3/N4</td><td>TRIAL_FAILED (500) / crash contract trial</td><td>route 500 / except</td><td><span class="pill non">không-actionable</span></td><td>toast / message giải thích, không stack thô</td></tr>
+</tbody></table>
+<p class="muted">Gap thực sự chỉ ở <b>A3 + A4</b> (Mode B nuốt lý do). A1/A2/A5/N* đã đúng từ trước — giữ nguyên, không đụng.</p>
+
+<h2>3 · Design decisions</h2>
+<h3>3.1 Root fix ở BE — không nuốt lý do actionable</h3>
+<p><code>_replay_recording_fetch</code> đổi return <code>dict|None</code> → <code>(fetch_data, failure)</code>. <code>failure</code> là envelope display-only phân loại:</p>
+<ul>
+<li><b><code>session</code></b> — <code>SessionNotBoundError</code> HOẶC không có <code>session_agent_map</code> cho recording đã dạy → DETERMINISTIC, user gắn phiên là fix được (đúng pattern vàng). Mang theo <code>agent_id</code>/<code>recording_id</code>/<code>op_id</code> từ typed error để CTA nhắm đúng bước.</li>
+<li><b><code>recording_replay</code></b> — replay chạy nhưng RuntimeError (không tải được tệp / selector) → cần <b>dạy lại</b>.</li>
+</ul>
+<p>Quan trọng: failure CHỈ set khi <b>không có dữ liệu thật nào</b> (test-run fallback cũng rỗng). Replay thành công, hoặc tái dùng được download của một green test-run → <code>failure=None</code>, agent chạy thật. Không bao giờ raise (một agent unbound không được làm sập cả trial); không bao giờ lật status sang green.</p>
+<p><code>trial_runner._apply_replay_failure(result, failure)</code> phủ envelope cụ thể lên <code>error_meta</code> của một result <b>simulated</b> (chỉ khi <code>status == "simulated"</code>). Display-only — giữ nguyên verdict honest "simulated" (publish gate vẫn từ chối).</p>
+
+<h3>3.2 FE — tái dùng cơ chế CTA, KHÔNG tạo song song</h3>
+<ul>
+<li><code>presentTrialError</code> (sẵn có) thêm 2 nhánh: <code>session</code> → <code>ctaKind:'bind_session'</code> + <code>agentId</code>; <code>recording_replay</code> → <code>ctaKind:'reteach'</code> (thông điệp riêng "bản ghi chạy nhưng không tải được tệp"). Không thêm presenter mới.</li>
+<li>CTA <code>bind_session</code> mở <b>chính <code>BindSessionDialog</code> của trang Run</b> (component tái dùng), nhắm <code>agentId</code> từ envelope. <code>BindSessionDialog</code> được tổng-quát-hoá nhẹ: <code>runId</code> optional + thêm <code>returnTo</code> (wizard truyền URL resume; trang Run vẫn mặc định <code>/runs/&lt;id&gt;</code> — back-compat).</li>
+<li>Sau khi gắn phiên, <code>onBound</code> tự chạy lại Mode B → đóng vòng "kẹt → fix → thấy kết quả".</li>
+<li>Tinh chỉnh taught-override: chỉ áp dụng cho <code>error_code==='fetch'</code> (Mode A by-design). <code>recording_replay</code> trên recording đã dạy → vẫn hiện CTA dạy lại (recording hỏng, không phải "đã dạy chạy sau").</li>
+</ul>
+
+<h3>3.3 Architecture / steering conformance</h3>
+<ul>
+<li><b>Generic, no per-usecase</b> (architecture-conformance.md): mọi text qua i18n, phân loại theo <code>OperationError.kind</code>/typed exception — không literal use-case. Grep diff sạch.</li>
+<li><b>DraftState SoT</b> (teams-wizard-architecture.md): không thêm state song song cho dữ liệu trial. <code>agent_id</code> thêm vào <code>TrialResult</code> (đã có sẵn trong API/persisted, chỉ thiếu ở type). Chỉ 2 <code>useState</code> UI thuần (dialog open + target agent) — không phải dữ liệu durable.</li>
+<li><b>frontend.md</b>: semantic token (<code>text-status-*</code>), typed <code>lib/api</code> (không raw fetch), CTA là <code>&lt;Button&gt;</code> + <code>useNavigate</code> (BindSessionDialog) — không <code>window.location</code>, không raw palette.</li>
+<li><b>infrastructure.md</b>: không đụng DB/file-state; chỉ luồng dữ liệu in-memory + display.</li>
+</ul>
+
+<h2>4 · File changes</h2>
+<table>
+<thead><tr><th>File</th><th>Thay đổi</th></tr></thead>
+<tbody>
+<tr><td><code>services/runtime/ai/trial_recording.py</code></td><td>BE root fix: <code>_replay_recording_fetch</code> → trả <code>(fetch_data, failure)</code>, phân loại <code>session</code>/<code>recording_replay</code>; test-run fallback xoá failure.</td></tr>
+<tr><td><code>services/runtime/ai/trial_runner.py</code></td><td>Call-site Mode B nhận <code>replay_failure</code>; thêm <code>_apply_replay_failure</code> phủ <code>error_meta</code> (display-only, status không đổi).</td></tr>
+<tr><td><code>services/ui/src/lib/trial-errors.ts</code></td><td>Thêm <code>session</code>/<code>recording_replay</code> vào <code>presentTrialError</code>; <code>TrialCtaKind += 'bind_session'</code>; envelope + presented thêm <code>agentId</code>/<code>recording_id</code>.</td></tr>
+<tr><td><code>services/ui/src/pages-next/TeamCreation.tsx</code></td><td>Wire CTA bind_session → <code>BindSessionDialog</code>; tinh chỉnh taught-override theo <code>error_code</code>; mount dialog (<code>returnTo</code> = resume URL, <code>onBound</code> = re-run Mode B).</td></tr>
+<tr><td><code>services/ui/src/components/RunDetail/BindSessionDialog.tsx</code></td><td>Tổng-quát-hoá: <code>runId</code> optional + <code>returnTo</code> override (back-compat trang Run).</td></tr>
+<tr><td><code>services/ui/src/pages-next/teamCreation/draftReducer.ts</code></td><td><code>TrialResult</code> thêm <code>agent_id?</code> + <code>error_meta.agent_id/recording_id</code>.</td></tr>
+<tr><td><code>services/ui/src/lib/api.ts</code></td><td>teamTrial + teamGet: envelope thêm <code>agent_id/recording_id</code>; teamGet trial_results item thêm <code>agent_id?</code>.</td></tr>
+<tr><td><code>services/ui/src/i18n/{en,vi}.json</code></td><td>+3 key cân bằng: <code>trialErr.sessionUnavailable</code>, <code>trialErr.recordingReplayFailed</code>, <code>trialErr.cta.bindSession</code> (1899 mỗi file).</td></tr>
+<tr><td><code>services/tests/test_trial_runner.py</code></td><td>+7 test: phân loại session/recording_replay/no-session, test-run xoá failure, no-recording, enrich error_meta, none-safe.</td></tr>
+<tr><td><code>services/ui/src/lib/trial-errors.test.ts</code></td><td>+3 test: session(bind+agentId), recording_replay(reteach).</td></tr>
+<tr><td><code>services/ui/src/__tests__/TrialPanel.test.tsx</code></td><td>+4 test: session bind CTA render + click→dialog mở; recording_replay reteach trên recording đã dạy (≠ "Đã dạy").</td></tr>
+</tbody></table>
+
+<h2>5 · Boundary shape (W5.3) — đã so khớp field-by-field</h2>
+<pre>BE _apply_replay_failure -> error_meta:  {error_code, detail, op_id, agent_id, recording_id}
+FE TrialErrorMeta:                       {error_code?, op_id?, available_columns?, did_you_mean?, detail?, agent_id?, recording_id?}   OK superset
+presentTrialError(session):  reads meta.agent_id -> PresentedTrialError.agentId            OK
+TeamCreation bind CTA:       bindAgentId = presented.agentId ?? r.agent_id (TrialResult)   OK ca 2 duong co agent_id
+BindSessionDialog:           agentId (string) + returnTo? + runId? -> api.bindSessionAgent  OK POST /sessions/{id}/bind-agent owner-authorized, hoat dong pre-activation
+api.teamTrial/teamGet:       error_code 'session'|'recording_replay'|'fetch' deu subset string  OK FE switch cover het</pre>
+<p>Trace E2E 1 giá trị: <code>SessionNotBoundError(agent_id='X')</code> → <code>failure.error_code='session'</code> → <code>error_meta.error_code='session', agent_id='X'</code> → <code>presentTrialError → ctaKind='bind_session', agentId='X'</code> → nút <code>trial-cta-bind-*</code> → <code>BindSessionDialog agentId='X'</code> → <code>bindSessionAgent(sessionKey,'X')</code>. Khớp suốt chuỗi.</p>
+
+<h2>6 · Verification</h2>
+<pre>BE  (export AGENTOPS_TEST_PG_URL=...; pytest services/tests/test_trial_runner.py -q)
+    -> 15 passed (8 cu + 7 moi)
+BE  pytest services/tests/test_rc6_recording_bind_trial.py -q  (Mode B HTTP, _replay_recording_fetch E2E)
+    -> 2 passed  (positive replay + negative unbound — tuple-return khong vo)
+FE  npx vitest run trial-errors.test.ts TrialPanel.test.tsx
+    -> 19 passed (7 trial-errors + 12 TrialPanel)
+FE  npx vitest run RunDetail.failure + TeamCreation + api + publishGate + Sessions.interactions
+    -> 173 passed  (BindSessionDialog signature + TrialResult type khong vo consumer)
+TS  tsc --noEmit -> 6 loi PRE-EXISTING o file KHONG dung (api.test cron, BuilderToolbar, useCatalogHooks); 0 loi o file da sua.
+i18n en/vi balanced 1899/1899, 0 orphan.</pre>
+
+<h2>7 · Autonomous decisions</h2>
+<ul>
+<li>Phân loại "không có <code>session_agent_map</code> + recording đã dạy + không test-run" là <code>session</code> (không phải fetch chung) — vì user fix bằng gắn phiên (đúng pattern vàng), tránh dead-end.</li>
+<li>CTA bind tái dùng <code>BindSessionDialog</code> (tổng-quát-hoá nhẹ) thay vì điều hướng thẳng tới <code>/sessions</code> — bám sát "pattern ĐÚNG đã có" (dialog chọn/tạo phiên), không tạo cơ chế song song.</li>
+<li><code>onBound</code> tự chạy lại Mode B — đóng vòng UX, khớp tinh thần "user không bị kẹt".</li>
+<li>Giữ <code>recording_replay</code> = ctaKind <code>reteach</code> (không thêm kind mới); tinh chỉnh taught-override bằng <code>error_code==='fetch'</code> để recording đã-dạy-mà-hỏng vẫn cho dạy lại.</li>
+</ul>
+<p class="muted">Không commit theo yêu cầu — orchestrator chạy senior review + security scan + commit.</p>
+
+</div></body></html>

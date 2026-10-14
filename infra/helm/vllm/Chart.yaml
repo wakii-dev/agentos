@@ -1,0 +1,13 @@
+apiVersion: v2
+name: vllm
+description: >-
+  Self-hosted vLLM OpenAI-compatible LLM serving on the company GPU (ADR-0057,
+  TD-0306). ONE chart, instantiated once PER ROLE as a separate Helm release
+  (composer = Gemma 4 26B-A4B FP8; guard = Gemma 4 E4B). See
+  docs/runbook/vllm-selfhost.md.
+type: application
+version: 0.1.0
+# Context7-verified latest stable docs snapshot (vllm_ai_en_stable, 2026-10-11).
+# DevOps MUST re-confirm the exact vllm/vllm-openai Docker Hub tag + that it ships
+# the chosen Gemma 4 build before the first prod deploy (no GPU in this repo's loop).
+appVersion: "0.26.0"

@@ -1,0 +1,94 @@
+{
+  "version": 2,
+  "template_id": "cross_domain.fptshop_overview.v1",
+  "domain": "cross_domain_demo",
+  "metadata": {
+    "name": "Đối soát tổng quan FPTShop",
+    "description": "Cross-domain reconciliation overview: tax + bank + revenue with AI summary",
+    "vertical": "finance",
+    "owner_role": "finance.controller",
+    "default_approver_role": "finance.director"
+  },
+  "domains": [
+    {
+      "id": "tax_reconciliation",
+      "version": "1.0.0",
+      "inputs": ["invoice_data", "tax_declarations"],
+      "outputs": ["TaxRecord"]
+    },
+    {
+      "id": "bank_reconciliation",
+      "version": "1.0.0",
+      "inputs": ["bank_statements", "erp_transactions"],
+      "outputs": ["BankTransaction"]
+    },
+    {
+      "id": "revenue_aggregation",
+      "version": "1.0.0",
+      "inputs": ["pos_data", "ecommerce_data"],
+      "outputs": ["RevenueLine"]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "tax_step",
+      "type": "reconcile",
+      "data": {
+        "label": "Tax Reconciliation",
+        "stepType": "reconcile",
+        "domain": "tax_reconciliation",
+        "entity_hints": [
+          { "type": "merchant", "id": "fptshop_hq" }
+        ]
+      }
+    },
+    {
+      "id": "bank_step",
+      "type": "reconcile",
+      "data": {
+        "label": "Bank Reconciliation",
+        "stepType": "reconcile",
+        "domain": "bank_reconciliation",
+        "entity_hints": [
+          { "type": "merchant", "id": "fptshop_hq" }
+        ]
+      }
+    },
+    {
+      "id": "revenue_step",
+      "type": "fetch",
+      "data": {
+        "label": "Revenue Aggregation",
+        "stepType": "fetch",
+        "domain": "revenue_aggregation",
+        "entity_hints": [
+          { "type": "merchant", "id": "fptshop_hq" }
+        ]
+      }
+    },
+    {
+      "id": "aggregate_step",
+      "type": "cross_domain_aggregate",
+      "data": {
+        "label": "Cross-domain Aggregate",
+        "stepType": "cross_domain_aggregate",
+        "sources": ["tax_step", "bank_step", "revenue_step"]
+      }
+    },
+    {
+      "id": "ai_summary_step",
+      "type": "report",
+      "data": {
+        "label": "AI Summary Report",
+        "stepType": "report",
+        "prompt": "Summarize cross-domain reconciliation results for FPTShop: highlight discrepancies, unmatched transactions, and revenue gaps."
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e1", "source": "tax_step", "target": "aggregate_step" },
+    { "id": "e2", "source": "bank_step", "target": "aggregate_step" },
+    { "id": "e3", "source": "revenue_step", "target": "aggregate_step" },
+    { "id": "e4", "source": "aggregate_step", "target": "ai_summary_step" }
+  ]
+}

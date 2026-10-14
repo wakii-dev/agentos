@@ -1,0 +1,1 @@
+{"id":"mkt.finance_forecast.v1","name":"Financial Forecasting Agent","version":"1.0.0","vertical":"finance","description":"Revenue and expense forecasting.","pricing_model":"subscription","price":699,"publisher":"FPT AI Center","region_code":"vn","steps":[{"id":"s1","type":"action","title":"Forecast"}],"tags":["finance"]}

@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AgentOps — Kiến trúc Hệ thống (Visual)</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --paper:#ffffff; --ink:#16181d; --muted:#5b6270; --faint:#8a909c;
+    --line:#e3e6ec; --line2:#eef0f4; --accent:#0b63f6; --shadow:0 1px 2px rgba(16,24,40,.06),0 6px 18px rgba(16,24,40,.05);
+    /* layer palette (Gartner-style cohesive bands) */
+    --l1:#5b53d6; --l1b:#ece9fb;   /* experience */
+    --l2:#0b63f6; --l2b:#e6f0ff;   /* gateway/api */
+    --l3:#0a8f8f; --l3b:#e1f5f4;   /* execution */
+    --l4:#7c3aed; --l4b:#f1e9fd;   /* fidelity / subsystems */
+    --l5:#3f4856; --l5b:#eceef2;   /* data */
+    --gov:#c2741a; --govb:#fbf0e1; /* cross-cutting */
+    --ok:#1f9d57; --okb:#e4f6ec; --warn:#c2741a; --warnb:#fbf0e1; --plan:#6b7280; --planb:#eef0f3;
+    --mono:"SF Mono",ui-monospace,"JetBrains Mono",Menlo,monospace;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{
+      --bg:#0c0d10; --paper:#15171c; --ink:#eef0f4; --muted:#9aa1ad; --faint:#6c7480;
+      --line:#262a31; --line2:#1d2025; --accent:#5b9bff; --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35);
+      --l1:#9a92ff; --l1b:#23203a; --l2:#5b9bff; --l2b:#172538; --l3:#34c4c4; --l3b:#0f2b2b;
+      --l4:#b491f5; --l4b:#241834; --l5:#aeb6c4; --l5b:#1b1f26; --gov:#e0a14e; --govb:#2e2412;
+      --ok:#41c47e; --okb:#10271a; --warn:#e0a14e; --warnb:#2e2412; --plan:#9aa1ad; --planb:#1b1f26;
+    }
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:15px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Inter,sans-serif;
+    -webkit-font-smoothing:antialiased;}
+  .wrap{max-width:1180px;margin:0 auto;padding:40px 22px 120px;}
+  h1{font-size:32px;letter-spacing:-.025em;margin:0 0 8px;font-weight:700;}
+  h2{font-size:13px;text-transform:uppercase;letter-spacing:.12em;color:var(--accent);font-weight:700;margin:0 0 4px;}
+  .sec{margin:64px 0 0;}
+  .sec-title{font-size:25px;letter-spacing:-.02em;font-weight:680;margin:2px 0 6px;}
+  .sec-sub{color:var(--muted);font-size:15px;margin:0 0 22px;max-width:760px;}
+  .lead{font-size:18px;line-height:1.55;color:var(--ink);max-width:820px;margin:14px 0 0;}
+  .meta{color:var(--faint);font-size:12.5px;margin-top:14px;}
+  a{color:var(--accent);text-decoration:none;} a:hover{text-decoration:underline;}
+  code{font:12.5px/1.4 var(--mono);background:var(--line2);padding:1.5px 6px;border-radius:5px;color:var(--ink);}
+
+  /* ---- header band ---- */
+  .hero{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:30px 30px 26px;box-shadow:var(--shadow);position:relative;overflow:hidden;}
+  .hero::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:linear-gradient(90deg,var(--l1),var(--l2),var(--l3),var(--l4),var(--gov));}
+  .kicker{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--muted);background:var(--line2);padding:5px 12px;border-radius:999px;margin-bottom:14px;}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px var(--okb);}
+  .hero-stats{display:flex;flex-wrap:wrap;gap:26px;margin-top:22px;padding-top:20px;border-top:1px solid var(--line);}
+  .stat .n{font-size:22px;font-weight:700;letter-spacing:-.02em;}
+  .stat .l{font-size:12px;color:var(--muted);}
+
+  /* ---- TOC ---- */
+  .toc{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:22px 0 0;}
+  .toc a{display:flex;gap:9px;align-items:baseline;background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:11px 13px;color:var(--ink);font-size:13.5px;font-weight:550;transition:.15s;}
+  .toc a:hover{border-color:var(--accent);text-decoration:none;transform:translateY(-1px);box-shadow:var(--shadow);}
+  .toc a .tn{font-variant-numeric:tabular-nums;color:var(--accent);font-weight:700;font-size:12px;}
+
+  /* ---- badges ---- */
+  .badge{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.02em;padding:2.5px 9px;border-radius:999px;vertical-align:middle;}
+  .b-ok{background:var(--okb);color:var(--ok);} .b-warn{background:var(--warnb);color:var(--warn);} .b-plan{background:var(--planb);color:var(--plan);}
+
+  /* ============ GARTNER LAYER STACK ============ */
+  .stack{display:flex;flex-direction:column;gap:0;margin:8px 0;}
+  .layer{display:grid;grid-template-columns:148px 1fr;background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);overflow:hidden;}
+  .layer + .conn{height:30px;display:flex;align-items:center;justify-content:center;position:relative;}
+  .conn .line{width:2px;height:100%;background:linear-gradient(var(--line),var(--accent));}
+  .conn .lbl{position:absolute;background:var(--bg);padding:1px 10px;font-size:11px;color:var(--muted);font-weight:600;border:1px solid var(--line);border-radius:999px;}
+  .layer .gutter{padding:16px 14px;display:flex;flex-direction:column;justify-content:center;gap:3px;border-right:1px solid var(--line);position:relative;}
+  .layer .gutter::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;}
+  .layer .gnum{font-size:11px;font-weight:700;opacity:.6;}
+  .layer .gname{font-size:14.5px;font-weight:680;letter-spacing:-.01em;line-height:1.25;}
+  .layer .gtag{font-size:11px;color:var(--muted);}
+  .layer .body{padding:14px;display:flex;flex-wrap:wrap;gap:8px;align-content:center;}
+  .node{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-width:120px;flex:1 1 150px;}
+  .node h5{margin:0;font-size:13px;font-weight:620;letter-spacing:-.01em;}
+  .node p{margin:3px 0 0;font-size:11.5px;color:var(--muted);line-height:1.4;}
+  .node code{font-size:11px;padding:1px 5px;}
+  /* layer accents */
+  .L1 .gutter::before{background:var(--l1);} .L1 .gutter{background:var(--l1b);} .L1 .gname{color:var(--l1);}
+  .L2 .gutter::before{background:var(--l2);} .L2 .gutter{background:var(--l2b);} .L2 .gname{color:var(--l2);}
+  .L3 .gutter::before{background:var(--l3);} .L3 .gutter{background:var(--l3b);} .L3 .gname{color:var(--l3);}
+  .L4 .gutter::before{background:var(--l4);} .L4 .gutter{background:var(--l4b);} .L4 .gname{color:var(--l4);}
+  .L5 .gutter::before{background:var(--l5);} .L5 .gutter{background:var(--l5b);} .L5 .gname{color:var(--l5);}
+
+  /* cross-cutting rail */
+  .with-rail{display:grid;grid-template-columns:1fr 188px;gap:14px;align-items:stretch;}
+  .rail{background:var(--govb);border:1px solid var(--gov);border-radius:14px;padding:15px 15px;}
+  .rail h4{margin:0 0 4px;font-size:13px;color:var(--gov);font-weight:700;letter-spacing:.02em;text-transform:uppercase;}
+  .rail .ri{font-size:12px;padding:8px 0;border-bottom:1px dashed color-mix(in srgb,var(--gov) 35%, transparent);}
+  .rail .ri:last-child{border-bottom:0;}
+  .rail .ri b{display:block;font-size:12.5px;color:var(--ink);}
+  .rail .ri span{color:var(--muted);}
+
+  /* ============ COMPONENT CLUSTERS ============ */
+  .clusters{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px;margin:6px 0;}
+  .cluster{background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column;}
+  .cluster .ch{padding:13px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;}
+  .cluster .ch .ic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-size:15px;flex:none;}
+  .cluster .ch h4{margin:0;font-size:14.5px;font-weight:660;letter-spacing:-.01em;}
+  .cluster .ch .cp{margin:1px 0 0;font-size:11px;color:var(--muted);}
+  .cluster .cb{padding:12px 14px;display:flex;flex-wrap:wrap;gap:6px;}
+  .chip{font:11.5px/1.3 var(--mono);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:4px 8px;color:var(--ink);}
+  .chip.core{border-color:var(--l4);color:var(--l4);background:var(--l4b);font-weight:600;}
+  .cluster .cf{margin-top:auto;padding:9px 14px;border-top:1px solid var(--line2);font-size:11px;color:var(--muted);}
+  /* cluster header tints */
+  .c-fid .ic{background:var(--l4b);color:var(--l4);} .c-fid{border-top:3px solid var(--l4);}
+  .c-ai .ic{background:var(--l2b);color:var(--l2);} .c-ai{border-top:3px solid var(--l2);}
+  .c-agt .ic{background:var(--l3b);color:var(--l3);} .c-agt{border-top:3px solid var(--l3);}
+  .c-know .ic{background:var(--l1b);color:var(--l1);} .c-know{border-top:3px solid var(--l1);}
+  .c-gov .ic{background:var(--govb);color:var(--gov);} .c-gov{border-top:3px solid var(--gov);}
+  .c-ops .ic{background:var(--l5b);color:var(--l5);} .c-ops{border-top:3px solid var(--l5);}
+
+  /* ============ FIDELITY PIPELINE ============ */
+  .pipe{display:grid;grid-template-columns:repeat(5,1fr);gap:0;margin:8px 0;align-items:stretch;}
+  .stage{background:var(--paper);border:1px solid var(--line);border-radius:13px;padding:14px 14px 13px;position:relative;box-shadow:var(--shadow);z-index:1;}
+  .stage:not(:last-child){margin-right:20px;}
+  .stage:not(:last-child)::after{content:"";position:absolute;right:-20px;top:50%;width:20px;height:2px;background:var(--l3);z-index:0;}
+  .stage:not(:last-child)::before{content:"";position:absolute;right:-22px;top:50%;transform:translateY(-50%);border:5px solid transparent;border-left-color:var(--l3);z-index:2;}
+  .stage .sn{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--l3);color:#fff;font-size:12px;font-weight:700;margin-bottom:8px;}
+  .stage h5{margin:0 0 2px;font-size:14px;font-weight:680;letter-spacing:.01em;}
+  .stage .mod{font:11px/1.4 var(--mono);color:var(--l3);display:block;margin-bottom:7px;}
+  .stage p{margin:0;font-size:11.5px;color:var(--muted);line-height:1.45;}
+  @media(max-width:860px){.pipe{grid-template-columns:1fr;} .stage{margin:0 0 26px!important;} .stage::after{display:none;}
+    .stage:not(:last-child)::before{right:auto;left:50%;top:auto;bottom:-22px;transform:translateX(-50%) rotate(90deg);}}
+
+  /* op kinds + expr engine row */
+  .twocol{display:grid;grid-template-columns:1.7fr 1fr;gap:14px;margin-top:14px;}
+  @media(max-width:860px){.twocol{grid-template-columns:1fr;}}
+  .panel{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:var(--shadow);}
+  .panel h4{margin:0 0 10px;font-size:14px;font-weight:660;}
+  .ops{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;}
+  .op{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:var(--bg);}
+  .op b{font:12px/1 var(--mono);color:var(--l4);}
+  .op span{display:block;font-size:11px;color:var(--muted);margin-top:4px;line-height:1.35;}
+
+  /* ============ CODEBASE TREE ============ */
+  .tree{background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);overflow:hidden;}
+  .trow{display:grid;grid-template-columns:300px 1fr;gap:0;border-bottom:1px solid var(--line2);}
+  .trow:last-child{border-bottom:0;}
+  .trow:hover{background:var(--line2);}
+  .tpath{font:12.5px/1.5 var(--mono);padding:10px 14px;border-right:1px solid var(--line2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .tpath .ind{color:var(--faint);}
+  .tpath .root{color:var(--accent);font-weight:600;}
+  .tpath .dir{color:var(--ink);font-weight:600;}
+  .tpath .leaf{color:var(--muted);}
+  .tdesc{padding:10px 14px;font-size:12.5px;color:var(--muted);line-height:1.45;}
+  .tdesc b{color:var(--ink);font-weight:600;}
+  .tgroup{background:var(--line2);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:8px 14px;}
+
+  /* ============ DEPLOY DIAGRAM ============ */
+  .deploy{background:var(--paper);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:18px;}
+  .ingress{border:1.5px dashed var(--l2);border-radius:11px;padding:11px 14px;text-align:center;background:var(--l2b);margin-bottom:6px;}
+  .ingress b{color:var(--l2);font-size:13px;} .ingress span{font-size:11.5px;color:var(--muted);}
+  .nsrow{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px;}
+  @media(max-width:760px){.nsrow{grid-template-columns:1fr;}}
+  .ns{border:1px solid var(--line);border-radius:13px;padding:13px;background:var(--bg);}
+  .ns .nsh{font:12px/1 var(--mono);font-weight:600;color:var(--ink);margin-bottom:10px;display:flex;align-items:center;gap:8px;}
+  .ns .nsh .k{font-size:10px;background:var(--l5b);color:var(--l5);padding:2px 7px;border-radius:6px;letter-spacing:.04em;}
+  .pods{display:flex;flex-wrap:wrap;gap:8px;}
+  .pod{background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:8px 11px;flex:1 1 110px;min-width:110px;}
+  .pod b{font-size:12px;font-weight:620;display:block;}
+  .pod span{font-size:11px;color:var(--muted);}
+  .pod .rep{float:right;font:10px/1 var(--mono);background:var(--l3b);color:var(--l3);padding:2px 6px;border-radius:5px;}
+  .targets{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;}
+  .target{flex:1 1 140px;border:1px solid var(--line);border-left:3px solid var(--l5);border-radius:9px;padding:9px 11px;background:var(--bg);}
+  .target b{font-size:12px;display:block;} .target span{font-size:11px;color:var(--muted);}
+
+  /* tables */
+  table{width:100%;border-collapse:collapse;margin:8px 0;font-size:13px;background:var(--paper);border:1px solid var(--line);border-radius:12px;overflow:hidden;}
+  th,td{text-align:left;padding:10px 13px;border-bottom:1px solid var(--line2);vertical-align:top;}
+  th{color:var(--muted);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;background:var(--line2);}
+  tr:last-child td{border-bottom:0;}
+
+  /* callout */
+  .note{background:var(--paper);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:11px;padding:14px 16px;margin:16px 0;box-shadow:var(--shadow);}
+  .note.warn{border-left-color:var(--warn);} .note.gov{border-left-color:var(--gov);}
+  .note b{font-weight:660;}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;margin:10px 0 0;font-size:12px;color:var(--muted);}
+  .legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px;}
+  footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);color:var(--faint);font-size:12px;}
+
+  /* ============ AGENT MODEL ============ */
+  .famgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:6px 0;}
+  @media(max-width:880px){.famgrid{grid-template-columns:repeat(2,1fr);}}
+  .famcard{background:var(--paper);border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow);overflow:hidden;}
+  .famcard .fh{padding:11px 14px;border-bottom:1px solid var(--line2);display:flex;align-items:center;gap:9px;}
+  .famcard .fh .fi{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-size:13px;flex:none;}
+  .famcard .fh b{font-size:13.5px;letter-spacing:-.01em;} .famcard .fh small{display:block;font-size:10.5px;color:var(--muted);font-family:var(--mono);}
+  .famcard .fb{padding:11px 13px;display:flex;flex-direction:column;gap:6px;}
+  .kind{font:11px/1.3 var(--mono);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:5px 8px;color:var(--ink);}
+  .kind .cnt{float:right;color:var(--faint);}
+  .fam-human .fh{background:var(--l5b);} .fam-human .fi{background:var(--l5);color:#fff;} .fam-human{border-top:3px solid var(--l5);}
+  .fam-ai .fh{background:var(--l2b);} .fam-ai .fi{background:var(--l2);color:#fff;} .fam-ai{border-top:3px solid var(--l2);}
+  .fam-sys .fh{background:var(--l3b);} .fam-sys .fi{background:var(--l3);color:#fff;} .fam-sys{border-top:3px solid var(--l3);}
+  .fam-gov .fh{background:var(--govb);} .fam-gov .fi{background:var(--gov);color:#fff;} .fam-gov{border-top:3px solid var(--gov);}
+
+  /* risk pills */
+  .risk{font:10px/1 var(--mono);font-weight:700;padding:3px 7px;border-radius:6px;white-space:nowrap;}
+  .r-normal{background:var(--planb);color:var(--plan);}
+  .r-sensitive{background:var(--warnb);color:var(--warn);}
+  .r-risky{background:#fde7e7;color:#c2371a;}
+  @media(prefers-color-scheme:dark){.r-risky{background:#34161a;color:#f08a7a;}}
+
+  /* invoke steps */
+  .steps{display:flex;flex-wrap:wrap;gap:7px;margin:6px 0;}
+  .step{display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:7px 11px;font-size:12px;flex:1 1 200px;}
+  .step .si{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--l4);color:#fff;font:11px/1 var(--mono);font-weight:700;flex:none;}
+  .step.gate{border-color:var(--gov);} .step.gate .si{background:var(--gov);}
+
+  /* ============ AUTHORING / ONBOARDING ============ */
+  .pipe.auth .stage .sn{background:var(--l2);}
+  .pipe.auth .stage .mod{color:var(--l2);}
+  .pipe.auth .stage:not(:last-child)::after{background:var(--l2);}
+  .pipe.auth .stage:not(:last-child)::before{border-left-color:var(--l2);}
+  .pipe .stage p .who{display:inline-block;font-weight:700;font-size:10px;}
+  .arche{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:8px;margin:6px 0;}
+  .atile{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:var(--paper);box-shadow:var(--shadow);}
+  .atile b{font:12px/1 var(--mono);color:var(--l4);} .atile p{margin:5px 0 0;font-size:11px;color:var(--muted);line-height:1.35;}
+  .dl{float:right;font:9.5px/1 var(--mono);font-weight:700;padding:2px 6px;border-radius:5px;background:var(--l3b);color:var(--l3);}
+  .lanes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:6px 0;}
+  @media(max-width:880px){.lanes{grid-template-columns:1fr;}}
+  .lane{background:var(--paper);border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow);overflow:hidden;border-top:3px solid var(--l4);}
+  .lane .lh{padding:11px 14px;border-bottom:1px solid var(--line2);font-weight:660;font-size:13.5px;display:flex;justify-content:space-between;align-items:center;gap:8px;}
+  .lane .lb{padding:12px 14px;}
+  .lane ol{margin:0;padding-left:17px;font-size:12px;color:var(--muted);} .lane ol li{margin:4px 0;line-height:1.4;}
+  .lane ol li code{font-size:10.5px;}
+  .anat{font:12px/1.75 var(--mono);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px 17px;overflow:auto;margin:6px 0;}
+  .anat .k{color:var(--l4);font-weight:600;} .anat .c{color:var(--faint);} .anat .t{color:var(--l2);} .anat .ind{color:var(--faint);}
+  .gaps{list-style:none;padding:0;margin:6px 0;}
+  .gaps li{display:flex;gap:11px;padding:10px 0;border-bottom:1px dashed var(--line);font-size:13px;align-items:flex-start;}
+  .gaps li:last-child{border-bottom:0;}
+  .gaps .tag{font:9.5px/1.3 var(--mono);font-weight:700;padding:3px 7px;border-radius:6px;flex:none;}
+  .tag-gap{background:#fde7e7;color:#c2371a;} .tag-partial{background:var(--warnb);color:var(--warn);} .tag-done{background:var(--okb);color:var(--ok);}
+  @media(prefers-color-scheme:dark){.tag-gap{background:#34161a;color:#f08a7a;}}
+
+  /* ---- print / PDF ---- */
+  @media print{
+    @page{size:A4 portrait;margin:14mm 10mm;}
+    :root{ /* force light theme for print regardless of OS dark mode */
+      --bg:#ffffff;--paper:#ffffff;--ink:#16181d;--muted:#5b6270;--faint:#8a909c;
+      --line:#e3e6ec;--line2:#eef0f4;--shadow:none;
+    }
+    *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;}
+    body{background:#fff;font-size:11.5px;}
+    .wrap{max-width:none;padding:0;}
+    .hero,.toc{box-shadow:none;}
+    .toc{grid-template-columns:repeat(3,1fr);}
+    a{color:var(--ink);}
+    .sec{margin-top:26px;break-before:auto;}
+    .sec#layers,.sec#components,.sec#agentmodel,.sec#authoring,.sec#fidelity,.sec#codebase,.sec#deploy{break-before:page;}
+    .famcard,.steps,.step,.lane,.atile,.anat,.gaps li{break-inside:avoid;}
+    .layer,.cluster,.stage,.panel,.deploy,.tree,.note,.ns,.trow,table{break-inside:avoid;}
+    .pipe{grid-template-columns:repeat(5,1fr);}
+    .stage:not(:last-child)::after,.stage:not(:last-child)::before{display:none;}
+    .hero-stats .stat .n{font-size:18px;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ===================== HERO ===================== -->
+  <header class="hero">
+    <div class="kicker"><span class="dot"></span> Tài liệu kiến trúc · cập nhật theo source thực tế · 2026-07-06</div>
+    <h1>AgentOps — Kiến trúc Hệ thống</h1>
+    <p class="lead">Nền tảng <strong>AI-native multi-agent workflow</strong> cho FPT Retail. Biến <em>tài liệu nghiệp vụ + chat</em> thành một <strong>đội agent có spec chi tiết</strong> — chạy thật, kiểm chứng được, sửa được — trên hạ tầng Kubernetes multi-tenant (FPTShop &amp; Long Châu).</p>
+    <div class="hero-stats">
+      <div class="stat"><div class="n">5 lớp</div><div class="l">Kiến trúc phân tầng</div></div>
+      <div class="stat"><div class="n">4 / 14</div><div class="l">Family · Archetype</div></div>
+      <div class="stat"><div class="n">15</div><div class="l">Persona đã đăng ký</div></div>
+      <div class="stat"><div class="n">10 op kinds</div><div class="l">Vocabulary thực thi</div></div>
+      <div class="stat"><div class="n">2 tenant</div><div class="l">Isolation cứng</div></div>
+    </div>
+  </header>
+
+  <nav class="toc">
+    <a href="#overview"><span class="tn">01</span> Tổng quan &amp; năng lực</a>
+    <a href="#layers"><span class="tn">02</span> Kiến trúc phân tầng</a>
+    <a href="#components"><span class="tn">03</span> Component diagram</a>
+    <a href="#agentmodel"><span class="tn">04</span> Agent model ★</a>
+    <a href="#authoring"><span class="tn">05</span> Authoring &amp; onboarding ★</a>
+    <a href="#fidelity"><span class="tn">06</span> Agent-fidelity loop</a>
+    <a href="#codebase"><span class="tn">07</span> Codebase architecture</a>
+    <a href="#engine"><span class="tn">08</span> Engine &amp; data model</a>
+    <a href="#deploy"><span class="tn">09</span> Hạ tầng &amp; deploy</a>
+    <a href="#tenancy"><span class="tn">10</span> Multi-tenant &amp; bảo mật</a>
+    <a href="#stack"><span class="tn">11</span> Tech stack &amp; status</a>
+  </nav>
+
+  <!-- ===================== 01 OVERVIEW ===================== -->
+  <section class="sec" id="overview">
+    <h2>01 — Định hướng</h2>
+    <div class="sec-title">AgentOps là gì &amp; năng lực end-to-end</div>
+    <p class="sec-sub">Nhận một yêu cầu nghiệp vụ (docx/pdf + chat) → phân tích bằng LLM → đề xuất đội agent → mỗi agent có spec typed (input/output, operations tham số hoá, acceptance truy về business rule) → trial kiểm chứng → activate thành workflow chạy theo lịch. Domain MVP #0 = đối soát tài chính/thuế.</p>
+
+    <div class="note gov">
+      <b>Nguyên tắc lõi — không hard-code logic domain trên đường thực thi.</b> Mọi agent chạy qua một <strong>interpreter generic</strong> trên một <strong>vocabulary operation cố định</strong> + một <strong>expression engine sandbox</strong>. Code MVP cũ (<code>tax.py</code>) chỉ là tham chiếu. Mọi thứ <strong>fail-closed</strong>: không có kết quả sai âm thầm (no silent-green). Kiến trúc “core ngang + domain-pack dọc” để mở rộng HR, vận hành…
+    </div>
+
+    <div class="clusters" style="margin-top:18px">
+      <div class="cluster c-ai"><div class="ch"><div class="ic">◈</div><div><h4>AI team creation</h4><div class="cp">Upload → analyze → propose → directive → trial → activate</div></div></div><div class="cb"><span class="chip">/teams/new</span><span class="chip">routes_teams.py</span><span class="chip">SSE realtime</span></div></div>
+      <div class="cluster c-agt"><div class="ch"><div class="ic">▶</div><div><h4>Chạy workflow</h4><div class="cp">start_run → preflight → executor → timeline</div></div></div><div class="cb"><span class="chip">/runs</span><span class="chip">routes_runs.py</span><span class="chip">artifacts</span></div></div>
+      <div class="cluster c-know"><div class="ch"><div class="ic">◉</div><div><h4>Browser session &amp; recording</h4><div class="cp">Capture portal → teach-record → replay</div></div></div><div class="cb"><span class="chip">/sessions</span><span class="chip">recording-studio</span><span class="chip">Telerik-aware</span></div></div>
+      <div class="cluster c-fid"><div class="ch"><div class="ic">✎</div><div><h4>Edit agent spec</h4><div class="cp">Sửa operations/params/acceptance, re-validate</div></div></div><div class="cb"><span class="chip">PATCH spec API</span><span class="chip">Builder tab</span></div></div>
+      <div class="cluster c-gov"><div class="ch"><div class="ic">⚖</div><div><h4>Governance &amp; audit</h4><div class="cp">Approval gates · policy · EU AI Act · ISO 42001</div></div></div><div class="cb"><span class="chip">/approvals</span><span class="chip">executor_governance</span></div></div>
+      <div class="cluster c-ops"><div class="ch"><div class="ic">📈</div><div><h4>Value · Bottleneck · Goals</h4><div class="cp">Đo ROI thực, phát hiện nút thắt, theo mục tiêu</div></div></div><div class="cb"><span class="chip">/value</span><span class="chip">/insights/*</span><span class="chip">analytics/</span></div></div>
+    </div>
+  </section>
+
+  <!-- ===================== 02 LAYERS ===================== -->
+  <section class="sec" id="layers">
+    <h2>02 — Kiến trúc phân tầng</h2>
+    <div class="sec-title">Layered system architecture</div>
+    <p class="sec-sub">Năm lớp ngang xếp chồng từ trải nghiệm người dùng xuống dữ liệu; một rail dọc xuyên suốt cho các mối quan tâm cross-cutting (bảo mật, governance, observability). Đọc từ trên xuống theo luồng request.</p>
+
+    <div class="with-rail">
+      <div class="stack">
+
+        <div class="layer L1">
+          <div class="gutter"><span class="gnum">LỚP 1</span><span class="gname">Experience</span><span class="gtag">SPA · SSE</span></div>
+          <div class="body">
+            <div class="node"><h5>Web App (SPA)</h5><p>React 19 + Vite 6 + Tailwind 4 + shadcn/ui · <code>services/ui</code></p></div>
+            <div class="node"><h5>Realtime &amp; state</h5><p>SSE stream · TanStack Query · react-router v6</p></div>
+            <div class="node"><h5>Theming</h5><p>light/dark × tenant brand (<code>data-theme</code>×<code>data-tenant</code>)</p></div>
+          </div>
+        </div>
+
+        <div class="conn"><div class="line"></div><div class="lbl">HTTPS · ingress-nginx (agentops.test) · Keycloak JWT</div></div>
+
+        <div class="layer L2">
+          <div class="gutter"><span class="gnum">LỚP 2</span><span class="gname">API Gateway</span><span class="gtag">FastAPI</span></div>
+          <div class="body">
+            <div class="node"><h5>Route modules (~52)</h5><p><code>routes_teams*</code> (8) · <code>routes_intake</code> · <code>routes_runs_views</code> · <code>routes_sessions</code> · <code>routes_recording*</code> · <code>routes_org_chart</code> · <code>routes_mcp</code>…</p></div>
+            <div class="node"><h5>Auth &amp; tenant</h5><p>Keycloak JWT · tenant = claim <code>chain</code> (server-authoritative) · RBAC closed-set</p></div>
+            <div class="node"><h5>SSE bus</h5><p><code>sse_bus.py</code> push realtime tới UI</p></div>
+          </div>
+        </div>
+
+        <div class="conn"><div class="line"></div><div class="lbl">WorkflowDefinition · start_run · signals</div></div>
+
+        <div class="layer L3">
+          <div class="gutter"><span class="gnum">LỚP 3</span><span class="gname">Execution Engine</span><span class="gtag">Temporal</span></div>
+          <div class="body">
+            <div class="node"><h5>Orchestration</h5><p><code>workflow.py</code> — Temporal deterministic + <strong>parallel frontier</strong> (<code>_run_frontier</code> + <code>asyncio.gather</code>, default-ON) · <code>executor.py</code> (in-proc, linear/DAG) · <code>dag_scheduler.py</code></p></div>
+            <div class="node"><h5>DSL</h5><p><code>dsl.py</code> — WorkflowDefinition/Step (Pydantic), validate cycle (Kahn)</p></div>
+            <div class="node"><h5>Step types (10)</h5><p>transform · rules · reconcile · report · fetch · approval · governance_gate · noop · action · <code>ai_generated</code></p></div>
+          </div>
+        </div>
+
+        <div class="conn"><div class="line"></div><div class="lbl">ai_generated → interpreter.run_agent_spec</div></div>
+
+        <div class="layer L4">
+          <div class="gutter"><span class="gnum">LỚP 4</span><span class="gname">Agent-Fidelity &amp; Subsystems</span><span class="gtag">core</span></div>
+          <div class="body">
+            <div class="node"><h5>specs/ + operations/ <span class="badge b-ok">core</span></h5><p>interpreter · expr_engine · validator · acceptance · trial · sandbox · dag_validator · 10 op kinds</p></div>
+            <div class="node"><h5>ai/</h5><p>llm_service · redactor · <code>team_compose</code>+<code>op_to_agent</code> (composer hợp nhất) · intake_schema · directive engine</p></div>
+            <div class="node"><h5>agents · agent_types · knowledge · memory</h5><p>archetype registry (14) · category→archetype→persona · RAG (pgvector 0.8.2) · typed memory</p></div>
+            <div class="node"><h5>governance · cross_domain · cost · self_healing</h5><p>policy engine · multi-domain orchestrate · token budget</p></div>
+          </div>
+        </div>
+
+        <div class="conn"><div class="line"></div><div class="lbl">persistence · vault · embeddings · I/O boundary</div></div>
+
+        <div class="layer L5">
+          <div class="gutter"><span class="gnum">LỚP 5</span><span class="gname">Data &amp; Integrations</span><span class="gtag">stateful</span></div>
+          <div class="body">
+            <div class="node"><h5>System-of-record</h5><p>PostgreSQL 16.4 + <strong>pgvector 0.8.2</strong> (custom image) · psycopg3 pool · <code>store.py</code> singleton</p></div>
+            <div class="node"><h5>Serving / cache</h5><p>Redis short-term · VectorBackend (kill-switch fail-safe)</p></div>
+            <div class="node"><h5>Secrets &amp; objects</h5><p>SessionVault (Fernet) · MinIO/S3 artifacts</p></div>
+            <div class="node"><h5>External</h5><p>Temporal · Keycloak · Anthropic Claude · Playwright/Chromium</p></div>
+          </div>
+        </div>
+
+      </div>
+
+      <aside class="rail">
+        <h4>Cross-cutting</h4>
+        <div class="ri"><b>Bảo mật</b><span>JWT tenant claim · RBAC fail-closed · session vault Fernet</span></div>
+        <div class="ri"><b>Governance</b><span>allow/deny/escalate · approval gates · EU AI Act · ISO 42001</span></div>
+        <div class="ri"><b>PII Redaction</b><span>mask identity «TYPE_N» trước LLM · token map tenant-scoped</span></div>
+        <div class="ri"><b>Observability</b><span>OpenTelemetry · /metrics Prometheus · Grafana (MITRE ATLAS)</span></div>
+        <div class="ri"><b>Multi-tenant</b><span>FPTShop / Long Châu · per-chain Keycloak SA</span></div>
+      </aside>
+    </div>
+
+    <div class="note"><b>Phân tách hot/cold (ADR-0031).</b> System-of-record = Postgres; serving-tier tách qua <code>VectorBackend</code> + Redis cache với kill-switch fail-safe — mất serving tier thì degrade về in-DB, không sập runtime.</div>
+  </section>
+
+  <!-- ===================== 03 COMPONENTS ===================== -->
+  <section class="sec" id="components">
+    <h2>03 — Component diagram</h2>
+    <div class="sec-title">Backend subsystems trong <code>services/runtime/*</code></div>
+    <p class="sec-sub">Các module runtime nhóm thành 6 cụm năng lực. Cụm Agent-Fidelity là lõi nằm trên đường thực thi; các cụm còn lại bao quanh để cung cấp AI, tri thức, quản trị và vận hành.</p>
+
+    <div class="clusters">
+      <div class="cluster c-fid">
+        <div class="ch"><div class="ic">◆</div><div><h4>Agent-Fidelity Core</h4><div class="cp">specs/ · operations/ — trên đường execute</div></div></div>
+        <div class="cb">
+          <span class="chip core">interpreter</span><span class="chip core">expr_engine</span><span class="chip core">validator</span>
+          <span class="chip">acceptance</span><span class="chip">trial</span><span class="chip">sandbox</span>
+          <span class="chip">dag_validator</span><span class="chip">spec_workflow</span><span class="chip">10 op kinds</span>
+        </div>
+        <div class="cf">Fail-closed dispatch qua registry · không fallback <code>tax.py</code></div>
+      </div>
+
+      <div class="cluster c-ai">
+        <div class="ch"><div class="ic">◈</div><div><h4>AI Services</h4><div class="cp">ai/ — LLM + an toàn dữ liệu</div></div></div>
+        <div class="cb">
+          <span class="chip">llm_service</span><span class="chip">redactor</span><span class="chip core">team_compose</span>
+          <span class="chip core">_agent_factory.op_to_agent</span><span class="chip">intake_schema</span><span class="chip">work_chain</span>
+          <span class="chip">job_analyzer</span><span class="chip">directive_engine</span><span class="chip">narratives</span><span class="chip">activate_flow</span>
+          <span class="chip">llm_openai_compat</span><span class="chip">scoring/ QA</span>
+        </div>
+        <div class="cf">ONE op→agent path (intake + classic) · provider-agnostic LLM (Anthropic ↔ vLLM/Ollama/local by config) · circuit-breaker · prompt cache · rubric QA scoring</div>
+      </div>
+
+      <div class="cluster c-agt">
+        <div class="ch"><div class="ic">⬡</div><div><h4>Agent Management</h4><div class="cp">agents/ — taxonomy &amp; invoke</div></div></div>
+        <div class="cb">
+          <span class="chip">registry</span><span class="chip">AgentRuntime.invoke</span><span class="chip">bootstrap_finance</span>
+          <span class="chip">idempotency</span><span class="chip">memory_hooks</span><span class="chip">mapping agents</span>
+        </div>
+        <div class="cf">HUMAN / AI / SYSTEM / GOVERNANCE · personas “An …”</div>
+      </div>
+
+      <div class="cluster c-know">
+        <div class="ch"><div class="ic">◉</div><div><h4>Knowledge &amp; Memory</h4><div class="cp">knowledge/ · memory/</div></div></div>
+        <div class="cb">
+          <span class="chip">embedding (e5-base)</span><span class="chip">retrieve (pgvector)</span><span class="chip">ingest</span>
+          <span class="chip">citations</span><span class="chip">row-level security</span><span class="chip">typed memory</span>
+          <span class="chip">TTL + cap</span>
+        </div>
+        <div class="cf">RAG multilingual-e5-base 768d · short/episodic/semantic/procedural</div>
+      </div>
+
+      <div class="cluster c-gov">
+        <div class="ch"><div class="ic">⚖</div><div><h4>Governance &amp; Compliance</h4><div class="cp">governance/ · eu_ai_act/ · iso42001/</div></div></div>
+        <div class="cb">
+          <span class="chip">policy engine</span><span class="chip">policy_dsl</span><span class="chip">policy_registry</span>
+          <span class="chip">executor_governance</span><span class="chip">EU AI Act controls</span><span class="chip">ISO 42001 loops</span>
+          <span class="chip">NIST profiles</span>
+        </div>
+        <div class="cf">allow / deny / escalate · approval narratives · audit per principal</div>
+      </div>
+
+      <div class="cluster c-ops">
+        <div class="ch"><div class="ic">⚙</div><div><h4>Platform Ops</h4><div class="cp">cross_domain · cost · self_healing · marketplace…</div></div></div>
+        <div class="cb">
+          <span class="chip">cross_domain</span><span class="chip">cost_optimization</span><span class="chip">self_healing <span class="badge b-plan">scaffold</span></span>
+          <span class="chip">marketplace</span><span class="chip">finetuning</span><span class="chip">analytics</span><span class="chip">onboarding</span><span class="chip">perf</span>
+        </div>
+        <div class="cf">Đa phần scaffold / post-MVP · cross_domain RBAC + audit aggregator</div>
+      </div>
+    </div>
+
+    <div class="legend">
+      <span><i style="background:var(--l4)"></i>Lõi (trên đường execute)</span>
+      <span><i style="background:var(--l2)"></i>AI services</span>
+      <span><i style="background:var(--l3)"></i>Agent mgmt</span>
+      <span><i style="background:var(--l1)"></i>Knowledge/Memory</span>
+      <span><i style="background:var(--gov)"></i>Governance</span>
+      <span><i style="background:var(--l5)"></i>Platform ops</span>
+    </div>
+  </section>
+
+  <!-- ===================== 04 AGENT MODEL ===================== -->
+  <section class="sec" id="agentmodel">
+    <h2>04 — Agent model</h2>
+    <div class="sec-title">Agents · agent-types · tools · data</div>
+    <p class="sec-sub">Mô hình đã chuẩn hoá: <strong>một khái niệm = một archetype</strong> (MR !202/!206/!208). <strong>Archetype</strong> = đơn vị phân loại + authoring DUY NHẤT (enum <code>AgentKind</code> cũ đã gỡ; cột DB <code>kind</code> đổi tên thành <code>archetype</code>). <strong>Family</strong> (4) suy ra từ archetype. <strong>Agent (persona)</strong> = một AgentSpec đã đăng ký. <strong>Tool</strong> = primitive callable kiểu MCP. <strong>Data</strong> = hợp đồng I/O typed (<code>AgentContext</code> → <code>AgentResult</code>). Dưới đây tách bạch từng lớp.</p>
+
+    <!-- 4.1 concept disambiguation -->
+    <h3 style="font-size:16px;margin:8px 0 4px">4.1 — Bản đồ khái niệm (đọc trước)</h3>
+    <table>
+      <thead><tr><th>Khái niệm</th><th>Là gì</th><th>Ví dụ thực tế</th><th>Ở đâu trong code</th></tr></thead>
+      <tbody>
+        <tr><td><b>Archetype</b> ★ <span class="badge b-ok">SoT</span></td><td>Vocabulary <em>authoring</em> + đơn vị phân loại DUY NHẤT: 14 mẫu (config/IO schema + delegation + category). Là field <code>agent_spec.archetype</code> + cột <code>agents.archetype</code></td><td><code>reconcile</code>, <code>fetch</code>, <code>report</code>, <code>db_insert</code>…</td><td><code>runtime/agent_types/__init__.py</code></td></tr>
+        <tr><td><b>Family</b> (suy ra)</td><td>4 nhóm coarse <em>governance/routing</em>, tính từ archetype qua <code>archetype_to_family()</code></td><td><code>fetch</code> → family <code>SYSTEM</code></td><td><code>runtime/agents/__init__.py</code></td></tr>
+        <tr><td><b>Category</b> (Phòng) ★</td><td>7 nhóm nghiệp vụ trên archetype — hệ phân cấp Phòng→Tổ→Nhân viên</td><td><code>assess</code> ⊃ {detect, reconcile, evaluator}</td><td><code>agent_types/category_labels.py</code></td></tr>
+        <tr><td><b>Agent</b> (persona)</td><td>AgentSpec đăng ký: archetype (suy từ capability) + capabilities + owner_role + risk_level + display_name</td><td>“An Linh” → <code>ai_mapping_agent</code></td><td><code>agents/registry.py</code>, <code>bootstrap_finance.py</code></td></tr>
+        <tr><td><b>Capability</b></td><td>Năng lực có tên mà agent thực hiện (đơn vị routing)</td><td><code>reconcile.bi_cqt</code>, <code>fetch.cqt</code></td><td><code>Capability</code> trong <code>registry.py</code></td></tr>
+        <tr><td><b>Operation</b> (10 kinds)</td><td>Vocabulary mà <em>agent-spec</em> chạy qua interpreter</td><td><code>merge · transform · reconcile · detect · report · fetch · aggregate · derive_column · pivot · llm_generate</code></td><td><code>runtime/operations/*</code></td></tr>
+        <tr><td><b>Tool</b> (MCP)</td><td>Primitive callable có input/output schema + risk + delegation</td><td><code>http_fetch · db_query · redact_text</code></td><td><code>runtime/tools/registry.py</code></td></tr>
+        <tr><td><b>Activity</b></td><td>Hành động ở biên I/O (Temporal activity)</td><td><code>policy_evaluate · live_fetch · recording_fetch</code></td><td><code>runtime/activities/*</code></td></tr>
+        <tr><td><b>Data</b></td><td>Hợp đồng I/O typed mỗi lần gọi</td><td><code>AgentContext → AgentResult</code></td><td><code>agents/runtime.py</code></td></tr>
+      </tbody>
+    </table>
+
+    <!-- 4.2 taxonomy -->
+    <h3 style="font-size:16px;margin:26px 0 4px">4.2 — Family (4) suy ra từ 14 archetype</h3>
+    <div class="famgrid">
+      <div class="famcard fam-human">
+        <div class="fh"><div class="fi">👤</div><div><b>HUMAN</b><small>human</small></div></div>
+        <div class="fb"><span class="kind">approval <span class="cnt">người duyệt / HITL</span></span></div>
+      </div>
+      <div class="famcard fam-ai">
+        <div class="fh"><div class="fi">◈</div><div><b>AI</b><small>ai</small></div></div>
+        <div class="fb">
+          <span class="kind">narrative</span>
+          <span class="kind">mapping</span>
+          <span class="kind">evaluator</span>
+        </div>
+      </div>
+      <div class="famcard fam-sys">
+        <div class="fh"><div class="fi">⚙</div><div><b>SYSTEM</b><small>system</small></div></div>
+        <div class="fb">
+          <span class="kind">fetch · form_upload</span>
+          <span class="kind">transform · reconcile</span>
+          <span class="kind">detect · report</span>
+          <span class="kind">action · notify</span>
+          <span class="kind">sentinel · db_insert</span>
+        </div>
+      </div>
+      <div class="famcard fam-gov">
+        <div class="fh"><div class="fi">⚖</div><div><b>GOVERNANCE</b><small>governance</small></div></div>
+        <div class="fb"><span class="kind">approval</span></div>
+      </div>
+    </div>
+    <p style="font-size:12px;color:var(--muted);margin:8px 0 0">Family KHÔNG còn là enum khai báo tay — nó được <strong>suy ra từ archetype</strong> qua <code>archetype_to_family()</code> (<code>runtime/agents/__init__.py</code>); audit/policy route theo <code>archetype</code>/<code>family</code> không cần string-typing. Điều phối cross-domain qua ≥2 domain-pack do <code>cross_domain/</code> resolver đảm nhiệm (tách khỏi singleton per-domain).</p>
+
+    <div class="note"><b>Một concept = một archetype (chuẩn hoá MR !202/!206/!208).</b> Trước đây có hai tên song song (<code>AgentKind</code> governance vs <code>archetype</code> authoring) gây nhầm lẫn. Nay enum <code>AgentKind</code> đã gỡ, cột DB <code>agents.kind</code> đổi tên thành <code>agents.archetype</code> (migration idempotent, data-preserving), và <code>archetype</code> là đơn vị phân loại DUY NHẤT — <code>family</code> chỉ là view suy ra. Enum <code>archetype</code> trong <code>agent_spec.schema.json</code> nay <strong>validate động</strong> theo registry <code>_AGENT_TYPES</code> (∪ legacy <code>orchestrate</code>), KHÔNG còn enum tĩnh — archetype mới được approve dùng ngay không phải bump schema.</div>
+
+    <!-- 4.3 roster -->
+    <h3 style="font-size:16px;margin:26px 0 4px">4.3 — Roster: các agent tài chính đã đăng ký (<code>bootstrap_finance.py</code>)</h3>
+    <table>
+      <thead><tr><th>Agent</th><th>agent_id</th><th>Family · archetype</th><th>Capability</th><th>Owner role</th><th>Risk</th></tr></thead>
+      <tbody>
+        <tr><td><b>An Quang</b></td><td><code>automation_cqt_browser</code></td><td>SYSTEM · fetch</td><td><code>fetch.cqt</code></td><td>finance.operator</td><td><span class="risk r-sensitive">sensitive</span></td></tr>
+        <tr><td><b>An Lan</b></td><td><code>automation_einvoice_browser</code></td><td>SYSTEM · fetch</td><td><code>fetch.einvoice</code></td><td>finance.operator</td><td><span class="risk r-sensitive">sensitive</span></td></tr>
+        <tr><td><b>An Phong</b></td><td><code>automation_bi_browser</code></td><td>SYSTEM · fetch</td><td><code>fetch.bi</code></td><td>finance.operator</td><td><span class="risk r-sensitive">sensitive</span></td></tr>
+        <tr><td><b>An Luồng</b></td><td><code>workflow_runtime</code></td><td>SYSTEM · orchestrate</td><td><code>workflow.coordinate</code></td><td>platform.admin</td><td><span class="risk r-normal">normal</span></td></tr>
+        <tr><td><b>An Tin</b></td><td><code>workflow_runtime_default</code></td><td>SYSTEM · orchestrate</td><td><code>workflow.coordinate</code></td><td>platform.admin</td><td><span class="risk r-normal">normal</span></td></tr>
+        <tr><td><b>An Thu</b></td><td><code>transform_cqt_v1</code></td><td>SYSTEM · transform</td><td><code>transform.cqt</code></td><td>finance.tax_lead</td><td><span class="risk r-normal">normal</span></td></tr>
+        <tr><td><b>An Cao</b></td><td><code>transform_bi_v1</code></td><td>SYSTEM · transform</td><td><code>transform.bi</code></td><td>finance.tax_lead</td><td><span class="risk r-normal">normal</span></td></tr>
+        <tr><td><b>An Linh</b></td><td><code>ai_mapping_agent</code></td><td>AI · mapping</td><td><code>map.columns</code></td><td>finance.tax_lead</td><td><span class="risk r-normal">normal</span></td></tr>
+        <tr><td><b>An Tri</b></td><td><code>heuristic_mapping_agent</code></td><td>SYSTEM · mapping</td><td><code>map.columns</code></td><td>finance.tax_lead</td><td><span class="risk r-normal">normal</span></td></tr>
+        <tr><td><b>An Minh</b></td><td><code>detect_anomalies_v1</code></td><td>SYSTEM · detect</td><td><code>detect.tax_anomalies</code></td><td>finance.tax_lead</td><td><span class="risk r-normal">normal</span></td></tr>
+        <tr><td><b>An Hoa</b></td><td><code>reconcile_bi_cqt_v1</code></td><td>SYSTEM · reconcile</td><td><code>reconcile.bi_cqt</code></td><td>finance.tax_lead</td><td><span class="risk r-normal">normal</span></td></tr>
+        <tr><td><b>An Vinh</b></td><td><code>report_writer_v1</code></td><td>SYSTEM · report</td><td><code>report.tax_excel</code></td><td>finance.tax_lead</td><td><span class="risk r-normal">normal</span></td></tr>
+        <tr><td><b>An Trung</b></td><td><code>governance_finance_v1</code></td><td>GOVERNANCE · approval</td><td><code>policy.evaluate</code></td><td>platform.admin</td><td><span class="risk r-sensitive">sensitive</span></td></tr>
+        <tr><td><b>An Long</b></td><td><code>api_einvoice_resubmit</code></td><td>SYSTEM · action</td><td><code>resubmit.einvoice</code></td><td>finance.tax_lead</td><td><span class="risk r-risky">risky_action</span></td></tr>
+        <tr><td><b>Người duyệt</b></td><td><code>human_approver</code></td><td>HUMAN · approval</td><td><code>approve.tax_resubmit</code> (HITL)</td><td>finance.approver</td><td><span class="risk r-normal">normal</span></td></tr>
+      </tbody>
+    </table>
+    <p style="font-size:12px;color:var(--muted);margin:8px 0 0">15 persona (14 system + 1 human). Bootstrap đăng ký qua <code>capabilities</code>; archetype được <strong>suy ra từ capability</strong> qua <code>persona_registry</code> (ưu tiên capability_id › op_kind › archetype), family suy tiếp từ archetype. UI luôn hiển thị <code>display_name</code> (“An …”), không phải <code>agent_id</code>; tên persona qua review (<code>BANNED_DISPLAY_NAMES</code> + pattern <code>^An [A-Z][a-z]+…$</code>).</p>
+
+    <!-- 4.4 invoke contract + tools + data -->
+    <h3 style="font-size:16px;margin:26px 0 4px">4.4 — Cách một agent chạy: <code>AgentRuntime.invoke</code></h3>
+    <div class="steps">
+      <div class="step"><span class="si">1</span> Resolve invocation_id (deterministic run:task:attempt)</div>
+      <div class="step"><span class="si">2</span> Check idempotency → trả cache nếu đã succeeded</div>
+      <div class="step"><span class="si">3</span> Validate input schema</div>
+      <div class="step gate"><span class="si">4</span> Policy gate (nếu risk ∈ {sensitive, risky_action})</div>
+      <div class="step gate"><span class="si">5</span> Pre-action audit + idempotency key (nếu risky_action)</div>
+      <div class="step"><span class="si">6</span> Dispatch qua Adapter Registry</div>
+      <div class="step"><span class="si">7</span> Validate output schema</div>
+      <div class="step"><span class="si">8</span> Persist contributions + handoff</div>
+      <div class="step gate"><span class="si">9</span> Post-action audit</div>
+    </div>
+
+    <div class="twocol" style="grid-template-columns:1fr 1fr;margin-top:16px">
+      <div class="panel">
+        <h4>Tools (MCP-like registry)</h4>
+        <p style="font-size:12px;color:var(--muted);margin:0 0 10px"><code>tools/registry.py</code> — descriptor có name + version + input/output schema + <code>risk_level</code> + <code>delegation_level</code>, validate theo <code>mcp_schema.json</code>.</p>
+        <table style="box-shadow:none;border:0;margin:0">
+          <thead><tr><th>Tool</th><th>Risk</th><th>Delegation</th></tr></thead>
+          <tbody>
+            <tr><td><code>http_fetch</code></td><td><span class="risk r-sensitive">medium</span></td><td>L1</td></tr>
+            <tr><td><code>db_query</code></td><td><span class="risk r-sensitive">medium</span></td><td>L1</td></tr>
+            <tr><td><code>redact_text</code></td><td><span class="risk r-normal">low</span></td><td>L0</td></tr>
+          </tbody>
+        </table>
+        <p style="font-size:11.5px;color:var(--muted);margin:10px 0 0"><b>Activities</b> (biên I/O, Temporal): <code>data</code> · <code>governance</code> (policy_evaluate) · <code>live_fetch</code> · <code>recording_fetch</code> · <code>tax</code>.</p>
+      </div>
+      <div class="panel">
+        <h4>Data contract (typed I/O)</h4>
+        <div class="op" style="margin-bottom:8px"><b>AgentContext</b><span>run_id · task_id · workflow_id · capability · roles[] · actor · invocation_id · attempt · policy_context · schema_refs · workspace · <b>tenant_id</b></span></div>
+        <div class="op"><b>AgentResult</b><span>status (succeeded/failed/skipped/waiting/blocked) · outputs · evidence_refs[] · handoff_message · error_code/detail · <b>output_hash</b></span></div>
+        <p style="font-size:11.5px;color:var(--muted);margin:10px 0 0">Frozen per-invocation context; output_hash để idempotency &amp; audit. Schema validate cả input lẫn output (bước 3 &amp; 7).</p>
+      </div>
+    </div>
+
+    <!-- 4.5 archetype catalog -->
+    <h3 style="font-size:16px;margin:26px 0 4px">4.5 — Archetype catalog: vocabulary authoring (14 mẫu) ★</h3>
+    <p class="sec-sub" style="margin-bottom:10px">Đây là cái <strong>user thực sự chọn</strong> để xếp đội. <code>agent_types/__init__.py</code> đăng ký 14 archetype, mỗi cái có <code>config_schema</code> (sinh form UI động), <code>input_schema</code>, <code>output_schema</code>, <code>category</code> (1 trong 7 Phòng), <code>execution_mode</code> (deterministic/llm/conditional) và <code>delegation_level</code> (CASAN L0–L5 — càng cao càng tự chủ/rủi ro). Pill dưới mỗi mẫu là Phòng·delegation.</p>
+    <div class="arche">
+      <div class="atile"><b>form_upload<span class="dl">ingest·L0</span></b><p>Nhận file từ người dùng → file_path</p></div>
+      <div class="atile"><b>fetch<span class="dl">ingest·L0</span></b><p>Thu thập dữ liệu từ portal qua browser-recording</p></div>
+      <div class="atile"><b>detect<span class="dl">assess·L0</span></b><p>Phát hiện bất thường (gap/logic_error/unissued)</p></div>
+      <div class="atile"><b>mapping<span class="dl">transform·L1</span></b><p>Ánh xạ cột → schema (AI/heuristic)</p></div>
+      <div class="atile"><b>narrative<span class="dl">output·L1</span></b><p>Tường thuật/diễn giải AI (người review)</p></div>
+      <div class="atile"><b>reconcile<span class="dl">assess·L2</span></b><p>Đối soát 2 nguồn + tolerance</p></div>
+      <div class="atile"><b>approval<span class="dl">govern·L2</span></b><p>Cổng phê duyệt của người (HITL)</p></div>
+      <div class="atile"><b>transform<span class="dl">transform·L3</span></b><p>Lọc/group/sum/chuẩn hoá DataFrame</p></div>
+      <div class="atile"><b>report<span class="dl">output·L3</span></b><p>Xuất báo cáo Excel/PDF</p></div>
+      <div class="atile"><b>action<span class="dl">decide·L3</span></b><p>Hành động ngoài (resubmit/api_call/webhook)</p></div>
+      <div class="atile"><b>notify<span class="dl">output·L3</span></b><p>Thông báo FPTChat/email/webhook</p></div>
+      <div class="atile"><b>db_insert<span class="dl">output·L3</span></b><p>Lưu kết quả vào Database (ghi bảng)</p></div>
+      <div class="atile"><b>sentinel<span class="dl">monitor·L4</span></b><p>Giám sát liên tục + tự khắc phục</p></div>
+      <div class="atile"><b>evaluator<span class="dl">assess·L4</span></b><p>Đánh giá chất lượng (llm_judge/golden/rule)</p></div>
+    </div>
+    <p style="font-size:12px;color:var(--muted);margin:8px 0 0">Registry là dict cố định in-memory (<code>_AGENT_TYPES</code>), nạp lúc import. 14 archetype xếp vào <strong>7 Phòng (category)</strong>: ingest · transform · assess · decide · output · govern · monitor — đây là hệ phân cấp <em>Phòng → Tổ (archetype) → Nhân viên (persona)</em> dựng nên trang “Nhân sự Agent” (§07). LLM compose team chỉ chọn trong catalog này; khi cần mẫu chưa có → đẩy vào hàng đợi <code>new_types_needed</code> (xem §05.4).</p>
+
+    <div class="note"><b>Quan hệ tổng:</b> một <em>Agent (persona)</em> mang một <em>kind/family</em> (governance) + map về một <em>archetype</em> (authoring) + một hoặc nhiều <em>capability</em>; khi chạy nó nhận <em>Data</em> (AgentContext) → đi qua <em>invoke</em> (idempotency + policy + audit) → adapter thực thi bằng <em>Operations</em> (nếu là agent-spec) hoặc gọi <em>Tools/Activities</em> → trả <em>Data</em> (AgentResult). Governance &amp; tenant kẹp ở mọi bước.</div>
+  </section>
+
+  <!-- ===================== 05 AUTHORING & ONBOARDING ===================== -->
+  <section class="sec" id="authoring">
+    <h2>05 — Authoring journey &amp; onboarding ★</h2>
+    <div class="sec-title">Từ yêu cầu → chọn agent → workflow của bạn</div>
+    <p class="sec-sub">Đây là “cửa trước” của platform. User không code: upload tài liệu, hệ thống đề xuất đội agent (theo archetype), user tinh chỉnh bằng chat + form, trial rồi activate. Mục này cũng chỉ ra cách <strong>onboard một archetype / tool / domain-pack mới</strong> và những chỗ còn hở.</p>
+
+    <!-- 5.1 user journey -->
+    <h3 style="font-size:16px;margin:8px 0 6px">5.1 — Hành trình tạo team (FSM 5 phase)</h3>
+    <div class="pipe auth">
+      <div class="stage"><span class="sn">1</span><h5>Recruit</h5><span class="mod">POST /from-requirement</span><p><span class="who">👤</span> Đặt tên team + upload .docx/.pdf<br><span class="who">⚙</span> parse → <code>analyze_requirement</code> (LLM) → <code>analysis</code> + detect portal</p></div>
+      <div class="stage"><span class="sn">2</span><h5>Propose</h5><span class="mod">POST /{id}/propose</span><p><span class="who">👤</span> Xem đội đề xuất<br><span class="who">⚙</span> composer hợp nhất <code>compose_team_from_analysis</code> → mỗi op qua <code>op_to_agent</code> → <code>team_proposal</code>+<code>current_graph</code>+<code>agent_specs[]</code></p></div>
+      <div class="stage"><span class="sn">3</span><h5>Orchestrate</h5><span class="mod">/{id}/directive · PATCH spec</span><p><span class="who">👤</span> Chat tinh chỉnh: add/remove/reorder agent, sửa spec<br><span class="who">⚙</span> preview diff → approve → commit graph</p></div>
+      <div class="stage"><span class="sn">4</span><h5>Trial</h5><span class="mod">POST /{id}/trial</span><p><span class="who">👤</span> Chạy thử<br><span class="who">⚙</span> two-mode honest trial: <code>sample</code> (synth fixture) + <code>real</code> (replay recording thật) → bảng pass/fail acceptance, green per-mode</p></div>
+      <div class="stage"><span class="sn">5</span><h5>Activate</h5><span class="mod">POST /{id}/activate</span><p><span class="who">👤</span> Đặt lịch + scope<br><span class="who">⚙</span> validate graph + <code>validate_spec_dag</code> → <code>build_workflow_definition</code> → schedule</p></div>
+    </div>
+    <p style="font-size:12px;color:var(--muted);margin:10px 0 0"><b>Session state</b> (<code>team_sessions</code> JSONB): <code>phase</code>, <code>analysis</code>, <code>team_proposal</code>, <code>agent_specs</code>, <code>current_graph</code>, <code>trial_results</code>, <code>activation</code>. UI: wizard <code>TeamCreation.tsx</code> + reducer <code>draftReducer.ts</code> (<code>DraftState</code> = SoT durable duy nhất, pure reducer). <code>furthestPhase</code> mở khoá tab theo high-water; <code>proposeStale</code> + trial-green reset khi sửa step sớm.</p>
+
+    <div class="note gov"><b>“Cổng vào” — Intake Mapping Layer (DEFAULT-ON, opt-out).</b> Flag <code>intake.structured</code> nay bật mặc định: front-door chuẩn của teams/new là luồng <em>structured intake</em> <code>extract → map → confirm → build</code> (<code>routes_intake.py</code> + <code>ai/intake_schema.py</code>), <strong>LLM chỉ trích xuất vào schema cố định</strong> (không free-compose), user confirm/override rồi build deterministic. Một tenant vẫn có thể flip OFF về wizard cũ. <code>teams.publish_gate</code> (đòi Mode-B trial green trước publish) vẫn DEFAULT-OFF, opt-in. Bỏ hẳn fork <code>entryMode</code> — step 1 nhận đồng thời mô tả + upload (<code>Step1InputType</code> chỉ là tag telemetry).</div>
+
+    <!-- 5.2 data contract anatomy -->
+    <h3 style="font-size:16px;margin:30px 0 6px">5.2 — Data contract: giải phẫu một <code>agent_spec</code></h3>
+    <div class="twocol" style="grid-template-columns:1.25fr 1fr">
+      <div>
+        <div class="anat">
+<span class="k">agent_id</span>: <span class="t">"reconcile_bi_cqt_v1"</span>   <span class="c"># ^[a-z][a-z0-9_]*$</span>
+<span class="k">name</span>: <span class="t">"An Hoa"</span>
+<span class="k">archetype</span>: <span class="t">"reconcile"</span>          <span class="c"># 1 trong catalog §4.5</span>
+<span class="k">mission</span>: <span class="t">"Đối soát BI ↔ CQT"</span>
+<span class="k">inputs</span>: [
+  { name, <span class="t">type</span>, source: <span class="t">user|agent|fetch|upload|const</span>,
+    constraint, <span class="k">schema</span>:{col→dtype} }    <span class="c"># typed IO</span>
+]
+<span class="k">outputs</span>: [ { name, type, <span class="k">schema</span>:{txn_id:<span class="t">string</span>,
+                       amount:<span class="t">"decimal(18,2)"</span>} } ]
+<span class="k">operations</span>: [ { id, kind, params, input_ref, source_br } ]
+<span class="k">iteration</span>: { over, as, bind_session_by }  <span class="c"># foreach</span>
+<span class="k">acceptance_criteria</span>: [ { id, kind, expect, source_br } ]
+<span class="k">code_gen</span>: { escape_hatch:<span class="t">false</span>, custom_python }
+<span class="k">provenance</span>: { source_br[], generated_by, confidence }
+<span class="k">version</span>, <span class="k">code_hash</span>                  <span class="c"># additionalProperties:false</span>
+        </div>
+      </div>
+      <div>
+        <div class="panel" style="margin:0 0 12px">
+          <h4>Type-check khi nối agent</h4>
+          <p style="font-size:12px;color:var(--muted);margin:0"><code>dag_validator</code> cho mỗi cạnh A→B: chặn orphan edge, kiểm <em>outputs(A) phủ inputs(B)</em> (gộp fan-in, so base-type, <code>string</code> = universal sink), gợi ý chèn <code>mapping</code> transform khi lệch. Lỗi → <code>GRAPH_INVALID</code> (422, không 500).</p>
+        </div>
+        <div class="note warn" style="margin:0"><b>Caveat fail-open:</b> chỉ assert phần <em>đã khai báo</em>. Spec sinh ở mock-path thường output untyped (không có per-column <code>schema</code>) → type-check qua một cách vô hại. Chỉ “cắn” khi schema được khai báo tường minh (LLM-path hoặc cột <code>cast</code>-pinned).</div>
+      </div>
+    </div>
+    <p style="font-size:12px;color:var(--muted);margin:8px 0 0"><b>acceptance kinds</b>: <code>output_schema · no_nulls · invariant · row_count · value_range · custom</code>. Bốn kind giữa BẮT BUỘC kèm predicate <code>expr:</code> (qua ExprEngine) nếu không sẽ bị coi là vi phạm; <code>custom</code> không expr = advisory. <b>BR-coverage</b>: mọi <code>provenance.source_br</code> phải được phủ bởi ít nhất một acceptance — nếu thiếu, <code>validate_agent_spec</code> reject fail-closed.</p>
+
+    <!-- 5.3 where the user picks/edits -->
+    <h3 style="font-size:16px;margin:30px 0 6px">5.3 — User chọn/sửa agent ở đâu — MỘT shared op-chain editor</h3>
+    <div class="note"><b>Op-chain (“Các bước xử lý”) sửa qua MỘT presentational core duy nhất</b> <code>OpChainEditorCore.tsx</code> + thin Container theo step (<code>IntakeOpChainContainer</code> ở Phân tích/intake; <code>AgentOpChainContainer</code> ở Đặc tả per-agent). Shape-map op ↔ friendly verb sống ở MỘT adapter <code>agentOpAdapter.ts</code>; editability gate bằng <strong>deepEqual round-trip toàn-<code>params</code></strong> (không field-whitelist) → khác biệt dù nhỏ ⇒ read-only, không silent-edit. (Sự cố gốc: ba editor per-step khác nhau — nay hợp nhất.)</div>
+    <div class="clusters">
+      <div class="cluster c-ai"><div class="ch"><div class="ic">💬</div><div><h4>Chat directive</h4><div class="cp">cách chính để đổi đội</div></div></div><div class="cb" style="display:block"><p style="margin:0;font-size:12px;color:var(--muted)">Archetype do AI gán (badge màu, <em>không</em> có picker). User gõ “thêm agent fetch CQT” / “bỏ …” → directive → preview diff → approve/undo. Swap type = remove + add. <code>decompose</code> tách 1 agent → N theo entity.</p></div></div>
+      <div class="cluster c-fid"><div class="ch"><div class="ic">✎</div><div><h4>No-typing builders (intake)</h4><div class="cp">sửa op không cần gõ công thức</div></div></div><div class="cb" style="display:block"><p style="margin:0;font-size:12px;color:var(--muted)">3 builder anh em trên cùng core: <b>Lọc dòng</b> (<code>FilterPicker</code>→<code>transform</code>/keep_rows), <b>Tạo cột</b> (<code>DerivePicker</code>→<code>derive_column</code>), <b>Chuẩn hoá/làm sạch cột</b> (<code>NormalizePicker</code>→<code>transform</code>/normalize: trim/HOA-thường/bỏ nháy/ngày…). Deterministic, map-or-refuse, không LLM.</p></div></div>
+      <div class="cluster c-fid"><div class="ch"><div class="ic">✎</div><div><h4>Agent Spec form</h4><div class="cp">sửa data contract</div></div></div><div class="cb" style="display:block"><p style="margin:0;font-size:12px;color:var(--muted)"><code>AgentSpecForm</code> (tab “Đặc tả”): sửa name/mission, <b>inputs/outputs</b>, <b>operations</b> qua <code>AgentOpChainContainer</code> (chỉ ops của đúng agent đó), <b>acceptance</b>. Field kỹ thuật trong “nâng cao”. Save → <code>PATCH …/spec</code>, 422 fail-closed.</p></div></div>
+      <div class="cluster c-ops"><div class="ch"><div class="ic">🧩</div><div><h4>Builder (drag-drop)</h4><div class="cp">surface phụ</div></div></div><div class="cb" style="display:block"><p style="margin:0;font-size:12px;color:var(--muted)">3-panel ReactFlow (@xyflow): kéo step-type/agent, nối node, validate, dry-run, publish. Config form sinh từ <code>config_schema</code> của archetype. <code>routes_builder_v3</code> copilot là LLM-path thật (planner+critic, auto-mock khi không key).</p></div></div>
+    </div>
+
+    <!-- 5.4 onboarding lanes -->
+    <h3 style="font-size:16px;margin:30px 0 6px">5.4 — Onboard mới: 3 lane (archetype · tool · domain-pack)</h3>
+    <div class="lanes">
+      <div class="lane">
+        <div class="lh">🅰 Agent-type mới <span class="badge b-warn">partial</span></div>
+        <div class="lb"><ol>
+          <li>LLM compose không map được → phát <code>new_types_needed[]</code></li>
+          <li><code>propose_type()</code> → hàng đợi <code>data/agent_type_proposals.json</code> (pending)</li>
+          <li>Human review → <code>approve_proposal()</code> (force L1) hoặc <code>reject</code></li>
+          <li>Approve → <code>register_type()</code> vào <code>_AGENT_TYPES</code> → dùng được</li>
+        </ol></div>
+      </div>
+      <div class="lane">
+        <div class="lh">🅱 Tool mới (MCP) <span class="badge b-warn">partial</span></div>
+        <div class="lb"><ol>
+          <li>Khai <code>ToolDescriptor</code>: name + version + input/output schema + <code>risk_level</code> + <code>delegation_level</code></li>
+          <li><code>registry.register()</code> → <code>validate()</code> theo <code>mcp_schema.json</code> (additionalProperties:false)</li>
+          <li>Discovery: <code>list_tools</code> / <code>emit_descriptors_json</code> (cho LLM)</li>
+          <li>Builtin: <code>http_fetch · db_query · redact_text</code></li>
+        </ol></div>
+      </div>
+      <div class="lane">
+        <div class="lh">🅲 Domain-pack mới <span class="badge b-ok">scaffold thật</span></div>
+        <div class="lb"><ol>
+          <li><code>agentops-pack scaffold</code> → ghi <code>pack.json</code> + stub detectors/transformers/reports</li>
+          <li>Điền <code>DomainPack</code>: redactor, templates, detectors, rbac_roles…</li>
+          <li><code>validate_pack</code> (template theo <code>workflow-dsl.v1.json</code>; redactor cần patterns/entity_types)</li>
+          <li>Lifecycle: draft → testing → review → published</li>
+        </ol></div>
+      </div>
+    </div>
+    <p style="font-size:12px;color:var(--muted);margin:10px 0 0"><b>Pipeline onboarding tài liệu</b> (<code>onboarding/</code>, 11 endpoint, DB-backed): <code>doc_parser → data_analyzer → pack_suggester → skeleton_generator → redaction_suggester → eval_set_generator → workflow_draft_generator → review_gate</code>. <code>review_gate</code> approve/reject gated <code>platform.admin</code> = cổng người duyệt. Hiện chạy bằng <em>heuristic</em> (các claim LLM trong docstring là dự kiến).</p>
+
+    <!-- 5.5 honest gaps -->
+    <h3 style="font-size:16px;margin:30px 0 6px">5.5 — Còn thiếu gì (gaps trung thực từ source)</h3>
+    <ul class="gaps">
+      <li><span class="tag tag-done">DONE</span><div><b>Agent-type proposal API + UI — shipped.</b> <code>routes_agent_type_proposals.py</code> (list/propose/approve/reject, RBAC + tenant-scoped, <code>approve</code> register=True) + trang <code>AgentTypeProposals.tsx</code> (<code>/agent-type-proposals</code>). Reviewer onboard archetype mới end-to-end. <em>(authoring-loop Phase-1/2)</em></div></li>
+      <li><span class="tag tag-done">DONE</span><div><b>Tool registry exposed + binding — shipped.</b> Catalog qua MCP <code>POST /v1/mcp</code> <code>tools/list</code> + REST <code>GET /v1/tools</code>; <code>allowed_tools</code> trên agent_spec (inherit theo archetype) với gate deny-by-default <code>tools/binding.py</code>; UI <code>ToolPicker.tsx</code> trong authoring. <em>(authoring-loop Phase-1/2)</em></div></li>
+      <li><span class="tag tag-done">DONE</span><div><b>Builder v3 copilot là LLM-path thật.</b> <code>ai/builder_copilot.py</code>: planner + critic qua <code>gateway.call_tool</code> (redact→tool→unredact) + <code>PlannerExecutorCritic</code>; critic reject ⇒ cycle 2 + <code>critique.reasons</code> ra reply; auto-mock khi không key; fail-closed trên leftover sentinel. <em>(closeout Item A)</em></div></li>
+      <li><span class="tag tag-done">DONE</span><div><b>Data-contract enforcement có sẵn.</b> Inference mở rộng (merge/aggregate/report, sound) + cờ <code>strict_outputs</code> (<code>ERR_UNTYPED_OUTPUT</code>) trong <code>validate_spec_dag</code>, wire <code>activate_flow</code> từ config — <strong>default OFF</strong>, bật per-tenant sau khi đo coverage. <em>(closeout Item B; fetch deferred vì executor không guarantee cột)</em></div></li>
+      <li><span class="tag tag-done">DONE</span><div><b>Pack submit-for-review đã persist.</b> Bảng <code>domain_pack_review</code> + router thật (submit/queue/approve/reject, auth+tenant) + CLI POST manifest (fail-loud, không print success giả). <em>(closeout Item D)</em></div></li>
+      <li><span class="tag tag-done">DONE</span><div><b>Onboarding analyzers LLM-back.</b> <code>data_analyzer.enrich_profile</code> + <code>skeleton_generator</code> qua <code>LLMService</code>/gateway (augment-not-override regex PII, set <code>inferred_vertical</code>, redact sample) + fallback heuristic; <code>doc_parser</code> đã nối route từ trước. <em>(closeout Item C)</em></div></li>
+    </ul>
+    <div class="note"><b>Hệ quả định hướng:</b> toàn bộ §5.5 đã đóng (closeout spec <a href="../specs/architecture-honest-gaps-closeout.html">architecture-honest-gaps-closeout.html</a>, 4 MR). Việc còn lại mang tính vận hành: bật <code>strict_outputs</code> per-tenant sau khi đo coverage schema; cấu hình Anthropic key để các LLM-path (builder-v3, onboarding) chạy thật thay vì mock; fetch-output typing nếu sau muốn ép contract qua biên fetch.</div>
+  </section>
+
+  <!-- ===================== 06 FIDELITY ===================== -->
+  <section class="sec" id="fidelity">
+    <h2>06 — Agent-fidelity loop <span class="badge b-ok">CORE · shipped · live-verified</span></h2>
+    <div class="sec-title">Capture → Execute → Verify → Edit → Activate</div>
+    <p class="sec-sub">Vòng lặp lõi đảm bảo agent “đúng như tả”. Trial chạy <strong>cùng interpreter như production</strong> trên fixture tổng hợp; không bao giờ silent-green. Spec đầy đủ: <a href="../specs/agent-fidelity-capture-execute-verify.html">specs/agent-fidelity-capture-execute-verify.html</a>.</p>
+
+    <div class="pipe">
+      <div class="stage"><span class="sn">1</span><h5>CAPTURE</h5><span class="mod">compose_team_from_analysis → op_to_agent</span><p>Analysis → canonical op-chain → MỖI op qua <code>op_to_agent</code> (1 path cho cả intake + classic) → <code>validate_agent_spec</code> fail-closed, BR-coverage → provenance + code_hash. <code>spec_generator</code> LLM-free-decompose đã retire (chỉ còn ở test).</p></div>
+      <div class="stage"><span class="sn">2</span><h5>EXECUTE</h5><span class="mod">interpreter.run_agent_spec</span><p>Dispatch theo kind qua registry · predicate/derive/acceptance qua expr_engine · fail-closed nếu kind lạ / ref chưa resolve.</p></div>
+      <div class="stage"><span class="sn">3</span><h5>VERIFY</h5><span class="mod">contract_trial_runner + acceptance</span><p>Chạy cùng interpreter trên <code>sample_data</code> synth · đánh giá acceptance_criteria → pass / fail / error / simulated.</p></div>
+      <div class="stage"><span class="sn">4</span><h5>EDIT</h5><span class="mod">directive → spec-path / PATCH</span><p>Sửa <code>operations[op].params</code> / <code>acceptance[id].expect</code> qua chat hoặc Builder form → re-validate fail-closed.</p></div>
+      <div class="stage"><span class="sn">5</span><h5>ACTIVATE</h5><span class="mod">spec_workflow.build_workflow_definition</span><p>Node có spec → step <code>ai_generated</code> · edges → depends_on · dag_validator type-check outputs(A) ⊆ inputs(B).</p></div>
+    </div>
+
+    <div class="twocol">
+      <div class="panel">
+        <h4>Vocabulary — 10 operation kinds</h4>
+        <div class="ops">
+          <div class="op"><b>merge</b><span>Gộp N bảng, khử trùng / join VLOOKUP</span></div>
+          <div class="op"><b>transform</b><span>drop/keep/rename/cast/fill/dedupe/normalize · predicate <code>expr:</code></span></div>
+          <div class="op"><b>reconcile</b><span>Đối soát 2 nguồn → match/missing/mismatch + tolerance</span></div>
+          <div class="op"><b>detect</b><span>checks[{id, predicate, severity}] phát hiện bất thường</span></div>
+          <div class="op"><b>report</b><span>Sinh artifact xlsx/csv/pdf/json</span></div>
+          <div class="op"><b>fetch</b><span>recording/live/upload/api · I/O boundary fail-closed</span></div>
+          <div class="op"><b>aggregate</b><span>group_by + sum/count/mean/min/max/nunique…</span></div>
+          <div class="op"><b>derive_column</b><span>Tạo cột mới từ expr (nối/+/−/×/÷)</span></div>
+          <div class="op"><b>pivot</b><span>pandas pivot_table → cross-tab</span></div>
+          <div class="op"><b>llm_generate</b><span>Sinh nội dung qua LLM (qua gateway redact)</span></div>
+        </div>
+        <p style="font-size:12px;color:var(--muted);margin:12px 0 0">Schema single-source: <code>specs/schemas/operation_kinds.schema.json</code> · dispatch qua registry <code>operations/__init__.py</code> (+ <code>agentic_enrich</code> nội bộ). Intake verb map về op: join/merge→merge · group→aggregate · filter/normalize→transform · derive→derive_column · pivot→pivot · reconcile→reconcile.</p>
+      </div>
+      <div class="panel">
+        <h4>Expression engine <span class="badge b-warn">security-critical</span></h4>
+        <p style="font-size:12.5px;color:var(--muted);margin:0 0 10px"><code>specs/expr_engine.py</code> trên <strong>simpleeval ≥1.0.3</strong> hardened.</p>
+        <div style="display:flex;flex-direction:column;gap:7px">
+          <div class="op"><b>whitelist</b><span>chỉ hàm thuần / deterministic</span></div>
+          <div class="op"><b>limits siết</b><span>power/string/shift/comprehension</span></div>
+          <div class="op"><b>chặn</b><span>import/lambda/dunder/%-format bomb</span></div>
+          <div class="op"><b>ExprError</b><span>chuẩn hoá security/syntax/limit · 56+ test, 100+ vector injection</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="note warn"><b>Code-gen sandbox (gVisor) — <span class="badge b-plan">staged, OFF</span>.</b> Escape hatch cho Python ngoài vocabulary: <code>specs/sandbox.py</code> + <code>infra/codegen-sandbox/</code> (RuntimeClass runsc + deny-all NetworkPolicy). Runner self-check cô lập fail-closed. Flag <code>codegen_sandbox_enabled=False</code> mặc định — hiện <strong>0 agent</strong> dùng code-gen.</div>
+  </section>
+
+  <!-- ===================== 07 CODEBASE ===================== -->
+  <section class="sec" id="codebase">
+    <h2>07 — Codebase architecture</h2>
+    <div class="sec-title">Bản đồ thư mục thực tế → vai trò module</div>
+    <p class="sec-sub">Monorepo: backend Python (<code>services/api</code>, <code>services/runtime</code>, <code>services/domain</code>) + frontend React (<code>services/ui</code>) + hạ tầng (<code>infra/</code>). Dưới đây là các nhánh chính và trách nhiệm.</p>
+
+    <div class="tree">
+      <div class="tgroup">services/ — application monorepo</div>
+
+      <div class="trow"><div class="tpath"><span class="root">services/</span><span class="dir">api/</span></div><div class="tdesc"><b>FastAPI server.</b> ~52 route module: <code>routes_teams*</code> (8: propose/directives/trial/activate/specs/chat/drafts), <code>routes_intake</code> (+ <code>_intake_*</code> helpers), <code>routes_runs_views</code>, <code>routes_sessions</code>, <code>routes_recording*</code>, <code>routes_org_chart</code>, <code>routes_departments</code>, <code>routes_mcp</code>, <code>routes_agent_type_proposals</code>, <code>routes_domain_pack_review</code>, <code>admin/*</code>… + <code>auth.py</code>, <code>config.py</code>, <code>sse_bus.py</code>, <code>app.py</code>.</div></div>
+      <div class="trow"><div class="tpath"><span class="ind">└─ </span><span class="dir">middleware/ · repos/ · data/</span></div><div class="tdesc">Middleware (auth/tenant/observability), repository layer, seed/static data.</div></div>
+
+      <div class="trow"><div class="tpath"><span class="root">services/</span><span class="dir">runtime/</span></div><div class="tdesc"><b>Execution core + subsystems.</b> Temporal worker, browser record/replay, session vault, AI, DB migrations. 64 module top-level + 25 sub-package.</div></div>
+      <div class="trow"><div class="tpath"><span class="ind">├─ </span><span class="dir">specs/ · operations/</span> <span class="leaf">⭐</span></div><div class="tdesc">Agent-fidelity: <code>interpreter</code>, <code>expr_engine</code>, <code>validator</code>, <code>acceptance</code>, <code>trial</code>, <code>sandbox</code>, <code>dag_validator</code>, <code>spec_workflow</code> + 10 op kinds.</div></div>
+      <div class="trow"><div class="tpath"><span class="ind">├─ </span><span class="dir">ai/ · agent_types/</span></div><div class="tdesc"><code>llm_service</code>, <code>redactor</code>, <code>team_compose</code>+<code>_agent_factory.op_to_agent</code> (composer hợp nhất), <code>intake_schema</code>+<code>work_chain</code>, <code>persona_registry</code>, directive engine, narratives, activate_flow · archetype registry (14) + <code>category_labels</code>/<code>archetype_store</code>.</div></div>
+      <div class="trow"><div class="tpath"><span class="ind">├─ </span><span class="dir">agents/ · knowledge/ · memory/</span></div><div class="tdesc">Persona registry + bootstrap (archetype, không còn AgentKind) · RAG (embedding/retrieve/ingest/citations, pgvector live) · typed agent memory (TTL+cap).</div></div>
+      <div class="trow"><div class="tpath"><span class="ind">├─ </span><span class="dir">governance/ · eu_ai_act/ · cross_domain/</span></div><div class="tdesc">Policy engine + DSL/registry · EU AI Act controls · orchestrate đa domain-pack (resolver, RBAC, audit aggregator).</div></div>
+      <div class="trow"><div class="tpath"><span class="ind">├─ </span><span class="dir">cost_optimization/ · self_healing/ · finetuning/ · analytics/ · perf/</span></div><div class="tdesc">token_budget/context_compressor/adaptive_router · anomaly/failover/rollback <span class="badge b-plan">scaffold</span> · dataset builder · bottleneck/goals/value · benchmark/dual-write.</div></div>
+      <div class="trow"><div class="tpath"><span class="ind">├─ </span><span class="dir">scoring/ <span class="badge b-ok">mới</span></span></div><div class="tdesc">Conversation/Document QA scoring: rubric (config-driven, deduction+violations) · evaluate (LLM-judge) · aggregate (deterministic, điểm-liệt) · conversation (analyzer + auto-pass gating theo last-speaker/customer-provided) · images (vision, toggle) · pipeline/fetch/report/sink. Rubric = DATA, không hardcode use-case.</div></div>
+      <div class="trow"><div class="tpath"><span class="ind">├─ </span><span class="dir">metrics/ · price_crawler/ · social_connector/ · agent_types/ · tools/ <span class="badge b-plan">mới</span></span></div><div class="tdesc">value/ROI metrics · price-intelligence crawler (W5) · marketing social-publish connector (W6) · agent-type config-schema registry (dynamic UI form) · MCP-like tool protocol (registry/sandbox/descriptors, WS 2.5).</div></div>
+      <div class="trow"><div class="tpath"><span class="ind">└─ </span><span class="leaf">executor.py · workflow.py · dsl.py · dag_scheduler.py · store.py · session_vault.py · recording_engine.py · replay_engine.py · keycloak_client.py · migrations_*.py</span></div><div class="tdesc">Engine top-level: in-proc + Temporal executor, DSL, scheduler, Postgres store, Fernet vault, browser record/replay, per-chain Keycloak client, DB migrations.</div></div>
+
+      <div class="trow"><div class="tpath"><span class="root">services/</span><span class="dir">ui/</span><span class="leaf">src/pages-next/</span></div><div class="tdesc"><b>React 19 + Vite + Tailwind frontend.</b> Pages: <code>Dashboard</code>, <code>Teams</code>+<code>teamCreation/</code> (24 file: <code>OpChainEditorCore</code>, containers, pickers), <code>Runs</code>+<code>RunDetail</code>, <code>Sessions</code>, <code>Approvals</code>, <code>HumanTasks</code>, <code>AuditTimeline</code>, <code>Builder</code>, <code>ValueDashboard</code>, <code>AgentCatalog</code>, <code>AgentOrg</code> (★ “Nhân sự Agent” org-chart Phòng→Tổ→Nhân viên), <code>AgentTypeProposals</code>, <code>Templates</code>, <code>Settings</code> + <code>admin/ · insights/ · marketplace/ · onboarding/ · diagnostic/</code>.</div></div>
+
+      <div class="trow"><div class="tpath"><span class="root">services/</span><span class="dir">domain/</span></div><div class="tdesc"><b>Domain reference logic (off-path).</b> 12 pack: <code>tax_reconciliation/</code>, <code>bank_reconciliation/</code>, <code>hr_recruitment/</code>, <code>hr_payroll/</code>, <code>hr_performance/</code>, <code>cross_domain_demo/</code>, 5× <code>longchau_*</code> (tax/revenue_cogs/ewallet/cod_gsm/cash), <code>_template/</code> — tham chiếu, KHÔNG nằm trên đường execute.</div></div>
+      <div class="trow"><div class="tpath"><span class="root">services/</span><span class="dir">sdk/ · integrations/ · marketplace/ · notifications/ · iso42001/</span></div><div class="tdesc">SDK domain-pack · fptchat integration · marketplace store/seed · notifications · ISO 42001 operations.</div></div>
+      <div class="trow"><div class="tpath"><span class="root">services/</span><span class="dir">tests/</span></div><div class="tdesc">Backend tests: <code>contract/</code>, <code>uat/</code>, <code>security/</code> (prompt-injection/ATLAS), <code>eval_corpus/</code>, fixtures. Marker-gated (real/network/requires_pgvector…).</div></div>
+
+      <div class="tgroup">infra/ — hạ tầng &amp; deploy</div>
+      <div class="trow"><div class="tpath"><span class="root">infra/</span><span class="dir">helm/</span></div><div class="tdesc">Helm charts: <code>agentops-api/ui/worker</code>, <code>agentops-codegen-sandbox</code>, <code>bootstrap/</code> (install-all.sh) + <code>regions/</code>.</div></div>
+      <div class="trow"><div class="tpath"><span class="root">infra/</span><span class="dir">kind/ · keycloak/ · postgres/ · redis/ · temporal/ · minio/ · browser-worker/ · codegen-sandbox/</span></div><div class="tdesc">kind cluster config · Keycloak realm · backing service manifests · browser worker image · gVisor sandbox.</div></div>
+      <div class="trow"><div class="tpath"><span class="root">scripts/ · docs/</span></div><div class="tdesc"><code>deploy-fast.sh</code> / <code>deploy.sh</code> / lint guardrails · specs/ADR/architecture/runbook/conventions.</div></div>
+    </div>
+  </section>
+
+  <!-- ===================== 08 ENGINE + DATA ===================== -->
+  <section class="sec" id="engine">
+    <h2>08 — Execution engine &amp; data model</h2>
+    <div class="sec-title">Cách workflow chạy &amp; lưu trạng thái</div>
+
+    <div class="twocol" style="grid-template-columns:1fr 1fr">
+      <div class="panel">
+        <h4>Engine</h4>
+        <table style="box-shadow:none;border:0;margin:0">
+          <tr><td><code>dsl.py</code></td><td>WorkflowDefinition/Step (Pydantic); validate depends_on (dangling + cycle Kahn).</td></tr>
+          <tr><td><code>executor.py</code></td><td>In-process runner; chọn <code>_run_linear</code> hoặc <code>_run_dag</code> theo <code>has_depends_on</code>; nhánh <code>ai_generated</code> → interpreter. Approval = pause + signal-wait.</td></tr>
+          <tr><td><code>workflow.py</code></td><td>Temporal deterministic (queue <code>agentops-default</code>) + <strong>parallel frontier</strong> <code>_run_frontier</code> (<code>asyncio.gather</code> trên frontier <code>depends_on</code>, gate <code>patched("intra-run-parallel-frontier-v1")</code>, default-ON); barrier (approval/governance_gate/risky) chạy tuần tự sau mỗi batch; merge theo thứ tự mảng (deterministic).</td></tr>
+          <tr><td><code>dag_scheduler.py</code></td><td>Topo-sort (Kahn) + <code>asyncio.wait(FIRST_COMPLETED)</code> cho in-proc executor; step không <code>depends_on</code> → linear chain (backward-compat).</td></tr>
+          <tr><td><code>store.py</code></td><td>Postgres persistence (singleton factory) qua psycopg3 connection pool (<code>db_pool.py</code>: auto-fallback + kill-switch); RLock process-wide đã gỡ.</td></tr>
+        </table>
+      </div>
+      <div class="panel">
+        <h4>Bảng chính (Postgres · <code>runtime/migrations/*</code>)</h4>
+        <table style="box-shadow:none;border:0;margin:0">
+          <tr><td><b>Thực thi</b></td><td><code>runs</code>, <code>run_steps</code>, <code>approvals</code>, <code>artifacts</code>, <code>audit_events</code>, <code>contributions</code>, <code>handoff_events</code>, <code>idempotency_keys</code></td></tr>
+          <tr><td><b>AI team</b></td><td><code>team_sessions</code> (JSONB: analysis, team_proposal, current_graph, <code>agent_specs[]</code>), <code>workflows</code>/<code>workflow_versions</code>/<code>workflow_schedules</code></td></tr>
+          <tr><td><b>Agent</b></td><td><code>agents</code> (cột <code>archetype</code>, đổi tên từ <code>kind</code>), <code>capabilities</code>, <code>agent_capabilities</code>, <code>agent_invocations</code>, <code>policy_decisions</code>, <code>agent_memory</code> (embedding), <code>agent_type_proposals</code></td></tr>
+          <tr><td><b>Browser</b></td><td><code>sessions</code> (vault Fernet), <code>session_agent_binding</code>, <code>portal_catalog</code>, recordings</td></tr>
+          <tr><td><b>Knowledge</b></td><td><code>kb_collection</code>/<code>kb_document</code>/<code>kb_chunk</code> (pgvector 0.8.2 HNSW, dim 768 · <span class="badge b-ok">LIVE</span>), <code>domain_packs</code>, <code>domain_pack_review</code></td></tr>
+        </table>
+      </div>
+    </div>
+    <div class="note"><b>Integrity tầng schema (DONE · MR !46–!50).</b> <code>tenant_id</code> nay là cột thật trên toàn operational/audit core (runs, tasks, policy_decisions, objectives, bottleneck_snapshots, agent_invocations, contributions, handoff_events). FK thực thi: <code>runs.workflow_id→workflows</code> (RESTRICT), <code>agent_invocations.run_id→runs</code> (SET NULL)/<code>.agent_id→agents</code> (RESTRICT), <code>contributions.run_id→runs</code> (SET NULL). Status CHECK trên runs/run_steps/approvals/agents/ai_invocations. Đầy đủ ERD + findings: <a href="data-architecture-review.html">data-architecture-review.html</a>.</div>
+  </section>
+
+  <!-- ===================== 09 DEPLOY ===================== -->
+  <section class="sec" id="deploy">
+    <h2>09 — Hạ tầng &amp; deploy</h2>
+    <div class="sec-title">Topology Kubernetes (local kind) &amp; deploy targets</div>
+    <p class="sec-sub">Hai namespace: app (<code>ho-agentops</code>) và backing services (<code>ho-agentops-infra</code>). Ingress nginx route <code>agentops.test</code>. Deploy nhanh qua <code>scripts/deploy-fast.sh</code> (~60s) hoặc <code>install-all.sh</code> idempotent.</p>
+
+    <div class="deploy">
+      <div class="ingress"><b>ingress-nginx</b> · <span>agentops.test &nbsp;+&nbsp; s3.agentops.test &nbsp;→&nbsp; TLS · Keycloak JWT</span></div>
+      <div class="conn" style="height:24px"><div class="line"></div></div>
+
+      <div class="nsrow">
+        <div class="ns">
+          <div class="nsh"><span class="k">NS</span> ho-agentops &nbsp;<span style="color:var(--muted);font-weight:400">(app)</span></div>
+          <div class="pods">
+            <div class="pod"><span class="rep">×1</span><b>agentops-api</b><span>FastAPI · SSE-constraint (pin ×1)</span></div>
+            <div class="pod"><span class="rep">×1</span><b>agentops-ui</b><span>SPA static</span></div>
+            <div class="pod"><span class="rep">×1</span><b>agentops-worker</b><span>Temporal worker</span></div>
+            <div class="pod"><span class="rep">×1</span><b>worker-browser</b><span>Playwright run-server pool :9333</span></div>
+          </div>
+        </div>
+        <div class="ns">
+          <div class="nsh"><span class="k">NS</span> ho-agentops-infra &nbsp;<span style="color:var(--muted);font-weight:400">(backing)</span></div>
+          <div class="pods">
+            <div class="pod"><b>PostgreSQL</b><span>16.4 + pgvector 0.8.2</span></div>
+            <div class="pod"><b>Keycloak</b><span>:8080 · realm ho-agentops</span></div>
+            <div class="pod"><b>Temporal</b><span>:7233 · Cassandra</span></div>
+            <div class="pod"><b>MinIO</b><span>:9000 · S3</span></div>
+            <div class="pod"><b>Redis</b><span>:6379</span></div>
+            <div class="pod"><b>OTEL</b><span>:4317</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div style="font-size:11.5px;color:var(--muted);margin:16px 0 4px;font-weight:600;letter-spacing:.04em;text-transform:uppercase">Deploy targets (values-*.yaml)</div>
+      <div class="targets">
+        <div class="target"><b>FPT Cloud</b><span>managed · VN data-residency</span></div>
+        <div class="target"><b>FPT AI Factory</b><span>LLM nội bộ</span></div>
+        <div class="target"><b>On-Prem</b><span>air-gapped · vLLM/Ollama</span></div>
+        <div class="target"><b>AWS Bedrock</b><span>hyperscaler</span></div>
+        <div class="target"><b>GCP VertexAI</b><span>hyperscaler</span></div>
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);margin-top:10px">Region overlays: VN (primary, HCM) · EU (GDPR) · US (SOC2) · JP (APPI).</div>
+    </div>
+    <div class="note"><b>Postgres data-layer.</b> Custom image <code>agentops/postgresql-pgvector:16.4-pgvector0.8.2</code> (FROM Bitnami PG 16.4 + pgvector 0.8.2) — <code>CREATE EXTENSION IF NOT EXISTS vector</code> chạy lúc init. <b>pgvector</b> nay <span class="badge b-ok">ĐÃ BẬT</span> (knowledge-layer HNSW, dim 768 config-driven) theo <a href="../specs/pgvector-image-enablement.html">pgvector-image-enablement spec</a> — self-hosted dùng custom image; managed (RDS/CloudSQL) dùng native extension. App dùng psycopg3 connection pool (<code>db_pool.py</code>, min 1/max 10/timeout 10s) với auto-fallback direct-connect + kill-switch <code>AGENTOPS_DB_POOL_ENABLED</code>.</div>
+  </section>
+
+  <!-- ===================== 10 TENANCY ===================== -->
+  <section class="sec" id="tenancy">
+    <h2>10 — Multi-tenant &amp; bảo mật</h2>
+    <div class="sec-title">Tenant là ranh giới cứng</div>
+
+    <div class="note gov"><b>Tenant = claim <code>chain</code> trong JWT (từ Keycloak), KHÔNG phải input FE.</b> <code>tenant_of(principal)</code> fail-closed (không username fallback). API ghi đè mọi <code>chain</code> FE gửi bằng giá trị từ identity (server-authoritative). FPTShop &amp; Long Châu là pháp nhân độc lập, isolation cứng.</div>
+
+    <div class="note gov"><b>Isolation nay là SCHEMA INVARIANT (DONE · MR !46–!49), không chỉ per-handler.</b> Cột <code>tenant_id</code> trên toàn operational/audit core (runs, tasks, policy_decisions, objectives, bottleneck_snapshots, agent_invocations, contributions, handoff_events). Dependency tập trung <code>require_run_access(run_id)</code> gác run tenant-gate cho mọi read/write theo run; cross-tenant = <b>404/403</b>. Reads/writes trên workflows, run-detail (contributions/agent-work/audit), inbox/tasks, policy_decisions đều tenant-scoped. Registries (tenants/domains/agents/rbac) là <b>config, KHÔNG phải boundary</b>. Chi tiết: <a href="data-architecture-review.html">data-architecture-review.html</a>.</div>
+
+    <div class="clusters">
+      <div class="cluster c-gov"><div class="ch"><div class="ic">🔒</div><div><h4>Isolation</h4></div></div><div class="cb" style="display:block"><p style="margin:0;font-size:12.5px;color:var(--muted)"><code>require_session</code>: 404 missing → 403 tenant mismatch → 403 owner mismatch. Query scope theo tenant. Runtime đọc session qua per-chain Keycloak SA (<code>agentops-runtime-fptshop</code> / <code>-long_chau</code>). <code>test_tenant_isolation.py</code> (25 test) chứng minh cross-tenant denial.</p></div></div>
+      <div class="cluster c-gov"><div class="ch"><div class="ic">👤</div><div><h4>RBAC</h4></div></div><div class="cb" style="display:block"><p style="margin:0;font-size:12.5px;color:var(--muted)">Closed-set role: <code>platform.admin</code>, <code>finance.tax_lead/operator/approver/auditor</code>, <code>workflow.publish</code>, <code>builder.*</code>. Auth default = deny.</p></div></div>
+      <div class="cluster c-gov"><div class="ch"><div class="ic">🛡</div><div><h4>PII Redaction</h4></div></div><div class="cb" style="display:block"><p style="margin:0;font-size:12.5px;color:var(--muted)">Mask identity (name/MST/CCCD/invoice → «TYPE_N») trước LLM; amounts giữ thật sau de-identify; per-feature policy; token map tenant-scoped. Flag <code>redaction_enabled/strict</code> (fail-closed).</p></div></div>
+      <div class="cluster c-gov"><div class="ch"><div class="ic">🎯</div><div><h4>Threat model</h4></div></div><div class="cb" style="display:block"><p style="margin:0;font-size:12.5px;color:var(--muted)">OWASP agentic mapping · MAESTRO threat model · Grafana alerts theo MITRE ATLAS (T0011/T0020/T0051 prompt-injection…). Session vault Fernet, tenant-scoped read. Xem <code>docs/security/</code>.</p></div></div>
+    </div>
+  </section>
+
+  <!-- ===================== 11 STACK + STATUS ===================== -->
+  <section class="sec" id="stack">
+    <h2>11 — Tech stack &amp; maturity</h2>
+    <div class="sec-title">Công nghệ &amp; trạng thái triển khai</div>
+
+    <div class="twocol" style="grid-template-columns:1fr 1fr">
+      <div class="panel">
+        <h4>Tech stack (Context7-verified)</h4>
+        <table style="box-shadow:none;border:0;margin:0">
+          <tr><td><b>Backend</b></td><td>Python 3.12 · FastAPI · Temporal · Pydantic · pandas/polars · simpleeval ≥1.0.3 · jsonschema · psycopg3 (pool) · pgvector 0.8.2 · presidio</td></tr>
+          <tr><td><b>Frontend</b></td><td>React 19.2 · Vite 6.3 · Tailwind 4.3 · shadcn/ui · TanStack Query 5.75 · react-router v6.22 · @xyflow/react 12 + @dagrejs/dagre · TypeScript 5.8 · Vitest/Playwright</td></tr>
+          <tr><td><b>AI</b></td><td>Anthropic Claude (Haiku/Sonnet/Opus, per-feature routing) · sentence-transformers (multilingual-e5-base 768d) · prompt cache</td></tr>
+          <tr><td><b>Hạ tầng</b></td><td>Kubernetes (kind local) · Helm · Keycloak · PostgreSQL 16.4 + pgvector 0.8.2 · Redis · MinIO/S3 · Temporal (Cassandra) · OpenTelemetry · Playwright/Chromium</td></tr>
+        </table>
+      </div>
+      <div class="panel">
+        <h4>Trạng thái &amp; maturity</h4>
+        <table style="box-shadow:none;border:0;margin:0">
+          <tr><td>Agent-fidelity loop · 10 op kinds · expr engine · interpreter · trial · spec→workflow · Temporal parallel-frontier</td><td><span class="badge b-ok">SHIPPED · live</span></td></tr>
+          <tr><td>AI team creation (intake “Cổng vào” default-on · composer hợp nhất) · runs · recording-replay · governance/approval · RBAC/tenant · redaction</td><td><span class="badge b-ok">MVP live</span></td></tr>
+          <tr><td>Org-chart “Nhân sự Agent” (Phòng→Tổ→Nhân viên) · knowledge/RAG (pgvector live) · memory · value/ROI · bottleneck/goals · cost-optimization</td><td><span class="badge b-warn">hoàn thiện</span></td></tr>
+          <tr><td>Provider-agnostic LLM (Anthropic ↔ vLLM/Ollama/local by config) · Conversation QA Scoring (config-driven rubric + deterministic aggregate + auto-pass gating + vision) · user-param surfacing ở run-form</td><td><span class="badge b-ok">SHIPPED · trên ci</span></td></tr>
+          <tr><td>Marketplace billing · self-healing · finetuning · cross-domain</td><td><span class="badge b-plan">scaffold</span></td></tr>
+          <tr><td>Code-gen gVisor sandbox (execution)</td><td><span class="badge b-plan">OFF · gated</span></td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="note">
+      <b>Doc-map.</b> Tài liệu này là điểm vào kiến trúc visual. Chi tiết:
+      <a href="../specs/agent-fidelity-capture-execute-verify.html">agent-fidelity spec</a> ·
+      <a href="../specs/tenant-model-hardening.html">tenant-model-hardening</a> ·
+      <a href="../specs/enterprise-orchestration-cross-domain.html">cross-domain orchestration</a> ·
+      <a href="../specs/runtime-store-tiering.html">store-tiering (ADR-0031)</a> ·
+      <a href="../agentops-platform-architecture.html">overview tổng hợp (text)</a> ·
+      <a href="agentops-technical-architecture.html">C4 technical (bản trước)</a>.
+    </div>
+  </section>
+
+  <footer>
+    AgentOps — FRT AIX-BO · Kiến trúc Hệ thống (Visual, Gartner-style) · vẽ thuần HTML/CSS (no md/mermaid/SVG-lib).<br>
+    Cập nhật 2026-07-06 theo source thực tế — <b>provider-agnostic LLM</b> (Anthropic ↔ openai_compat vLLM/Ollama/local — chọn model bằng config), <b>Conversation QA Scoring</b> (<code>runtime/scoring</code>: rubric config-driven + auto-pass gating + vision), user-param surfacing ở run-form, subsystem đa-domain (metrics/price_crawler/social_connector/tools) + (trước đó) chuẩn hoá <code>kind→archetype</code>, org-chart Phòng→Tổ→Nhân viên, composer hợp nhất <code>op_to_agent</code>, Temporal parallel-frontier, 10 op kinds, pgvector 0.8.2 live. Nguồn dữ liệu: inventory thực tế <code>services/{api,runtime,ui,domain}</code> + <code>infra/helm/*</code>. Cập nhật lại khi vocabulary/kiến trúc đổi.
+  </footer>
+
+</div>
+</body>
+</html>

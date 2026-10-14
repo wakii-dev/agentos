@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AC3 Column Mapping UI — Completion Plan</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f5f5f7; --paper:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --soft:#eef7f5; --accent:#007a78; --ok:#087443; --warn:#a45b00; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#111113; --paper:#1c1c1e; --ink:#f5f5f7; --muted:#a1a1a6; --line:#3a3a3c; --soft:#12211f; } }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif; line-height:1.56; }
+    main { max-width:900px; margin:0 auto; padding:44px 24px 72px; }
+    header, section { background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:30px; margin-bottom:20px; box-shadow:0 18px 60px rgba(0,0,0,.05); }
+    h1 { margin:0 0 12px; font-size:clamp(28px,5vw,42px); line-height:1.15; }
+    h2 { margin:0 0 14px; font-size:22px; }
+    h3 { margin:18px 0 8px; font-size:17px; }
+    p { margin:0 0 12px; }
+    .muted { color:var(--muted); font-size:0.9rem; }
+    .eyebrow { color:var(--accent); font-size:13px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; margin-bottom:10px; }
+    .meta { display:flex; flex-wrap:wrap; gap:10px; margin-top:18px; }
+    .pill { border:1px solid var(--line); border-radius:999px; padding:6px 11px; color:var(--muted); font-size:13px; }
+    table { width:100%; border-collapse:collapse; font-size:14px; margin:12px 0; }
+    th, td { border:1px solid var(--line); padding:10px 12px; text-align:left; vertical-align:top; }
+    th { background:color-mix(in srgb,var(--paper),var(--bg) 55%); }
+    ul, ol { padding-left:22px; margin:10px 0 16px; }
+    li { margin:6px 0; }
+    code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.92em; }
+    .callout { border-left:4px solid var(--accent); background:var(--soft); border-radius:0 14px 14px 0; padding:14px 16px; margin:14px 0; }
+    .ok { border-left-color:var(--ok); }
+    .warn { border-left-color:var(--warn); }
+  </style>
+</head>
+<body>
+<main>
+  <!-- pm-review 2026-05-17: micro-task plan, scope merged into sprint-02-post-mvp -->
+  <section style="background:#dcfce7;border-color:#166534;color:#166534;">
+    <h2>✅ CLOSED — micro-task; AC3 column mapping UI shipped</h2>
+    <p>This single-task plan is closed. AC3 column mapping UI was shipped per commit <code>bfe1880</code> (Sprint Next-2, RBAC matrix + evidence + CI hardening) and reaffirmed by <code>733cc90</code> (Sprint 2 Live, multi-entity CQT + browser login + AC3 UI). Live-verified per <code>docs/verification/acceptance-evidence.md</code>: AC3 preview mapping cqt_rows=145 bi_rows=200.</p>
+    <p>For continuing AC3 polish or column-matcher A11y rework (drag-drop a11y, AI confidence pill), use <code>docs/plans/sprint-13-ux-foundation-plan.html</code> (UX-stream).</p>
+  </section>
+  <header>
+    <div class="eyebrow">Plan · Sprint Next-2 · Task 1.7 (CLOSED)</div>
+    <h1>AC3 Column Mapping UI — Completion</h1>
+    <p class="muted">
+      Frontend đã có skeleton đầy đủ (upload → detect → mapping table → preview table → submit).
+      Plan này chỉ cover các UX improvements cần thiết để đạt "visual review pass" theo exit criteria.
+    </p>
+    <div class="meta">
+      <span class="pill">Date: 17/05/2026</span>
+      <span class="pill">Scope: RunNew.jsx + styles.css only</span>
+      <span class="pill">Effort: ~1h</span>
+      <span class="pill">Backend: no changes needed</span>
+    </div>
+  </header>
+
+  <section>
+    <h2>1. Hiện trạng</h2>
+    <div class="callout ok">
+      <strong>Đã có:</strong> Upload files → "Detect columns & preview" button → MappingTable (dropdown per target) → PreviewTable (50 rows) → Submit run với column_map. Backend <code>/uploads/preview</code> hoạt động đúng. Tests pass.
+    </div>
+    <p>Các gap còn lại là UX polish, không phải missing functionality:</p>
+    <table>
+      <thead><tr><th>#</th><th>Gap</th><th>Impact</th></tr></thead>
+      <tbody>
+        <tr><td>G1</td><td>Sau khi user thay đổi mapping, preview data không refresh — user phải bấm lại "Detect columns"</td><td>Confusing: user thấy data cũ, không biết mapping mới có đúng không</td></tr>
+        <tr><td>G2</td><td><code>PreviewTable</code> cắt ở 8 cột (<code>columns.slice(0, 8)</code>) — user không thấy hết output</td><td>Incomplete preview cho template có 7+ target columns</td></tr>
+        <tr><td>G3</td><td>Không có visual indicator mapping completeness (bao nhiêu target đã map)</td><td>User không biết đã map đủ chưa trước khi submit</td></tr>
+        <tr><td>G4</td><td>Không có "Apply mapping & refresh preview" button riêng sau khi thay đổi mapping</td><td>User phải bấm lại "Detect columns" — label gây hiểu nhầm</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>2. Giải pháp</h2>
+
+    <h3>Fix G1 + G4: "Refresh preview" button</h3>
+    <p>Thêm button "Refresh preview" xuất hiện sau khi user thay đổi bất kỳ mapping nào. Button này gọi lại <code>api.previewUploads()</code> với <code>column_map</code> mới. Label button chính đổi thành "Detect columns" (lần đầu) vs "Refresh preview" (lần sau).</p>
+
+    <h3>Fix G2: Hiển thị tất cả columns</h3>
+    <p>Bỏ <code>.slice(0, 8)</code> — để <code>.table-scroll</code> horizontal scroll handle overflow tự nhiên.</p>
+
+    <h3>Fix G3: Mapping completeness indicator</h3>
+    <p>Hiển thị badge "<em>5/7 mapped</em>" trên mỗi MappingTable header. Highlight unmapped rows với background khác.</p>
+  </section>
+
+  <section>
+    <h2>3. File Changes</h2>
+    <table>
+      <thead><tr><th>File</th><th>Change</th></tr></thead>
+      <tbody>
+        <tr><td><code>services/ui/src/pages/RunNew.jsx</code></td><td>
+          <ul>
+            <li>Track <code>mapDirty</code> state — true khi user thay đổi mapping sau preview</li>
+            <li>Button label: "Detect columns & preview" → "Refresh preview" khi đã có preview + mapDirty</li>
+            <li><code>PreviewTable</code>: bỏ <code>.slice(0, 8)</code></li>
+            <li><code>MappingTable</code>: thêm completeness badge + highlight unmapped rows</li>
+          </ul>
+        </td></tr>
+        <tr><td><code>services/ui/src/styles.css</code></td><td>
+          <ul>
+            <li><code>.mapping-badge</code> — pill style cho "5/7 mapped"</li>
+            <li><code>.mapping-block tr.unmapped</code> — subtle warning background</li>
+          </ul>
+        </td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>4. Acceptance Criteria</h2>
+    <ol>
+      <li>User upload CQT + BI → bấm "Detect columns & preview" → thấy mapping table với suggested mapping pre-filled</li>
+      <li>User thay đổi 1 mapping → thấy "Refresh preview" button → bấm → preview table cập nhật với data mới</li>
+      <li>Mapping completeness badge hiển thị đúng (e.g. "7/7 mapped")</li>
+      <li>Preview table hiển thị TẤT CẢ columns (scroll horizontal nếu cần)</li>
+      <li>Submit run gửi <code>column_map</code> đúng format <code>{cqt: {target: source}, bi: {target: source}}</code></li>
+      <li><code>npm run build</code> xanh</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>5. Out of Scope</h2>
+    <ul>
+      <li>AI-suggested mapping wire vào UI (LangGraph MappingAgent đã coded nhưng là P3)</li>
+      <li>Drag-and-drop column mapping</li>
+      <li>Column type validation (string vs number vs date)</li>
+      <li>Backend changes — API đã đủ</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

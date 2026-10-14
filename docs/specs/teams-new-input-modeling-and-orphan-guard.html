@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Teams/new — Input modeling (folder + multi-file) & orphan-agent guard</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p0 { background: rgba(196,38,74,.12); color: var(--err); }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Teams/new — Input modeling (folder + multi-file) &amp; orphan-agent guard</h1>
+  <div class="sub">Spec slug <code>teams-new-input-modeling-and-orphan-guard</code> · Domain pack: finance · Surfaced 2026-06-12 from session <code>ts_56c0c86fbd5b</code> · Trace workflow <code>wf_7c3a1adf-2f4</code></div>
+
+  <!-- ─────────────────── CHANGELOG ─────────────────── -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-06-12</td><td>Initial spec. Root-caused via read-only trace workflow (8 agents, 4 lanes + adversarial verify). Bundles three user-reported facets of ONE defect class — (1) "1 folder + 2 Excel lẻ" only renders 1 upload, (2) chat proposes an agent that "không link với agent khác" (orphan node), (3) recording-input correctors accreted to 1198 LOC needing consolidation — plus the (b) session-detection gap. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ─────────────────── CONTEXT ─────────────────── -->
+  <h2>Context</h2>
+  <section class="card">
+    <p>Across the recording-input saga (8 incremental fixes) and the latest two reports, a single architectural defect class kept resurfacing: the chain <code>analysis.data_sources → agent inputs → run-form inputs</code> cannot faithfully represent real-world input shapes, and the directive engine can mint compute nodes for things that are data.</p>
+    <p><strong>User reports (vi):</strong></p>
+    <ul>
+      <li><em>"yêu cầu upload 1 folder + 2 files excel lẻ, nhưng hỏi qua lại với LLM rất nhiều lần vẫn không hiểu, vẫn chỉ hiển thị cho upload 1 folder lúc run, phần tham số đầu vào"</em></li>
+      <li><em>"nãy nó có đề xuất thêm 1 agent đấy, mà nó ko link với các agent khác, chẳng hiểu làm gì tiếp được nữa"</em></li>
+    </ul>
+    <p><strong>Live evidence (session <code>ts_56c0c86fbd5b</code>):</strong></p>
+    <table>
+      <tr><th>Signal</th><th>Observed</th></tr>
+      <tr><td><code>analysis.data_sources</code></td><td>only 2 — "Hệ thống BI FPTShop" (<code>web_portal</code>, role <strong>input</strong>) + "HDBR_BCBH…xlsx" (<code>file</code>, role <strong>output</strong>). The desired "1 folder + 2 Excel" inputs are <strong>nowhere</strong>.</td></tr>
+      <tr><td><code>team_proposal.agents</code></td><td>4 agents, all <code>inputs:[]</code>; the garbage input <code>h_th_ng_bi_fptshop</code> (= slug of "Hệ thống BI FPTShop") lives only in <code>analysis</code>, mis-typed <code>type:table, source:user</code>, shared by all agents.</td></tr>
+      <tr><td><code>current_graph</code></td><td>clean DAG at snapshot time; the orphan node the user saw appeared on a later chat turn when they asked to "add an upload-receiver agent".</td></tr>
+    </table>
+    <p class="muted">Architecture facts that frame the fix: agent handoff = static DAG edges (<code>depends_on</code>) + blackboard <code>${ref}</code>; user uploads are <strong>run-form input fields</strong> bound to a consuming step — they are <strong>not</strong> compute nodes. A "folder" input type does not exist today.</p>
+  </section>
+
+  <!-- ─────────────────── REQUIREMENTS ─────────────────── -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <p class="muted"><span class="gate">Gate: Requirements — CHỜ APPROVE</span></p>
+
+    <h3>R-01 <span class="pill p0">P0</span> Folder + multiple distinct file inputs</h3>
+    <p>The system must model "1 folder + N file rời" as <strong>separate, correctly-typed</strong> inputs — not collapse them into one. Introduce input type <code>folder</code> alongside <code>file</code>/<code>file[]</code>. Acceptance: a team whose requirement is "1 folder + 2 Excel" renders <strong>exactly 3</strong> upload fields on the run form (1 folder picker + 2 single-file drops), each typed correctly.</p>
+
+    <h3>R-02 <span class="pill p0">P0</span> Upload is an input, never an orphan agent</h3>
+    <p>A user upload must bind as an <strong>input to a consuming step</strong>, never be modeled as a standalone "receiver" compute node. When the user (via chat) asks for file intake, the engine must either (a) attach the inputs to the first consuming agent, or (b) create a <strong>wired</strong> ingest agent (inputs bound to it + its output <code>${ref}</code>'d downstream). Acceptance: no flow produces a node with zero incoming AND zero outgoing edges.</p>
+
+    <h3>R-03 <span class="pill p0">P0</span> Orphan-node guard end-to-end</h3>
+    <p>No layer may silently accept an orphan node. <code>validate_graph</code> must flag a node with 0-in/0-out edges (except a legitimate single-node graph); <code>apply_operations</code> must wire or prune it; <code>build_workflow_definition</code> must raise <code>GRAPH_INVALID</code> for a spec'd node that has no edges and whose output nobody references. Acceptance: activating an orphan-node team is rejected with a clear error, not silently no-op'd.</p>
+
+    <h3>R-04 <span class="pill p1">P1</span> Per-agent input scoping is authoritative</h3>
+    <p>Each agent consumes only the source(s) it declares. <code>sources[]</code> becomes <strong>required</strong> for <code>fetch/transform/reconcile/aggregate</code> agents; the unreliable token-matching fallback is removed (or made loud + logged). Acceptance: the 3 agents in the live team no longer all share one garbage input.</p>
+
+    <h3>R-05 <span class="pill p1">P1</span> Deterministic-first classify + merge ingest</h3>
+    <p>Files arriving as a folder/multi-upload are classified to roles by a <strong>declared filename pattern</strong> (<code>match</code> glob/regex per input) deterministically; an LLM fallback handles ambiguous files and its proposed mapping is shown to the user for <strong>HITL confirmation</strong> before the run proceeds; merging reuses the existing <code>merge{expected_parts,dedupe_key}</code> op. (User decision 2026-06-12: deterministic-first, LLM-fallback, HITL — chosen over LLM-led for reproducibility under Temporal.) Acceptance: folder+2Excel classify by filename without an LLM call when patterns match; ambiguous → confirm prompt.</p>
+
+    <h3>R-06 <span class="pill p1">P1</span> Chat-refine can restructure inputs</h3>
+    <p>The directive vocabulary must let the user reshape inputs, not just text — operations to add / split / remove / retype an input-source. Acceptance: "tách đầu vào thành 1 folder + 2 file excel" updates <code>data_sources</code>/inputs and the run form follows, within one chat turn.</p>
+
+    <h3>R-07 <span class="pill p1">P1</span> Session-detection for recording-fetch (item b)</h3>
+    <p><code>derive_required_sessions</code> must detect a recording-fetch op's bound-login need, so the run form correctly demands the session instead of wrongly reporting "no session needed". Acceptance: a recording team's run form gates on the bound session.</p>
+
+    <h3>R-08 <span class="pill p1">P1</span> Consolidate recording-input correctors (item a)</h3>
+    <p>Extract the recording-input correction logic out of <code>spec_inputs.py</code> (currently 1198 LOC, &gt;2× the 500 guardrail) into a dedicated module with <strong>one idempotent corrector</strong>; add a property test asserting <strong>"read N times ≡ read once"</strong>. Acceptance: the recording-input concern lives in its own module &lt;500 LOC; the corrector is a proven fixpoint (no read-amplification regressions like the "H Th Ng Bi Fptshop" loop).</p>
+
+    <h3>Out of scope (deferred)</h3>
+    <ul>
+      <li><span class="tag">DEFER</span> <strong>Content-based classification</strong> (peeking inside a file to decide its role when the filename is uninformative). R-05 is filename-pattern-first; content sniffing is a later enhancement.</li>
+      <li><span class="tag">DEFER</span> <strong>Nested-folder semantics</strong> beyond a flat list of files via <code>webkitRelativePath</code>. A folder is treated as an ordered file list for now.</li>
+      <li><span class="tag">REJECTED</span> Auto-injecting a synthetic <code>form_upload</code> producer node for unbound uploads (a trace sub-agent's suggestion). This re-creates the very orphan/node-for-data antipattern R-02 forbids — uploads stay inputs bound to a step.</li>
+    </ul>
+  </section>
+
+  <!-- ─────────────────── DESIGN ─────────────────── -->
+  <h2>Design</h2>
+  <section class="card">
+    <p class="muted"><span class="gate">Gate: Design — CHỜ APPROVE</span></p>
+    <p>The defect is a <strong>class</strong> spanning analysis → composer → spec → graph → run-form. Fix is layered, each layer owning one invariant. Tech validated via Context7: React file-input <code>onChange</code> + folder upload uses the standard <code>webkitdirectory</code> attribute (set via a <code>ref</code> callback to avoid TS prop friction; folder contents read from <code>e.target.files</code> with <code>webkitRelativePath</code>). No new external library — <code>glob</code>/<code>fnmatch</code> + <code>simpleeval</code> are stdlib/already-vendored, so no dependency version decision.</p>
+
+    <h3>Root causes (file:line, trace-confirmed)</h3>
+    <table>
+      <tr><th>#</th><th>Root cause</th><th>Where</th></tr>
+      <tr><td>RC-1</td><td>Every source collapsed to one <code>table</code>/<code>file[]</code>; no <code>folder</code>; type whitelist closed.</td><td><code>spec_inputs.py:203</code> (emit), <code>:797,:841,:1022</code> (whitelist), <code>RunNew.tsx:253,258</code> (FE filter)</td></tr>
+      <tr><td>RC-2</td><td><code>_apply_add_agent</code> adds the node unconditionally (<code>:164</code>) but only wires edges <code>if insert_after:</code> (<code>:167</code>) → LLM omitting <code>insert_after</code> ⇒ 0-in/0-out node.</td><td><code>directive_engine.py:164,167</code></td></tr>
+      <tr><td>RC-3</td><td><code>validate_graph</code> checks edge endpoints + cycles only — no node-connectivity check; <code>_prune_orphan_edges</code> dops dangling edges, never orphan nodes.</td><td><code>directive_engine.py:42-66,387-404</code></td></tr>
+      <tr><td>RC-4</td><td>"orphan" at build = spec-without-node only; a spec'd node with no edges is logged-then-run/omitted, never <code>GRAPH_INVALID</code>.</td><td><code>spec_workflow.py:584-592</code></td></tr>
+      <tr><td>RC-5</td><td><code>sources[]</code> binding optional → agents without it fall back to token-matching ⇒ one garbage input shared by all.</td><td><code>team_composer_mock.py:66-67,104</code></td></tr>
+    </table>
+
+    <h3>Layered fix</h3>
+    <table>
+      <tr><th>Layer</th><th>File</th><th>Change</th><th>Req</th></tr>
+      <tr><td>Input type vocab</td><td><code>spec_inputs.py</code></td><td>Add <code>folder</code> to emit (<code>inputs_from_source_list</code>) when <code>src.type=="folder"</code> / <code>src.is_folder</code>; stop collapsing N file sources into one — emit one input per declared file source; extend the 3 type whitelists (<code>:797,:841,:1022</code>) to accept <code>folder</code>.</td><td>R-01</td></tr>
+      <tr><td>Run form (FE)</td><td><code>RunNew.tsx</code>, <code>FileDrop.tsx</code></td><td>Include <code>folder</code> in <code>fileInputs</code> (and exclude from text inputs); render a directory picker (<code>ref</code> → <code>setAttribute('webkitdirectory','')</code>) when <code>inp.type==="folder"</code>; reconstruct the file list from <code>webkitRelativePath</code>.</td><td>R-01</td></tr>
+      <tr><td>Interpreter</td><td><code>runtime/interpreter</code></td><td>Resolve a <code>folder</code> input to an ordered list of file parts so a downstream <code>merge</code>/<code>classify</code> op can consume it.</td><td>R-01,R-05</td></tr>
+      <tr><td>Directive add-agent wiring</td><td><code>directive_engine.py</code></td><td><code>_apply_add_agent</code>: default <code>insert_after</code> to the current last node when omitted (never leave a node edge-less); add <code>_prune_orphan_nodes</code> (parallel to <code>_prune_orphan_edges</code>) invoked in <code>apply_operations</code>, recording <code>reason:"orphan"</code> changes.</td><td>R-02,R-03</td></tr>
+      <tr><td>Graph validation</td><td><code>directive_engine.py</code></td><td><code>validate_graph</code>: flag any node with 0-in AND 0-out edges (skip when <code>len(nodes)==1</code>) → "Node X is orphaned".</td><td>R-03</td></tr>
+      <tr><td>Build-time guard</td><td><code>spec_workflow.py</code></td><td>Extend orphan detection at <code>:584</code> to a spec'd node with no incoming edge AND no downstream <code>${ref}</code> consumer → raise <code>ValueError</code> (activate maps to <code>GRAPH_INVALID</code>), not a warning.</td><td>R-03</td></tr>
+      <tr><td>Per-agent scoping</td><td><code>team_composer{,_mock}.py</code></td><td>Require <code>sources[]</code> for fetch/transform/reconcile/aggregate in the composer contract + LLM system prompt; remove the silent token-match fallback (keep a loud warning + explicit positional default only as last resort).</td><td>R-04</td></tr>
+      <tr><td>Classify + merge ingest</td><td>new op <code>classify</code> + <code>spec_inputs.operation_from_detailed</code></td><td>Per-input <code>match</code> glob declared at design time; deterministic role assignment; LLM fallback emits a proposed mapping surfaced for HITL confirm; <code>merge{expected_parts,dedupe_key}</code> reused for the gather.</td><td>R-05</td></tr>
+      <tr><td>Chat-refine input ops</td><td><code>directive_parser{,_mock}.py</code>, <code>analysis_refiner.py</code>, <code>draftReducer.ts</code></td><td>Add directive ops <code>add_input</code> / <code>split_input</code> / <code>remove_input</code> / <code>retype_input</code> that mutate <code>data_sources</code> (and re-derive inputs); refiner prompt preserves/honors them.</td><td>R-06</td></tr>
+      <tr><td>Session detection (b)</td><td><code>spec_workflow.derive_required_sessions</code></td><td>Detect a recording-fetch op (<code>recording_id</code> binding / <code>browser_replay</code> kind) as a session requirement so the run form gates on the bound login session.</td><td>R-07</td></tr>
+      <tr><td>Consolidation (a)</td><td>new <code>runtime/ai/recording_inputs.py</code></td><td>Move <code>correct_recording_fetch_inputs</code>, <code>strip_recording_fetch_step_inputs</code>, <code>drop_unreferenced_recording_upload_inputs</code>, <code>resolve_pending_recording_ops</code>, <code>enrich_inputs_with_recording_params</code> into one module behind a single <code>normalize_recording_inputs(definition) → definition</code> that is an idempotent fixpoint; <code>spec_inputs.py</code> imports it.</td><td>R-08</td></tr>
+    </table>
+
+    <h3>Worked example — the live team, modeled correctly</h3>
+    <pre>inputs:
+  - name: kho_chung_tu   role: evidence  type: folder            # "1 folder"
+  - name: bcbh_ngay      role: sales     type: file   match: "BCBH_*.xlsx"
+  - name: dm_sanpham     role: catalog   type: file   match: "DM_*.xlsx"     # "2 Excel lẻ"
+
+agent an_thu_thap (ingest):           # a WIRED agent (real work), not an orphan
+  sources: [kho_chung_tu, bcbh_ngay, dm_sanpham]
+  ops:
+    - classify  { by: filename, patterns: from input.match, on_ambiguous: hitl_confirm }
+    - merge     { expected_parts: 3, dedupe_key: map }
+  → output: bang_gop                  # consumed downstream via ${an_thu_thap.bang_gop}
+agent an_xu_ly (transform): depends_on: [an_thu_thap]  input_ref: ${an_thu_thap.bang_gop}</pre>
+    <p class="muted">Run form renders 3 fields (1 folder picker + 2 single-file drops). The ingest agent is legitimate because it does classify+merge AND is wired both ends — contrast the orphan, which had neither input binding nor an output consumer.</p>
+  </section>
+
+  <!-- ─────────────────── TASKS ─────────────────── -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <p class="muted"><span class="gate">Gate: Tasks — CHỜ APPROVE</span> · DAG below; lanes A–F run in parallel after the gate, consolidate at the end.</p>
+    <h3>Lane A — Input model (R-01)</h3>
+    <ol>
+      <li>A1 — <code>folder</code> type in <code>spec_inputs</code>: emit + 3 whitelists; stop collapsing N file sources.</li>
+      <li>A2 — <code>RunNew.tsx</code>/<code>FileDrop</code> directory picker (<code>webkitdirectory</code> via ref) + <code>webkitRelativePath</code> read. <span class="muted">(dep A1)</span></li>
+      <li>A3 — interpreter resolves <code>folder</code> → ordered file list. <span class="muted">(dep A1)</span></li>
+    </ol>
+    <h3>Lane B — Orphan-node guard (R-02, R-03)</h3>
+    <ol>
+      <li>B1 — <code>validate_graph</code> 0-in/0-out detection (skip single-node).</li>
+      <li>B2 — <code>_apply_add_agent</code> default <code>insert_after</code> + <code>_prune_orphan_nodes</code> in <code>apply_operations</code>. <span class="muted">(dep B1)</span></li>
+      <li>B3 — <code>build_workflow_definition</code> raise <code>GRAPH_INVALID</code> for edge-less spec'd node.</li>
+      <li>B4 — <code>directive_parser</code> system-prompt rule: always wire a new agent (insert_after).</li>
+    </ol>
+    <h3>Lane C — Scoping + classify (R-04, R-05)</h3>
+    <ol>
+      <li>C1 — <code>sources[]</code> required for fetch/transform/reconcile/aggregate; drop silent token-fallback.</li>
+      <li>C2 — <code>classify</code> op (deterministic glob + LLM fallback + HITL confirm).</li>
+      <li>C3 — wire <code>merge{expected_parts,dedupe_key}</code> after classify. <span class="muted">(dep C2)</span></li>
+    </ol>
+    <h3>Lane D — Chat-refine input ops (R-06)</h3>
+    <ol>
+      <li>D1 — directive ops <code>add_input/split_input/remove_input/retype_input</code> + refiner preserve.</li>
+    </ol>
+    <h3>Lane E — Consolidation (R-08, item a)</h3>
+    <ol>
+      <li>E1 — extract <code>recording_inputs.py</code> + single idempotent <code>normalize_recording_inputs</code>.</li>
+      <li>E2 — property test "read N ≡ read once" (Hypothesis-style fixpoint). <span class="muted">(dep E1)</span></li>
+    </ol>
+    <h3>Lane F — Session detection (R-07, item b)</h3>
+    <ol>
+      <li>F1 — <code>derive_required_sessions</code> detects recording-fetch session need + test.</li>
+    </ol>
+    <h3>Consolidate</h3>
+    <ol>
+      <li>G1 — E2E on kind <code>ho-agentops</code>: re-create the folder+2-Excel team via the fixed flow → run form shows 3 fields → run succeeds.</li>
+      <li>G2 — Senior review (Fable 5, scoped to the diff + impact). Loop until 0 actionable findings.</li>
+      <li>G3 — §6 pre-commit secret/PII scan (Opus) → branch → MR → merge ci.</li>
+    </ol>
+  </section>
+
+  <!-- ─────────────────── VERIFICATION ─────────────────── -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><strong>Unit (input model)</strong>: <code>folder</code> emitted/validated; N file sources stay N inputs (not collapsed); back-compat <code>table/file/file[]</code> unchanged.</li>
+      <li><strong>Unit (orphan guard)</strong>: <code>validate_graph</code> flags an isolated node; <code>_apply_add_agent</code> w/o <code>insert_after</code> wires to last node; <code>_prune_orphan_nodes</code> removes a truly-isolated node + records change; single-node graph not flagged.</li>
+      <li><strong>Unit (build guard)</strong>: a spec'd node with no edge → <code>GRAPH_INVALID</code>; a wired ingest agent (inputs + output consumer) passes.</li>
+      <li><strong>Property test (a)</strong>: <code>normalize_recording_inputs(normalize_recording_inputs(d)) == normalize_recording_inputs(d)</code> over generated definitions (idempotent fixpoint) — guards the read-amplification loop.</li>
+      <li><strong>Classify</strong>: deterministic pattern match (no LLM call) for BCBH_*/DM_*; ambiguous file → HITL-confirm path; Temporal-determinism (LLM only inside an op/activity, never the workflow body).</li>
+      <li><strong>Session (b)</strong>: recording-fetch op → run form requires the bound session.</li>
+      <li><strong>E2E (live, k8s)</strong>: re-create the team → fetch <code>/api/workflows/{id}</code> shows 3 inputs (folder + 2 file) → Playwright the run page renders 3 upload fields → trigger a run → succeeds. (Verify the REAL flow, per the over-claim lesson — not just unit fixtures.)</li>
+      <li><strong>Regression</strong>: full <code>services/tests</code> suite green (spec_inputs, spec_workflow, directive_engine, team_composer, activate_flow, recording_*).</li>
+    </ul>
+  </section>
+
+  <!-- ─────────────────── OPEN QUESTIONS ─────────────────── -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <ul>
+      <li><strong>OQ-1</strong> Folder semantics: treat a folder strictly as a flat ordered file list (current plan), or preserve subfolder structure for ops that care? Deferred to flat-list unless a use case needs nesting.</li>
+      <li><strong>OQ-2</strong> Where does <code>match</code> (filename glob) get authored — analyzer-inferred from the requirement doc, or an explicit field the user edits in the wizard? Plan: analyzer proposes, user can edit in step "Đầu vào".</li>
+      <li><strong>OQ-3</strong> HITL classify-confirm placement: at activate (design-time, once) or per-run (every run)? Deterministic matches need no confirm; only ambiguous runs prompt. Per-run for safety; revisit if noisy.</li>
+      <li><strong>OQ-4</strong> Migration of already-activated teams that carry the garbage single-input (e.g. the live one) — re-derive in place (guardrail-blocked shared-infra write) vs re-create via fixed flow. Lean re-create.</li>
+    </ul>
+  </section>
+
+  <!-- ─────────────────── REFERENCES ─────────────────── -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Trace workflow run <code>wf_7c3a1adf-2f4</code> (4 lanes: directive-engine / analyzer / builder-DAG / input-binding, each adversarially verified).</li>
+      <li>Live session <code>ts_56c0c86fbd5b</code>; related template <code>wf_fc501dcd01c5</code> (recording run-form).</li>
+      <li>Prior specs in the same defect family: <code>teams-output-as-input-fix.html</code>, <code>recording-dynamic-date-params.html</code>, <code>recording-session-auth-model.html</code>, <code>teams-new-state-single-source-of-truth.html</code>.</li>
+      <li>Code: <code>services/runtime/ai/{spec_inputs,spec_workflow,directive_engine,directive_parser,team_composer,team_composer_mock,analysis_refiner}.py</code>; <code>services/ui/src/pages-next/RunNew.tsx</code>; <code>services/ui/src/components/composite/FileDrop.tsx</code>.</li>
+      <li>Context7: React (<code>/react/react</code>) file-input <code>onChange</code> + directory-upload pattern.</li>
+    </ul>
+  </section>
+
+  <!-- ─────────────────── REVIEWER LOG ─────────────────── -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">Append-only. Populated after implementation (Task G2). No passes yet — spec awaiting Requirements/Design/Tasks approval.</p>
+  </section>
+</div>
+</body>
+</html>

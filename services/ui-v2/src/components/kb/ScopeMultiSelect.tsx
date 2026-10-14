@@ -1,0 +1,52 @@
+/**
+ * Chọn PHẠM VI ÁP DỤNG của văn bản (R-17) — BẮT BUỘC: nội dung không khai phạm vi
+ * không bao giờ được `ready` (ADR-0054 §1), nên FE chặn trước khi gửi multipart.
+ */
+import type { KbScope } from "@/lib/kbTypes";
+
+export function ScopeMultiSelect({
+  scopes, value, onChange, error,
+}: {
+  scopes: KbScope[];
+  value: number[];
+  onChange: (ids: number[]) => void;
+  error?: string;
+}) {
+  const toggle = (id: number) => {
+    onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id]);
+  };
+
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="text-sm font-medium text-ink">
+        Phạm vi áp dụng <span className="text-status-err">*</span>
+      </legend>
+      <p className="text-xs text-muted">
+        Văn bản này đúng cho đơn vị nào? Bắt buộc chọn ít nhất một — thiếu phạm vi thì văn bản không được dùng để trả lời.
+      </p>
+      {scopes.length === 0 ? (
+        <p className="rounded-xl bg-status-warn-bg px-3 py-2 text-xs text-status-warn">
+          Chưa có phạm vi nào. Tạo ở tab “Phạm vi” trước khi tải văn bản lên.
+        </p>
+      ) : (
+        <div className="flex flex-wrap gap-2 rounded-xl bg-card-2 p-3">
+          {scopes.map((s) => (
+            <label
+              key={s.id}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-card px-3 py-1.5 text-sm text-ink"
+            >
+              <input
+                type="checkbox"
+                checked={value.includes(s.id)}
+                onChange={() => toggle(s.id)}
+                className="accent-accent"
+              />
+              {s.label}
+            </label>
+          ))}
+        </div>
+      )}
+      {error && <p className="text-xs text-status-err" role="alert">{error}</p>}
+    </fieldset>
+  );
+}

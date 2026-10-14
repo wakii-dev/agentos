@@ -1,0 +1,330 @@
+"""Run-start service — the pre-dispatch gate chain for ``POST /runs``.
+
+Split out of ``routes_runs.py`` (code-health 400-LOC route guardrail, MR394 package
+2A.1). Behaviour-preserving move: each function is the verbatim body of one gate that
+used to be inlined in ``start_run``, in the SAME order, raising the SAME canonical
+problems with the SAME wording, and emitting the SAME log lines. The endpoint still
+owns the ordering (it calls these in sequence) and still owns the durable dispatch,
+so nothing about the wire contract or side-effect ordering changes.
+
+Gate order (unchanged):
+  1. ``resolve_workflow_for_run``      → WORKFLOW_NOT_FOUND (tenant-scoped lookup)
+  2. ``parse_definition``              → definition_json decode
+  3. ``assert_workflow_runnable``      → RUN_NOT_RUNNABLE (no executable steps)
+  4. ``assert_input_date_ranges``      → INVALID_DATE_RANGE
+  5. ``assert_sessions_live``          → SESSION_EXPIRED / SESSION_NOT_READY (typed
+                                         keyed probe; owned by ``_run_session_gate``)
+  6. ``bind_run_sessions``             → owner-authorized session→agent binding
+  7. ``assert_required_sessions_bound``→ SESSION_REQUIRED
+  8. ``build_run_inputs``              → server-authoritative chain + binding wiring
+
+Dispatch-side helpers (S3 source persistence, the prod fail-loud / dev in-process
+fallback) live in the sibling ``_run_dispatch_service`` module.
+
+Store / vault / executor instances are passed IN by the endpoint (they are resolved
+through ``routes_runs``' module-level accessors, which tests monkeypatch), so this
+module never reaches back into the route module.
+
+The logger deliberately keeps the ORIGINAL ``agentops.api.routes_runs`` name so the
+emitted log stream (logger name included) is unchanged by the split.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from typing import Any
+
+from .errors import workflow_problem
+
+logger = logging.getLogger("agentops.api.routes_runs")
+
+
+# ── 1. Workflow resolution ───────────────────────────────────────────────────
+
+def resolve_workflow_for_run(store, workflow_id: str, tenant_id: str) -> dict:
+    """Tenant-scoped workflow lookup for a run start.
+
+    Tenant is the hard isolation boundary — the caller resolves it fail-closed and
+    this lookup is scoped by it so a user can only start a run against a workflow
+    their own tenant owns (no cross-tenant run start; legacy NULL-tenant rows are
+    likewise not runnable). Bound as TEXT."""
+    with store._conn() as c:
+        row = store._fetchone(
+            c, "SELECT * FROM workflows WHERE id=%s AND tenant_id=%s", (workflow_id, tenant_id)
+        )
+    wf_data = store._row(row, json_cols=["definition_json"])
+    if not wf_data:
+        raise workflow_problem(
+            "WORKFLOW_NOT_FOUND",
+            detail="Không tìm thấy quy trình cho lượt chạy này.",
+            detail_en="The workflow for this run was not found.",
+            resolution="Kiểm tra lại quy trình hoặc tải lại danh sách.",
+            resolution_en="Check the workflow or reload the list.",
+            scope="workflow",
+        )
+    return wf_data
+
+
+# ── 2. Definition decode ─────────────────────────────────────────────────────
+
+def parse_definition(wf_data: dict) -> Any:
+    """Decode the stored workflow definition (JSON text or already-parsed dict).
+
+    R-09 pre-flight input: every login session this run needs must still be live.
+    Fail fast (don't half-run) + alert the owner via FPTChat to re-login."""
+    _defn = wf_data.get("definition_json") or wf_data
+    if isinstance(_defn, str):
+        try:
+            _defn = json.loads(_defn)
+        except (json.JSONDecodeError, TypeError):
+            _defn = {}
+    return _defn
+
+
+# ── 3. Executable-steps gate ─────────────────────────────────────────────────
+
+def assert_workflow_runnable(defn: Any, workflow_id: str) -> None:
+    """R-2 fail-loud gate: refuse to run a workflow that has NO executable steps.
+
+    A runnable WorkflowDefinition always carries a non-empty ``steps`` list; a
+    previously-activated BARE GRAPH (nodes/edges, no steps — e.g. wf_4f9264a796e8,
+    activated before the activate-gate existed) has none. Without this check the
+    in-process executor would parse_workflow(defn) and either raise a raw pydantic
+    ValidationError (dev) or — for a definition that parsed with an empty steps
+    list — iterate zero work and report a SILENT fake success. Reject up-front for
+    BOTH the Temporal and the in-process path so the user gets an actionable error
+    (recreate the team) instead of an empty, "successful" run. We detect on the
+    definition shape: a bare graph declaring nodes/edges but no steps is NOT
+    runnable; a definition with neither is also not runnable."""
+    if isinstance(defn, dict) and not defn.get("steps"):
+        raise workflow_problem(
+            "RUN_NOT_RUNNABLE",
+            detail="Quy trình này không có bước thực thi — hãy tạo lại đội để sinh đặc tả cho các agent.",
+            detail_en="This workflow has no executable steps — recreate the team so its agent specs are generated.",
+            resolution="Mở lại quy trình trong Tạo đội, dựng lại đặc tả, rồi kích hoạt lại.",
+            resolution_en="Reopen the workflow in Team creation, regenerate the specifications, then activate again.",
+            scope="run", phase="start",
+            phase_label="Khởi chạy", phase_label_en="Run start",
+            step_name="Kiểm tra quy trình", step_name_en="Workflow check",
+            step_task="Xác minh quy trình có bước chạy được.",
+            step_task_en="Verify the workflow has executable steps.",
+            resource_id=workflow_id,
+        )
+
+
+# ── 4. Date-range gate ───────────────────────────────────────────────────────
+
+def assert_input_date_ranges(inputs: dict | None, workflow_id: str) -> None:
+    """Fail-loud date-range guard (mirrors the recording test-run gate): reject an
+    inverted range (e.g. from_Date > to_Date) BEFORE dispatch. Injected into a
+    portal date picker via page.fill() the bad value never commits, so the replay
+    would otherwise hang at export until timeout and fail as "downloaded no file".
+    Generic (detects from/to pairs by name) + fail-open (only strict from > to;
+    from == to is a valid single-day range)."""
+    from ..runtime.date_range_validation import assert_valid_date_ranges, DateRangeError
+    try:
+        assert_valid_date_ranges(inputs or {})
+    except DateRangeError as exc:
+        raise workflow_problem(
+            "INVALID_DATE_RANGE",
+            detail=str(exc),
+            detail_en=str(exc),
+            resolution="Kiểm tra lại khoảng ngày: ngày bắt đầu phải trước hoặc bằng ngày kết thúc.",
+            resolution_en="Check the date range: the start date must be before or equal to the end date.",
+            scope="run", phase="start",
+            phase_label="Khởi chạy", phase_label_en="Run start",
+            step_name="Kiểm tra tham số", step_name_en="Parameter check",
+            step_task="Xác minh khoảng thời gian hợp lệ.",
+            step_task_en="Verify the date range is valid.",
+            resource_id=workflow_id,
+        )
+
+
+# ── 5. Session liveness gate ─────────────────────────────────────────────────
+# Owned by ``_run_session_gate`` since MR !394 package 2B (operation 3): the gate became
+# the typed keyed producer + the frozen 409 ``session_outcomes`` envelope, which does not
+# fit this module's LOC budget. Re-exported here so the historical
+# ``start_service.assert_sessions_live`` import/monkeypatch surface is unchanged.
+from ._run_session_gate import assert_sessions_live  # noqa: E402,F401
+
+
+# ── 6. Session → fetch-agent binding ─────────────────────────────────────────
+
+def bind_run_sessions(
+    store,
+    vault,
+    inputs: dict,
+    defn: dict,
+    *,
+    initiator: str,
+    tenant_id: str,
+    is_admin: bool,
+    workflow_id: str | None = None,
+    out_bound: list | None = None,
+) -> dict[str, str]:
+    """Resolve session→fetch-agent bindings for a run (R-03 live_fetch cutover).
+
+    For every fetch session key the run references, resolve the per-portal fetch
+    agent (via capability) and — when the initiator owns the session (or is admin)
+    — bind it so the runtime can read it through the service-principal endpoint.
+    Binding is owner-authorized here (the runtime itself must NEVER self-bind, as
+    that would bypass ownership). Idempotent + backfill-safe: existing sessions
+    auto-bind on their owner's next run, so the cutover breaks nothing.
+
+    Returns ``{session_key: agent_id}`` to thread into the run inputs so each
+    fetch activity knows which agent identity to read its session as. When
+    ``out_bound`` is provided, the keys ACTUALLY bound to their agent for this
+    initiator (owner/admin-authorized) are appended to it — distinct from the
+    returned ``agent_map``, which lists every key for which a fetch agent merely
+    EXISTS (issue #8 P2: a foreign-session reference lands in ``agent_map`` but is
+    never bound, so the fail-fast gate must consult ``out_bound``, not the map).
+    """
+    from ..runtime.session_preflight import collect_session_capabilities
+    from ..runtime.agents.registry import agent_registry
+    from ..runtime.agents.bootstrap_finance import register_finance_agents
+
+    if not agent_registry.list_all():
+        register_finance_agents(agent_registry)
+
+    cap_by_key = collect_session_capabilities(inputs, defn)
+    agent_map: dict[str, str] = {}
+    bound: list[str] = []
+    for key, capability in cap_by_key.items():
+        specs = agent_registry.find_by_capability(capability)
+        if not specs:
+            logger.warning("no fetch agent for capability %s (session %s)", capability, key)
+            continue
+        agent_id = specs[0].agent_id
+        agent_map[key] = agent_id
+        meta = vault._read_meta(key, tenant_id=tenant_id)
+        if not meta:
+            continue  # missing session already surfaced by pre-flight
+        if is_admin or meta.get("actor") == initiator:
+            vault.bind_agent(key, agent_id, bound_by=initiator)
+            bound.append(key)
+    if bound:
+        store.audit(
+            actor=initiator,
+            event_type="session.bound",
+            payload={
+                "sessions": bound,
+                "agents": [agent_map[k] for k in bound],
+                "reason": "run_start",
+            },
+        )
+    # Browser-recording fetch agents bind their login session at CAPTURE (not
+    # run-start), so collect_session_capabilities deliberately omits them (no
+    # run-wizard gate → the team stays one-click). Thread their existing capture-time
+    # binding into the run so a replayed fetch step reads the right session.
+    # D4: pass workflow_id so the resolver prefers workflow-scoped bindings.
+    from ..runtime.session_preflight import browser_recording_bindings
+
+    for skey, agent_id in browser_recording_bindings(
+        store,
+        defn,
+        tenant_id,
+        workflow_id=workflow_id,
+    ).items():
+        agent_map.setdefault(skey, agent_id)
+
+    if out_bound is not None:
+        out_bound.extend(bound)
+    return agent_map
+
+
+# ── 7. Required-session gate ─────────────────────────────────────────────────
+
+def assert_required_sessions_bound(
+    defn: Any, inputs: dict, bound_keys: list[str], workflow_id: str
+) -> None:
+    """Issue #8 Defect B fail-fast: if the workflow requires portal sessions for
+    THIS submission (derived from step capability/activity — the authoritative
+    binding — but HONORING each fetch step's guard) but no live/bound session
+    resolved for a needed portal, refuse BEFORE dispatching. Otherwise the run
+    is guaranteed to fail on the missing session deep inside a fetch activity
+    (``_read_session_state`` → RuntimeError), which — even with Defect A fixed —
+    is a worse experience than an actionable 409 at submit time. Same shape as
+    the live-mode SESSION_EXPIRED path above.
+
+    Guard-aware (P0 fix): ``required_sessions_for_inputs`` skips fetch steps
+    whose guard (e.g. ``live_mode == true``) evaluates falsy for these inputs.
+    In the DEFAULT upload (file) mode (``live_mode`` false/absent) every
+    tax-recon fetch step auto-skips → required set is empty → no 409, the run
+    proceeds with guarded fetch steps auto-skipped exactly as the runtime does."""
+    from ..runtime.session_preflight import (
+        collect_session_capabilities,
+        required_sessions_for_inputs,
+        portal_for_capability,
+    )
+
+    _required = required_sessions_for_inputs(defn, inputs)
+    if not _required:
+        return
+    # Portals for which a CONCRETE, pre-flight-live session key is ACTUALLY
+    # BOUND to its fetch agent for this initiator. The referenced keys already
+    # passed ``check_liveness`` so any referenced key is live; ``bound_keys``
+    # (P2 fix) is the owner/admin-authorized bound set — a foreign-session
+    # reference lands in the agent map but NOT in ``bound_keys``, so it is
+    # correctly treated as unresolved and caught here at submit time rather
+    # than failing deep inside the fetch activity.
+    _cap_by_key = collect_session_capabilities(inputs, defn)
+    _resolved_portals = {
+        portal_for_capability(cap)
+        for key, cap in _cap_by_key.items()
+        if portal_for_capability(cap) and key in bound_keys
+    }
+    _missing = [s for s in _required if s.get("source_system") not in _resolved_portals]
+    if _missing:
+        raise workflow_problem(
+            "SESSION_REQUIRED",
+            detail="Một hoặc nhiều phiên đăng nhập cổng cần thiết cho lượt chạy này chưa sẵn sàng.",
+            detail_en="One or more portal login sessions required for this run are not available.",
+            resolution="Mở trang Phiên đăng nhập, đăng nhập vào các cổng được liệt kê, rồi thử chạy lại.",
+            resolution_en="Open the Sessions page, log in to the listed portals, then retry the run.",
+            scope="run", phase="start",
+            phase_label="Khởi chạy", phase_label_en="Run start",
+            step_name="Kiểm tra phiên", step_name_en="Session check",
+            step_task="Xác minh phiên đăng nhập cổng đã sẵn sàng.",
+            step_task_en="Verify the portal login sessions are ready.",
+            resource_id=workflow_id,
+        )
+
+
+# ── 8. Run inputs (server-authoritative chain) ───────────────────────────────
+
+def build_run_inputs(
+    inputs: dict,
+    tenant_id: str,
+    agent_map: dict[str, str],
+    *,
+    execution_options: dict[str, bool],
+) -> tuple[dict, dict]:
+    """Return ``(run_inputs, record_inputs)``.
+
+    R-03: the chain is server-authoritative — overwrite any FE-supplied value
+    with the identity-derived tenant so a persisted/downstream `chain` can never
+    diverge from the caller's actual tenant. (The security path already uses
+    `_run_chain`; this keeps the run record consistent too.)
+
+    The persisted run record must reflect what actually ran (the authoritative
+    chain), not the raw FE value — otherwise a forensic reader could see a
+    `chain` that diverges from the tenant the run executed under. Persist the
+    corrected inputs but without the internal binding keys (those are runtime
+    wiring, not user inputs, and `_session_agent_map` can be large/sensitive).
+
+    ``_execution_options`` is reserved server-owned state: callers cannot smuggle
+    it through ``inputs``. The already validated option model is copied into both
+    snapshots so persistence, Temporal retries and in-process execution observe
+    the same decision."""
+    run_inputs = dict(inputs)
+    run_inputs["chain"] = tenant_id
+    run_inputs["_execution_options"] = dict(execution_options)
+    record_inputs = dict(run_inputs)
+    record_inputs["_execution_options"] = dict(execution_options)
+    if agent_map:
+        # Stage 3E: which agent identity each fetch activity reads its session as.
+        run_inputs["_session_agent_map"] = agent_map
+        # Stage 3I: the run's chain — selects the per-chain runtime credential so
+        # the service read is tenant-scoped (the API rejects a chain-less token).
+        run_inputs["_run_chain"] = tenant_id
+    return run_inputs, record_inputs

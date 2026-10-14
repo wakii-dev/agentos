@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Portal v2 — Tầng E: UI-V2 App (independent build)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Portal v2 — Tầng E: UI-V2 App</h1>
+  <div class="sub">Spec slug <code>portal-v2-ui-app</code> · Owner <code>dieppnn@fpt.com</code> · Born 2026-09-14</div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ CHANGELOG ═══ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-09-14</td><td>Initial draft (tầng E). Dựng UI-V2 như một app FE <strong>độc lập hoàn toàn</strong>, chạy song song v1, viết mới từ đầu, CHỈ gọi BFF <code>/v2/*</code>. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-09-14</td><td><strong>Implement pass 2</strong> (tầng D A/B/C done → FE port): (A) Lịch sử port đầy đủ logic v1 — tab mine/team/pending/errors, lọc quy trình/thời gian/tìm kiếm, cột người-chạy/thời-lượng/người-tạo, export CSV, phân trang, live-update polling. (B) Phiên port đầy đủ — danh sách + đổi tên/chuyển chủ/thu hồi/probe/đăng-nhập-lại + tạo phiên mới + <strong>chụp browser trực tiếp (WS)</strong> qua hook chung <code>useBrowserStream</code> (port v1) + remediation. (C) Nút "Tạo mới" nối <code>from-requirement</code> thật. (T-11) Record đầy đủ — RecordingStudio (WS live-view) + RecordingReview (test-run + poll) wire vào WizardRunner. Verify local: tsc ✓ · vite build ✓ · eslint ✓. Guardrail ✓. Fix bug [P1] tab Tạo quy trình trắng màn (list_drafts trả <code>{ok,data}</code> ≠ <code>{items}</code> → normalize). Tắt 2 rule react-hooks v7 thử nghiệm (set-state-in-effect/purity) — giữ rules-of-hooks.</td></tr>
+      <tr><td>2026-09-14</td><td><strong>Implement pass 1</strong> (T-1…T-9): scaffold <code>services/ui-v2</code> (Vite 7.3.6 + React 19 + Tailwind v4 + TanStack Query v5), lib hạ tầng (runtimeConfig/authToken/http/api typed <code>/v2</code>), AppShell 4 tab, Login, 4 tab (Chạy/Kết quả+TrustSurface/Lịch sử/Phiên) + wizard (resume + build-step runner + tell-me-first entry), Docker/nginx-v2/Helm chart <code>agentops-ui-v2</code> (host <code>agentops-v2.test</code>) + <code>.dockerignore</code>. <strong>Verify local: tsc ✓ · vite build ✓ · eslint ✓</strong>. Guardrail ✓ (chỉ <code>/v2</code>+<code>/auth/login</code>, 0 import v1, 0 zalopay). <strong>Gap phát hiện → OQ-7</strong>: endpoint TẠO draft mới (<code>from-requirement</code>+analyze stream/refine) chưa có trong <code>/v2</code> → wizard "Tạo mới" mới có entry tell-me-first, create chờ tầng D wrap. T-10 (E2E kind) + T-11 (record full) chờ user deploy.</td></tr>
+      <tr><td>2026-09-14</td><td>Chốt OQ với M: OQ-1 record endpoints tầng D <strong>đã done</strong> → T-11 mở khóa; OQ-2 Vite = <strong>latest stable (Vite 7 / node:20-alpine)</strong>, verify qua Context7 (vite-plugin-pwa peerDeps ^7/^8, @tailwindcss/vite agnostic); OQ-3 escalation Tier-2 <strong>defer</strong> (demo với sếp rồi sửa sau); OQ-4 deploy = <strong>mirror v1</strong> (build→kind load→helm), user chạy doc riêng; OQ-5 entry = <strong>hỏi trước, đưa file sau</strong> (tell-me-first — hết deviation); OQ-6 host = <code>agentops-v2.test</code>.</td></tr>
+      <tr><td>2026-09-15</td><td><strong>Chốt kiến trúc — B (KhoiPD):</strong> Portal UI v2 là một app FE <strong>độc lập hoàn toàn</strong>, <strong>chạy song song</strong> UI v1, và <strong>gọi hoàn toàn qua BFF</strong> <code>/v2/*</code>. Không nhồi vào v1, không import code v1, không gọi engine trực tiếp. (Khẳng định chính thức cho R-1/R-2 + Context bên dưới.)</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ CONTEXT ═══ -->
+  <h2>Context</h2>
+  <section class="card">
+    <p>Portal v2 là lớp trải nghiệm <em>outcome-first</em> đặt trên engine AgentOps giữ nguyên (spec cha <code>v2-experience-layer.html</code>). Các tầng nền đã xong: hợp đồng UX (tầng B, <code>ui-portal-v2.html</code>), BFF <code>/v2/*</code> compose-only (tầng D + D-wrap), và engine read/action-model (tầng D2 — ER-1/2/3). Còn thiếu <strong>UI thật</strong> (tầng E) để user dùng được.</p>
+    <p><strong>Quyết định kiến trúc (B — KhoiPD chốt; xác nhận 2026-09-15):</strong> UI-V2 là một app FE <strong>độc lập hoàn toàn</strong> — folder riêng <code>services/ui-v2/</code>, build riêng, image riêng, Helm release riêng, domain riêng <code>agentops-v2.test</code> — <strong>chạy song song</strong> với v1 (<code>agentops.test</code>). Mục tiêu: test v2 mà <strong>không ảnh hưởng gì v1</strong> (tôn trọng R-5 "v1 untouched/freeze"). App viết mới từ đầu (không copy code v1), CHỈ gọi BFF <code>/v2/*</code>.</p>
+    <p><strong>Vì sao độc lập, không nhồi vào v1:</strong> builder v1 là Tier-2 phải freeze; nhồi route/bundle v2 vào v1 sẽ rebuild v1 và phá freeze. App riêng còn giữ đường nâng cấp rẻ: sau muốn chuyển sang host riêng (đã là host riêng) hoặc gộp shared package thì không phải bóc tách.</p>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ REQUIREMENTS ═══ -->
+  <h2>Requirements <span class="gate">CHỜ APPROVE</span></h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+
+      <tr><td>R-1</td>
+        <td><strong>App độc lập hoàn toàn.</strong> UI-V2 sống ở <code>services/ui-v2/</code> với toolchain build riêng (không share <code>node_modules</code>, không import code v1), đóng image riêng, deploy bằng Helm release riêng ở domain <code>agentops-v2.test</code>.</td>
+        <td>WHEN build UI-V2 THEN chỉ cần <code>services/ui-v2/</code> (0 phụ thuộc <code>services/ui</code>); grep 0 import trỏ <code>services/ui</code>. Image <code>agentops-ui-v2:dev</code> + release <code>agentops-ui-v2</code> tồn tại; <code>agentops.test</code> (v1) chạy nguyên trạng khi v2 up.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-2</td>
+        <td><strong>Chỉ gọi BFF <code>/v2/*</code>.</strong> Mọi dữ liệu/nghiệp vụ đi qua <code>/api/v2/*</code>. KHÔNG gọi <code>/v1/*</code> hay route engine khác trực tiếp; KHÔNG import v1.</td>
+        <td>Mọi call trong <code>lib/api</code> có path prefix <code>/v2/</code> (kể cả record WS + test-run — tầng D đã wrap, OQ-1 resolved). Ngoại lệ được phép duy nhất: đăng nhập Keycloak (danh tính). Grep 0 path <code>/v1/</code> / <code>/runs/</code> / <code>/teams/</code> không-<code>v2</code> trong <code>services/ui-v2/src</code>.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-3</td>
+        <td><strong>Zero jargon (Tier-0/1).</strong> Toàn bộ copy dùng từ vựng tài chính; các từ <em>agent · archetype · op-chain · DAG · persona · trial · activate</em> không xuất hiện với end-user.</td>
+        <td>Lint copy: 0 hit blocklist jargon trên mọi chuỗi Tier-0/1 (vi + en). Trace R-2 của spec cha.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-4</td>
+        <td><strong>4 tab đầy đủ.</strong> Chạy quy trình (danh sách / chi tiết / kết quả chạy) · Tạo quy trình (wizard 5 bước) · Phiên đăng nhập portal · Lịch sử thao tác — theo hợp đồng UX <code>ui-portal-v2.html</code>.</td>
+        <td>4 tab điều hướng được; mỗi màn render từ dữ liệu <code>/v2/*</code> thật (không mock) khi chạy trên cluster.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-5</td>
+        <td><strong>Trust surface + fail-loud</strong> ở màn kết quả chạy: đối soát (tổng khớp / đủ ngày), provenance (mỗi số khớp dòng file gốc), unverified → hỏi user (không tự điền).</td>
+        <td>Click 1 số → hiện dòng nguồn; reconcile fail → banner chặn "xong"; ≥1 trường unverified → thẻ "cần xác nhận" + gửi trả lời được. Nối <code>/v2/runs/{id}/reconciliation|questions|answers</code>. Trace R-3 spec cha.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-6</td>
+        <td><strong>Tuân thủ FE conventions</strong> (<code>frontend.md</code>): semantic token (cấm raw Tailwind palette), điều hướng qua router (cấm <code>window.location.href</code> nội bộ), data qua typed api layer + TanStack Query (cấm raw <code>fetch</code>), a11y (label/focus).</td>
+        <td>Diff-scoped <code>eslint --quiet</code> pass; palette net-zero; typed api; mọi control có label. i18n vi==en balanced.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-7</td>
+        <td><strong>Runtime endpoint config.</strong> UI-V2 resolve <code>apiBase</code>/<code>wsBase</code> tại runtime (<code>window.__APP_CONFIG__</code> → <code>VITE_*</code> → same-origin <code>/api</code>) như cơ chế v1, để 1 image chạy nhiều env không rebuild.</td>
+        <td>Đổi <code>AGENTOPS_API_BASE</code> qua env container → FE gọi đúng host mới, không rebuild. Mặc định same-origin <code>/api</code> khi để rỗng.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-8</td>
+        <td><strong>Đăng nhập + auth default-DENY.</strong> Chưa đăng nhập → điều hướng login (Keycloak realm <code>ho-agentops</code>); token gửi <code>Authorization: Bearer</code> tới <code>/v2/*</code>.</td>
+        <td>Truy cập màn bất kỳ khi chưa login → về login; sau login gọi <code>/v2/*</code> kèm Bearer, 200. Redirect URI của <code>agentops-v2.test</code> đã đăng ký ở Keycloak client (xem T-9/OQ).</td>
+        <td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-9</td>
+        <td><strong>Viết mới hoàn toàn.</strong> Không copy code/UI từ v1; chỉ theo chuẩn <code>docs/conventions/frontend-architecture.md</code>. Được tự định nghĩa design token của v2.</td>
+        <td>0 file copy nguyên từ <code>services/ui</code>; token set của v2 khai báo trong <code>services/ui-v2</code>.</td>
+        <td><span class="pill p2">Should</span></td></tr>
+
+      <tr><td>R-10</td>
+        <td><strong>Escalation Tier-0 → 1 → 2.</strong> Progressive disclosure trong màn; Tier-2 (chuyên gia) = builder v1.</td>
+        <td>Tier-0 mặc định; mở "nâng cao" hiện form domain (Tier-1); lối sang Tier-2 = điều hướng builder v1 (xem OQ-3 về cross-host).</td>
+        <td><span class="pill p2">Should</span></td></tr>
+
+      <tr><td>R-11</td>
+        <td><strong>Generic — không hardcode use-case.</strong> Không có nhánh/preset <code>zalopay_*</code> trong code UI; template chỉ là dữ liệu.</td>
+        <td>grep 0 <code>zalopay</code> trong <code>services/ui-v2/src</code>. Trace R-6 spec cha + <code>architecture-conformance.md</code>.</td>
+        <td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ DESIGN ═══ -->
+  <h2>Design <span class="gate">CHỜ APPROVE</span></h2>
+  <section class="card">
+    <h3>Topology — v1 và v2 song song (một cluster, hai host)</h3>
+    <div class="diagram">
+      <div class="layers">
+        <div class="layer">
+          <span class="label">Client</span>
+          <div class="nodes">
+            <div class="node"><span class="t">Browser → agentops.test</span><span class="d">v1 (giữ nguyên)</span></div>
+            <div class="node"><span class="t">Browser → agentops-v2.test</span><span class="d">v2 (mới)</span></div>
+          </div>
+        </div>
+        <div class="layer">
+          <span class="label">Ingress</span>
+          <div class="nodes">
+            <div class="node"><span class="t">ingress agentops.test</span><span class="d">/ → ui · /api → api</span></div>
+            <div class="node"><span class="t">ingress agentops-v2.test</span><span class="d">/ → ui-v2 · /api → api</span></div>
+          </div>
+        </div>
+        <div class="layer">
+          <span class="label">Service</span>
+          <div class="nodes">
+            <div class="node"><span class="t">agentops-ui</span><span class="d">nginx (v1)</span></div>
+            <div class="node"><span class="t">agentops-ui-v2</span><span class="d">nginx (mới)</span></div>
+            <div class="node"><span class="t">agentops-api</span><span class="d">DÙNG CHUNG</span></div>
+          </div>
+        </div>
+        <div class="layer">
+          <span class="label">API</span>
+          <div class="nodes">
+            <div class="node"><span class="t">/v1/* (engine)</span><span class="d">v1 tiêu thụ</span></div>
+            <div class="node"><span class="t">/v2/* (BFF)</span><span class="d">v2 tiêu thụ — compose-only</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="legend"><span class="l-ok">New (v2)</span><span class="l-accent">Shared</span></div>
+    </div>
+    <p>Mỗi UI có nginx riêng proxy <code>/api/</code> → cùng service <code>agentops-api</code>. Browser ở <code>agentops-v2.test</code> gọi <strong>same-origin</strong> <code>/api/v2/*</code> → <strong>không đụng CORS</strong> của API (allowlist API hiện chỉ có <code>agentops.test</code>; không cần sửa vì gọi qua nginx v2).</p>
+
+    <h3>Luồng request (v2)</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">UI-V2 (React)</span><span class="d">lib/api gọi /v2/*</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">nginx ui-v2</span><span class="d">proxy /api/ → api, strip /api</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">/v2/* BFF</span><span class="d">compose engine (tầng D)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">outcome JSON</span><span class="d">zero-jargon shape</span></div>
+      </div>
+    </div>
+
+    <h3>Cấu trúc app <code>services/ui-v2/</code></h3>
+    <ul>
+      <li><strong>Toolchain:</strong> <code>package.json</code> (name <code>agentops-ui-v2</code>), <code>vite.config.ts</code>, <code>tsconfig.json</code>, <code>index.html</code>, <code>eslint.config.js</code> — độc lập.</li>
+      <li><strong><code>src/lib/</code>:</strong> <code>runtimeConfig.ts</code> (resolve apiBase/wsBase — cùng hợp đồng <code>window.__APP_CONFIG__</code> với entrypoint), <code>authToken.ts</code> (Keycloak token), <code>api.ts</code> (typed layer, CHỈ <code>/v2/*</code>), <code>queryClient.ts</code>.</li>
+      <li><strong><code>src/routes/</code> (react-router):</strong> <code>/workflows</code> (Chạy) · <code>/teams</code> (Tạo — wizard) · <code>/sessions</code> (Phiên) · <code>/runs</code> (Lịch sử) · <code>/login</code>.</li>
+      <li><strong><code>src/components/</code>:</strong> AppShell (sidebar/topbar), primitives mới (không copy v1), TrustSurface (reconcile/provenance/ask).</li>
+      <li><strong><code>src/styles</code>:</strong> semantic token set của v2 (Tailwind v4).</li>
+    </ul>
+
+    <h3>Data / API — endpoint <code>/v2/*</code> mỗi màn tiêu thụ</h3>
+    <table>
+      <tr><th>Màn</th><th>Endpoint <code>/v2/*</code> (đã có ở tầng D)</th></tr>
+      <tr><td>Chạy — danh sách</td><td><code>GET /v2/workflows</code></td></tr>
+      <tr><td>Chạy — chi tiết</td><td><code>GET /v2/workflows/{id}</code> · <code>POST /v2/workflows/{id}/run</code></td></tr>
+      <tr><td>Kết quả chạy + trust</td><td><code>GET /v2/runs/{id}</code> · <code>GET /v2/runs/{id}/reconciliation</code> · <code>GET /v2/runs/{id}/questions</code> · <code>POST /v2/runs/{id}/answers</code></td></tr>
+      <tr><td>Lịch sử</td><td><code>GET /v2/runs</code> · <code>GET /v2/runs/{id}</code></td></tr>
+      <tr><td>Phiên</td><td><code>GET /v2/sessions</code> · <code>GET /v2/sessions/{id}</code> · <code>POST /v2/sessions/start|{id}/capture|{id}/revoke</code></td></tr>
+      <tr><td>Tạo — nháp</td><td><code>GET/PATCH/DELETE /v2/setup/teams[/{sid}]</code></td></tr>
+      <tr><td>Tạo — B1 tải mẫu</td><td><code>POST /v2/setup/uploads</code> · <code>POST /v2/setup/uploads/preview</code></td></tr>
+      <tr><td>Tạo — B1 dạy portal (record)</td><td><code>POST /v2/setup/agents/{id}/recordings/start|{rid}/stop|{rid}/discard</code> · xem trực tiếp (WS <code>/v2</code>) · test-run/status/file — <span class="ok">tầng D đã wrap (OQ-1)</span></td></tr>
+      <tr><td>Tạo — B2 đọc dữ liệu</td><td><code>POST/GET /v2/setup/teams/{sid}/intake</code> · <code>.../intake/sample-columns</code> · <code>.../intake/infer-join</code></td></tr>
+      <tr><td>Tạo — B3 dựng &amp; thử</td><td><code>POST .../propose</code> · <code>.../intake/confirm</code> · <code>.../intake/dry-run</code> (kèm <code>include_clusters</code> nhóm-lệch) · <code>.../trial</code></td></tr>
+      <tr><td>Tạo — B4/B5</td><td><code>POST .../validate</code> · <code>POST /v2/setup/workflows/{id}/schedule[/preview-dates]</code> · <code>POST .../activate</code></td></tr>
+    </table>
+
+    <h3>Build / deploy artifact</h3>
+    <ul>
+      <li><code>infra/docker/ui-v2.Dockerfile</code> → image <code>agentops-ui-v2:dev</code> (node build → nginx serve). Layer order: deps trước, <code>COPY services/ui-v2</code> sau.</li>
+      <li><code>infra/docker/ui-v2-nginx.conf</code> — <strong>bản riêng</strong> (proxy <code>/api/</code>, gzip, SPA fallback; bỏ block PWA riêng của v1). <code>ui-entrypoint.sh</code> reuse chung (generic, sinh <code>/config.js</code>).</li>
+      <li><code>infra/helm/agentops-ui-v2/</code> — chart riêng (Chart/values/deployment/service/ingress), <code>ingress.host: agentops-v2.test</code>.</li>
+      <li><code>.dockerignore</code> repo-root — thêm <code>services/ui-v2/node_modules</code>, <code>dist</code>, <code>test-results</code>.</li>
+      <li><strong>Deploy:</strong> user tự deploy bằng doc riêng (không dùng <code>deploy-fast.sh</code>) — nên KHÔNG sửa <code>deploy-fast.sh</code> (OQ-4 chốt).</li>
+    </ul>
+
+    <h3>Cách deploy — mirror v1 (OQ-4 chốt)</h3>
+    <p>Cùng shape với đường <code>ui</code> của v1 (build → kind load → helm), chỉ khác tên. User chạy 4 bước sau bằng doc riêng của mình:</p>
+    <pre># 1. Build image (layer nặng trước COPY services/ui-v2)
+docker build -t agentops-ui-v2:dev -f infra/docker/ui-v2.Dockerfile .
+
+# 2. Nạp image vào kind
+kind load docker-image agentops-ui-v2:dev --name ho-agentops
+
+# 3. Cài/nâng Helm release riêng
+helm upgrade --install agentops-ui-v2 infra/helm/agentops-ui-v2 -n ho-agentops
+
+# 4. Host: thêm agentops-v2.test vào hosts trỏ kind ingress (giống agentops.test)</pre>
+    <p>Y hệt v1: image <code>pullPolicy: Never</code> (dùng ảnh đã <code>kind load</code>), <code>ingress.className: nginx</code>, entrypoint sinh <code>/config.js</code> runtime. Khác v1 đúng 3 điểm: tên image/release <code>agentops-ui-v2</code> và <code>ingress.host: agentops-v2.test</code>. Redeploy nhanh về sau: <code>kubectl rollout restart deployment/agentops-ui-v2 -n ho-agentops</code> (sau khi load ảnh mới).</p>
+
+    <h3>Technology verification (Context7 — 2026-09-14)</h3>
+    <table>
+      <tr><th>Library</th><th>Dự kiến dùng</th><th>Latest (Context7)</th><th>Status</th></tr>
+      <tr><td>React</td><td>^19.2.x</td><td>19.2.7</td><td><span class="ok">OK</span> — tránh API đã gỡ ở v19 (propTypes/defaultProps fn, legacy context, ReactDOM.render, string refs)</td></tr>
+      <tr><td>TanStack Query</td><td>^5.x</td><td>5.90.3</td><td><span class="ok">OK</span> — single-object signature; <code>placeholderData</code> thay <code>keepPreviousData</code></td></tr>
+      <tr><td>Tailwind CSS</td><td>^4.x + <code>@tailwindcss/vite</code></td><td>v4 (hiện hành)</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>Vite</td><td><strong>^7.x</strong> (latest stable)</td><td>7.x / 8.x</td><td><span class="ok">CHỐT</span> — Vite 7 trên <code>node:20-alpine</code> (Node ≥20.19 thoả). Vite 8 khả dụng nhưng cần kiểm/nâng base image → chốt bản chính xác ở T-1</td></tr>
+      <tr><td>vite-plugin-pwa</td><td>^1.3.x</td><td>1.3.x</td><td><span class="ok">OK</span> — peerDeps hỗ trợ Vite ^7 &amp; ^8</td></tr>
+      <tr><td>@tailwindcss/vite</td><td>^4.x</td><td>v4</td><td><span class="ok">OK</span> — plugin first-party, không kén Vite major</td></tr>
+      <tr><td>react-router-dom</td><td>^6.x</td><td>—</td><td><span class="pill p3">Verify khi impl</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ TASKS ═══ -->
+  <h2>Tasks <span class="gate">CHỜ APPROVE</span></h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Scaffold app <code>services/ui-v2/</code>: toolchain, token set, <code>App.tsx</code>+router, <code>main.tsx</code>. Vite 7.3.6 (OQ-2).</td><td>M</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>Hạ tầng FE: <code>runtimeConfig.ts</code>, <code>authToken.ts</code> + login (<code>/auth/login</code>), <code>http.ts</code>+<code>queryClient.ts</code>, <code>lib/api</code> typed CHỈ <code>/v2/*</code>, nhãn vi.</td><td>M</td><td>T-1</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>AppShell (sidebar 4 tab), token dark-mode, ErrorBoundary, loading/empty states, RequireAuth.</td><td>M</td><td>T-2</td><td>✅</td></tr>
+      <tr><td>T-4</td><td>Tab <strong>Chạy quy trình</strong>: danh sách + chi tiết + Chạy ngay (<code>/v2/workflows*</code>).</td><td>M</td><td>T-3</td><td>✅</td></tr>
+      <tr><td>T-5</td><td>Màn <strong>kết quả chạy</strong> + <strong>TrustSurface</strong> (reconcile/provenance/unverified→answers) + fail-loud (<code>/v2/runs/{id}/*</code>).</td><td>M</td><td>T-4</td><td>✅</td></tr>
+      <tr><td>T-6</td><td>Tab <strong>Lịch sử</strong> (<code>/v2/runs</code>) → mở kết quả chạy (reuse T-5).</td><td>M</td><td>T-5</td><td>✅</td></tr>
+      <tr><td>T-7</td><td>Tab <strong>Phiên</strong> — port đầy đủ v1: list + đổi tên/chuyển chủ/thu hồi/probe/đăng-nhập-lại + tạo phiên mới + chụp browser WS + remediation (B1–B9).</td><td>M</td><td>T-3, D§B</td><td>✅</td></tr>
+      <tr><td>T-8</td><td>Tab <strong>Tạo quy trình</strong>: entry tell-me-first + <strong>tạo mới thật</strong> (from-requirement) + resume draft + build-step runner + Dạy portal.</td><td>M</td><td>T-3, D§C</td><td>✅</td></tr>
+      <tr><td>T-9</td><td>Deploy artifact: <code>ui-v2.Dockerfile</code> · <code>ui-v2-nginx.conf</code> · chart <code>agentops-ui-v2</code> (host <code>agentops-v2.test</code>) · <code>.dockerignore</code>. <span class="muted">Redirect URI Keycloak + hosts: khi deploy.</span></td><td>M/D</td><td>T-3</td><td>✅</td></tr>
+      <tr><td>T-10</td><td>E2E qua kind (deploy.md §11): 4 tab render data thật; trust trace 1 số E2E; v1 không đổi. <span class="muted">Chờ user deploy doc riêng.</span></td><td>M</td><td>T-4..T-9</td><td>⬜</td></tr>
+      <tr><td>T-11</td><td>Wizard record đầy đủ: RecordingStudio (WS live-view) + RecordingReview (test-run + poll status + download), wire vào WizardRunner.</td><td>M</td><td>T-8</td><td>✅</td></tr>
+      <tr><td>T-12</td><td><strong>Local verify</strong>: <code>tsc --noEmit</code> ✓ · <code>vite build</code> ✓ · <code>eslint</code> ✓ · guardrail grep ✓.</td><td>M</td><td>T-1..T-9</td><td>✅</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ VERIFICATION ═══ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><strong>R-1/R-2:</strong> grep <code>services/ui-v2/src</code> — 0 import <code>services/ui</code>; 0 path engine non-<code>v2</code>. Build UI-V2 độc lập thành công không cần <code>services/ui</code>.</li>
+      <li><strong>R-3/R-11:</strong> lint copy 0 hit jargon blocklist; grep 0 <code>zalopay</code>.</li>
+      <li><strong>R-4:</strong> E2E qua kind — 4 tab điều hướng + render từ <code>/v2/*</code> (200, shape đúng).</li>
+      <li><strong>R-5:</strong> E2E — click 1 số → dòng nguồn; reconcile fail → banner chặn; unverified → gửi answer (202).</li>
+      <li><strong>R-6:</strong> diff-scoped <code>eslint --quiet</code> pass; palette net-zero; i18n vi==en.</li>
+      <li><strong>R-7:</strong> đổi <code>AGENTOPS_API_BASE</code> env → FE trỏ host mới, không rebuild.</li>
+      <li><strong>R-8:</strong> chưa login → về login; sau login <code>/v2/*</code> kèm Bearer → 200.</li>
+      <li><strong>v1 untouched:</strong> <code>agentops.test</code> smoke pass khi v2 chạy; 0 file <code>services/ui</code> đổi.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ OPEN QUESTIONS ═══ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td><strong>Record đầy đủ:</strong> xem-trực-tiếp (WS) + test-run/status/file trong <code>/v2</code>.</td><td class="ok">RESOLVED — endpoint tầng D đã done → T-11 mở khóa, làm record đầy đủ trong wizard.</td><td>2026-09-14</td></tr>
+      <tr><td>OQ-2</td><td><strong>Vite version:</strong> match v1 (6.x) hay latest stable (7/8)?</td><td class="ok">RESOLVED — <strong>Vite 7 (latest stable) trên <code>node:20-alpine</code></strong>. Context7: vite-plugin-pwa peerDeps ^7 &amp; ^8, @tailwindcss/vite agnostic. Vite 8 khả dụng nếu nâng base image; chốt bản chính xác ở T-1.</td><td>2026-09-14</td></tr>
+      <tr><td>OQ-3</td><td><strong>Escalation Tier-2:</strong> lối sang builder v1 (cross-host <code>agentops.test</code>) + có mang context sang không.</td><td class="muted">DEFER — demo với sếp sau khi done rồi hỏi &amp; sửa. T-10/escalation Tier-2 để mức tối thiểu, chưa wire cross-host.</td><td>2026-09-14</td></tr>
+      <tr><td>OQ-4</td><td><strong>Deploy:</strong> cách deploy UI-V2 thế nào?</td><td class="ok">RESOLVED — <strong>mirror v1</strong> (build → kind load → helm release <code>agentops-ui-v2</code>, host <code>agentops-v2.test</code>). User chạy doc riêng; KHÔNG sửa <code>deploy-fast.sh</code>. Chi tiết ở §Design "Cách deploy".</td><td>2026-09-14</td></tr>
+      <tr><td>OQ-5</td><td><strong>Entry tell-me-first vs show-me</strong> (deviation R-1 <code>v2-setup-flow</code>).</td><td class="ok">RESOLVED — <strong>hỏi trước, đưa file sau</strong> (tell-me-first). Deviation đóng: wizard B1 mở bằng câu hỏi Có/Không rồi mới upload.</td><td>2026-09-14</td></tr>
+      <tr><td>OQ-6</td><td><strong>Host DNS:</strong> tên host cho v2.</td><td class="ok">RESOLVED — <code>agentops-v2.test</code>. Thêm vào hosts (kind) + ingress ở T-9.</td><td>2026-09-14</td></tr>
+      <tr><td>OQ-7</td><td><strong>Create draft mới trong <code>/v2</code>:</strong> endpoint tạo quy trình mới (from-requirement + analyze stream + refine).</td><td class="ok">RESOLVED — tầng D đã wrap (<code>routes_v2_setup_build</code>: from-requirement/stream/refine); FE nối WizardEntry "Bắt đầu" → <code>/v2/setup/teams/from-requirement</code> → mở WizardRunner.</td><td>2026-09-14</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ REFERENCES ═══ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Spec cha: <code>docs/specs/portal_v2/v2-experience-layer.html</code> (R-2 zero-jargon · R-3 trust · R-4 BFF mỏng · R-5 v1 freeze · R-6 generic).</li>
+      <li>Hợp đồng UX (tầng B): <code>docs/specs/portal_v2/ui-portal-v2.html</code> · README: <code>docs/specs/portal_v2/README.md</code>.</li>
+      <li>Hợp đồng BFF (tầng C) + endpoint <code>/v2/*</code>: <code>docs/specs/portal_v2/portal-v2-bff-facade.html</code>.</li>
+      <li>ADR miễn trừ INV-2: <code>docs/adr/adr-v2-experience-layer-no-opchain-surface.html</code>.</li>
+      <li>Steering: <code>harness-first.md</code> · <code>architecture-conformance.md</code> · <code>teams-wizard-architecture.md</code> (INV-1/2) · <code>frontend.md</code> · <code>deploy.md</code> (§4 routing, §11 E2E) · <code>security-precommit.md</code> · <code>bmad.md</code> (L3+ approve).</li>
+      <li>FE conventions canonical: <code>docs/conventions/frontend-architecture.md</code>.</li>
+      <li>Cơ chế runtime config tham chiếu (v1): <code>services/ui/src/lib/runtimeConfig.ts</code> · <code>infra/docker/ui-entrypoint.sh</code>.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ REVIEWER LOG ═══ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 3 — 2026-09-14 (FE port A/B/C + record)</h3>
+    <p>Sau khi tầng D bọc xong A/B/C (verified: <code>routes_v2_runs</code> /runs +field+stream · <code>routes_v2_sessions_actions</code> B1–B9 · <code>routes_v2_setup_build</code> from-requirement/stream/refine · <code>routes_v2_recording</code> đã có từ OQ-1). Port FE (2 sub-agent song song + tôi làm Runs + wire create):
+    <strong>Lịch sử</strong> port đầy đủ logic v1 (tab/filter/search/CSV/pagination/live-poll, cột parity);
+    <strong>Phiên</strong> port đầy đủ (list + rename/transfer/revoke/probe/re-login + new-session + chụp browser WS + remediation) — hook <code>useBrowserStream</code> port verbatim từ v1 (infra zero-dep, dùng chung Phiên+Record);
+    <strong>Tạo mới</strong> nối from-requirement thật;
+    <strong>Record (T-11)</strong> RecordingStudio + RecordingReview wire WizardRunner.
+    <strong>Quyết định:</strong> live-update dùng polling (Runs refetchInterval) thay SSE để khỏi thêm dep fetch-event-source — <code>/v2/runs/stream</code> vẫn có nếu sau muốn nâng.
+    <strong>Bug fix [P1]:</strong> tab Tạo quy trình trắng màn — <code>list_drafts</code> trả <code>{ok,data}</code> (không phải <code>{items}</code>) → <code>data.items.length</code> throw → ErrorBoundary; fix normalize ở <code>api.listDrafts</code>.
+    <strong>Verify:</strong> <code>eslint</code> ✓ · <code>tsc --noEmit</code> ✓ · <code>vite build</code> ✓ (322KB/gzip 99KB). Guardrail grep ✓ (chỉ <code>/v2</code>+<code>/auth/login</code>, 0 import v1, 0 zalopay). Tắt react-hooks v7 <code>set-state-in-effect</code>+<code>purity</code> (giữ rules-of-hooks/exhaustive-deps).
+    <strong>Còn lại:</strong> E2E qua kind (T-10) sau khi user rebuild api+ui-v2; senior review boundary-trace E2E. Verdict: DONE (build-verified local) cho toàn 4 tab + trust + record; chờ E2E cluster.</p>
+    <h3>Pass 2 — 2026-09-14 (implementation)</h3>
+    <p>Implement T-1…T-9 + T-12. App <code>services/ui-v2</code> build độc lập PASS: <code>tsc --noEmit</code> sạch, <code>vite build</code> (Vite 7.3.6, 1743 modules, ~275KB gzip 85KB) sạch, <code>eslint</code> sạch. Guardrail: grep xác nhận chỉ gọi <code>/v2/*</code> + <code>/auth/login</code> (identity), 0 import <code>services/ui</code>, 0 <code>zalopay</code>; các match <code>/workflows|/runs|/teams|/sessions</code> đều là route FE nội bộ (react-router), không phải API. Boundary types (<code>lib/types.ts</code>) đối chiếu <code>_v2_shapes.py</code> + models trust thật. <strong>Fix trong pass:</strong> rules-of-hooks ở WizardRunner (useMutation trong helper → khai báo top-level); dark-mode Tailwind v4 (bỏ nest <code>@theme</code> trong <code>@media</code>, override <code>:root</code>); eslint tắt <code>no-undef</code> cho TS + gỡ rule <code>no-restricted-properties</code> quá rộng. <strong>Gap phát hiện (OQ-7):</strong> create-draft entry chưa có ở <code>/v2</code> → T-8 partial. <strong>Verdict:</strong> foundation + 3 tab (Chạy/Lịch sử/Phiên) + trust surface DONE &amp; verified-local; wizard resume/build-step DONE, create + record chờ tầng D. Chờ deploy qua kind (T-10) để E2E. Senior review + boundary-shape trace E2E: sau khi deploy.</p>
+    <h3>Pass 1 — 2026-09-14</h3>
+    <p>Bản nháp đầu do M soạn. Chốt hướng với user: app độc lập hoàn toàn (folder/image/chart/host riêng), viết mới, CHỈ gọi <code>/v2/*</code>. Endpoint <code>/v2</code> đối chiếu code thật (tầng D + D-wrap + D2 done). Phát hiện gap record (xem-trực-tiếp WS + test-run) chưa có trong <code>/v2</code> → tách T-11 + OQ-1, user làm song song tầng D. FE stack verify qua Context7 (React 19.2.7 / TanStack 5.90.3 / Tailwind v4 OK; Vite lệch 6→7/8 → OQ-2). <strong>3 gate (Requirements/Design/Tasks) CHỜ APPROVE</strong> out-of-band (B). Verdict: DRAFT — chờ B duyệt trước khi code.</p>
+  </section>
+
+</div>
+</body>
+</html>

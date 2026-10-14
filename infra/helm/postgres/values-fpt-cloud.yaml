@@ -1,0 +1,8 @@
+# FPT Cloud self-hosted Postgres + pgvector. Namespace: agentops · release: postgres
+fullnameOverride: postgres   # → postgres.agentops.svc.cluster.local
+image:
+  registry: registry.fptcloud.com
+  repository: agentops/postgresql-pgvector
+primary:
+  persistence:
+    size: 50Gi

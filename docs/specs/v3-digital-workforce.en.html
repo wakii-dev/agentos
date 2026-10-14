@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>v3 — Digital Workforce: Cowork client on the user PC + agent architecture/naming change → Digital Worker</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 4px; line-height: 1.2; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 130px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+  .node.new { border-color: var(--ok); }
+  .node.act { border-color: var(--accent); }
+  .node.ext { border-style: dashed; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+  .callout { border-left: 3px solid var(--warn); padding: 8px 14px; background: var(--code-bg); border-radius: 0 10px 10px 0; margin: 12px 0; font-size: 14px; }
+  .callout.ok { border-left-color: var(--ok); }
+  svg text { font-family: inherit; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="muted">Tiếng Việt: <a href="v3-digital-workforce.html">bản VI</a> · English edition of the VI source (kept in sync by hand)</p>
+  <p class="muted">English: <a href="v3-digital-workforce.en.html">EN edition</a> · the Vietnamese version is the source; the EN version is synced by hand.</p>
+  <h1>v3 — Digital Workforce</h1>
+  <div class="sub">Spec slug <code>v3-digital-workforce</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-14 · Branch <code>feat/khoipd-v3-digital-workers</code> (cut from <code>ci</code> @ 4588cb94)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-14</td><td>B answered 17 OQs: full core rename (R-2b, D-4b, T-20); Tauri 2 for universal + mobile; all 3 OSes + code signing (T-21); desktop app automation in phase 1 (R-8b, T-22); no Agent Loop Core in v3; object store = S3 (MinIO local only); Kong OSS ⇒ ContextForge/agentgateway; HO tenant (R-19, T-23); "my manager" interim user-typed; own org tree. Still open: OQ-19 infra brand.</td></tr>
+<tr><td>2026-10-14</td><td>B requested the complete document set before coding + the end-to-end lifecycle by role: added R-20…R-28, T-25…T-32, OQ-20…22; SDD <code>docs/design/v3-digital-workforce-sdd.html</code> (10 chapters). Inventory findings: workflow routes do not check permissions, runs do not pin the version, no report-wrong/deprecate/transfer, ad-hoc catalog, marketplace does not materialize, approved skill types live only in RAM, <code>Principal</code> lacks <code>sub</code>, decision tier missing from <code>_LLM_NO_DEFAULT_BASE_URL_TIERS</code>.</td></tr>
+      <tr><td>2026-10-14</td><td>B decided the hierarchy: <b>Agent = Digital Worker</b> (an identity that runs many workflows); the current node = <b>Skill</b>; Workflow = Workflow. Naming: platform <b>AgentOS</b>, client <b>RAI Cowork</b>. Architecture document + integration diagrams: <code>docs/architecture/v3-digital-workforce-architecture.html</code>. R-1…R-3, D-4, Tasks, OQ-1/OQ-2 updated accordingly.</td></tr>
+      <tr><td>2026-10-14</td><td>First draft. Distilled from (a) B's request: "add a client site — a cowork client installed on the user PC + revise the architecture and the naming of the agent system → digital worker"; (b) the current code inventory (grepped/read, see §Context); (c) the team-member document <code>member-doc/datnm11-agentops-v2-cowork-architecture/01+02</code> (2026-10-13, 12 decisions AD-01…AD-12). <span class="gate">Gates: Requirements / Design / Tasks — AWAITING APPROVAL</span></td></tr>
+      <tr><td>2026-10-14</td><td>13-lens board review (<code>docs/architecture/v3-digital-workforce-board-review.en.html</code>): CONDITIONAL GO on direction, NO-GO on single-release packaging; 7 technical P0 + 53 consolidated P1; 3-stop release train proposed; OQ-23…OQ-38 added (awaiting B). SDD EN edition completed (<code>v3-digital-workforce-sdd.en.html</code>).</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Problem.</b> AgentOps today runs 100% on the cluster: every "hand" (fetch, browser replay, file reading, report export) lives in <code>agentops-worker</code> / <code>agentops-worker-browser</code>. Consequences: (1) <b>data that lives on the user PC</b> (Excel in personal folders, portals that need the user's own OTP/SSO, desktop applications) is out of reach; it must be uploaded manually or the browser taught through a 1280×720 canvas streamed from a pod (<code>services/runtime/browser_session.py</code>); (2) the product concept is still <b>technical</b> — "agent / archetype / op-chain" — Portal v2 has hidden it behind "assistant", but the whole API, org chart, legacy i18n and docs still say "agent"; the business cannot see "who is doing what".</p>
+    <p><b>Strategic decision (B, 2026-10-14).</b> v3 = <b>Digital Workforce</b>: (i) change the product concept from "agent" → <b>Digital Worker</b> ("Digital Worker") with an org chart Department → Job role → Digital Worker; (ii) add a <b>Cowork client</b> installed on the user PC — a Digital Worker can work <em>where the data is</em> (the user PC) or on the cluster, with the same workflow and the same policy; (iii) the architecture keeps the harness core unchanged (Temporal · Keycloak · PG/Redis/MinIO · self-hosted vLLM) and <b>plugs in 2 new blocks</b>: <code>agentops-edge-gateway</code> (server) + <code>Cowork Local Runtime</code> (user PC).</p>
+    <p><b>Existing foundation (verified on code 2026-10-14).</b></p>
+    <ul>
+      <li><b>Agent model:</b> <code>services/runtime/agents/registry.py::AgentSpec</code> (persona "An X", <code>_SYSTEM_AGENT_PATTERN</code>), archetype registry with 17 types (<code>services/runtime/agent_types/__init__.py::register_archetype</code>), 7 category (<code>agent_types/category_labels.py</code>), org-chart read-only (<code>services/api/routes_org_chart.py</code>). 12 tables named <code>agent_*</code>, ~8.7k Python identifiers containing "agent" (excluding tests).</li>
+      <li><b>Deterministic execution:</b> <code>services/runtime/replay_engine.py</code>, <code>recording_engine.py</code>, <code>session_vault.py</code>, interpreter op (<code>specs/</code>, <code>operations/</code>), <code>csv_io.py</code> — all Python, reusable on the user PC.</li>
+      <li><b>Governance:</b> <code>services/runtime/policy_dsl.py</code>, <code>agents/delegation_hint.py::requires_human_approval</code> (L3+ requires approval), <code>human_inbox.py</code>, guard <code>ai/guard/</code>, redactor <code>ai/redactor.py</code>, audit <code>ai/audit.py</code> + table <code>ai_invocations</code>.</li>
+      <li><b>Tool registry:</b> <code>services/runtime/tools/registry.py::ToolDescriptor</code> has <code>risk_level</code> + <code>delegation_level</code>; MCP <code>services/api/routes_mcp.py</code> only has <code>tools/list</code>.</li>
+      <li><b>Auth:</b> The Keycloak realm has the public client <code>agentops-web</code> (PKCE S256 + ROPC); ui-v2 uses ROPC via <code>POST /auth/login</code>; <b>no</b> client for desktop yet, Device Authorization Grant not enabled, no user PAT/API key. WS ticket HMAC 60s (<code>services/api/_ws_ticket.py</code>).</li>
+      <li><b>Nothing runs on the user PC yet</b> (grep cowork/electron/tauri/device/edge: 0 hits in code). The datnm11 document points to a "Cowork v3 plan" (<code>docs/co_work/…</code>, D-01…D-24) — <b>does not exist in this repo</b>; this spec is the replacement SoT for the client part.</li>
+    </ul>
+    <div class="callout"><b>Harness-first (§0).</b> v3 does not "make the LLM better". Every new capability maps to a component: <b>Tool</b> (user PC = capability provider in the registry), <b>Governance</b> (Local Policy Enforcer + effect ceiling L0–L5), <b>Security</b> (folder grants, secrets stay on the PC, redact before the LLM), <b>AgentOps</b> (device telemetry → <code>ai_invocations</code>/audit), <b>Orchestration</b> (placement seam server | device in <code>RunWorkflow</code>). The rename is <b>Context</b> for users (product semantics); the assurance mechanism does not change.</div>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <h3>A. Digital Worker — hierarchy &amp; naming (B decided 2026-10-14, details in §1 of the architecture document)</h3>
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-0</td><td><b>ADR-0058 — move the persona from the node up to the agent.</b> Rule §3.1 currently says "persona inherits archetype"; v3 changes this to: an Agent (= Digital Worker) has exactly 1 persona "An X" and runs many workflows; a node = Skill (1 archetype = 1 job, no person name). The ADR records the 5 rules (§1 of the architecture document) and updates rules.md §3.1/§3.9.</td><td>ADR at <code>docs/roadmap/decisions/0058-agent-is-digital-worker-skill-is-node.md</code>, approved by B; rules.md §3 revised in the same MR.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-1</td><td><b>Unified hierarchy + vocabulary.</b> Department → Job role (new) → <b>Digital Worker = Agent</b> → Workflow → Skill · Shift/Step · Workstation (user PC with RAI Cowork). One vi/en glossary is the SoT for UI, API v3 and docs.</td><td><code>docs/conventions/digital-workforce-glossary.md</code>; ui-v2 copy lint: 0 display strings containing "agent"/"archetype"/"op-chain"/"assistant" (en + vi); the org chart and every v2 screen use the correct labels.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Digital Workforce data model on the existing core, without renaming the core.</b> (a) <code>agents</code> = the Digital Worker table: drop the 1-archetype constraint, add <code>job_role_id</code>, <code>workplace</code>, <code>status</code>; (b) new table <code>job_roles</code> (Job role); (c) <code>workflows.agent_id</code> (agent that owns the workflow); (d) node <code>agent_spec</code> keeps its schema but its meaning changes to skill, <code>persona_registry.py</code> stops assigning names by op kind; (e) <code>run_steps</code>/<code>agent_invocations</code> record the agent + skill pair. API facade <code>/v3/workers</code>, <code>/v3/workforce/org-chart</code>, <code>/v3/devices</code>; <code>/agents</code>, <code>/archetypes</code> old ones stay green. <b>DO NOT</b> rename "agent" tables/modules.</td><td>Idempotent migration runs twice; contract test <code>/v3/workers</code> ↔ <code>AgentSpec</code> + <code>job_roles</code>; test "1 agent owns 2 workflows"; test that nodes no longer carry a persona; legacy ui does not break; routes have no prefix <code>/api/</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Digital Worker profile.</b> Each agent shows: name (An X), job role, department, delegation level L0–L5 (= max of the skills used), workplace (cluster | which Workstation), the workflows it is responsible for, most recent shift, cost/tokens. Page <code>/workforce</code> in ui-v2 (IA: group "Operations", after "Run workflow"); org chart Department → Job role → Digital Worker.</td><td>Playwright: open <code>/workforce</code> → ≥1 agent with all 8 fields; click → details + workflow list + most recent shift; 3-tier org chart with correct labels.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2b</td><td><b>Full core rename (B decided 2026-10-14, no debt).</b> Every core <code>agent*</code> identifier changes per map D-4b: tables/columns (idempotent <code>RENAME</code> migrations), Python modules, API paths, JWT claim, FE (ui-v2 + legacy ui), i18n, docs, tests. No aliases/compat views after cutover; infra brand kept, domain only (OQ-19).</td><td>Command gate: <code>grep</code> for <code>agent</code> identifiers (excluding the AgentOps/agentops infra brand if OQ-19 = keep) = 0 under <code>services/</code>; migrations run twice; full test suite green; e2e green.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3b</td><td><b>"Teach" = teach a Digital Worker a workflow.</b> The <code>team_sessions</code> session changes meaning: pick/create the agent first, then build the workflow from skills; activate sets <code>workflows.agent_id</code>. The persona is not shown on each step.</td><td>E2E wizard v2: create agent "An X" → teach a workflow → activate → the workflow appears in the agent profile; steps show only skill labels.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+
+    <h3>B. Cowork client (user PC)</h3>
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-4</td><td><b>One binary installable on Windows 10/11 and macOS</b>, code-signed, self-updating, running in the system tray. UI = ui-v2 desktop build target (same React code), no UI fork.</td><td>Installer .msi/.dmg; <code>npm run build:desktop</code> produces the artifact; smoke: install → open → the pairing screen appears.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Pair the device with a Keycloak identity (PKCE), no password in the app.</b> New public client <code>rai-cowork</code>; sign-in via the system browser + loopback (RFC 8252); refresh/offline token stored in the OS keychain. Each device = 1 record in <code>edge_devices</code> (tenant, user, device_id, public key, status, last_seen, capabilities) — <b>revocation from the Portal takes effect immediately</b>.</td><td>E2E on kind: pair → the device shows up at <code>/v3/devices</code>; admin "Revoke" → within ≤5s the WSS is closed and the pending job moves to <code>degraded</code>; secret-scan: 0 passwords/tokens in the app config.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>The device connects out; the server never connects in</b> (AD-08). The Local Runtime opens an outbound WSS to <code>agentops-edge-gateway</code> (new deployment, ≥2 replicas, lease in Redis); reconnect with backoff+jitter; no job lost when 1 gateway pod dies.</td><td>Chaos: kill 1 gateway pod mid-job → the job completes; cut the network for 60s → reconnects, no events lost (continuous seq).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Per-step placement: server | device</b> (AD-09). A step in <code>workflow_versions.definition</code> has <code>placement: {kind: "device", device_id | user_scope}</code>; <code>RunWorkflow</code> hands that step to the Edge Gateway, waits for signal <code>edge_job_update</code>, timeout + retry per policy; results/evidence go to MinIO via presigned URL.</td><td>Golden: a 3-step workflow (read Excel on the PC → reconcile on the server → report) runs once through ingress; trace 1 value from the PC file → report; full audit for every step.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>On-device capabilities (Hands) — phase 1:</b> (a) read/write files in <b>granted folders</b> (explicit grant, deny by default); (b) <b>deterministic browser replay</b> using <code>replay_engine.py</code> running on the PC with <b>the user's own browser profile</b> (their own SSO/OTP, cookies never leave the PC); (c) <b>action recording</b> (teach-once) on the PC instead of the canvas stream from a pod. Desktop app automation (UIA/AX) = phase 2.</td><td>Unit + E2E: grant folder A, a job reads a file in B → rejected fail-loud; replaying an existing recording on the PC yields the same CSV as the pod (hash compared); a new recording created on the PC → test-run green.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8b</td><td><b>Desktop app automation in phase 1</b> (B decided 2026-10-14): the Local Runtime drives desktop applications through the accessibility tree (Windows UIA, macOS AX) and Office COM (Windows) as a <code>desktop_action</code> skill; deterministic record/replay by a11y selector (automation-id → name → role), vision fallback only when policy allows. Covers Windows / macOS / Linux (Linux: AT-SPI, no Office COM).</td><td>E2E: teach a flow in Excel/an internal app → replay on the PC yields the same result; a11y selectors stable across 2 sessions; write actions require approval by L.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>On-device policy = server policy (Governance).</b> The Local Policy Enforcer receives a signed policy pack from the server (grants, domain/app allowlist, effect ceiling per L0–L5); write/delete/outbound actions that need approval → confirmation overlay in the app, sharing the <code>human_tasks</code> record with the Portal; <b>the stricter rule wins</b>.</td><td>Test: an L3 worker on the PC writes a file outside the grant → blocked + audited; an L3 step → must be approved in the overlay or the Portal, resumes correctly.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Audit &amp; device telemetry back to the server.</b> Every action on the PC → an <code>agent_step_*</code> event shared with the web; LLM calls from the PC (if any) go through the company gateway (tier config), tokens written to <code>ai_invocations</code>; no PII/file content logged.</td><td>Sau golden R-7: <code>ai_invocations</code> + audit cover every device step; redaction policy preserved; Prometheus <code>agentops_edge_*</code> has latency + error counters.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><b>No durable state on the PC.</b> The PC keeps only a temporary cache/journal (deletable); the SoT is PG/MinIO. Losing the PC = revoke the device, no workflow data lost.</td><td>Delete the app folder → pair again → every workflow/shift is intact on the Portal.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td><b>"Teach" dialog from the PC → "Save as workflow"</b> (AD-12): actions taught on the PC are promoted to a Temporal workflow with step <code>placement: device</code>, running on a schedule.</td><td>E2E: teach 1 recording on the PC → "Save as workflow" → it appears at <code>/workflows</code> → runs on schedule, the device step executes on the PC that is online.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-13</td><td><b>Standalone mode</b> (no server) — out of v3 scope, needs its own ADR (AD-11).</td><td>—</td><td><span class="pill p3">Out of scope</span></td></tr>
+    </table>
+
+    <h3>C. Intent Gateway · Personal Notebook · A2A (added 2026-10-14, details in §7–§11 of the architecture document)</h3>
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-14</td><td><b>Shared Intent Gateway</b> (§7): generalise <code>kb_answer_router</code> into an open-label router (kb · workflow:&lt;id&gt; · skill · action · teach · brain · clarify), RBAC filter before kNN, decision tier engaged when ambiguous, compile <code>JobPlan</code> as typed, policy gate, dispatch to one executor (KB cascade unchanged; ad-hoc run_skill = a temporary workflow on Temporal). Thresholds move to Settings. Ambiguous ⇒ ask, don't guess.</td><td>Per-tenant intent golden (≥300 utterances, strict accuracy ≥ 0.95, confusion matrix, ECE T1), runner exit≠0 below threshold; the existing KB golden does not regress; §9 steps 2–3 and §10 steps 6–7 run for real.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-15</td><td><b>Personal Notebook</b> (§8): a user-owned markdown folder on the PC (RAI Cowork) + a per-user master copy in MinIO (versioned, encrypted) + a semantic index via <code>typed_store</code> namespace <code>user:&lt;sub&gt;</code>; <code>persona_bundle</code> into content-generating skills and Cowork chat; the official KB does not ingest it; memories are proposed by the agent and confirmed by the user; owner-only, read/write audited; notebook ≠ policy.</td><td>E2E: edit style.md on the PC → the draft email composed by An X changes tone; admin cannot read the content (403); delete the app → pair again → the notebook is intact; prompt-injection in the md does not change policy/facts (test); 0 PII reaches the LLM unredacted.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-16</td><td><b>Golden 1 — MBBank reconciliation from Cowork</b> (§9, 18 steps): replaces the generic R-7 as the M2 acceptance gate.</td><td>Acceptance gate §9 (callout).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-17</td><td><b>Golden 2 — Ask about policy → leave request via MCP Inside/SSC → ask the manager to approve</b> (§10, 17 steps): skill <code>mcp.call</code>, <code>tools/call</code>, sample "Leave request" workflow of the HR Digital Worker, <code>next_steps</code> as data, manager directory.</td><td>Acceptance gate §10 (callout) with a contract-backed MCP mock, then the real one behind Kong.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-19</td><td><b>HO (Head Office) tenant</b> (B decided 2026-10-14): a third, shared tenant for the BOD/group level that may <b>read/aggregate</b> FPTShop and Long Châu data under explicit policy (policy-as-data, scoped by department/workflow), every cross-tenant access audited; HO digital workers may delegate via A2A to workers of both tenants (ADR-0062). The FPTShop ↔ Long Châu wall stays closed.</td><td>Tests: an HO user sees 2-tenant reports within scope; an FPTShop user cannot see Long Châu; audit records the source tenant; RLS/`tenant_of` not weakened.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-18</td><td><b>A2A</b> (§11): Agent Card per Digital Worker + registry; A2A server (message:send/stream, tasks, push) → Intent Gateway → run; <code>delegate</code> step internally (child run, chain + budget) and externally via <code>http_gateway</code>; tenant closed by default.</td><td>Acceptance gate §11 (4 cases).</td><td><span class="pill p2">Should</span> (M3)</td></tr>
+    </table>
+    <h3>D. Skill &amp; Workflow lifecycle by role (added 2026-10-14 — B requested end-to-end by role; details in SDD chapter 1)</h3>
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-20</td><td><b>A Skill is an independent, versioned entity</b> (tables <code>skills</code>, <code>skill_versions</code>), catalog scoped personal/department/tenant/ho, usable in many workflows via <code>skill_id@version</code>.</td><td>UC-08; the wizard picker reads from the catalog; test "1 skill used in 2 workflows, an upgrade does not change the workflows by itself".</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-21</td><td><b>Immutable versions + runs pin the version + semver</b> for workflows and skills; schedules have a <code>pin_policy</code>; template seed does not overwrite on restart; activate = publish vN+1 of the same id (no new wf_ minted on edit).</td><td>UC-02/04; <code>runs.workflow_version_id</code> always present; publish bumps the version; the worker loads the definition from the pinned version; fix the gap at <code>routes_runs.py:190</code>, <code>workflow.py:286-301</code>, <code>migrations_phase3.py:157-201</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-22</td><td><b>Permissions and ownership</b>: <code>owner_sub</code>/<code>visibility</code> on worker/workflow/skill; new permissions <code>skill.*</code>, <code>workflow.*</code>, <code>issue.*</code>, <code>catalog.read</code> (DENY by default); publishing at department+ or L ≥ 3 needs an approver (+RAI); transfer ownership; admin un-archive.</td><td>Role × action matrix fully tested (operator/owner/approver/admin/auditor); every lifecycle route has <code>require_permission</code> (fix the gap in routes_workflows.py).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-23</td><td><b>Report wrong → owner fixes → new version</b>: "Report wrong" button on every run/step; <code>issues</code> + human_task catalog "issue"; deep-link into the wizard at the right step with evidence; the reported case becomes a golden example; close the loop by notifying the reporter.</td><td>UC-03/04 E2E via kind; an issue carries run/step/skill/version; old golden + new case PASS before publish.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-24</td><td><b>Create new from chat → register on AgentOS</b>: kind=teach when nothing in the catalog matches; pick/create a personal worker; compose from the catalog or teach (recording/desktop/template); personal publish needs no approval (L ≤ 2); auto-register in the catalog + generate intent_example + update the Agent Card; the next chat routes correctly.</td><td>UC-06/07; from utterance to a runnable workflow in 1 session; the 2nd time routes correctly without manual selection.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-25</td><td><b>Clone · deprecate · archive · un-archive</b> with lineage (<code>based_on</code>, <code>forked_from_version</code>), reason + replacement, 30-day grace, block archive while active references remain, no hard-delete of published objects.</td><td>UC-10/11/12; test for blocked archive; migration-proposal notification.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-26</td><td><b>Dependency upgrade proposals</b> (<code>upgrade_proposals</code>): a skill/recording releases a new version ⇒ referencing workflows receive a diff + re-trial; recording <code>tested</code> is set for real; no in-place edits of an active recording; rollback propagates correctly.</td><td>UC-05/14.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-27</td><td><b>Catalog + usage + audit</b>: <code>/catalog</code> searches by embedding + scope + usage (runs, ok rate, last run, issues); audit every lifecycle action (fix the gap: workflow CRUD/schedule/marketplace are not audited); approved skill types persist (fix the RAM gap).</td><td>UC-01/09/15; audit carries actor/tenant/version for all 16 UCs.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-28</td><td>Marketplace / domain pack closed loop (publish listing, install materialize, uninstall/upgrade) — <b>OQ-20</b>: v3 or v3.1.</td><td>—</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>D-1 · Overall architecture (v3 = core unchanged + 2 new blocks)</h3>
+    <div class="diagram">
+      <div class="layers">
+        <div class="layer">
+          <div class="label">User PC</div>
+          <div class="nodes">
+            <div class="node new"><span class="t">Cowork Shell</span><span class="d">Tauri 2 · tray · updater · deep-link · keychain</span></div>
+            <div class="node act"><span class="t">Cowork UI</span><span class="d">ui-v2 desktop build target (same React)</span></div>
+            <div class="node new"><span class="t">Local Runtime (sidecar Python)</span><span class="d">services/edge_worker/ · reuses replay_engine · csv_io · interpreter</span></div>
+            <div class="node new"><span class="t">Local Policy Enforcer</span><span class="d">grants · allowlist · ceiling L0–L5 · approval overlay</span></div>
+            <div class="node ext"><span class="t">User's browser / files / apps</span><span class="d">SSO, OTP, cookies never leave the PC</span></div>
+          </div>
+        </div>
+        <div class="layer">
+          <div class="label">Edge</div>
+          <div class="nodes">
+            <div class="node ext"><span class="t">ingress-nginx</span><span class="d">/api · WSS /edge</span></div>
+            <div class="node new"><span class="t">agentops-edge-gateway</span><span class="d">new deployment ≥2 replicas · device registration · outbound WSS · dispatcher · Redis lease</span></div>
+            <div class="node ext"><span class="t">Keycloak</span><span class="d">+ client public rai-cowork (PKCE, offline)</span></div>
+          </div>
+        </div>
+        <div class="layer">
+          <div class="label">Core</div>
+          <div class="nodes">
+            <div class="node act"><span class="t">agentops-api</span><span class="d">+ /v3/workers · /v3/devices · /v3/workforce</span></div>
+            <div class="node act"><span class="t">agentops-worker (Temporal)</span><span class="d">RunWorkflow + placement seam · signal edge_job_update</span></div>
+            <div class="node"><span class="t">Governance</span><span class="d">policy_dsl · delegation_hint · human_inbox · guard · redactor</span></div>
+            <div class="node"><span class="t">PG · Redis · MinIO</span><span class="d">+ tables edge_devices · edge_jobs</span></div>
+            <div class="node"><span class="t">vLLM self-host</span><span class="d">config_llm 6 tiers · no auto-failover</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="legend"><span class="l-ok">New</span><span class="l-accent">Extended at 1 point</span><span class="l-warn">External / unchanged</span></div>
+    </div>
+
+    <h3>D-2 · Flow of one step running on the PC (placement = device)</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">RunWorkflow</span><span class="d">hits a placement:device step → activity <code>edge_dispatch</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Edge Gateway</span><span class="d">pick an online device of the user/tenant · Redis lease · push the job over WSS</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Local Policy Enforcer</span><span class="d">check grant/allowlist/ceiling L · needs approval → overlay</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Local Runtime</span><span class="d">replay / read file / deterministic op · evidence → MinIO presigned</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">signal edge_job_update</span><span class="d">RunWorkflow continues with the server step · audit + metrics</span></div>
+      </div>
+      <p class="muted">Device step timeout = policy; device offline past the deadline → step <code>degraded</code> (resolvable: pick another device / run on the server if the step allows / ask a human) — no silent-wrong (§0.4).</p>
+    </div>
+
+    <h3>D-3 · Device pairing flow (PKCE + loopback) and revocation</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">App opens the system browser</span><span class="d">authorize?client_id=rai-cowork&amp;code_challenge=S256</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Keycloak</span><span class="d">Company SSO · redirect http://127.0.0.1:&lt;port&gt;/cb</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">POST /v3/devices/enroll</span><span class="d">token + device public key → edge_devices(active)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">WSS /edge/connect</span><span class="d">JWT + device signature · heartbeat · policy pack</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode bad"><span class="t">Revoke</span><span class="d">PATCH /v3/devices/{id} status=revoked → gateway closes the WSS, rejects reconnect</span></div>
+      </div>
+    </div>
+
+    <h3>D-4 · Digital Workforce hierarchy &amp; vocabulary (R-1) — B decided 2026-10-14</h3>
+    <table>
+      <tr><th>Tier</th><th>Technical</th><th>Product (vi)</th><th>Product (en)</th><th>Current code → v3</th></tr>
+      <tr><td>Platform</td><td>AgentOS (code/chart still <code>agentops-*</code>)</td><td>AgentOS</td><td>AgentOS</td><td>no artifact rename</td></tr>
+      <tr><td>Client on user PC</td><td>RAI Cowork</td><td>RAI Cowork</td><td>RAI Cowork</td><td>new: <code>apps/cowork/</code>, client Keycloak <code>rai-cowork</code>, scheme <code>rai-cowork://</code></td></tr>
+      <tr><td>0</td><td>tenant</td><td>Legal entity</td><td>Legal entity</td><td>FPTShop · Long Châu — keep</td></tr>
+      <tr><td>1</td><td>department (tree: division/department → unit)</td><td>Division / Department · Unit</td><td>Department · Unit</td><td><code>departments</code> + <code>parent_slug</code>, <code>tenant_id</code>, <code>head_sub</code>, HRM code; synced from HRM/SSO. <b>The 7 technical categories leave the org chart</b> (they only group the skill catalog) — B decided 2026-10-14</td></tr>
+      <tr><td>2</td><td>job_role (new)</td><td>Job role</td><td>Job role</td><td>table <code>job_roles(tenant_id, department_slug, name, default_skills, default_delegation_level)</code></td></tr>
+      <tr><td>3</td><td><b>agent</b></td><td><b>Digital Worker</b></td><td><b>Digital Worker</b></td><td><code>agents</code> refactor: + <code>job_role_id</code>, <code>department_slug</code>, <code>manager_sub</code> (a real person), <code>owner_sub</code>, <code>visibility</code> shared|personal, <code>workplace</code>, <code>status</code>; the "An X" persona lives only here</td></tr>
+      <tr><td>4</td><td>workflow</td><td>Workflow</td><td>Workflow</td><td>+ <code>agent_id</code> owner</td></tr>
+      <tr><td>5</td><td>skill (= node <code>agent_spec</code>, archetype)</td><td>Skill</td><td>Skill</td><td>meaning changes, persona dropped; archetype = skill type</td></tr>
+      <tr><td>6</td><td>run / step</td><td>Shift / Step (or Run — OQ-1)</td><td>Run / Step</td><td>+ the agent_id, skill_id pair</td></tr>
+      <tr><td>7</td><td>workstation (<code>edge_devices</code>)</td><td>Workstation</td><td>Workstation</td><td>new</td></tr>
+    </table>
+    <h3>D-4b · Core rename map (full surgery, B decided 2026-10-14)</h3>
+    <table>
+      <tr><th>Today</th><th>v3</th><th>Note</th></tr>
+      <tr><td>table <code>agents</code> · <code>agent_id</code> · module <code>services/runtime/agents/</code> · <code>AgentSpec</code> (registry)</td><td><code>workers</code> · <code>worker_id</code> · <code>services/runtime/workers/</code> · <code>Worker</code></td><td>Digital Worker = worker (short, English); JWT claim <code>agent_id</code> → <code>worker_id</code> (Keycloak mapper)</td></tr>
+      <tr><td>node <code>agent_spec</code> / <code>agent_specs</code> (in team_sessions)</td><td><code>skill_spec</code> / <code>skill_specs</code></td><td>schema <code>skill_spec.schema.json</code></td></tr>
+      <tr><td>registry <code>agent_types</code> · table <code>agent_archetypes</code> · <code>agent_type_proposals</code> · API <code>/archetypes</code></td><td><code>skill_types</code> · <code>skill_types</code> · <code>skill_type_proposals</code> · <code>/skill-types</code></td><td>archetype = skill type</td></tr>
+      <tr><td><code>agent_invocations</code> · <code>agent_memory</code>/<code>_episodic</code>/<code>_semantic</code>/<code>_procedural</code> · <code>agent_token_budget</code></td><td><code>worker_invocations</code> (+<code>skill_id</code>) · <code>worker_memory*</code> · <code>worker_token_budget</code></td><td>audit by worker + skill pair</td></tr>
+      <tr><td><code>agent_recordings</code> · <code>session_agent_binding</code></td><td><code>skill_recordings</code> · <code>session_worker_binding</code></td><td>recordings belong to skills</td></tr>
+      <tr><td>API <code>/agents</code>, <code>/v1/teams/{id}/agents/...</code>, <code>/runs/{id}/agents/{aid}/rerun</code></td><td><code>/workers</code>, <code>/v1/teams/{id}/skills/...</code>, <code>/runs/{id}/skills/{sid}/rerun</code></td><td>the <code>/v3/workers</code> facade folds into this (no second path)</td></tr>
+      <tr><td>FE: <code>agentId</code>, <code>AgentSpecForm</code>, <code>AgentWorkNode</code>, i18n <code>agents.*</code>, route <code>/agents</code></td><td><code>workerId</code>/<code>skillId</code>, <code>SkillSpecForm</code>, <code>SkillWorkNode</code>, i18n <code>workers.*</code>/<code>skills.*</code>, route <code>/workers</code></td><td>ui-v2 + legacy ui, VN/EN user guides</td></tr>
+      <tr><td>Brand <code>AgentOps</code>/<code>agentops</code> (package, chart, image, env <code>AGENTOPS_*</code>)</td><td><code>AgentOS</code>/<code>agentos</code>?</td><td><b>OQ-19</b> — touches DevOps outside this repo</td></tr>
+    </table>
+    <p class="muted">Hierarchy diagram, 3-zone architecture and 4 integration flows (F1 device enrollment · F2 step on the device · F3 writes into company systems via MCP/Kong per ADR-0053 · F4 inbound + external MCP client): <code>docs/architecture/v3-digital-workforce-architecture.html</code>.</p>
+
+    <h3>D-5 · Position in the harness + canonical path (§13.1)</h3>
+    <table>
+      <tr><th>Work item</th><th>Component</th><th>Reused canonical path</th><th>Files to create/edit (planned)</th></tr>
+      <tr><td>User PC = capability provider</td><td>Tool</td><td><code>tools/registry.py::ToolDescriptor</code> (risk_level, delegation_level)</td><td>new <code>services/runtime/edge/capabilities.py</code></td></tr>
+      <tr><td>Placement seam</td><td>Orchestration</td><td><code>workflow.py::RunWorkflow</code> + pattern <code>@workflow.signal</code> approve pattern already in place</td><td>edit <code>workflow.py</code>, new <code>activities/edge_dispatch.py</code>, <code>edge/placement.py</code></td></tr>
+      <tr><td>Policy pack + effect ceiling</td><td>Governance</td><td><code>policy_dsl.py</code>, <code>delegation_hint.py</code>, <code>human_inbox.py</code></td><td>new <code>edge/policy_pack.py</code>; sidecar <code>edge_worker/policy_enforcer.py</code></td></tr>
+      <tr><td>Grants · secrets on the device · redact</td><td>Security</td><td><code>session_vault.py</code> (server) · OS keychain (device) · <code>ai/redactor.py</code></td><td>new <code>edge_worker/grants.py</code></td></tr>
+      <tr><td>Device telemetry</td><td>AgentOps</td><td><code>ai/audit.py</code>, <code>services/infra/metrics.py</code></td><td>new <code>edge/telemetry.py</code></td></tr>
+      <tr><td>Edge Gateway</td><td>Orchestration/Tool</td><td>SSE bus pattern <code>services/api/sse_bus_redis.py</code>; WS ticket <code>_ws_ticket.py</code></td><td>new <code>services/edge_gateway/</code> + chart <code>infra/helm/agentops-edge-gateway</code></td></tr>
+      <tr><td>API v3 facade</td><td>Context (product semantics)</td><td>BFF v2 template <code>routes_v2_*.py</code>, <code>api-contract.md</code></td><td>new <code>routes_v3_workers.py</code>, <code>routes_v3_devices.py</code>; migration <code>migrations/edge_devices.py</code></td></tr>
+      <tr><td>UI /workforce + desktop target</td><td>Context</td><td>ui-v2 <code>lib/http.ts</code>, <code>lib/nav.ts</code>, <code>lib/sse.ts</code>; IA <code>docs/specs/portal_v2/portal-v2-ui-app.html</code></td><td>new <code>pages/Workforce.tsx</code>, <code>lib/desktop.ts</code>; app <code>apps/cowork/</code> (Tauri)</td></tr>
+    </table>
+    <p class="muted">Boundary contracts must be read from both sides: (1) <code>edge job frame</code> gateway ↔ sidecar; (2) <code>placement</code> in the definition ↔ executor; (3) <code>/v3/workers</code> ↔ <code>AgentSpec</code>; (4) policy pack server ↔ device enforcer. Each contract has one JSON schema in <code>services/runtime/specs/schemas/</code> and a two-sided contract test.</p>
+
+    <h3>D-6 · Technology choices (proposed · OQ-3)</h3>
+    <table>
+      <tr><th>Item</th><th>Proposal</th><th>Why</th><th>Alternative</th></tr>
+      <tr><td>Shell desktop</td><td><b>Tauri 2</b> (Rust shell + WebView2/WKWebView)</td><td>~10MB binary, WebView2 ships with enterprise Win10/11, fail-closed capability/permission model, official updater plugin (Ed25519-signed) + deep-link + shell sidecar</td><td>Electron 44 (datnm11's choice): embedded Chromium ~150MB, heavier updates, but a JS toolchain the FE team knows better</td></tr>
+      <tr><td>Local Runtime</td><td><b>Python sidecar</b> packaged (PyInstaller) from <code>services/edge_worker/</code> + subset <code>services/runtime</code></td><td>Reuses as-is <code>replay_engine</code>, <code>csv_io</code>, op interpreter — no "hand" rewrite in TS; Playwright Python already pinned at 1.59</td><td>Node runtime (datnm11): replay/op would have to be ported to TS — violates DRY</td></tr>
+      <tr><td>Auth</td><td>PKCE + loopback (RFC 8252), client <code>rai-cowork</code>; Device Authorization Grant as fallback for PCs that block loopback</td><td>Keycloak supports both; no password in the app; offline token stored in the keychain</td><td>ROPC as in ui-v2 — <b>rejected</b> (password enters the app)</td></tr>
+      <tr><td>Device ↔ server channel</td><td>Outbound WSS + JSON frames with seq + ack; lease/heartbeat in Redis</td><td>Matches AD-08; through the existing ingress; proxy-read-timeout 600 already in place</td><td>gRPC stream — more complex through the ingress</td></tr>
+    </table>
+
+    <h3>Technology verification (Context7 + registry, 2026-10-14)</h3>
+    <table>
+      <tr><th>Library</th><th>Version in use</th><th>Latest (verified)</th><th>Source</th><th>Status</th></tr>
+      <tr><td>@tauri-apps/cli · @tauri-apps/api</td><td>2.12.x</td><td>2.12.2 · 2.12.3 (<code>npm view</code>)</td><td>Context7 /tauri-apps/tauri-docs (sidecar, externalBin, shell:allow-spawn) · /tauri-apps/plugins-workspace (deep-link 2.x, updater)</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>Electron (only if OQ-3 picks it)</td><td>—</td><td>44.7.2 (<code>npm view</code>)</td><td>Context7 /electron/electron</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>playwright (Python, sidecar)</td><td>1.59.0 (pin repo)</td><td>npm 1.64.0; Python not yet <code>pip index</code></td><td><code>services/requirements.txt:63</code></td><td><span class="muted">keep the repo pin; evaluate upgrade at M1</span></td></tr>
+      <tr><td>temporalio (Python)</td><td>1.30 (pin repo)</td><td>1.34.0 (<code>pip index</code>)</td><td><code>services/requirements.txt:45</code></td><td><span class="muted">non-breaking upgrade at M1 if tests are green</span></td></tr>
+      <tr><td>Keycloak Device Authorization Grant</td><td>current realm</td><td>client attr <code>oauth2.device.authorization.grant.enabled</code>; endpoint <code>/protocol/openid-connect/auth/device</code>; PKCE enforced at the token request</td><td>Context7 /keycloak/keycloak</td><td><span class="ok">OK · must be enabled per client</span></td></tr>
+      <tr><td>A2A protocol · a2a-sdk (Python) · @a2a-js/sdk</td><td>—</td><td>spec a2a-protocol.org (agent-card.json, message:send/stream, tasks, push, JWS card) · a2a-sdk 1.2.2 (<code>pip index</code>) · @a2a-js/sdk 1.3.0 (<code>npm view</code>)</td><td>Context7 /websites/a2a-protocol</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>Jev-class decision model (tier <code>decision</code>)</td><td>not chosen yet</td><td>JevBench board v1.7.46 (2026-10-14): decisio v0.8.0/gemma-4-31B-it #2, Quyet-1.0-Large #3, decider-12b v2 #4, H2O-Lightning-4B #1; Jev 1.13.0 = closed API (rejected)</td><td>benchmarkheaven.com/jev-models · docs.typesafe.ai</td><td><span class="muted">awaiting Vietnamese bake-off (ADR-0049)</span></td></tr>
+      <tr><td>ws (Node, if needed)</td><td>—</td><td>8.22.0</td><td><code>npm view</code></td><td><span class="ok">OK</span></td></tr>
+    </table>
+
+    <h3>Build-vs-reuse ADR per new block (see architecture §12)</h3>
+    <p>ADR-0058 (agent = digital worker) · 0059 (RAI Cowork: Tauri 2 + Python sidecar, clean-room from OpenClaw/OpenWork/Eigent/PAD) · 0060 (MCP edge: official SDK 2.3) · 0061 (MCP gateway: Kong Ent or ContextForge/agentgateway — waits on OQ-18) · 0062 (A2A: a2a-sdk 1.2, signed cards) · 0063 (decision tier: readout on existing Gemma 4, EVAL Quyet/H2O) · 0064 (Intent Gateway: pgvector + Temporal approval, LEARN Goose/OpenAI/ADK/UiPath/n8n/Claude Code) · 0065 (local-first md notebook, MinIO SoT) · 0066 (device link PKCE + keypair + clean-room pairing). All in <code>docs/roadmap/decisions/</code>, status Proposed.</p>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Branch named <code>feat/khoipd-v3-digital-workers</code> cut from <code>origin/ci</code> (not from <code>main</code>) per §5.13.</li>
+      <li>No core rename ("agent" tables/modules) in v3 — v3 facade + glossary; core rename = ADR 0058 later (R-2).</li>
+      <li>The datnm11 document is treated as <b>reference input</b>, not an approved spec; 12 ADs mapped: AD-01/03/07/08/09/12 applied in v3; AD-02/04/05/06/10 (Agent Loop Core, MCP Client Hub, general intent router) go to a <b>parallel track</b>, outside the scope of this spec (OQ-5); AD-11 Standalone is out of scope.</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <p class="muted">Split by milestone; each milestone is one DAG stage with a command-verified exit gate + handoff <code>docs/_handoff/v3-digital-workforce-stage-N-done.md</code>. Agent/file details are completed in parallel with the code (§1.5).</p>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td colspan="5"><b>M0 — Digital Workforce model + API v3 facade</b> (R-0, R-1, R-2, R-3, R-3b)</td></tr>
+      <tr><td>T-0</td><td>ADR-0058 (agent = digital worker, node = skill) + edit rules.md §3.1/§3.9 + glossary <code>docs/conventions/digital-workforce-glossary.md</code> + lint copy jargon ui-v2</td><td>M → B approves</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-1</td><td>Migration idempotent: <code>departments</code> + <code>parent_slug</code>/<code>tenant_id</code>/<code>head_sub</code>/HRM code (real org tree, synced from HRM/SSO); <code>job_roles</code>; <code>agents</code> + <code>job_role_id</code>/<code>department_slug</code>/<code>manager_sub</code>/<code>owner_sub</code>/<code>visibility</code>/<code>workplace</code>/<code>status</code>, drop the single-archetype constraint; <code>workflows.agent_id</code>; <code>run_steps</code>/<code>agent_invocations</code> + <code>skill_id</code>. Seed sample FPTShop/Long Châu org tree + sample job roles; migrate bootstrap personas (An Quang…) into sample agents belonging to real units; <code>routes_org_chart.py</code> + org chart page rewritten around the org tree (category dropped)</td><td>M</td><td>T-0</td><td>⬜</td></tr>
+      <tr><td>T-2</td><td><code>routes_v3_workers.py</code> (+ 3-level org chart) facade over AgentSpec/job_roles/category; <code>persona_registry.py</code> stops assigning by op kind; schema + two-sided contract test; register in app.py; api-inventory</td><td>M</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-3</td><td>ui-v2 page <code>/workforce</code> (list + agent profile + workflows in charge) via <code>lib/http.ts</code>; nav.ts per IA; org chart; Playwright spec</td><td>M</td><td>T-2</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td>Wizard v2 "teach": pick/create the Digital Worker first → workflow from skills → activate assigns agent_id; relabel ("assistant" → "digital worker", "Unit" → "Job role"); user guide vi/en</td><td>M</td><td>T-2</td><td>⬜</td></tr>
+      <tr><td colspan="5"><b>M1 — Cowork client can enroll + Edge Gateway</b> (R-4, R-5, R-6, R-11)</td></tr>
+      <tr><td>T-5</td><td>Keycloak: client <code>rai-cowork</code> (public, PKCE, loopback redirect, offline token, device grant ON) in <code>infra/keycloak/agentops-realm.template.json</code> + <code>provision-keycloak.sh</code></td><td>M</td><td>OQ-3</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>Migration <code>edge_devices</code> + <code>edge_jobs</code> (idempotent, TIMESTAMPTZ, soft-delete status) + <code>routes_v3_devices.py</code> (enroll/list/revoke, auth DENY by default)</td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td><code>services/edge_gateway/</code>: WSS /edge/connect, JWT + device-signature auth, Redis lease, dispatcher, heartbeat, metrics; Helm chart ≥2 replicas; ingress path</td><td>M</td><td>T-6</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td><code>apps/cowork/</code> Tauri shell: tray, updater, deep-link, keychain, sidecar spawn; ui-v2 build target desktop (<code>lib/desktop.ts</code>); enrollment screen</td><td>M</td><td>T-5</td><td>⬜</td></tr>
+      <tr><td>T-9</td><td><code>services/edge_worker/</code> sidecar: WSS client (reconnect backoff+jitter, seq/ack), policy enforcer skeleton, temporary journal; PyInstaller packaging win/mac</td><td>M</td><td>T-7</td><td>⬜</td></tr>
+      <tr><td colspan="5"><b>M2 — Steps running on the device (placement) + file/browser capabilities</b> (R-7, R-8, R-9, R-10)</td></tr>
+      <tr><td>T-10</td><td>Schema <code>placement</code> in the definition + <code>edge/placement.py</code>; activity <code>edge_dispatch</code>; signal <code>edge_job_update</code> in <code>RunWorkflow</code>; degrade-to-resolvable when offline</td><td>M</td><td>T-7, T-9</td><td>⬜</td></tr>
+      <tr><td>T-11</td><td>Sidecar: folder grants + file ops; replay_engine on the device with the user's profile; recording on the device; evidence → MinIO presigned</td><td>M</td><td>T-9</td><td>⬜</td></tr>
+      <tr><td>T-12</td><td>Signed policy pack (server) + enforcer (device) + approval overlay sharing <code>human_tasks</code>; telemetry → audit/ai_invocations/metrics</td><td>M</td><td>T-10</td><td>⬜</td></tr>
+      <tr><td>T-13</td><td>Golden E2E through the kind ingress: read Excel on the device → reconcile on the server → report; gateway chaos; device revocation</td><td>M</td><td>T-10–T-12</td><td>⬜</td></tr>
+      <tr><td colspan="5"><b>M2c — Lifecycle (R-20…R-27, SDD ch.1)</b> — in parallel with M2/M2b, no file overlap with T-15…T-18</td></tr>
+      <tr><td>T-25</td><td>Migration <code>lifecycle_v3.py</code> (skills, skill_versions, issues, upgrade_proposals, columns on workflows/versions/runs/schedules, workflow_usage, skill_types_approved) + new permissions + DB matrix</td><td>M</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-26</td><td>Pin the version: <code>_run_start_service</code>/<code>routes_runs.py</code>/<code>workflow.py</code> load by <code>workflow_version_id</code>; publish semver + gate signature; activate = publish vN+1; template seed does not overwrite; schedule <code>pin_policy</code></td><td>M</td><td>T-25</td><td>⬜</td></tr>
+      <tr><td>T-27</td><td><code>routes_skills.py</code> + <code>runtime/skills/store.py</code> (CRUD, versions, publish, deprecate, clone, dependents) + wizard picker reads the skill catalog</td><td>M</td><td>T-25</td><td>⬜</td></tr>
+      <tr><td>T-28</td><td><code>routes_workflows.py</code>/<code>_workflow_lifecycle.py</code>: require_permission on every route; versions get/restore/diff; deprecate/archive/unarchive/transfer; clone lineage; full audit</td><td>M</td><td>T-25</td><td>⬜</td></tr>
+      <tr><td>T-29</td><td><code>routes_issues.py</code> + human_task catalog "issue" + deep-link into the wizard at the right step + reported case → golden; notify the reporter (FPT Chat/Cowork)</td><td>M</td><td>T-26, T-27</td><td>⬜</td></tr>
+      <tr><td>T-30</td><td><code>routes_catalog.py</code> (embedding + scope + usage) + <code>workflow_usage</code> refresh + kind=<code>catalog</code>/<code>teach</code> in the Intent Gateway + generate intent_example on publish + update the Agent Card</td><td>M</td><td>T-15, T-27</td><td>⬜</td></tr>
+      <tr><td>T-31</td><td>Recording lifecycle: set <code>tested</code>, copy-on-write while active, rollback/rerecord ⇒ upgrade_proposals, tenant audit; persist approved skill types + load at boot</td><td>M</td><td>T-25</td><td>⬜</td></tr>
+      <tr><td>T-32</td><td>ui-v2: <code>/workforce/catalog</code>, workflow/skill profile (versions, usage, issues, clone/edit/publish/deprecate/transfer), "Report wrong" button, issue inbox for the owner, upgrade proposals; e2e project <code>lifecycle</code> (UC-02/03/04/06/10/11)</td><td>M</td><td>T-27…T-31</td><td>⬜</td></tr>
+      <tr><td>T-20</td><td><b>Full core rename</b> (R-2b, D-4b): Python/TS codemod + idempotent <code>RENAME TABLE/COLUMN</code> migrations + Keycloak mapper <code>worker_id</code> + i18n + docs; 4 MRs by layer (DB+runtime → API → FE → docs/e2e); grep gate = 0</td><td>M</td><td>T-0</td><td>⬜</td></tr>
+      <tr><td>T-21</td><td>Code signing + distribution for 3 OSes (Windows Authenticode, macOS notarization, signed Linux AppImage/deb), MDM/AV/EDR checks; DevOps issues certificates (OQ-6)</td><td>M + DevOps</td><td>T-8</td><td>⬜</td></tr>
+      <tr><td>T-22</td><td><code>desktop_action</code> skill (R-8b): UIA/AX/AT-SPI + Office COM in the sidecar; a11y-selector record/replay; per-app policy</td><td>M</td><td>T-9</td><td>⬜</td></tr>
+      <tr><td>T-23</td><td>HO tenant (R-19): <code>tenants</code> gets kind <code>ho</code>, cross-tenant policy (data), RLS/`tenant_of` extension with audit, A2A HO → both tenants</td><td>M</td><td>T-2</td><td>⬜</td></tr>
+      <tr><td>T-24</td><td>Switch the user-facing domain to AgentOS (OQ-19): local ingress host <code>agentos.test</code> (+ hosts file, kind cert, e2e baseURL, user guide), CI/prod hosts with DevOps; <b>no</b> rename of <code>agentops-*</code>/<code>AGENTOPS_*</code> artifacts</td><td>M + DevOps</td><td>T-20</td><td>⬜</td></tr>
+      <tr><td colspan="5"><b>M2b — Intent Gateway + golden 1/2 + notebook</b> (R-14…R-17) — in parallel with M2, no overlapping files</td></tr>
+      <tr><td>T-15</td><td><code>services/runtime/ai/intent/</code> (open-label router, migration <code>intent_example</code> + <code>owner_sub</code>, thresholds → Settings, wire <code>llm_decision</code>, <code>JobPlan</code>, dispatch); chat wizard takes tools from the registry; intent golden + runner</td><td>M</td><td>T-2</td><td>⬜</td></tr>
+      <tr><td>T-16</td><td>Skill <code>mcp.call</code> + <code>routes_mcp.py tools/call</code> + MCP Client Hub via Kong (mock Inside/SSC with contracts); sample "Leave request" workflow + <code>next_steps</code>; manager directory; tool <code>fptchat.send</code> in the registry</td><td>M</td><td>T-15</td><td>⬜</td></tr>
+      <tr><td>T-17</td><td><code>/v3/runs/inputs/presign</code> + <code>/v3/workflows/{id}/run</code> accept S3 inputs + deterministic input validation; Cowork "input needed" card + run tracking via <code>lib/sse.ts</code>; golden 1 (§9) E2E</td><td>M</td><td>T-11, T-15</td><td>⬜</td></tr>
+      <tr><td>T-18</td><td><code>services/runtime/brain/</code> (store MinIO + <code>user_brain_files</code>, indexer → <code>typed_store</code> namespace user, bundle builder, style lint), <code>/v3/brain/*</code> owner-only; Cowork "My Notebook" + watcher + sync; narrative/report/notify skills accept <code>persona_bundle</code></td><td>M</td><td>T-9</td><td>⬜</td></tr>
+      <tr><td colspan="5"><b>M3 — Teach on the device → Save as workflow · A2A</b> (R-12, R-18)</td></tr>
+      <tr><td>T-14</td><td>Promote device recording → workflow with device steps; run schedule; Portal shows the worker's "workplace"</td><td>M</td><td>T-11, T-13</td><td>⬜</td></tr>
+      <tr><td>T-19</td><td>A2A: <code>a2a/cards.py</code> + <code>/.well-known/agent-card.json</code> + registry card; <code>routes_a2a.py</code> (a2a-sdk) → Intent Gateway; step <code>delegate</code> child run + chain/budget; client via <code>http_gateway</code>; 4 acceptance cases §11</td><td>M</td><td>T-15, T-16</td><td>⬜</td></tr>
+      <tr><td colspan="5"><b>End of every milestone</b>: scope ✅ · E2E on kind · senior review (§8) · scan (§9) · commit (after B tests and confirms)</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><b>R-1/R-4:</b> jargon lint script (0 hits) runs in the pre-commit guardrail; <code>npm run build:desktop</code> produces the installer; smoke install on 1 Win PC + 1 mac.</li>
+      <li><b>R-2:</b> contract test <code>services/tests/test_v3_workers_contract.py</code> compared field-by-field with <code>AgentSpec</code>; <code>curl -sk https://agentops.test/api/v3/workers</code> → 401 without token, 200 with token.</li>
+      <li><b>R-5/R-6:</b> E2E on kind: enroll → revoke → WSS closes ≤5s; chaos <code>kubectl delete pod</code> on the gateway mid-job; pull the network (tc/netem or turn off Wi-Fi) for 60s → seq stays continuous.</li>
+      <li><b>R-7/R-8/R-9/R-10:</b> 3-step golden through the ingress + real Temporal; compare CSV hash of device replay vs pod; grant-deny test; L3 requires-approval test; check <code>ai_invocations</code>/audit/metrics after the run.</li>
+      <li><b>R-11:</b> delete the app folder → re-enroll → Portal data intact.</li>
+      <li><b>Security:</b> secret scan (0 tokens in app config/bundle); SSRF/path-traversal review in the sidecar (file paths only within a grant, <code>Path(x).name</code>); code-signed binary; no automatic LLM failover to external providers.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Hierarchy: Agent = Digital Worker (identity, many workflows); node = Skill; Workflow = Workflow. Still open: is a run shown as "Shift" or "Run"?</td><td>Hierarchy decided (see D-4). Run name: awaiting B · Run label: "Run" (Lần chạy).</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-2</td><td>Platform and client names.</td><td>AgentOS · RAI Cowork (B). Scheme <code>rai-cowork://</code>, client_id <code>rai-cowork</code> — reconfirm if you want <code>rai-cowork</code> · B: <code>rai-cowork</code> for both the deep-link scheme and the Keycloak client_id.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-12</td><td>"JEV" = Jev-class decision model (TypeSafe AI; JevBench benchmarkheaven.com/jev-models). Where is it used?</td><td>Used in T1/S3, Noul "ask or act", Score has enough parameters, evidence gate, guard, model routing — <b>open-weights on vLLM</b> (the closed Jev API is rejected per ADR-0057); candidates decisio-gemma-4-31B / decider-12b v2 / Quyet-1.0-Large; Vietnamese bake-off mandatory (JevBench has no vi). Details in §7 of the architecture document.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-13</td><td>Personal Notebook: master copy on the server (proposed, so agents on the cluster can use it + nothing is lost when switching PCs) or device-only? Let the user choose a "device-only" folder? Encrypt at rest with the tenant key or the user key?</td><td>B: master copy on an <b>S3 object store</b> — MinIO only on local kind; prod uses FPT Cloud S3 or AWS S3 (multi-cloud) ⇒ every "MinIO" mention means S3-compatible via <code>services/infra/s3_client.py</code>. Encryption: tenant key (v3).</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-14</td><td>May the notebook change the <i>voice</i> of official KB answers (forms of address)? Proposal: no — KB keeps Tím + verifier; the notebook applies only to output produced for/on behalf of the user.</td><td>B: no — the official KB keeps Tím + verifier.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-15</td><td>Where is "my manager" looked up: manager claim from Inside SSO via the Keycloak broker, or HRM MCP behind Kong? Link sent to the manager = Portal URL requiring login (proposed) or a short-lived presigned link?</td><td>B: as proposed (manager claim via Keycloak/HRM, Portal link requiring login); <b>interim: let the user type the manager's username</b>, not a must.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-16</td><td>Cross-tenant A2A (FPTShop ↔ Long Châu): closed by default; is a card allowlist contract needed in v3? Does A2A go into M3 or wait for v3.1?</td><td>B: closed by default, but <b>an HO (Head Office) tenant is needed</b> that spans both entities (BOD is shared) ⇒ R-19 HO tenant + audited cross-tenant policy. ADR-0062 updated.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-17</td><td>Short, read-only ad-hoc run_skill: always via Temporal (proposed, one executor) or allow inline in the API with a budget?</td><td>B: OK — always via Temporal.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-20</td><td>Marketplace / domain pack: close the loop (publish listing, install materialize, uninstall/upgrade) in v3 or leave it for v3.1? Today install creates nothing, approving a pack does not load the pack, the UI has no route.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-21</td><td>Publish scope <code>personal</code>: self-approve even for skills with write effects (L3)? Proposal: personal + L ≤ 2 self-approve; L ≥ 3 always needs an approver even when personal.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-22</td><td>After the rename, keep the <code>archetype</code> column on <code>workers</code> as the "primary skill" or drop it entirely (job_roles.default_skill_types replaces it)? Proposal: drop.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-23</td><td>DB rename cutover: ~15-minute maintenance window (api+worker → 0) or a temporary compat-view set dropped in MR-4? Is the transition release (both activity names + both JSON key shapes behind <code>patched("dw-rename-v1")</code>) accepted as the one sanctioned temporary debt with a hard removal date? Who approves the <code>ci</code> freeze during the 4-MR window?</td><td>Board: maintenance window + transition release; removal date = day open pre-rename runs reach 0; B approves the freeze.</td><td>—</td></tr>
+      <tr><td>OQ-24</td><td>Who signs consent for browser-profile replay + desktop automation on employee machines (IT security, Legal/HR)? Who is the Approver (A) signing the RAI checklist for the 7 L3 ADRs? Decree 13/2023 dossier + 3 DPIAs (Cowork, Notebook, HO)? Is prod S3 inside Vietnam (FPT Cloud) or possibly AWS outside VN?</td><td>Board: Legal + IT security sign before S1-C; DPIAs before Cowork/Notebook/HO code; S3 defaults to FPT Cloud.</td><td>—</td></tr>
+      <tr><td>OQ-25</td><td>Team capacity (BE/FE/Rust-desktop/DevOps) and calendar for v3? Pilot cohort for stop 2 (department, number of Windows/macOS/Linux machines)? If only one milestone can be demoed to the BOD, which one?</td><td>Board: a capacity line (engineers × weeks) per stop in §Tasks before approval; cohort ≈ 10 FPTShop finance users on Windows; demo = stop 1.</td><td>—</td></tr>
+      <tr><td>OQ-26</td><td>May HO ever <b>write</b> into chain data or only read/aggregate? Who owns the HO tenant admin? Merge seed <code>tenants.slug='frt'</code> into <code>'ho'</code>? Accept "HO = aggregate-by-export" instead of live cross-tenant reads?</td><td>Board: read/aggregate only (<code>WITH CHECK</code> keeps the home tenant); merge frt→ho; live cross-reads only once RLS is really enforced (DB-3).</td><td>—</td></tr>
+      <tr><td>OQ-27</td><td>If no decision-tier arm passes the Vietnamese bake-off ⇒ fallback = T1 off, clarify-only? Is <code>wrong_route = 0</code> on write labels a hard gate? 80 GB GPU slot for the Quyet-Large arm?</td><td>Board: clarify-only is the safe default; hard gate = wrong_route + rbac_leak = 0 + ECE-CI; Quyet-Large only if Gemma fails; embedder arms first.</td><td>—</td></tr>
+      <tr><td>OQ-28</td><td>Does the device execute deterministic ops in v3 (<code>edge_jobs.kind='op'</code>, D-2) or only return inputs/evidence (SDD 4.2)?</td><td>Board: inputs/evidence only; remove <code>'op'</code> from the enum, reserve for v3.1.</td><td>—</td></tr>
+      <tr><td>OQ-29</td><td>API path scheme: <code>/v3/…</code> for new resources, keep the current prefix for renamed ones? May ui-v2 call <code>/v2/*</code>, <code>/v3/*</code>, <code>/kb/*</code> through typed clients?</td><td>Board: yes as asked; one line in <code>api-contract.md</code>.</td><td>—</td></tr>
+      <tr><td>OQ-30</td><td>Does ui-v2 stay Vietnamese-only in v3 (EN only in the user guide) or add an i18n layer?</td><td>Board: vi-only in v3; i18n is a v3.1 task with a G3 check.</td><td>—</td></tr>
+      <tr><td>OQ-31</td><td>Is the v3 "Dạy việc" (teach) wizard the ui-v2 Tier-0/1 wizard (no op-chain) or the legacy Tier-2 builder? Personal worker auto-created silently or chosen explicitly before teaching?</td><td>Board: ui-v2 Tier-0/1; legacy = Tier-2; personal worker auto-created, picker only for users with department publish rights.</td><td>—</td></tr>
+      <tr><td>OQ-32</td><td>Scheduled device step: is "degraded because the user was not at the PC" acceptable, or must v3 provide a hands-free path for MBBank/ZaloPay? FPT Chat inbound as the v3 HR surface instead of mobile Tauri?</td><td>Board: hands-free is the stop-3 goal; stop 2 = <code>login_required</code> push + "run when I open my machine"; FPT Chat inbound in v3, mobile Tauri in v3.1.</td><td>—</td></tr>
+      <tr><td>OQ-33</td><td>One replay credential model on the device: the user's SSO profile (a dedicated Cowork-managed context) or vault-sealed cookies? Will IT accept copying the Chrome profile?</td><td>Board: dedicated Cowork context (SSO once); vault cookies only for non-SSO recordings; never clone the personal profile.</td><td>—</td></tr>
+      <tr><td>OQ-34</td><td>Confirmed examples owner-scoped by default, promoted tenant-wide by a scheduled job with re-eval? Per-intent thresholds decided after the first bake-off curve?</td><td>Board: agree on both.</td><td>—</td></tr>
+      <tr><td>OQ-35</td><td>Is CI/prod Redis already HA (DevOps) or must v3 own an HA chart? Must revoke ≤ 5 s hold for long-poll devices or only WSS?</td><td>Board: ask DevOps; if not HA ⇒ ledger + mandatory Redis chaos; R-5 ≤ 5 s for WSS, long-poll ≤ 5 s + hold.</td><td>—</td></tr>
+      <tr><td>OQ-36</td><td>Do Inside/SSC accept the user's Keycloak bearer directly, or only service tokens + <code>employee_id</code>? Does SSC expose idempotency on ticket create? Which system has committed to expose a real MCP server?</td><td>Board: the spike proves this first; if not ⇒ REST→MCP adapter in the Client Hub + user token via <code>http_gateway</code>; in-doubt ⇒ human task.</td><td>—</td></tr>
+      <tr><td>OQ-37</td><td>Who owns/funds the EV Authenticode certificate, the Apple Developer org, the macOS/Windows runners — by which date? <code>devices.manage</code> for every employee or IT only? Who approves the <code>desktop_action</code>/<code>screen</code> capability? Vision fallback in phase 1?</td><td>Board: dates fixed in S0; self-enrolment OK, <code>screen</code>/<code>desktop_action</code> need manager approval; vision fallback deferred.</td><td>—</td></tr>
+      <tr><td>OQ-38</td><td><b>Physical core rename in stop 3 of v3 (serial barrier, 6–9 engineer-weeks) or pushed to v3.1 (v3 = product-level rename + facade only)?</b> If kept: defer the legacy <code>services/ui</code> codemod? Rename RBAC permission strings as data or keep values and relabel? Are Grafana dashboards/alerts deployed from this repo or copied by DevOps?</td><td>Board split (board review §5). Minimum if kept: stop 3, defer legacy ui, keep permission strings + relabel, keep the <code>agentops_*</code> brand.</td><td>—</td></tr>
+      <tr><td>OQ-19</td><td>Infra brand: rename the <code>agentops-*</code> artifacts too (Helm charts, images, namespace, env <code>AGENTOPS_*</code>, DevOps env.ci/oneclick repos) to <code>agentos-*</code>/<code>AGENTOS_*</code> in the same surgery, or keep infra names and rename only code/product? (touches external DevOps repos — needs coordination)</td><td>B: no need to rename the infra brand (Helm/image/namespace/env <code>AGENTOPS_*</code> stay — internals are understood); <b>only change the user-facing domain</b> to AgentOS (local <code>agentops.test</code> → <code>agentos.test</code>; CI/prod hosts per DevOps). Task T-24.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-18</td><td>Is the company Kong Enterprise ≥ 3.13 or OSS 3.9.x? ADR-0061 (MCP gateway to company systems: Kong `ai-mcp-proxy` vs self-hosted IBM ContextForge/agentgateway) waits on this answer.</td><td>B: mostly Kong OSS ⇒ <b>go the OSS route</b>: self-host IBM ContextForge (preferred, same stack) or agentgateway (spike) behind a Kong OSS route. ADR-0061 settles on the OSS branch.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-11</td><td>Does the org chart's "Department" use the 7 technical categories or the business <code>departments</code> catalog?</td><td>B: org chart follows the REAL organization (legal entity → division/department → unit → job role → digital worker, with a human manager); categories only for the skill catalog; v3 refactor accepted. Still open: sync source for the org tree (HRM API or Inside SSO claim?) · B: either the SSO Inside <code>departments</code> claim or an own org tree is fine ⇒ AgentOS keeps its <b>own org tree</b> (`departments` + parent) as SoT, seeded/synced from the claim when available, editable by admins.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-3</td><td>Shell: <b>Tauri 2 (proposed)</b> or Electron (datnm11)? Local Runtime: <b>Python sidecar (proposed, reuses replay/op)</b> or Node? This decision locks the toolchain + code signing.</td><td>B: pick the long-term, multi-OS option that <b>also runs on mobile later</b> ⇒ <b>Tauri 2</b> (Win/macOS/Linux + iOS/Android, one codebase); Python sidecar on desktop only, mobile = UI mode (chat, approvals, notebook, notifications). ADR-0059 updated.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-4</td><td>Core rename: confirm that v3 does <b>NOT</b> rename "agent" tables/columns/modules (v3 facade + glossary only); core rename = ADR 0058 after go-live?</td><td>B: <b>do the full core rename now in v3, no compromise, no debt</b> — rename all core <code>agent*</code> identifiers to <code>worker*</code>/<code>skill*</code> (tables, columns, modules, API, FE, i18n, docs). Map in D-4b; task T-20. Still open: OQ-19 (infra brand).</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-5</td><td>Agent Loop Core · general Capability Registry · MCP <code>tools/call</code> · MCP Client Hub (datnm11 M0, AD-02/04/05/06/10): inside v3 or a parallel track (separate spec)? Proposal: parallel; v3 depends only on <code>ToolDescriptor</code> as it exists today.</td><td>B: datnm11 is reference only; not required if something else covers it. ⇒ Agent Loop Core / generic MCP Client Hub are <b>out of v3</b>; Intent Gateway + ephemeral workflows + <code>tools/call</code> (ADR-0060/0061) cover it; kind <code>agentic</code> only reconsidered in v3.1 if an uncompilable use case appears.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-6</td><td>Priority user-PC platform: Windows 10/11 first, macOS later? Any Linux PCs? Enterprise MDM/AV/EDR policy and code-signing certificate (who issues it)?</td><td>B: do Windows / macOS / Linux in one go. Code signing + MDM/AV/EDR = infra task T-21 (DevOps issues certificates).</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-7</td><td>Is an on-device LLM (local Ollama) in v3? Proposal: <b>no</b> — every LLM goes through the company gateway (ADR-0057); local LLM = separate ADR.</td><td>B: agreed — no on-device LLM in v3.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-8</td><td>Phase 1 "hands" scope = files + browser (R-8). Desktop app automation (UIA/AX, Office COM) in phase 2 — agreed?</td><td>B: <b>do it all in one go</b> — phase 1 includes desktop app automation (Windows UIA, macOS AX, Office COM). R-8 extended; ADR-0059 adds LEARN UFO/UI-TARS.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-9</td><td>Should <code>member-doc/datnm11-…</code> be added to git (docs/architecture/) as a reference document, or kept outside the repo? Where is the "Cowork v3" plan D-01…D-24 that the document points to?</td><td>B: drop it, not needed in git. datnm11 docs remain a reference in the ADRs only.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-10</td><td>Milestone priority: M0 (naming) before M1 (client) as proposed, or run the 2 tracks in parallel?</td><td>B: two tracks in parallel (M0 and M1).</td><td>2026-10-14</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><b><code>docs/architecture/v3-digital-workforce-board-review.en.html</code></b> — 13-lens board review: verdict, consolidated P0/P1 findings, release train, OQ-23…38, research adopt-now list, SDD/ADR factual-correction list; raw reports under <code>docs/architecture/_board/v3-digital-workforce/</code>.</li>
+      <li><b><code>docs/design/v3-digital-workforce-sdd.en.html</code></b> — SDD, 10 chapters: detailed design + how-to for splitting the work (lifecycle per role, rename, Intent Gateway, Cowork, Edge, Notebook, MCP, A2A/HO, golden E2E, DAG). VI: <code>v3-digital-workforce-sdd.html</code>.</li>
+      <li><b><code>docs/architecture/v3-digital-workforce-architecture.html</code></b> — SoT for the hierarchy + RAI Cowork ↔ AgentOS ↔ MCP/company systems architecture (diagram + 4 flows + boundary contracts).</li>
+      <li><code>member-doc/datnm11-agentops-v2-cowork-architecture/01-cowork-market-research-reference-architecture.html</code>, <code>02-agentops-v2-cowork-final-architecture.html</code> (2026-10-13) — 12 ADs, 5 milestones M0–M4.</li>
+      <li><code>docs/specs/portal_v2/v2-experience-layer.html</code> — zero-jargon, thin BFF; <code>portal-v2-ui-app.html</code> — IA nav.</li>
+      <li><code>docs/specs/agent-org-chart.html</code>, <code>persona-inherits-archetype.html</code>, <code>browser-record-multiuser-isolation.html</code>, <code>recording-session-auth-model.html</code>.</li>
+      <li>ADR <code>docs/roadmap/decisions/0057-kb-self-hosted-open-weight-model.md</code> (self-hosted LLM, no auto-failover), <code>0056-keycloak-identity-hub-kong-integration.md</code>, <code>0010-ai-delegation-l0-l5.md</code>, <code>0053</code> (MCP/effect-approval), <code>0001-adr-template.md</code>.</li>
+      <li>Code: <code>services/runtime/workflow.py</code>, <code>replay_engine.py</code>, <code>recording_engine.py</code>, <code>session_vault.py</code>, <code>tools/registry.py</code>, <code>policy_dsl.py</code>, <code>agents/delegation_hint.py</code>, <code>services/api/auth.py</code>, <code>_ws_ticket.py</code>, <code>sse_bus_redis.py</code>, <code>routes_mcp.py</code>; <code>infra/keycloak/agentops-realm.template.json</code>.</li>
+      <li>Rules: <code>.kiro/steering/rules.md</code> §0, §1, §3.7, §4, §5.6–5.8, §13.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-10-14</h3>
+    <p>Self-checked draft: every path/symbol in §Context and D-5 was grep/read-confirmed to exist (except items marked "new"); <code>docs/co_work</code>, <code>services/runtime/computer_use</code>, <code>services/runtime/edge</code> confirmed <b>do not exist yet</b>. No senior review yet (awaiting spec approval).</p>
+    <h3>Pass 1 — 2026-10-14 · Board review</h3>
+    <p>13 reviewers (user voice · PO · SA · Engineering · FE/UX · DB · Middleware · Security · DevOps · AI/Eval · 2 research teams · devil's advocate) read spec + architecture + SDD + ADR-0058…0066 and grepped the code on the branch. Result: 10 CONDITIONAL GO, 1 NO-GO as scoped, 2 aligned; average scores fit 4.0 · architecture 3.5 · feasibility 2.2 · risk 2.8 · measurability 3.5. 7 P0 (B-P0-1…7) + 53 consolidated P1, 40 SDD/ADR factual corrections, 16 new OQs. The spec is <b>not yet</b> updated for the findings — waiting for B to decide OQ-23…38, then VI+EN are revised together. Details: <code>docs/architecture/v3-digital-workforce-board-review.en.html</code>.</p>
+  </section>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>v3 — Digital Workforce: Cowork client trên máy user + đổi kiến trúc/tên gọi agent → Digital Worker</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 4px; line-height: 1.2; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 130px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+  .node.new { border-color: var(--ok); }
+  .node.act { border-color: var(--accent); }
+  .node.ext { border-style: dashed; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+  .callout { border-left: 3px solid var(--warn); padding: 8px 14px; background: var(--code-bg); border-radius: 0 10px 10px 0; margin: 12px 0; font-size: 14px; }
+  .callout.ok { border-left-color: var(--ok); }
+  svg text { font-family: inherit; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="muted">English: <a href="v3-digital-workforce.en.html">EN edition</a> · bản tiếng Việt là nguồn, bản EN đồng bộ tay.</p>
+  <h1>v3 — Digital Workforce</h1>
+  <div class="sub">Spec slug <code>v3-digital-workforce</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-14 · Nhánh <code>feat/khoipd-v3-digital-workers</code> (tách từ <code>ci</code> @ 4588cb94)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-14</td><td>B yêu cầu bộ tài liệu hoàn chỉnh trước khi code + vòng đời end-to-end theo vai trò: thêm R-20…R-28, T-25…T-32, OQ-20…22; SDD <code>docs/design/v3-digital-workforce-sdd.html</code> (10 chương). Phát hiện kiểm kê: route workflow không kiểm quyền, run không ghim version, không report-wrong/deprecate/transfer, catalog ad-hoc, marketplace không materialize, loại kỹ năng duyệt chỉ ở RAM, <code>Principal</code> thiếu <code>sub</code>, tier decision thiếu trong <code>_LLM_NO_DEFAULT_BASE_URL_TIERS</code>.</td></tr>
+      <tr><td>2026-10-14</td><td>B trả lời 17 OQ: đại phẫu rename lõi (R-2b, D-4b, T-20); Tauri 2 vì universal + mobile; cả 3 HĐH + ký số (T-21); tự động hoá app desktop ngay phase 1 (R-8b, T-22); không Agent Loop Core trong v3; object store = S3 (MinIO chỉ local); Kong OSS ⇒ ContextForge/agentgateway; tenant HO (R-19, T-23); "sếp tôi" tạm cho user tự điền; cây tổ chức riêng. Còn mở: OQ-19 brand hạ tầng.</td></tr>
+      <tr><td>2026-10-14</td><td>B chốt hierarchy: <b>Agent = Nhân viên số</b> (danh tính, làm nhiều quy trình); node hiện tại = <b>Kỹ năng</b>; Workflow = Quy trình. Tên: nền tảng <b>AgentOS</b>, client <b>RAI Cowork</b>. Tài liệu kiến trúc + sơ đồ tích hợp: <code>docs/architecture/v3-digital-workforce-architecture.html</code>. R-1…R-3, D-4, Tasks, OQ-1/OQ-2 cập nhật theo.</td></tr>
+      <tr><td>2026-10-14</td><td>Bản nháp đầu. Chưng cất từ (a) yêu cầu B: "thêm client site — cowork client cài trên máy user + sửa kiến trúc, tên gọi hệ thống agent → digital worker"; (b) inventory code hiện tại (đã grep/đọc, xem §Context); (c) tài liệu thành viên <code>member-doc/datnm11-agentops-v2-cowork-architecture/01+02</code> (2026-10-13, 12 quyết định AD-01…AD-12). <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-10-14</td><td>Board review 13 góc nhìn (<code>docs/architecture/v3-digital-workforce-board-review.html</code>): CONDITIONAL GO về hướng, NO-GO về đóng gói một release; 7 P0 kỹ thuật + 53 P1 hợp nhất; đề xuất release train 3 chặng; thêm OQ-23…OQ-38 (chờ B). SDD bản EN hoàn tất (<code>v3-digital-workforce-sdd.en.html</code>).</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Vấn đề.</b> AgentOps hôm nay chạy 100% trên cluster: mọi "tay" (fetch, replay trình duyệt, đọc file, xuất báo cáo) nằm ở <code>agentops-worker</code> / <code>agentops-worker-browser</code>. Hệ quả: (1) <b>dữ liệu nằm trên máy user</b> (Excel trong thư mục cá nhân, portal cần OTP/SSO của chính họ, ứng dụng desktop) không với tới được, phải upload thủ công hoặc dạy trình duyệt qua canvas 1280×720 stream từ pod (<code>services/runtime/browser_session.py</code>); (2) khái niệm sản phẩm còn <b>kỹ thuật</b> — "agent / archetype / op-chain" — Portal v2 đã giấu bằng "trợ lý" nhưng toàn bộ API, org-chart, i18n legacy, tài liệu vẫn nói "agent"; nghiệp vụ không nhìn ra "ai đang làm việc gì".</p>
+    <p><b>Quyết định chiến lược (B, 2026-10-14).</b> v3 = <b>Digital Workforce</b>: (i) đổi khái niệm sản phẩm từ "agent" → <b>Digital Worker</b> ("Nhân viên số") với sơ đồ tổ chức Phòng → Chức danh → Nhân viên số; (ii) thêm <b>Cowork client</b> cài trên máy user — Digital Worker có thể làm việc <em>tại chỗ có dữ liệu</em> (máy user) hoặc trên cluster, cùng một quy trình, cùng một policy; (iii) kiến trúc giữ nguyên lõi harness (Temporal · Keycloak · PG/Redis/MinIO · vLLM self-host) và <b>cắm thêm 2 khối mới</b>: <code>agentops-edge-gateway</code> (server) + <code>Cowork Local Runtime</code> (máy user).</p>
+    <p><b>Nền đã có (đã verify trên code 2026-10-14).</b></p>
+    <ul>
+      <li><b>Mô hình agent:</b> <code>services/runtime/agents/registry.py::AgentSpec</code> (persona "An X", <code>_SYSTEM_AGENT_PATTERN</code>), registry archetype 17 loại (<code>services/runtime/agent_types/__init__.py::register_archetype</code>), 7 category (<code>agent_types/category_labels.py</code>), org-chart read-only (<code>services/api/routes_org_chart.py</code>). 12 bảng tên <code>agent_*</code>, ~8.7k identifier Python chứa "agent" (ngoài test).</li>
+      <li><b>Thực thi xác định:</b> <code>services/runtime/replay_engine.py</code>, <code>recording_engine.py</code>, <code>session_vault.py</code>, interpreter op (<code>specs/</code>, <code>operations/</code>), <code>csv_io.py</code> — tất cả Python, tái dùng được trên máy user.</li>
+      <li><b>Governance:</b> <code>services/runtime/policy_dsl.py</code>, <code>agents/delegation_hint.py::requires_human_approval</code> (L3+ bắt buộc duyệt), <code>human_inbox.py</code>, guard <code>ai/guard/</code>, redactor <code>ai/redactor.py</code>, audit <code>ai/audit.py</code> + bảng <code>ai_invocations</code>.</li>
+      <li><b>Tool registry:</b> <code>services/runtime/tools/registry.py::ToolDescriptor</code> có <code>risk_level</code> + <code>delegation_level</code>; MCP <code>services/api/routes_mcp.py</code> mới có <code>tools/list</code>.</li>
+      <li><b>Auth:</b> Keycloak realm có client public <code>agentops-web</code> (PKCE S256 + ROPC); ui-v2 dùng ROPC qua <code>POST /auth/login</code>; <b>chưa có</b> client cho desktop, chưa bật Device Authorization Grant, chưa có PAT/API-key người dùng. WS ticket HMAC 60s (<code>services/api/_ws_ticket.py</code>).</li>
+      <li><b>Chưa có gì chạy trên máy user</b> (grep cowork/electron/tauri/device/edge: 0 hit trong code). Tài liệu datnm11 trỏ tới "plan Cowork v3" (<code>docs/co_work/…</code>, D-01…D-24) — <b>không tồn tại trong repo này</b>; spec này là SoT thay thế cho phần client.</li>
+    </ul>
+    <div class="callout"><b>Harness-first (§0).</b> v3 không "làm LLM tốt hơn". Mọi năng lực mới map vào component: <b>Tool</b> (máy user = capability provider trong registry), <b>Governance</b> (Local Policy Enforcer + trần hiệu ứng L0–L5), <b>Security</b> (grant thư mục, secret ở máy, redact trước LLM), <b>AgentOps</b> (telemetry máy → <code>ai_invocations</code>/audit), <b>Orchestration</b> (placement seam server | device trong <code>RunWorkflow</code>). Đổi tên là <b>Context</b> cho người dùng (ngữ nghĩa sản phẩm), không đổi cơ chế đảm bảo.</div>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <h3>A. Digital Worker — hierarchy &amp; tên gọi (B chốt 2026-10-14, chi tiết §1 tài liệu kiến trúc)</h3>
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-0</td><td><b>ADR-0058 — dời persona từ node lên agent.</b> Rule §3.1 hiện ghi "persona kế thừa archetype"; v3 đổi thành: Agent (= Nhân viên số) có đúng 1 persona "An X" và làm nhiều quy trình; node = Kỹ năng (1 archetype = 1 việc, không có tên người). ADR ghi 5 luật (§1 tài liệu kiến trúc) và cập nhật rules.md §3.1/§3.9.</td><td>ADR tại <code>docs/roadmap/decisions/0058-agent-is-digital-worker-skill-is-node.md</code>, B duyệt; rules.md §3 sửa trong cùng MR.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-1</td><td><b>Hierarchy + từ vựng thống nhất.</b> Phòng → Chức danh (mới) → <b>Nhân viên số = Agent</b> → Quy trình → Kỹ năng · Ca làm/Bước · Bàn làm việc (máy user có RAI Cowork). Một bảng thuật ngữ vi/en là SoT cho UI, API v3, docs.</td><td><code>docs/conventions/digital-workforce-glossary.md</code>; lint copy ui-v2: 0 chuỗi hiển thị chứa "agent"/"archetype"/"op-chain"/"trợ lý" (en + vi); org-chart và mọi màn v2 dùng đúng nhãn.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Mô hình dữ liệu Digital Workforce trên lõi hiện có, không rename lõi.</b> (a) <code>agents</code> = bảng Nhân viên số: bỏ ràng buộc 1 archetype, thêm <code>job_role_id</code>, <code>workplace</code>, <code>status</code>; (b) bảng mới <code>job_roles</code> (Chức danh); (c) <code>workflows.agent_id</code> (agent chủ quy trình); (d) node <code>agent_spec</code> giữ schema, đổi nghĩa thành kỹ năng, <code>persona_registry.py</code> ngừng gán tên theo op kind; (e) <code>run_steps</code>/<code>agent_invocations</code> ghi cặp agent + skill. API facade <code>/v3/workers</code>, <code>/v3/workforce/org-chart</code>, <code>/v3/devices</code>; <code>/agents</code>, <code>/archetypes</code> cũ giữ xanh. <b>KHÔNG</b> rename bảng/module "agent".</td><td>Migration idempotent chạy 2 lần; contract test <code>/v3/workers</code> ↔ <code>AgentSpec</code> + <code>job_roles</code>; test "1 agent sở hữu 2 workflow"; test node không còn persona; ui legacy không gãy; route không prefix <code>/api/</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Hồ sơ Nhân viên số.</b> Mỗi agent hiển thị: tên (An X), chức danh, phòng, cấp uỷ quyền L0–L5 (= max kỹ năng dùng), nơi làm việc (cluster | Bàn làm việc nào), các quy trình đang phụ trách, ca làm gần nhất, chi phí/token. Trang <code>/workforce</code> ui-v2 (IA: nhóm "Vận hành", sau "Chạy quy trình"); org chart Phòng → Chức danh → Nhân viên số.</td><td>Playwright: mở <code>/workforce</code> → ≥1 agent đủ 8 trường; click → chi tiết + danh sách quy trình + ca làm gần nhất; org chart 3 tầng đúng nhãn.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2b</td><td><b>Đại phẫu rename lõi (B chốt 2026-10-14, không để nợ).</b> Toàn bộ định danh lõi <code>agent*</code> đổi theo bản đồ D-4b: bảng/cột (migration idempotent <code>RENAME</code>), module Python, API path, claim JWT, FE (ui-v2 + ui legacy), i18n, docs, test. Không giữ alias/compat view sau cutover; brand hạ tầng giữ nguyên, chỉ đổi domain (OQ-19).</td><td>Gate bằng lệnh: <code>grep</code> định danh <code>agent</code> (trừ brand AgentOps/agentops hạ tầng nếu OQ-19 = giữ) = 0 trong <code>services/</code>; migration chạy 2 lần; full test xanh; e2e xanh.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3b</td><td><b>"Dạy việc" = dạy một Nhân viên số một quy trình.</b> Phiên <code>team_sessions</code> đổi nghĩa: chọn/tạo agent trước, rồi dựng quy trình từ kỹ năng; activate gán <code>workflows.agent_id</code>. Persona không hiện ở từng bước.</td><td>E2E wizard v2: tạo agent "An X" → dạy quy trình → activate → quy trình xuất hiện trong hồ sơ agent; bước chỉ hiện nhãn kỹ năng.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+
+    <h3>B. Cowork client (máy user)</h3>
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-4</td><td><b>Một binary cài được trên Windows 10/11 và macOS</b>, ký số, tự cập nhật, chạy ở khay hệ thống. UI = ui-v2 build target desktop (cùng code React), không fork UI.</td><td>Installer .msi/.dmg; <code>npm run build:desktop</code> ra artifact; smoke: cài → mở → thấy màn liên kết.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Liên kết máy bằng danh tính Keycloak (PKCE), không mật khẩu trong app.</b> Client public mới <code>rai-cowork</code>; đăng nhập qua trình duyệt hệ thống + loopback (RFC 8252); refresh/offline token cất trong keychain OS. Mỗi máy = 1 bản ghi <code>edge_devices</code> (tenant, user, device_id, public key, status, last_seen, capabilities) — <b>thu hồi từ Portal có hiệu lực ngay</b>.</td><td>E2E kind: liên kết → thấy máy ở <code>/v3/devices</code>; admin "Thu hồi" → ≤5s WSS bị đóng, job đang chờ chuyển <code>degraded</code>; secret-scan: 0 mật khẩu/token trong config app.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Máy nối ra, server không vào máy</b> (AD-08). Local Runtime mở WSS outbound tới <code>agentops-edge-gateway</code> (deployment mới ≥2 replica, lease trong Redis); reconnect có backoff+jitter; không mất job khi 1 pod gateway chết.</td><td>Chaos: kill 1 pod gateway giữa job → job hoàn tất; rút mạng 60s → nối lại, không mất sự kiện (seq liên tục).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Placement theo bước: server | device</b> (AD-09). Một bước trong <code>workflow_versions.definition</code> có <code>placement: {kind: "device", device_id | user_scope}</code>; <code>RunWorkflow</code> giao bước đó cho Edge Gateway, chờ signal <code>edge_job_update</code>, timeout + retry theo policy; kết quả/evidence lên MinIO qua presigned URL.</td><td>Golden: quy trình 3 bước (đọc Excel trên máy → reconcile trên server → báo cáo) chạy một lần qua ingress; trace 1 giá trị từ file máy → báo cáo; audit đủ từng bước.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>Năng lực tại máy (Tay) — phase 1:</b> (a) đọc/ghi file trong <b>thư mục được cấp</b> (grant tường minh, deny mặc định); (b) <b>replay trình duyệt xác định</b> bằng <code>replay_engine.py</code> chạy trên máy với <b>profile trình duyệt của user</b> (SSO/OTP của chính họ, cookie không rời máy); (c) <b>ghi thao tác</b> (teach-once) trên máy thay cho canvas stream từ pod. Desktop app automation (UIA/AX) = phase 2.</td><td>Unit + E2E: grant thư mục A, job đọc file ở B → từ chối fail-loud; replay recording đã có chạy trên máy ra cùng CSV với pod (so hash); recording mới tạo trên máy → test-run xanh.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8b</td><td><b>Tự động hoá app desktop ngay phase 1</b> (B chốt 2026-10-14): Local Runtime điều khiển ứng dụng desktop qua cây accessibility (Windows UIA, macOS AX) và Office COM (Windows) như một loại kỹ năng <code>desktop_action</code>; ghi/replay xác định theo selector a11y (ưu tiên automation-id → name → role), fallback vision chỉ khi được policy cho phép. Chạy đủ Windows / macOS / Linux (Linux: AT-SPI, không Office COM).</td><td>E2E: dạy thao tác mở Excel/ứng dụng nội bộ → replay trên máy ra cùng kết quả; selector a11y ổn định qua 2 phiên; hành động ghi cần duyệt theo L.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>Policy tại máy = policy server (Governance).</b> Local Policy Enforcer nhận policy pack ký từ server (grants, allowlist domain/app, trần hiệu ứng theo L0–L5); hành động ghi/xoá/ra ngoài cần duyệt → overlay xác nhận trong app, cùng record <code>human_tasks</code> với Portal; <b>luật chặt hơn thắng</b>.</td><td>Test: worker L3 trên máy ghi file ngoài grant → block + audit; bước L3 → phải duyệt ở overlay hoặc Portal, resume đúng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Audit &amp; telemetry máy về server.</b> Mỗi hành động trên máy → sự kiện <code>agent_step_*</code> chung với web; LLM gọi từ máy (nếu có) đi qua gateway company (tier config), token ghi <code>ai_invocations</code>; không log PII/nội dung file.</td><td>Sau golden R-7: <code>ai_invocations</code> + audit có đủ bước device; redaction policy giữ; Prometheus <code>agentops_edge_*</code> có latency + error counter.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><b>Không state bền trên máy.</b> Máy chỉ giữ cache/journal tạm (xoá được), SoT là PG/MinIO. Mất máy = thu hồi device, không mất dữ liệu quy trình.</td><td>Xoá thư mục app → liên kết lại → mọi quy trình/ca làm còn nguyên trên Portal.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td><b>Hộp thoại "Dạy việc" từ máy → "Lưu thành quy trình"</b> (AD-12): thao tác dạy trên máy promote thành workflow Temporal với bước <code>placement: device</code>, chạy theo lịch.</td><td>E2E: dạy 1 recording trên máy → "Lưu thành quy trình" → xuất hiện ở <code>/workflows</code> → chạy theo lịch, bước device thực thi trên máy đang online.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-13</td><td><b>Chế độ Standalone</b> (không server) — ngoài scope v3, cần ADR riêng (AD-11).</td><td>—</td><td><span class="pill p3">Out of scope</span></td></tr>
+    </table>
+
+    <h3>C. Cổng ý định · Sổ tay cá nhân · A2A (thêm 2026-10-14, chi tiết §7–§11 tài liệu kiến trúc)</h3>
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-14</td><td><b>Cổng ý định dùng chung</b> (§7): tổng quát hoá <code>kb_answer_router</code> thành router nhãn mở (kb · workflow:&lt;id&gt; · skill · action · teach · brain · clarify), lọc RBAC trước kNN, nối decision tier khi mơ hồ, biên dịch <code>JobPlan</code> typed, policy gate, dispatch một executor (KB cascade giữ nguyên; run_skill ad-hoc = quy trình tạm trên Temporal). Ngưỡng về Settings. Mơ hồ ⇒ hỏi, không đoán.</td><td>Golden ý định per-tenant (≥300 câu, strict accuracy ≥ 0.95, confusion matrix, ECE T1), runner exit≠0 dưới ngưỡng; golden KB hiện có không tụt; §9 bước 2–3 và §10 bước 6–7 chạy thật.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-15</td><td><b>Sổ tay cá nhân</b> (§8): thư mục markdown do user sở hữu trên máy (RAI Cowork) + bản chính MinIO per-user (versioning, mã hoá) + chỉ mục semantic qua <code>typed_store</code> namespace <code>user:&lt;sub&gt;</code>; <code>persona_bundle</code> vào kỹ năng sinh nội dung và chat Cowork; KB chính thức không nhận; memory do agent đề xuất, user xác nhận; owner-only, audit đọc/ghi; sổ tay ≠ policy.</td><td>E2E: sửa style.md trên máy → email nháp do An X soạn đổi giọng; admin không đọc được nội dung (403); xoá app → liên kết lại → sổ tay còn nguyên; prompt-injection trong md không đổi policy/fact (test); 0 PII vào LLM chưa redact.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-16</td><td><b>Golden 1 — Đối soát MBBank từ Cowork</b> (§9, 18 bước): thay R-7 chung chung làm cổng chấp nhận M2.</td><td>Cổng chấp nhận §9 (callout).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-17</td><td><b>Golden 2 — Hỏi quy định → xin nghỉ phép qua MCP Inside/SSC → nhờ sếp duyệt</b> (§10, 17 bước): kỹ năng <code>mcp.call</code>, <code>tools/call</code>, quy trình mẫu "Xin nghỉ phép" của Nhân viên số HR, <code>next_steps</code> là dữ liệu, danh bạ quản lý.</td><td>Cổng chấp nhận §10 (callout) với MCP mock có hợp đồng, rồi thật sau Kong.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-19</td><td><b>Tenant HO (Head Office)</b> (B chốt 2026-10-14): tenant thứ ba dùng chung cho BOD/khối tập đoàn, được <b>đọc/tổng hợp</b> dữ liệu của FPTShop và Long Châu theo policy tường minh (policy-as-data, scope theo phòng ban/quy trình), mọi truy cập cross-tenant có audit; nhân viên số của HO có thể giao việc A2A cho nhân viên số của hai tenant (ADR-0062). Tường tenant giữa FPTShop ↔ Long Châu vẫn đóng.</td><td>Test: user HO xem báo cáo 2 tenant theo scope; user FPTShop không thấy Long Châu; audit ghi tenant nguồn; RLS/`tenant_of` không bị phá.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-18</td><td><b>A2A</b> (§11): Agent Card per Nhân viên số + registry; A2A server (message:send/stream, tasks, push) → Cổng ý định → run; bước <code>delegate</code> nội bộ (child run, chain + budget) và ra ngoài qua <code>http_gateway</code>; tenant mặc định đóng.</td><td>Cổng chấp nhận §11 (4 ca).</td><td><span class="pill p2">Should</span> (M3)</td></tr>
+    </table>
+
+    <h3>D. Vòng đời Kỹ năng &amp; Quy trình theo vai trò (thêm 2026-10-14 — B yêu cầu end-to-end theo vai trò; chi tiết SDD chương 1)</h3>
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-20</td><td><b>Kỹ năng là thực thể độc lập có phiên bản</b> (bảng <code>skills</code>, <code>skill_versions</code>), catalog theo scope personal/department/tenant/ho, dùng được trong nhiều quy trình theo <code>skill_id@version</code>.</td><td>UC-08; picker wizard đọc từ catalog; test "1 kỹ năng dùng ở 2 quy trình, nâng bản không tự đổi quy trình".</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-21</td><td><b>Phiên bản bất biến + run ghim phiên bản + semver</b> cho quy trình và kỹ năng; lịch chạy có <code>pin_policy</code>; template seed không ghi đè khi restart; activate = publish vN+1 của cùng id (không mint wf_ mới khi sửa).</td><td>UC-02/04; <code>runs.workflow_version_id</code> luôn có; publish tăng version; worker nạp definition từ bản ghim; sửa gap <code>routes_runs.py:190</code>, <code>workflow.py:286-301</code>, <code>migrations_phase3.py:157-201</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-22</td><td><b>Quyền và sở hữu</b>: <code>owner_sub</code>/<code>visibility</code> trên worker/workflow/skill; quyền mới <code>skill.*</code>, <code>workflow.*</code>, <code>issue.*</code>, <code>catalog.read</code> (DENY mặc định); publish department+ hoặc L ≥ 3 cần approver (+RAI); chuyển chủ sở hữu; admin un-archive.</td><td>Ma trận vai trò × hành động test đủ (operator/owner/approver/admin/auditor); mọi route lifecycle có <code>require_permission</code> (sửa gap routes_workflows.py).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-23</td><td><b>Báo sai → owner sửa → phiên bản mới</b>: nút "Báo sai" ở mọi run/bước; <code>issues</code> + human_task catalog "issue"; deep-link wizard đúng bước với evidence; case báo sai thành ví dụ golden; đóng vòng thông báo người báo.</td><td>UC-03/04 E2E qua kind; issue có run/step/skill/version; golden cũ + case mới PASS trước publish.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-24</td><td><b>Tạo mới từ chat → đăng ký lên AgentOS</b>: kind=teach khi không khớp catalog; chọn/tạo worker cá nhân; ghép từ catalog hoặc dạy (recording/desktop/mẫu); publish personal không cần duyệt (L ≤ 2); tự đăng ký catalog + sinh intent_example + cập nhật Agent Card; lần sau chat trúng.</td><td>UC-06/07; từ câu nói đến quy trình chạy được trong 1 phiên; lần 2 route trúng không chọn tay.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-25</td><td><b>Clone · deprecate · archive · un-archive</b> với lineage (<code>based_on</code>, <code>forked_from_version</code>), lý do + bản thay thế, grace 30 ngày, chặn archive khi còn tham chiếu active, không hard-delete đối tượng đã publish.</td><td>UC-10/11/12; test chặn archive; thông báo đề nghị migrate.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-26</td><td><b>Đề nghị nâng cấp phụ thuộc</b> (<code>upgrade_proposals</code>): kỹ năng/recording ra bản mới ⇒ quy trình tham chiếu nhận diff + trial lại; recording <code>tested</code> được set thật; cấm sửa in-place recording active; rollback lan đúng.</td><td>UC-05/14.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-27</td><td><b>Catalog + usage + audit</b>: <code>/catalog</code> tìm theo embedding + scope + usage (runs, ok rate, last run, issues); audit mọi thao tác vòng đời (sửa gap workflow CRUD/schedule/marketplace không audit); loại kỹ năng duyệt xong persist (sửa gap RAM).</td><td>UC-01/09/15; audit có actor/tenant/version cho 16 UC.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-28</td><td>Marketplace / domain pack khép vòng (publish listing, install materialize, uninstall/upgrade) — <b>OQ-20</b>: v3 hay v3.1.</td><td>—</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>D-1 · Kiến trúc tổng (v3 = lõi giữ nguyên + 2 khối mới)</h3>
+    <div class="diagram">
+      <div class="layers">
+        <div class="layer">
+          <div class="label">Máy user</div>
+          <div class="nodes">
+            <div class="node new"><span class="t">Cowork Shell</span><span class="d">Tauri 2 · tray · updater · deep-link · keychain</span></div>
+            <div class="node act"><span class="t">Cowork UI</span><span class="d">ui-v2 build target desktop (cùng React)</span></div>
+            <div class="node new"><span class="t">Local Runtime (sidecar Python)</span><span class="d">services/edge_worker/ · tái dùng replay_engine · csv_io · interpreter</span></div>
+            <div class="node new"><span class="t">Local Policy Enforcer</span><span class="d">grants · allowlist · trần L0–L5 · overlay duyệt</span></div>
+            <div class="node ext"><span class="t">Trình duyệt / file / app của user</span><span class="d">SSO, OTP, cookie không rời máy</span></div>
+          </div>
+        </div>
+        <div class="layer">
+          <div class="label">Biên</div>
+          <div class="nodes">
+            <div class="node ext"><span class="t">ingress-nginx</span><span class="d">/api · WSS /edge</span></div>
+            <div class="node new"><span class="t">agentops-edge-gateway</span><span class="d">deployment mới ≥2 replica · đăng ký máy · WSS outbound · dispatcher · lease Redis</span></div>
+            <div class="node ext"><span class="t">Keycloak</span><span class="d">+ client public rai-cowork (PKCE, offline)</span></div>
+          </div>
+        </div>
+        <div class="layer">
+          <div class="label">Lõi</div>
+          <div class="nodes">
+            <div class="node act"><span class="t">agentops-api</span><span class="d">+ /v3/workers · /v3/devices · /v3/workforce</span></div>
+            <div class="node act"><span class="t">agentops-worker (Temporal)</span><span class="d">RunWorkflow + placement seam · signal edge_job_update</span></div>
+            <div class="node"><span class="t">Governance</span><span class="d">policy_dsl · delegation_hint · human_inbox · guard · redactor</span></div>
+            <div class="node"><span class="t">PG · Redis · MinIO</span><span class="d">+ bảng edge_devices · edge_jobs</span></div>
+            <div class="node"><span class="t">vLLM self-host</span><span class="d">config_llm 6 tier · không auto-failover</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="legend"><span class="l-ok">Xây mới</span><span class="l-accent">Mở rộng 1 điểm</span><span class="l-warn">Bên ngoài / giữ nguyên</span></div>
+    </div>
+
+    <h3>D-2 · Luồng một bước chạy trên máy (placement = device)</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">RunWorkflow</span><span class="d">gặp bước placement:device → activity <code>edge_dispatch</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Edge Gateway</span><span class="d">chọn máy online của user/tenant · lease Redis · đẩy job qua WSS</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Local Policy Enforcer</span><span class="d">kiểm grant/allowlist/trần L · cần duyệt → overlay</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Local Runtime</span><span class="d">replay / đọc file / op xác định · evidence → MinIO presigned</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">signal edge_job_update</span><span class="d">RunWorkflow tiếp bước server · audit + metrics</span></div>
+      </div>
+      <p class="muted">Timeout bước device = policy; máy offline quá hạn → bước <code>degraded</code> (resolvable: chọn máy khác / chạy server nếu bước cho phép / hỏi người) — không silent-wrong (§0.4).</p>
+    </div>
+
+    <h3>D-3 · Luồng liên kết máy (PKCE + loopback) và thu hồi</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">App mở trình duyệt hệ thống</span><span class="d">authorize?client_id=rai-cowork&amp;code_challenge=S256</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Keycloak</span><span class="d">SSO công ty · redirect http://127.0.0.1:&lt;port&gt;/cb</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">POST /v3/devices/enroll</span><span class="d">token + public key máy → edge_devices(active)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">WSS /edge/connect</span><span class="d">JWT + chữ ký device · heartbeat · policy pack</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode bad"><span class="t">Thu hồi</span><span class="d">PATCH /v3/devices/{id} status=revoked → gateway đóng WSS, từ chối reconnect</span></div>
+      </div>
+    </div>
+
+    <h3>D-4 · Hierarchy &amp; từ vựng Digital Workforce (R-1) — B chốt 2026-10-14</h3>
+    <table>
+      <tr><th>Tầng</th><th>Kỹ thuật</th><th>Sản phẩm vi</th><th>Sản phẩm en</th><th>Code hiện tại → v3</th></tr>
+      <tr><td>Nền tảng</td><td>AgentOS (code/chart vẫn <code>agentops-*</code>)</td><td>AgentOS</td><td>AgentOS</td><td>không đổi tên artifact</td></tr>
+      <tr><td>Client máy user</td><td>RAI Cowork</td><td>RAI Cowork</td><td>RAI Cowork</td><td>mới: <code>apps/cowork/</code>, client Keycloak <code>rai-cowork</code>, scheme <code>rai-cowork://</code></td></tr>
+      <tr><td>0</td><td>tenant</td><td>Pháp nhân</td><td>Legal entity</td><td>FPTShop · Long Châu — giữ</td></tr>
+      <tr><td>1</td><td>department (cây: khối/phòng ban → bộ phận)</td><td>Khối / Phòng ban · Bộ phận</td><td>Department · Unit</td><td><code>departments</code> + <code>parent_slug</code>, <code>tenant_id</code>, <code>head_sub</code>, mã HRM; đồng bộ HRM/SSO. <b>7 category kỹ thuật rời khỏi org chart</b> (chỉ nhóm catalog kỹ năng) — B chốt 2026-10-14</td></tr>
+      <tr><td>2</td><td>job_role (mới)</td><td>Chức danh</td><td>Job role</td><td>bảng <code>job_roles(tenant_id, department_slug, name, default_skills, default_delegation_level)</code></td></tr>
+      <tr><td>3</td><td><b>agent</b></td><td><b>Nhân viên số</b></td><td><b>Digital Worker</b></td><td><code>agents</code> refactor: + <code>job_role_id</code>, <code>department_slug</code>, <code>manager_sub</code> (người thật), <code>owner_sub</code>, <code>visibility</code> shared|personal, <code>workplace</code>, <code>status</code>; persona "An X" chỉ ở đây</td></tr>
+      <tr><td>4</td><td>workflow</td><td>Quy trình</td><td>Workflow</td><td>+ <code>agent_id</code> chủ</td></tr>
+      <tr><td>5</td><td>skill (= node <code>agent_spec</code>, archetype)</td><td>Kỹ năng</td><td>Skill</td><td>đổi nghĩa, bỏ persona; archetype = loại kỹ năng</td></tr>
+      <tr><td>6</td><td>run / step</td><td>Ca làm / Bước (hoặc Lần chạy — OQ-1)</td><td>Run / Step</td><td>+ cặp agent_id, skill_id</td></tr>
+      <tr><td>7</td><td>workstation (<code>edge_devices</code>)</td><td>Bàn làm việc</td><td>Workstation</td><td>mới</td></tr>
+    </table>
+    <h3>D-4b · Bản đồ rename lõi (đại phẫu, B chốt 2026-10-14)</h3>
+    <table>
+      <tr><th>Hiện tại</th><th>v3</th><th>Ghi chú</th></tr>
+      <tr><td>bảng <code>agents</code> · <code>agent_id</code> · module <code>services/runtime/agents/</code> · <code>AgentSpec</code> (registry)</td><td><code>workers</code> · <code>worker_id</code> · <code>services/runtime/workers/</code> · <code>Worker</code></td><td>Nhân viên số = worker (ngắn, English); claim JWT <code>agent_id</code> → <code>worker_id</code> (mapper Keycloak)</td></tr>
+      <tr><td>node <code>agent_spec</code> / <code>agent_specs</code> (trong team_sessions)</td><td><code>skill_spec</code> / <code>skill_specs</code></td><td>schema <code>skill_spec.schema.json</code></td></tr>
+      <tr><td>registry <code>agent_types</code> · bảng <code>agent_archetypes</code> · <code>agent_type_proposals</code> · API <code>/archetypes</code></td><td><code>skill_types</code> · <code>skill_types</code> · <code>skill_type_proposals</code> · <code>/skill-types</code></td><td>archetype = loại kỹ năng</td></tr>
+      <tr><td><code>agent_invocations</code> · <code>agent_memory</code>/<code>_episodic</code>/<code>_semantic</code>/<code>_procedural</code> · <code>agent_token_budget</code></td><td><code>worker_invocations</code> (+<code>skill_id</code>) · <code>worker_memory*</code> · <code>worker_token_budget</code></td><td>audit theo cặp worker + skill</td></tr>
+      <tr><td><code>agent_recordings</code> · <code>session_agent_binding</code></td><td><code>skill_recordings</code> · <code>session_worker_binding</code></td><td>recording thuộc kỹ năng</td></tr>
+      <tr><td>API <code>/agents</code>, <code>/v1/teams/{id}/agents/...</code>, <code>/runs/{id}/agents/{aid}/rerun</code></td><td><code>/workers</code>, <code>/v1/teams/{id}/skills/...</code>, <code>/runs/{id}/skills/{sid}/rerun</code></td><td>facade <code>/v3/workers</code> gộp vào đây (không hai đường)</td></tr>
+      <tr><td>FE: <code>agentId</code>, <code>AgentSpecForm</code>, <code>AgentWorkNode</code>, i18n <code>agents.*</code>, route <code>/agents</code></td><td><code>workerId</code>/<code>skillId</code>, <code>SkillSpecForm</code>, <code>SkillWorkNode</code>, i18n <code>workers.*</code>/<code>skills.*</code>, route <code>/workers</code></td><td>ui-v2 + ui legacy, user-guide VN/EN</td></tr>
+      <tr><td>Brand <code>AgentOps</code>/<code>agentops</code> (package, chart, image, env <code>AGENTOPS_*</code>)</td><td><code>AgentOS</code>/<code>agentos</code>?</td><td><b>OQ-19</b> — chạm DevOps ngoài repo</td></tr>
+    </table>
+    <p class="muted">Sơ đồ hierarchy, kiến trúc 3 vùng và 4 luồng tích hợp (F1 liên kết máy · F2 bước trên máy · F3 ghi hệ thống công ty qua MCP/Kong theo ADR-0053 · F4 chiều vào + MCP client ngoài): <code>docs/architecture/v3-digital-workforce-architecture.html</code>.</p>
+
+    <h3>D-5 · Vị trí trong harness + canonical path (§13.1)</h3>
+    <table>
+      <tr><th>Việc</th><th>Component</th><th>Canonical path tái dùng</th><th>File tạo/sửa (dự kiến)</th></tr>
+      <tr><td>Máy user = capability provider</td><td>Tool</td><td><code>tools/registry.py::ToolDescriptor</code> (risk_level, delegation_level)</td><td>mới <code>services/runtime/edge/capabilities.py</code></td></tr>
+      <tr><td>Placement seam</td><td>Orchestration</td><td><code>workflow.py::RunWorkflow</code> + pattern <code>@workflow.signal</code> approve hiện có</td><td>sửa <code>workflow.py</code>, mới <code>activities/edge_dispatch.py</code>, <code>edge/placement.py</code></td></tr>
+      <tr><td>Policy pack + trần hiệu ứng</td><td>Governance</td><td><code>policy_dsl.py</code>, <code>delegation_hint.py</code>, <code>human_inbox.py</code></td><td>mới <code>edge/policy_pack.py</code>; sidecar <code>edge_worker/policy_enforcer.py</code></td></tr>
+      <tr><td>Grants · secret ở máy · redact</td><td>Security</td><td><code>session_vault.py</code> (server) · keychain OS (máy) · <code>ai/redactor.py</code></td><td>mới <code>edge_worker/grants.py</code></td></tr>
+      <tr><td>Telemetry máy</td><td>AgentOps</td><td><code>ai/audit.py</code>, <code>services/infra/metrics.py</code></td><td>mới <code>edge/telemetry.py</code></td></tr>
+      <tr><td>Edge Gateway</td><td>Orchestration/Tool</td><td>SSE bus pattern <code>services/api/sse_bus_redis.py</code>; WS ticket <code>_ws_ticket.py</code></td><td>mới <code>services/edge_gateway/</code> + chart <code>infra/helm/agentops-edge-gateway</code></td></tr>
+      <tr><td>API v3 facade</td><td>Context (ngữ nghĩa SP)</td><td>khuôn BFF v2 <code>routes_v2_*.py</code>, <code>api-contract.md</code></td><td>mới <code>routes_v3_workers.py</code>, <code>routes_v3_devices.py</code>; migration <code>migrations/edge_devices.py</code></td></tr>
+      <tr><td>UI /workforce + desktop target</td><td>Context</td><td>ui-v2 <code>lib/http.ts</code>, <code>lib/nav.ts</code>, <code>lib/sse.ts</code>; IA <code>docs/specs/portal_v2/portal-v2-ui-app.html</code></td><td>mới <code>pages/Workforce.tsx</code>, <code>lib/desktop.ts</code>; app <code>apps/cowork/</code> (Tauri)</td></tr>
+    </table>
+    <p class="muted">Hợp đồng ở biên phải đọc 2 phía: (1) <code>edge job frame</code> gateway ↔ sidecar; (2) <code>placement</code> trong definition ↔ executor; (3) <code>/v3/workers</code> ↔ <code>AgentSpec</code>; (4) policy pack server ↔ enforcer máy. Mỗi hợp đồng có 1 schema JSON ở <code>services/runtime/specs/schemas/</code> và contract test 2 phía.</p>
+
+    <h3>D-6 · Lựa chọn công nghệ (đề xuất · OQ-3)</h3>
+    <table>
+      <tr><th>Hạng mục</th><th>Đề xuất</th><th>Vì sao</th><th>Phương án thay thế</th></tr>
+      <tr><td>Shell desktop</td><td><b>Tauri 2</b> (Rust shell + WebView2/WKWebView)</td><td>Binary ~10MB, WebView2 có sẵn trên Win10/11 doanh nghiệp, mô hình capability/permission fail-closed, plugin updater (ký Ed25519) + deep-link + shell sidecar chính thức</td><td>Electron 44 (datnm11 chọn): Chromium nhúng ~150MB, cập nhật nặng hơn, nhưng toolchain JS quen thuộc hơn với FE team</td></tr>
+      <tr><td>Local Runtime</td><td><b>Python sidecar</b> đóng gói (PyInstaller) từ <code>services/edge_worker/</code> + subset <code>services/runtime</code></td><td>Tái dùng nguyên <code>replay_engine</code>, <code>csv_io</code>, interpreter op — không viết lại "tay" bằng TS; Playwright Python đã pin 1.59</td><td>Node runtime (datnm11): phải port replay/op sang TS — trái DRY</td></tr>
+      <tr><td>Auth</td><td>PKCE + loopback (RFC 8252), client <code>rai-cowork</code>; Device Authorization Grant làm fallback cho máy chặn loopback</td><td>Keycloak hỗ trợ cả hai; không mật khẩu trong app; offline token cất keychain</td><td>ROPC như ui-v2 — <b>loại</b> (mật khẩu vào app)</td></tr>
+      <tr><td>Kênh máy ↔ server</td><td>WSS outbound + JSON frame có seq + ack; lease/heartbeat trong Redis</td><td>Khớp AD-08; qua ingress hiện có; proxy-read-timeout 600 đã có</td><td>gRPC stream — phức tạp hơn qua ingress</td></tr>
+    </table>
+
+    <h3>Technology verification (Context7 + registry, 2026-10-14)</h3>
+    <table>
+      <tr><th>Library</th><th>Version dùng</th><th>Latest (verified)</th><th>Nguồn</th><th>Status</th></tr>
+      <tr><td>@tauri-apps/cli · @tauri-apps/api</td><td>2.12.x</td><td>2.12.2 · 2.12.3 (<code>npm view</code>)</td><td>Context7 /tauri-apps/tauri-docs (sidecar, externalBin, shell:allow-spawn) · /tauri-apps/plugins-workspace (deep-link 2.x, updater)</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>Electron (chỉ nếu OQ-3 chọn)</td><td>—</td><td>44.7.2 (<code>npm view</code>)</td><td>Context7 /electron/electron</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>playwright (Python, sidecar)</td><td>1.59.0 (pin repo)</td><td>npm 1.64.0; Python chưa <code>pip index</code></td><td><code>services/requirements.txt:63</code></td><td><span class="muted">giữ pin repo; đánh giá nâng ở M1</span></td></tr>
+      <tr><td>temporalio (Python)</td><td>1.30 (pin repo)</td><td>1.34.0 (<code>pip index</code>)</td><td><code>services/requirements.txt:45</code></td><td><span class="muted">nâng non-breaking ở M1 nếu test xanh</span></td></tr>
+      <tr><td>Keycloak Device Authorization Grant</td><td>realm hiện tại</td><td>client attr <code>oauth2.device.authorization.grant.enabled</code>; endpoint <code>/protocol/openid-connect/auth/device</code>; PKCE enforced ở token request</td><td>Context7 /keycloak/keycloak</td><td><span class="ok">OK · cần bật per-client</span></td></tr>
+      <tr><td>A2A protocol · a2a-sdk (Python) · @a2a-js/sdk</td><td>—</td><td>spec a2a-protocol.org (agent-card.json, message:send/stream, tasks, push, JWS card) · a2a-sdk 1.2.2 (<code>pip index</code>) · @a2a-js/sdk 1.3.0 (<code>npm view</code>)</td><td>Context7 /websites/a2a-protocol</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>Jev-class decision model (tier <code>decision</code>)</td><td>chưa chọn</td><td>JevBench board v1.7.46 (2026-10-14): decisio v0.8.0/gemma-4-31B-it #2, Quyet-1.0-Large #3, decider-12b v2 #4, H2O-Lightning-4B #1; Jev 1.13.0 = API đóng (loại)</td><td>benchmarkheaven.com/jev-models · docs.typesafe.ai</td><td><span class="muted">chờ bake-off tiếng Việt (ADR-0049)</span></td></tr>
+      <tr><td>ws (Node, nếu cần)</td><td>—</td><td>8.22.0</td><td><code>npm view</code></td><td><span class="ok">OK</span></td></tr>
+    </table>
+
+    <h3>ADR build-vs-reuse cho từng khối mới (xem kiến trúc §12)</h3>
+    <p>ADR-0058 (agent = nhân viên số) · 0059 (RAI Cowork: Tauri 2 + sidecar Python, clean-room từ OpenClaw/OpenWork/Eigent/PAD) · 0060 (MCP edge: official SDK 2.3) · 0061 (gateway MCP: Kong Ent hoặc ContextForge/agentgateway — chờ OQ-18) · 0062 (A2A: a2a-sdk 1.2, card ký) · 0063 (decision tier: readout trên Gemma 4 có sẵn, EVAL Quyet/H2O) · 0064 (Cổng ý định: pgvector + Temporal approval, LEARN Goose/OpenAI/ADK/UiPath/n8n/Claude Code) · 0065 (sổ tay md local-first, SoT MinIO) · 0066 (liên kết máy PKCE + keypair + pairing clean-room). Tất cả ở <code>docs/roadmap/decisions/</code>, trạng thái Proposed.</p>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Nhánh đặt tên <code>feat/khoipd-v3-digital-workers</code> tách từ <code>origin/ci</code> (không từ <code>main</code>) theo §5.13.</li>
+      <li>Không rename lõi (bảng/module "agent") trong v3 — facade v3 + glossary; rename lõi = ADR 0058 sau (R-2).</li>
+      <li>Tài liệu datnm11 được coi là <b>đầu vào tham khảo</b>, không phải spec đã duyệt; 12 AD được map: AD-01/03/07/08/09/12 áp dụng trong v3; AD-02/04/05/06/10 (Agent Loop Core, MCP Client Hub, intent router tổng quát) để <b>track song song</b>, không trong scope spec này (OQ-5); AD-11 Standalone out-of-scope.</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <p class="muted">Chia theo mốc; mỗi mốc là 1 stage DAG có exit gate bằng lệnh + handoff <code>docs/_handoff/v3-digital-workforce-stage-N-done.md</code>. Chi tiết agent/file sẽ hoàn thiện song song với code (§1.5).</p>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td colspan="5"><b>M0 — Digital Workforce model + API v3 facade</b> (R-0, R-1, R-2, R-3, R-3b)</td></tr>
+      <tr><td>T-0</td><td>ADR-0058 (agent = digital worker, node = skill) + sửa rules.md §3.1/§3.9 + glossary <code>docs/conventions/digital-workforce-glossary.md</code> + lint copy jargon ui-v2</td><td>M → B duyệt</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-1</td><td>Migration idempotent: <code>departments</code> + <code>parent_slug</code>/<code>tenant_id</code>/<code>head_sub</code>/mã HRM (cây tổ chức thật, đồng bộ HRM/SSO); <code>job_roles</code>; <code>agents</code> + <code>job_role_id</code>/<code>department_slug</code>/<code>manager_sub</code>/<code>owner_sub</code>/<code>visibility</code>/<code>workplace</code>/<code>status</code>, bỏ ràng buộc 1 archetype; <code>workflows.agent_id</code>; <code>run_steps</code>/<code>agent_invocations</code> + <code>skill_id</code>. Seed cây tổ chức mẫu FPTShop/Long Châu + chức danh mẫu; migrate persona bootstrap (An Quang…) thành agent mẫu thuộc bộ phận thật; <code>routes_org_chart.py</code> + trang org chart viết lại theo cây tổ chức (bỏ category)</td><td>M</td><td>T-0</td><td>⬜</td></tr>
+      <tr><td>T-2</td><td><code>routes_v3_workers.py</code> (+ org-chart 3 tầng) facade trên AgentSpec/job_roles/category; <code>persona_registry.py</code> ngừng gán theo op kind; schema + contract test 2 phía; đăng ký app.py; api-inventory</td><td>M</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-3</td><td>ui-v2 trang <code>/workforce</code> (danh sách + hồ sơ agent + quy trình phụ trách) qua <code>lib/http.ts</code>; nav.ts theo IA; org chart; Playwright spec</td><td>M</td><td>T-2</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td>Wizard v2 "dạy việc": chọn/tạo Nhân viên số trước → quy trình từ kỹ năng → activate gán agent_id; đổi nhãn ("trợ lý" → "nhân viên số", "Tổ" → "Chức danh"); user-guide vi/en</td><td>M</td><td>T-2</td><td>⬜</td></tr>
+      <tr><td colspan="5"><b>M1 — Cowork client liên kết được + Edge Gateway</b> (R-4, R-5, R-6, R-11)</td></tr>
+      <tr><td>T-5</td><td>Keycloak: client <code>rai-cowork</code> (public, PKCE, loopback redirect, offline token, device grant ON) trong <code>infra/keycloak/agentops-realm.template.json</code> + <code>provision-keycloak.sh</code></td><td>M</td><td>OQ-3</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>Migration <code>edge_devices</code> + <code>edge_jobs</code> (idempotent, TIMESTAMPTZ, soft-delete status) + <code>routes_v3_devices.py</code> (enroll/list/revoke, auth DENY mặc định)</td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td><code>services/edge_gateway/</code>: WSS /edge/connect, xác thực JWT + chữ ký device, lease Redis, dispatcher, heartbeat, metrics; chart Helm ≥2 replica; ingress path</td><td>M</td><td>T-6</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td><code>apps/cowork/</code> Tauri shell: tray, updater, deep-link, keychain, sidecar spawn; ui-v2 build target desktop (<code>lib/desktop.ts</code>); màn liên kết</td><td>M</td><td>T-5</td><td>⬜</td></tr>
+      <tr><td>T-9</td><td><code>services/edge_worker/</code> sidecar: WSS client (reconnect backoff+jitter, seq/ack), policy enforcer khung, journal tạm; đóng gói PyInstaller win/mac</td><td>M</td><td>T-7</td><td>⬜</td></tr>
+      <tr><td colspan="5"><b>M2 — Bước chạy trên máy (placement) + năng lực file/browser</b> (R-7, R-8, R-9, R-10)</td></tr>
+      <tr><td>T-10</td><td>Schema <code>placement</code> trong definition + <code>edge/placement.py</code>; activity <code>edge_dispatch</code>; signal <code>edge_job_update</code> trong <code>RunWorkflow</code>; degrade-to-resolvable khi offline</td><td>M</td><td>T-7, T-9</td><td>⬜</td></tr>
+      <tr><td>T-11</td><td>Sidecar: grants thư mục + file ops; replay_engine trên máy với profile user; recording trên máy; evidence → MinIO presigned</td><td>M</td><td>T-9</td><td>⬜</td></tr>
+      <tr><td>T-12</td><td>Policy pack ký (server) + enforcer (máy) + overlay duyệt dùng chung <code>human_tasks</code>; telemetry → audit/ai_invocations/metrics</td><td>M</td><td>T-10</td><td>⬜</td></tr>
+      <tr><td>T-13</td><td>Golden E2E qua ingress kind: đọc Excel máy → reconcile server → báo cáo; chaos gateway; thu hồi máy</td><td>M</td><td>T-10–T-12</td><td>⬜</td></tr>
+      <tr><td colspan="5"><b>M2c — Vòng đời (R-20…R-27, SDD ch.1)</b> — song song M2/M2b, không trùng file với T-15…T-18</td></tr>
+      <tr><td>T-25</td><td>Migration <code>lifecycle_v3.py</code> (skills, skill_versions, issues, upgrade_proposals, cột workflows/versions/runs/schedules, workflow_usage, skill_types_approved) + permissions mới + ma trận DB</td><td>M</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-26</td><td>Ghim phiên bản: <code>_run_start_service</code>/<code>routes_runs.py</code>/<code>workflow.py</code> nạp theo <code>workflow_version_id</code>; publish semver + gate signature; activate = publish vN+1; template seed không ghi đè; lịch <code>pin_policy</code></td><td>M</td><td>T-25</td><td>⬜</td></tr>
+      <tr><td>T-27</td><td><code>routes_skills.py</code> + <code>runtime/skills/store.py</code> (CRUD, versions, publish, deprecate, clone, dependents) + picker wizard đọc catalog kỹ năng</td><td>M</td><td>T-25</td><td>⬜</td></tr>
+      <tr><td>T-28</td><td><code>routes_workflows.py</code>/<code>_workflow_lifecycle.py</code>: require_permission mọi route; versions get/restore/diff; deprecate/archive/unarchive/transfer; clone lineage; audit đủ</td><td>M</td><td>T-25</td><td>⬜</td></tr>
+      <tr><td>T-29</td><td><code>routes_issues.py</code> + human_task catalog "issue" + deep-link wizard đúng bước + case báo sai → golden; thông báo người báo (FPT Chat/Cowork)</td><td>M</td><td>T-26, T-27</td><td>⬜</td></tr>
+      <tr><td>T-30</td><td><code>routes_catalog.py</code> (embedding + scope + usage) + <code>workflow_usage</code> refresh + kind=<code>catalog</code>/<code>teach</code> trong Cổng ý định + sinh intent_example khi publish + cập nhật Agent Card</td><td>M</td><td>T-15, T-27</td><td>⬜</td></tr>
+      <tr><td>T-31</td><td>Recording lifecycle: set <code>tested</code>, copy-on-write khi active, rollback/rerecord ⇒ upgrade_proposals, audit tenant; persist skill types đã duyệt + nạp boot</td><td>M</td><td>T-25</td><td>⬜</td></tr>
+      <tr><td>T-32</td><td>ui-v2: <code>/workforce/catalog</code>, hồ sơ quy trình/kỹ năng (versions, usage, issues, clone/sửa/publish/deprecate/transfer), nút "Báo sai", inbox issue cho owner, đề nghị nâng cấp; e2e project <code>lifecycle</code> (UC-02/03/04/06/10/11)</td><td>M</td><td>T-27…T-31</td><td>⬜</td></tr>
+      <tr><td>T-20</td><td><b>Đại phẫu rename lõi</b> (R-2b, D-4b): codemod Python/TS + migration <code>RENAME TABLE/COLUMN</code> idempotent + Keycloak mapper <code>worker_id</code> + i18n + docs; chia 4 MR theo tầng (DB+runtime → API → FE → docs/e2e); gate grep = 0</td><td>M</td><td>T-0</td><td>⬜</td></tr>
+      <tr><td>T-21</td><td>Ký số + phân phối 3 HĐH (Win Authenticode, macOS notarize, Linux AppImage/deb ký), MDM/AV/EDR kiểm; DevOps cấp chứng chỉ (OQ-6)</td><td>M + DevOps</td><td>T-8</td><td>⬜</td></tr>
+      <tr><td>T-22</td><td>Kỹ năng <code>desktop_action</code> (R-8b): UIA/AX/AT-SPI + Office COM trong sidecar; ghi/replay theo selector a11y; policy per app</td><td>M</td><td>T-9</td><td>⬜</td></tr>
+      <tr><td>T-23</td><td>Tenant HO (R-19): bảng <code>tenants</code> thêm loại <code>ho</code>, policy cross-tenant (data), RLS/`tenant_of` mở rộng có audit, A2A HO → 2 tenant</td><td>M</td><td>T-2</td><td>⬜</td></tr>
+      <tr><td>T-24</td><td>Đổi domain hướng người dùng sang AgentOS (OQ-19): ingress host local <code>agentos.test</code> (+ hosts file, cert kind, e2e baseURL, user-guide), host CI/prod phối hợp DevOps; <b>không</b> đổi tên artifact <code>agentops-*</code>/<code>AGENTOPS_*</code></td><td>M + DevOps</td><td>T-20</td><td>⬜</td></tr>
+      <tr><td colspan="5"><b>M2b — Cổng ý định + golden 1/2 + sổ tay</b> (R-14…R-17) — song song M2, không trùng file</td></tr>
+      <tr><td>T-15</td><td><code>services/runtime/ai/intent/</code> (router mở nhãn, migration <code>intent_example</code> + <code>owner_sub</code>, ngưỡng → Settings, nối <code>llm_decision</code>, <code>JobPlan</code>, dispatch); chat wizard lấy tool từ registry; golden ý định + runner</td><td>M</td><td>T-2</td><td>⬜</td></tr>
+      <tr><td>T-16</td><td>Kỹ năng <code>mcp.call</code> + <code>routes_mcp.py tools/call</code> + MCP Client Hub qua Kong (mock Inside/SSC có hợp đồng); quy trình mẫu "Xin nghỉ phép" + <code>next_steps</code>; danh bạ quản lý; tool <code>fptchat.send</code> trong registry</td><td>M</td><td>T-15</td><td>⬜</td></tr>
+      <tr><td>T-17</td><td><code>/v3/runs/inputs/presign</code> + <code>/v3/workflows/{id}/run</code> nhận inputs S3 + validate đầu vào xác định; Cowork thẻ "cần đầu vào" + theo dõi run qua <code>lib/sse.ts</code>; golden 1 (§9) E2E</td><td>M</td><td>T-11, T-15</td><td>⬜</td></tr>
+      <tr><td>T-18</td><td><code>services/runtime/brain/</code> (store MinIO + <code>user_brain_files</code>, indexer → <code>typed_store</code> namespace user, bundle builder, style lint), <code>/v3/brain/*</code> owner-only; Cowork "Sổ tay của tôi" + watcher + sync; kỹ năng narrative/report/notify nhận <code>persona_bundle</code></td><td>M</td><td>T-9</td><td>⬜</td></tr>
+      <tr><td colspan="5"><b>M3 — Dạy việc trên máy → Lưu thành quy trình · A2A</b> (R-12, R-18)</td></tr>
+      <tr><td>T-14</td><td>Promote recording máy → workflow có bước device; lịch chạy; Portal hiển thị "nơi làm việc" của worker</td><td>M</td><td>T-11, T-13</td><td>⬜</td></tr>
+      <tr><td>T-19</td><td>A2A: <code>a2a/cards.py</code> + <code>/.well-known/agent-card.json</code> + registry card; <code>routes_a2a.py</code> (a2a-sdk) → Cổng ý định; bước <code>delegate</code> child run + chain/budget; client qua <code>http_gateway</code>; 4 ca chấp nhận §11</td><td>M</td><td>T-15, T-16</td><td>⬜</td></tr>
+      <tr><td colspan="5"><b>Cuối mỗi mốc</b>: scope ✅ · E2E kind · senior review (§8) · scan (§9) · commit (sau khi B test xác nhận)</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><b>R-1/R-4:</b> script lint jargon (0 hit) chạy trong pre-commit guardrail; <code>npm run build:desktop</code> ra installer; smoke cài trên 1 máy Win + 1 máy mac.</li>
+      <li><b>R-2:</b> contract test <code>services/tests/test_v3_workers_contract.py</code> so field-by-field với <code>AgentSpec</code>; <code>curl -sk https://agentops.test/api/v3/workers</code> → 401 không token, 200 có token.</li>
+      <li><b>R-5/R-6:</b> E2E kind: enroll → revoke → WSS đóng ≤5s; chaos <code>kubectl delete pod</code> gateway giữa job; rút mạng (tc/netem hoặc tắt Wi-Fi) 60s → seq liên tục.</li>
+      <li><b>R-7/R-8/R-9/R-10:</b> golden 3 bước qua ingress + Temporal thật; so hash CSV replay máy vs pod; test grant deny; test L3 cần duyệt; kiểm <code>ai_invocations</code>/audit/metrics sau run.</li>
+      <li><b>R-11:</b> xoá thư mục app → liên kết lại → Portal nguyên dữ liệu.</li>
+      <li><b>Bảo mật:</b> scan secret (0 token trong app config/bundle); review SSRF/path-traversal ở sidecar (file path chỉ trong grant, <code>Path(x).name</code>); ký số binary; không tự động failover LLM ra ngoài.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Hierarchy: Agent = Nhân viên số (danh tính, nhiều quy trình); node = Kỹ năng; Workflow = Quy trình. Còn mở: run hiển thị "Ca làm" hay "Lần chạy"?</td><td>Hierarchy chốt (xem D-4). Tên run: chờ B · Lần chạy</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-2</td><td>Tên nền tảng và client.</td><td>AgentOS · RAI Cowork (B). Scheme <code>rai-cowork://</code>, client_id <code>rai-cowork</code> — xác nhận lại nếu muốn <code>rai-cowork</code> · B: <code>rai-cowork</code> cho cả scheme deep-link và client_id Keycloak.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-12</td><td>"JEV" = Jev-class decision model (TypeSafe AI; JevBench benchmarkheaven.com/jev-models). Dùng ở đâu?</td><td>Dùng ở T1/S3, Noul "hỏi hay làm", Score đủ tham số, evidence gate, guard, model routing — <b>open-weights trên vLLM</b> (Jev API đóng bị loại theo ADR-0057); ứng viên decisio-gemma-4-31B / decider-12b v2 / Quyet-1.0-Large; bake-off tiếng Việt bắt buộc (JevBench không có vi). Chi tiết §7 tài liệu kiến trúc.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-13</td><td>Sổ tay cá nhân: bản chính ở server (đề xuất, để agent trên cluster dùng được + đổi máy không mất) hay chỉ-trên-máy? Có cho user chọn thư mục "chỉ trên máy"? Mã hoá at-rest bằng khoá tenant hay khoá user?</td><td>B: bản chính trên <b>object store S3</b> — local kind dùng MinIO, prod dùng FPT Cloud S3 hoặc AWS S3 (công ty multi-cloud) ⇒ mọi chỗ ghi "MinIO" hiểu là S3-compatible qua <code>services/infra/s3_client.py</code>. Mã hoá: khoá tenant (v3).</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-14</td><td>Sổ tay có được đổi <i>giọng</i> câu trả lời KB chính thức (xưng hô) không? Đề xuất: không — KB giữ Tím + verifier; sổ tay chỉ áp cho đầu ra làm cho/thay user.</td><td>B: không — KB chính thức giữ Tím + verifier.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-15</td><td>"Sếp tôi" tra ở đâu: claim manager từ SSO Inside qua Keycloak broker, hay MCP HRM sau Kong? Link gửi cho sếp = Portal URL cần đăng nhập (đề xuất) hay presigned ngắn hạn?</td><td>B: đúng đề xuất (claim manager qua Keycloak/HRM, link Portal cần đăng nhập); <b>tạm thời cho user tự điền username sếp</b>, không bắt buộc.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-16</td><td>A2A liên tenant (FPTShop ↔ Long Châu): mặc định đóng; có cần hợp đồng allowlist card trong v3 không? A2A có vào M3 hay để v3.1?</td><td>B: đóng mặc định, nhưng <b>cần tenant HO</b> (Head Office) truy cập chung hai pháp nhân (BOD dùng chung) ⇒ R-19 tenant HO + policy cross-tenant có audit. ADR-0062 cập nhật.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-17</td><td>run_skill ad-hoc chỉ-đọc, ngắn: luôn qua Temporal (đề xuất, một executor) hay cho phép inline trong API với budget?</td><td>B: OK — luôn qua Temporal.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-20</td><td>Marketplace / domain pack: khép vòng (publish listing, install materialize, uninstall/upgrade) trong v3 hay để v3.1? Hôm nay install không tạo gì, approve pack không nạp pack, UI không route.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-21</td><td>Publish scope <code>personal</code>: tự duyệt kể cả kỹ năng có hiệu ứng ghi (L3)? Đề xuất: personal + L ≤ 2 tự duyệt; L ≥ 3 luôn cần approver dù personal.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-22</td><td>Sau rename, giữ cột <code>archetype</code> trên <code>workers</code> làm "kỹ năng chính" hay bỏ hẳn (job_roles.default_skill_types thay thế)? Đề xuất: bỏ.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-23</td><td>Cutover rename DB: cửa sổ bảo trì ~15 phút (api+worker → 0) hay compat-view tạm bỏ ở MR-4? Release chuyển tiếp (2 tên activity + 2 shape key JSON sau <code>patched("dw-rename-v1")</code>) có được coi là "nợ tạm duy nhất" với hạn gỡ cứng? Ai duyệt freeze <code>ci</code> trong cửa sổ 4 MR?</td><td>Board: cửa sổ bảo trì + release chuyển tiếp, hạn gỡ = ngày run cũ drained = 0; B duyệt freeze.</td><td>—</td></tr>
+      <tr><td>OQ-24</td><td>Ai ký đồng thuận cho replay profile trình duyệt + desktop automation trên máy nhân viên (IT security, Legal/HR)? Ai là Approver (A) ký RAI checklist cho 7 ADR L3? Hồ sơ Nghị định 13/2023 + DPIA ×3 (Cowork, Sổ tay, HO)? S3 prod trong VN (FPT Cloud) hay có thể AWS ngoài VN?</td><td>Board: Legal + IT security ký trước S1-C; DPIA trước khi code Cowork/Sổ tay/HO; S3 mặc định FPT Cloud.</td><td>—</td></tr>
+      <tr><td>OQ-25</td><td>Năng lực đội (BE/FE/Rust-desktop/DevOps) và lịch cho v3? Cohort pilot chặng 2 (bộ phận, số máy Windows/macOS/Linux)? Nếu chỉ demo được 1 mốc cho BOD thì là mốc nào?</td><td>Board: dòng năng lực (kỹ sư × tuần) per chặng trong §Tasks trước approve; cohort ~10 user kế toán FPTShop Windows; demo = chặng 1.</td><td>—</td></tr>
+      <tr><td>OQ-26</td><td>HO có bao giờ <b>ghi</b> vào dữ liệu chain hay chỉ đọc/tổng hợp? Ai sở hữu admin tenant HO? Seed <code>tenants.slug='frt'</code> gộp vào <code>'ho'</code>? Chấp nhận "HO = aggregate-by-export" thay cho đọc chéo live?</td><td>Board: chỉ đọc/tổng hợp (<code>WITH CHECK</code> giữ home); gộp frt→ho; đọc chéo live chỉ sau khi RLS được enforce thật (DB-3).</td><td>—</td></tr>
+      <tr><td>OQ-27</td><td>Bake-off decision tier VN không có cánh đạt ngưỡng ⇒ fallback = T1 off, clarify-only? <code>wrong_route = 0</code> trên nhãn ghi là gate cứng? GPU 80 GB cho cánh Quyet-Large?</td><td>Board: clarify-only là mặc định an toàn; gate cứng = wrong_route + rbac_leak = 0 + ECE-CI; Quyet-Large chỉ khi Gemma fail; cánh embedder trước.</td><td>—</td></tr>
+      <tr><td>OQ-28</td><td>Máy có chạy op xác định trong v3 (<code>edge_jobs.kind='op'</code>, D-2) hay chỉ trả input/evidence (SDD 4.2)?</td><td>Board: chỉ input/evidence; xoá <code>'op'</code> khỏi enum, giữ chỗ v3.1.</td><td>—</td></tr>
+      <tr><td>OQ-29</td><td>Scheme path API: <code>/v3/…</code> cho resource mới, giữ prefix hiện tại cho resource đổi tên? ui-v2 được gọi <code>/v2/*</code>, <code>/v3/*</code>, <code>/kb/*</code> qua typed client?</td><td>Board: đúng như hỏi; ghi 1 dòng vào <code>api-contract.md</code>.</td><td>—</td></tr>
+      <tr><td>OQ-30</td><td>ui-v2 giữ tiếng Việt-only ở v3 (EN chỉ user-guide) hay thêm lớp i18n?</td><td>Board: vi-only ở v3; i18n là task v3.1 có G3.</td><td>—</td></tr>
+      <tr><td>OQ-31</td><td>Wizard "Dạy việc" v3 = wizard ui-v2 Tier-0/1 (không op-chain) hay builder legacy Tier-2? Worker cá nhân tự tạo âm thầm hay chọn tường minh trước khi dạy?</td><td>Board: ui-v2 Tier-0/1; legacy = Tier-2; worker cá nhân tự tạo, picker chỉ với quyền publish bộ phận.</td><td>—</td></tr>
+      <tr><td>OQ-32</td><td>Bước máy theo lịch: "degraded vì user không ở máy" chấp nhận được hay v3 phải có đường hands-free cho MBBank/ZaloPay? FPT Chat inbound làm bề mặt HR v3 thay mobile Tauri?</td><td>Board: hands-free là mục tiêu chặng 3; chặng 2 = <code>login_required</code> push + "chạy khi tôi mở máy"; FPT Chat inbound vào v3, mobile Tauri v3.1.</td><td>—</td></tr>
+      <tr><td>OQ-33</td><td>Một mô hình credential replay trên máy: profile SSO của user (context riêng do Cowork quản) hay cookie niêm phong vault? IT có chấp nhận copy profile Chrome?</td><td>Board: context riêng Cowork (SSO 1 lần); cookie vault chỉ cho recording không SSO; không clone profile cá nhân.</td><td>—</td></tr>
+      <tr><td>OQ-34</td><td>Ví dụ confirm mặc định owner-scoped, thăng tenant-wide bằng job định kỳ có re-eval? Ngưỡng per-intent quyết sau đường cong bake-off đầu?</td><td>Board: đồng ý cả hai.</td><td>—</td></tr>
+      <tr><td>OQ-35</td><td>Redis CI/prod đã HA (DevOps) hay v3 phải sở hữu chart HA? Revoke ≤ 5 s bắt buộc cho máy long-poll hay chỉ WSS?</td><td>Board: hỏi DevOps; không HA ⇒ ledger + chaos Redis bắt buộc; R-5 ≤ 5 s cho WSS, long-poll ≤ 5 s + hold.</td><td>—</td></tr>
+      <tr><td>OQ-36</td><td>Inside/SSC nhận bearer Keycloak của user trực tiếp hay chỉ service token + <code>employee_id</code>? SSC có idempotency khi tạo ticket? Hệ thống nào đã cam kết expose MCP server thật?</td><td>Board: spike chứng minh trước; nếu không ⇒ adapter REST→MCP trong Client Hub + token user qua <code>http_gateway</code>; in-doubt ⇒ human task.</td><td>—</td></tr>
+      <tr><td>OQ-37</td><td>Ai sở hữu/cấp ngân sách cert EV Authenticode, org Apple Developer, runner macOS/Windows — ngày nào? <code>devices.manage</code> cho mọi nhân viên hay IT? Ai duyệt capability <code>desktop_action</code>/<code>screen</code>? Vision fallback ở phase 1?</td><td>Board: chốt ngày trong S0; tự enrol OK, <code>screen</code>/<code>desktop_action</code> cần quản lý duyệt; vision fallback hoãn.</td><td>—</td></tr>
+      <tr><td>OQ-38</td><td><b>Rename lõi vật lý ở chặng 3 của v3 (barrier tuần tự, 6–9 tuần-kỹ-sư) hay đẩy sang v3.1 (v3 chỉ rename mức sản phẩm + facade)?</b> Nếu giữ: hoãn codemod <code>services/ui</code> legacy? Chuỗi permission RBAC rename data hay giữ giá trị đổi nhãn? Grafana dashboard/alert deploy từ repo hay DevOps copy?</td><td>Board chia 2 (board review §5). Tối thiểu nếu giữ: chặng 3, hoãn ui legacy, giữ chuỗi permission + đổi nhãn, giữ brand <code>agentops_*</code>.</td><td>—</td></tr>
+      <tr><td>OQ-19</td><td>Brand hạ tầng: rename cả tên artifact <code>agentops-*</code> (Helm chart, image, namespace, env <code>AGENTOPS_*</code>, repo DevOps env.ci/oneclick) sang <code>agentos-*</code>/<code>AGENTOS_*</code> trong cùng đại phẫu, hay giữ tên hạ tầng và chỉ đổi code/sản phẩm? (chạm repo DevOps ngoài — cần phối hợp)</td><td>B: chưa cần đổi brand hạ tầng (Helm/image/namespace/env <code>AGENTOPS_*</code> giữ nguyên — "trong ruột tự hiểu"); <b>chỉ đổi domain</b> hướng người dùng sang AgentOS (local <code>agentops.test</code> → <code>agentos.test</code>; host CI/prod theo DevOps). Task T-24.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-18</td><td>Kong của công ty là Enterprise ≥ 3.13 hay OSS 3.9.x? Quyết định ADR-0061 (gateway MCP ra hệ thống công ty: Kong `ai-mcp-proxy` vs self-host IBM ContextForge/agentgateway) chờ câu trả lời này.</td><td>B: hầu hết là Kong OSS ⇒ <b>đi hướng OSS</b>: self-host IBM ContextForge (ưu tiên, cùng stack) hoặc agentgateway (spike) sau route Kong OSS. ADR-0061 chốt nhánh OSS.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-11</td><td>"Phòng" của org chart dùng 7 category kỹ thuật hay catalog <code>departments</code> nghiệp vụ?</td><td>B: org chart theo tổ chức THẬT (pháp nhân → khối/phòng ban → bộ phận → chức danh → nhân viên số, có quản lý là người); category chỉ cho catalog kỹ năng; chấp nhận refactor v3. Còn mở: nguồn đồng bộ cây tổ chức (HRM API hay claim SSO Inside?) · B: dùng claim <code>departments</code> của SSO Inside hoặc cây tổ chức riêng đều được ⇒ AgentOS giữ <b>cây tổ chức riêng</b> (`departments` + parent) là SoT, seed/sync từ claim khi có, admin sửa được.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-3</td><td>Shell: <b>Tauri 2 (đề xuất)</b> hay Electron (datnm11)? Local Runtime: <b>Python sidecar (đề xuất, tái dùng replay/op)</b> hay Node? Quyết định này khoá toolchain + ký số.</td><td>B: chọn giải pháp lâu dài, universal nhiều HĐH và <b>sau này chạy cả mobile</b> ⇒ <b>Tauri 2</b> (desktop Win/macOS/Linux + iOS/Android cùng codebase); sidecar Python chỉ trên desktop, mobile = chế độ UI (chat, duyệt, sổ tay, thông báo). ADR-0059 cập nhật.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-4</td><td>Rename lõi: xác nhận v3 <b>KHÔNG</b> đổi bảng/cột/module "agent" (chỉ facade v3 + glossary); rename lõi = ADR 0058 sau go-live?</td><td>B: <b>đại phẫu ngay trong v3, không nhân nhượng, không để nợ</b> — rename toàn bộ lõi <code>agent*</code> → <code>worker*</code>/<code>skill*</code> (bảng, cột, module, API, FE, i18n, docs). Bản đồ tên ở D-4b; task T-20. Còn mở OQ-19 (brand hạ tầng).</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-5</td><td>Agent Loop Core · Capability Registry tổng quát · MCP <code>tools/call</code> · MCP Client Hub (datnm11 M0, AD-02/04/05/06/10): nằm trong v3 hay track song song (spec riêng)? Đề xuất: song song, v3 chỉ phụ thuộc <code>ToolDescriptor</code> hiện có.</td><td>B: datnm11 chỉ để tham khảo; không bắt buộc nếu có cách khác cover. ⇒ Agent Loop Core / MCP Client Hub tổng quát <b>không nằm trong v3</b>; Cổng ý định + quy trình tạm + <code>tools/call</code> (ADR-0060/0061) đã cover; kind <code>agentic</code> chỉ xét ở v3.1 nếu có use case không biên dịch được.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-6</td><td>Nền tảng máy user ưu tiên: Windows 10/11 trước, macOS sau? Có máy Linux? Chính sách MDM/AV/EDR doanh nghiệp và chứng chỉ ký số (ai cấp)?</td><td>B: làm luôn một lượt cả Windows / macOS / Linux. Ký số + MDM/AV/EDR = task hạ tầng T-21 (DevOps cấp chứng chỉ).</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-7</td><td>LLM trên máy (Ollama local) có trong v3 không? Đề xuất: <b>không</b> — mọi LLM qua gateway company (ADR-0057); local LLM = ADR riêng.</td><td>B: đồng ý — không LLM trên máy trong v3.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-8</td><td>Phạm vi "tay" phase 1 = file + trình duyệt (R-8). Desktop app automation (UIA/AX, Office COM) phase 2 — đồng ý?</td><td>B: <b>làm luôn một lượt</b> — phase 1 gồm cả tự động hoá app desktop (UIA Windows, AX macOS, Office COM). R-8 mở rộng; ADR-0059 bổ sung LEARN UFO/UI-TARS.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-9</td><td>Có đưa <code>member-doc/datnm11-…</code> vào git (docs/architecture/) làm tài liệu tham chiếu, hay giữ ngoài repo? Plan "Cowork v3" D-01…D-24 mà tài liệu đó trỏ tới ở đâu?</td><td>B: bỏ, không cần đưa vào git. Tài liệu datnm11 chỉ là tham chiếu trong ADR.</td><td>2026-10-14</td></tr>
+      <tr><td>OQ-10</td><td>Thứ tự ưu tiên mốc: M0 (tên gọi) trước M1 (client) như đề xuất, hay làm song song 2 track?</td><td>B: song song hai track (M0 và M1).</td><td>2026-10-14</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><b><code>docs/architecture/v3-digital-workforce-board-review.html</code></b> — Board review 13 góc nhìn: phán quyết, finding hợp nhất P0/P1, release train, OQ-23…38, nghiên cứu adopt-now, danh sách sửa sự thật SDD/ADR; báo cáo gốc tại <code>docs/architecture/_board/v3-digital-workforce/</code>.</li>
+      <li><b><code>docs/design/v3-digital-workforce-sdd.html</code></b> — SDD 10 chương: thiết kế chi tiết + how-to chia việc (vòng đời theo vai trò, rename, Cổng ý định, Cowork, Edge, Sổ tay, MCP, A2A/HO, golden E2E, DAG).</li>
+      <li><b><code>docs/architecture/v3-digital-workforce-architecture.html</code></b> — SoT hierarchy + kiến trúc RAI Cowork ↔ AgentOS ↔ MCP/hệ thống công ty (sơ đồ + 4 luồng + hợp đồng biên).</li>
+      <li><code>member-doc/datnm11-agentops-v2-cowork-architecture/01-cowork-market-research-reference-architecture.html</code>, <code>02-agentops-v2-cowork-final-architecture.html</code> (2026-10-13) — 12 AD, 5 mốc M0–M4.</li>
+      <li><code>docs/specs/portal_v2/v2-experience-layer.html</code> — zero-jargon, BFF mỏng; <code>portal-v2-ui-app.html</code> — IA nav.</li>
+      <li><code>docs/specs/agent-org-chart.html</code>, <code>persona-inherits-archetype.html</code>, <code>browser-record-multiuser-isolation.html</code>, <code>recording-session-auth-model.html</code>.</li>
+      <li>ADR <code>docs/roadmap/decisions/0057-kb-self-hosted-open-weight-model.md</code> (LLM self-host, không auto-failover), <code>0056-keycloak-identity-hub-kong-integration.md</code>, <code>0010-ai-delegation-l0-l5.md</code>, <code>0053</code> (MCP/effect-approval), <code>0001-adr-template.md</code>.</li>
+      <li>Code: <code>services/runtime/workflow.py</code>, <code>replay_engine.py</code>, <code>recording_engine.py</code>, <code>session_vault.py</code>, <code>tools/registry.py</code>, <code>policy_dsl.py</code>, <code>agents/delegation_hint.py</code>, <code>services/api/auth.py</code>, <code>_ws_ticket.py</code>, <code>sse_bus_redis.py</code>, <code>routes_mcp.py</code>; <code>infra/keycloak/agentops-realm.template.json</code>.</li>
+      <li>Rules: <code>.kiro/steering/rules.md</code> §0, §1, §3.7, §4, §5.6–5.8, §13.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-10-14</h3>
+    <p>Bản nháp tự kiểm: mọi path/symbol trong §Context và D-5 đã grep/đọc tồn tại (trừ mục ghi "mới"); <code>docs/co_work</code>, <code>services/runtime/computer_use</code>, <code>services/runtime/edge</code> xác nhận <b>chưa tồn tại</b>. Chưa có senior review (chờ approve spec).</p>
+    <h3>Pass 1 — 2026-10-14 · Board review</h3>
+    <p>13 reviewer (người dùng · PO · SA · Engineering · FE/UX · DB · Middleware · Security · DevOps · AI/Eval · 2 nhóm nghiên cứu · phản biện) đọc spec + kiến trúc + SDD + ADR-0058…0066, grep code trên nhánh. Kết quả: 10 CONDITIONAL GO, 1 NO-GO theo phạm vi, 2 aligned; điểm trung bình khớp-nhu-cầu 4,0 · kiến trúc 3,5 · khả thi 2,2 · rủi ro 2,8 · đo được 3,5. 7 P0 (B-P0-1…7) + 53 P1 hợp nhất, 40 dòng sửa sự thật SDD/ADR, 16 OQ mới. Spec <b>chưa</b> cập nhật theo finding — chờ B chốt OQ-23…38 rồi sửa VI+EN cùng lượt. Chi tiết: <code>docs/architecture/v3-digital-workforce-board-review.html</code>.</p>
+  </section>
+
+</div>
+</body>
+</html>

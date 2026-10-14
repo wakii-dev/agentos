@@ -1,0 +1,924 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MR394 CI Architecture Stabilization — Execution SDD</title>
+<script>
+(() => {
+  const saved = localStorage.getItem('mr394-sdd-theme');
+  const dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  if (dark) document.documentElement.classList.add('dark');
+})();
+</script>
+<style>
+:root {
+  --bg:#f5f5f7; --panel:#fff; --panel-2:#f0f1f4; --ink:#1d1d1f; --muted:#6e6e73;
+  --line:#d9d9df; --blue:#0071e3; --green:#1b7f4c; --amber:#a95500; --red:#c4264a;
+  --blue-soft:#e8f2ff; --green-soft:#e7f6ed; --amber-soft:#fff1de; --red-soft:#ffecef;
+  --shadow:0 18px 48px rgba(20,25,35,.08); --mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;
+}
+html.dark {
+  --bg:#090b10; --panel:#151820; --panel-2:#20242e; --ink:#f5f5f7; --muted:#a1a1aa;
+  --line:#343945; --blue:#64b5ff; --green:#4bd484; --amber:#ffb14b; --red:#ff7088;
+  --blue-soft:#132b43; --green-soft:#143323; --amber-soft:#3c2a13; --red-soft:#3b1922;
+  --shadow:0 18px 52px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box} html{scroll-behavior:smooth} body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.62 var(--sans);-webkit-font-smoothing:antialiased}
+.wrap{max-width:1120px;margin:auto;padding:38px 24px 96px}.head{display:flex;justify-content:space-between;gap:24px;align-items:flex-start;margin-bottom:26px}
+.eyebrow{font:12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--blue)} h1{font-size:clamp(32px,5vw,52px);line-height:1.05;letter-spacing:-.045em;margin:10px 0 14px;max-width:880px}
+.sub{color:var(--muted);max-width:900px}.theme{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:9px 13px;cursor:pointer;white-space:nowrap}
+h2{font-size:27px;letter-spacing:-.025em;margin:48px 0 14px} h3{font-size:18px;margin:22px 0 9px} p{margin:7px 0 13px} code,pre{font-family:var(--mono)} code{background:var(--panel-2);border-radius:5px;padding:1px 5px;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.stat,.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}.stat{padding:17px}.stat b{display:block;font-size:20px}.stat span{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em}.card{padding:21px;margin:12px 0}.callout{border-left:4px solid var(--blue)}.ok-callout{border-left-color:var(--green)}
+table{width:100%;border-collapse:separate;border-spacing:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}th,td{padding:11px 13px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left}th{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;background:var(--panel-2)}tr:last-child td{border-bottom:0}
+.pill{display:inline-block;font:11px var(--mono);padding:4px 8px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}.done{color:var(--green);background:var(--green-soft)}.active{color:var(--blue);background:var(--blue-soft)}.pending{color:var(--muted);background:var(--panel-2)}.warn{color:var(--amber);background:var(--amber-soft)}
+.diagram{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;overflow:auto}.flow{display:flex;align-items:stretch;gap:8px;min-width:930px}.node{width:165px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel-2)}.node strong{display:block;margin-bottom:5px}.node small{color:var(--muted)}.node.live{border-color:var(--blue);background:var(--blue-soft)}.node.complete{border-color:var(--green);background:var(--green-soft)}.arrow{display:flex;align-items:center;color:var(--blue);font-size:22px}
+.layers{display:flex;flex-direction:column;gap:9px}.layer{display:grid;grid-template-columns:145px 1fr;gap:10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel-2)}.layer-label{font:11px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:7px}.nodes{display:flex;flex-wrap:wrap;gap:8px}.mini{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:8px 11px;font-size:12px}
+.check{list-style:none;padding:0;margin:8px 0}.check li{margin:7px 0;padding-left:25px;position:relative}.check li::before{content:"✓";position:absolute;left:0;color:var(--green);font-weight:700}.muted{color:var(--muted)} a{color:var(--blue)}
+@media(max-width:850px){.grid{grid-template-columns:repeat(2,1fr)}.head{flex-direction:column}.theme{align-self:flex-end}.layer{grid-template-columns:1fr}.wrap{padding:25px 16px 72px}}
+</style>
+</head>
+<body>
+<main class="wrap">
+<header class="head">
+  <div>
+    <div class="eyebrow">Execution design document · Authorized autonomous run</div>
+    <h1>MR394 CI Architecture Stabilization</h1>
+    <p class="sub">Owner <code>KhoiPD@fpt.com</code> · Run <code>20260725T024621Z…</code> · Source of truth: approved MR394 stabilization spec. This tracked SDD records design decisions and source verification through Stage 36; runtime evidence remains out-of-band.</p>
+  </div>
+  <button id="theme" class="theme" type="button" aria-label="Đổi giao diện sáng tối">◐ Theme</button>
+</header>
+
+<div class="grid">
+  <div class="stat"><span>Stages</span><b>39 total</b></div>
+  <div class="stat"><span>Current</span><b>Stage 21</b></div>
+  <div class="stat"><span>Owner set</span><b>Exactly 18</b></div>
+  <div class="stat"><span>Trust strategy</span><b>Stock WebPKI</b></div>
+</div>
+
+<h2>Changelog</h2>
+<table>
+  <thead><tr><th>Date</th><th>Stage</th><th>Change</th></tr></thead>
+  <tbody>
+    <tr><td>2026-07-25</td><td>1–3</td><td>Run re-frozen; exact MR !394 imported with reusable-template PII scrub; GitOps checkouts frozen detached.</td></tr>
+    <tr><td>2026-07-25</td><td>4</td><td>Created execution SDD; recorded Package 0 FE, PostgreSQL harness and Helm source decisions plus focused verification.</td></tr>
+    <tr><td>2026-07-25</td><td>5</td><td>Committed the deterministic assurance manifest and proved the conditional Stage-6 bootstrap was required.</td></tr>
+    <tr><td>2026-07-25</td><td>6</td><td>Implemented manifest-driven opt-in CI bootstrap, strict range/evidence contracts, runbook and MR checklist.</td></tr>
+    <tr><td>2026-07-25</td><td>7</td><td>Decomposed the exact nine FE owners with the approved two-agent 5+4 split and no routed semantic changes.</td></tr>
+    <tr><td>2026-07-25</td><td>8</td><td>Closed the routed baseline tranche and replaced two inherited MR !394 lint suppressions with real fixes.</td></tr>
+    <tr><td>2026-07-25</td><td>9</td><td>Aligned CI rules, checklist and runbooks with the opt-in contract; classified root Markdown; froze app-job and four GitOps records.</td></tr>
+    <tr><td>2026-07-25</td><td>10</td><td>Split the three backend session-gate owners with byte-identical moved code and proven route/ordering parity.</td></tr>
+    <tr><td>2026-07-25</td><td>11</td><td>Split the session vault and migration registry with identical crypto, gate order, DDL text and applied order.</td></tr>
+  </tbody>
+</table>
+
+<h2>Context</h2>
+<section class="card callout">
+  <p>The approved program stabilizes MR !394 and the surrounding CI/session/trial/TLS architecture in one preserved isolated run. It fixes generic harness boundaries rather than use-case symptoms, keeps the dirty control checkout read-only, and stops after bounded unmerged packaging plus deterministic evidence.</p>
+  <p>Stage 4 closes routed non-owner FE warnings, two PostgreSQL test-harness defects, and local PostgreSQL Helm source drift. Later stages decompose exactly eighteen oversized owners before semantic changes, implement typed session remediation and trial CAS, reject MR !396 leaf trust, and converge through review and authenticated local-kind E2E.</p>
+</section>
+
+<h2>Requirements</h2>
+<table>
+  <thead><tr><th>ID</th><th>Execution requirement</th><th>Acceptance signal</th></tr></thead>
+  <tbody>
+    <tr><td>R-01</td><td>One preserved isolated autonomous run</td><td>Stable run/branch/worktree/evidence identity; control checkout unchanged.</td></tr>
+    <tr><td>R-02</td><td>Sequential packages 0→5</td><td>Focused gates and traceable local commits precede cumulative review.</td></tr>
+    <tr><td>R-03</td><td>Repair producer→consumer boundaries</td><td>Probe, remediation, trial and TLS values traced field-by-field; degraded state never becomes success.</td></tr>
+    <tr><td>R-04</td><td>Independent cumulative review</td><td>Stage 36 exits with zero actionable P0–P3 and 100% scope.</td></tr>
+    <tr><td>R-05</td><td>Post-review local-kind E2E</td><td>Real PostgreSQL, Keycloak, Temporal, MinIO, ingress and workers; source patches re-enter review.</td></tr>
+    <tr><td>R-06</td><td>Generic harness architecture</td><td>No per-case branch, silent-wrong path, mock persistence or runtime file state.</td></tr>
+    <tr><td>R-07</td><td>Finite owner contract</td><td>Exactly 18 owner terminals with prep-before-semantic ancestry; no nineteenth owner.</td></tr>
+    <tr><td>R-08</td><td>Continuous security</td><td>Every commit/push scanned; confirmed BLOCK is the only security stop.</td></tr>
+    <tr><td>R-09</td><td>Bounded final packaging</td><td>Generated branches/unmerged MRs and final report only; no merge or non-local deployment.</td></tr>
+    <tr><td>R-10</td><td>Reject MR !396 leaf; stock trust</td><td>Zero custom CA, distro WebPKI, bypass OFF, no cert/import/override residue.</td></tr>
+  </tbody>
+</table>
+
+<h2>Design Decisions</h2>
+<section class="card">
+  <h3>Program flow</h3>
+  <div class="diagram">
+    <div class="flow">
+      <div class="node complete"><strong>Stages 1–3</strong><small>Freeze + exact import</small></div><div class="arrow">→</div>
+      <div class="node live"><strong>Stages 4–9</strong><small>Package 0 + assurance</small></div><div class="arrow">→</div>
+      <div class="node"><strong>Stages 10–18</strong><small>Session + trial</small></div><div class="arrow">→</div>
+      <div class="node"><strong>Stages 19–34</strong><small>TLS + owner closure</small></div><div class="arrow">→</div>
+      <div class="node"><strong>Stages 35–36</strong><small>Consolidate + review</small></div><div class="arrow">→</div>
+      <div class="node"><strong>Stages 37–39</strong><small>Kind E2E + evidence</small></div>
+    </div>
+  </div>
+
+  <h3>Harness ownership</h3>
+  <div class="layers">
+    <div class="layer"><div class="layer-label">Validation · AgentOps</div><div class="nodes"><span class="mini">Deterministic assurance selector</span><span class="mini">Fail-closed CI bootstrap</span><span class="mini">Immutable evidence</span></div></div>
+    <div class="layer"><div class="layer-label">Context · Security</div><div class="nodes"><span class="mini">Typed session probe</span><span class="mini">Owner-authorized remediation</span><span class="mini">Stock WebPKI policy</span></div></div>
+    <div class="layer"><div class="layer-label">Orchestration</div><div class="nodes"><span class="mini">PostgreSQL-only trial CAS</span><span class="mini">DraftState sole writer</span><span class="mini">Local-kind convergence</span></div></div>
+  </div>
+
+  <h3>Stage 4 technical decisions</h3>
+  <ul>
+    <li><strong>Real PostgreSQL only.</strong> Both focused modules use isolated databases cloned from the production migration template. No SQLite path or mock database proves persistence behavior.</li>
+    <li><strong>Singleflight regression mirrors deployment.</strong> Concurrent duplicate invocations run in two worker threads, each with its own event loop. The advisory-lock loser may block its thread while the winner completes; same-loop synchronous lock contention is not a valid Temporal-worker model.</li>
+    <li><strong>Fresh app singleton per test.</strong> HTTP tests use function-scoped clients after the autouse fixture rebinds <code>app._store</code> to the current per-test PostgreSQL clone.</li>
+    <li><strong>Deterministic Helm source.</strong> PostgreSQL chart is pinned to <code>18.6.6</code>; the approved pgvector image opts into <code>allowInsecureImages</code>; service shape is <code>primary.service.type=ClusterIP</code>. A render-only script verifies no nodePort and performs no cluster mutation.</li>
+    <li><strong>External technology record.</strong> Stage 4 is internal-only and changes no external library/API: <code>N/A — no external API changed</code>. Existing pinned toolchain remains unchanged.</li>
+  </ul>
+</section>
+
+<h2>Autonomous Decisions</h2>
+<section class="card">
+  <table>
+    <thead><tr><th>Decision</th><th>Reason</th><th>Safety boundary</th></tr></thead>
+    <tbody>
+      <tr><td>Use explicit <code>kind-ho-agentops</code> context</td><td>The host current context targets Docker Desktop, not the preserved local-kind cluster.</td><td>No global context mutation.</td></tr>
+      <tr><td>Bound PostgreSQL tests with process-group timeout</td><td>Interrupted Stage 4 previously left a port-forward/process tree.</td><td>Trap terminates port-forward; only fixture-named throwaway databases are cleaned.</td></tr>
+      <tr><td>Replace same-loop duplicate invocation with independent worker loops</td><td>Same-loop synchronous advisory-lock wait deadlocks the winner coroutine and is not the production concurrency topology.</td><td>Production runtime untouched; regression still proves one adapter execution and identical results.</td></tr>
+      <tr><td>Keep dynamic logs outside Git</td><td>Runtime IDs, counts and cluster output belong to the evidence root.</td><td>Tracked SDD contains design and stable verification summaries only.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<h2>File Changes</h2>
+<table>
+  <thead><tr><th>Stage</th><th>Path / group</th><th>Purpose</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>4</td><td><code>DeadSessionsBanner.tsx</code>, <code>OpChainPickersUpload.tsx</code></td><td>Close routed non-owner JSX/comment lint baseline without changing behavior.</td><td><span class="pill done">Verified</span></td></tr>
+    <tr><td>4</td><td><code>test_mrm_cache_fidelity_singleflight.py</code></td><td>FK-valid real-PG setup and independent-worker singleflight regression.</td><td><span class="pill done">Verified</span></td></tr>
+    <tr><td>4</td><td><code>test_phase4b_tasks.py</code></td><td>Function-scoped API client and live per-test database identity regression.</td><td><span class="pill done">Verified</span></td></tr>
+    <tr><td>4</td><td><code>install-all.sh</code>, PostgreSQL values, render verifier</td><td>Pin chart 18.6.6 and reproduce approved ClusterIP local release.</td><td><span class="pill done">Verified</span></td></tr>
+    <tr><td>5</td><td><code>scripts/ci/assurance-*</code> selector and tests</td><td>Canonical additive path classes, fail-closed selection and local CI boundary validation.</td><td><span class="pill done">Committed</span></td></tr>
+    <tr><td>6</td><td><code>.gitlab-ci.yml</code>, bootstrap/evidence modules, schema/template, runbook and checklist</td><td>Realize the frozen job set under explicit opt-in and bind evidence to immutable Git inputs.</td><td><span class="pill done">Committed</span></td></tr>
+    <tr><td>7</td><td>Nine frozen FE owners + 26 owner-local helpers, semantic CSS and balanced catalogs</td><td>Behavior-preserving extraction before Stage-8 routed semantics; preserve shared edit surface and DraftState authority.</td><td><span class="pill done">Committed</span></td></tr>
+    <tr><td>8</td><td><code>useNeonOrchestrationDiagram.ts</code>, uploader props/call site, tile comment, Neon test</td><td>Close routed baseline defects with real fixes instead of inherited suppressions.</td><td><span class="pill done">Committed</span></td></tr>
+    <tr><td>9</td><td><code>.gitlab-ci.yml</code>, MR checklist, six runbook/convention docs, README, manifest and two test modules</td><td>Make every documented CI claim true, classify root Markdown and add the reachability contract.</td><td><span class="pill done">Committed</span></td></tr>
+    <tr><td>10</td><td><code>routes_sessions.py</code>, <code>routes_runs.py</code>, <code>session_preflight.py</code> plus ten bounded modules and two characterization suites</td><td>Bounded route/service/gate ownership before Stage-13 typed semantics.</td><td><span class="pill done">Committed</span></td></tr>
+    <tr><td>11</td><td><code>session_vault.py</code> and <code>migrations/__init__.py</code> plus seven bounded modules and four test modules</td><td>Bounded vault and migration-registry ownership before the Stage-13 remediation DDL.</td><td><span class="pill active">Ready to commit</span></td></tr>
+    <tr><td>4–36</td><td>This SDD</td><td>Tracked design, decisions, file inventory and stable verification ledger.</td><td><span class="pill active">Active</span></td></tr>
+  </tbody>
+</table>
+
+<h2>Tasks</h2>
+<table>
+  <thead><tr><th>Stages</th><th>Package</th><th>State</th><th>Principal exit</th></tr></thead>
+  <tbody>
+    <tr><td>1–3</td><td>Freeze / exact MR !394 import</td><td><span class="pill done">Done</span></td><td>Exact import, clean detached GitOps bases.</td></tr>
+    <tr><td>4</td><td>Package 0</td><td><span class="pill done">Done</span></td><td>FE + PG + Helm gates, SDD, security-clean commit.</td></tr>
+    <tr><td>5–9</td><td>Assurance packages</td><td><span class="pill active">Stages 5–8 done · Stage 9 reviewed</span></td><td>Deterministic manifest/bootstrap and FE owner tranche.</td></tr>
+    <tr><td>10–13</td><td>Session probe/remediation</td><td><span class="pill active">Stages 10–11 reviewed</span></td><td>Typed fail-closed contract and atomic canonical mutation.</td></tr>
+    <tr><td>14–18</td><td>Trial lifecycle</td><td><span class="pill pending">Pending</span></td><td>PostgreSQL latest-start-wins and empty HYDRATE clearing.</td></tr>
+    <tr><td>19–33</td><td>TLS / GitOps N/A</td><td><span class="pill pending">Pending</span></td><td>Stock trust, bypass OFF, deterministic evidence.</td></tr>
+    <tr><td>34–36</td><td>Owner closure / review</td><td><span class="pill pending">Pending</span></td><td>18 owners, cumulative green, zero P0–P3.</td></tr>
+    <tr><td>37–39</td><td>Kind E2E / packaging</td><td><span class="pill pending">Pending</span></td><td>Authenticated convergence and final report; no merge/deploy.</td></tr>
+  </tbody>
+</table>
+
+<h2>Verification</h2>
+<section class="card ok-callout">
+  <ul class="check">
+    <li>Stage 4 real-PG focused canonical xdist run: <strong>22 passed</strong>.</li>
+    <li>Sequential diagnostic proof: singleflight <strong>6 passed</strong>; Phase 4B <strong>16 passed</strong>.</li>
+    <li>Focused FE: ESLint quiet passes; two Vitest files, <strong>26 tests passed</strong>.</li>
+    <li>Helm: bash syntax passes; chart 18.6.6 render is ClusterIP with no nodePort.</li>
+    <li>Live local-kind release: deployed revision uses <code>postgresql-18.6.6</code> and service type <code>ClusterIP</code>.</li>
+    <li>Stage 4 touched no approved oversized owner and introduced no dependency/API version change.</li>
+  </ul>
+  <p class="muted">Dynamic command logs and exact hashes are stored under the protected out-of-band evidence root.</p>
+</section>
+
+
+<h2>Stage 5 · Deterministic Assurance Manifest</h2>
+<section class="card">
+  <h3>Design</h3>
+  <ul>
+    <li><strong>Single source of truth:</strong> <code>scripts/ci/assurance-manifest.json</code> owns six path classes, canonical job order and a distinct non-job evidence catalog.</li>
+    <li><strong>Additive primary matching:</strong> every changed path is evaluated against FE, backend/runtime/store, domain, infra/browser/deploy and CI-definition matchers. Mixed diffs form one deterministic deduplicated union.</li>
+    <li><strong>Docs fallback:</strong> <code>docs/**</code> and <code>.kiro/**</code> select the docs-only requirements only when no primary class matches.</li>
+    <li><strong>Fail closed:</strong> empty input, unsafe normalization, traversal, absolute paths, unknown paths, empty requirements and invalid manifests return machine-readable failure with no partial success.</li>
+    <li><strong>Boundary validation:</strong> the stdlib-only CLI validates that all ten referenced GitLab jobs exist, have non-empty scripts and are not universally skipped. GitLab CI lint remains a non-job evidence requirement rather than a fabricated job.</li>
+    <li><strong>Technology freshness:</strong> <code>N/A — internal stdlib-only selector; no external API/dependency changed</code>.</li>
+  </ul>
+  <h3>Files</h3>
+  <table>
+    <thead><tr><th>Path</th><th>Role</th><th>LOC</th></tr></thead>
+    <tbody>
+      <tr><td><code>scripts/ci/assurance-manifest.json</code></td><td>Canonical class/job/evidence contract</td><td>122</td></tr>
+      <tr><td><code>scripts/ci/assurance_manifest.py</code></td><td>Safe selector and conservative local CI validator</td><td>433</td></tr>
+      <tr><td><code>scripts/ci/tests/test_assurance_manifest.py</code></td><td>Hermetic class, union, failure and CI-boundary tests</td><td>305</td></tr>
+    </tbody>
+  </table>
+  <h3>Verification and autonomous decision</h3>
+  <ul class="check">
+    <li>Hermetic stdlib-only <code>unittest</code>: <strong>26 passed</strong>.</li>
+    <li>JSON, Python compile, AST/tabnanny and deterministic mixed-union smoke checks pass.</li>
+    <li>All <strong>10</strong> required jobs validate against the local CI definition; mixed FE+BE+domain+CI emits 10 jobs plus one CI-lint evidence item.</li>
+    <li>The Stage-4 range fails closed on <code>scripts/verify-postgres-bootstrap-render.sh</code>; no per-case matcher was silently invented.</li>
+  </ul>
+  <p><span class="pill warn">Stage 6 required</span> Current <code>rules:changes</code> would skip manifest-required jobs for <code>scripts/ci/**</code> and the prior Stage-4 mixed diff. Stage 6 must resolve the unknown verifier path and wire conditional bootstrap without weakening fail-closed selection or mutating remote settings.</p>
+</section>
+<h2>Stage 6 · Conditional CI Bootstrap</h2>
+<section class="card">
+  <h3>Condition and harness decision</h3>
+  <p><strong>Executed, not N/A.</strong> Stage 5 proved that the Stage-4 range contained an unclassified PostgreSQL render verifier and that hand-maintained <code>rules:changes</code> could omit required jobs. This is a generic <strong>Validation + Governance/Orchestration</strong> harness gap, not a use-case exception.</p>
+  <ul>
+    <li><strong>Canonical classification:</strong> the approved exact path <code>scripts/verify-postgres-bootstrap-render.sh</code> joins <code>infra_browser_deploy</code>; every other unknown path still fails closed.</li>
+    <li><strong>No matcher duplication:</strong> the JSON manifest remains the only path-class source. Under explicit <code>RUN_CI=true</code>, all ten referenced jobs inherit one shared rule and run as a conservative superset; the selected union remains the minimum evidence set.</li>
+    <li><strong>Bootstrap-first:</strong> <code>assurance-bootstrap</code> is the first stage. Missing/zero/abbreviated/non-ancestor ranges, a head different from checkout, empty diffs, unsafe filenames and unknown paths fail before assurance jobs.</li>
+    <li><strong>Immutable evidence:</strong> NUL-framed <code>git diff --no-renames</code> keeps deleted paths and models renames as delete+add. Runtime JSON records sanitized argv/version/exit metadata plus SHA-256, Git blob and mode identities; only strict schema/template files are tracked.</li>
+    <li><strong>Technology freshness:</strong> <code>N/A — stdlib + local Git/GitLab CI contract only; no external API or dependency changed</code>.</li>
+  </ul>
+  <h3>Files</h3>
+  <table>
+    <thead><tr><th>Group</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td><code>.gitlab-ci.yml</code></td><td>Opt-in workflow, bootstrap-first stage and shared non-skippable assurance policy.</td></tr>
+      <tr><td><code>scripts/ci/assurance_{bootstrap,ci,evidence,evidence_contract,git}.py</code></td><td>Range resolution, selection, CI realization and a strict recomputable ten-input evidence contract.</td></tr>
+      <tr><td>Manifest/selector and three test modules</td><td>Explicit verifier classification, control/format-character hardening and 58 hermetic tests.</td></tr>
+      <tr><td>Evidence schema/template</td><td>Strict tracked contract; populated output stays artifact/out-of-band.</td></tr>
+      <tr><td>CI runbook and MR checklist</td><td>Authoritative current opt-in procedure and no-false-green reviewer evidence.</td></tr>
+    </tbody>
+  </table>
+  <h3>Verification</h3>
+  <ul class="check">
+    <li>Post-review stdlib assurance suite: <strong>58 passed</strong>; compile, JSON parsing and deterministic structural validators pass.</li>
+    <li>Actual selected <code>conformance-gate</code> scripts on real local-kind PostgreSQL: <strong>123 passed</strong>.</li>
+    <li>Actual selected <code>security-test</code> script on real local-kind PostgreSQL: <strong>82 passed, 2 skipped</strong>.</li>
+    <li>Exact Stage-4 range now selects FE + backend/runtime/store + infra/browser/deploy with a deterministic <strong>9-job</strong> union; mixed representative paths select all 10 jobs plus CI-lint evidence.</li>
+    <li>Unknown <code>README.unknown</code> still exits 2; server-side read-only GitLab CI lint reports the exact YAML valid.</li>
+    <li>No remote pipeline, push, settings mutation, merge or deployment occurred; temporary PostgreSQL port-forward was removed.</li>
+  </ul>
+</section>
+
+<h2>Stage 7 · Assurance FE Owner Prep</h2>
+<section class="card">
+  <h3>Bounded extraction decision</h3>
+  <p><strong>Exactly two implementation agents owned five plus four named files.</strong> The package changes structure only: Stage 8 retains every routed baseline semantic correction, and RecordingStudio session/probe/remediation behavior remains exclusively Stage 13.</p>
+  <div class="layers">
+    <div class="layer"><div class="layer-label">Agent 1 · five</div><div class="nodes"><span class="mini">Sessions 999→299</span><span class="mini">Neon diagram 676→18</span><span class="mini">RecordingStudio 562→281</span><span class="mini">OpRowParts 350→187</span><span class="mini">Intake container 455→293</span></div></div>
+    <div class="layer"><div class="layer-label">Agent 2 · four</div><div class="nodes"><span class="mini">IntakePanel 765→16</span><span class="mini">OpChain core 374→189</span><span class="mini">Pickers3 395→4</span><span class="mini">UnresolvedPanel 331→119</span></div></div>
+  </div>
+  <ul>
+    <li><strong>Owner-local modules:</strong> 26 adjacent model/view/controller/row/picker helpers keep public owner import paths and export sets unchanged. Largest helper is <code>useIntakePanelController.ts</code> at 354 LOC; every source is ≤500 and every scoped React file is ≤300.</li>
+    <li><strong>Wizard invariant:</strong> exactly one shared data-agnostic <code>OpChainEditorCore</code> remains. <code>agentOpAdapter</code> deep round-trip editability and <code>DraftState</code> as sole durable writer are unchanged; no endpoint, editor fork or sidecar durable state was added.</li>
+    <li><strong>Boundary parity:</strong> 32 direct owner import declarations resolve the same export sets as the base; 54 scoped module edges have zero orphan or cycle. Typed API and router call multisets match the base for all nine owners.</li>
+    <li><strong>Honest semantic tokens:</strong> reviewer moved extracted Neon status presentation to semantic CSS rather than preserving legacy hex fallbacks through checker-evasive string concatenation.</li>
+    <li><strong>Technology freshness:</strong> <code>N/A — behavior-preserving extraction only; no dependency or external API changed</code>.</li>
+  </ul>
+  <h3>Verification</h3>
+  <ul class="check">
+    <li>Canonical <code>npm run check:fe</code> passes: ESLint, TypeScript, token/architecture, prototype and PWA structural gates.</li>
+    <li>Post-review full Vitest: <strong>132 files, 1,477 tests passed</strong>; focused reviewer gate additionally passed 275/275.</li>
+    <li>Catalog parity: <strong>2,165 EN / 2,165 VI</strong>, with no one-sided keys.</li>
+    <li>Forbidden-pattern scan: zero raw palette, split hex, raw fetch, <code>window.location</code> navigation, API-any or durable storage writes in scoped files.</li>
+    <li>RecordingStudio semantic delta: zero probe/remediation additions; shared-core implementation count remains exactly one.</li>
+  </ul>
+</section>
+
+<h2>Stage 8 · Complete MR !394 Tranche</h2>
+<section class="card">
+  <h3>Finding that changed the package</h3>
+  <p>Exact MR !394 was already imported at <code>f0f108d5</code>, so this package owned only the routed baseline corrections. Verification found that <strong>!394 itself had not fixed six of them</strong>: four Neon hook-dependency warnings were silenced with a block <code>eslint-disable</code>, and two OpRowParts unused-argument warnings were hidden by underscore renaming. A green gate therefore rested on suppression, not correctness.</p>
+  <ul>
+    <li><strong>Neon seed identity, honestly expressed:</strong> the four shape facets are now explicit keys (<code>agentsKey</code>, <code>nodeIdsKey</code>, <code>edgesKey</code>, <code>parallelGroupsKey</code>) combined into one <code>seedKey</code>. The seed is held in state through React's documented adjust-state-on-prop-change pattern, so committed seed identity changes if and only if graph shape changes. Positions stay excluded, so live drags never snap back and the one-shot seed persist cannot re-fire.</li>
+    <li><strong>Rejected alternatives, with evidence:</strong> a single-dependency <code>useMemo</code> still reports four missing dependencies, and a render-written ref cache can survive an abandoned concurrent render and hand back a fresh seed object. Both were discarded rather than suppressed.</li>
+    <li><strong>Dead props removed for real:</strong> <code>sessionId</code>/<code>slotId</code> were unused by the uploader and are gone from the component and its only call site; the container still uses its own identifiers for slot samples.</li>
+    <li><strong>No guard weakening:</strong> token checker, FE allowlist, ESLint config, lockfile, <code>draftReducer.ts</code> and <code>agentOpAdapter.ts</code> are byte-identical to base. FE suppressions decreased across the tranche.</li>
+    <li><strong>Technology freshness:</strong> <code>N/A — no dependency or external API changed</code>.</li>
+  </ul>
+  <h3>Verification</h3>
+  <ul class="check">
+    <li>All <strong>9 routed ESLint warnings</strong> and <strong>26 routed token violations</strong> are closed by real fixes; ESLint runs at <code>--max-warnings=0</code> with zero token violations.</li>
+    <li>Canonical <code>npm run check:fe</code> passes; full Vitest is <strong>132 files, 1,478 tests passed</strong>, including one new mutation-tested Neon cache-invalidation test.</li>
+    <li>Rendered text parity proven: all twelve relocated RecordingStudio strings and the picker label are byte-identical, and i18n stays balanced at 2,165/2,165 with exactly one added key.</li>
+    <li>Owner size caps hold; no Stage-13 session or Stage-18 trial semantics were introduced.</li>
+  </ul>
+</section>
+
+<h2>Stage 9 · Assurance Rules, Runbook and Pipeline Status</h2>
+<section class="card">
+  <h3>Decisions</h3>
+  <ul>
+    <li><strong>No document may claim a pipeline that does not exist.</strong> Statements asserting automatic MR/push pipelines, merge-blocking gates or undefined jobs were corrected against the actual CI file and live read-only project settings. Legitimate future intent is retained but labelled target state instead of deleted.</li>
+    <li><strong>Job reachability is now explicit.</strong> The CI file records that the bootstrap plus the ten manifest jobs exist in every opted-in pipeline, that eight source/ref-scoped jobs exist only when their own rules also match, and that an absent job is never a passed job.</li>
+    <li><strong>Silent non-existence closed:</strong> <code>error-contract-check</code> gained the explicit opt-in rule so it cannot quietly fail to exist on a non-default branch; its target-state triggers remain.</li>
+    <li><strong>Root Markdown is classified, not permanently unknown.</strong> The docs fallback gained one bounded root-only Markdown matcher so README-class corrections are provable. Root-glob semantics are root-only by construction, nested and non-Markdown root paths still fail closed, and the unknown-path specimen moved to a genuinely unclassified path.</li>
+    <li><strong>Honest evidence only.</strong> All GitLab access was read-only. The four GitOps repositories are recorded <code>pipeline_not_configured</code> with base/tree SHAs, Auto DevOps off, empty CI config path, no CI definition, zero pipeline history, local <code>env.ci</code> validation, empty diff/blob equivalence and a fabrication statement. No pipeline, job, ID or status was invented.</li>
+    <li><strong>Technology freshness:</strong> <code>N/A — no dependency or external API changed</code>.</li>
+  </ul>
+  <h3>Verification</h3>
+  <ul class="check">
+    <li>Assurance suite grew to <strong>65 tests passed</strong>; CI realization and manifest-to-CI validators pass with all ten jobs.</li>
+    <li>Selector cases: root Markdown resolves to the docs fallback; nested Markdown and root non-Markdown still exit 2; the real Stage-9 diff selects the CI-definition class plus CI-lint evidence.</li>
+    <li>Server-side read-only lint reports the exact YAML valid, and the expanded configuration confirms all ten manifest jobs carry the exact opt-in rule, non-empty scripts, no <code>allow_failure</code> and a post-bootstrap stage.</li>
+    <li>Locally executed selected jobs: conformance <strong>123 passed</strong>, security <strong>82 passed</strong>, PostgreSQL contract <strong>18 passed</strong>, fresh-migration <strong>3 passed</strong>, runtime proof <strong>15 passed</strong>, FE gate clean.</li>
+    <li>No pipeline creation, push, GitOps branch/commit, setting change, merge or deployment occurred.</li>
+  </ul>
+  <p><span class="pill warn">Carried to the ledger</span> Two environment-bound checks could not run locally (no <code>ruff</code> binary; no reachable Temporal frontend), and <code>be-checks</code> cannot pass because three pagination allowlist entries expired on 2026-07-20. Root non-Markdown paths remain deliberately unclassified. All four are recorded as concerns rather than silently resolved.</p>
+</section>
+
+<h2>Stage 10 · Backend Session-Gate Owner Prep</h2>
+<section class="card">
+  <h3>Structure only, proven by identity</h3>
+  <p>Two parallel agents owned disjoint files. Moved code is byte-identical to the previous commit, so parity is a property of the bytes rather than a claim: all 25 relocated route/helper blocks and all 24 preflight definitions match exactly.</p>
+  <table>
+    <thead><tr><th>Owner</th><th>LOC before → after</th><th>New bounded modules</th></tr></thead>
+    <tbody>
+      <tr><td><code>services/api/routes_sessions.py</code></td><td>865 → 296</td><td>helpers, probe, bindings, websocket routers</td></tr>
+      <tr><td><code>services/api/routes_runs.py</code></td><td>781 → 356</td><td>run start, dispatch and lifecycle services</td></tr>
+      <tr><td><code>services/runtime/session_preflight.py</code></td><td>762 → 66 facade</td><td>requirements, gate, binding resolver</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><strong>Route contract unchanged:</strong> 257 application routes keep identical index order, paths without the ingress-stripped <code>/api</code> prefix, identical auth dependencies, status codes and response models, with no duplicates and a byte-identical OpenAPI document. The split routers are registered immediately after their owner so specificity resolution is unchanged.</li>
+    <li><strong>Pre-dispatch ordering preserved:</strong> run start still gates workflow existence, definition decode, runnability, date range, metadata liveness, portal probe, alert enrichment, expiry, binding and requirement before creating a run row, persisting sources, starting Temporal, or falling back in development.</li>
+    <li><strong>Facade parity:</strong> every previously importable preflight symbol resolves with the same signature and the same object identity; all twenty-one import sites across API, runtime and tests still work.</li>
+    <li><strong>No Stage-13 semantics:</strong> the probe route still returns the current boolean envelope, and no typed outcome, remediation snapshot or new blocking behavior was introduced. Trial and TLS code is untouched.</li>
+    <li><strong>Technology freshness:</strong> <code>N/A — no dependency or external API changed</code>.</li>
+  </ul>
+  <h3>Verification</h3>
+  <ul class="check">
+    <li>Focused real-PostgreSQL session/run/preflight set: <strong>346 passed</strong>; two new characterization suites add <strong>94 tests</strong>.</li>
+    <li>Full backend sweep on real PostgreSQL improves against the same base: <strong>6,908 passed</strong> versus 6,814, with failures reduced from six to four.</li>
+    <li>Every remaining failure was reproduced on a pristine base worktree, so none is caused by the split; each is recorded in the tech-debt ledger.</li>
+    <li>Conformance <strong>123 passed</strong> and security <strong>82 passed</strong> on the split tree; code-health block findings dropped from 44 to 41 with no new finding.</li>
+  </ul>
+</section>
+
+<h2>Stage 11 · Vault and Migration Registry Prep</h2>
+<section class="card">
+  <h3>Two independent owners, both proven by identity</h3>
+  <table>
+    <thead><tr><th>Owner</th><th>LOC before → after</th><th>New bounded modules</th></tr></thead>
+    <tbody>
+      <tr><td><code>services/runtime/session_vault.py</code></td><td>666 → 201</td><td>bindings 190, catalog 88, metadata 226, probe 51</td></tr>
+      <tr><td><code>services/runtime/migrations/__init__.py</code></td><td>1,111 → 301</td><td>base schema 383, core steps 285, platform steps 256</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><strong>Vault safety is preserved by byte identity.</strong> All thirty definitions are byte-identical except one added lazy import inside <code>probe_material</code>, so encryption, key handling, stored ciphertext format and the authorization gate order are unchanged by construction: policy, service tenant scope, tenant match, ownership or agent binding, revoked, then expired.</li>
+    <li><strong>Composition without observable change.</strong> The vault is assembled from four mixins with no attribute overlap anywhere in the resolution order, and no consumer inspects the class dictionary, so the new resolution order is unobservable. The single import path is retained.</li>
+    <li><strong>No secret exposure:</strong> the new modules contain no logging at all, listing and metadata reads still exclude the encrypted column, and nothing decrypts for diagnostics.</li>
+    <li><strong>Migrations are relocated, not rewritten.</strong> The reconstructed base DDL list is identical in content and order, all fifty-six functions are byte-identical, and an instrumented fresh migrate produced an identical event stream on both trees. The advisory-lock runner and the symbols existing tests patch or introspect stayed in the package root.</li>
+    <li><strong>No Stage-13 work:</strong> no remediation table, no new migration, no typed outcome, no catalog validation change.</li>
+    <li><strong>Technology freshness:</strong> <code>N/A — no dependency changed; the moved psycopg patterns were confirmed current</code>.</li>
+  </ul>
+  <h3>Verification</h3>
+  <ul class="check">
+    <li>Real-PostgreSQL parity on throwaway databases: fresh migrate produces an identical structural snapshot pre- and post-split, re-applying changes nothing, and a database migrated by the previous code is untouched by the new code.</li>
+    <li>New characterization suites: <strong>117 passed</strong>; the vault suites were written against the previous commit first and pass identically on both trees.</li>
+    <li>Focused vault/session/migration/store set <strong>371 passed</strong>; wider consumer sweep <strong>829 passed</strong>; conformance <strong>123 passed</strong>; security <strong>82 passed, 2 skipped</strong>, matching the Stage-10 baseline.</li>
+    <li>Every remaining failure reproduced on a pristine base worktree and is already ledgered; none is caused by this stage. Code-health block findings dropped again with no new block.</li>
+    <li><strong>Close-out reclassification (2026-07-26):</strong> the last unclassified parity-sweep failure was a governance-gate workflow timeout observed only under the default parallel distribution. Re-running that file serially on this exact staged tree against real PostgreSQL produced <strong>13 passed</strong>, so it is a load-dependent wall-clock flake of the same class as the existing ledgered flake, not a split regression; it is now ledgered separately. A final focused close-out set over the migration registry, fresh-database migrate and both vault characterization suites returned <strong>120 passed</strong> on the committed tree.</li>
+  </ul>
+</section>
+
+<h2>Stage 12 · Session and Run-Start Frontend Prep</h2>
+<section class="card">
+  <h3>Two independent frontend owners, both proven by test-anchored parity</h3>
+  <table>
+    <thead><tr><th>Owner</th><th>LOC before → after</th><th>New bounded modules</th></tr></thead>
+    <tbody>
+      <tr><td><code>services/ui/src/pages-next/Sessions.tsx</code></td><td>299 → 137</td><td><code>useSessionsPage.ts</code> 241; <code>SessionsModel.ts</code> 125 → 180 (typed adapter interface plus one shared key helper)</td></tr>
+      <tr><td><code>services/ui/src/pages-next/RunNew.tsx</code></td><td>996 → 211</td><td>twelve modules under <code>pages-next/runNew/</code>: controller 261, derivations 176, start 149, confirm step 139, preflight 136, params step 112, upload steps 103, types 85, inputs 84, session gate 64, file field 54, error banner 38</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><strong>The Sessions seam now has one producer.</strong> Every query, mutation, invalidation, toast, derived value and callback moved out of the component body into a single typed adapter hook, so the page became a pure consumer with no query client, no direct API call and no storage access. Stage 13 can attach the typed probe outcome and remediation contract at exactly one place instead of editing render code.</li>
+    <li><strong>Duplication removed where it was a correctness risk.</strong> Five identical session invalidations collapsed into one stable callback, and both query keys became exported constants. The capture flow keeps its inherit-before-retire ordering, and a failed inherit still must not retire the previous session, which is now asserted rather than assumed.</li>
+    <li><strong>Run-start was sliced, not rewritten.</strong> The oversized run wizard was cut into a controller hook plus presentational steps by lifting existing line ranges, so wizard gating, the guard evaluation order, the three payload builders, the persistent error banner with its secondary toast, telemetry and post-success navigation are preserved. The two duplicated upload-field blocks became one shared field component that keeps the deliberate asymmetry in accepted file types.</li>
+    <li><strong>Nothing from Stage 13 was anticipated:</strong> no typed probe outcome, no remediation table, no envelope reinterpretation, no API signature change, no new endpoint and no new translation key.</li>
+    <li><strong>One intentional behavior delta, forced by the error-contract ratchet.</strong> Relocating the offline preview mutation moved a baseline-registered raw-error render to a new path, which the commit gate correctly reports as a new raw-render risk. The inventory baseline is a deliberately frozen historical snapshot and must not be regenerated, and carrying the raw exception text forward would have kept a leak-prone render alive, so the single call was migrated to the shared canonical formatter. The offline preview failure toast now shows the canonical localized message instead of the raw exception text; every other error path is unchanged, and the repository raw-render count decreases rather than grows.</li>
+    <li><strong>Technology freshness:</strong> <code>N/A — no dependency changed</code>. React, TanStack Query, react-intl, router and Vitest APIs used were confirmed current; two pending major upgrades are ledgered rather than bundled into this stabilization.</li>
+  </ul>
+  <h3>Verification</h3>
+  <ul class="check">
+    <li>Full frontend suite <strong>1,515 passed</strong> across 134 files, up from the Stage-11 baseline of 1,478 across 132 files, with zero regressions; the sixty-five pre-existing page-level tests that were written against the un-split components pass unmodified, which is the primary parity evidence.</li>
+    <li>New characterization suites lock behavior that was previously untested: adapter query keys, polling options, per-mutation invalidation, capture ordering, deep links, plus wizard gating, guard order, dead-session precedence, payload substitution and the canonical error render. Both suites were proven non-vacuous by injected regressions that each failed the intended assertion and were then reverted byte-identically.</li>
+    <li>Type check, lint at zero warnings, semantic-token check and translation parity all pass; translation files are byte-identical to the previous commit. Every new or modified component stays within the three-hundred-line component gate and every other source within five hundred.</li>
+    <li>Repository code-health guardrails still report the same count as Stage 11 with no finding attributable to this stage.</li>
+  </ul>
+</section>
+
+<h2>Stage 13 · Typed Session Probe and Remediation Contract</h2>
+<section class="card">
+  <h3>The stage that turns a boolean into a contract</h3>
+  <p>Package 2B replaces every boolean or dead-only liveness producer with one keyed, typed outcome, freezes the refusal envelope that carries it, and gives a revoked session a durable, authorization-bearing repair path instead of a dead end. It is delivered as five ordered operations: typed outcome and persisted policy; the single monotonic timing policy; migration of every consumer to the keyed producer; the remediation descriptor with its table, atomic snapshot and routes; and the typed user interface with the frozen error matrix.</p>
+  <ul>
+    <li><strong>One outcome shape, no absence semantics.</strong> Six required non-null fields with closed enumerations, using explicit <code>none</code> sentinels rather than null or empty, and a coherence rule that rejects any status–reason–evidence triple outside the specification. Absence, a bare non-authenticated URL, a first application shell and a degraded error can no longer mean alive; each is typed as unknown with its own reason.</li>
+    <li><strong>Time is the authority, not sample order.</strong> A single numeric policy governs pool acquisition, navigation, the settle floor and cadence, the cap and one outer budget that starts before the browser is touched, with every await bounded by the smaller of its phase limit and the remaining outer budget. Inside each decision window the evaluation order is fixed: dead first, then a validated success pattern on a non-authenticated URL. The authentication streak is cleared exactly at the floor transition, so a pre-floor observation can never contribute to a verdict, and an authentication-shaped target is never killed by a URL alone.</li>
+    <li><strong>One producer for every lane.</strong> The probe route, interactive run start, the scheduled firing and the Mode-B trial now share the same keyed producer. Refusal is a single canonical problem document carrying one row per blocking key, and every refusal returns before the run row is inserted, before Temporal is called and before in-process dispatch — proven by tripwires on all three seams plus an unchanged row count.</li>
+    <li><strong>Repair is a server-authored snapshot, not a client hint.</strong> Revoking a session with owners writes an immutable pending descriptor inside the same transaction that revokes and unbinds: locked rows, persisted tenant and owner authority that survives deletion of the source, a normalized order-independent target union across recordings, draft and published workflow bindings and direct agent bindings, a hash and counts, a server-derived same-origin return route and a thirty-minute expiry. Any failure rolls the whole transaction back; a proven zero-owner session revokes with a null descriptor; a legacy row that cannot name its actor or portal fails closed before any mutation rather than guessing.</li>
+    <li><strong>The link the user clicks carries nothing but an opaque identifier.</strong> Action, return route, owner and targets are all read from the authorized snapshot server-side. Applying re-locks, re-checks state, expiry, hash, counts and that each target still points at the source, requires a destination proven alive and verified, reconstructs direct bindings only from the pre-unbind snapshot, then mutates every target and consumes the snapshot once — after which the flow resumes only to the stored route.</li>
+    <li><strong>Ten refusal codes are frozen and each is asserted end to end</strong>, including the two that must not be confused: a positively dead required session is expired, while anything merely unverifiable is not ready.</li>
+  </ul>
+  <h3>Verification</h3>
+  <ul class="check">
+    <li>Backend, real PostgreSQL only: <strong>700 passed</strong> across twenty-one session, probe, remediation, gate and migration suites in the orchestrator's own close-out run, then <strong>129 passed</strong> again over the review-patched surface. Timing is proven by a virtual clock with no sleeps and no browser, asserting the exact sample series, the floor, the streak transition, dead-before-alive precedence, the final sample at the cap, every phase budget and the outer deadline.</li>
+    <li>Migration proof on fresh and existing databases: registry position, full idempotency guarding, every named check validated, the partial unique pending slot including a real concurrent insert, every index, the absence of a foreign key to sessions, the complete valid and invalid state matrix, the expiry boundary, preservation of existing rows, and old-application compatibility including a non-destructive rollback.</li>
+    <li>Frontend: <strong>1,579 passed</strong> across 137 files, type check clean, lint at zero warnings, semantic-token check clean and translations balanced at 2,211 keys per locale. The client parses every envelope through an allow-list, so no ciphertext, storage state or secret can reach a component even if a server ever sent one.</li>
+    <li>Repository gates unchanged: one pre-existing lint error, the same code-health count as the previous stage and the frozen error-contract baseline guard passing without ever being regenerated.</li>
+  </ul>
+</section>
+
+<h2>Stage 14 · Trial Persistence Owner Prep</h2>
+<section class="card">
+  <h3>Characterize the row before changing how it is written</h3>
+  <p>Package 3A.1 is deliberately semantics-free. It isolates the single owner of the team-session JSONB row, proves what today's code does to legacy and forward-dated rows, and names every place the later state machine will attach — so that stage can add locking and compare-and-set without also discovering the current behaviour.</p>
+  <table>
+    <thead><tr><th>Owner</th><th>LOC before → after</th><th>Extracted seams</th></tr></thead>
+    <tbody>
+      <tr><td><code>services/api/teams_session_store.py</code></td><td>370 → 272</td><td><code>_teams_session_backend.py</code> 53 (the sole runtime fallback seam) · <code>_teams_session_memory.py</code> 123 (the test double, so removing it later is one file plus one branch) · <code>_teams_session_verdict.py</code> 65 (the verdict-normalization rule the named transitions will replace)</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><strong>Both compatibility directions are now proven, not assumed.</strong> A legacy row missing ten keys the current writer emits is tolerated on every path, and the lifecycle keys read as genuinely absent rather than defaulted to zero. A forward-dated row carrying the future keys survives an old writer untouched, and a malformed value round-trips verbatim instead of being coerced — which is what lets the later stage fail loudly instead of silently accepting nonsense.</li>
+    <li><strong>Two real defects were characterized rather than patched.</strong> The JSONB merge is top-level and shallow, so a partial write to a nested branch replaces its siblings wholesale; and two writers starting from the same snapshot both succeed, losing the earlier contribution. These are exactly the failures the latest-start-wins machine must close, and they are now pinned by tests instead of described in prose.</li>
+    <li><strong>The fallback is a single named seam.</strong> Backend selection was inlined in the accessor and is now one function, proven by an alias-aware scan to be the only production site that constructs either backend. Removing the in-memory runtime path later is a one-branch, one-file deletion.</li>
+    <li><strong>Seven attach points are enumerated</strong> for the read door, the write door, the two existing conditional writes, the verdict rule, the trial call sites and one raw reader outside the owner — each with what the later stage must attach. A structural blocker is recorded honestly: the store opens a fresh connection per call, so a lock cannot span the current read and write methods and the later stage needs transaction-scoped access rather than a composition of the two.</li>
+    <li><strong>Nothing from the state machine leaked:</strong> no generation counter, no active-run key writer, no <code>FOR UPDATE</code>, no compare-and-set, no tenant predicate added to the write door, no removal of the fallback branch, and no schema change — the row's flexible keys live in the existing JSONB column, so no migration was needed.</li>
+  </ul>
+  <h3>Verification</h3>
+  <ul class="check">
+    <li>Real PostgreSQL only: <strong>265 passed</strong> in the orchestrator's own run across the two new suites plus store invariants, team routes, trial readiness, acceptance trial and intake routes; the reviewer independently ran 76, 278 and a parallel-distribution 64.</li>
+    <li>Moved code proven byte-identical to the previous commit by docstring-stripped comparison, with the only deviations being two dropped leading underscores and added documentation; the pre-split private names still resolve from the owner module under every import order, so no call site or test needed changing.</li>
+    <li>Non-vacuity was demonstrated by four injected mutations, each failing the intended test — including one that failed six pre-existing tests, which proves the extracted rule is the live code path and not a dead copy.</li>
+    <li>Repository gates unchanged: one pre-existing lint error, the same code-health count, every file within its size budget.</li>
+  </ul>
+</section>
+
+<h2>Stage 15 · Trial Reducer Prep</h2>
+<section class="card">
+  <h3>One writer, one slice, no sidecar</h3>
+  <p>Package 3A.2 lifts the trial fields and their transitions out of the draft reducer into a pure colocated slice that the same single reducer delegates to. The wizard invariant is unchanged and now easier to hold: the draft state remains the only durable frontend writer, and the rules that mutate trial data live in one auditable place instead of being interleaved with phase, analysis and intake logic.</p>
+  <table>
+    <thead><tr><th>File</th><th>LOC before → after</th><th>Role</th></tr></thead>
+    <tbody>
+      <tr><td><code>teamCreation/draftReducer.ts</code></td><td>682 → 494</td><td>the one reducer; was <strong>already over the 500-line gate before this stage</strong> and is now inside it</td></tr>
+      <tr><td><code>teamCreation/draftTrialSlice.ts</code></td><td>— → 278</td><td>pure trial slice: state shape, hydration rule, run recording, proposal-reset and the publish-gate helpers. No imports at all, so it cannot reach a client, storage or logger</td></tr>
+      <tr><td><code>__tests__/draftTrialSlice.test.ts</code></td><td>— → 417</td><td>characterization incl. the absent-versus-present-empty matrix and every invalidation edge</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><strong>The absent-versus-empty distinction is now pinned</strong>, because the later stage has to change exactly that: an empty result list cannot clear stored rows today, an absent or empty trial status resets both greens and closes the gate, and a present <code>false</code> flag overwrites while an absent one is kept. The producer mapping was read alongside the reducer and maps a missing status to an empty object, so the resume path always exercises the present-empty branch.</li>
+    <li><strong>Equivalence was proven differentially, not by inspection:</strong> the pre-split and post-split reducers were driven over the full action surface, every ordered pair of actions and a seeded random walk, comparing serialized state, key order and no-op reference identity.</li>
+    <li><strong>Invalidation is unchanged and asserted:</strong> a new proposal and a team rebuild reset the trial high-water marks and clear rows while leaving the sample and gate flags alone; an analysis edit marks the proposal stale but deliberately does not invalidate the trial; phase navigation never touches the slice; a lost session restores exactly the initial slice; and resume re-derives the gate from the server verdict rather than trusting in-memory greens.</li>
+    <li><strong>Nothing from the later state machine leaked:</strong> no generation counter, no active-run arbitration, no stale-trial rejection, no persistence call and no action changed shape.</li>
+  </ul>
+  <h3>Verification</h3>
+  <ul class="check">
+    <li>Full frontend suite <strong>1,617 passed across 138 files</strong> (baseline 1,579 / 137), type check clean, lint at zero warnings, semantic tokens clean, translations unchanged and balanced, code-health count unchanged and the frozen error-contract guard passing.</li>
+    <li>Five injected mutations each failed exactly their intended test and one also broke three files including a pre-existing suite, proving the slice is the live path rather than a dead copy; the file was restored byte-identically.</li>
+    <li>The review closed a real sharing hazard: the initial state now copies the slice's object-valued defaults instead of aliasing them, so a module-level constant can never end up inside live state through a shallow spread.</li>
+  </ul>
+</section>
+
+<h2>Stage 16 · Trial Host Prep</h2>
+<section class="card">
+  <h3>The trial surface leaves the mega-host</h3>
+  <p>Package 3A.3 lifts the trial phase's orchestration and presentation out of the team-creation host so the stage that changes trial semantics can work in bounded files. The host itself remains oversized; that is recorded as an explicit deviation below rather than papered over.</p>
+  <table>
+    <thead><tr><th>File</th><th>LOC</th><th>Role</th></tr></thead>
+    <tbody>
+      <tr><td><code>pages-next/TeamCreation.tsx</code></td><td>3,926 → 3,449</td><td>host; trial wiring removed, everything else untouched</td></tr>
+      <tr><td><code>teamCreation/useTrialOrchestration.ts</code></td><td>264</td><td>the trial orchestration hook: run/refresh callbacks, progress, gate-derived enablement, the readiness refusal payload</td></tr>
+      <tr><td><code>teamCreation/TrialPanel.tsx</code> · <code>TrialResultsTable.tsx</code> · <code>TrialResultOutputCell.tsx</code> · <code>TrialModePicker.tsx</code> · <code>TrialLiveProgress.tsx</code> · <code>trialFormat.ts</code></td><td>141 · 112 · 124 · 76 · 62 · 30</td><td>the trial presentation, each inside the component gate</td></tr>
+      <tr><td>three new suites plus a formatter suite</td><td>308 · ~275 · 228 · —</td><td>hook behaviour, panel parts, host integration, moved formatters</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><strong>Equivalence was re-derived by the reviewer, not asserted:</strong> all five hundred and twenty removed non-blank host lines were normalized and set-differenced against the new files; every line reappears byte-identically except twelve, each classified — two dependency-array additions of provably stable references, one notice turned into a prop, two exported keywords, two call-through callback bodies performing the same operations in the same order, four import edits and one section marker. The reverse direction adds only imports, interfaces, signatures and wiring: no new logic and no new state.</li>
+    <li><strong>Effect order is provably unchanged</strong> — the auto-pick effect is the hook's only effect and nothing sat between it and its neighbours in the original; the remaining hooks moved earlier, which is order-independent, and every argument is declared above the call site.</li>
+    <li><strong>Wizard invariants hold:</strong> exactly one reducer mount, the hook writes only through the host's dispatch, no storage or persistence call exists in any new file, and the shared op-chain editor core, its adapter and its containers are untouched. Nothing from the later state machine leaked in.</li>
+    <li><strong>Deviation, recorded not hidden:</strong> the host is still 3,449 lines, roughly eleven times the component gate, so the stage's "host meets the size gate" clause is <strong>not met</strong>. The remaining excess is the four non-trial phases plus the chat assistant, which no 3A package mandates and which the eighteen-owner closeout owns. Two mitigations were applied: the surface the next stage will change is now entirely inside bounded modules, so the rule that an oversized owner is decomposed before its semantic change is honoured in substance; and a size ratchet test pins the host at its post-extraction ceiling, so any later stage that adds lines to it instead of to a bounded module fails immediately. The ratchet was proven to fail on a single added line and to pass once restored.</li>
+  </ul>
+  <h3>Verification</h3>
+  <ul class="check">
+    <li>Full frontend suite <strong>1,676 passed across 142 files</strong>, and a serial run of the same tree passes identically, which is how a parallel-only failure was correctly classified as a load flake rather than a regression.</li>
+    <li>Type check, zero-warning lint, semantic-token check, unchanged balanced translations, unchanged code-health count and the frozen error-contract guard all pass.</li>
+    <li>Six token-checker exemptions were mirrored onto the moved files. The reviewer audited each line: five are comments or an emoji inside a translation fallback, and one group is genuinely rendered Vietnamese copy that the host already carried under the same exemption — the entry stands because the move is byte-identical, and routing those strings through translation is tracked as separate work because it would change what an English locale renders.</li>
+    <li>The review also strengthened the tests it inherited: a taught-recording gate half was unpinned and now has negative controls, the moved formatters gained direct coverage, and a re-run freshness case was added. Two injected regressions each failed exactly the intended new test.</li>
+  </ul>
+</section>
+
+<h2>Stage 17 · Trial Typed API Prep</h2>
+<section class="card">
+  <h3>Pin the boundary before moving it</h3>
+  <p>Package 3A.4 lifts the trial wire mapping out of the oversized typed client into a bounded module and pins, on both sides of the boundary, what a missing field means versus a field that is present but empty. It changes no wire, no request body, no field name and no nullability.</p>
+  <table>
+    <thead><tr><th>File</th><th>LOC</th><th>Role</th></tr></thead>
+    <tbody>
+      <tr><td><code>lib/trialApi.ts</code></td><td>207 (new)</td><td>the trial wire types, the request-body builder and the team-detail trial projection</td></tr>
+      <tr><td><code>lib/api.ts</code></td><td>1,761 → 1,761</td><td>delegates to the new module; every <code>api.*</code> signature and call site unchanged (consumer diff is zero lines)</td></tr>
+      <tr><td><code>__tests__/trialApiContract.test.ts</code></td><td>401 (new)</td><td>26 boundary tests plus compile-time contract guards</td></tr>
+      <tr><td><code>services/tests/test_routes_teams_trial_readiness.py</code></td><td>56 → 119</td><td>producer-side key-set pins for both refusal branches</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><strong>The contract is pinned at compile time, not just described.</strong> The pre-extraction inline types are quoted verbatim and asserted mutually assignable with identical key sets, so adding, dropping, renaming or re-nullifying a field fails the build. The reviewer proved the guard by mutation and found it initially covered only the top level: an added optional field on any nested shape compiled clean. Guards now cover every nested shape and catch all seven mutants.</li>
+    <li><strong>The headline finding is a blocker the next stage must respect:</strong> the team-detail mapping collapses absence into emptiness for the result rows, the status object and the gate flag before the reducer ever runs. The requirement that hydration distinguish an absent field from an explicitly empty one therefore cannot be met by editing the reducer alone — the mapping is the seam that must change, and three of the reducer's absent branches are currently unreachable through the detail endpoint.</li>
+    <li><strong>Both refusal branches are now pinned on the producer side.</strong> The ready-path refusal already had a key-set assertion; the fail-closed branch had none, even though the frontend's presence guard depends on both omitting the sample and gate flags. A flag leaked into only that branch would have silently started overwriting frontend state — the reviewer reproduced exactly that and closed it.</li>
+    <li><strong>Honest accounting:</strong> the typed client shrank by bytes, not by lines, so its size debt is unchanged; and the repository code-health script only checks Python file sizes, which is why neither this file nor the wizard host is visible to that gate. Both facts are recorded rather than glossed.</li>
+  </ul>
+  <h3>Verification</h3>
+  <ul class="check">
+    <li>Frontend <strong>1,702 passed across 143 files</strong>; backend <strong>22 passed</strong> on real PostgreSQL; type check, zero-warning lint, semantic tokens, balanced translations, unchanged code-health count and the frozen error-contract guard all pass.</li>
+    <li>Immutability of the wire proven four independent ways: the quoted old types are character-identical to the originals recovered from the parent commit, the mapping expressions moved verbatim in the same position so key order is preserved, the consumer directories have a zero-line diff, and a scratch strict compile shows the previously inferred property types and the now-declared ones are exactly equivalent.</li>
+    <li>Non-vacuity: seven frontend and three backend mutations each failed exactly their intended test; two mutants were correctly rejected as semantically equivalent rather than reported as passes, which is the honest treatment of an unkillable mutant.</li>
+  </ul>
+</section>
+
+<h2>Stage 18 · PostgreSQL-Only Latest-Start-Wins Trial State Machine</h2>
+<section class="card">
+  <h3>The semantic stage the four prep stages existed for</h3>
+  <p>Package 3B replaces last-write-wins on a shallow JSONB merge with a locked, generation-numbered state machine; deletes the process-local store that could silently serve drafts from memory; and makes hydration distinguish a field the server omitted from one it sent empty. Four states, four named transitions, one lock, one compare-and-set.</p>
+  <table>
+    <thead><tr><th>State</th><th>Meaning</th><th>Entered by</th></tr></thead>
+    <tbody>
+      <tr><td>no verdict</td><td>empty status, empty rows, no active run</td><td>invalidation</td></tr>
+      <tr><td>pending</td><td>generation N with a non-null active run id</td><td>begin</td></tr>
+      <tr><td>not ready</td><td>latest-only status, rows cleared, no active run</td><td>readiness refusal</td></tr>
+      <tr><td>executed</td><td>latest plus per-mode summary, rows of that generation</td><td>completion, via compare-and-set</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><strong>The in-memory runtime path is gone, not deprecated.</strong> The selector became a guard: a non-PostgreSQL or blank connection string now fails at construction instead of degrading to process-local state, which is what previously lost drafts on restart with no error. The test double moved into the test tree and the container image excludes it.</li>
+    <li><strong>A lock can now span a read and a write.</strong> The store previously opened a fresh connection per call, so no transaction could hold a row across both doors; a transaction-scoped handle was added first, and only then the compare-and-set. Completion matches on tenant, session, expected generation and expected active run id; a zero row count raises a stale-trial error and the transaction rolls back, so a losing writer provably writes nothing.</li>
+    <li><strong>Latest-start-wins is decided by the lock, not by a timestamp.</strong> Two competing starts serialise on the row lock, and because a blocked lock re-evaluates its predicate against the committed row, the waiter computes the next generation from the winner's committed state — which is why the sequence has no gaps and why skipping locked rows would have been wrong. Proven with real connections and a barrier, not mocks.</li>
+    <li><strong>Not ready is atomic.</strong> One statement clears the rows, replaces the per-mode map with a latest-only entry, advances the generation and drops the active run, so no window exists where the rows and the verdict disagree — and the publish gate flips to requiring a real run, verified against the backend gate's own code rather than a restatement of it.</li>
+    <li><strong>Malformed and contradictory writes fail loud.</strong> A corrupt stored generation or active run id, an attempt to push the authority keys through the generic door, an empty verdict beside real rows, or an unknown mode slot each raise a distinct typed error and write nothing. A real verdict with zero rows stays legal, because an empty team legitimately produces one.</li>
+    <li><strong>Hydration finally distinguishes absent from empty.</strong> The team-detail projection omits a key the wire did not send and preserves a present-empty value, so the reducer clears on present-empty and keeps on absent. Presence is tested by value rather than by key, because the host spreads the projection and an omitted key therefore arrives as a present key holding undefined.</li>
+    <li><strong>A refused completion is reported, never banked.</strong> When the compare-and-set loses, the response carries a stale marker; the frontend records no green, clears the table for that mode and surfaces the refusal on the existing shared error banner rather than inventing a surface.</li>
+  </ul>
+  <h3>Verification</h3>
+  <ul class="check">
+    <li>Real PostgreSQL only: <strong>183 passed</strong> over the 3B surface after review patches, and <strong>987 passed</strong> across all fifty-two suites that touch the store, which is what proved the signature change safe. Frontend <strong>1,719 passed across 144 files</strong>; type check, zero-warning lint, tokens, balanced translations, unchanged code-health count and the frozen error-contract guard all pass; the wizard host is byte-identical and its size ratchet still holds.</li>
+    <li>The review found and closed a real correctness hole: a completion called without a run token dropped the run-id half of the predicate and wrote the verdict on the generation alone. Both halves are now mandatory and type-checked, and the locked writer refuses a half-specified compare-and-set at the door.</li>
+    <li>It also caught a transcription defect that mattered: the end-to-end trace compared the frontend gate against a hand-written copy of the backend rule that used a different truthiness convention, so the two agreed on the outcome for the wrong reason. The copy was corrected and pinned against the real function.</li>
+    <li>Every pin the prep stages had placed on the old behaviour was rewritten in place with its supersession reason recorded in the file — fourteen backend and ten frontend — and none was silently deleted. Sixteen backend and seven frontend mutations each failed exactly their intended test, with every touched file restored byte-identically.</li>
+  </ul>
+</section>
+
+<h2>Stage 19 · TLS Config Owner Prep</h2>
+<section class="card">
+  <h3>Carve the config home before changing its policy</h3>
+  <p>Package 4P opens the TLS block by making the config owner small enough to change. The infrastructure accessor module was over the mandatory five-hundred-line gate, so the next stage could not legally add the shared TLS context policy to it. Two unrelated groups were carved out verbatim and the owner now keeps the browser and TLS accessors with room to grow.</p>
+  <table>
+    <thead><tr><th>File</th><th>LOC</th><th>Contents</th></tr></thead>
+    <tbody>
+      <tr><td><code>services/api/config_infra.py</code></td><td>508 → <strong>265</strong></td><td>the owner: Temporal, Keycloak, HTTP and CORS, telemetry, <strong>browser and TLS</strong>, object storage, vault, dataframe backend — plus re-exports of everything carved out</td></tr>
+      <tr><td><code>services/api/config_llm.py</code></td><td>197 (new)</td><td>model routing per tier and image-ingestion limits</td></tr>
+      <tr><td><code>services/api/config_integrations.py</code></td><td>111 (new)</td><td>tax-domain endpoints and their per-tenant overrides</td></tr>
+      <tr><td><code>services/tests/test_config_owner_split_4p.py</code></td><td>437 (new)</td><td>the characterization contract for the split</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><strong>The move is verbatim and was audited as such.</strong> Forty-two module-level accessors exist before and after, none lost and none added; every function body, every moved constant and the one private helper are byte-identical, and the reconstruction matches the original byte count exactly with two compensating blank-line hunks at the seams, neither inside an accessor.</li>
+    <li><strong>The public surface is preserved with object identity.</strong> Sixteen modules and tests import these accessors from the owner and the single config surface re-exports them again; all forty-one public names resolve from both paths and return the same object, so a patch applied through one path is visible through the other. Fourteen private names left the owner and nothing outside referenced them.</li>
+    <li><strong>The config home stayed intact.</strong> Reads of the environment are permitted only inside the config home, and that permission is expressed in three separate allowlists — a pre-commit script plus two guard tests. All three now name the new modules, the environment-variable multiset across the three files equals the pre-split file exactly, and no read moved outside the home.</li>
+    <li><strong>Nothing about policy changed.</strong> Every default, every truthiness rule and every returned value is unchanged; the certificate-bypass flag still requires the literal word true after trimming and lowercasing, so the usual truthy spellings do not enable it — a property the suite now pins deliberately because the next stage is the one most likely to erode it by unifying boolean parsing. The browser context factory and every context creator are untouched.</li>
+  </ul>
+  <h3>Verification</h3>
+  <ul class="check">
+    <li>Real PostgreSQL: the new suite <strong>170 passed</strong>, the Stage-19 surface <strong>282 passed</strong>, and the extended surface including every consumer of the carved accessors <strong>323 passed</strong>. The repository code-health count dropped from <strong>38 to 37</strong> and the owner no longer appears in the findings at all — the size gate this stage exists to close is genuinely closed, not merely reported closed.</li>
+    <li>Non-vacuity was demonstrated twice at the boundary that matters: removing one re-export breaks the application's own import of the config surface, and un-registering a module from an allowlist turns the registration test red. Both were restored byte-identically.</li>
+  </ul>
+</section>
+
+<h2>Stage 20 · Shared TLS Context Policy</h2>
+<section class="card">
+  <h3>One decision point, two gates, an audit trail</h3>
+  <p>Package 4A turns a flag into a policy. Skipping certificate validation is a security decision, so a single environment variable is no longer enough: the bridge now requires the flag to be literally true <em>and</em> the deployment environment to say continuous integration explicitly, and the answer is logged and counted. Every other combination keeps full validation — including an unset environment, because not knowing where the process runs must never be a reason to stop checking certificates.</p>
+  <table>
+    <thead><tr><th>flag</th><th>environment</th><th>outcome</th></tr></thead>
+    <tbody>
+      <tr><td>not literally true (incl. unset)</td><td>any</td><td>validate — the default, silent</td></tr>
+      <tr><td>true</td><td>continuous integration</td><td>bypass, audited at warning and counted</td></tr>
+      <tr><td>true</td><td>production</td><td>validate, audited at error with its own reason</td></tr>
+      <tr><td>true</td><td>anything else, including unset</td><td>validate, audited at error as unknown</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><strong>The creator that had no policy at all is now routed.</strong> The tax-domain report client built its browser context with no TLS handling whatsoever, so it silently kept full validation where every sibling had the gated bypass — a divergence no test could see. It now goes through the same helper, and is pinned by name so a regression is unmistakable.</li>
+    <li><strong>Refusal is authoritative, not merely absent.</strong> The review found that the helper only ever <em>added</em> the option, so a caller that pre-set it kept the bypass through a refusal — reachable by a one-line edit to any keyword-argument builder, in production. The helper now strips a pre-set option, audits the strip, and names the option once so injection and removal cannot drift apart.</li>
+    <li><strong>One decision point is proven structurally, across four creator forms.</strong> The first inventory checked only explicit context creation. It now also covers page creation with an implicit context, persistent contexts, certificate-disabling launch flags — genuinely reachable, since the pool client forwards launch arguments — and the non-browser hatches such as disabling verification on an HTTP client or building an unverified TLS context. Sixteen synthetic-source cases prove the walker accepts seven legitimate import forms and reports nine evasions.</li>
+    <li><strong>A honoured bypass is alertable</strong>, not just greppable: it increments a low-cardinality counter keyed by reason alongside the log line, and a metrics failure provably cannot change the decision.</li>
+  </ul>
+  <h3>Verification</h3>
+  <ul class="check">
+    <li><strong>447 passed</strong> across the policy, inventory, configuration, guard, probe and client suites on real PostgreSQL, with the seven production creators reported unwrapped-count zero. Repository lint and code-health counts unchanged.</li>
+    <li>Fail-safe direction was attacked, not assumed: unset, empty, whitespace, development, local, staging, sandbox, two near-misses that must not match by prefix, production with its own reason, and six truthy-looking flag spellings all refuse.</li>
+    <li><strong>An operational consequence is recorded rather than discovered later:</strong> nothing in this repository sets the environment to continuous integration today, so the bridge is currently unreachable by design and the next package must push both keys to the deployment configuration. That same variable also gates the development-authentication fail-safe, so moving the continuous-integration cluster onto it must be paired with disabling development authentication — the highest-priority ledger entry this stage produced.</li>
+  </ul>
+</section>
+
+<h2>Stage 21 · Deterministic Trust and Readiness Verifier</h2>
+<section class="card">
+  <h3>A verifier whose whole value is that it refuses</h3>
+  <p>Package 4B.0 adds one non-mutating contract for the four record families the TLS block must prove, plus an unpopulated template. It reads evidence and says yes or no. It never builds an image, reads a certificate store, contacts a repository or a cluster, and it never invents a value — proven by an import allowlist, a refusal of dynamic execution, and a behavioural test that hooks file opening at both layers and shows verification performs no input or output at all.</p>
+  <table>
+    <thead><tr><th>Family</th><th>Frozen requirement</th></tr></thead>
+    <tbody>
+      <tr><td>disposition</td><td>the proposed leaf is rejected and replaced: not a certificate authority, not allowed to sign, never imported, no private key</td></tr>
+      <tr><td>strategy</td><td>a closed union — stock public trust with zero custom anchors, or a managed private authority that is <em>dormant</em> until a real environment proves both interception and stock-trust failure, with full authority properties and second-source corroboration</td></tr>
+      <tr><td>image</td><td>per image: build context bound to its own container file, digest, the <em>derived</em> runtime identity cross-checked field by field against the password entry, system and browser trust stores with zero custom, flagged, duplicate or shadow anchors, no trust-override variable, profile and cache modes that are not world-writable, read-only root, deterministic rebuild, no private key, and no copy-only change</td></tr>
+      <tr><td>repository</td><td>per repository: certificate slot not applicable, state unconfigured, frozen base and tree, automatic pipelines off, no definition path, no external config, zero history, local environment validation passed, diff and blob equivalence, clean scan — and if a pipeline ever <em>does</em> appear, the native contract is frozen as it actually is rather than forced into a false "unconfigured"</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><strong>Two structural refusals</strong> carry most of the weight. Any pipeline, job or run identifier anywhere in a bundle that declares itself unconfigured is a contradiction and is rejected — fourteen identifier spellings, matched case-insensitively across the whole bundle. And a tracked template may not contain a real digest or object id, because runtime values live out-of-band.</li>
+    <li><strong>The families are one claim, not four.</strong> A bundle asserting stock trust while an image records a custom anchor is refused, and so is the reverse; before the review these were validated independently and either contradiction passed.</li>
+  </ul>
+  <h3>Verification</h3>
+  <ul class="check">
+    <li><strong>238 passed</strong> plus 42 sub-tests across the new contract and the pre-existing assurance suites; the new modules are lint-clean; the repository's own lint and code-health counts are unchanged; both command-line entry points work.</li>
+    <li><strong>The review is the evidence here.</strong> It ran twenty-nine adversarial probes against the first draft and twenty broke it: an image record carrying another image's build context, a runtime identity whose user id matched the password entry's <em>group</em> field, a private authority declared alongside images reporting zero custom anchors, key-usage entries that were empty strings or objects, an identifier hidden inside a key-usage list, world-writable profile modes, and five ways to sneak a real digest past the template guard including uppercase hex, a shorter hash and base64. All twenty-nine now refuse. Two exit-gate clauses had no handling at all — readiness was never derived, and a configured repository was unrepresentable, which would have pressured a future author into recording a falsehood.</li>
+  </ul>
+</section>
+
+<h2>Open Questions</h2>
+<section class="card"><p><strong>None for execution.</strong> Ambiguities inside the approved scope use the safest fail-closed generic harness design and are recorded above.</p></section>
+
+<h2>References</h2>
+<section class="card"><ul>
+  <li><code>docs/specs/mr394-ci-architecture-stabilization.html</code></li>
+  <li><code>docs/_handoff/mr394-ci-architecture-stabilization-autonomous-execution.md</code></li>
+  <li><code>.kiro/steering/harness-first.md</code>, <code>architecture-conformance.md</code>, <code>review-quality.md</code>, <code>security-precommit.md</code>, <code>deploy.md</code></li>
+</ul></section>
+
+<h2>Reviewer Log</h2>
+<section class="card">
+  <h3>Pass 1 — 2026-07-25 · Stage 4 pending</h3>
+  <p>Independent review was the remaining Stage 4 quality gate before security scan and commit.</p>
+  <h3>Pass 2 — 2026-07-25 · Stage 4 independent senior review + patch</h3>
+  <p><strong>APPROVED — zero actionable P0–P3.</strong> Stage-4 scope is complete: non-owner FE baseline remains behavior-preserving; PostgreSQL singleflight seeds all FK parents and proves real advisory-lock contention through an ungranted <code>pg_locks</code> waiter across independent worker loops; the function-scoped API client follows the live per-test database and closes cleanly; and PostgreSQL chart <code>18.6.6</code> renders/live-resolves as ClusterIP with the custom-image opt-in.</p>
+  <p><strong>Findings patched:</strong> <strong>[P2]</strong> timing-only singleflight evidence, permissive cross-test residue assertion and broad FK exception handling; <strong>[P3]</strong> TestClient cleanup, ShellCheck literal matching and FE documentation drift. A post-patch self-review found no further actionable findings.</p>
+  <p><strong>Verification:</strong> real-PostgreSQL canonical xdist <strong>22 passed</strong>; direct advisory-lock contention regression <strong>1 passed</strong>; focused FE <strong>26 passed</strong> plus ESLint; Bash syntax, ShellCheck, Python compile, diff checks and deterministic Helm render all passed. Read-only live evidence shows <code>postgresql-18.6.6</code>, computed/live <code>ClusterIP</code> and no nodePort. Technology freshness: <strong>N/A — no external API/dependency changed</strong>.</p>
+  <h3>Pass 3 — 2026-07-25 · Stage 6 independent senior review + patch</h3>
+  <p><strong>APPROVED — zero actionable P0–P3.</strong> The reviewer patched four grouped P1, two grouped P2 and one P3 across CI bypass detection, explicit opt-in integrity, artifact/symlink safety, strict schema correlation, Git determinism, SHA-256/shallow-clone coverage and reviewer documentation. A second clean pass verified 100% Stage-6 scope.</p>
+  <p><strong>Boundary trace:</strong> known and unknown ranges were followed from canonical Git diff through selector, CI realization, ten immutable input identities, strict schema/verifier and MR checklist. Final focused validation was <strong>58 passed</strong>, compile/JSON/structural checks and authenticated read-only GitLab lint passed. Technology freshness: <strong>N/A — stdlib, local Git and GitLab YAML only; no dependency or external API changed.</strong></p>
+  <h3>Pass 4 — 2026-07-25 · Stage 7 independent senior review + patch</h3>
+  <p><strong>APPROVED — zero actionable P0–P3.</strong> The reviewer patched three P2 findings (checker-evasive Neon color fallback, stale callback dependencies and hidden RecordingStudio i18n text) plus three P3 findings (union label descriptor, audit-rationale catalog ownership and ICU placeholder compatibility). A second clean pass verified all nine owner boundaries, no semantics, 100% scope and the exact shared-editor/DraftState invariants.</p>
+  <p><strong>Verification:</strong> canonical FE checks pass; focused review tests were 275/275 and final full Vitest was <strong>1,477/1,477</strong>. Public exports/imports, typed API/router call multisets, module graph, owner LOC, i18n parity and forbidden-pattern scans all pass. Technology freshness: <strong>N/A — no dependency or external API changed.</strong></p>
+  <h3>Pass 5 — 2026-07-25 · Stage 8 independent senior review + patch</h3>
+  <p><strong>APPROVED — zero actionable P0–P3.</strong> The reviewer replaced a render-written ref seed cache with React's documented state-adjustment pattern after proving the ref form could survive an abandoned concurrent render, re-run the seed sync effect and re-fire the one-shot persist. It also corrected one stale comment and, by reverting and re-testing the tile comment, proved that form is the genuine routed token fix rather than cosmetic reflow.</p>
+  <p><strong>Verification:</strong> baseline was reproduced from a pristine base archive; every routed defect is confirmed closed by a real fix with zero added suppressions, zero allowlist or checker changes and byte-identical guard files. Final gates: <code>check:fe</code> pass, <strong>1,478 tests passed</strong>, LOC caps, i18n parity and clean diff. Technology freshness: <strong>N/A — no dependency or external API changed.</strong></p>
+  <h3>Pass 6 — 2026-07-25 · Stage 9 independent senior review + patch</h3>
+  <p><strong>APPROVED — zero actionable P0–P3.</strong> The reviewer patched three P2 and two P3 documentation claims that still overstated merge-blocking or job existence, verified every corrected statement against the actual CI file and live read-only project settings, and confirmed the CI edits can only create a job rather than skip or mask one.</p>
+  <p><strong>Manifest extension:</strong> applied as authorized and bounded to root-level Markdown only, with eight new tests proving root-only semantics, nested and non-Markdown fail-closed behavior, validator rejection of unbounded globs, and preserved unknown-path exit 2 in isolated and mixed diffs. <code>pyproject.toml</code> was deliberately left unchanged because classifying it was outside the authorization and its wording is not a false automation claim; it is carried as a follow-up.</p>
+  <p><strong>Verification:</strong> assurance suite <strong>65 passed</strong>, validators, selector matrix, FE gate, clean diff and read-only lint all pass. The four GitOps records were re-verified as complete, honest and free of fabricated pipeline data, with no secret values disclosed. Technology freshness: <strong>N/A — no dependency or external API changed.</strong></p>
+  <h3>Pass 7 — 2026-07-25 · Stage 10 independent senior review</h3>
+  <p><strong>APPROVED — zero actionable P0–P3 and an empty reviewer diff.</strong> The reviewer re-derived parity independently instead of accepting agent claims: full route tables and the OpenAPI document match byte-for-byte, moved blocks are byte-identical, ordering was reconstructed from both the call graph and behavioral tests, and preflight symbol identity was compared object by object.</p>
+  <p><strong>Verification:</strong> real-PostgreSQL focused and full sweeps, conformance, security, code-health and dependency scans all pass, and every claimed pre-existing failure was reproduced on a pristine base worktree. The reviewer also flagged that the untracked FE dependency symlink is not covered by the ignore rule, which the orchestrator closed. Technology freshness: <strong>N/A — no dependency or external API changed.</strong></p>
+  <h3>Pass 8 — 2026-07-25 · Stage 11 independent senior review</h3>
+  <p><strong>APPROVED — zero actionable P0–P3 in the stage code; the reviewer diff is ledger-only.</strong> The reviewer re-derived vault surface, signature, resolution-order and gate-order parity programmatically, reconstructed the base DDL list from all contributing statements, and compared instrumented migrate event streams across both trees.</p>
+  <p><strong>Corrections made:</strong> one ledger entry had misdiagnosed a contract lane as broken; the reviewer proved the lane passes in its CI form and fails only under the default parallel distribution because a session-scoped bootstrap races across workers, then rewrote the entry and regraded it. A line-count typo was fixed, and a pre-existing repository lint failure that would block the backend job was added as a new ledger entry rather than silently fixed out of scope. Technology freshness: <strong>N/A — no dependency changed.</strong></p>
+  <h3>Pass 9 — 2026-07-26 · Stage 12 independent senior review + patch</h3>
+  <p><strong>APPROVED — zero actionable P0–P2 and no remaining actionable finding.</strong> The reviewer re-derived parity for both frontend owners instead of accepting the agents' claims: original files were recovered from the previous commit and compared as normalized line multisets against the union of the new modules, every residual line was individually accounted for, and all dependency arrays and hook orders were audited with an exhaustive-dependency rule run as an error. Roughly twenty semantic deltas were enumerated and each judged behavior-preserving, including the preserved guard evaluation order, the three payload builders, the dead-session precedence and the deliberate accepted-file-type asymmetry inside the consolidated upload field.</p>
+  <p><strong>Claim corrected:</strong> "byte-identical" holds only for helpers that were already module-level; blocks lifted out of a component body are identical modulo re-indentation, which the reviewer stated explicitly rather than repeating the stronger claim.</p>
+  <p><strong>Boundary shape:</strong> eight contracts were read from both sides with at least one value traced end to end, including the live run payload through the backend request model into fetch-capability resolution, and the backend dead-session list into its frontend type. All matched; nothing was patched on either side.</p>
+  <p><strong>Findings patched:</strong> two <strong>[P3]</strong> items — a stale cross-reference comment created by the move, and the last inline duplicate of the key helper this stage introduced. Post-patch verification: <strong>1,515 tests passed</strong>, type check, zero-warning lint, token check, translation parity and unchanged guardrail count. Technology freshness: React and TanStack Query APIs current; router and Vitest are behind by one and two majors respectively with no deprecated API in use, flagged for a separate upgrade rather than bundled here.</p>
+  <h3>Pass 10 — 2026-07-26 · Stage 13 independent senior review + patch</h3>
+  <p><strong>APPROVED — zero actionable P0–P3 remaining.</strong> This pass carried extra weight: the two agents that implemented the remediation table and the typed interface lost their reports when their pipeline call was cancelled, so the reviewer was the primary evidence source for those operations and re-derived everything from the normative text rather than from any claim. It walked all nine exit-gate items, read the settle machine against the specification sentence by sentence, verified that the outer budget is constructed before the browser is touched and that every await is bounded by the smaller of its phase limit and the remaining budget, checked the fourteen-column table against its store row by row, and traced a real value across seven producer–consumer pairs.</p>
+  <p><strong>Findings patched:</strong> <strong>[P1]</strong> the portal catalogue write accepted a blank or uncompilable success pattern and persisted it, which silently degrades every later probe of that portal — the only path by which an invalid policy could still enter the system, so the first exit-gate clause was genuinely unmet until this patch. <strong>[P2]</strong> the session start lane accepted a whitespace-only source system, minting a row that is born unable to name its own portal and therefore unrepairable. <strong>[P2]</strong> the descriptor expiry sweep was not tenant-scoped: because it must run before authorization so the durable transition survives the refusal that follows, any holder of the coarse session permission could cause a state write on another tenant's row by guessing an identifier. All three were fixed with the canonical error contract and covered by seven new tests.</p>
+  <p><strong>Deviations recorded rather than changed:</strong> the recording auto-capture lane still tolerates an uncatalogued portal by writing no policy instead of failing the capture, because failing there would break teaching a recording on a portal that is genuinely not in the catalogue; such a row then fails closed at revoke exactly as the same paragraph prescribes. Technology freshness verified through Context7 for FastAPI, Pydantic, psycopg, Playwright, React and TanStack Query: no deprecated API in any new code, and the pinned browser runtime was deliberately left alone.</p>
+  <h3>Pass 11 — 2026-07-26 · Stage 14 independent senior review + patch</h3>
+  <p><strong>APPROVED.</strong> The reviewer re-derived byte-identity itself with a docstring-stripped comparison against the previous commit, confirmed the pre-split private names still resolve from the owner module under all four import orders, and proved by an alias-aware scan that the extracted seam is the only production site constructing either backend. A token scan of executable code confirmed that no element of the later state machine leaked in early.</p>
+  <p><strong>Findings patched — all in the new tests, no production change:</strong> two <strong>[P2]</strong> items were near-vacuous guards. The parameterized-SQL guard only matched a line prefix and was mutation-proved to accept four different injection forms; it became an abstract-syntax check on the statement argument that rejects all four while still accepting the owner's legitimate literal pagination append. The backend-parity assertion merely compared source text; it was kept and joined by a behavioural test that runs both backends over five cases in both invariant directions and compares the resulting rows. Two <strong>[P3]</strong> items tightened a timestamp assertion from non-strict to strict and made a list-count assertion isolation-independent. The reviewer also caught and fixed an over-reach in its own first patch before running it.</p>
+  <p><strong>Verification after patches:</strong> 76, 278 and 64 passed across three independent real-PostgreSQL runs, the last one under the default parallel distribution, proving the new suites are parallel-safe. Lint on the review surface is clean, the repository lint error count and code-health count are unchanged, and every file is within budget. Technology freshness: psycopg 3.3.4 patterns confirmed current with nothing deprecated.</p>
+  <h3>Pass 12 — 2026-07-26 · Stage 15 independent senior review + patch</h3>
+  <p><strong>APPROVED.</strong> The reviewer re-derived equivalence with its own differential harness rather than reusing the implementer's, exercising the full action surface, ordered action pairs and a randomized walk, and confirmed the single-writer invariant by locating exactly one reducer mount, no sidecar state holding trial data and a slice with no imports or module-level mutable values. A token scan confirmed no element of the later state machine leaked in.</p>
+  <p><strong>Finding patched:</strong> the initial draft state aliased the slice's object-valued defaults, so a shallow spread on session loss could have put a module-level constant into live state; the defaults are now copied key by key with the original key order preserved, and the reasoning is documented at the site. Additional tests were added around the absent-versus-empty matrix, taking the suite from 1,613 to 1,617 passing.</p>
+  <p><strong>Verification after patch:</strong> 1,617 tests passed across 138 files, type check, zero-warning lint, semantic-token check, balanced translations, unchanged code-health count and the frozen error-contract guard all green. Technology freshness: React 19 reducer-composition guidance and the Vitest API in use are current, with no deprecated call.</p>
+  <h3>Pass 13 — 2026-07-27 · Stage 16 independent senior review + patch</h3>
+  <p><strong>APPROVED on the code, INCOMPLETE on one exit-gate clause.</strong> The implementing agent's call was cancelled before it reported, so this pass was the primary evidence source and re-derived everything: a normalized line-multiset difference of the removed host lines against the new modules, a hook-order and dependency-array audit, a proof that the only effect kept its position, and an audit of the three fixes the orchestrator applied after the agent was cut off.</p>
+  <p><strong>Audit of those three fixes:</strong> the typed fixture was upheld as stronger than the cast it replaced, though it exposed that one half of the taught-recording gate was unpinned — negative controls were added. The timeout raise was upheld as a change but its stated mechanism was corrected: cleanup does run on timeout, and the real cascade is the aborted body rendering afterwards. The exemption framing was partly overturned: five flagged lines are comments or an emoji inside a translation fallback, but one group is genuinely rendered Vietnamese copy, so its justification was rewritten honestly and the debt recorded; the reviewer also restored the exemption file to a minimal diff after the first edit reformatted all pre-existing entries.</p>
+  <p><strong>Findings patched:</strong> four <strong>[P2]</strong> and four <strong>[P3]</strong> items — the exemption-file diff, a missing re-run freshness case, the unpinned gate half, direct coverage for the moved formatters, two corrected justifications, a hook-order comment and a dependency-array rationale. Two injected regressions each failed exactly the intended new test and the files were restored byte-identically.</p>
+  <p><strong>Unmet clause:</strong> the host remains 3,449 lines. The reviewer refused to call the size gate met and required an explicit decision. The orchestrator recorded a documented deviation with the closeout stage as owner and added a size ratchet so the excess cannot grow, proven to fail on one added line.</p>
+  <h3>Pass 14 — 2026-07-27 · Stage 17 independent senior review + patch</h3>
+  <p><strong>APPROVED for the reviewed surface.</strong> The reviewer verified each implementer claim independently rather than accepting the report: it recovered the pre-extraction types from the parent commit and proved them character-identical to the ones the guard quotes, diffed the consumer directories to zero lines, and ran a scratch strict compile to show the previously inferred property types and the now-declared ones are exactly equivalent.</p>
+  <p><strong>Findings patched:</strong> two <strong>[P2]</strong> and three <strong>[P3]</strong>. The compile-time guard covered only top-level shapes, so an added optional field on any nested type compiled clean while the file claimed otherwise — guards now cover every nested shape and catch all seven mutants. The producer-side pin existed only for the ready-path refusal, leaving the fail-closed branch unpinned even though the frontend presence guard depends on both branches omitting the sample and gate flags; the reviewer reproduced that leak and closed it. Three documentation defects were corrected: a mislabelled request field that is accepted but never read, and several off-by-one producer citations.</p>
+  <p><strong>Judgement upheld on an unkillable mutant:</strong> replacing the nullish fallbacks with the nullish-coalescing operator leaves the suite green, and the reviewer confirmed this is genuine semantic equivalence given the declared types and the producers, rather than a coverage hole to be papered over with a type-violating test.</p>
+  <p><strong>Verification after patches:</strong> 1,702 frontend tests across 143 files, 22 backend tests on real PostgreSQL, type check, zero-warning lint, tokens, balanced translations, unchanged code-health count and the frozen error-contract guard. Technology freshness: TanStack Query v5 and TypeScript 5.9 patterns current, nothing deprecated.</p>
+  <h3>Pass 15 — 2026-07-27 · Stage 18 independent senior review + patch</h3>
+  <p><strong>APPROVED after seven patched findings</strong>, one of them a genuine correctness hole. The reviewer re-derived the concurrency argument itself rather than accepting it: it confirmed from the database's own isolation documentation why a blocked lock re-evaluates against the committed row, proved the case the suite omitted by racing a tenantless invalidation against a tenant-scoped start, and confirmed that skipping locked rows is absent and pinned absent.</p>
+  <p><strong>[P1] the compare-and-set could be half-specified.</strong> Completing without a run token left the run-id predicate out, so the verdict was written on the generation alone — empirically reproduced. Both token halves are now mandatory and type-checked, raising the stale error the route already reports honestly, and the locked writer refuses a half-specified compare-and-set at the door.</p>
+  <p><strong>[P2]×5.</strong> A corrupt persisted verdict raised an untyped error; a refusal message called a length function on the offending value and could itself raise; a scope argument collided with a payload key of the same name; the no-interpolated-SQL guard covered only one of the two files the inventory itself names; and — the subtlest — the end-to-end trace compared the frontend gate against a hand-written copy of the backend rule that used a different truthiness convention, so both sides agreed on the outcome for the wrong reason. That is exactly how a transcription test agrees with itself; the copy was corrected and pinned against the real function.</p>
+  <p><strong>Pin audit:</strong> nothing silently deleted — fourteen backend renames or inversions and three relocations, each carrying an in-file supersession reason, plus ten frontend pins moved with their old names quoted; the seven dropped from one contract file reappear verbatim in the new trace file. Invariants re-checked: the wizard host is byte-identical at its ratchet ceiling, the draft state remains the only durable writer, and the refused-completion path banks nothing.</p>
+  <p><strong>Verification after patches:</strong> 183 passed over the 3B surface and 987 across every suite that touches the store, on real PostgreSQL; frontend, type, lint, token, translation, code-health and error-contract gates all green.</p>
+  <h3>Pass 16 — 2026-07-27 · Stage 19 independent senior review + patch</h3>
+  <p><strong>APPROVED after six patched findings.</strong> This stage was implemented by the orchestrator directly rather than by an implementer agent, so the review was the only independent check and was briefed to be adversarial about it. It found two real defects in that work.</p>
+  <p><strong>[P1] the code-health script carried a second, hand-rolled config-home allowlist</strong> in its repository mode. The split updated only the first one, so continuous integration would have reported the config home itself as scattered configuration seventeen times — and the count was being lost inside a pipeline subshell, so it would not even have shown in the summary. Worse, the pre-commit hook would have refused the commit outright. Repository mode now routes through the single allowlist predicate, proven strictly safe by diffing the old and new filters: no line newly reported, exactly the seventeen config-home lines dropped.</p>
+  <p><strong>[P2] the suite's import-time assertion was unsound and the reviewer defeated it five ways</strong> — an environment read hidden in an argument default, a decorator, a class body, or either form of a direct import of the environment mapping all passed the original check. It was rewritten to walk decorators, defaults and class bodies recursively and to recognise direct imports, and it is now pinned by self-tests that prove it catches all five while accepting the legitimate call-time shape. The cycle probe was similarly widened after the reviewer showed a bottom-of-file owner import — the module's own idiom — still passed. A memoisation guard was added, and the allowlist test was upgraded from checking that a filename appears in a file to actually executing the code-health script and requiring that no config-home module appears in its findings, which is the check that would have caught the first defect.</p>
+  <p><strong>Verbatim and surface audits:</strong> forty-two accessors before and after with byte-identical bodies and a byte-exact reconstruction apart from two compensating blank lines at the seams; all forty-one public names resolve from both import paths with object identity; the environment-variable multiset is unchanged; no policy, default or truthiness rule moved. Every patch was mutation-proven and every mutated file restored byte-identically.</p>
+  <h3>Pass 17 — 2026-07-27 · Stage 20 independent senior review + patch</h3>
+  <p><strong>APPROVED after eight patches</strong> — one high, three medium, four low — on work the orchestrator authored, reviewed adversarially as the only independent check. The pattern from the previous stage repeated: the review found a defect that would have shipped.</p>
+  <p><strong>[P1] the refusal was not authoritative.</strong> The shared helper only added the bypass option, so a caller that pre-set it kept certificate validation disabled straight through a production refusal. The reviewer constructed exactly that divergence, then made refusal strip the option, audit the strip and name the option once, proving zero behaviour change for the seven existing creators.</p>
+  <p><strong>[P2] the inventory that certifies one decision point checked one of four creator forms</strong> and its anti-vacuity guard used a copy of the walker, so it protected nothing. Four guards were added over the remaining forms, including certificate-disabling launch flags that the pool client genuinely forwards, plus sixteen synthetic-source cases. <strong>[P2]</strong> a honoured bypass had no alertable signal; it now increments a counter keyed by reason. <strong>[P2]</strong> the same environment variable is read twice with different normalisation, which the reviewer documented and ledgered rather than unifying, because changing the settings read would change what every other consumer sees.</p>
+  <p><strong>Beyond the code:</strong> the reviewer established that the approved environment value is unreachable from anything in this repository — all nine top-level deployment value files say production and nothing sets the bridge flag — so the bridge is fail-closed until the next package pushes both keys, and it found that the same variable is the only input to the development-authentication fail-safe, so that move must be paired with disabling development authentication. Neither is a defect in this stage; both are now the highest-priority entries the stage handed forward.</p>
+  <h3>Pass 18 — 2026-07-27 · Stage 21 independent senior review + patch</h3>
+  <p><strong>INCOMPLETE as delivered, APPROVED after fourteen patches.</strong> Twenty of twenty-nine adversarial probes broke the orchestrator's first draft. Two exit-gate clauses had zero handling: readiness was never derived, and there was no way to record a repository that does have a pipeline, so the schema itself pushed toward a false declaration. One clause was decoration: the out-of-band guard was defeated by uppercase hex, a shorter hash and base64 encodings. The non-mutating claim was a substring scan of the module's own source, which proved nothing; it is now an import allowlist, a refusal of dynamic execution, and a behavioural test that hooks file opening at both layers — the reviewer's own first version of that test was itself vacuous because it patched only one layer, and it says so.</p>
+  <p><strong>Notable acceptances closed:</strong> an image record could carry a different image's build context and digest; the identity guard was a substring test that a user id could satisfy by matching the group field; a private-authority strategy could coexist with images reporting zero custom anchors; key-usage entries were unvalidated; the invented-identifier walk covered one family instead of the whole bundle; and world-writable profile modes passed. False refusals were fixed too — legitimate four-digit modes and a fourth trust variable honestly reported absent were both being rejected.</p>
+  <p><strong>Consistency:</strong> the entry point, exit code and error handling now match the sibling assurance modules, the command line gained tests it had none of, and the module was split into four files after landing twelve lines short of a hard pre-commit size block. Tests went from 52 to 170 on this surface; 238 pass in total.</p>
+</section>
+<section>
+  <h2>Pre-deploy audit remediation — 2026-07-27 (out of plan sequence)</h2>
+  <p><strong>Why this section is not a stage.</strong> Before Stage 22 the run was halted to audit
+  everything already committed. Three independent auditors — data/backend semantics, HTTP/frontend
+  contract, deploy/CI/infra — each concluded the branch was <em>not shippable</em>. This section
+  records the batch that closed their blockers, in commit <code>cf1bd215</code>. The 39-stage plan
+  remains paused at Stage 22 pending a scope decision.</p>
+
+  <h3>What the audits proved, and what the fix is</h3>
+  <p><strong>The deploy-killer.</strong> The typed probe read <code>success_pattern</code> from the
+  <code>sessions</code> row only. Every one of the 189 live rows carries a blank one, so each typed
+  as <code>unknown/INVALID_POLICY</code> — and an unknown outcome now refuses interactive runs,
+  Mode-B trials and scheduled firings. There was no backfill. Deploying would have stopped every
+  session-bound run, with re-capturing each login as the only in-product repair. The fix resolves
+  the policy from <code>portal_catalog</code> at read time — the same source of truth the capture
+  lane already uses — and adds an idempotent step that converges the stored rows, so the read-time
+  fallback is belt-and-braces rather than load-bearing. Fail-closed is preserved by construction:
+  an uncompilable catalog regex, a non-navigable login URL, a whitespace-only value, a portal with
+  no pattern, a revoked row and a cross-tenant read all still refuse. Measured against live data
+  with the production code path: <strong>189 refused becomes 170 proceed, 17 UNPROBEABLE, 2
+  INVALID_POLICY</strong>. The 19 rows with no catalog entry still refuse — correct, but an
+  operational item for the deploy window, not a code defect.</p>
+
+  <p><strong>The silent one.</strong> <code>sessions_target_source</code> wrapped its ALTER in
+  <code>EXCEPTION WHEN others THEN NULL</code>. Reproduced: with another transaction holding a lock
+  and <code>lock_timeout</code> set, the step returned success while the column did not exist — the
+  migrate job exits 0, then every session read types as <code>PROBE_UNAVAILABLE</code> (blocking
+  every run) and every session write raises. A green deploy that breaks the system. The swallow is
+  gone, the step asserts its own column, and <code>assert_required_schema</code> now runs at the end
+  of <code>apply()</code> so no swallowed DDL anywhere can pass as green. It resolves objects through
+  <code>to_regclass</code> and <code>pg_attribute</code>, not by bare table name — the review proved
+  a leftover same-named table in another schema otherwise satisfied the guard while the application
+  was still broken.</p>
+
+  <p><strong>The data loss this run had introduced.</strong> Recording capture passed a reduced
+  <code>base_meta</code>, and <code>_write_meta</code> assigned every column it was not given, so a
+  stored <code>entity</code> was blanked. <code>entity</code> is load-bearing for
+  <code>find_session_by_entity</code> and <code>foreach bind_by="entity"</code>, and 81 live sessions
+  carry one. It is now COALESCEd; an explicitly supplied value still wins.</p>
+
+  <p><strong>Two visibility regressions.</strong> The scheduled lane refuses before
+  <code>create_run</code>, so there is no run row for anyone to notice — before the gate existed a
+  dead login at least produced a visible failed run. The owner is now alerted, restricted to
+  owner-actionable rows and bounded per (workflow, session, reason) because a cron lane would
+  otherwise send hundreds of identical messages a day. And because API and UI are separate
+  deployments with the UI rolled last, an old bundle read the removed <code>alive</code> field as
+  falsy and reported healthy sessions as dead; the UI now rolls immediately after the API.</p>
+
+  <p><strong>The branch could not go green.</strong> Its own <code>assurance-bootstrap</code> —
+  stage 1, fail-closed — rejected it over four unclassified paths, so no downstream job was created;
+  <code>ruff</code> was red on a pre-existing unused import; three pagination allowlist entries had
+  expired on the calendar. All closed: <code>select --validate-ci</code> is <code>ok=true</code> with
+  zero unknown paths over the full 253-path delta, and <code>ruff check services/</code> exits 0.
+  Separately, <code>preflight.sh</code> was blessing <code>postgresql+psycopg://</code>, a DSN psycopg
+  cannot parse and the team-session store refuses — a deploy gate accepting configuration the
+  application rejects.</p>
+
+  <h3>Autonomous decisions</h3>
+  <p>Two candidate designs existed for the policy gap: a one-time SQL backfill, or resolution at read
+  time. Both were implemented rather than choosing, because a backfill alone leaves the next legacy
+  row broken and a fallback alone leaves the stored column permanently empty. Provenance was the
+  subtle part: it is keyed on where the <em>target</em> came from, not the pattern, so a row using its
+  own target is never labelled <code>catalog</code>. The remaining ~20 migration steps that still
+  swallow DDL were deliberately NOT swept here — that is a separate MR (TD-0122); the end-of-apply
+  guard covers the class for the objects the running code depends on. The pre-existing replay
+  date-picker defect surfaced by the first full-suite run was left untouched (TD-0121): the correct
+  fix depends on a contract decision about whether read-back may consult the popup input, and
+  guessing would weaken the Ant-discard protection that defect exists to provide.</p>
+</section>
+<section>
+  <h2>Reviewer Log — Pass 19</h2>
+  <h3>Pass 19 — 2026-07-27 · pre-deploy audit remediation</h3>
+  <p><strong>Verdict:</strong> NEEDS_WORK, then APPROVED after self-patch — nine defects, zero
+  P0–P1 remaining.</p>
+  <p><strong>The two that mattered.</strong> The backfill stamped
+  <code>target_source='catalog'</code> on any row with blank provenance, including rows using their
+  own target: measured on live data, <strong>163 of 170 rows would have received a false
+  provenance</strong> in production. And its WHERE clause contained predicates the SET could not
+  satisfy, so a blank <code>portal_catalog.login_url</code> made the same rows match forever —
+  measured second pass of 1 row, in a step that runs on <em>every pod boot</em>. The claim
+  "second run changes 0 rows" was simply false. Both patched and pinned.</p>
+  <p><strong>Also caught:</strong> the schema guard was satisfiable by a same-named table in another
+  schema (patched to <code>to_regclass</code>/<code>pg_attribute</code>); the new CI matcher named
+  <code>.fe-checks-allowlist.json</code> when the file this branch changes is
+  <code>.be-checks-allowlist.json</code>, so the bootstrap still returned <code>ok=false</code> —
+  the author's verification had run before that edit; read-path provenance was keyed on the pattern
+  instead of the target; the scheduled alert was unbounded on a cron lane; it labelled alerts with a
+  workflow id instead of a name; and fix 6 shipped with no tests at all (ten added).</p>
+  <p><strong>Evidence:</strong> a throwaway-database probe with the real vault, 35/35 assertions,
+  proving fail-closed holds against an uncompilable catalog regex, a non-navigable and a
+  whitespace-only login URL, a catalog without a pattern, an absent and a NULL
+  <code>source_system</code>, a revoked row, a cross-tenant read, a never-captured row and an empty
+  blob. Lock-timeout probe: <code>LockNotAvailable</code> raised, column absent afterwards — the
+  deploy fails instead of reporting success. 1007 passed on the session and migration surface, 186 on
+  the pinned suite, 241+42 on the CI contract, ruff clean, guardrails held at exactly 37/0.</p>
+  <p><strong>Residual risk recorded:</strong> 19 live sessions have no catalog row and still refuse;
+  <code>portal_catalog</code> is global so two tenants sharing a <code>source_system</code> share the
+  resolved policy (pre-existing); alert suppression is per-process so N replicas may each alert once;
+  a real Temporal cron firing was not exercised end to end.</p>
+</section>
+<section>
+  <h2>Patch-all — closing every open audit finding (2026-07-27, out of plan sequence)</h2>
+  <p>The pre-deploy audit left 19 findings that were ledgered rather than fixed. This section
+  records closing all of them in seven batches plus one review commit. The 39-stage plan
+  remains paused at Stage 22.</p>
+
+  <h3>What the findings had in common</h3>
+  <p>Almost none were bugs in the feature work. They were <em>gates that could not pass</em>
+  and <em>signals nobody could see</em>. The assurance manifest was fail-closed over five
+  path classes and rejected 162 of 3061 tracked files, so ordinary MRs would have been
+  red-lined for touching a <code>Makefile</code>; two pipeline shapes could never supply a
+  base commit at all; the pre-commit hook invoked a bare <code>python</code> and blocked every
+  commit on a machine without an activated venv; the session tile said "active" for sessions
+  the run gate refused; a refused autopilot firing produced no run row and no alert; and the
+  worker owned most of the session metrics while only the API could be scraped.</p>
+
+  <h3>The decision that needed care: inverting the dev-auth guard</h3>
+  <p>Two vocabularies classified <code>AGENTOPS_ENVIRONMENT</code>: the dev-auth fail-safe
+  blocked <code>(production, staging)</code>, the TLS policy treated
+  <code>(production, prod)</code> as production. Measured consequence:
+  <code>AGENTOPS_ENVIRONMENT=prod</code> refused the TLS bypass and left
+  <code>DEV_AUTH=True</code>. The fix is one vocabulary in the config owner and an
+  <em>allowlist</em> — dev auth only in a development tier, so a typo, a new tier and CI all
+  refuse. An unset variable still reads as <code>development</code>, deliberately: denying it
+  would be safer in the abstract and would break every local login, because nothing in the
+  local flow sets the variable.</p>
+  <p>The review then found what mattered more than either vocabulary:
+  <strong><code>deploy-prod.sh</code> never passed <code>AGENTOPS_ENVIRONMENT</code> into the
+  pods at all</strong> — measured empty on the live pod. The guard, old and new, was inert in
+  the only environment it exists for; only <code>AGENTOPS_DEV_AUTH=0</code> was protecting
+  production. Both deploy scripts now set it as a required value.</p>
+
+  <h3>Where a fix was deliberately narrowed</h3>
+  <p>The helm placeholder guard fails a render when <code>AGENTOPS_DB_URL</code> is still
+  <code>REPLACE-ME-DB-URL</code> — scoped to that ONE key, because
+  <code>deploy-prod.sh</code> does not supply the other placeholders either and a broad guard
+  would have blocked the real production deploy. The worker metrics endpoint is opt-in and off
+  by default: a security-relevant change must not open an HTTP listener because someone
+  deployed a new image, and when enabled it is unauthenticated by scrape convention, so it
+  must stay cluster-internal. The browser-worker was NOT given an endpoint — its container
+  execs <code>playwright run-server</code>, so there is no Python loop of ours to host one, and
+  claiming otherwise would be a fix in name only (TD-0139).</p>
+
+  <h3>Two questions left to a human</h3>
+  <p><strong>TD-0131</strong> — an <code>unknown</code> outcome blocks even when the cause is
+  infrastructure, so a browser-pool outage refuses every session-bound run. Fail-closed was
+  left in place and the operator now gets a dedicated counter and an ERROR log saying the owner
+  cannot fix it; whether the interactive lane should fail OPEN on infrastructure failure is a
+  policy decision, not a patch. <strong>TD-0140</strong> — <code>portal_catalog</code> has no
+  tenant column, so two tenants sharing a <code>source_system</code> share the resolved policy.
+  That is the catalog's pre-existing design and the read-time fallback inherits it; changing it
+  is a migration plus a capture-lane change.</p>
+</section>
+<section>
+  <h2>Reviewer Log — Pass 20</h2>
+  <h3>Pass 20 — 2026-07-27 · patch-all (seven batches)</h3>
+  <p><strong>Verdict:</strong> NEEDS_WORK, then APPROVED after self-patch — ten defects, five
+  of them P1, two of which were regressions the batches themselves introduced.</p>
+  <p><strong>The regressions.</strong> The helm placeholder guard broke every local helm path
+  (<code>install-all.sh</code>, the README quick start, renders both charts with default
+  values) and all nine documented deploy overlays, which set only
+  <code>env.AGENTOPS_DB_URL</code>. The commit had claimed verification "by rendering both
+  charts in the prod-shaped configuration" — one shape had been rendered, not the ones that
+  mattered. Separately, <code>test_environment_vocabulary.py</code> deleted
+  <code>services.api.config*</code> from <code>sys.modules</code> and re-imported it, handing
+  every later test in the same xdist worker a different module object; three unrelated suites
+  failed because a store singleton and a patched writer held the stale instance. The decision
+  is now a named pure function tested directly, the module-level guard is checked in a
+  subprocess, and an AST guard forbids <code>sys.modules</code> surgery in that file.</p>
+  <p><strong>Also caught:</strong> <code>str.isdigit()</code> accepted unicode digits, so
+  <code>"９１００"</code> silently opened port 9100 and <code>"²"</code> crashed worker startup
+  — "a typo cannot open a port" was false as written; the ledger Done-stamps landed on two
+  unrelated rows sharing the same TD ids, falsely closing two other debts; the base-derivation
+  reproduction command was not replayable on a push pipeline and its test was tautological
+  (every case used <code>pipeline_source="web"</code>); the diagnostic printed "Nothing to do"
+  while 20 live sessions are refused by the metadata gate; and the truth table's TLS column was
+  never asserted despite the commit claiming both decisions were pinned.</p>
+  <p><strong>Evidence:</strong> 49 environment values through the real module-level guard with
+  dev auth requested and the TLS flag on — enabled only for unset plus
+  development/dev/local/test, bypass only for <code>ci</code>, and every typo, empty value and
+  unicode look-alike refused. Real-PostgreSQL check of the <code>list_sessions</code> join:
+  identical row counts and ordering across five filter shapes, the catalog primary key makes it
+  1:0..1, owner and tenant filters still bind to the sessions table, and
+  <code>policy_outcome</code> performs no query. Twelve real paths through the manifest before
+  versus after: zero required jobs lost, the union is additive. Both charts rendered exactly as
+  <code>render-helm.sh</code> and <code>deploy-prod.sh</code> do.</p>
+  <p><strong>Residual risk recorded:</strong> nothing was exercised through the cluster (the
+  pods still run the pre-batch image); the real Ant range-picker cleanup cannot be verified
+  without the portal; <code>start_http_server</code> binds 0.0.0.0 and there is no NetworkPolicy
+  in-repo for it; and TD-0142, a pre-existing dev-default gate, blocks a full
+  <code>render-helm.sh</code> run today.</p>
+</section>
+</main>
+<script>
+document.getElementById('theme').addEventListener('click', () => {
+  document.documentElement.classList.toggle('dark');
+  localStorage.setItem('mr394-sdd-theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+});
+</script>
+</body>
+</html>

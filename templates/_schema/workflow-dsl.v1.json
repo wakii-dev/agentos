@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ho-agentops/dsl/v1.json",
+  "title": "AgentOps Workflow DSL v1",
+  "description": "Closed-set schema for workflow drafts authored in the Sprint 14 Workflow Builder. Validated server-side on create/update/publish.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["nodes", "edges"],
+  "properties": {
+    "template_id": { "type": "string", "minLength": 1 },
+    "metadata": { "type": "object" },
+    "nodes": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/node" },
+      "minItems": 0
+    },
+    "edges": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/edge" }
+    }
+  },
+  "$defs": {
+    "stepKind": {
+      "description": "Closed enum of step kinds supported by the dry-run engine and the runtime executor. Adding a kind requires (a) a dry-run adapter in builder_dryrun.py and (b) a real executor in services/runtime.",
+      "enum": [
+        "transform",
+        "fetch",
+        "approval",
+        "notify",
+        "mapping",
+        "reconcile",
+        "rules",
+        "report",
+        "action",
+        "detect",
+        "narrative",
+        "sentinel",
+        "evaluator",
+        "dataset_source",
+        "dataset_sink"
+      ]
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "type": { "$ref": "#/$defs/stepKind" },
+        "position": {
+          "type": "object",
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" }
+          }
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "label": { "type": "string" },
+            "stepType": { "$ref": "#/$defs/stepKind" }
+          }
+        }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "id": { "type": "string" },
+        "source": { "type": "string", "minLength": 1 },
+        "target": { "type": "string", "minLength": 1 }
+      },
+      "required": ["source", "target"]
+    }
+  }
+}

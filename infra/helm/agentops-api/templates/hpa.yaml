@@ -1,0 +1,40 @@
+{{- if .Values.hpa.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    app: {{ .Release.Name }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ .Release.Name }}
+  minReplicas: {{ .Values.hpa.minReplicas }}
+  maxReplicas: {{ .Values.hpa.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.hpa.targetCPUUtilization }}
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.hpa.targetMemoryUtilization }}
+    {{- if and .Values.hpa.customMetric .Values.hpa.customMetric.enabled }}
+    # Opt-in Pods metric (prometheus-adapter required — E1-ops T-8). Scales on
+    # average in-flight concurrency per pod, the truest load signal for the SSE +
+    # LLM path (CPU lags a slow-model wait).
+    - type: Pods
+      pods:
+        metric:
+          name: {{ .Values.hpa.customMetric.name }}
+        target:
+          type: AverageValue
+          averageValue: {{ .Values.hpa.customMetric.averageValue | quote }}
+    {{- end }}
+{{- end }}

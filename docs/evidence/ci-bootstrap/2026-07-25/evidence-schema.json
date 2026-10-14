@@ -1,0 +1,390 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:frt-aix-bo:ci-bootstrap-evidence:v1",
+  "title": "CI assurance bootstrap evidence v1",
+  "description": "Runtime-populated evidence is a CI artifact or out-of-band record and must not be committed under this directory.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "contract_id",
+    "status",
+    "tool",
+    "execution",
+    "range",
+    "immutable_inputs",
+    "selection",
+    "ci_realization",
+    "error"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "contract_id": {"const": "ci-bootstrap-evidence-v1"},
+    "status": {"enum": ["passed", "failed"]},
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "python_version", "git_version"],
+      "properties": {
+        "name": {"const": "assurance-bootstrap"},
+        "version": {"const": "1.0.0"},
+        "python_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+        "git_version": {"type": "string", "pattern": "^git version [0-9A-Za-z.+-]+(?: \\([^\\r\\n]+\\))?$"}
+      }
+    },
+    "execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["command", "exit_code"],
+      "properties": {
+        "command": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string", "minLength": 1, "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"}
+        },
+        "exit_code": {"enum": [0, 2]}
+      }
+    },
+    "range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request", "resolved", "diff"],
+      "properties": {
+        "request": {
+          "oneOf": [
+            {"$ref": "#/$defs/unresolvedRequest"},
+            {"$ref": "#/$defs/resolvedRequest"}
+          ]
+        },
+        "resolved": {
+          "oneOf": [
+            {"type": "null"},
+            {"$ref": "#/$defs/resolvedRange"}
+          ]
+        },
+        "diff": {
+          "oneOf": [
+            {"type": "null"},
+            {"$ref": "#/$defs/diff"}
+          ]
+        }
+      }
+    },
+    "immutable_inputs": {
+      "type": "array",
+      "oneOf": [
+        {"maxItems": 0},
+        {
+          "minItems": 10,
+          "maxItems": 10,
+          "prefixItems": [
+            {"allOf": [{"$ref": "#/$defs/identity"}, {"properties": {"path": {"const": ".gitlab-ci.yml"}}}]},
+            {"allOf": [{"$ref": "#/$defs/identity"}, {"properties": {"path": {"const": "scripts/ci/assurance-manifest.json"}}}]},
+            {"allOf": [{"$ref": "#/$defs/identity"}, {"properties": {"path": {"const": "scripts/ci/assurance_manifest.py"}}}]},
+            {"allOf": [{"$ref": "#/$defs/identity"}, {"properties": {"path": {"const": "scripts/ci/assurance_ci.py"}}}]},
+            {"allOf": [{"$ref": "#/$defs/identity"}, {"properties": {"path": {"const": "scripts/ci/assurance_git.py"}}}]},
+            {"allOf": [{"$ref": "#/$defs/identity"}, {"properties": {"path": {"const": "scripts/ci/assurance_evidence.py"}}}]},
+            {"allOf": [{"$ref": "#/$defs/identity"}, {"properties": {"path": {"const": "scripts/ci/assurance_evidence_contract.py"}}}]},
+            {"allOf": [{"$ref": "#/$defs/identity"}, {"properties": {"path": {"const": "scripts/ci/assurance_bootstrap.py"}}}]},
+            {"allOf": [{"$ref": "#/$defs/identity"}, {"properties": {"path": {"const": "docs/evidence/ci-bootstrap/2026-07-25/evidence-schema.json"}}}]},
+            {"allOf": [{"$ref": "#/$defs/identity"}, {"properties": {"path": {"const": "docs/evidence/ci-bootstrap/2026-07-25/evidence-template.json"}}}]}
+          ],
+          "items": false
+        }
+      ]
+    },
+    "selection": {
+      "oneOf": [
+        {"type": "null"},
+        {"$ref": "#/$defs/selection"}
+      ]
+    },
+    "ci_realization": {
+      "oneOf": [
+        {"type": "null"},
+        {"$ref": "#/$defs/ciRealization"}
+      ]
+    },
+    "error": {
+      "oneOf": [
+        {"type": "null"},
+        {"$ref": "#/$defs/error"}
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"status": {"const": "passed"}}, "required": ["status"]},
+      "then": {
+        "properties": {
+          "execution": {"properties": {"exit_code": {"const": 0}}},
+          "range": {
+            "properties": {
+              "request": {"$ref": "#/$defs/resolvedRequest"},
+              "resolved": {"$ref": "#/$defs/resolvedRange"},
+              "diff": {"$ref": "#/$defs/diff"}
+            }
+          },
+          "immutable_inputs": {"minItems": 10},
+          "selection": {"$ref": "#/$defs/selection"},
+          "ci_realization": {"$ref": "#/$defs/ciRealization"},
+          "error": {"type": "null"}
+        }
+      },
+      "else": {
+        "properties": {
+          "execution": {"properties": {"exit_code": {"const": 2}}},
+          "ci_realization": {"type": "null"},
+          "error": {"$ref": "#/$defs/error"}
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "range": {"properties": {"resolved": {"type": "null"}}, "required": ["resolved"]}
+        }
+      },
+      "then": {
+        "properties": {
+          "range": {
+            "properties": {
+              "request": {"$ref": "#/$defs/unresolvedRequest"},
+              "diff": {"type": "null"}
+            }
+          },
+          "selection": {"type": "null"},
+          "ci_realization": {"type": "null"}
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "range": {"properties": {"diff": {"type": "null"}}, "required": ["diff"]}
+        }
+      },
+      "then": {
+        "properties": {
+          "selection": {"type": "null"},
+          "ci_realization": {"type": "null"}
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "range": {
+            "properties": {
+              "resolved": {
+                "type": "object",
+                "properties": {"object_format": {"const": "sha1"}},
+                "required": ["object_format"]
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "immutable_inputs": {"items": {"properties": {"git_blob_oid": {"$ref": "#/$defs/sha1Oid"}}}}
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "range": {
+            "properties": {
+              "resolved": {
+                "type": "object",
+                "properties": {"object_format": {"const": "sha256"}},
+                "required": ["object_format"]
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "immutable_inputs": {"items": {"properties": {"git_blob_oid": {"$ref": "#/$defs/sha256Oid"}}}}
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "gitOid": {
+      "type": "string",
+      "pattern": "^(?!(?:0{40}|0{64})$)(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+    },
+    "sha1Oid": {"type": "string", "pattern": "^(?!0{40}$)[0-9a-f]{40}$"},
+    "sha256Oid": {"type": "string", "pattern": "^(?!0{64}$)[0-9a-f]{64}$"},
+    "unresolvedRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pipeline_source", "mr_base_sha", "push_base_sha", "manual_base_sha", "head_sha"],
+      "properties": {
+        "pipeline_source": {"type": ["string", "null"], "enum": ["api", "merge_request_event", "pipeline", "push", "schedule", "trigger", "web", null]},
+        "mr_base_sha": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/gitOid"}]},
+        "push_base_sha": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/gitOid"}]},
+        "manual_base_sha": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/gitOid"}]},
+        "head_sha": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/gitOid"}]}
+      }
+    },
+    "resolvedRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pipeline_source", "base_source", "base_sha", "head_sha"],
+      "properties": {
+        "pipeline_source": {"enum": ["api", "merge_request_event", "pipeline", "push", "schedule", "trigger", "web"]},
+        "base_source": {"enum": ["CI_MERGE_REQUEST_DIFF_BASE_SHA", "CI_COMMIT_BEFORE_SHA", "ASSURANCE_BASE_SHA"]},
+        "base_sha": {"$ref": "#/$defs/gitOid"},
+        "head_sha": {"$ref": "#/$defs/gitOid"}
+      }
+    },
+    "resolvedRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pipeline_source", "base_source", "base_sha", "head_sha", "object_format"],
+      "properties": {
+        "pipeline_source": {"enum": ["api", "merge_request_event", "pipeline", "push", "schedule", "trigger", "web"]},
+        "base_source": {"enum": ["CI_MERGE_REQUEST_DIFF_BASE_SHA", "CI_COMMIT_BEFORE_SHA", "ASSURANCE_BASE_SHA"]},
+        "base_sha": {"$ref": "#/$defs/gitOid"},
+        "head_sha": {"$ref": "#/$defs/gitOid"},
+        "object_format": {"enum": ["sha1", "sha256"]}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"object_format": {"const": "sha1"}}},
+          "then": {"properties": {"base_sha": {"$ref": "#/$defs/sha1Oid"}, "head_sha": {"$ref": "#/$defs/sha1Oid"}}},
+          "else": {"properties": {"base_sha": {"$ref": "#/$defs/sha256Oid"}, "head_sha": {"$ref": "#/$defs/sha256Oid"}}}
+        },
+        {
+          "if": {"properties": {"pipeline_source": {"const": "merge_request_event"}}},
+          "then": {"properties": {"base_source": {"const": "CI_MERGE_REQUEST_DIFF_BASE_SHA"}}}
+        },
+        {
+          "if": {"properties": {"pipeline_source": {"const": "push"}}},
+          "then": {"properties": {"base_source": {"const": "CI_COMMIT_BEFORE_SHA"}}}
+        },
+        {
+          "if": {"properties": {"pipeline_source": {"enum": ["api", "pipeline", "schedule", "trigger", "web"]}}},
+          "then": {"properties": {"base_source": {"const": "ASSURANCE_BASE_SHA"}}}
+        }
+      ]
+    },
+    "diff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["command", "path_transport", "changed_paths"],
+      "properties": {
+        "command": {
+          "type": "array",
+          "minItems": 10,
+          "maxItems": 10,
+          "prefixItems": [
+            {"const": "git"},
+            {"const": "diff"},
+            {"const": "--name-only"},
+            {"const": "--no-renames"},
+            {"const": "--no-ext-diff"},
+            {"const": "--no-textconv"},
+            {"const": "-z"},
+            {"$ref": "#/$defs/gitOid"},
+            {"$ref": "#/$defs/gitOid"},
+            {"const": "--"}
+          ],
+          "items": false
+        },
+        "path_transport": {"const": "NUL-terminated UTF-8; --no-renames"},
+        "changed_paths": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"}
+        }
+      }
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "size_bytes", "sha256", "git_blob_oid", "git_mode"],
+      "properties": {
+        "path": {"type": "string", "minLength": 1},
+        "size_bytes": {"type": "integer", "minimum": 0},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "git_blob_oid": {"$ref": "#/$defs/gitOid"},
+        "git_mode": {"enum": ["100644", "100755"]}
+      }
+    },
+    "pathEvaluation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "primary_classes", "docs_candidate", "contributes_requirements"],
+      "properties": {
+        "path": {"type": "string", "minLength": 1},
+        "primary_classes": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "docs_candidate": {"type": "boolean"},
+        "contributes_requirements": {"type": "boolean"}
+      }
+    },
+    "selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok", "schema_version", "manifest_id", "changed_paths", "path_evaluations", "selected_path_classes", "docs_fallback_applied", "required_jobs", "required_evidence"],
+      "properties": {
+        "ok": {"const": true},
+        "schema_version": {"const": 1},
+        "manifest_id": {"const": "repository-assurance-v1"},
+        "changed_paths": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "path_evaluations": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/pathEvaluation"}},
+        "selected_path_classes": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "docs_fallback_applied": {"type": "boolean"},
+        "required_jobs": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "required_evidence": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "type", "description"],
+            "properties": {
+              "id": {"type": "string", "minLength": 1},
+              "type": {"const": "non_job"},
+              "description": {"type": "string", "minLength": 1}
+            }
+          }
+        }
+      },
+      "anyOf": [
+        {"properties": {"required_jobs": {"minItems": 1}}},
+        {"properties": {"required_evidence": {"minItems": 1}}}
+      ]
+    },
+    "ciRealization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok", "validation", "execution_policy", "bootstrap_job", "bootstrap_stage", "shared_rule_template", "required_job_count", "required_jobs_validated", "all_manifest_jobs_validated"],
+      "properties": {
+        "ok": {"const": true},
+        "validation": {"const": "manifest-driven-unconditional-opt-in-v1"},
+        "execution_policy": {"const": "all_manifest_jobs_run_when_RUN_CI_true"},
+        "bootstrap_job": {"const": "assurance-bootstrap"},
+        "bootstrap_stage": {"const": "assurance-bootstrap"},
+        "shared_rule_template": {"const": ".assurance-required"},
+        "required_job_count": {"type": "integer", "minimum": 1},
+        "required_jobs_validated": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "all_manifest_jobs_validated": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+      }
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": {"enum": ["assurance_manifest_contract", "ci_realization_contract", "git_range_contract", "local_io_contract"]},
+        "message": {"type": "string", "minLength": 1, "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"}
+      }
+    }
+  }
+}

@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Plan — RunNew UX/UI Fix (finance.tax_reconciliation.v2)</title>
+<style>
+  :root {
+    --bg: #fbfbfd; --paper: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #d2d2d7; --line-soft: #ececef; --accent: #0071e3;
+    --accent-soft: #f0f7ff; --ok: #248a3d; --warn: #b25000; --err: #c42b1c;
+    --code-bg: #f5f5f7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#000; --paper:#1c1c1e; --ink:#f5f5f7; --muted:#98989d; --line:#3a3a3c; --line-soft:#2c2c2e; --accent:#0a84ff; --accent-soft:#0b2545; --code-bg:#2c2c2e; }
+  }
+  * { box-sizing: border-box; }
+  html,body { margin:0; padding:0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--ink);
+    line-height: 1.55; font-size: 16px; -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 920px; margin: 0 auto; padding: 56px 24px 96px; }
+  h1 { font-size: 36px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 8px; }
+  h2 { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; margin: 40px 0 12px; }
+  h3 { font-size: 17px; font-weight: 600; margin: 24px 0 8px; }
+  p, li { color: var(--ink); }
+  .lead { color: var(--muted); font-size: 17px; margin: 0 0 32px; }
+  .meta { display:flex; gap:16px; flex-wrap:wrap; color: var(--muted); font-size: 13px; margin-bottom: 32px; }
+  .meta span { background: var(--paper); border:1px solid var(--line-soft); padding: 4px 10px; border-radius: 999px; }
+  .card {
+    background: var(--paper); border: 1px solid var(--line-soft);
+    border-radius: 14px; padding: 20px 24px; margin: 16px 0;
+  }
+  .card.accent { border-color: var(--accent); background: var(--accent-soft); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 4px; font-size: 13px; font-family: "SF Mono", "JetBrains Mono", Menlo, monospace; }
+  pre {
+    background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto;
+    font-size: 13px; line-height: 1.5; font-family: "SF Mono", "JetBrains Mono", Menlo, monospace;
+  }
+  ul, ol { padding-left: 22px; }
+  li { margin: 6px 0; }
+  .pill { display:inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .pill.p0 { background: rgba(196,43,28,.12); color: var(--err); }
+  .pill.p1 { background: rgba(178,80,0,.12); color: var(--warn); }
+  .pill.p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .pill.ok { background: rgba(36,138,61,.12); color: var(--ok); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } }
+  hr { border: none; border-top: 1px solid var(--line-soft); margin: 32px 0; }
+  .check { color: var(--ok); }
+  .cross { color: var(--err); }
+</style>
+</head>
+<body>
+<main>
+
+<h1>RunNew UX/UI Fix</h1>
+<p class="lead">Sửa toàn diện trang <code>/templates/finance.tax_reconciliation.v2/run</code> (file <code>services/ui/src/pages-next/RunNew.tsx</code>) theo 7 vấn đề user báo. Mục tiêu: trang chạy phải trực quan, không lộ chi tiết kỹ thuật (session keys), Live mode là mặc định, file upload chỉ xuất hiện khi cần.</p>
+
+<div style="border:1px solid #1e8e3e; border-left:5px solid #1e8e3e; background:rgba(30,142,62,.08); border-radius:10px; padding:14px 18px; margin:18px 0; font-size:14.5px;">
+  <strong>W3.2 disposition — ✅ COMPLETE · 2026-05-20</strong><br />
+  RunNew UX overhaul shipped at SHA <code>d299323</code>; covers all 7 issues from senior review (session keys hidden, Live mode default, conditional file upload, etc.).<br />
+  <strong>Active reference:</strong> <code>docs/conventions/ux-design-system.md</code> (spacing/motion tokens, dialog patterns) + <code>docs/conventions/frontend-architecture.md</code> (page-component split, query/mutation patterns).<br />
+  <strong>Pillar:</strong> <a href="../roadmap/pillars/03-frontend-and-ux.html">03 · Frontend &amp; UX</a> §6 "Recently completed (archived 2026-05-20)".<br />
+  Archived under <code>docs/plans/_archive/hot-work/</code>. Original plan content preserved below verbatim for history.
+</div>
+
+<div class="meta">
+  <span>Owner: Frontend / UX</span>
+  <span>Page: <code>pages-next/RunNew.tsx</code></span>
+  <span>Template: <code>finance.tax_reconciliation.v2</code></span>
+  <span>Flag: <code>VITE_AGENTOPS_UI_NEXT=true</code> (active)</span>
+  <span>Date: 2026-05-19</span>
+</div>
+
+<h2>1. Vấn đề người dùng phản ánh</h2>
+<table>
+  <thead>
+    <tr><th>#</th><th>Vấn đề</th><th>Severity</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>1</td><td>Form đang dùng <strong>key</strong> (<code>tu_ngay</code>, <code>chain</code>, <code>cqt_files</code>) làm label → không đọc được tiếng Việt.</td><td><span class="pill p1">P1</span></td></tr>
+    <tr><td>2</td><td>Trường ngày là input text — phải có <strong>datetime picker với lịch</strong>.</td><td><span class="pill p1">P1</span></td></tr>
+    <tr><td>3</td><td>Hàng loạt input session key (<code>session_key</code>, <code>cqt_session_key</code>, <code>cqt_session_keys</code>, <code>bi_session_key</code>, <code>einvoice_session_key</code>) lộ ra cho user nhập tay — vô dụng. Phải resolve từ <code>/sessions</code> đã login.</td><td><span class="pill p0">P0</span></td></tr>
+    <tr><td>4</td><td><strong>Live mode</strong> phải <strong>lên trên</strong> form, default <code>true</code>, hiển thị danh sách session đang sống. Nếu thiếu/expired → message + link sang <code>/sessions</code>.</td><td><span class="pill p0">P0</span></td></tr>
+    <tr><td>5</td><td><code>date_range</code> object input — không có ý nghĩa với user. Bỏ khỏi form (derive server-side hoặc submit-side từ <code>tu_ngay</code>/<code>den_ngay</code>).</td><td><span class="pill p1">P1</span></td></tr>
+    <tr><td>6</td><td>Khi Live mode = on: <strong>không yêu cầu attach file</strong>. Hệ thống sẽ live download.</td><td><span class="pill p0">P0</span></td></tr>
+    <tr><td>7</td><td>UI hiện không khớp framework/prototype (<code>docs/prototypes/run-new.html</code>) — dùng <code>&lt;select&gt;</code> thuần, label thô, thiếu spacing/typography đúng tokens.</td><td><span class="pill p1">P1</span></td></tr>
+  </tbody>
+</table>
+
+<h2>2. Phạm vi (In / Out of scope)</h2>
+<div class="grid2">
+  <div class="card">
+    <h3 style="margin-top:0;">✅ In scope</h3>
+    <ul>
+      <li>Refactor <code>services/ui/src/pages-next/RunNew.tsx</code> theo 7 yêu cầu.</li>
+      <li>Cải tiến <code>components/composite/DatePicker.tsx</code> — thêm calendar popup (react-day-picker hoặc tương đương).</li>
+      <li>Bổ sung label friendly mapping cho các template input (vi/en).</li>
+      <li>Auto-resolve session keys ở submit time từ <code>/sessions</code> API (như legacy <code>pages/RunNew.jsx</code> đã làm).</li>
+      <li>Conditional flow: Live mode → skip file upload + column mapping steps. Upload mode → giữ 4-step wizard hiện tại.</li>
+      <li>i18n keys mới (vi.json + en.json) cho tất cả label, message.</li>
+      <li>Vitest cho component RunNew (mock <code>/workflows/:id</code>, <code>/sessions</code>, <code>/runs</code>).</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0;">❌ Out of scope</h3>
+    <ul>
+      <li>Backend / API changes — dùng nguyên contract hiện tại (<code>POST /runs</code>, <code>GET /sessions</code>, <code>GET /workflows/:id</code>).</li>
+      <li>Template JSON schema thay đổi — vẫn giữ inputs cũ; chỉ ẩn ở UI.</li>
+      <li>Sessions page redesign (chỉ link tới).</li>
+      <li>Mapping matcher / Preview redesign — giữ nguyên.</li>
+      <li>Browser-side session capture flow.</li>
+    </ul>
+  </div>
+</div>
+
+<h2>3. Thiết kế UX (theo prototype)</h2>
+
+<h3>3.1 Layout mới (Wizard 4 bước → 3 bước khi live)</h3>
+<pre>┌── Header: Chạy: [Tên workflow]
+│   Mô tả workflow
+│
+├── 🌐 Live mode toggle (TOP, default ON)
+│   ┌─ Banner: "Đang dùng dữ liệu live từ cổng. Tiết kiệm thời gian."
+│   ├─ Session readiness table (5 rows: CQT-HNI, CQT-HCM, CQT-DAG, BI, E-Invoice)
+│   │   ✓ Sẵn sàng (còn N ngày)  hoặc  ✗ Hết hạn — [Đăng nhập lại →]
+│   └─ Toggle: "Tải file thủ công thay vì live" (advanced fallback)
+│
+├── Wizard
+│   Step 1: Tham số (Từ ngày · Đến ngày · Chi nhánh)
+│   Step 2: [LIVE]   Bỏ qua — hiển thị "Hệ thống sẽ tự lấy file"
+│           [UPLOAD] Tải file CQT + BI
+│   Step 3: [LIVE]   Bỏ qua mapping (hệ thống dùng default)
+│           [UPLOAD] Mapping cột
+│   Step 4: Xác nhận & chạy</pre>
+
+<h3>3.2 Friendly label mapping (vi)</h3>
+<table>
+  <thead><tr><th>Key</th><th>Label vi</th><th>Hint vi</th></tr></thead>
+  <tbody>
+    <tr><td><code>chain</code></td><td>Chuỗi cửa hàng</td><td>FPT Shop hoặc Long Châu</td></tr>
+    <tr><td><code>tu_ngay</code></td><td>Từ ngày</td><td>Ngày bắt đầu kỳ đối soát (dd/MM/yyyy)</td></tr>
+    <tr><td><code>den_ngay</code></td><td>Đến ngày</td><td>Ngày kết thúc kỳ đối soát (dd/MM/yyyy)</td></tr>
+    <tr><td><code>cqt_files</code></td><td>File CQT</td><td>File hoá đơn từ cổng CQT (.xlsx)</td></tr>
+    <tr><td><code>bi_file</code></td><td>File BI</td><td>File BI nội bộ (.csv UTF-16 tab-separated)</td></tr>
+  </tbody>
+</table>
+<p>Các key <code>session_key</code>, <code>cqt_session_key</code>, <code>cqt_session_keys</code>, <code>bi_session_key</code>, <code>einvoice_session_key</code>, <code>date_range</code>, <code>column_map</code> — <strong>ẩn khỏi UI</strong>, resolve hoặc compose ngầm.</p>
+
+<h3>3.3 Live mode session resolver (logic)</h3>
+<pre>onSubmit / onLiveModeOn():
+  sessions = await /api/sessions
+  required = [
+    {sys: "cqt_portal", entity: "HNI"},
+    {sys: "cqt_portal", entity: "HCM"},
+    {sys: "cqt_portal", entity: "DAG"},
+    {sys: "bi_report",  entity: null},
+    {sys: "einvoice",   entity: null},
+  ]
+  alive = required.map(r =>
+    sessions.find(s =>
+      s.source_system === r.sys
+      && (r.entity === null || s.entity === r.entity)
+      && s.status === "captured"
+      && (s.expires_in_days ?? Infinity) > 0
+    )
+  )
+  if some alive == null:
+    show error banner + button "Đăng nhập tại Sessions →" linking to /sessions
+    block submit
+  else:
+    runInputs.live_mode = true
+    runInputs.cqt_session_keys = alive[0..2].map(s => s.session_id || s.key)
+    runInputs.bi_session_key   = alive[3].session_id || alive[3].key
+    runInputs.einvoice_session_key = alive[4].session_id || alive[4].key
+    runInputs.date_range = { from: tu_ngay, to: den_ngay }  // derived</pre>
+
+<h3>3.4 DatePicker với calendar</h3>
+<p>Chuyển từ plain text input sang calendar popup. Lựa chọn:</p>
+<ul>
+  <li><strong>react-day-picker v9.x</strong> — chuẩn shadcn, accessible, locale vi sẵn, ~20kb. <span class="pill ok">RECOMMENDED</span></li>
+  <li>Native <code>&lt;input type="date"&gt;</code> — không có lịch tuỳ biến, format UI khác nhau theo browser. <span class="pill p2">REJECT</span></li>
+  <li>Custom calendar — over-engineering. <span class="pill p2">REJECT</span></li>
+</ul>
+<p><strong>Quyết định</strong>: thêm dependency <code>react-day-picker@^9</code> + <code>date-fns@^4</code>. Thiết kế component <code>DatePicker</code> hiển thị input dd/MM/yyyy + popup calendar (Popover từ Radix). Verify version + API qua Context7 trong implementation phase.</p>
+
+<h2>4. File changes (dự kiến)</h2>
+<table>
+  <thead><tr><th>File</th><th>Thay đổi</th></tr></thead>
+  <tbody>
+    <tr><td><code>services/ui/src/pages-next/RunNew.tsx</code></td><td>Refactor toàn bộ render: live-first toggle, session readiness panel, friendly labels, conditional steps, hide internal keys.</td></tr>
+    <tr><td><code>services/ui/src/components/composite/DatePicker.tsx</code></td><td>Upgrade: integrate react-day-picker calendar popup, locale vi, dd/MM/yyyy display.</td></tr>
+    <tr><td><code>services/ui/src/components/ui/popover.tsx</code></td><td><strong>NEW</strong> — shadcn Popover wrapper (Radix) cho DatePicker.</td></tr>
+    <tr><td><code>services/ui/src/components/ui/calendar.tsx</code></td><td><strong>NEW</strong> — shadcn Calendar wrapper (react-day-picker).</td></tr>
+    <tr><td><code>services/ui/src/i18n/vi.json</code> + <code>en.json</code></td><td>Add keys: <code>runNew.*</code> (title/labels/hints/live mode/session readiness messages).</td></tr>
+    <tr><td><code>services/ui/package.json</code></td><td>Add <code>react-day-picker@^9</code>, <code>date-fns@^4</code>, <code>@radix-ui/react-popover</code>.</td></tr>
+    <tr><td><code>services/ui/src/__tests__/RunNew.next.test.tsx</code></td><td><strong>NEW</strong> — vitest cho pages-next/RunNew.tsx (mock workflow + sessions; assert live default, session readiness, conditional steps, label rendering, calendar opens).</td></tr>
+    <tr><td><code>docs/design/run-new-ux-fix-sdd.html</code></td><td><strong>NEW</strong> — SDD song song với code (workflow rule).</td></tr>
+  </tbody>
+</table>
+
+<h2>5. Acceptance Criteria</h2>
+<table>
+  <thead><tr><th>#</th><th>Criteria</th><th>Verify</th></tr></thead>
+  <tbody>
+    <tr><td>AC1</td><td>Tất cả input có label tiếng Việt friendly (không lộ raw key).</td><td>vitest + manual.</td></tr>
+    <tr><td>AC2</td><td>Click vào ô ngày mở calendar popup; chọn ngày → input update dd/MM/yyyy.</td><td>vitest (open + select); manual.</td></tr>
+    <tr><td>AC3</td><td>Form không có ô input cho 5 session key + <code>date_range</code> + <code>column_map</code>.</td><td>vitest <code>queryByLabelText</code> assertions.</td></tr>
+    <tr><td>AC4</td><td>Vào trang lần đầu, Live mode toggle = ON; có panel "Phiên đăng nhập sẵn sàng" (5 rows).</td><td>vitest snapshot + manual.</td></tr>
+    <tr><td>AC5</td><td>Khi 1+ session expired/missing → banner đỏ + button "Đăng nhập tại Sessions" → <code>navigate("/sessions")</code>; submit bị block.</td><td>vitest mock 1 session expired, click submit, assert toast/error + no /runs call.</td></tr>
+    <tr><td>AC6</td><td>Khi Live mode = ON: wizard chỉ có 2 step (Tham số → Xác nhận); không yêu cầu file.</td><td>vitest assert <code>queryByText("Tải lên tệp")</code> = null.</td></tr>
+    <tr><td>AC7</td><td>Khi Live mode = OFF (toggle off): wizard 4 step như cũ (Tham số → Tệp → Mapping → Xác nhận).</td><td>vitest toggle off, assert all 4 steps render.</td></tr>
+    <tr><td>AC8</td><td>Submit live → POST <code>/runs</code> body chứa <code>live_mode:true</code>, <code>cqt_session_keys</code>, <code>bi_session_key</code>, <code>einvoice_session_key</code>, <code>date_range:{from,to}</code>; KHÔNG chứa <code>cqt_files</code>/<code>bi_file</code>.</td><td>vitest mock api, assert payload.</td></tr>
+    <tr><td>AC9</td><td>Submit upload → POST <code>/runs</code> body chứa <code>cqt_files</code>, <code>bi_file</code>, <code>column_map</code>, <code>live_mode:false</code>.</td><td>vitest.</td></tr>
+    <tr><td>AC10</td><td>Style align với prototype <code>docs/prototypes/run-new.html</code>: dùng Card/Button/Wizard từ <code>components/ui</code>; không có inline <code>style={{}}</code> raw color; tokens (bg/paper/ink/muted/accent) đúng.</td><td>code review.</td></tr>
+    <tr><td>AC11</td><td>Build (<code>npm run build</code>) pass; tests (<code>npm test</code>) pass; existing tests không bị regress.</td><td>CI / local.</td></tr>
+  </tbody>
+</table>
+
+<h2>6. Implementation strategy</h2>
+<ol>
+  <li><strong>Tech validation</strong> (Context7): xác nhận react-day-picker v9 latest API, date-fns v4 locale, Radix popover latest. Ghi vào SDD.</li>
+  <li><strong>DAG sub-agents</strong> (parallel):
+    <ul>
+      <li><em>designer</em>: viết SDD HTML <code>docs/design/run-new-ux-fix-sdd.html</code>.</li>
+      <li><em>implementer-ui</em>: install deps, code DatePicker + Popover + Calendar + RunNew + i18n.</li>
+      <li><em>implementer-tests</em>: vitest spec covering AC1–AC10.</li>
+    </ul>
+  </li>
+  <li><strong>Consolidate</strong>: <code>npm test</code> + <code>npm run build</code>; check 11 ACs từng item.</li>
+  <li><strong>Senior review</strong>: read plan + diff + run review loop until 0 [P0]–[P3].</li>
+</ol>
+
+<h2>7. Rủi ro &amp; mitigation</h2>
+<table>
+  <thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+  <tbody>
+    <tr><td>react-day-picker v9 có breaking changes API so với v8 docs cũ.</td><td>Verify v9 API qua Context7 trước implement; fallback: dùng v8 nếu không tương thích React 19.</td></tr>
+    <tr><td>Sessions API có thể trả entity ở format khác — UI auto-resolve sai.</td><td>Đọc legacy <code>pages/RunNew.jsx</code> đã hoạt động, mượn logic auto-resolve. Test với fixture từ <code>/api/sessions</code> response thực.</td></tr>
+    <tr><td>Chuyển Live default = true có thể làm UAT user (đã quen upload) bối rối.</td><td>Banner giải thích rõ: "Đang dùng dữ liệu live. Đổi sang upload thủ công?" + toggle dễ thấy.</td></tr>
+    <tr><td>Hidden inputs <code>date_range</code> / <code>column_map</code> có thể làm backend nhận thiếu dẫn đến runtime fail.</td><td><code>date_range</code>: compose từ <code>tu_ngay</code>/<code>den_ngay</code> on submit. <code>column_map</code>: chỉ submit khi upload mode (giữ nguyên flow cũ).</td></tr>
+  </tbody>
+</table>
+
+<h2>8. Deliverables checklist</h2>
+<ul>
+  <li>[ ] <code>pages-next/RunNew.tsx</code> refactored — 7 issues đã fix.</li>
+  <li>[ ] <code>composite/DatePicker.tsx</code> — calendar popup hoạt động.</li>
+  <li>[ ] <code>components/ui/popover.tsx</code>, <code>components/ui/calendar.tsx</code> — new shadcn wrappers.</li>
+  <li>[ ] <code>i18n/vi.json</code> + <code>en.json</code> — đủ key cho RunNew.</li>
+  <li>[ ] <code>__tests__/RunNew.next.test.tsx</code> — coverage cho AC1–AC10.</li>
+  <li>[ ] <code>docs/design/run-new-ux-fix-sdd.html</code> — SDD.</li>
+  <li>[ ] <code>npm test</code> pass; <code>npm run build</code> pass.</li>
+  <li>[ ] Senior review verdict = APPROVED, scope verdict = COMPLETE, tech freshness verdict = OK.</li>
+</ul>
+
+<hr />
+<p style="color:var(--muted); font-size:13px;">Plan version 1.0 · 2026-05-19. Sau khi user approve, sẽ chuyển sang phase implementation (sub-agent DAG).</p>
+
+</main>
+</body>
+</html>

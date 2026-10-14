@@ -1,0 +1,357 @@
+/**
+ * Typed API layer cho UI-V2 — CHỈ gọi BFF /v2/* (spec R-2). Ngoại lệ: các route
+ * identity `POST /auth/login` + `GET /auth/me` (lấy token / capabilities).
+ * KHÔNG gọi /v1/*, không đụng v1. Kho văn bản (/kb/*) ở `lib/kbApi.ts`.
+ */
+import { call, qs } from "@/lib/http";
+import { setAuthToken, clearAuthToken, authToken, AUTH_USER_KEY } from "@/lib/authToken";
+import type {
+  AnswersAcceptedResponse, AnswersRequest, ApplyFixBody, DeriveResponse, DescribeColumn, DescribeResponse, OutputConfig,
+  DraftListItem, DryRunResponse,
+  LoginResponse,
+  Paginated, PortalCatalogItem, ProbeOutcome, QuestionsResponse, ReconciliationResponse,
+  RecordingColumnsResponse, RecordingDetail, RecordingDetectResult, RecordingParam,
+  RecordingParamsResponse, RecordingStartResponse, RecordingStep, RecordingStreamTicket,
+  FullValidateResult,
+  RunBrief, RunDetail, SampleColumnsResponse, SessionItem, SessionRemediation,
+  StartSessionResponse, TestRunStart, TestRunStatus, User, WorkflowDetail, WorkflowListItem,
+} from "@/lib/types";
+
+export interface ListParams { page?: number; page_size?: number; q?: string }
+
+function uploadFileForm(form: FormData): Promise<Record<string, unknown>> {
+  return call(`/v2/setup/uploads`, { method: "POST", body: form });
+}
+
+export const api = {
+  // ── Auth (identity exception) ──────────────────────────────────────────────
+  async login(username: string, password: string): Promise<LoginResponse> {
+    clearAuthToken();
+    const r = await call<LoginResponse>("/auth/login", { method: "POST", body: { username, password } });
+    setAuthToken(r.access_token);
+    localStorage.setItem(AUTH_USER_KEY, JSON.stringify(r.user));
+    return r;
+  },
+  logout(): void {
+    clearAuthToken();
+  },
+  /**
+   * Hồ sơ + `capabilities` do server tính (identity exception như /auth/login).
+   * Dùng để bật/tắt surface theo permission thay vì so khớp chuỗi role ở FE —
+   * RBAC matrix có thể remap permission trong DB mà không redeploy.
+   */
+  me(): Promise<User> {
+    return call(`/auth/me`);
+  },
+  isAuthed(): boolean {
+    return !!authToken();
+  },
+  currentUser(): User | null {
+    const raw = localStorage.getItem(AUTH_USER_KEY);
+    return raw ? (JSON.parse(raw) as User) : null;
+  },
+
+  // ── Chạy quy trình (workflows) ──────────────────────────────────────────────
+  listWorkflows(params: ListParams = {}): Promise<Paginated<WorkflowListItem>> {
+    return call(`/v2/workflows${qs({ ...params })}`);
+  },
+  getWorkflow(id: string): Promise<WorkflowDetail> {
+    return call(`/v2/workflows/${encodeURIComponent(id)}`);
+  },
+  // v2_run_workflow forward raw start_run (không reshape) → đọc run_id||id phòng thủ.
+  runWorkflow(id: string, inputs: Record<string, unknown> = {}): Promise<{ run_id?: string; id?: string } & Record<string, unknown>> {
+    return call(`/v2/workflows/${encodeURIComponent(id)}/run`, { method: "POST", body: { inputs } });
+  },
+  async uploadRunFile(file: File): Promise<{ key: string | null; filename: string }> {
+    const form = new FormData();
+    form.append("file", file);
+    const result = await uploadFileForm(form);
+    return { key: typeof result.key === "string" ? result.key : null, filename: String(result.filename ?? file.name) };
+  },
+
+  // ── Lịch sử / kết quả chạy (runs) ───────────────────────────────────────────
+  listRuns(params: { page?: number; page_size?: number } = {}): Promise<Paginated<RunBrief>> {
+    return call(`/v2/runs${qs({ ...params })}`);
+  },
+  getRun(id: string): Promise<RunDetail> {
+    return call(`/v2/runs/${encodeURIComponent(id)}`);
+  },
+
+  // ── Trust surface ───────────────────────────────────────────────────────────
+  getReconciliation(
+    id: string,
+    params: { step_id?: string; cursor?: string; page_size?: number; status?: string[] } = {},
+  ): Promise<ReconciliationResponse> {
+    return call(`/v2/runs/${encodeURIComponent(id)}/reconciliation${qs({ ...params })}`);
+  },
+  getQuestions(
+    id: string,
+    params: { status?: string; kind?: string; cursor?: string; page_size?: number } = {},
+  ): Promise<QuestionsResponse> {
+    return call(`/v2/runs/${encodeURIComponent(id)}/questions${qs({ ...params })}`);
+  },
+  postAnswers(id: string, body: AnswersRequest): Promise<AnswersAcceptedResponse> {
+    return call(`/v2/runs/${encodeURIComponent(id)}/answers`, { method: "POST", body });
+  },
+
+  // ── Phiên đăng nhập portal (sessions) ───────────────────────────────────────
+  listSessions(includeRevoked = false): Promise<SessionItem[]> {
+    return call(`/v2/sessions${qs({ include_revoked: includeRevoked })}`);
+  },
+  getSession(id: string): Promise<SessionItem> {
+    return call(`/v2/sessions/${encodeURIComponent(id)}`);
+  },
+  startSession(body: { source_system: string; target_url?: string; entity?: string | null; name?: string }): Promise<StartSessionResponse> {
+    return call(`/v2/sessions/start`, { method: "POST", body });
+  },
+  captureSession(id: string, cookies: unknown): Promise<Record<string, unknown>> {
+    return call(`/v2/sessions/${encodeURIComponent(id)}/capture`, { method: "POST", body: { cookies } });
+  },
+  revokeSession(id: string): Promise<Record<string, unknown>> {
+    return call(`/v2/sessions/${encodeURIComponent(id)}/revoke`, { method: "POST" });
+  },
+  // B1: vé WS chụp browser (bearer ở header; FE gắn ?ticket=).
+  sessionBrowserTicket(id: string): Promise<{ ticket: string; expires_in: number }> {
+    return call(`/v2/sessions/${encodeURIComponent(id)}/browser-ticket`, { method: "POST" });
+  },
+  // B3–B7 actions.
+  probeSession(id: string): Promise<{ ok?: boolean; data?: ProbeOutcome }> {
+    return call(`/v2/sessions/${encodeURIComponent(id)}/probe`, { method: "POST" });
+  },
+  bindSessionAgent(id: string, agent_id: string): Promise<Record<string, unknown>> {
+    return call(`/v2/sessions/${encodeURIComponent(id)}/bind-agent`, { method: "POST", body: { agent_id } });
+  },
+  inheritSessionBindings(id: string, old_session_id: string): Promise<Record<string, unknown>> {
+    return call(`/v2/sessions/${encodeURIComponent(id)}/inherit-from`, { method: "POST", body: { old_session_id } });
+  },
+  transferSessionOwner(id: string, new_owner: string): Promise<Record<string, unknown>> {
+    return call(`/v2/sessions/${encodeURIComponent(id)}/transfer-ownership`, { method: "POST", body: { new_owner } });
+  },
+  renameSession(id: string, name: string): Promise<Record<string, unknown>> {
+    return call(`/v2/sessions/${encodeURIComponent(id)}`, { method: "PATCH", body: { name } });
+  },
+  // B8: remediation lifecycle.
+  getSessionRemediation(remediationId: string): Promise<{ ok?: boolean; data?: SessionRemediation }> {
+    return call(`/v2/session-remediations/${encodeURIComponent(remediationId)}`);
+  },
+  applySessionRemediation(remediationId: string, destination_session_key: string): Promise<{ ok?: boolean; data?: unknown }> {
+    return call(`/v2/session-remediations/${encodeURIComponent(remediationId)}/apply`, { method: "POST", body: { destination_session_key } });
+  },
+  // B9: danh sách cổng (systems) cho màn tạo phiên.
+  portalCatalog(): Promise<PortalCatalogItem[]> {
+    return call(`/v2/portal-catalog`);
+  },
+
+  // ── Tạo quy trình — wizard (setup) ──────────────────────────────────────────
+  // list_drafts trả wrapper {ok, data:[...], page, page_size, total} (KHÔNG phải
+  // {items}) — normalize về Paginated để FE dùng nhất quán.
+  async listDrafts(params: { page?: number; page_size?: number } = {}): Promise<Paginated<DraftListItem>> {
+    const r = await call<{
+      data?: DraftListItem[]; items?: DraftListItem[];
+      page?: number; page_size?: number; total?: number;
+    }>(`/v2/setup/teams${qs({ ...params })}`);
+    const items = r.items ?? r.data ?? [];
+    return { items, page: r.page ?? 1, page_size: r.page_size ?? items.length, total: r.total ?? items.length };
+  },
+  getDraft(id: string): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/teams/${encodeURIComponent(id)}`);
+  },
+  patchDraft(id: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/teams/${encodeURIComponent(id)}`, { method: "PATCH", body });
+  },
+  patchV2Setup(id: string, body: { columns?: DescribeColumn[]; output_config?: OutputConfig; clear_built?: boolean }): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/teams/${encodeURIComponent(id)}/setup-state`, { method: "PATCH", body });
+  },
+  deleteDraft(id: string): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/teams/${encodeURIComponent(id)}`, { method: "DELETE" });
+  },
+  uploadSample(form: FormData): Promise<Record<string, unknown>> {
+    return uploadFileForm(form);
+  },
+  previewUploads(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/uploads/preview`, { method: "POST", body });
+  },
+  runIntake(id: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/teams/${encodeURIComponent(id)}/intake`, { method: "POST", body });
+  },
+  getIntake(id: string): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/teams/${encodeURIComponent(id)}/intake`);
+  },
+  // Bước 2: phát hiện cột từ 1 file mẫu (multipart: file, input_name?, slot_id?).
+  // data.column_formulas có với .xlsx (công thức gốc theo cột).
+  sampleColumns(id: string, form: FormData): Promise<SampleColumnsResponse> {
+    return call(`/v2/setup/teams/${encodeURIComponent(id)}/intake/sample-columns`, { method: "POST", body: form });
+  },
+  // Bước 3: gợi ý khóa ghép giữa 2 file (multipart: left, right).
+  inferJoin(id: string, form: FormData): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/teams/${encodeURIComponent(id)}/intake/infer-join`, { method: "POST", body: form });
+  },
+  // Bước 3: chạy thử + đối chiếu (multipart: files[], expected?, golden_keys, golden_tolerance,
+  // include_clusters). Trả preview.golden.clusters[] + preview.column_formulas_out + formula_warnings.
+  intakeDryRun(id: string, form: FormData): Promise<DryRunResponse> {
+    return call(`/v2/setup/teams/${encodeURIComponent(id)}/intake/dry-run`, { method: "POST", body: form });
+  },
+  propose(id: string, body: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/teams/${encodeURIComponent(id)}/propose`, { method: "POST", body });
+  },
+  // Bước 3.1 (show-me): suy cách tính từng cột TỪ DỮ LIỆU (input + expected) + verify-trên-
+  // expected. Trả Contract-1 (spec portal-v2-setup-from-data §b). Body chỉ định slot đã upload
+  // ở bước 1 (upload_*/portal src key + "expected"); để trống → BFF dùng toàn bộ sample_columns.
+  // Bóc envelope {ok,data} nếu có (BFF compose forward).
+  async deriveFromData(
+    id: string,
+    body: { input_slots?: string[]; expected_slot?: string; locale?: string; intake?: Record<string, unknown> } = {},
+  ): Promise<DeriveResponse> {
+    const r = await call<{ ok?: boolean; error?: string; message_vi?: string; message?: string; data?: DeriveResponse } & Record<string, unknown>>(
+      `/v2/setup/teams/${encodeURIComponent(id)}/derive`, { method: "POST", body },
+    );
+    // Engine trả ok:false ở HTTP 200 (FEATURE_DISABLED / LLM_UNAVAILABLE) → không có `data`.
+    // Ném lỗi để consumer hiện thông báo, tránh render bảng với columns undefined.
+    if (r && r.ok === false) {
+      throw new Error(r.message_vi || r.message || r.error || "Không dựng được cách tính từ dữ liệu.");
+    }
+    return (r.data ?? r) as unknown as DeriveResponse;
+  },
+  // 3.1 (§g.1): mô tả bằng LỜI per cột từ dữ liệu (LLM nhẹ) — KHÔNG formula/verify.
+  async describeColumns(
+    id: string,
+    body: { input_slots?: string[]; expected_slot?: string; locale?: string } = {},
+  ): Promise<DescribeResponse> {
+    const r = await call<{ ok?: boolean; error?: string; message_vi?: string; message?: string; data?: DescribeResponse } & Record<string, unknown>>(
+      `/v2/setup/teams/${encodeURIComponent(id)}/describe-columns`, { method: "POST", body },
+    );
+    if (r && r.ok === false) {
+      throw new Error(r.message_vi || r.message || r.error || "Không mô tả được cột từ dữ liệu.");
+    }
+    return (r.data ?? r) as unknown as DescribeResponse;
+  },
+  // 3.3 (§g.2): sinh đội từ cột đã chốt (LLM nặng) → build + persist + verify.
+  async buildFromColumns(
+    id: string,
+    body: { input_slots?: string[]; expected_slot?: string; locale?: string; columns: DescribeColumn[]; output_config?: OutputConfig },
+  ): Promise<DeriveResponse> {
+    const r = await call<{ ok?: boolean; error?: string; message_vi?: string; message?: string; data?: DeriveResponse } & Record<string, unknown>>(
+      `/v2/setup/teams/${encodeURIComponent(id)}/build-from-columns`, { method: "POST", body },
+    );
+    if (r && r.ok === false) {
+      throw new Error(r.message_vi || r.message || r.error || "Không dựng được đội từ cách tính đã chốt.");
+    }
+    return (r.data ?? r) as unknown as DeriveResponse;
+  },
+  // 3.4 (§h.2): áp dụng gợi ý sửa cho 1 nhóm lệch → engine sửa thẳng intake đã persist
+  // (verify-only, KHÔNG re-infer LLM) → build + verify lại → trả Contract §g.2 (kèm clusters mới).
+  async applyFix(id: string, body: ApplyFixBody): Promise<DeriveResponse> {
+    const r = await call<{ ok?: boolean; error?: string; message_vi?: string; message?: string; data?: DeriveResponse } & Record<string, unknown>>(
+      `/v2/setup/teams/${encodeURIComponent(id)}/apply-fix`, { method: "POST", body },
+    );
+    if (r && r.ok === false) {
+      throw new Error(r.message_vi || r.message || r.error || "Không áp dụng được gợi ý sửa.");
+    }
+    return (r.data ?? r) as unknown as DeriveResponse;
+  },
+  // §k.1: kiểm chứng TOÀN BỘ data (async). Start (idempotent) → poll.
+  async fullValidateStart(id: string): Promise<FullValidateResult> {
+    const r = await call<{ ok?: boolean; error?: string; message_vi?: string; data?: FullValidateResult } & Record<string, unknown>>(
+      `/v2/setup/teams/${encodeURIComponent(id)}/full-validate`, { method: "POST" },
+    );
+    if (r && r.ok === false) {
+      throw new Error(r.message_vi || r.error || "Không bắt đầu được kiểm chứng toàn bộ.");
+    }
+    return (r.data ?? r) as unknown as FullValidateResult;
+  },
+  async getFullValidate(id: string): Promise<FullValidateResult> {
+    const r = await call<{ ok?: boolean; data?: FullValidateResult } & Record<string, unknown>>(
+      `/v2/setup/teams/${encodeURIComponent(id)}/full-validate`,
+    );
+    return (r.data ?? r) as unknown as FullValidateResult;
+  },
+  confirmIntake(id: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/teams/${encodeURIComponent(id)}/intake/confirm`, { method: "POST", body });
+  },
+  trial(id: string, body: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/teams/${encodeURIComponent(id)}/trial`, { method: "POST", body });
+  },
+  validateTeam(id: string): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/teams/${encodeURIComponent(id)}/validate`, { method: "POST" });
+  },
+  activate(id: string, body: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/teams/${encodeURIComponent(id)}/activate`, { method: "POST", body });
+  },
+  createSchedule(wfId: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/workflows/${encodeURIComponent(wfId)}/schedule`, { method: "POST", body });
+  },
+  updateSchedule(wfId: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/workflows/${encodeURIComponent(wfId)}/schedule`, { method: "PUT", body });
+  },
+  previewScheduleDates(wfId: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/workflows/${encodeURIComponent(wfId)}/schedule/preview-dates`, { method: "POST", body });
+  },
+
+  // ── Tạo mới (C — OQ-7): entry from-requirement + refine ─────────────────────
+  fromRequirement(form: FormData): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/teams/from-requirement`, { method: "POST", body: form });
+  },
+  refineTeam(id: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/teams/${encodeURIComponent(id)}/refine`, { method: "POST", body });
+  },
+
+  // ── Record (T-11 — dạy portal): lifecycle + live-view ticket + test-run ──────
+  async recordingStart(agentId: string, body: { target_url: string; success_pattern?: string | null; session_ref?: string | null; team_session_id?: string | null; source_key?: string | null }): Promise<RecordingStartResponse> {
+    // Luồng provisional trả envelope {ok,data:{recording_id,source_key,ws_url}}; luồng cũ
+    // trả phẳng. Bóc data nếu có để consumer đọc recording_id/ws_url ở top-level nhất quán.
+    const r = await call<Record<string, unknown>>(`/v2/setup/agents/${encodeURIComponent(agentId)}/recordings/start`, { method: "POST", body });
+    return (r.data ?? r) as unknown as RecordingStartResponse;
+  },
+  recordingStop(agentId: string, recordingId: string): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/agents/${encodeURIComponent(agentId)}/recordings/${encodeURIComponent(recordingId)}/stop`, { method: "POST" });
+  },
+  recordingDiscard(agentId: string, recordingId: string): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/agents/${encodeURIComponent(agentId)}/recordings/${encodeURIComponent(recordingId)}/discard`, { method: "POST" });
+  },
+  // Các route recording (provisional) trả envelope {ok,data} — bóc data để consumer đọc
+  // field ở top-level nhất quán ((r.data ?? r) an toàn cho cả shape phẳng cũ).
+  async recordingStreamTicket(agentId: string, recordingId: string): Promise<RecordingStreamTicket> {
+    const r = await call<Record<string, unknown>>(`/v2/setup/agents/${encodeURIComponent(agentId)}/recordings/${encodeURIComponent(recordingId)}/stream-ticket`, { method: "POST" });
+    return (r.data ?? r) as unknown as RecordingStreamTicket;
+  },
+  async recordingGet(agentId: string, recordingId: string): Promise<RecordingDetail> {
+    const r = await call<Record<string, unknown>>(`/v2/setup/agents/${encodeURIComponent(agentId)}/recordings/${encodeURIComponent(recordingId)}`);
+    return (r.data ?? r) as unknown as RecordingDetail;
+  },
+  async recordingTestRun(agentId: string, recordingId: string, body: { dynamic_params: Record<string, string>; session_id?: string | null }): Promise<TestRunStart> {
+    const r = await call<Record<string, unknown>>(`/v2/setup/agents/${encodeURIComponent(agentId)}/recordings/${encodeURIComponent(recordingId)}/test-run`, { method: "POST", body });
+    return (r.data ?? r) as unknown as TestRunStart;
+  },
+  async recordingTestRunStatus(agentId: string, recordingId: string, invocationId?: string): Promise<TestRunStatus> {
+    const q = invocationId ? qs({ invocation_id: invocationId }) : "";
+    const r = await call<Record<string, unknown>>(`/v2/setup/agents/${encodeURIComponent(agentId)}/recordings/${encodeURIComponent(recordingId)}/test-run/status${q}`);
+    return (r.data ?? r) as unknown as TestRunStatus;
+  },
+
+  // ── Step 1–2 (nguồn portal): đọc cột từ file tải về (C6) + cấu hình param động (C7) ──
+  // C3 (ghi provisional trước propose) dùng lại recordingStart(sourceKey, {…, team_session_id}).
+  recordingColumns(sessionId: string, recordingId: string, sourceKey?: string): Promise<RecordingColumnsResponse> {
+    // sourceKey → BFF materializes the fetched file as this portal slot's sample +
+    // full-read binding (portal-as-sample), so describe/build/full-validate use it.
+    return call(`/v2/setup/teams/${encodeURIComponent(sessionId)}/recordings/${encodeURIComponent(recordingId)}/columns${qs({ source_key: sourceKey })}`, { method: "POST" });
+  },
+  getRecordingParams(sessionId: string, recordingId: string): Promise<RecordingParamsResponse> {
+    return call(`/v2/setup/teams/${encodeURIComponent(sessionId)}/recordings/${encodeURIComponent(recordingId)}/params`);
+  },
+  setRecordingParams(sessionId: string, recordingId: string, params: RecordingParam[]): Promise<RecordingParamsResponse> {
+    return call(`/v2/setup/teams/${encodeURIComponent(sessionId)}/recordings/${encodeURIComponent(recordingId)}/params`, { method: "POST", body: { params } });
+  },
+  // Sau khi ghi: chạy smart-detection → gợi ý tham số ngày ({{runtime.X}}). Bóc envelope.
+  async recordingDetect(agentId: string, recordingId: string): Promise<RecordingDetectResult> {
+    const r = await call<Record<string, unknown>>(`/v2/setup/agents/${encodeURIComponent(agentId)}/recordings/${encodeURIComponent(recordingId)}/detect`, { method: "POST" });
+    const d = (r.data ?? r) as Record<string, unknown>;
+    return {
+      steps: (d.steps as RecordingStep[]) ?? [],
+      suggestions: (d.suggestions as RecordingDetectResult["suggestions"]) ?? [],
+    };
+  },
+  // Áp dụng gợi ý: lưu recorded_steps đã templatize (literal → {{runtime.param}}).
+  async recordingUpdateSteps(agentId: string, recordingId: string, recorded_steps: RecordingStep[]): Promise<void> {
+    await call(`/v2/setup/agents/${encodeURIComponent(agentId)}/recordings/${encodeURIComponent(recordingId)}`, { method: "PUT", body: { recorded_steps } });
+  },
+};

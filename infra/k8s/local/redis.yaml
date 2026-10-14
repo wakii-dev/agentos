@@ -1,0 +1,99 @@
+# Local serving-tier Redis (sot-closeout Part C / ADR-0031).
+#
+# Backs the unified registry caching layer (services.runtime.sot_cache): a shared,
+# cross-replica L2 cache over the Postgres SoT registries with invalidate-on-write
+# so admin config edits take effect immediately (no 30s staleness). The runtime is
+# FAIL-SAFE: if this pod is absent or unreachable, every read degrades to a direct
+# Postgres read (correct, slower) — so deploying it is a performance/correctness
+# upgrade, never a hard dependency.
+#
+# Lightweight single-pod redis:7-alpine (mirrors the keycloak/temporal local
+# manifests). NOT the heavier clustered chart in infra/helm/bootstrap.
+# Apply: kubectl apply -n ho-agentops-infra -f redis.yaml
+#
+# The api + worker reach it at REDIS_URL =
+#   redis://redis.ho-agentops-infra.svc.cluster.local:6379/0
+# (wired in infra/helm/agentops-{api,worker}/values.yaml).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  labels:
+    app: redis
+spec:
+  progressDeadlineSeconds: 600
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: redis
+  strategy:
+    type: Recreate  # cache is ephemeral; no rolling-surge benefit, avoids 2 PVC-less pods
+  template:
+    metadata:
+      labels:
+        app: redis
+    spec:
+      containers:
+      - name: redis
+        image: redis:7-alpine
+        imagePullPolicy: IfNotPresent
+        # maxmemory + LRU eviction: the cache must never OOM the node; when full it
+        # evicts the least-recently-used key (the SoT in Postgres is authoritative,
+        # so an evicted entry just reloads on the next read — fail-safe).
+        args:
+          - "--maxmemory"
+          - "256mb"
+          - "--maxmemory-policy"
+          - "allkeys-lru"
+          - "--save"
+          - ""              # disable RDB snapshots — pure cache, no durability needed
+          - "--appendonly"
+          - "no"
+        ports:
+        - containerPort: 6379
+          name: redis
+          protocol: TCP
+        readinessProbe:
+          tcpSocket:
+            port: 6379
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 1
+          failureThreshold: 6
+        livenessProbe:
+          tcpSocket:
+            port: 6379
+          initialDelaySeconds: 15
+          periodSeconds: 10
+          timeoutSeconds: 1
+          failureThreshold: 3
+        resources:
+          limits:
+            memory: 320Mi   # 256mb maxmemory + overhead headroom
+          requests:
+            cpu: 50m
+            memory: 64Mi
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+      dnsPolicy: ClusterFirst
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  labels:
+    app: redis
+spec:
+  ports:
+  - name: redis
+    port: 6379
+    protocol: TCP
+    targetPort: 6379
+  selector:
+    app: redis
+  type: ClusterIP

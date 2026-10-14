@@ -1,0 +1,128 @@
+from __future__ import annotations
+
+from services.api._teams_contract import _contract_issues_for_session, _summarize_contract_issues
+from services.runtime.ai._intake_build_parts import build_report_agent_for
+from services.runtime.ai.report_output_validation import unsupported_report_format_issues
+from services.runtime.ai.team_compose import _deliverables
+from services.runtime.report_delivery.capabilities import supported_formats
+from services.runtime.ai.intake_extractor_mock import mock_extract_intake
+
+
+def _report_spec(fmt: str, *, deliverables: bool = False) -> dict:
+    params = ({"deliverables": [{"channel": "download", "format": fmt}]}
+              if deliverables else {"format": fmt})
+    return {
+        "agent_id": "report_1", "name": "An Xuất Báo Cáo", "archetype": "report",
+        "operations": [{"id": "report_file", "kind": "report", "params": params}],
+    }
+
+
+def test_unknown_report_format_is_preserved_for_user_resolution():
+    spec, _ = build_report_agent_for(
+        {"name": "Báo cáo", "format": "pages"}, "input", index=None,
+    )
+    params = spec["operations"][0]["params"]
+    assert params["deliverables"] == [{
+        "channel": "download", "format": "pages", "filename": "bao_cao.pages",
+    }]
+
+
+def test_natural_excel_label_is_normalized_to_executable_xlsx_contract():
+    spec, _ = build_report_agent_for(
+        {"name": "Báo cáo", "format": "Excel"}, "input", index=None,
+    )
+    assert spec["operations"][0]["params"]["deliverables"] == [{
+        "channel": "download", "format": "xlsx", "filename": "bao_cao.xlsx",
+    }]
+
+
+def test_validator_accepts_known_natural_format_aliases_but_not_unknown_values():
+    assert unsupported_report_format_issues({"agent_specs": [_report_spec("Excel")]}) == []
+    assert unsupported_report_format_issues({"agent_specs": [_report_spec("pages")]})
+
+
+def test_distinct_legacy_binary_formats_are_not_silently_rewritten():
+    from services.runtime.report_delivery.capabilities import normalize_report_format
+
+    assert normalize_report_format("xls") == "xls"
+    assert normalize_report_format("doc") == "doc"
+    assert normalize_report_format(0, default="xlsx") == "0"
+    assert unsupported_report_format_issues({"agent_specs": [_report_spec("xls")]})
+
+
+def test_implicit_extraction_output_defaults_to_inline_text_and_pdf():
+    spec, _ = build_report_agent_for(
+        {"name": "Báo cáo", "implicit_extraction_default": True},
+        "extract_out", index=None, input_type="structured_data",
+    )
+    assert spec["inputs"][0]["type"] == "structured_data"
+    assert spec["operations"][0]["params"] == {
+        "deliverables": [
+            {"channel": "inline", "format": "text"},
+            {"channel": "download", "format": "pdf", "filename": "report.pdf"},
+        ],
+        "language": "vi",
+    }
+
+
+def test_intake_analysis_does_not_invent_output_for_input_pdf():
+    intake = mock_extract_intake("Đọc tài liệu PDF và trích xuất ngày ban hành.")
+    assert intake["output"] == []
+    assert all(source.get("role") != "output" for source in intake["sources"])
+
+
+def test_intake_analysis_preserves_explicit_report_intent():
+    intake = mock_extract_intake("Đọc tài liệu và xuất báo cáo kết quả.")
+    assert len(intake["output"]) == 1
+    assert any(source.get("role") == "output" for source in intake["sources"])
+
+
+def test_analysis_deliverable_preserves_explicit_unsupported_format_and_filename():
+    outputs = _deliverables({"data_sources": [{
+        "name": "Biên bản", "type": "file", "role": "output",
+        "format": "pages", "filename": "bien-ban.pages", "description": "Kết quả",
+    }]})
+    assert outputs == [{
+        "name": "Biên bản", "format": "pages", "filename": "bien-ban.pages",
+        "description": "Kết quả",
+    }]
+
+
+def test_validator_names_agent_requested_and_supported_formats():
+    issue = unsupported_report_format_issues({"agent_specs": [_report_spec("pages")]})[0]
+    assert issue["code"] == "UNSUPPORTED_REPORT_FORMAT"
+    assert issue["agent_id"] == "report_1"
+    assert issue["agent_name"] == "An Xuất Báo Cáo"
+    assert issue["requested_format"] == "pages"
+    assert issue["supported_formats"] == list(supported_formats())
+    assert "Vui lòng sửa config output tại An Xuất Báo Cáo" in issue["message"]
+
+
+def test_validator_reads_multi_deliverables_and_clears_after_supported_edit():
+    session = {"agent_specs": [_report_spec("odt", deliverables=True)]}
+    assert len(unsupported_report_format_issues(session)) == 1
+    session["agent_specs"][0]["operations"][0]["params"]["deliverables"][0]["format"] = "docx"
+    assert unsupported_report_format_issues(session) == []
+
+
+def test_classic_report_alias_stays_unsupported_while_v2_output_normalizes_it():
+    from services.runtime.report_delivery.capabilities import normalize_deliverables, normalize_output_config
+    import pytest
+
+    session = {"agent_specs": [_report_spec("excel")]}
+    assert unsupported_report_format_issues(session)[0]["requested_format"] == "excel"
+    with pytest.raises(ValueError, match="unsupported report format"):
+        normalize_deliverables({"format": "excel"})
+    assert normalize_output_config({"format": "excel", "filename": "sales"}) == {
+        "format": "xlsx", "filename": "sales.xlsx",
+    }
+
+
+def test_contract_summary_blocks_unknown_format_even_when_definition_cannot_build(monkeypatch):
+    from services.api import _teams_contract
+
+    monkeypatch.setattr(_teams_contract, "_build_definition_for_validation", lambda *_: (None, []))
+    issues, definition = _contract_issues_for_session({"agent_specs": [_report_spec("pages")]}, "t")
+    summary = _summarize_contract_issues(issues, definition)
+    assert summary["ok"] is False
+    assert [item["code"] for item in summary["blocking"]] == ["UNSUPPORTED_REPORT_FORMAT"]

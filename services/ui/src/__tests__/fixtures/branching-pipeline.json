@@ -1,0 +1,17 @@
+{
+  "nodes": [
+    { "id": "start", "type": "transform", "position": { "x": 200, "y": 0 }, "data": { "label": "Nhập dữ liệu" } },
+    { "id": "check", "type": "rules", "position": { "x": 200, "y": 120 }, "data": { "label": "Kiểm tra ngưỡng", "condition": "amount > 100000" } },
+    { "id": "approve", "type": "approval", "position": { "x": 100, "y": 240 }, "data": { "label": "Phê duyệt", "approverRole": "finance.approver" } },
+    { "id": "auto", "type": "action", "position": { "x": 300, "y": 240 }, "data": { "label": "Tự động xử lý", "actionType": "api_call" } },
+    { "id": "report", "type": "report", "position": { "x": 200, "y": 360 }, "data": { "label": "Báo cáo", "format": "pdf" }, "customField": "preserved" }
+  ],
+  "edges": [
+    { "id": "e1", "source": "start", "target": "check" },
+    { "id": "e2", "source": "check", "target": "approve", "label": "high_value" },
+    { "id": "e3", "source": "check", "target": "auto", "label": "low_value" },
+    { "id": "e4", "source": "approve", "target": "report" },
+    { "id": "e5", "source": "auto", "target": "report" }
+  ],
+  "metadata": { "version": "1.0", "department": "finance", "tags": ["tax", "reconciliation"] }
+}

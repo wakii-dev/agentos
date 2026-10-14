@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>SDD — Governance policy enforcement (thresholds + quorum)</title>
+<style>
+ :root{--bg:#fbfbfd;--fg:#1d1d1f;--muted:#6e6e73;--line:#e3e3e6;--card:#fff;--accent:#0071e3;--ok:#1d8a4e;--p1:#c93400;--code:#f5f5f7}
+ @media(prefers-color-scheme:dark){:root{--bg:#000;--fg:#f5f5f7;--muted:#98989d;--line:#2a2a2d;--card:#1c1c1e;--code:#1c1c1e;--accent:#2997ff}}
+ *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+ .wrap{max-width:1000px;margin:0 auto;padding:56px 28px 120px}
+ h1{font-size:36px;letter-spacing:-.02em;margin:0 0 6px}h2{font-size:23px;margin:46px 0 12px;padding-top:14px;border-top:1px solid var(--line)}h3{font-size:17px;margin:24px 0 8px}
+ .sub{color:var(--muted);font-size:18px}.meta{color:var(--muted);font-size:13px;margin:14px 0 0}
+ code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:12.5px;background:var(--code);padding:1px 6px;border-radius:5px}
+ pre{background:var(--code);padding:14px 16px;border-radius:10px;overflow:auto;font-size:12.5px;line-height:1.5}
+ table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+ .req{font-weight:700;color:var(--accent)}ul{padding-left:22px}
+ blockquote{margin:12px 0;padding:10px 16px;border-left:3px solid var(--p1);background:var(--code);border-radius:0 10px 10px 0}
+ .gate{font-weight:700;font-size:11px;padding:3px 9px;border-radius:20px;background:#e3f6ec;color:#0f6b39}
+</style></head><body><div class="wrap">
+
+<h1>Governance policy enforcement</h1>
+<p class="sub">Wire the admin governance thresholds into the approval engine — auto-approve / escalate / N-approver quorum</p>
+<p class="meta">slug <code>governance-policy-enforcement</code> · 2026-06-08 · status <span class="gate">APPROVED — decisions locked</span> · follow-up to admin Policies (MR !82)</p>
+
+<blockquote><strong>Why:</strong> <code>GET/POST /admin/policies</code> persists thresholds (auto_approve_below / escalation_threshold / max_approvers) but the executor does NOT consume them (gates only on <code>step.guard</code>/<code>approver_role</code>). This makes them effective.</blockquote>
+
+<h2>Decisions locked</h2>
+<ul>
+  <li><strong>Amount source = declared <code>amount_expr</code></strong> on the approval/governance step (resolved against ctx). No amount → the two amount-thresholds DON'T apply (fail-safe: never auto-approve without a determinable amount). Quorum is amount-independent → always applies.</li>
+  <li><strong>Enforce immediately</strong> for all tenants (no feature flag).</li>
+  <li><strong>Quorum (max_approvers) = build now</strong> — require N distinct approvers.</li>
+</ul>
+
+<h2>Requirements</h2>
+<table>
+<tr><th>ID</th><th>Requirement</th><th>Acceptance</th></tr>
+<tr><td class="req">R-1</td><td>Approval/governance step may declare <code>amount_expr</code>; executor resolves it to a number (or None).</td><td>Both engines parse it; non-numeric/missing → None (no crash).</td></tr>
+<tr><td class="req">R-2</td><td><strong>auto_approve_below</strong>: amount known ∧ threshold&gt;0 ∧ amount &lt; threshold → auto-approve (system), audited with amount+threshold; skip human.</td><td>Run proceeds without human; audit <code>approval.auto_approved_below_threshold</code>.</td></tr>
+<tr><td class="req">R-3</td><td><strong>escalation_threshold</strong>: amount known ∧ threshold&gt;0 ∧ amount ≥ threshold → mark approval <code>escalated=true</code> (visible to approver), still requires human (never auto-approve when escalated).</td><td>Approval payload carries <code>escalated:true</code> + reason; UI shows badge.</td></tr>
+<tr><td class="req">R-4</td><td><strong>Quorum</strong>: an approval needs N = max(1, max_approvers) DISTINCT approvers to become <code>approved</code>; ANY reject is immediately terminal-rejected.</td><td>With N=2: 1st approve → still pending (1/2); 2nd distinct approve → approved + run resumes; same approver twice → still 1/2 (422/no-op on dup).</td></tr>
+<tr><td class="req">R-5</td><td>Run resumes / bus signals ONLY on a terminal decision (quorum-approved or rejected) — never on a partial approve.</td><td>No premature resume; no deadlock (run stays awaiting until terminal).</td></tr>
+<tr><td class="req">R-6</td><td>Fail-safe + audited; both engines (in-process + Temporal) behave identically via shared logic.</td><td>Policy/store fault → conservative (require human, never silent auto-approve); every decision audited.</td></tr>
+<tr><td class="req">R-7</td><td>Demonstrable: wire <code>amount_expr</code> into one finance template so the thresholds visibly act.</td><td>A real run hits auto/escalate per the saved policy.</td></tr>
+</table>
+
+<h2>Design</h2>
+<h3>D-1 · Shared policy eval (no per-engine duplication)</h3>
+<pre>governance_policy_store.evaluate(amount: float | None) -> ApprovalPolicyEffect
+  reads the platform policy (auto_approve_below/escalation_threshold/max_approvers)
+  returns { auto_approve: bool, escalate: bool, required_approvers: int, reason: str }
+  rules (fail-safe):
+    required_approvers = max(1, max_approvers)
+    auto_approve = amount is not None and auto_approve_below>0 and amount < auto_approve_below
+    escalate     = amount is not None and escalation_threshold>0 and amount >= escalation_threshold
+    auto_approve AND escalate cannot both win → escalate takes precedence (safety: high amount never auto-approves)</pre>
+
+<h3>D-2 · Quorum in the store (single source of terminal truth)</h3>
+<ul>
+  <li>Migration: <code>approvals</code> += <code>required_approvers INT NOT NULL DEFAULT 1</code> + <code>signatures_json</code> (list of {approver, decision, at, comment}). Idempotent.</li>
+  <li><code>create_approval(..., required_approvers=1, escalated=False, amount=None)</code> stamps the new fields into payload/columns.</li>
+  <li><strong><code>decide_approval(id, decision, decided_by)</code> becomes quorum-aware</strong> and returns <code>{terminal: bool, status, approvals: k, required: N}</code>:
+    <ul>
+      <li>reject → append signature, status=<code>rejected</code>, <strong>terminal</strong>.</li>
+      <li>approve by a NEW approver → append signature; if distinct-approve count ≥ N → status=<code>approved</code>, <strong>terminal</strong>; else status stays <code>pending</code>, <strong>not terminal</strong> (k/N).</li>
+      <li>approve by an approver who already signed → no-op (idempotent), not terminal (or 409 at API).</li>
+    </ul>
+    Atomic (row lock / single UPDATE on the JSON) to avoid a race double-counting.</li>
+  <li>The API decide endpoint + BOTH engines: signal the bus / resume the run ONLY when <code>terminal</code> is true. Partial approve → API returns 200 <code>{status:"pending", approvals:k, required:N}</code>, no signal.</li>
+</ul>
+
+<h3>D-3 · Enforcement in both engines (before creating the human approval)</h3>
+<pre>amount = resolve(step.amount_expr, ctx)              # None if absent/non-numeric
+eff = governance_policy_store.evaluate(amount)
+if eff.auto_approve and not eff.escalate:
+    create_approval(... required_approvers=1)
+    decide_approval(id, "approved", decided_by="system:policy")   # audited auto_approved_below_threshold
+    proceed (skip human wait)
+else:
+    create_approval(... required_approvers=eff.required_approvers, escalated=eff.escalate, amount=amount)
+    wait for terminal (in-process: bus.wait resumes only on terminal; Temporal: signal loop resumes only on terminal)</pre>
+<ul>
+  <li>In-process: <code>executor_governance.handle_approval</code> / <code>handle_governance_gate</code>.</li>
+  <li>Temporal: <code>workflow.py</code> RunWorkflow approval block — same shared <code>evaluate</code> + <code>create_approval(required_approvers=...)</code>; the workflow signal handler resumes only when the store reports terminal (query the store / pass terminal in the signal).</li>
+</ul>
+
+<h3>D-4 · FE</h3>
+<ul>
+  <li>Approval card / inbox: show quorum progress <code>k/N approved</code> + an <strong>Escalated</strong> badge when <code>escalated</code>. After deciding, if still pending (partial) show "Awaiting N−k more".</li>
+  <li>No change to the decide action shape; the response now may be <code>{status:"pending", approvals, required}</code>.</li>
+</ul>
+
+<h2>Tasks</h2>
+<table>
+<tr><th>#</th><th>Task</th><th>Test</th></tr>
+<tr><td>T1</td><td>amount_expr on the step model + both parsers + schema/validator</td><td>parse + resolve numeric/None</td></tr>
+<tr><td>T2</td><td>governance_policy_store.evaluate(amount) shared helper</td><td>unit: auto/escalate/quorum rules incl. escalate-precedence + fail-safe</td></tr>
+<tr><td>T3</td><td>migration approvals += required_approvers + signatures_json (idempotent); create_approval params; decide_approval quorum + terminal flag (atomic)</td><td>unit: 1/2→pending, 2nd distinct→approved, dup→no-op, reject→terminal</td></tr>
+<tr><td>T4</td><td>API decide endpoint: terminal-gated signal; partial returns {pending,k,N}</td><td>unit: partial no-resume, terminal resumes</td></tr>
+<tr><td>T5</td><td>in-process executor enforcement (auto/escalate/quorum) via shared eval</td><td>unit: auto-approve below, escalate tag, quorum wait</td></tr>
+<tr><td>T6</td><td>Temporal RunWorkflow approval block: same eval + required_approvers + terminal-gated resume + determinism (workflow.patched if needed)</td><td>replay-safe; unit on the eval path</td></tr>
+<tr><td>T7</td><td>FE quorum k/N + Escalated badge</td><td>check:fe; render</td></tr>
+<tr><td>T8</td><td>wire amount_expr into finance.tax_reconciliation.v2 (a real recon amount field)</td><td>live: run hits auto/escalate per policy</td></tr>
+<tr><td>T9</td><td>senior review (adversarial: deadlock / double-signal / off-by-one / dup-approver / race) + §6 + deploy + LIVE quorum round-trip (2 distinct approvers)</td><td>live verify</td></tr>
+</table>
+
+<h2>Verification</h2>
+<ul>
+  <li>Set policy auto_approve_below=X; run with amount&lt;X → auto-approved (no human), audited.</li>
+  <li>amount≥escalation_threshold → approval shows Escalated, requires human.</li>
+  <li>max_approvers=2 → 1st approve pending (1/2), 2nd distinct approve resumes; reject anytime → rejected; same approver twice → no double-count.</li>
+  <li>No-amount step → behaves exactly as today (normal human approval, quorum still applies).</li>
+</ul>
+
+<h2>Open risks</h2>
+<ul>
+  <li><strong>Approval state-machine change is sensitive</strong> — wrong terminal computation can deadlock a run or auto-approve incorrectly. Mitigation: terminal logic centralized in decide_approval (one place), atomic, heavily unit-tested + adversarial senior review + live round-trip.</li>
+  <li>Two engines — shared <code>evaluate</code> + store-level quorum keep them identical; Temporal determinism guarded by the replay test.</li>
+</ul>
+
+<h2>Reviewer Log</h2>
+<p class="meta">(append-only)</p>
+</div></body></html>

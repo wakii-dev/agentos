@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Architecture Board Review - Agent Platform Foundation</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg:#f5f5f7; --paper:#fff; --paper-2:#fafafb;
+      --ink:#1d1d1f; --ink-2:#2c2c2e; --muted:#6e6e73;
+      --line:#d2d2d7; --line-soft:#e5e5ea;
+      --accent:#007a78; --soft:#eaf6f5;
+      --ok:#087443; --ok-bg:#dcfce7;
+      --warn:#a45b00; --warn-bg:#fef3c7;
+      --danger:#b42318; --danger-bg:#fee2e2;
+      --blue:#0a66c2; --blue-bg:#e8f2ff;
+      --shadow:rgba(0,0,0,.05);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg:#111113; --paper:#1c1c1e; --paper-2:#18181a;
+        --ink:#f5f5f7; --ink-2:#e5e5e7; --muted:#a1a1a6;
+        --line:#3a3a3c; --line-soft:#2c2c2e; --shadow:rgba(0,0,0,.45);
+        --soft:#0d2421; --ok-bg:#122a1a; --warn-bg:#3a2913;
+        --danger-bg:#3a1414; --blue-bg:#102235;
+      }
+    }
+    * { box-sizing:border-box; }
+    body {
+      margin:0; background:var(--bg); color:var(--ink); line-height:1.58;
+      font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Segoe UI",sans-serif;
+    }
+    main { max-width:1180px; margin:0 auto; padding:48px 24px 80px; }
+    header, section {
+      background:var(--paper); border:1px solid var(--line); border-radius:18px;
+      padding:30px 32px; margin-bottom:20px; box-shadow:0 18px 60px var(--shadow);
+    }
+    header { padding:42px; }
+    h1 { margin:0 0 14px; font-size:clamp(34px,5vw,58px); line-height:1.08; letter-spacing:0; }
+    h2 { margin:0 0 14px; font-size:25px; line-height:1.18; }
+    h3 { margin:22px 0 9px; font-size:17px; }
+    p { margin:0 0 12px; }
+    ul, ol { margin:8px 0 0; padding-left:22px; }
+    li { margin:6px 0; }
+    code {
+      font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
+      background:rgba(127,127,127,.12); padding:1px 5px; border-radius:5px; font-size:.92em;
+    }
+    pre { background:#0f172a; color:#e2e8f0; padding:14px 16px; border-radius:10px; font-size:12.5px; overflow-x:auto; line-height:1.5; }
+    pre code { background:none; padding:0; }
+    table { width:100%; border-collapse:collapse; font-size:13.5px; margin-top:12px; }
+    th, td { border:1px solid var(--line); padding:9px 11px; text-align:left; vertical-align:top; }
+    th { background:var(--paper-2); color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.04em; }
+    .muted { color:var(--muted); }
+    .eyebrow { color:var(--accent); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
+    .subtitle { max-width:920px; font-size:18px; color:var(--muted); }
+    .pill { display:inline-block; border:1px solid var(--line); border-radius:999px; padding:5px 11px; margin:4px 4px 0 0; font-size:12px; color:var(--muted); }
+    .toc { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
+    .toc a { display:inline-flex; padding:6px 12px; border:1px solid var(--line); border-radius:999px; color:var(--ink-2); text-decoration:none; font-size:13px; }
+    .toc a:hover { border-color:var(--accent); color:var(--accent); }
+    .callout { border-left:4px solid var(--accent); background:var(--soft); border-radius:0 14px 14px 0; padding:14px 16px; margin:14px 0; }
+    .callout.warn { border-left-color:var(--warn); background:var(--warn-bg); }
+    .callout.danger { border-left-color:var(--danger); background:var(--danger-bg); }
+    .callout.ok { border-left-color:var(--ok); background:var(--ok-bg); }
+    .tag { display:inline-flex; border-radius:999px; padding:2px 9px; font-size:11.5px; font-weight:700; white-space:nowrap; }
+    .tag-ok { background:var(--ok-bg); color:var(--ok); }
+    .tag-warn { background:var(--warn-bg); color:var(--warn); }
+    .tag-danger { background:var(--danger-bg); color:var(--danger); }
+    .tag-blue { background:var(--blue-bg); color:var(--blue); }
+    .grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; margin-top:14px; }
+    .card { border:1px solid var(--line); background:var(--paper-2); border-radius:12px; padding:16px; }
+    .card h3 { margin-top:0; }
+    @media (max-width:760px) {
+      main { padding:28px 14px 56px; }
+      header, section { padding:22px; border-radius:14px; }
+      table { display:block; overflow-x:auto; white-space:nowrap; }
+      .grid { grid-template-columns:1fr; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow">Architecture Board Review Pack</p>
+    <h1>Agent Platform Foundation Review</h1>
+    <p class="subtitle">Board review cho nền tảng multi-agent trước khi convert Finance Tax Reconciliation FPTShop. Đây là decision gate cho toàn bộ hướng workflow builder, agent runtime, audit/accountability và onboarding agent về sau.</p>
+    <div>
+      <span class="pill">Date: 2026-05-18</span>
+      <span class="pill">Status: INITIATED - Board review required</span>
+      <span class="pill">Decision target: Approve with required changes</span>
+      <span class="pill">Owner: Architecture Board</span>
+      <span class="pill">Scope: Platform + FPTShop migration</span>
+    </div>
+    <div class="toc">
+      <a href="#executive">1. Executive decision</a>
+      <a href="#scorecard">2. Scorecard</a>
+      <a href="#architecture">3. Platform architecture</a>
+      <a href="#data">4. Data model</a>
+      <a href="#middleware">5. Middleware</a>
+      <a href="#audit">6. Log &amp; audit</a>
+      <a href="#migration">7. FPTShop migration</a>
+      <a href="#required">8. Required changes</a>
+      <a href="#questions">9. Board questions</a>
+      <a href="#decision">10. Decision record</a>
+    </div>
+  </header>
+
+  <section id="executive">
+    <h2>1. Executive Decision</h2>
+    <div class="callout warn">
+      <strong>Recommendation:</strong> Approve the direction, but do not start implementation until P0/P1 conditions in §8 are accepted into the plan/SDD. The architecture is directionally clean and modern, but the platform contract must be tightened because this becomes the foundation for every future agent and workflow-builder use case.
+    </div>
+    <p>The proposed model is the right strategic move: <code>Agent</code> as manifest-first domain entity, implementation via pluggable handlers, workflow execution through capability/DAG, and centralized AgentRuntime for audit, contribution and handoff. This is significantly more scalable than "one agent equals one class/file" and fits future user-created workflows.</p>
+    <p>The board should approve three core principles:</p>
+    <ol>
+      <li><strong>Agent identity is data-first:</strong> registry/manifest owns identity, capability, version, display name and risk metadata.</li>
+      <li><strong>Execution is adapter-based:</strong> activity, class, LangGraph, human task, external service and composite graph all run through one AgentRuntime contract.</li>
+      <li><strong>Audit is runtime-owned:</strong> agents do not self-audit ad hoc; the platform records invocation, contribution, handoff, policy decision and evidence consistently.</li>
+    </ol>
+  </section>
+
+  <section id="scorecard">
+    <h2>2. Board Scorecard</h2>
+    <table>
+      <thead><tr><th>Focus area</th><th>Assessment</th><th>Board rating</th><th>Decision</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>1. Kiến trúc nền tảng</td>
+          <td>Clean direction: manifest-first agent, adapter runtime, capability routing, DAG workflow. Needs stronger contract boundaries and versioning rules.</td>
+          <td><span class="tag tag-warn">Good with P1 fixes</span></td>
+          <td>Approve after adding stable contracts to SDD.</td>
+        </tr>
+        <tr>
+          <td>2. Data model</td>
+          <td>Core entities are right, but should add explicit invocation, handoff, policy decision and evidence records rather than overloading generic audit payloads.</td>
+          <td><span class="tag tag-warn">Incomplete</span></td>
+          <td>P0 before implementation.</td>
+        </tr>
+        <tr>
+          <td>3. Middleware</td>
+          <td>Router/policy/contribution pieces exist conceptually. Missing formal AgentRuntime, adapter registry, schema validation, idempotency and notification middleware.</td>
+          <td><span class="tag tag-warn">Needs hardening</span></td>
+          <td>P1 before MA-2/MA-3.</td>
+        </tr>
+        <tr>
+          <td>4. Log &amp; audit</td>
+          <td>Strong intent. Must define immutable audit envelope, fail-closed risky actions, retention/export, and correlation IDs across Temporal/browser/API.</td>
+          <td><span class="tag tag-danger">P0 for compliance</span></td>
+          <td>Block risky actions until durable audit is implemented.</td>
+        </tr>
+        <tr>
+          <td>5. FPTShop migration</td>
+          <td>Migration plan is sound: v1 unchanged, v2 opt-in, evidence-based parity. Need explicit no-business-logic-change rule and sample-data parity harness.</td>
+          <td><span class="tag tag-ok">Mostly ready</span></td>
+          <td>Proceed after platform P0 decisions.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="architecture">
+    <h2>3. Platform Architecture Review</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>What Is Clean</h3>
+        <ul>
+          <li>Agent as manifest-first domain entity avoids class/file explosion.</li>
+          <li>Capability routing decouples workflow templates from implementation version.</li>
+          <li>Adapter model supports deterministic activities, AI graphs, humans and external services uniformly.</li>
+          <li>DAG <code>depends_on</code> is the correct model for workflow-builder drag/drop and parallelism.</li>
+          <li>Display-name convention <code>An ...</code> is strong product language if kept separate from <code>agent_id</code>.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>What Must Be Tightened</h3>
+        <ul>
+          <li>Define <code>AgentHandler</code>, <code>AgentContext</code>, <code>AgentResult</code> as stable interfaces.</li>
+          <li>Define versioning: agent version, capability version, schema version and policy version are separate dimensions.</li>
+          <li>Define compatibility policy for replacing agents behind the same capability.</li>
+          <li>Define execution boundary between Temporal workflow, activity, LangGraph graph and external browser worker.</li>
+          <li>Define workflow-builder catalog contract so UI reads metadata, schemas and risk labels consistently.</li>
+        </ul>
+      </div>
+    </div>
+    <h3>Recommended Reference Architecture</h3>
+    <pre><code>Workflow Builder UI
+  -> Agent Catalog / Capability Catalog
+  -> Workflow Template v2: nodes + capability + candidate_agents + depends_on
+  -> AgentRouter: capability -> ranked AgentSpec
+  -> AgentRuntime: audit + policy + adapter invocation + contribution + handoff
+  -> Handler Adapter: activity | class | langgraph | human_task | external_service | composite_graph
+  -> Temporal Workflow: durable orchestration, parallelism, signals, retry
+  -> Store: invocations, contributions, handoffs, policy decisions, evidence refs, audit export</code></pre>
+  </section>
+
+  <section id="data">
+    <h2>4. Data Model Review</h2>
+    <p>Data direction is good, but the current plan should not rely only on <code>agents</code>, <code>contributions</code> and generic <code>audit_events</code>. For long-term traceability and workflow-builder scale, the board should require explicit normalized entities.</p>
+    <table>
+      <thead><tr><th>Entity</th><th>Purpose</th><th>Required fields / notes</th><th>Priority</th></tr></thead>
+      <tbody>
+        <tr><td><code>agents</code></td><td>Stable registered agent identity.</td><td><code>agent_id</code>, <code>display_name</code>, kind, family, version, owner_role, status, risk defaults.</td><td>P0</td></tr>
+        <tr><td><code>capabilities</code></td><td>Reusable skill namespace visible to workflow builder.</td><td>Canonical dot name, description, input_schema_ref, output_schema_ref, required_kind, risk_level.</td><td>P0</td></tr>
+        <tr><td><code>agent_capabilities</code></td><td>Many-to-many agent capability binding.</td><td>agent_id, capability_name, version, priority/ranking, enabled flag.</td><td>P0</td></tr>
+        <tr><td><code>agent_invocations</code></td><td>Every execution attempt by an agent.</td><td>run_id, task_id, agent_id, capability, status, input_hash, output_hash, started_at, finished_at, error_code.</td><td>P0</td></tr>
+        <tr><td><code>contributions</code></td><td>Business-level "who contributed what".</td><td>role contributor/reviewer/accountable, action, evidence_uri, decided_at, invocation_id.</td><td>P0</td></tr>
+        <tr><td><code>handoff_events</code></td><td>Agent-to-agent and agent-to-human communication.</td><td>from_agent_id, to_agent_id/to_capability, message, output_refs, status.</td><td>P1</td></tr>
+        <tr><td><code>policy_decisions</code></td><td>Governance decision history and replay.</td><td>policy_name, version, effect, reason, accountable_role, input_hash, decision_hash.</td><td>P0 for risky actions</td></tr>
+        <tr><td><code>evidence_refs</code></td><td>Artifact pointers and integrity.</td><td>uri, content_hash, mime_type, producer_invocation_id, retention_class.</td><td>P1</td></tr>
+        <tr><td><code>audit_events</code></td><td>Append-only event stream/export layer.</td><td>Can reference normalized ids instead of storing all meaning in JSON payload.</td><td>P0</td></tr>
+      </tbody>
+    </table>
+    <div class="callout danger">
+      <strong>P0 data decision:</strong> introduce <code>agent_invocations</code> and <code>policy_decisions</code> explicitly. Without these, compliance queries will be forced to infer execution attempts from step rows, contributions and loose audit JSON.
+    </div>
+  </section>
+
+  <section id="middleware">
+    <h2>5. Middleware Review</h2>
+    <p>The plan has router, policy and contribution recording, but the platform needs a complete middleware chain around every agent invocation. This keeps future agents safe without requiring every agent author to remember governance details.</p>
+    <table>
+      <thead><tr><th>Middleware</th><th>Responsibility</th><th>Status</th><th>Board action</th></tr></thead>
+      <tbody>
+        <tr><td>AgentRuntime</td><td>Single entrypoint for invocation, audit start/end, contribution, handoff, errors.</td><td>Missing as formal contract</td><td>P0 define interface.</td></tr>
+        <tr><td>Adapter Registry</td><td>Map <code>handler.type</code> to activity/class/LangGraph/human/external/composite executor.</td><td>Missing</td><td>P1 before workflow builder scale.</td></tr>
+        <tr><td>AgentRouter</td><td>Resolve capability to candidate agents, rank by availability/policy/version.</td><td>Planned</td><td>P1 define ranking and fallback rules.</td></tr>
+        <tr><td>Schema Validation</td><td>Validate inputs/outputs at boundary with versioned schemas.</td><td>Implicit</td><td>P0 for production agents.</td></tr>
+        <tr><td>Policy/Governance</td><td>Pre-action allow/deny/escalate and accountability role.</td><td>Planned</td><td>P0 for risky actions.</td></tr>
+        <tr><td>Idempotency</td><td>Prevent duplicate external side effects on retry/replay.</td><td>Not explicit</td><td>P0 for resubmit/API/browser actions.</td></tr>
+        <tr><td>Secrets/Session Guard</td><td>Control vault/session access per agent/action.</td><td>Partially present</td><td>P1 integrate with policy.</td></tr>
+        <tr><td>Retry/Circuit Breaker</td><td>Standard retry budgets and downstream protection.</td><td>Temporal retry exists</td><td>P1 standardize per capability risk.</td></tr>
+        <tr><td>Notification</td><td>Agent-to-human messages, templates, inbox payloads.</td><td>New UX requirement</td><td>P1 define templates.</td></tr>
+        <tr><td>Observability</td><td>Metrics/traces/log correlation across workflow, activity, browser worker and API.</td><td>Partial logs</td><td>P1 define correlation IDs.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="audit">
+    <h2>6. Logging, Audit &amp; Accountability Review</h2>
+    <p>The logging/audit direction is correct, but the board should formalize that operational logs and compliance audit are separate products.</p>
+    <div class="grid">
+      <div class="card">
+        <h3>Operational Logging</h3>
+        <ul>
+          <li>For debugging, performance and failures.</li>
+          <li>May include stack traces, retry details, service latency.</li>
+          <li>Uses correlation IDs: run_id, task_id, invocation_id, agent_id, trace_id.</li>
+          <li>Can be verbose and retention-limited.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Compliance Audit</h3>
+        <ul>
+          <li>Append-only business evidence.</li>
+          <li>Captures who/what/when/why/input/output/policy/approval/accountable role.</li>
+          <li>Hashes inputs/outputs and references immutable evidence artifacts.</li>
+          <li>Required before and after risky external side effects.</li>
+        </ul>
+      </div>
+    </div>
+    <h3>Minimum Audit Envelope</h3>
+    <pre><code>AgentInvocationAudit {
+  invocation_id: string
+  run_id: string
+  task_id: string
+  agent_id: string
+  display_name_at_decision: string
+  agent_version: string
+  capability: string
+  status: queued | running | succeeded | failed | skipped
+  input_hash: string
+  output_hash?: string
+  evidence_uri?: string
+  policy_decision_id?: string
+  approval_id?: string
+  triggered_by: string
+  accountable_role?: string
+  started_at: datetime
+  finished_at?: datetime
+}</code></pre>
+    <div class="callout danger">
+      <strong>Board rule:</strong> risky actions fail closed. If pre-action audit or policy decision cannot be persisted, the system must not execute portal submit, e-invoice resubmit, ERP update, delete, payout or permission changes.
+    </div>
+    <h3>Forensic Questions Audit Must Answer</h3>
+    <ol>
+      <li>Agent nào làm, tên giao tiếp lúc đó là gì, version nào?</li>
+      <li>Agent làm capability/action nào, trong workflow/run/task nào?</li>
+      <li>Input nào dẫn đến quyết định đó, hash/evidence ở đâu?</li>
+      <li>Policy nào và Human nào cho phép nếu là risky action?</li>
+      <li>Output/hậu quả là gì, affected records nào, external response nào?</li>
+      <li>Ai là accountable role nếu kết quả sai?</li>
+    </ol>
+  </section>
+
+  <section id="migration">
+    <h2>7. FPTShop Tax Migration Review</h2>
+    <p>The migration plan is pragmatic and suitable as the first proof of the platform model because it has real portal fetches, deterministic transforms, AI mapping, approval, policy gates and e-invoice resubmit.</p>
+    <table>
+      <thead><tr><th>Area</th><th>Assessment</th><th>Required control</th></tr></thead>
+      <tbody>
+        <tr><td>Backward compatibility</td><td>Strong: v1 remains unchanged, v2 opt-in.</td><td>Keep default UI on v1 until v2 UAT passes.</td></tr>
+        <tr><td>Agent mapping</td><td>Good coverage for all current steps plus mapping and governance.</td><td>Register display names and capabilities before runtime changes.</td></tr>
+        <tr><td>Parallel execution</td><td>Correct for CQT/e-invoice/BI fetch and transform branches.</td><td>Explicit <code>depends_on</code> and blocked-node semantics.</td></tr>
+        <tr><td>Business logic</td><td>Must remain unchanged during migration.</td><td>Parity tests: v1 vs v2 sample output diff zero.</td></tr>
+        <tr><td>Live side effects</td><td>Resubmit is high-risk.</td><td>Policy decision + human approval + idempotency key + pre/post audit.</td></tr>
+        <tr><td>UX</td><td>Agent Work Graph adds clarity.</td><td>Ship grouped timeline first if full DAG graph is too much.</td></tr>
+      </tbody>
+    </table>
+    <div class="callout ok">
+      <strong>Migration recommendation:</strong> use FPTShop as MA-1..MA-4 validation path, but keep each layer shippable. MA-1 registry + display names and MA-2 contributions/agent-work UI provide value even before full router/governance is complete.
+    </div>
+  </section>
+
+  <section id="required">
+    <h2>8. Required Changes Before Implementation</h2>
+    <table>
+      <thead><tr><th>ID</th><th>Severity</th><th>Required change</th><th>Owner</th><th>Blocks</th></tr></thead>
+      <tbody>
+        <tr><td>AB-P0-01</td><td><span class="tag tag-danger">P0</span></td><td>Add formal AgentRuntime contract: <code>AgentContext</code>, <code>AgentResult</code>, adapter interface, invocation lifecycle.</td><td>Platform Architect</td><td>MA-2+</td></tr>
+        <tr><td>AB-P0-02</td><td><span class="tag tag-danger">P0</span></td><td>Add explicit <code>agent_invocations</code> and <code>policy_decisions</code> data model to Phase 4B/4D SDD.</td><td>Platform + DBA</td><td>MA-2/MA-4</td></tr>
+        <tr><td>AB-P0-03</td><td><span class="tag tag-danger">P0</span></td><td>Define fail-closed audit/policy/idempotency rule for risky actions.</td><td>Governance + Platform</td><td>MA-4, resubmit</td></tr>
+        <tr><td>AB-P0-04</td><td><span class="tag tag-danger">P0</span></td><td>Define schema validation boundary for all production agents.</td><td>Platform</td><td>Workflow builder</td></tr>
+        <tr><td>AB-P1-01</td><td><span class="tag tag-warn">P1</span></td><td>Define adapter registry for six agent implementation types.</td><td>Platform</td><td>Agent onboarding scale</td></tr>
+        <tr><td>AB-P1-02</td><td><span class="tag tag-warn">P1</span></td><td>Define workflow-builder catalog API shape for agents/capabilities/schemas/risk labels.</td><td>Platform + UX</td><td>Builder rollout</td></tr>
+        <tr><td>AB-P1-03</td><td><span class="tag tag-warn">P1</span></td><td>Define correlation ID and observability standard across API, Temporal worker, browser worker and external services.</td><td>SRE + Platform</td><td>Production support</td></tr>
+        <tr><td>AB-P1-04</td><td><span class="tag tag-warn">P1</span></td><td>Decide whether onboarding playbook remains in this plan or moves to <code>docs/agents/onboarding-playbook.html</code>.</td><td>Architecture Board</td><td>Agent scale</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="questions">
+    <h2>9. Board Questions</h2>
+    <ol>
+      <li>Do we approve "Agent = manifest-first domain entity; implementation = pluggable handler" as the platform foundation?</li>
+      <li>Should workflow builder store selected <code>agent_id</code>, required <code>capability</code>, or both? Recommendation: both, with capability as durable intent and agent_id as optional candidate/pin.</li>
+      <li>Are <code>agent_invocations</code> and <code>policy_decisions</code> required normalized tables for v1 of the platform?</li>
+      <li>Do we approve <code>An ...</code> display-name convention for System Agents?</li>
+      <li>Which actions are classified as risky-action fail-closed from day one?</li>
+      <li>Should full DAG graph visualization ship immediately, or grouped timeline first? Recommendation: grouped timeline first, graph next.</li>
+      <li>Who owns the Agent Onboarding Playbook after this board: Platform Architect, DevEx, or Architecture Board?</li>
+    </ol>
+  </section>
+
+  <section id="decision">
+    <h2>10. Decision Record Template</h2>
+    <table>
+      <tbody>
+        <tr><th>Board decision</th><td><span class="tag tag-blue">Pending</span> Approve / Approve with changes / Reject / Defer</td></tr>
+        <tr><th>Approved principles</th><td>TBD during board review.</td></tr>
+        <tr><th>Required changes</th><td>TBD. Default recommendation: accept all P0 and P1 items in §8.</td></tr>
+        <tr><th>Implementation gate</th><td>FPTShop MA-1 can start after P0 contract/data decisions are added to plan/SDD. Risky resubmit cannot ship until fail-closed audit/policy/idempotency is implemented.</td></tr>
+        <tr><th>Follow-up documents</th><td>Update ADR addendum, Phase 4A-D SDDs, FPTShop conversion plan, and possibly create <code>docs/agents/onboarding-playbook.html</code>.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>References</h2>
+    <ul>
+      <li><code>docs/plans/multi-agent-conversion-finance-tax-fptshop-plan.html</code></li>
+      <li><code>docs/adr/HO_AgentOps_Multi_Agent_Workflow_ADR.html</code></li>
+      <li><code>docs/plans/sprint-phase4-first-class-agent-domain-model-plan.html</code></li>
+      <li><code>docs/design/phase-4a-agent-registry-sdd.html</code></li>
+      <li><code>docs/design/phase-4b-task-contribution-tables-sdd.html</code></li>
+      <li><code>docs/design/phase-4c-agent-policy-engine-sdd.html</code></li>
+      <li><code>docs/design/phase-4d-agent-observability-sdd.html</code></li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

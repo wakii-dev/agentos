@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Auth Session Expiry → Auto-Redirect to /login — Plan · HO AgentOps</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f7;
+    --paper: #ffffff;
+    --paper-2: #fafafb;
+    --ink: #1d1d1f;
+    --ink-2: #2c2c2e;
+    --muted: #6e6e73;
+    --line: #d2d2d7;
+    --line-soft: #e5e5ea;
+    --accent: #007a78;
+    --accent-soft: #eaf6f5;
+    --ok: #166534;
+    --ok-bg: #dcfce7;
+    --warn: #92400e;
+    --warn-bg: #fef3c7;
+    --err: #991b1b;
+    --err-bg: #fee2e2;
+    --info: #1e40af;
+    --info-bg: #dbeafe;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111113;
+      --paper: #1c1c1e;
+      --paper-2: #2c2c2e;
+      --ink: #f5f5f7;
+      --ink-2: #e5e5e7;
+      --muted: #98989d;
+      --line: #3a3a3c;
+      --line-soft: #2c2c2e;
+      --accent: #00b3b0;
+      --accent-soft: #0d2e2d;
+      --ok: #4ade80;
+      --ok-bg: #052e16;
+      --warn: #fbbf24;
+      --warn-bg: #451a03;
+      --err: #f87171;
+      --err-bg: #450a0a;
+      --info: #60a5fa;
+      --info-bg: #172554;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--ink);
+    font-family: var(--font); font-size: 16px; line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 56px 32px 96px; }
+  header.doc-head { margin-bottom: 48px; }
+  .eyebrow { text-transform: uppercase; letter-spacing: 0.08em; font-size: 12px; font-weight: 600; color: var(--accent); margin-bottom: 8px; }
+  h1 { font-size: 42px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 16px; line-height: 1.1; }
+  .lede { font-size: 18px; color: var(--ink-2); max-width: 760px; margin: 0; }
+  .meta { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line-soft); font-size: 14px; color: var(--muted); }
+  .meta strong { color: var(--ink); font-weight: 600; margin-right: 6px; }
+  section { margin-top: 56px; }
+  h2 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 8px; display: flex; align-items: baseline; gap: 12px; }
+  h2 .num { color: var(--muted); font-weight: 500; font-size: 20px; }
+  h3 { font-size: 18px; font-weight: 600; margin: 28px 0 10px; }
+  h4 { font-size: 14px; font-weight: 600; margin: 18px 0 6px; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
+  p { margin: 0 0 12px; color: var(--ink-2); }
+  ul, ol { padding-left: 22px; margin: 0 0 14px; }
+  li { margin: 5px 0; color: var(--ink-2); }
+  code { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line-soft); color: var(--ink); }
+  pre { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 16px 18px; border-radius: 10px; border: 1px solid var(--line-soft); overflow-x: auto; line-height: 1.5; }
+  pre code { background: transparent; border: none; padding: 0; font-size: 13px; }
+  .card { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 14px; padding: 22px 26px; margin: 14px 0; }
+  .card.accent { border-left: 3px solid var(--accent); }
+  .card.warn { border-left: 3px solid #d97706; background: var(--warn-bg); color: var(--warn); }
+  .card.warn p, .card.warn li { color: var(--warn); }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; background: var(--paper); border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  th { background: var(--paper-2); font-weight: 600; font-size: 12px; color: var(--ink); text-transform: uppercase; letter-spacing: 0.04em; }
+  tr:last-child td { border-bottom: none; }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .pill.in { background: var(--info-bg); color: var(--info); }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.out { background: var(--paper-2); color: var(--muted); border: 1px solid var(--line-soft); }
+  hr { border: none; border-top: 1px solid var(--line-soft); margin: 32px 0; }
+  .check { color: var(--ok); font-weight: 700; }
+  .cross { color: var(--err); font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="doc-head">
+  <div class="eyebrow">Plan · UI Auth</div>
+  <h1>Session Expiry → Auto-Redirect to /login</h1>
+  <p class="lede">Khi token hết hạn (BE trả 401), web UI sẽ tự clear credentials, redirect về <code>/login?next=…&amp;reason=expired</code>, hiển thị banner "Phiên đã hết hạn", và sau khi đăng nhập lại sẽ quay về đúng trang cũ.</p>
+  <div class="meta">
+    <span><strong>Date:</strong> 2026-05-21</span>
+    <span><strong>Owner:</strong> FE / Auth</span>
+    <span><strong>Scope:</strong> services/ui · client-only</span>
+    <span><strong>Risk:</strong> Low</span>
+    <span><strong>Status:</strong> Draft — awaiting approval</span>
+  </div>
+</header>
+
+<section>
+  <h2><span class="num">1.</span> Context &amp; Problem</h2>
+  <p>Hiện tại app <em>không</em> tự đẩy user về <code>/login</code> khi token hết hạn. Bằng chứng đọc từ code:</p>
+  <ul>
+    <li><code>services/ui/src/lib/api.js:36</code> — <code>isAuthed()</code> chỉ check <em>tồn tại</em> token trong <code>localStorage</code>, không verify expiry.</li>
+    <li><code>services/ui/src/App.tsx:44–46</code> — <code>Protected</code> chỉ chạy lúc mount; token expire vẫn coi là authed.</li>
+    <li><code>services/ui/src/lib/api.js:20–23</code> — <code>call()</code> nhận 401 chỉ <code>throw Error</code>; không clear token, không navigate.</li>
+    <li><code>services/ui/src/components/AppShell.tsx:123</code> — <code>navigate('/login')</code> chỉ chạy khi user bấm Logout.</li>
+  </ul>
+  <p>Hệ quả: user thấy error toast/màn vỡ trên mỗi tương tác, URL vẫn ở trang cũ, không hiểu cần đăng nhập lại. Bad UX + audit/security smell.</p>
+</section>
+
+<section>
+  <h2><span class="num">2.</span> Goals</h2>
+  <ol>
+    <li>Khi bất kỳ API call nào trả 401 → clear token + user, navigate về <code>/login?next=&lt;current-path&gt;&amp;reason=expired</code>.</li>
+    <li>Không loop khi đang ở <code>/login</code> (idempotent).</li>
+    <li>Login page hiển thị banner Vietnamese "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại." khi <code>?reason=expired</code>.</li>
+    <li>Sau login thành công, nếu có <code>?next</code> hợp lệ → navigate về đó thay vì <code>/dashboard</code>.</li>
+    <li>Có unit test cho behavior chính.</li>
+  </ol>
+</section>
+
+<section>
+  <h2><span class="num">3.</span> Non-Goals (out of scope)</h2>
+  <ul>
+    <li>BE refresh-token endpoint (<code>/auth/refresh</code>) — tách story riêng.</li>
+    <li>Proactive JWT <code>exp</code> decode + auto-refresh ở client. v1 reactive thôi.</li>
+    <li>Idle timeout / inactivity logout — vấn đề khác.</li>
+    <li>SSO auto re-init: vẫn để user bấm "SSO" / điền user-pass.</li>
+    <li>Mount Toaster mới — banner inline trên Login đủ; <code>sonner</code> không hiển thị ở đây vì chưa có Toaster mount.</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="num">4.</span> Design Decisions</h2>
+
+  <h3>4.1 Detection chỉ qua HTTP 401</h3>
+  <p>Reactive — không decode JWT client-side. Lý do: BE đã là nguồn truth duy nhất; client decode chỉ tạo thêm drift. SSE/streaming endpoints không qua <code>call()</code> nhưng nếu BE đóng connection thì SSE handler hiện đã có error path (sẽ kiểm tra ở §7 verification).</p>
+
+  <h3>4.2 Trigger điểm duy nhất ở <code>api.js</code> <code>call()</code></h3>
+  <p>Tất cả route đi qua một hàm <code>call()</code> — DRY. Không pollute components.</p>
+
+  <h3>4.3 Side effects khi 401</h3>
+  <ol>
+    <li><code>clearToken()</code> + <code>localStorage.removeItem("agentops.user")</code>.</li>
+    <li>Nếu <code>location.pathname !== "/login"</code> → <code>location.assign(...)</code> với query <code>next</code> + <code>reason=expired</code>.</li>
+    <li><code>next</code> = current <code>pathname + search</code>, URL-encoded.</li>
+    <li>Vẫn <code>throw</code> Error như cũ — caller có thể catch để stop UI cập nhật trong khi browser đang điều hướng. Tránh swallow.</li>
+  </ol>
+
+  <h3>4.4 Dùng <code>location.assign</code> chứ không phải <code>navigate</code></h3>
+  <p><code>navigate</code> của react-router chỉ dùng được trong component context. <code>api.js</code> là plain module, không thể inject router. <code>location.assign</code> hard-reload — đảm bảo reset toàn bộ in-memory state (TanStack Query cache, react state) — đúng behavior mong muốn cho expired session.</p>
+
+  <h3>4.5 <code>next</code> whitelist</h3>
+  <p>Chỉ chấp nhận <code>next</code> bắt đầu bằng <code>/</code> (relative path), không phải URL tuyệt đối → tránh open-redirect attack. Mặc định fallback về <code>/dashboard</code> nếu invalid.</p>
+
+  <h3>4.6 i18n</h3>
+  <p>Thêm 2 key vào <code>vi.json</code> + <code>en.json</code>:</p>
+  <ul>
+    <li><code>auth.session.expired.title</code></li>
+    <li><code>auth.session.expired.body</code></li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="num">5.</span> File Changes</h2>
+  <table>
+    <thead><tr><th>File</th><th>Loại</th><th>Đổi gì</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>services/ui/src/lib/api.js</code></td>
+        <td><span class="pill in">EDIT</span></td>
+        <td>Trong <code>call()</code>: detect <code>res.status === 401</code> → clearToken, clear user, navigate <code>/login?next=…&amp;reason=expired</code> (skip nếu đã ở <code>/login</code>). Sau đó vẫn throw.</td>
+      </tr>
+      <tr>
+        <td><code>services/ui/src/pages-next/Login.tsx</code></td>
+        <td><span class="pill in">EDIT</span></td>
+        <td>Đọc <code>useSearchParams</code>: nếu <code>reason=expired</code> → render warning banner phía trên form; sau khi login thành công, parse <code>next</code> (validate <code>startsWith('/')</code>) → <code>navigate(next || '/dashboard')</code>. Áp dụng cho cả flow local login và SSO (đính query vào redirect URL nếu cần).</td>
+      </tr>
+      <tr>
+        <td><code>services/ui/src/i18n/vi.json</code></td>
+        <td><span class="pill in">EDIT</span></td>
+        <td>Thêm 2 keys <code>auth.session.expired.title</code>, <code>auth.session.expired.body</code>.</td>
+      </tr>
+      <tr>
+        <td><code>services/ui/src/i18n/en.json</code></td>
+        <td><span class="pill in">EDIT</span></td>
+        <td>Thêm 2 keys tương ứng tiếng Anh.</td>
+      </tr>
+      <tr>
+        <td><code>services/ui/src/__tests__/auth-expiry.test.ts</code></td>
+        <td><span class="pill ok">NEW</span></td>
+        <td>Unit test: mock <code>fetch</code> → 401 → assert <code>localStorage</code> bị clear + <code>location.assign</code> được gọi đúng URL; idempotent khi đang ở <code>/login</code>.</td>
+      </tr>
+      <tr>
+        <td><code>services/ui/src/__tests__/Login.next.test.tsx</code></td>
+        <td><span class="pill ok">NEW</span></td>
+        <td>Component test: render Login với <code>?reason=expired</code> → banner xuất hiện; submit form thành công với <code>?next=/runs</code> → navigate đến <code>/runs</code>; <code>?next=https://evil.com</code> → fallback <code>/dashboard</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2><span class="num">6.</span> Pseudo-code</h2>
+
+  <h3>6.1 <code>api.js</code></h3>
+  <pre><code>// helper (module-private)
+function redirectToLogin(reason) {
+  clearToken();
+  localStorage.removeItem("agentops.user");
+  if (typeof window === "undefined") return; // SSR / test guard
+  const here = window.location.pathname;
+  if (here === "/login") return;             // idempotent
+  const next = window.location.pathname + window.location.search;
+  const url = `/login?next=${encodeURIComponent(next)}&reason=${encodeURIComponent(reason)}`;
+  window.location.assign(url);
+}
+
+async function call(path, opts = {}) {
+  // ... existing ...
+  const res = await fetch(`${BASE}${path}`, { ...opts, headers });
+  if (res.status === 401) {
+    redirectToLogin("expired");
+    // still throw so caller stops processing UI
+    throw new Error(`401 Unauthorized`);
+  }
+  if (!res.ok) { /* unchanged */ }
+  // ...
+}</code></pre>
+
+  <h3>6.2 <code>Login.tsx</code></h3>
+  <pre><code>const [searchParams] = useSearchParams();
+const reason = searchParams.get("reason");
+const rawNext = searchParams.get("next");
+const safeNext = rawNext && rawNext.startsWith("/") ? rawNext : null;
+
+// in handleLocal success:
+navigate(safeNext || "/dashboard", { replace: true });
+
+// in JSX, above form:
+{reason === "expired" && (
+  &lt;div role="status" className="..."&gt;
+    &lt;strong&gt;{intl.formatMessage({ id: "auth.session.expired.title" })}&lt;/strong&gt;
+    &lt;p&gt;{intl.formatMessage({ id: "auth.session.expired.body" })}&lt;/p&gt;
+  &lt;/div&gt;
+)}</code></pre>
+</section>
+
+<section>
+  <h2><span class="num">7.</span> Verification &amp; Exit Criteria</h2>
+  <ol>
+    <li><span class="check">✓</span> Manual: clear/spoof token (set <code>agentops.token=invalid</code> trong DevTools) → click bất kỳ điều hướng → URL nhảy sang <code>/login?next=/runs&amp;reason=expired</code> + banner hiển thị.</li>
+    <li><span class="check">✓</span> Manual: login → bị đẩy về <code>/runs</code> đúng (không phải <code>/dashboard</code>).</li>
+    <li><span class="check">✓</span> Manual: ở <code>/login</code>, mở DevTools console gọi <code>api.workflows()</code> → 401 → KHÔNG infinite reload.</li>
+    <li><span class="check">✓</span> Test unit: <code>auth-expiry.test.ts</code> pass.</li>
+    <li><span class="check">✓</span> Test component: <code>Login.next.test.tsx</code> pass (banner render khi <code>reason=expired</code>; <code>next</code> được honor; evil <code>next</code> bị reject).</li>
+    <li><span class="check">✓</span> Type-check + lint sạch.</li>
+    <li><span class="check">✓</span> Toàn bộ test suite UI hiện hành pass (không regress).</li>
+  </ol>
+</section>
+
+<section>
+  <h2><span class="num">8.</span> Risks &amp; Mitigations</h2>
+  <table>
+    <thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+    <tbody>
+      <tr><td>Loop redirect nếu <code>/login</code> tự gọi authed API</td><td>Idempotent guard <code>here === "/login"</code>; tests assert</td></tr>
+      <tr><td>Open redirect via <code>?next=//evil.com</code></td><td>Validate <code>startsWith("/")</code> + reject <code>"//"</code></td></tr>
+      <tr><td>Mất state form chưa save khi 401</td><td>Acceptable cho v1; thực tế đã hết phiên rồi, không thể save tiếp</td></tr>
+      <tr><td>SSE connection nhận 401 không qua <code>call()</code></td><td>Sẽ check <code>services/ui/src/lib/sse.ts</code> trong implementation; nếu cần, gọi cùng helper <code>redirectToLogin</code></td></tr>
+      <tr><td>Test env không có <code>window.location.assign</code></td><td>JSDOM provides it; spy/mock trong test</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2><span class="num">9.</span> Test Plan Details</h2>
+
+  <h3>9.1 <code>auth-expiry.test.ts</code></h3>
+  <ul>
+    <li><code>fetch</code> mock trả 401 → <code>api.workflows()</code> rejects với 401 message.</li>
+    <li>Sau đó: <code>localStorage.getItem("agentops.token")</code> = null; <code>"agentops.user"</code> = null.</li>
+    <li><code>location.assign</code> được gọi với URL chứa <code>/login?next=...&reason=expired</code>.</li>
+    <li>Khi <code>location.pathname === "/login"</code> → <code>location.assign</code> KHÔNG được gọi.</li>
+  </ul>
+
+  <h3>9.2 <code>Login.next.test.tsx</code></h3>
+  <ul>
+    <li>Render với <code>MemoryRouter</code> ở <code>/login?reason=expired</code> → banner text matches i18n.</li>
+    <li>Render với <code>/login?next=/runs</code> + mock <code>api.login</code> success → assert navigation to <code>/runs</code>.</li>
+    <li>Render với <code>/login?next=https://evil.com/x</code> → assert navigation to <code>/dashboard</code> (fallback).</li>
+    <li>Render với <code>/login?next=//evil.com</code> → assert navigation to <code>/dashboard</code> (rejected).</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="num">10.</span> Decisions to Confirm (Batched)</h2>
+  <p>Nếu user muốn khác đi, sửa trước approve. Mặc định mình sẽ implement như sau:</p>
+  <table>
+    <thead><tr><th>#</th><th>Decision</th><th>Default</th><th>Alternative</th></tr></thead>
+    <tbody>
+      <tr><td>D1</td><td>Detection mechanism</td><td>Reactive — chỉ trên HTTP 401</td><td>Proactive — decode JWT <code>exp</code> + setTimeout</td></tr>
+      <tr><td>D2</td><td>Toast vs banner</td><td>Banner inline trên Login page</td><td>Mount Toaster global + <code>toast.warning</code></td></tr>
+      <tr><td>D3</td><td>Hard reload vs SPA nav</td><td>Hard reload (<code>location.assign</code>) — sạch state</td><td>SPA <code>navigate</code> (cần global router ref)</td></tr>
+      <tr><td>D4</td><td>Preserve <code>?next</code></td><td>Có, validate <code>startsWith('/')</code></td><td>Bỏ — luôn về <code>/dashboard</code></td></tr>
+      <tr><td>D5</td><td>SSO flow honor <code>next</code></td><td>Không trong v1 (BE chưa hỗ trợ <code>state</code> param)</td><td>Đính <code>?next</code> vào URL SSO, BE forward lại</td></tr>
+      <tr><td>D6</td><td>Idle / inactivity timeout</td><td>Out of scope</td><td>Add 30-min idle → force logout</td></tr>
+      <tr><td>D7</td><td>SSE connection 401</td><td>Check <code>sse.ts</code>; nếu đơn giản thì wire cùng helper</td><td>Tách story riêng</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2><span class="num">11.</span> Estimated Effort</h2>
+  <ul>
+    <li>Implementation: ~30 phút (1 sub-agent).</li>
+    <li>Tests: ~20 phút (1 sub-agent — có thể parallel).</li>
+    <li>Senior review (Opus 4.7): ~10 phút.</li>
+    <li><strong>Total: ~1 tiếng</strong>.</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="num">12.</span> Sub-agent DAG (after approval)</h2>
+  <ol>
+    <li><strong>Tech validation (Context7)</strong> — verify <code>react-router-dom</code> <code>useSearchParams</code> + <code>sonner</code> API hiện tại (tự agent này cũng kiểm <code>react-intl</code> nếu cần). Ghi version vào SDD.</li>
+    <li><strong>Stream A · Backend logic (parallel với B)</strong> — sửa <code>api.js</code>, thêm <code>redirectToLogin</code> helper. Viết unit test <code>auth-expiry.test.ts</code>. Cập SDD section A.</li>
+    <li><strong>Stream B · Login UI (parallel với A)</strong> — sửa <code>Login.tsx</code> (banner + <code>?next</code> honor), thêm i18n keys. Viết component test <code>Login.next.test.tsx</code>. Cập SDD section B.</li>
+    <li><strong>Consolidate</strong> — chạy <code>npm test</code>, <code>tsc --noEmit</code>, lint. Verify scope checklist §7. Cập SDD final.</li>
+    <li><strong>Senior review (Opus 4.7)</strong> — review loop theo <a href="#">global rule §5</a>, patch bất kỳ <code>[P0]–[P2]</code>, rerun.</li>
+  </ol>
+</section>
+
+<hr />
+
+<section>
+  <h2><span class="num">13.</span> Approval</h2>
+  <div class="card accent">
+    <p><strong>Đợi user approve.</strong> Nếu OK với defaults §10 và scope §3, reply "approve" hoặc "ok" để mình bắt đầu DAG. Nếu muốn đổi decision nào (đặc biệt D1, D2, D5) — chỉ chỗ cần đổi, mình sẽ update plan trước.</p>
+  </div>
+</section>
+
+</div>
+</body>
+</html>

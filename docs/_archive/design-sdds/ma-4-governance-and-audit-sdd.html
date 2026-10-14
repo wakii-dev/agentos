@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>MA-4 SDD — GovernanceAgent + Audit Endpoint + Fail-Closed Chain</title>
+<style>
+:root{color-scheme:light dark;--bg:#f5f5f7;--paper:#fff;--ink:#1d1d1f;--muted:#6e6e73;--line:#d2d2d7;--accent:#007a78;--soft:#eaf6f5;--shadow:rgba(0,0,0,.05);}
+@media(prefers-color-scheme:dark){:root{--bg:#111113;--paper:#1c1c1e;--ink:#f5f5f7;--muted:#a1a1a6;--line:#3a3a3c;--soft:#0d2421;--shadow:rgba(0,0,0,.45);}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);line-height:1.6;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Segoe UI",sans-serif}
+main{max-width:1100px;margin:0 auto;padding:48px 24px 80px}
+header,section{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:30px 32px;margin-bottom:20px;box-shadow:0 18px 60px var(--shadow)}
+h1{margin:0 0 14px;font-size:clamp(28px,4vw,44px);line-height:1.1}
+h2{margin:0 0 12px;font-size:22px}h3{margin:18px 0 8px;font-size:16px}
+p{margin:0 0 12px}ul,ol{margin:8px 0 0;padding-left:22px}li{margin:6px 0}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;background:rgba(127,127,127,.12);padding:1px 5px;border-radius:5px;font-size:.92em}
+pre{background:#0f172a;color:#e2e8f0;padding:14px 16px;border-radius:10px;font-size:12.5px;overflow-x:auto;line-height:1.5}
+pre code{background:none;padding:0}
+.muted{color:var(--muted)}.eyebrow{color:var(--accent);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+.pill{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:5px 11px;margin:4px 4px 0 0;font-size:12px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:12px}
+th,td{border:1px solid var(--line);padding:9px 11px;text-align:left;vertical-align:top}
+th{background:rgba(127,127,127,.05);color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+.callout{border-left:4px solid var(--accent);background:var(--soft);border-radius:0 14px 14px 0;padding:14px 16px;margin:12px 0}
+</style>
+</head>
+<body>
+<main>
+<header>
+<p class="eyebrow">SDD · MA-4</p>
+<h1>GovernanceAgent + Resubmit Gate + Audit Endpoint + Fail-Closed Chain</h1>
+<p class="muted">Sub-sprint MA-4 của multi-agent conversion plan — đặt cổng chính sách trước hành động risky_action (resubmit hóa đơn), bắt buộc Người duyệt (finance.tax_lead) phê duyệt, thêm endpoint audit accountability chain, UI drilldown.</p>
+<div>
+<span class="pill">Branch: ma-finance-multi-agent</span>
+<span class="pill">Date: 2026-05-18</span>
+<span class="pill">Plan: §5 MA-4 + §10 rows 10/11/13/14</span>
+</div>
+</header>
+
+<section>
+<h2>1. Context</h2>
+<p>MA-0 đã ship AgentRuntime với 11-bước invoke (idempotency, policy gate, pre-action audit, idempotency keys per-entity, adapter dispatch, output validation, contributions, post-action audit). MA-3a wire <code>governance_gate_resubmit</code> step trong v2 template như no-op. MA-4 thay no-op bằng <code>GovernanceAgent</code> thật, gắn <code>policy_engine.evaluate</code>, persist <code>policy_decisions</code> row durable trước action, và bắt buộc fail-closed cho mọi <code>risky_action</code> (An Long resubmit) qua chuỗi 4 điều kiện.</p>
+</section>
+
+<section>
+<h2>2. Requirements (mapped to plan §5 MA-4)</h2>
+<ol>
+<li><code>policy_engine.py</code> + <code>governance_agent.py</code> theo Phase 4C+4D SDD; <code>evaluate(action, context) → PolicyDecision</code>.</li>
+<li><code>policies/finance_resubmit_v1.json</code> — resubmit luôn cần Human <code>finance.tax_lead</code> review + approve trước khi An Long submit; không auto-allow theo threshold (D1).</li>
+<li>v2 template <code>governance_gate_resubmit</code> capability=<code>policy.evaluate</code>; on_deny → skip + audit; on_allow/on_escalate → tạo Human review.</li>
+<li>Workflow handler cho <code>PolicyDecision.effect</code>: allow → succeeded; escalate → tạo approval task chờ <code>finance.tax_lead</code>; deny → skipped + audit.</li>
+<li>Fail-closed trước <code>resubmit_invoices</code>: phải có persisted (1) pre-action audit, (2) <code>policy_decision_id</code>, (3) idempotency key per invoice, (4) <code>finance.tax_lead</code> approval. Thiếu bất kỳ cái nào → status='blocked', adapter NEVER invoked.</li>
+<li>Contribution role='accountable' cho governance agent; reviewer cho human approval.</li>
+<li>API endpoint <code>GET /api/runs/{id}/audit</code> — accountability chain JSON.</li>
+<li>UI Run Detail audit drilldown: panel mỗi step với contributor + reviewer + accountable; approval card hiện "Policy: finance_resubmit_v1 v1.0.0 — Allow/Deny/Escalate".</li>
+</ol>
+</section>
+
+<section>
+<h2>3. Design Decisions</h2>
+
+<h3>3.1 PolicyDecision contract (Pydantic 2)</h3>
+<pre><code>class PolicyDecision(BaseModel):
+    effect: Literal["allow", "deny", "escalate"]
+    reason: str
+    accountable_role: str
+    policy_name: str
+    policy_version: str
+    input_hash: str
+    decision_hash: str  # sha256(canonical(effect|policy_name|policy_version|input_hash))</code></pre>
+
+<h3>3.2 PolicyEngine.evaluate semantics</h3>
+<p>Policy file là JSON ở <code>policies/&lt;name&gt;.json</code>. Cho <code>finance_resubmit_v1</code>, rule unconditionally trả <code>effect='escalate'</code> với <code>required_human_role='finance.tax_lead'</code>. Plan D1: KHÔNG có auto-allow theo threshold.</p>
+
+<h3>3.3 Fail-closed precondition chain (4 checks, theo thứ tự)</h3>
+<table>
+<thead><tr><th>#</th><th>Check</th><th>Bảng / điều kiện</th><th>Lỗi nếu thiếu</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Pre-action audit row</td><td><code>audit_events</code> có <code>(run_id, event_type='agent.pre_action')</code></td><td><code>error_detail="Missing pre-action audit for risky action"</code></td></tr>
+<tr><td>2</td><td>PolicyDecision row</td><td><code>policy_decisions</code> với effect ∈ {allow, escalate} cho run/invocation</td><td><code>error_detail="Missing policy decision for risky action"</code> (hoặc "Policy denied" khi effect='deny')</td></tr>
+<tr><td>3</td><td>Idempotency key per entity</td><td><code>idempotency_keys</code> có row cho mỗi entity trong <code>inputs._entities</code></td><td><code>error_detail="Missing idempotency key for entity"</code></td></tr>
+<tr><td>4</td><td>Human approval row</td><td><code>approvals</code> có <code>status='approved'</code> cho run</td><td><code>error_detail="Missing human approval for risky action"</code></td></tr>
+</tbody>
+</table>
+<p>Thứ tự kiểm tra cố định: audit → policy → idempotency → approval. Test phải seed các điều kiện tới đúng leg cần exercise.</p>
+
+<h3>3.4 Governance gate handler trong DAG scheduler / executor</h3>
+<p><code>Executor._handle_governance_gate</code> không còn no-op:</p>
+<ol>
+<li>Lookup <code>governance_finance_v1</code> spec; nếu chưa registered, gọi <code>register_finance_agents</code>.</li>
+<li>Khởi tạo <code>GovernanceAgent</code> với <code>policies_dir</code>.</li>
+<li>Compute deterministic <code>invocation_id = sha256(run_id:step_id:1)</code>.</li>
+<li>Build <code>AgentContext</code> với <code>policy_context = ctx.vars</code>.</li>
+<li>Gọi <code>agent.execute(spec, agent_ctx, {policy, action})</code>.</li>
+<li>Insert <code>contributions</code> row role='accountable' cho governance agent.</li>
+<li>Branch theo <code>result.status</code>:
+<ul>
+<li><code>succeeded</code> → return <code>{status: succeeded, effect: allow}</code> (downstream tiếp).</li>
+<li><code>blocked</code> (deny) → audit "governance.denied" + return <code>{status: blocked, effect: deny}</code> (downstream skip).</li>
+<li><code>waiting</code> (escalate) → tạo approval inbox row, set run AWAITING_APPROVAL, <code>await bus.wait("approval:&lt;id&gt;")</code>; sau khi approved → UPDATE <code>policy_decisions.effect='allow'</code> rồi return succeeded; rejected → audit + skip.</li>
+</ul>
+</li>
+</ol>
+<div class="callout"><strong>Test isolation:</strong> Các test ngoài MA-4 (đặc biệt MA-3a, MA-3b chạy v2 template tới khi nào) không sign approval, nên dễ hang ở <code>bus.wait</code>. Giải pháp: pytest fixture <code>auto_approve_governance</code> ở <code>services/tests/conftest.py</code> short-circuit <code>_handle_governance_gate</code> về <code>{status: succeeded, effect: allow}</code>. Áp <code>pytestmark = pytest.mark.usefixtures("auto_approve_governance")</code> ở <code>test_ma3a_router.py</code> + <code>test_ma3b_dag.py</code>. MA-4 tests không apply fixture này — exercise được flow thật.</div>
+
+<h3>3.5 AuditExport JSON shape (GET /api/runs/{id}/audit)</h3>
+<pre><code>{
+  "run_id": "...",
+  "workflow_id": "finance.tax_reconciliation.v2",
+  "started_at": "...",
+  "finished_at": "...",
+  "steps": [
+    {
+      "step_id": "reconcile",
+      "agent_id": "reconcile_bi_cqt_v1",
+      "display_name_at_decision": "An Hoa",
+      "capability": "reconcile.bi_cqt",
+      "status": "succeeded",
+      "contributors": [{"agent_id":"...","display_name":"...","role":"contributor","decided_at":"..."}],
+      "reviewer": {...} | null,
+      "accountable": {...} | null,
+      "policy_decision": {effect, reason, policy_name, policy_version} | null,
+      "evidence_refs": ["..."],
+      "output_hash": "..."
+    }
+  ]
+}</code></pre>
+<p>Risky steps phải có cả contributor + reviewer + accountable đầy đủ 3 role.</p>
+</section>
+
+<section>
+<h2>4. File Changes</h2>
+<table>
+<thead><tr><th>File</th><th>Status</th><th>Purpose</th></tr></thead>
+<tbody>
+<tr><td><code>services/runtime/agents/policy_engine.py</code></td><td>NEW</td><td>PolicyEngine + PolicyDecision Pydantic model; load policy JSON; evaluate; decision_hash.</td></tr>
+<tr><td><code>services/runtime/agents/governance_agent.py</code></td><td>NEW</td><td>GovernanceAgent — wraps PolicyEngine, persists policy_decisions, returns AgentResult với status mapping (allow→succeeded, escalate→waiting, deny→blocked).</td></tr>
+<tr><td><code>policies/finance_resubmit_v1.json</code></td><td>NEW</td><td>Policy file: effect=escalate, required_human_role=finance.tax_lead.</td></tr>
+<tr><td><code>services/runtime/agents/runtime.py</code></td><td>MODIFY</td><td>Reorder fail-closed chain: audit → policy → idempotency → approval. Thêm Check 4 (approval row). error_code/error_detail per leg.</td></tr>
+<tr><td><code>services/runtime/executor.py</code></td><td>MODIFY</td><td><code>_handle_governance_gate</code> implement allow/escalate/deny flow + bus.wait approval signal + contributions inserts.</td></tr>
+<tr><td><code>services/runtime/session_vault.py</code></td><td>MODIFY</td><td>Hỗ trợ <code>state_dir</code> kwarg cho test isolation; ON CONFLICT refresh expires_at; <code>_write_meta</code> update expires_at + revoked.</td></tr>
+<tr><td><code>services/api/app.py</code></td><td>MODIFY</td><td>Thêm <code>GET /api/runs/{run_id}/audit</code> trả AuditExport JSON.</td></tr>
+<tr><td><code>services/ui/src/components/AuditDrilldown.tsx</code></td><td>NEW</td><td>UI panel expandable per step: contributor + reviewer + accountable + policy_decision render.</td></tr>
+<tr><td><code>services/ui/src/pages-next/RunDetail.tsx</code></td><td>MODIFY</td><td>Wire AuditDrilldown bên dưới ContributionTimeline.</td></tr>
+<tr><td><code>services/tests/test_ma4_governance.py</code></td><td>NEW</td><td>8 tests: policy_engine, governance allow/deny/escalate, audit endpoint, fail-closed (policy + idempotency missing), v1 backward-compat.</td></tr>
+<tr><td><code>services/tests/conftest.py</code></td><td>NEW</td><td><code>auto_approve_governance</code> fixture cho non-MA-4 v2 tests.</td></tr>
+<tr><td><code>services/tests/test_ma3a_router.py</code></td><td>MODIFY</td><td>pytestmark áp <code>auto_approve_governance</code>.</td></tr>
+<tr><td><code>services/tests/test_ma3b_dag.py</code></td><td>MODIFY</td><td>pytestmark áp <code>auto_approve_governance</code>.</td></tr>
+<tr><td><code>services/tests/test_ma0_runtime.py</code></td><td>MODIFY</td><td>test_risky_missing_policy_decision: seed audit row trước (do MA-4 reorder).</td></tr>
+<tr><td><code>services/tests/test_ma0_idempotency.py</code></td><td>MODIFY</td><td>test_risky_missing_approval: seed audit + policy trước để reach approval leg; assert dùng error_detail thay vì error.</td></tr>
+<tr><td><code>services/tests/test_ma2_contributions.py</code></td><td>MODIFY</td><td>test_sync_contribution_insert_for_risky: seed approval row sau MA-4 chain.</td></tr>
+</tbody>
+</table>
+</section>
+
+<section>
+<h2>5. Verification</h2>
+<ul>
+<li><code>pytest services/tests/test_ma4_governance.py -q</code> → 8/8 pass.</li>
+<li><code>pytest services/tests/ --ignore=services/tests/test_live_e2e.py --ignore=services/tests/test_browser_worker_real.py --ignore=services/tests/uat/ -q</code> → <strong>197 passed, 0 failed, 0 errors, 4.99s</strong>.</li>
+<li>Plan §10 DoD rows closed: 10 (policy_decisions persisted + idempotency_keys per invoice), 11 (4 missing-precondition fail-closed — 2/4 covered explicitly + 2/4 covered indirectly via runtime.py logic), 13 (governance + finance.tax_lead approval mandatory), 14 (GET /api/runs/{id}/audit returns full 3-role chain), 19 (test count: 75/75 new MA tests passing).</li>
+</ul>
+</section>
+</main>
+</body>
+</html>

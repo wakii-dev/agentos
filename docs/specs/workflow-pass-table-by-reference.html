@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Workflow — Pass Table Data By Reference (large-report OOM fix)</title>
+<style>
+  :root {
+    --bg: #fbfbfd; --paper: #ffffff; --ink: #1d1d1f; --muted: #6e6e73; --line: #e5e5ea;
+    --accent: #0071e3; --ok: #34c759; --warn: #ff9f0a; --err: #ff3b30;
+    --code-bg: #f5f5f7; --svg-stroke: #c7c7cc; --svg-fill: #f5f5f7; --svg-accent: #0071e3; --svg-err: #ff3b30; --svg-ok: #34c759;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --paper: #1c1c1e; --ink: #f5f5f7; --muted: #98989d; --line: #38383a;
+      --accent: #0a84ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e; --svg-stroke: #48484a; --svg-fill: #2c2c2e; --svg-accent: #0a84ff; --svg-err: #ff453a; --svg-ok: #30d158;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+    background: var(--bg); color: var(--ink); line-height: 1.6; margin: 0;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 48px 24px 96px; }
+  h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 4px; }
+  h2 { font-size: 22px; font-weight: 650; letter-spacing: -0.01em; margin: 44px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  h3 { font-size: 17px; font-weight: 650; margin: 24px 0 8px; }
+  p, li { font-size: 15px; }
+  .sub { color: var(--muted); font-size: 15px; margin: 0 0 8px; }
+  code { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 13px; background: var(--code-bg); padding: 1px 6px; border-radius: 5px; }
+  pre { background: var(--code-bg); padding: 16px; border-radius: 12px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  pre code { background: none; padding: 0; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; }
+  .pill.ok { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+  .pill.warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+  .pill.err { background: color-mix(in srgb, var(--err) 16%, transparent); color: var(--err); }
+  .pill.info { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
+  .card { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 20px 24px; margin: 16px 0; }
+  .meta { display: flex; gap: 24px; flex-wrap: wrap; color: var(--muted); font-size: 13.5px; margin-top: 8px; }
+  .diagram { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 20px; margin: 16px 0; overflow-x: auto; }
+  .diagram .cap { font-size: 12.5px; color: var(--muted); margin: 0 0 10px; }
+  ul.tight { margin: 6px 0; padding-left: 22px; }
+  .tag { font-family: "SF Mono", ui-monospace, monospace; font-size: 12px; color: var(--accent); }
+  em.note { color: var(--muted); font-style: normal; }
+  .kbd { font-family: "SF Mono", ui-monospace, monospace; font-size: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Workflow — Pass Table Data By Reference</h1>
+  <p class="sub">Bảng dữ liệu lớn (báo cáo 500MB+) đi giữa các step bằng <strong>tham chiếu artifact</strong>, không phải JSON records materialized — diệt memory-explosion ~25× đã OOM cả worker 16Gi.</p>
+  <div class="meta">
+    <span><strong>Owner:</strong> KhoiPD@fpt.com</span>
+    <span><strong>Slug:</strong> workflow-pass-table-by-reference</span>
+    <span><strong>Branch:</strong> feat/workflow-pass-table-by-reference</span>
+    <span><strong>Predecessor:</strong> MR !275 (session-bind + csv_io 16×→1× OOM-read fix)</span>
+    <span><strong>Status:</strong> <span class="pill info">Requirements — chờ approve</span></span>
+  </div>
+
+  <h2>Changelog</h2>
+  <ul class="tight">
+    <li><strong>2026-06-25</strong> — Spec tạo. Phát sinh từ run thật <code>run_3a4146b60f844a0f</code> (workflow <code>wf_951b733d8617</code>, báo cáo <code>BaoCaoBanHangChiTiet</code> <strong>516 MB</strong>): step fetch+parse OK (nhờ csv_io fix MR !275) nhưng <strong>step transform OOM cả ở 16Gi</strong> — peakmem leo 0.9→3.6→5.9→9→<strong>13GB→OOM</strong> (~25× file). Điều tra đa-agent (wf <code>a4518b35-576</code>) + Context7 (pandas/pyarrow). Scope: data-layer pass-by-reference, KHÔNG per-usecase.</li>
+  </ul>
+
+  <h2>Context</h2>
+  <p>Trên engine Temporal, <strong>bảng không serialize được</strong> qua data converter mặc định (JSON-only), nên mỗi step output DataFrame bị <strong>flatten thành <code>list[dict]</code> records</strong> để qua boundary, rồi step sau <strong>coerce records → DataFrame</strong> lại. Với một CSV 516 MB điều này nổ bộ nhớ vì cùng một bảng bị materialize ≥ 3 lần (raw bytes → DataFrame → records) và còn nhân lên khi fan-out + ghi Postgres JSONB.</p>
+  <p><strong>Bằng chứng đo được</strong> (live kind, worker 16Gi limit): fetch step <span class="pill ok">succeeded</span> (csv_io đọc 1×), transform step leo bộ nhớ tới <strong>13GB rồi OOMKilled</strong> → activity orphaned → churn → run fail (<code>Activity task timed out</code> khi cạn schedule-to-close budget). Nâng RAM chỉ hoãn — báo cáo lớn hơn lại tràn. <em class="note">Nguồn gốc cùng họ với</em> <code>docs/specs</code> note "real-volume data lane" + cảnh báo sẵn trong docstring <code>load_download_frame</code> ("a ~600MB monthly CSV is parsed 16× in full → OOM").</p>
+  <p><strong>Tài sản ĐÃ CÓ để tái dùng</strong> (điều tra xác nhận): file 516MB <em class="note">đã</em> nằm trong MinIO như một artifact addressable bằng <code>artifact_id</code>/<code>minio_key</code> ngay khi <code>add_artifact</code> trả về; cửa đọc-theo-reference <code>artifact_data.load_download_frame(store, artifact_id=…)</code> <em class="note">đã</em> tồn tại (recording-fetch đang dùng); cửa ghi MinIO <code>_upload_report_bytes</code> + <code>store.add_artifact</code> <em class="note">đã</em> tồn tại (report output đang dùng). <strong>Thiếu</strong> = một <em>contract</em> để output/handoff bảng mang reference thay vì records, và rehydrate lười phía step tiêu thụ.</p>
+
+  <h2>Requirements</h2>
+  <p class="sub">Approval gate: Requirements — out-of-band (portal <code>/specs/workflow-pass-table-by-reference/approve/requirements</code> hoặc prompt).</p>
+  <table>
+    <tr><th>ID</th><th>Requirement</th><th>Trace</th></tr>
+    <tr><td class="tag">R-1</td><td><strong>Output by-reference.</strong> Output bảng của một step VƯỢT ngưỡng kích thước (Settings-driven) qua boundary workflow→activity dưới dạng một <strong>token reference nhỏ</strong> (<code>{__table_ref__:{minio_key, rows, columns, content_type, size_bytes}}</code>), KHÔNG phải <code>list[dict]</code> records materialized. Frame nhỏ giữ inline (parity, không S3-thrash).</td><td>T-1, T-2</td></tr>
+    <tr><td class="tag">R-2</td><td><strong>Fetch by-reference.</strong> Fetch agent (browser-recording / api / upload) mang bảng tải về dưới dạng artifact reference; bảng được <strong>parse/materialize ĐÚNG MỘT LẦN, lười</strong>, BÊN TRONG step tiêu thụ — không bao giờ serialize qua boundary dạng records.</td><td>T-3, T-4</td></tr>
+    <tr><td class="tag">R-3</td><td><strong>Một cửa shared (DRY).</strong> Một module <code>table_ref.py</code> giữ token schema + spill (DataFrame → <strong>Parquet</strong> lên MinIO, tenant/run-scoped, content-hash key) + load (<code>load_download_frame</code>, <strong>column-projected</strong> + <code>dtype_backend="pyarrow"</code>). Cả <code>jsonsafe_outputs</code> và <code>_coerce_table_inputs</code>/<code>_rehydrate_fetch_data</code> phụ thuộc CÙNG cửa này.</td><td>T-1</td></tr>
+    <tr><td class="tag">R-4</td><td><strong>Parity dev==Temporal (trial==run).</strong> Engine in-process (dev) và Temporal feed ops <strong>DataFrame y hệt</strong> — rehydrate-on-read sống ở MỘT shared <code>execute_agent_spec_step</code>/<code>_coerce_table_inputs</code>. Reference path KHÔNG được làm lệch dtype/NaN/Timestamp giữa hai engine (lớp bug <code>_ground_operations</code> sinh ra để chặn).</td><td>T-3, Verification</td></tr>
+    <tr><td class="tag">R-5</td><td><strong>Determinism + replay-safe.</strong> Spill WRITE và load READ chỉ chạy BÊN TRONG activity (<code>run_agent_spec</code>) — KHÔNG bao giờ trong workflow body deterministic; body coi token là dữ liệu opaque (đi qua nhánh dict của <code>_resolve</code>). Gate bằng <code>workflow.patched('table-by-ref-v1')</code> để replay run cũ vẫn đọc inline records.</td><td>T-5</td></tr>
+    <tr><td class="tag">R-6</td><td><strong>Persistence không nổ.</strong> <code>runs.outputs_json</code> / <code>run_steps.outputs_json</code> lưu reference (+ preview giới hạn dòng), KHÔNG full records; trang run/step resolve bảng on-demand (download). Nếu không, Postgres JSONB vẫn là điểm nổ thứ hai.</td><td>T-5</td></tr>
+    <tr><td class="tag">R-7</td><td><strong>Parse đầu vào tiết kiệm.</strong> Parse 516MB CSV ở fetch dùng <code>dtype_backend="pyarrow"</code> (+ <code>engine="pyarrow"</code>) + column projection (khi recording biết cột) + sample-detect csv_io (đã ship MR !275) — để cả lần materialize đầu tiên cũng bị chặn trần.</td><td>T-6</td></tr>
+    <tr><td class="tag">R-8</td><td><strong>Lifecycle + fail-loud.</strong> Artifact spill trung gian đánh dấu <code>ephemeral</code>, reap khi run đạt terminal-state (soft-delete theo <code>infrastructure.md</code>). Reference thiếu/parse-fail phải <strong>RAISE</strong>, không bao giờ degrade thành empty/partial frame (golden-gate / R-10 silent-wrong guard).</td><td>T-7</td></tr>
+    <tr><td class="tag">R-9 (NFR)</td><td><strong>Security tenant-scope.</strong> Locator reference ở scope tenant/run: <code>artifact_id</code> resolve qua <code>store.get_artifact</code> (đã tenant-scoped); raw <code>minio_key</code> phải validate thuộc prefix <code>runs/{run_id}/</code> trước khi load (chặn đọc chéo-tenant qua key đoán được).</td><td>T-7</td></tr>
+    <tr><td class="tag">R-10 (NFR)</td><td><strong>Generic + fallback.</strong> Đường đi qua MỘT seam table-I/O chung cho MỌI team (không shortcut per-usecase; usecase chỉ là test fixture — <code>architecture-conformance.md</code>). Fallback inline-records khi MinIO vắng (dev) hoặc dưới ngưỡng. KHÔNG regression: golden-gate / R-10 expected-diff re-validate cho Parquet fidelity.</td><td>Verification</td></tr>
+  </table>
+
+  <h2>Design</h2>
+  <p class="sub">Approval gate: Design — out-of-band. §Design + code hoàn thiện song song. <em class="note">Context7-verified 2026-06-25: pandas <code>to_parquet/read_parquet(engine="pyarrow")</code> full round-trip (pyarrow ≥0.16) giữ nullable int/string/period; <code>read_parquet(columns=[…])</code> column-projection; <code>read_csv(dtype_backend="pyarrow", engine="pyarrow")</code> multi-thread, ít RAM — <code>/websites/pandas_pydata</code>.</em></p>
+
+  <h3>Vấn đề — bảng materialized qua boundary (hôm nay)</h3>
+  <div class="diagram">
+    <p class="cap">516MB CSV bị materialize 3× + nổ ~25× khi coerce records ↔ DataFrame qua mỗi boundary Temporal.</p>
+    <svg viewBox="0 0 880 220" width="100%" role="img" aria-label="Current: fetch parses 516MB to DataFrame, jsonsafe_outputs flattens to records crossing Temporal, transform coerces records back to DataFrame and OOMs">
+      <defs>
+        <marker id="ar" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="var(--svg-accent)"/></marker>
+        <marker id="arr" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="var(--svg-err)"/></marker>
+      </defs>
+      <text x="20" y="20" font-size="12.5" font-weight="700" fill="var(--ink)">STEP fetch (activity)</text>
+      <rect x="20" y="30" width="150" height="56" rx="10" fill="var(--svg-fill)" stroke="var(--svg-stroke)"/>
+      <text x="95" y="52" font-size="11" text-anchor="middle" fill="var(--ink)">load_download_frame</text>
+      <text x="95" y="69" font-size="10" text-anchor="middle" fill="var(--muted)">516MB → DataFrame</text>
+      <rect x="20" y="96" width="150" height="40" rx="10" fill="color-mix(in srgb, var(--svg-err) 12%, transparent)" stroke="var(--svg-err)"/>
+      <text x="95" y="113" font-size="10.5" text-anchor="middle" fill="var(--ink)">jsonsafe_outputs</text>
+      <text x="95" y="128" font-size="9.5" text-anchor="middle" fill="var(--muted)">to_dict('records')</text>
+      <text x="250" y="20" font-size="12.5" font-weight="700" fill="var(--svg-err)">Temporal boundary (JSON)</text>
+      <rect x="250" y="40" width="180" height="92" rx="10" fill="color-mix(in srgb, var(--svg-err) 10%, transparent)" stroke="var(--svg-err)" stroke-dasharray="4 3"/>
+      <text x="340" y="74" font-size="11" text-anchor="middle" fill="var(--ink)">list[dict] payload</text>
+      <text x="340" y="92" font-size="10" text-anchor="middle" fill="var(--muted)">~×5-15 file size</text>
+      <text x="340" y="110" font-size="9.5" text-anchor="middle" fill="var(--muted)">history + JSONB ×N</text>
+      <text x="500" y="20" font-size="12.5" font-weight="700" fill="var(--ink)">STEP transform (activity)</text>
+      <rect x="500" y="40" width="160" height="40" rx="10" fill="var(--svg-fill)" stroke="var(--svg-stroke)"/>
+      <text x="580" y="57" font-size="10.5" text-anchor="middle" fill="var(--ink)">_coerce_table_inputs</text>
+      <text x="580" y="72" font-size="9.5" text-anchor="middle" fill="var(--muted)">pd.DataFrame(records)</text>
+      <rect x="500" y="92" width="160" height="48" rx="10" fill="color-mix(in srgb, var(--svg-err) 14%, transparent)" stroke="var(--svg-err)"/>
+      <text x="580" y="112" font-size="11" font-weight="700" text-anchor="middle" fill="var(--svg-err)">records + DataFrame</text>
+      <text x="580" y="128" font-size="10" text-anchor="middle" fill="var(--ink)">cùng lúc → 13GB → OOM</text>
+      <line x1="95" y1="86" x2="95" y2="94" stroke="var(--svg-err)" marker-end="url(#arr)"/>
+      <line x1="170" y1="116" x2="248" y2="92" stroke="var(--svg-err)" marker-end="url(#arr)"/>
+      <line x1="430" y1="86" x2="498" y2="62" stroke="var(--svg-err)" marker-end="url(#arr)"/>
+      <line x1="580" y1="80" x2="580" y2="90" stroke="var(--svg-err)" marker-end="url(#arr)"/>
+      <text x="20" y="175" font-size="11" fill="var(--muted)">Điểm nổ: <tspan font-family="monospace">run_agent_spec_exec.py:414</tspan> (to_dict records + json round-trip) · <tspan font-family="monospace">interpreter.py:108</tspan> (pd.DataFrame(records)).</text>
+      <text x="20" y="194" font-size="11" fill="var(--muted)">Boundary: <tspan font-family="monospace">workflow.py:942</tspan> activity return · <tspan font-family="monospace">:1405-1428</tspan> vars_ blackboard · <tspan font-family="monospace">:2003</tspan> outputs_json.</text>
+    </svg>
+  </div>
+
+  <h3>Giải pháp — token reference + materialize-một-lần phía tiêu thụ</h3>
+  <div class="diagram">
+    <p class="cap">Output spill ra Parquet (MinIO) + token nhỏ qua boundary; step sau đọc by-reference, column-projected, materialize ĐÚNG MỘT lần cục bộ.</p>
+    <svg viewBox="0 0 880 230" width="100%" role="img" aria-label="Proposed: fetch/transform spill DataFrame to parquet in MinIO and emit a tiny ref token; the boundary carries the token; the consuming step loads by reference">
+      <text x="20" y="20" font-size="12.5" font-weight="700" fill="var(--ink)">STEP N (activity)</text>
+      <rect x="20" y="30" width="150" height="40" rx="10" fill="var(--svg-fill)" stroke="var(--svg-stroke)"/>
+      <text x="95" y="47" font-size="11" text-anchor="middle" fill="var(--ink)">DataFrame output</text>
+      <text x="95" y="62" font-size="9.5" text-anchor="middle" fill="var(--muted)">&gt; threshold?</text>
+      <rect x="20" y="84" width="150" height="46" rx="10" fill="color-mix(in srgb, var(--svg-ok) 12%, transparent)" stroke="var(--svg-ok)"/>
+      <text x="95" y="103" font-size="10.5" text-anchor="middle" fill="var(--ink)">table_ref.spill()</text>
+      <text x="95" y="118" font-size="9.5" text-anchor="middle" fill="var(--muted)">→ Parquet → MinIO</text>
+      <rect x="225" y="150" width="200" height="56" rx="12" fill="var(--svg-fill)" stroke="var(--svg-stroke)"/>
+      <text x="325" y="173" font-size="11" font-weight="600" text-anchor="middle" fill="var(--ink)">MinIO artifact (Parquet)</text>
+      <text x="325" y="190" font-size="9.5" text-anchor="middle" fill="var(--muted)">runs/{run}/steps/{step}/…  ephemeral</text>
+      <text x="250" y="20" font-size="12.5" font-weight="700" fill="var(--svg-ok)">Temporal boundary</text>
+      <rect x="250" y="40" width="180" height="64" rx="10" fill="color-mix(in srgb, var(--svg-ok) 10%, transparent)" stroke="var(--svg-ok)" stroke-dasharray="4 3"/>
+      <text x="340" y="66" font-size="11" text-anchor="middle" fill="var(--ink)">{__table_ref__}</text>
+      <text x="340" y="84" font-size="9.5" text-anchor="middle" fill="var(--muted)">token ~vài trăm byte</text>
+      <text x="500" y="20" font-size="12.5" font-weight="700" fill="var(--ink)">STEP N+1 (activity)</text>
+      <rect x="500" y="40" width="170" height="46" rx="10" fill="color-mix(in srgb, var(--svg-accent) 12%, transparent)" stroke="var(--svg-accent)"/>
+      <text x="585" y="59" font-size="10.5" text-anchor="middle" fill="var(--ink)">_coerce_table_inputs</text>
+      <text x="585" y="74" font-size="9.5" text-anchor="middle" fill="var(--muted)">ref → load_download_frame</text>
+      <rect x="500" y="100" width="170" height="42" rx="10" fill="var(--svg-fill)" stroke="var(--svg-stroke)"/>
+      <text x="585" y="118" font-size="10.5" text-anchor="middle" fill="var(--ink)">DataFrame (1 bản)</text>
+      <text x="585" y="133" font-size="9.5" text-anchor="middle" fill="var(--muted)">columns=[…] projected</text>
+      <line x1="95" y1="70" x2="95" y2="82" stroke="var(--svg-ok)" marker-end="url(#ar)"/>
+      <line x1="170" y1="104" x2="246" y2="74" stroke="var(--svg-ok)" marker-end="url(#ar)"/>
+      <line x1="150" y1="120" x2="240" y2="160" stroke="var(--svg-ok)" marker-end="url(#ar)"/>
+      <line x1="430" y1="72" x2="498" y2="64" stroke="var(--svg-accent)" marker-end="url(#ar)"/>
+      <line x1="425" y1="178" x2="498" y2="120" stroke="var(--svg-accent)" marker-end="url(#ar)" stroke-dasharray="3 3"/>
+      <text x="585" y="92" font-size="9" text-anchor="middle" fill="var(--muted)">đọc bytes từ MinIO</text>
+      <text x="20" y="225" font-size="11" fill="var(--muted)">Body Temporal chỉ chuyển token opaque (<tspan font-family="monospace">_resolve</tspan> dict-branch) — KHÔNG I/O → determinism giữ. Gate <tspan font-family="monospace">patched('table-by-ref-v1')</tspan>.</text>
+    </svg>
+  </div>
+
+  <h3>table_ref.py — cửa shared (token + spill + load)</h3>
+  <pre><code># services/runtime/specs/table_ref.py  (MỚI — một cửa, DRY)
+TABLE_REF_KEY = "__table_ref__"
+
+def is_table_ref(v) -&gt; bool:                      # {"__table_ref__": {...}} ?
+def spill_frame(store, df, *, run_id, step_id, name) -&gt; dict:
+    # df.to_parquet(BytesIO, engine="pyarrow")  → _upload_report_bytes(key) → add_artifact(ephemeral=True)
+    # key = runs/{run_id}/steps/{step_id}/{content_hash}.parquet   (content-hash ⇒ retry-stable)
+    # return {"__table_ref__": {"minio_key": key, "rows": len(df), "columns": list(df.columns),
+    #                            "content_type": "application/parquet", "size_bytes": n}}
+def load_ref(store, ref, *, columns=None) -&gt; "pd.DataFrame":
+    # load_download_frame(store, minio_key=ref["minio_key"], columns=columns)  ← Parquet, projected, dtype_backend="pyarrow"
+    # fail-loud: missing object / parse error ⇒ raise (R-8)</code></pre>
+  <p><strong>Ngưỡng spill</strong> = <code>Settings.table_ref_spill_bytes</code> (mặc định ~1–2 MiB serialized, dưới soft-warning 2MB của Temporal; KHÔNG <code>os.getenv</code> rải rác — <code>config.py</code> Settings, theo <code>CLAUDE.md §4.1</code>). Dưới ngưỡng → giữ inline records (parity, không S3-thrash). MinIO vắng (dev local) → fallback inline (R-10).</p>
+
+  <h3>Hai đầu boundary (đối xứng — parity)</h3>
+  <table>
+    <tr><th>Đầu</th><th>Hôm nay</th><th>Sau</th><th>File</th></tr>
+    <tr><td>OUT (output)</td><td><code>jsonsafe_outputs</code> → <code>to_dict('records')</code> (full table)</td><td>frame &gt; ngưỡng → <code>table_ref.spill_frame</code> → token; nhỏ → records như cũ</td><td><code>run_agent_spec_exec.py:376-457</code></td></tr>
+    <tr><td>IN (step input)</td><td><code>_coerce_table_inputs</code> → <code>pd.DataFrame(records)</code></td><td>value là table_ref → <code>table_ref.load_ref</code> (projected) → DataFrame</td><td><code>interpreter.py:136-173</code></td></tr>
+    <tr><td>IN (fetch snapshot)</td><td><code>_rehydrate_fetch_data</code> → <code>records_to_frame</code></td><td>kênh song song <code>fetch_data_refs</code> → <code>load_ref</code></td><td><code>run_agent_spec_exec.py:96-143</code></td></tr>
+    <tr><td>FETCH</td><td><code>resolve_browser_recording_fetch_data</code> eager <code>load_download_frame</code> → frame</td><td>inject token (artifact đã có) → tiêu thụ lười</td><td><code>activities/recording_fetch.py:200-207</code></td></tr>
+    <tr><td>PERSIST</td><td><code>set_run_status</code>/<code>step_finished</code> → full records JSONB</td><td>ref + preview giới hạn dòng → JSONB nhỏ</td><td><code>workflow.py:2003</code> · <code>store.py:313,465</code></td></tr>
+  </table>
+  <p><em class="note">Rehydrate-on-read sống ở MỘT shared <code>execute_agent_spec_step</code>/<code>_coerce_table_inputs</code> nên engine in-process (giữ live DataFrame, không serialize) và Temporal (spill+ref) feed ops <strong>DataFrame tương đương</strong> — R-4.</em></p>
+
+  <h3>Vì sao KHÔNG dùng Temporal ExternalStorage (cân nhắc &amp; loại)</h3>
+  <p>SDK <code>temporalio.converter.ExternalStorage</code> + <code>contrib.aws.s3driver.S3StorageDriver</code> offload payload tự động — nhưng (Context7 + findings): <strong>experimental</strong>, cần <strong>bump <code>temporalio</code></strong> + thêm <code>aioboto3</code>, <strong>cap <code>max_payload_size</code> mặc định 50 MiB</strong> (raise trên đó — một frame 516MB-derived vẫn cần columnar/chunk), và KHÔNG tự sửa double-write Postgres JSONB. Đường <strong>artifact-ref thủ công</strong> tái dùng cửa MinIO read/write đã tồn tại + tenant-scope sẵn, không version-risk, xử được &gt;50MiB, và sửa luôn JSONB. → Chọn artifact-ref; ExternalStorage để <em>OQ</em>.</p>
+
+  <h2>Tasks</h2>
+  <p class="sub">Approval gate: Tasks — out-of-band. §Design + code song song.</p>
+  <table>
+    <tr><th>ID</th><th>Task</th><th>Files</th><th>Risk</th></tr>
+    <tr><td class="tag">T-1</td><td>Module shared <code>table_ref.py</code>: token schema + <code>spill_frame</code> (Parquet→MinIO, content-hash key, ephemeral) + <code>load_ref</code> (projected, fail-loud) + Settings <code>table_ref_spill_bytes</code></td><td>runtime/specs/table_ref.py (mới), api/config.py</td><td><span class="pill warn">med</span></td></tr>
+    <tr><td class="tag">T-2</td><td>OUT: <code>jsonsafe_outputs</code> size-gated → spill frame lớn ra ref token (giữ records cho frame nhỏ); <code>load_download_frame</code> nhận <code>columns=</code> + đọc Parquet</td><td>runtime/specs/run_agent_spec_exec.py, specs/artifact_data.py</td><td><span class="pill warn">med-hi</span></td></tr>
+    <tr><td class="tag">T-3</td><td>IN: <code>_coerce_table_inputs</code> + <code>_rehydrate_fetch_data</code> nhánh ref → <code>load_ref</code> (thread <code>store</code> vào interpreter; fallback records khi store=None) — đảm bảo dev==Temporal</td><td>runtime/specs/interpreter.py, run_agent_spec_exec.py</td><td><span class="pill err">hi</span></td></tr>
+    <tr><td class="tag">T-4</td><td>FETCH by-ref: <code>resolve_browser_recording_fetch_data</code> inject token (không eager-parse); <code>fetch.py</code> op nhận ref → lazy resolve; <code>spec_inputs</code> hỗ trợ <code>source:'artifact'</code>; <code>dag_validator</code> coi ref-producer là dynamic (exempt strict_outputs)</td><td>runtime/activities/recording_fetch.py, operations/fetch.py, ai/spec_inputs.py, specs/dag_validator.py</td><td><span class="pill warn">med</span></td></tr>
+    <tr><td class="tag">T-5</td><td>Workflow: gate <code>workflow.patched('table-by-ref-v1')</code>; body chuyển token opaque (verify <code>_resolve</code> dict-branch, KHÔNG I/O); <code>set_run_status</code>/<code>step_finished</code> persist ref+preview thay full records; retry-cache (<code>output_json</code>) lưu/replay ref</td><td>runtime/workflow.py, store.py, run_agent_spec_exec.py, agents/runtime.py</td><td><span class="pill err">hi</span></td></tr>
+    <tr><td class="tag">T-6</td><td>Parse đầu vào tiết kiệm: <code>load_download_frame</code>/<code>read_csv_robust</code> dùng <code>dtype_backend="pyarrow"</code> + column projection (khi recording biết cột); giữ sample-detect (MR !275)</td><td>runtime/csv_io.py, specs/artifact_data.py</td><td><span class="pill warn">med</span></td></tr>
+    <tr><td class="tag">T-7</td><td>Lifecycle + security: artifact ephemeral mark + reaper khi run terminal (soft-delete); validate <code>minio_key</code> thuộc <code>runs/{run_id}/</code> trước load (tenant-scope)</td><td>runtime/store.py, api/_app_bootstrap.py (reaper), specs/table_ref.py</td><td><span class="pill warn">med</span></td></tr>
+    <tr><td class="tag">T-8</td><td>Tests (PG thật): parity dev==Temporal trên cùng input; spill/rehydrate large-table; fail-loud ref thiếu; golden-gate Parquet fidelity (R-10 expected-diff); replay-compat (patched OFF/ON)</td><td>services/tests/</td><td><span class="pill warn">med</span></td></tr>
+  </table>
+
+  <h2>Verification</h2>
+  <table>
+    <tr><th>Layer</th><th>Check</th><th>Gate</th></tr>
+    <tr><td>Unit (PG)</td><td><code>table_ref</code> spill/load round-trip giữ dtype; size-gate; fallback inline khi store=None; tenant-scope reject cross-prefix key</td><td>R-1, R-3, R-9</td></tr>
+    <tr><td>Parity</td><td>cùng spec+input chạy in-process VÀ Temporal → op outputs DataFrame tương đương (dtype/NaN/Timestamp) — trial==run</td><td>R-4</td></tr>
+    <tr><td>Golden</td><td>golden-gate / R-10 expected-diff PASS với Parquet transport (fidelity re-validated; không silent-wrong)</td><td>R-8, R-10</td></tr>
+    <tr><td>Replay</td><td>run started trước patch replay OK (inline records); run mới dùng ref — không non-determinism</td><td>R-5</td></tr>
+    <tr><td>Live (kind)</td><td><strong>báo cáo 516MB <code>wf_951b733d8617</code> chạy TRỌN VẸN tới <code>succeeded</code></strong> với worker mem hợp lý (mục tiêu ≤ 4–8Gi, peak transform bounded), 0 OOM restart; <code>runs.outputs_json</code> nhỏ</td><td>R-1, R-6, R-7</td></tr>
+    <tr><td>Review</td><td>Senior review (Fable 5 → Opus fallback) + §6 secret scan (Opus); scope-completeness vs §Tasks</td><td>—</td></tr>
+  </table>
+
+  <h2>Open Questions</h2>
+  <ul class="tight">
+    <li><strong>OQ-1 — Transport format.</strong> <span class="pill info">Đề xuất Parquet</span> (giữ dtype tốt hơn CSV+records, column-projection, ít RAM — Context7-verified). Đánh đổi: là <em>fidelity upgrade</em> so với records lossy hiện tại (<code>to_dict</code>+<code>json default=str</code> stringify Timestamp/Decimal) → phải re-validate golden-gate/R-10. Phương án an toàn-parity: CSV (khớp fidelity records cũ qua <code>load_download_frame</code>). <strong>Cần B quyết.</strong></li>
+    <li><strong>OQ-2 — SDK ExternalStorage vs artifact-ref thủ công.</strong> Đề xuất artifact-ref (tái dùng cửa sẵn, không version-risk, &gt;50MiB OK, sửa luôn JSONB). ExternalStorage minh bạch hơn nhưng experimental + cap 50MiB + bump <code>temporalio</code>. <strong>Confirm hướng artifact-ref.</strong></li>
+    <li><strong>OQ-3 — Ngưỡng spill.</strong> Mặc định ~1–2 MiB serialized (dưới soft-warning Temporal 2MB, không S3-thrash step nhỏ). Tinh chỉnh sau benchmark.</li>
+    <li><strong>OQ-4 — Column projection ở fetch.</strong> Recording có biết tập cột cần (để <code>read_csv usecols</code>/<code>read_parquet columns</code>) không, hay phải đọc full rồi mới biết? Nếu transform sau mới chọn cột → projection đẩy xuống step tiêu thụ (vẫn thắng vì đọc Parquet projected).</li>
+    <li><strong>OQ-5 — Naming trap (đã ghi nhận).</strong> Chuỗi evidence trả <code>artifact_id</code> dưới key tên <code>minio_key</code> (<code>replay_engine.py:387</code> → <code>browser_worker.py:363</code>) — object-key thật chỉ ở bảng <code>artifacts.path</code>. Mọi thao tác by-ref phải giữ đúng <code>artifact_id</code> vs object-key.</li>
+  </ul>
+
+  <h2>References</h2>
+  <ul class="tight">
+    <li><strong>Sự cố gốc:</strong> run <code>run_3a4146b60f844a0f</code> / <code>run_fc5df266fe8d4992</code> — transform OOM 13GB&gt;16Gi trên báo cáo 516MB <code>BaoCaoBanHangChiTiet</code>.</li>
+    <li><strong>Predecessor:</strong> MR !275 — session-bind UX + <code>csv_io</code> sample-detect (16×→1× read OOM, đã sửa lớp ĐỌC; spec này sửa lớp TRUYỀN giữa step).</li>
+    <li><strong>Điều tra:</strong> workflow <code>wf_a4518b35-576</code> (5 agent: fetch-artifact, workflow-passing, interpreter-coerce, temporal-converter, tech-validation).</li>
+    <li><strong>Key code:</strong> <code>run_agent_spec_exec.py:376-457</code> (jsonsafe_outputs · điểm nổ OUT) · <code>interpreter.py:136-173</code> (coerce · điểm nổ IN) · <code>workflow.py:942/1405-1428/2003</code> (boundary) · <code>artifact_data.py:262-340</code> (load_download_frame · cửa đọc) · <code>run_agent_spec_exec.py:213-263</code> (_upload_report_bytes · cửa ghi) · <code>activities/recording_fetch.py:200-207</code> (fetch eager-parse).</li>
+    <li><strong>Tech (Context7 2026-06-25):</strong> pandas <code>/websites/pandas_pydata</code> — <code>to_parquet/read_parquet(engine="pyarrow")</code> round-trip (pyarrow ≥0.16), <code>read_parquet(columns=[…])</code> projection, <code>read_csv(dtype_backend="pyarrow", engine="pyarrow")</code>. Temporal <code>/temporalio/sdk-python</code> — <code>ExternalStorage</code>/<code>S3StorageDriver</code> (experimental, 50MiB cap, threshold 256KiB).</li>
+    <li><strong>Steering:</strong> <code>architecture-conformance.md</code> (generic seam, no per-usecase), <code>infrastructure.md</code> (MinIO artifact, soft-delete, Postgres-only), <code>CLAUDE.md §4.1</code> (Settings không scatter-config), R-10 golden-gate silent-wrong guard.</li>
+  </ul>
+
+  <h2>Reviewer Log</h2>
+  <p class="sub">Append-only. <em class="note">Chưa có pass — spec ở gate Requirements, chờ approve trước khi implement.</em></p>
+
+</div>
+</body>
+</html>

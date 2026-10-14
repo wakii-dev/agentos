@@ -1,0 +1,112 @@
+"""Boot-time Store construction with bounded, jittered backoff (shared helper).
+
+P1-C consistency fix: the API hardened its boot against a TRANSIENT Postgres
+unavailability window (PG OOM / restart) with a bounded-retry loop, but the
+Temporal WORKER built its boot ``Store()`` (and seeded the registry) with a bare
+constructor — so the SAME shared-Postgres incident that the API now rides out
+would crash-loop the worker identically to the pre-fix API.
+
+This module extracts that retry loop into ONE place so BOTH the API
+(``services/api/app.py``) and the worker (``services/runtime/worker.py``) share a
+single, tested implementation (DRY — no inline copy in either entrypoint).
+
+P2-A: the backoff is JITTERED (repo convention — ``keycloak_client.py`` and
+CLAUDE.md §4.1 "External API: retry with exponential backoff + jitter. KHÔNG
+fixed sleep."). With up to 6 processes (api + worker replicas + their init
+containers) all reconnecting the instant a recovering Postgres accepts again, a
+deterministic backoff would synchronize them into a thundering herd against the
+just-recovered DB. A per-attempt random jitter de-syncs the retries.
+"""
+from __future__ import annotations
+
+import logging
+import random
+import time
+from typing import Callable
+
+import psycopg
+
+logger = logging.getLogger("agentops.store_boot")
+
+
+def jittered_delay(delay: float) -> float:
+    """The P2-A jittered sleep for one attempt: ``delay + U(0, min(1.0, delay))``.
+
+    The bounded exponential ``delay`` still dominates the wait, but a per-attempt
+    random component de-synchronizes concurrent processes (api + worker replicas +
+    their init containers) so they don't stampede a just-recovered Postgres /
+    Temporal in lockstep. Mirrors the repo convention (``keycloak_client.py`` &
+    CLAUDE.md §4.1). Factored out so the sync (Store) and async (Temporal) boot
+    backoffs share ONE jitter formula.
+    """
+    return delay + random.uniform(0, min(1.0, delay))
+
+
+def store_with_retry(
+    dsn: str | None = None,
+    *,
+    attempts: int = 8,
+    base_delay: float = 1.0,
+    max_delay: float = 30.0,
+    store_factory: Callable[..., object] | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+):
+    """Build the :class:`Store` (connect + migrate) with bounded, jittered
+    exponential backoff on a TRANSIENT Postgres unavailability.
+
+    A ``psycopg.OperationalError`` (Postgres down / refusing connections during an
+    OOM / restart window) makes the caller WAIT and retry instead of raising at
+    import and crash-looping. Any OTHER error — a bad DSN (``RuntimeError`` from
+    ``Store.__init__``), an auth failure, a real migration bug — is re-raised
+    IMMEDIATELY (not a transient condition; retrying would just mask a real fault).
+    The hard ``attempts`` cap still surfaces a permanently-dead database (the last
+    ``OperationalError`` propagates) rather than hanging forever.
+
+    Args:
+        dsn: the Postgres URL. ``None`` lets the factory resolve it from config
+            (the worker constructs ``Store()`` with no arg; the api passes the
+            already-resolved DSN). Passed positionally to ``store_factory`` only
+            when not ``None`` — so a no-arg ``Store()`` is preserved.
+        attempts: max total tries (incl. the first). Default 8.
+        base_delay: initial sleep before the 2nd try (seconds). Default 1.0.
+        max_delay: ceiling for the exponential base delay (seconds). Default 30.0.
+        store_factory: callable that builds the store (default :class:`Store`).
+            Injectable so a unit test can supply a double without a live DB.
+        sleep: sleep function (injectable for fast deterministic tests).
+
+    Returns:
+        The constructed store instance.
+
+    Raises:
+        psycopg.OperationalError: after ``attempts`` exhausted (PG never recovered).
+        Exception: any non-``OperationalError`` from the factory, re-raised at once.
+    """
+    if store_factory is None:
+        # Lazy import: avoids a circular import (store imports config which may
+        # transitively import this) and keeps module import cheap.
+        from .store import Store
+
+        store_factory = Store
+
+    delay = base_delay
+    for attempt in range(1, attempts + 1):
+        try:
+            return store_factory(dsn) if dsn is not None else store_factory()
+        except psycopg.OperationalError as exc:
+            if attempt == attempts:
+                logger.error(
+                    "Postgres unreachable after %d attempts — giving up: %s",
+                    attempts, exc,
+                )
+                raise
+            # P2-A jitter (shared formula): the bounded exponential delay still
+            # dominates, but a random component de-synchronizes concurrent
+            # processes (no thundering herd against a recovering PG).
+            jittered = jittered_delay(delay)
+            logger.warning(
+                "Postgres not ready (attempt %d/%d): %s — retrying in %.2fs",
+                attempt, attempts, exc, jittered,
+            )
+            sleep(jittered)
+            delay = min(max_delay, delay * 2)
+    raise RuntimeError("unreachable")  # pragma: no cover

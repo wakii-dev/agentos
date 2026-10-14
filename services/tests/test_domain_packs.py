@@ -1,0 +1,442 @@
+"""Tests for domain-pack onboarding (spec docs/specs/domain-pack-onboarding.html).
+
+Covers:
+  * schema parse/validation (unknown permission, admin-floor grant, empty slug,
+    a grant referencing a role not in the pack's own roles).
+  * loader idempotency: apply_pack(legal) twice → no error, no duplicate, grants
+    stable.
+  * legal applied end-to-end: domain (+keywords), department, redaction policy,
+    tenant bindings, RBAC matrix carries the legal roles.
+  * grants never reference a role outside VALID_ROLES (bogus role → skipped +
+    warning, matrix unchanged for it).
+  * apply_all_packs fail-safe: a malformed pack file is skipped, others apply.
+
+All stores run on the in-memory backend in test mode, so the tests reset the
+relevant store singletons before/after to stay isolated.
+"""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from services.api.auth import VALID_ROLES
+from services.runtime import (
+    departments_store,
+    domain_redaction_store,
+    domain_registry_store,
+    nist_store,
+    rbac_permissions_store,
+    tenant_domains_store,
+)
+from services.runtime.domain_packs import apply_pack, parse
+from services.runtime.domain_packs.loader import apply_all_packs
+from services.runtime.domain_packs.registry import load_pack_files
+from services.runtime.domain_packs.schema import DomainPack, DomainPackError
+
+_ALL_STORES = (
+    domain_registry_store,
+    departments_store,
+    nist_store,
+    domain_redaction_store,
+    tenant_domains_store,
+    rbac_permissions_store,
+)
+
+
+@pytest.fixture(autouse=True)
+def _clean():
+    for mod in _ALL_STORES:
+        mod.reset_store()
+    yield
+    for mod in _ALL_STORES:
+        mod.reset_store()
+
+
+def _legal_pack() -> DomainPack:
+    packs = {p.slug: p for p in load_pack_files()}
+    assert "legal" in packs, "infra/domain_packs/legal.json must load"
+    return packs["legal"]
+
+
+def _ecommerce_pack() -> DomainPack:
+    packs = {p.slug: p for p in load_pack_files()}
+    assert "ecommerce" in packs, "builtin ecommerce.json must load"
+    return packs["ecommerce"]
+
+
+def _marketing_pack() -> DomainPack:
+    packs = {p.slug: p for p in load_pack_files()}
+    assert "marketing" in packs, "builtin marketing.json must load"
+    return packs["marketing"]
+
+
+# ── schema ────────────────────────────────────────────────────────────────────
+
+def test_parse_minimal_ok():
+    pack = parse({"slug": "demo", "name": "Demo", "vertical": "demo"})
+    assert pack.slug == "demo"
+    assert pack.vertical == "demo"
+    assert pack.permission_grants == {}
+
+
+def test_parse_rejects_empty_slug():
+    with pytest.raises(DomainPackError):
+        parse({"slug": "", "name": "X"})
+    with pytest.raises(DomainPackError):
+        parse({"name": "X"})  # missing slug
+
+
+def test_parse_rejects_unknown_permission_key():
+    raw = {
+        "slug": "demo", "name": "Demo",
+        "roles": ["demo.lead"],
+        "permission_grants": {"nope.not_a_perm": ["demo.lead"]},
+    }
+    with pytest.raises(DomainPackError):
+        parse(raw)
+
+
+def test_parse_rejects_admin_floor_grant():
+    raw = {
+        "slug": "demo", "name": "Demo",
+        "roles": ["demo.lead"],
+        "permission_grants": {"rbac.admin": ["demo.lead"]},  # admin-floor → reject
+    }
+    with pytest.raises(DomainPackError):
+        parse(raw)
+
+
+def test_parse_rejects_grant_role_not_in_pack_roles():
+    raw = {
+        "slug": "demo", "name": "Demo",
+        "roles": ["demo.lead"],
+        "permission_grants": {"inbox.read": ["someone.else"]},
+    }
+    with pytest.raises(DomainPackError):
+        parse(raw)
+
+
+def test_legal_pack_parses():
+    pack = _legal_pack()
+    assert pack.vertical == "legal"
+    assert "contract" in pack.keywords
+    assert pack.owner_role == "legal.lead"
+    assert set(pack.roles) == {
+        "legal.lead", "legal.operator", "legal.approver", "legal.auditor"}
+    # Every granted permission is a known, non-admin-floor key (parse enforces it).
+    assert "inbox.read" in pack.permission_grants
+
+
+# ── loader: legal applied end-to-end ────────────────────────────────────────────
+
+def test_legal_applied_domain_dept_redaction_bindings():
+    pack = _legal_pack()
+    summary = apply_pack(pack)
+
+    # domain + keywords
+    dom = domain_registry_store.get_domain("legal")
+    assert dom is not None
+    assert dom["vertical"] == "legal"
+    assert "contract" in dom["keywords"]
+    # keyword map (drives auto-detect) now includes legal
+    assert "legal" in domain_registry_store.get_keyword_map()
+
+    # NIST profile seeded
+    prof = nist_store.get_profile_row("legal")
+    assert prof is not None
+    assert prof["delegation_max"] == "L2"
+
+    # department
+    dept = departments_store.get_department("legal")
+    assert dept is not None
+    assert dept["domain"] == "legal"
+
+    # redaction policy
+    pol = domain_redaction_store.get_policy("legal", "contract_review")
+    assert pol is not None
+    assert pol["mask_identity"] is True
+    assert pol["preserve_deidentified_amounts"] is True
+
+    # tenant bindings
+    for tenant in ("fptshop", "long_chau"):
+        bound = {r["domain_id"] for r in tenant_domains_store.list_for_tenant(tenant)}
+        assert "legal" in bound
+
+    assert summary["domain"] == "created"
+    assert summary["dept"] == "created"
+
+
+def test_legal_grants_in_matrix():
+    pack = _legal_pack()
+    apply_pack(pack)
+    # The legal roles now appear on the generic permissions they were granted.
+    assert "legal.auditor" in rbac_permissions_store.get_roles("inbox.read")
+    assert "legal.lead" in rbac_permissions_store.get_roles("inbox.write")
+    assert "legal.operator" not in rbac_permissions_store.get_roles("policy.read")
+    assert "legal.lead" in rbac_permissions_store.get_roles("builder.publish")
+    assert "legal.approver" in rbac_permissions_store.get_roles("domain_pack.review")
+    # Additive: the original finance roles are still present.
+    assert "finance.tax_lead" in rbac_permissions_store.get_roles("inbox.read")
+
+
+# ── loader: idempotency ─────────────────────────────────────────────────────────
+
+def test_apply_pack_idempotent():
+    pack = _legal_pack()
+    first = apply_pack(pack)
+    assert first["domain"] == "created"
+    second = apply_pack(pack)
+    # second run is a no-op for skip-if-exists steps
+    assert second["domain"] == "exists"
+    assert second["dept"] == "exists"
+    assert second["nist"] == "exists"
+    # grants already satisfied → nothing re-applied
+    assert second["grants_applied"] == []
+
+    # No duplicate domain / dept rows.
+    domains = [d["slug"] for d in domain_registry_store.list_domains(active_only=False)]
+    assert domains.count("legal") == 1
+    depts = [d["slug"] for d in departments_store.list_departments(enabled_only=False)]
+    assert depts.count("legal") == 1
+
+    # Matrix stable after the second run.
+    assert "legal.auditor" in rbac_permissions_store.get_roles("inbox.read")
+
+
+def test_apply_pack_does_not_clobber_admin_edit():
+    """Seed-only: an admin edit after the first apply is NOT overwritten on re-run."""
+    pack = _legal_pack()
+    apply_pack(pack)
+    # Admin tightens the NIST profile.
+    nist_store.update_profile("legal", updated_by="admin",
+                              delegation_max="L1")
+    apply_pack(pack)  # re-run must NOT reset it back to L2
+    assert nist_store.get_profile_row("legal")["delegation_max"] == "L1"
+
+
+# ── ecommerce pack (spec docs/specs/ecommerce-domain-pack.html) ────────────────
+
+def test_ecommerce_pack_parses():
+    pack = _ecommerce_pack()
+    assert pack.vertical == "ecommerce"
+    assert "order" in pack.keywords
+    assert pack.owner_role == "ecommerce.lead"
+    assert pack.default_approver_role == "ecommerce.approver"
+    assert set(pack.roles) == {
+        "ecommerce.lead", "ecommerce.operator",
+        "ecommerce.approver", "ecommerce.auditor"}
+    assert "inbox.read" in pack.permission_grants
+
+
+def test_ecommerce_roles_in_valid_roles():
+    """Code half present: the loader would silently DROP grants otherwise."""
+    pack = _ecommerce_pack()
+    for role in pack.roles:
+        assert role in VALID_ROLES, f"{role} missing from auth.VALID_ROLES"
+
+
+def test_ecommerce_applied_domain_dept_redaction_bindings():
+    pack = _ecommerce_pack()
+    summary = apply_pack(pack)
+
+    dom = domain_registry_store.get_domain("ecommerce")
+    assert dom is not None
+    assert dom["vertical"] == "ecommerce"
+    assert "order" in dom["keywords"]
+    assert "ecommerce" in domain_registry_store.get_keyword_map()
+
+    prof = nist_store.get_profile_row("ecommerce")
+    assert prof is not None
+    assert prof["delegation_max"] == "L3"
+    assert prof["amount_threshold_vnd"] == 50_000_000
+
+    dept = departments_store.get_department("ecommerce")
+    assert dept is not None
+    assert dept["domain"] == "ecommerce"
+
+    pol = domain_redaction_store.get_policy("ecommerce", "order_analysis")
+    assert pol is not None
+    assert pol["mask_identity"] is True
+    assert pol["preserve_deidentified_amounts"] is True
+
+    for tenant in ("fptshop", "long_chau"):
+        bound = {r["domain_id"] for r in tenant_domains_store.list_for_tenant(tenant)}
+        assert "ecommerce" in bound
+
+    assert summary["domain"] == "created"
+    assert summary["dept"] == "created"
+    assert summary["skipped_roles"] == []
+
+
+def test_ecommerce_grants_in_matrix():
+    pack = _ecommerce_pack()
+    apply_pack(pack)
+    assert "ecommerce.auditor" in rbac_permissions_store.get_roles("inbox.read")
+    assert "ecommerce.lead" in rbac_permissions_store.get_roles("inbox.write")
+    assert "ecommerce.operator" not in rbac_permissions_store.get_roles("policy.read")
+    assert "ecommerce.lead" in rbac_permissions_store.get_roles("builder.publish")
+    assert "ecommerce.approver" in rbac_permissions_store.get_roles("domain_pack.review")
+    # Additive: pre-existing finance roles survive.
+    assert "finance.tax_lead" in rbac_permissions_store.get_roles("inbox.read")
+
+
+def test_ecommerce_apply_idempotent():
+    pack = _ecommerce_pack()
+    first = apply_pack(pack)
+    assert first["domain"] == "created"
+    second = apply_pack(pack)
+    assert second["domain"] == "exists"
+    assert second["dept"] == "exists"
+    assert second["nist"] == "exists"
+    assert second["grants_applied"] == []
+
+    domains = [d["slug"] for d in domain_registry_store.list_domains(active_only=False)]
+    assert domains.count("ecommerce") == 1
+
+
+def test_verify_domain_pack_script_reports_ok():
+    """scripts.verify_domain_pack: code-only gate passes pre-apply; full check
+    fails before apply (missing DB rows) and passes after apply."""
+    from scripts.verify_domain_pack import verify
+
+    gate = verify("ecommerce", code_only=True)
+    assert gate["ok"] is True
+
+    before = verify("ecommerce")
+    assert before["ok"] is False  # DB half not applied yet
+
+    apply_pack(_ecommerce_pack())
+    after = verify("ecommerce")
+    assert after["ok"] is True, [c for c in after["checks"] if not c["ok"]]
+
+
+def test_verify_domain_pack_unknown_slug():
+    from scripts.verify_domain_pack import verify
+
+    with pytest.raises(KeyError):
+        verify("no_such_pack")
+
+
+# ── marketing pack (spec teams-new-ai-native-redesign.html T-6.2) ──────────────
+
+def test_marketing_pack_parses():
+    pack = _marketing_pack()
+    assert pack.vertical == "marketing"
+    assert "social" in pack.keywords
+    assert pack.owner_role == "marketing.lead"
+    assert pack.default_approver_role == "marketing.publisher"
+    assert set(pack.roles) == {
+        "marketing.lead", "marketing.editor", "marketing.planner",
+        "marketing.publisher", "marketing.analyst"}
+    assert "inbox.read" in pack.permission_grants
+
+
+def test_marketing_roles_in_valid_roles():
+    """Code half present: the loader would silently DROP grants otherwise."""
+    pack = _marketing_pack()
+    for role in pack.roles:
+        assert role in VALID_ROLES, f"{role} missing from auth.VALID_ROLES"
+
+
+def test_marketing_applied_domain_dept_redaction_bindings():
+    pack = _marketing_pack()
+    summary = apply_pack(pack)
+
+    dom = domain_registry_store.get_domain("marketing")
+    assert dom is not None
+    assert dom["vertical"] == "marketing"
+    assert "social" in dom["keywords"]
+    assert "marketing" in domain_registry_store.get_keyword_map()
+
+    prof = nist_store.get_profile_row("marketing")
+    assert prof is not None
+    assert prof["delegation_max"] == "L2"
+
+    dept = departments_store.get_department("marketing")
+    assert dept is not None
+    assert dept["domain"] == "marketing"
+
+    pol = domain_redaction_store.get_policy("marketing", "content_review")
+    assert pol is not None
+    assert pol["mask_identity"] is True
+
+    for tenant in ("fptshop", "long_chau"):
+        bound = {r["domain_id"] for r in tenant_domains_store.list_for_tenant(tenant)}
+        assert "marketing" in bound
+
+    assert summary["domain"] == "created"
+    assert summary["dept"] == "created"
+    assert summary["skipped_roles"] == []
+
+
+def test_marketing_grants_in_matrix():
+    pack = _marketing_pack()
+    apply_pack(pack)
+    assert "marketing.analyst" in rbac_permissions_store.get_roles("inbox.read")
+    assert "marketing.editor" in rbac_permissions_store.get_roles("inbox.write")
+    assert "marketing.editor" not in rbac_permissions_store.get_roles("policy.read")
+    assert "marketing.lead" in rbac_permissions_store.get_roles("builder.publish")
+    assert "marketing.publisher" in rbac_permissions_store.get_roles("domain_pack.review")
+    # Additive: pre-existing finance roles survive.
+    assert "finance.tax_lead" in rbac_permissions_store.get_roles("inbox.read")
+
+
+def test_marketing_apply_idempotent():
+    pack = _marketing_pack()
+    first = apply_pack(pack)
+    assert first["domain"] == "created"
+    second = apply_pack(pack)
+    assert second["domain"] == "exists"
+    assert second["dept"] == "exists"
+    assert second["nist"] == "exists"
+    assert second["grants_applied"] == []
+
+    domains = [d["slug"] for d in domain_registry_store.list_domains(active_only=False)]
+    assert domains.count("marketing") == 1
+
+
+# ── grants never reference an unknown role ──────────────────────────────────────
+
+def test_bogus_role_grant_skipped_matrix_unchanged():
+    before = list(rbac_permissions_store.get_roles("inbox.read"))
+    bogus = DomainPack(
+        slug="ghost", name="Ghost", vertical="ghost",
+        roles=("ghost.role",),
+        permission_grants={"inbox.read": ("ghost.role",)},
+    )
+    summary = apply_pack(bogus)
+    assert "ghost.role" not in VALID_ROLES
+    assert "ghost.role" in summary["skipped_roles"]
+    # The matrix for inbox.read is unchanged (no unknown role written).
+    after = list(rbac_permissions_store.get_roles("inbox.read"))
+    assert after == before
+    assert "ghost.role" not in after
+
+
+# ── apply_all_packs fail-safe ───────────────────────────────────────────────────
+
+def test_apply_all_packs_skips_malformed(tmp_path):
+    good = {
+        "slug": "good", "name": "Good", "vertical": "good",
+        "department": {"slug": "good", "name": "Good"},
+    }
+    (tmp_path / "good.json").write_text(json.dumps(good), encoding="utf-8")
+    (tmp_path / "broken.json").write_text("{ not valid json", encoding="utf-8")
+    (tmp_path / "invalid.json").write_text(
+        json.dumps({"name": "no slug"}), encoding="utf-8")
+
+    results = apply_all_packs(str(tmp_path))
+    slugs = {r["slug"] for r in results}
+    # The good pack applied; the malformed/invalid ones were skipped (not crashed).
+    assert "good" in slugs
+    assert domain_registry_store.get_domain("good") is not None
+
+
+def test_load_pack_files_skips_bad_file(tmp_path):
+    (tmp_path / "ok.json").write_text(
+        json.dumps({"slug": "ok", "name": "OK", "vertical": "ok"}),
+        encoding="utf-8")
+    (tmp_path / "bad.json").write_text("nope", encoding="utf-8")
+    packs = load_pack_files(str(tmp_path))
+    assert {p.slug for p in packs} == {"ok"}

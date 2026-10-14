@@ -1,0 +1,129 @@
+{
+  "$schema": "https://ho-agentops/dsl/v1.json",
+  "id": "longchau.revenue_cogs.v1",
+  "name": "Long Châu — Đối soát doanh thu giá vốn",
+  "description": "Đối soát doanh thu/giá vốn giữa Báo cáo bán hàng (Report) và Bravo TK 511/632. Phát hiện chênh lệch theo Order_Code.",
+  "version": "1.0.0",
+  "domain": "longchau",
+  "owner_role": "longchau.accounting_lead",
+  "approver_role": "longchau.approver",
+  "inputs": [
+    {
+      "name": "tu_ngay",
+      "type": "date",
+      "format": "dd/MM/yyyy",
+      "required": true
+    },
+    {
+      "name": "den_ngay",
+      "type": "date",
+      "format": "dd/MM/yyyy",
+      "required": true
+    },
+    {
+      "name": "report_sales_file",
+      "type": "file",
+      "accept": [".csv"],
+      "required": false,
+      "description": "Báo cáo bán hàng chi tiết from report.frt.vn"
+    },
+    {
+      "name": "bravo_511_file",
+      "type": "file",
+      "accept": [".xlsx"],
+      "required": false,
+      "description": "Bravo bảng kê chứng từ TK 511"
+    },
+    {
+      "name": "bravo_632_file",
+      "type": "file",
+      "accept": [".xlsx"],
+      "required": false,
+      "description": "Bravo bảng kê chứng từ TK 632"
+    },
+    {
+      "name": "live_mode",
+      "type": "boolean",
+      "required": false,
+      "default": false
+    }
+  ],
+  "steps": [
+    {
+      "id": "fetch_report_sales",
+      "type": "action",
+      "title": "Tải Báo cáo bán hàng từ Report FRT",
+      "activity": "longchau.revenue_cogs.fetch_report_sales",
+      "description": "TBD wiring — fetch from report.frt.vn/saleTransactionReport",
+      "guard": "live_mode == true",
+      "inputs": {"tu_ngay": "${tu_ngay}", "den_ngay": "${den_ngay}"},
+      "outputs": ["report_sales_file"]
+    },
+    {
+      "id": "fetch_bravo",
+      "depends_on": ["fetch_report_sales"],
+      "type": "action",
+      "title": "Tải bảng kê Bravo TK 511 + 632",
+      "activity": "longchau.revenue_cogs.fetch_bravo",
+      "description": "TBD wiring — fetch from Bravo for TK 511 and 632 accounts",
+      "guard": "live_mode == true",
+      "inputs": {"tu_ngay": "${tu_ngay}", "den_ngay": "${den_ngay}"},
+      "outputs": ["bravo_511_file", "bravo_632_file"]
+    },
+    {
+      "id": "transform_report",
+      "depends_on": ["fetch_bravo"],
+      "type": "transform",
+      "title": "Xử lý Báo cáo bán hàng — tạo Order_Code",
+      "activity": "longchau.revenue_cogs.transform_report_sales",
+      "description": "TBD wiring — create unified Order_Code, group by Order_Code+Ngày, sum amounts",
+      "inputs": {"file": "${report_sales_file}"},
+      "outputs": ["df_report"]
+    },
+    {
+      "id": "transform_bravo",
+      "depends_on": ["transform_report"],
+      "type": "transform",
+      "title": "Xử lý Bravo TK 511/632",
+      "activity": "longchau.revenue_cogs.transform_bravo_511_632",
+      "description": "TBD wiring — filter is_data_pos=1, categorize by UType1",
+      "inputs": {"bravo_511_file": "${bravo_511_file}", "bravo_632_file": "${bravo_632_file}"},
+      "outputs": ["df_bravo"]
+    },
+    {
+      "id": "reconcile",
+      "depends_on": ["transform_bravo"],
+      "type": "reconcile",
+      "title": "Đối soát Report vs Bravo 511/632",
+      "activity": "longchau.revenue_cogs.reconcile",
+      "description": "TBD wiring — match Order_Code vs DocNoRSA",
+      "inputs": {"df_report": "${df_report}", "df_bravo": "${df_bravo}"},
+      "outputs": ["reconcile_result"]
+    },
+    {
+      "id": "detect",
+      "depends_on": ["reconcile"],
+      "type": "rules",
+      "title": "Phát hiện chênh lệch DT/GV",
+      "activity": "longchau.revenue_cogs.detect_discrepancies",
+      "description": "TBD wiring",
+      "inputs": {"df_report": "${df_report}", "df_bravo": "${df_bravo}"},
+      "outputs": ["discrepancy_result"]
+    },
+    {
+      "id": "report",
+      "depends_on": ["detect"],
+      "type": "report",
+      "title": "Xuất kết quả đối chiếu DT/GV",
+      "activity": "longchau.revenue_cogs.write_reports",
+      "description": "TBD wiring — write ket_qua_doi_chieu_Exel.xlsx",
+      "inputs": {"reconcile_result": "${reconcile_result}", "discrepancy_result": "${discrepancy_result}"},
+      "outputs": ["artifacts"]
+    }
+  ],
+  "permissions": {
+    "run": ["longchau.accounting_lead", "longchau.operator"],
+    "approve": ["longchau.approver"],
+    "view": ["longchau.accounting_lead", "longchau.operator", "longchau.approver", "longchau.auditor"]
+  }
+}

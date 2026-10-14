@@ -1,0 +1,56 @@
+"""DEAD_END_STEP: in an intake-built team (deliverables declared in ``output[]``) a wired-in
+ingest/transform step that feeds nothing is refused at build, naming the step. Real case: the
+"hours" derive a join skipped, so the deliverable silently lacked the column.
+"""
+from __future__ import annotations
+
+from services.runtime.ai._contract_dead_end import dead_end_issues
+
+
+def _step(sid, archetype, depends_on=None, step_type="ai_generated"):
+    spec = {"agent_id": sid, "archetype": archetype, "inputs": [], "operations": [],
+            "outputs": [{"name": f"{sid}_out", "type": "table"}]}
+    step = {"id": sid, "type": step_type, "title": f"An {sid}", "config": {"agent_spec": spec}}
+    if depends_on:
+        step["depends_on"] = depends_on
+    return step
+
+
+def _where(steps):
+    return [i["where"] for i in dead_end_issues(steps)]
+
+
+def test_a_skipped_transform_branch_is_a_dead_end_named_by_its_title():
+    steps = [_step("src", "form_upload"), _step("hours", "transform", ["src"]),
+             _step("join", "transform", ["src"]), _step("report", "report", ["join"])]
+    issues = dead_end_issues(steps)
+    assert [i["where"] for i in issues] == ["step:hours"]
+    assert "An hours" in issues[0]["message"] and "step:" not in issues[0]["message"]
+
+
+def test_sinks_findings_and_deliverable_less_flows_may_end_anywhere():
+    assert _where([_step("src", "form_upload"), _step("t", "transform", ["src"]),
+                   _step("report", "report", ["t"]), _step("notify", "notify", ["t"]),
+                   _step("spike", "detect", ["src"]),
+                   {"id": "gate", "type": "approval", "title": "gate", "depends_on": ["t"]}]) == []
+    assert _where([_step("a", "form_upload"), _step("b", "transform", ["a"])]) == []
+
+
+def test_intake_build_refuses_a_dead_end_branch():
+    from services.runtime.ai.intake_builder import build_from_mapped
+
+    intake = {
+        "sources": [{"name": "A", "kind": "file", "role": "input"}],
+        "transforms": [
+            {"op": "derive", "from_ref": "A", "description": "hours",
+             "params": {"field": "h", "expr": "1"}},
+            {"op": "filter", "from_ref": "A", "params": {"mode": "keep", "match": "all",
+             "conditions": [{"column": "Mail", "op": "!=", "value": ""}]}},
+        ],
+        "output": [{"name": "Out", "format": "xlsx", "from_ref": "T2"}],
+    }
+    refs = ["sources[0]", "transforms[0]", "transforms[1]"]
+    res = build_from_mapped(intake, {"mapped": [{"element_ref": r, "unknown": False} for r in refs]},
+                            tenant_id="fptshop", name="n")
+    assert res.get("ok") is False, res
+    assert any("không chuyển kết quả" in i for i in res["issues"])

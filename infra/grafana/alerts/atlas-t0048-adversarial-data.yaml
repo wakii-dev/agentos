@@ -1,0 +1,35 @@
+# ATLAS Detection Rule: AML.T0048 — Externally-Hosted Adversarial Data
+title: ATLAS T0048 - External Adversarial Data Ingestion
+id: atlas-t0048-adversarial-data
+status: production
+level: high
+description: Detects adversarial content injected via external data sources (KB, tools)
+references:
+  - https://atlas.mitre.org/techniques/AML.T0048
+logsource:
+  product: agentops
+  service: knowledge_base
+detection:
+  selection:
+    event_type:
+      - "kb.document.rejected"
+      - "tool.output.blocked"
+    reason|contains:
+      - "injection"
+      - "adversarial"
+      - "null_byte"
+  condition: selection
+  timeframe: 15m
+  threshold:
+    count: 2
+    field: source_url
+fields:
+  - tenant_id
+  - source_url
+  - document_id
+  - reason
+falsepositives:
+  - Legitimate documents with code examples containing security patterns
+tags:
+  - atlas.t0048
+  - severity.high

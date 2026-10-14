@@ -1,0 +1,105 @@
+YÊU CẦU NGHIỆP VỤ — GHI NHẬN GIỜ CÔNG TĂNG CA HÀNG THÁNG
+(nguồn: Quy_trinh_ghi_nhan_gio_cong_tang_ca.docx — chuyển sang dạng requirements để tạo đội nhóm AI)
+
+===============================================================================
+1. MỤC TIÊU
+===============================================================================
+Mỗi tháng, chuyển bảng chấm giờ tăng ca thô thành các dòng dữ liệu chuẩn hoá
+để import vào hệ thống lương/chấm công.
+
+Input : 1 file Excel "Tăng ca tháng [X]_[Năm].xlsx" gồm 3 sheet.
+Output: sheet "Biểu mẫu" — mỗi dòng = 1 nhân viên x 1 ngày x 1 số giờ tăng ca.
+Tần suất: 1 lần/tháng, ngay sau khi chốt bảng theo dõi tăng ca của tháng.
+Người thực hiện hiện tại: TPP (thủ công, Excel).
+
+===============================================================================
+2. NGUỒN DỮ LIỆU
+===============================================================================
+NGUỒN A — sheet "Danh bạ" (bảng tham chiếu nhân viên)
+  - Mail ngắn gọn : username/mail rút gọn (VD: AnhNPQ3) — KHOÁ ĐỐI CHIẾU
+  - Họ và tên     : tên đầy đủ nhân viên
+  - Inside Thuốc  : mã nhân viên nội bộ
+  - Tình trạng    : "Đang làm" | "Đã nghỉ việc"
+  - Leader, Kênh, Phòng : dùng đối chiếu chéo khi lệch dữ liệu
+
+NGUỒN B — sheet "Tăng ca Tháng [X]" (chấm công thô, dạng wide/pivot theo ngày)
+  - Cột A: Tên Nhân Viên
+  - Cột B: Mail (mail ngắn gọn — khoá đối chiếu sang Danh bạ)
+  - Cột C: Nhóm (VD: Chat, Leader Chat)
+  - Từ cột D trở đi: mỗi cột = 1 ngày trong tháng
+      dòng 1 = thứ trong tuần, dòng 2 = ngày dương lịch
+  - Ô giao nhau: nếu có tăng ca → khung giờ dạng "15h-19h30"; không tăng ca → trống
+
+ĐÍCH — sheet "Biểu mẫu"
+  - Dòng 1 = tiêu đề "GIỜ CÔNG TĂNG CA T[X].[Năm]", dòng 2 = tên cột,
+    dữ liệu bắt đầu từ dòng 3.
+  - Cột: STT | Mail | Mã nhân viên | Tên Nhân Viên | Ngày | Số giờ đi làm | Note lý do
+
+===============================================================================
+3. CÁC BƯỚC XỬ LÝ (chuỗi nghiệp vụ cần tự động hoá)
+===============================================================================
+B1. LỌC nhân viên trong Danh bạ: chỉ giữ Tình trạng = "Đang làm"
+    (loại nhân viên đã nghỉ việc khỏi bảng ghi nhận).
+
+B2. UNPIVOT sheet "Tăng ca Tháng [X]": từ dạng wide (1 cột/ngày) sang dạng long
+    (Mail, Tên Nhân Viên, Ngày, Khung giờ). Chỉ giữ các ô KHÔNG trống.
+    - Ngày lấy từ dòng 2 (ngày dương lịch) của đúng cột đó, định dạng dd/mm/yyyy.
+
+B3. PARSE khung giờ → số giờ tăng ca (số thập phân):
+    - Định dạng: "[giờ bắt đầu]h[phút]-[giờ kết thúc]h[phút]"
+    - Phút = 00 có thể viết tắt: "15h" ≡ "15h00"
+    - Số giờ = giờ kết thúc − giờ bắt đầu
+    Ví dụ:  15h-19h30 → 4.5 | 15h-19h (15h-19h00) → 4 | 15h-20h00 → 5 | 15h-21h00 → 6
+
+B4. JOIN với Danh bạ theo khoá Mail:
+    Tăng ca.Mail  ==  Danh bạ."Mail ngắn gọn"  (khớp TUYỆT ĐỐI, phân biệt hoa/thường,
+    không dư khoảng trắng — đây là khoá đối chiếu DUY NHẤT)
+    Lấy về: "Họ và tên" → Tên Nhân Viên ; "Inside Thuốc" → Mã nhân viên
+
+B5. SINH sheet Biểu mẫu:
+    - STT           : tăng dần liên tục, không trống, không trùng
+    - Mail          : từ sheet Tăng ca
+    - Mã nhân viên  : từ Danh bạ (Inside Thuốc)
+    - Tên Nhân Viên : từ Danh bạ (Họ và tên)
+    - Ngày          : kiểu date (không phải text)
+    - Số giờ đi làm : kiểu number (không phải text)
+    - Note lý do    : mặc định "Phụ cấp giờ công tăng ca"
+                      (trừ khi có lý do riêng: trực sự kiện, tăng ca đột xuất…)
+
+B6. XUẤT file theo quy ước tên "Tăng ca tháng [X]_[Năm].xlsx"; lưu bản gốc đủ 3 sheet
+    làm hồ sơ đối chiếu.
+
+===============================================================================
+4. QUY TẮC KIỂM TRA (validation — phải fail rõ ràng, không được đoán)
+===============================================================================
+V1. Tổng số dòng Biểu mẫu == tổng số ô có khung giờ ở sheet Tăng ca.
+V2. Không có dòng nào trống "Mã nhân viên" hoặc "Tên Nhân Viên"
+    (dấu hiệu join với Danh bạ bị thiếu/sai).
+V3. Không có nhân viên Tình trạng = "Đã nghỉ việc" xuất hiện trong Biểu mẫu.
+V4. Số giờ tăng ca > 0, không âm, không vượt ngưỡng tối đa theo quy định công ty.
+    Vượt ngưỡng → cần Leader xác nhận trước khi ghi nhận.
+V5. STT không trùng, không nhảy số.
+V6. Cột Ngày kiểu date, cột Số giờ kiểu number.
+V7. Không trùng dòng theo cặp (Mail + Ngày).
+V8. Sheet Tăng ca đủ số ngày của tháng (28–31 ngày tuỳ tháng), ngày dương lịch đúng.
+V9. Khung giờ đúng định dạng: có "h", có "-", giờ kết thúc > giờ bắt đầu.
+
+===============================================================================
+5. XỬ LÝ NGOẠI LỆ (cần người xác nhận — KHÔNG tự suy đoán)
+===============================================================================
+E1. Mail không tìm thấy trong Danh bạ (nhân viên mới chưa cập nhật / gõ sai mail):
+    → đánh dấu dòng, bổ sung/sửa Danh bạ trước, xác nhận với HR/Leader.
+    → TUYỆT ĐỐI không tự suy đoán Mã nhân viên (sai mã ⇒ lệch lương).
+E2. Mã nhân viên trống do lỗi đối chiếu: kiểm tra lại khoá Mail khớp tuyệt đối.
+E3. Số giờ âm hoặc = 0 (đọc sai khung giờ / gõ nhầm giờ kết thúc < giờ bắt đầu):
+    → đối chiếu lại ô gốc với Leader nhóm.
+E4. Trùng dòng cùng nhân viên/ngày do copy-paste: dedupe theo (Mail + Ngày).
+E5. Còn nhân viên đã nghỉ việc: đối chiếu ngày nghỉ việc thực tế với các ngày tăng ca.
+
+===============================================================================
+6. TIÊU CHÍ HOÀN THÀNH
+===============================================================================
+- Sheet Biểu mẫu sinh ra đầy đủ, đúng kiểu dữ liệu, pass toàn bộ V1–V9.
+- Mọi trường hợp không map được / vượt ngưỡng được liệt kê thành danh sách cần
+  người xác nhận, thay vì bị bỏ qua im lặng.
+- Có bảng đối chiếu: số ô nguồn có khung giờ ⇄ số dòng kết quả ⇄ số dòng loại bỏ (kèm lý do).

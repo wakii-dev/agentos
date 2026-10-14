@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Handoff DevOps — agentops-browser-worker deploy (CI)</title>
+<style>
+:root{--bg:#f5f5f7;--card:#fff;--ink:#1d1d1f;--sub:#5a5a60;--line:#e3e3e8;--acc:#0066cc;--ok:#1d8a4e;--warn:#9a5800;--bad:#b32218;--code:#f0f0f3}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#161618;--ink:#f5f5f7;--sub:#9b9ba1;--line:#28282c;--acc:#3a9bff;--ok:#30d158;--warn:#ff9f0a;--bad:#ff453a;--code:#161618}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.62 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:920px;margin:0 auto;padding:44px 26px 90px}
+h1{font-size:30px;font-weight:680;letter-spacing:-.02em;margin-bottom:4px}
+h2{font-size:21px;font-weight:640;margin:30px 0 10px;padding-top:18px;border-top:1px solid var(--line)}
+h3{font-size:16px;font-weight:620;margin:16px 0 6px}
+p,li{color:var(--ink)}.sub{color:var(--sub)}
+code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:.85em;background:var(--code);padding:1px 6px;border-radius:6px;border:1px solid var(--line)}
+pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow:auto;font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:13px;line-height:1.5;margin:10px 0}
+ul,ol{margin:8px 0 8px 22px}li{margin:5px 0}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
+th,td{border:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top}
+th{background:color-mix(in srgb,var(--acc) 6%,var(--card));font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--sub)}
+.tldr{background:color-mix(in srgb,var(--acc) 7%,var(--card));border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:0 14px 14px 0;padding:16px 18px;margin:14px 0}
+.sev{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:7px;letter-spacing:.04em}
+.sev.p1{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.ok{color:var(--ok);font-weight:600}.bad{color:var(--bad);font-weight:600}.warn{color:var(--warn);font-weight:600}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px}
+.t-ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.t-bad{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
+.t-rec{background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc)}
+.muted{color:var(--sub);font-size:13px}
+</style></head>
+<body><div class="wrap">
+
+<h1>Handoff DevOps — <code>agentops-browser-worker</code> deploy (CI)</h1>
+<p class="sub">Cluster <code>fke-ci-finops-agent-9em48zmb</code> · ns <code>ho-agentops</code> · ci-agent.frt.vn · 2026-06-29</p>
+
+<div class="tldr">
+<span class="sev p1">P1 · ĐANG ĐƯỢC GIỮ BẰNG LIVE-PATCH (ephemeral)</span>
+<p style="margin-top:8px"><b>Vấn đề:</b> Deployment <code>agentops-browser-worker</code> trên CI <b>không được deploy bằng chart repo</b> (<code>infra/helm/agentops-worker</code>) mà bằng một <b>chart generic <code>node-19.1.7</code></b> (Bitnami node chart). Chart generic này dùng <b>image deprecated</b> (derive theo tên project) + <b><code>command:</code></b> (đè ENTRYPOINT, <b>drop tini</b>) ⇒ PID1 = playwright ⇒ <b>zombie chromium tích luỹ ⇒ lag</b>; lại <b>thiếu /dev/shm tmpfs</b> và <b>thiếu NetworkPolicy</b> cho cổng run-server (UNAUTHENTICATED).</p>
+<p style="margin-top:6px"><b>Fix đúng:</b> deploy browser-worker bằng <b>chart repo <code>infra/helm/agentops-worker</code> với <code>browserWorker.enabled=true</code></b> — chart này ĐÃ đúng 100% (image agentops-worker + <code>args</code> giữ tini + /dev/shm + NetworkPolicy + PDB + probes 9333). Bỏ chart <code>node-19.1.7</code> cho service này.</p>
+</div>
+
+<h2>1. Hiện trạng trên cluster (bằng chứng)</h2>
+<table>
+<tr><th>Thuộc tính</th><th>Giá trị hiện tại</th><th>Đánh giá</th></tr>
+<tr><td>managed-by / chart</td><td><code>Helm</code> · <code>helm.sh/chart: node-19.1.7</code> · release <code>agentops-browser-worker</code></td><td><span class="tag t-bad">SAI CHART</span> (các service khác: api/ui/worker đều đúng chart riêng)</td></tr>
+<tr><td>image</td><td><code>harbor.frt.vn/frt/agentops-worker:ci-7683</code></td><td><span class="tag t-ok">đã live-patch</span> (đúng image, nhưng tag cũ — worker hiện ci-7769)</td></tr>
+<tr><td>command / args</td><td>command rỗng · args=<code>[playwright run-server --host 0.0.0.0 --port 9333]</code></td><td><span class="tag t-ok">đã live-patch</span> → tini ENTRYPOINT giữ → PID1=tini → <b>0 zombie</b></td></tr>
+<tr><td>/dev/shm</td><td>volume <code>data → /usr/src/app/data</code> (emptyDir mặc định). <b>KHÔNG có</b> tmpfs ở <code>/dev/shm</code></td><td><span class="tag t-bad">THIẾU</span> — chromium /dev/shm mặc định 64MB → renderer crash khi tải nặng</td></tr>
+<tr><td>NetworkPolicy</td><td>Không có (chart generic không tạo)</td><td><span class="tag t-bad">THIẾU</span> — <code>run-server</code> ws:9333 UNAUTHENTICATED, pod bất kỳ trong cluster dri/drive được</td></tr>
+<tr><td>PDB / probes 9333</td><td>Không có / không chuẩn</td><td><span class="tag t-bad">THIẾU</span></td></tr>
+<tr><td>zombie hiện tại</td><td>0</td><td><span class="tag t-ok">OK</span> nhờ tini (live-patch)</td></tr>
+</table>
+<p class="muted">⚠️ Live-patch là <b>ephemeral</b>: lần pipeline/helm chạy lại sẽ <b>revert</b> về image deprecated + <code>command:</code> ⇒ tái phát zombie/lag.</p>
+
+<h2>2. Nguyên nhân gốc</h2>
+<ol>
+<li><b>Sai nguồn deploy.</b> <code>agentops-browser-worker</code> được dựng bằng chart generic <code>node-19.1.7</code> (pipeline shared derive image theo tên project → <code>agentops-browser-worker:&lt;tag&gt;</code>), KHÔNG dùng template repo <code>infra/helm/agentops-worker/templates/browser-deployment.yaml</code>.</li>
+<li><b>Image deprecated.</b> Image <code>agentops-browser-worker</code> build từ <code>infra/browser-worker/Dockerfile</code> — file này header ghi rõ: <i>“⚠️ DEPRECATED / VESTIGIAL — NOT built or deployed”</i>; pin <code>playwright/python:v1.49.1</code> (chromium lệch driver 1.59.0); entrypoint <code>python -m services.runtime.browser_worker</code> là consumer in-process đã retire (no Service, no caller).</li>
+<li><b>Drop tini (gốc của lag).</b> Chart generic set <code>command:</code> ⇒ <b>đè ENTRYPOINT</b> <code>/usr/bin/tini --</code> của image worker. PID1 thành <code>playwright</code>, mà <code>run-server</code> <b>không <code>wait()</code></b> tiến trình chromium con ⇒ tích <code>[chrome-headless] &lt;defunct&gt;</code> (zombie) theo thời gian ⇒ tải nặng dần ⇒ <b>lag</b>.</li>
+<li><b>Thiếu /dev/shm + NetworkPolicy</b> vì chart generic không có (chart repo thì có).</li>
+</ol>
+
+<h2>3. Cấu hình ĐÚNG — đã có sẵn trong repo</h2>
+<p><code>infra/helm/agentops-worker/templates/browser-deployment.yaml</code> (bật bằng <code>browserWorker.enabled=true</code>) render đúng:</p>
+<ul>
+<li><b>image</b> = <code>{{ browserWorker.image.repository }}</code> = <code>agentops-worker</code> (cùng image worker, có playwright + tini) — KHÔNG phải image browser-worker deprecated.</li>
+<li><b>args</b> (KHÔNG <code>command</code>) ⇒ giữ ENTRYPOINT. argv hiệu dụng: <code>/usr/bin/tini -- playwright run-server --host 0.0.0.0 --port 9333 --max-clients &lt;n&gt;</code>. tini reap zombie (tương đương Docker <code>--init</code>).</li>
+<li><b>/dev/shm</b>: mount tmpfs (<code>dshm</code>, <code>emptyDir.medium=Memory</code>) tại <code>/dev/shm</code> — vá renderer chromium.</li>
+<li><b>NetworkPolicy</b> (<code>browser-networkpolicy.yaml</code>): chỉ cho pod hợp lệ tới ws:9333 (run-server unauthenticated).</li>
+<li><b>PDB</b> (<code>browser-pdb.yaml</code>) + <b>Service</b> (<code>browser-service.yaml</code>) + readiness/liveness trên 9333.</li>
+</ul>
+<p class="muted">Tham chiếu image gốc (tini ENTRYPOINT + playwright): <code>infra/docker/worker.Dockerfile</code>.</p>
+
+<h2>4. Hướng giải quyết</h2>
+
+<h3><span class="tag t-rec">KHUYẾN NGHỊ</span> Option A — Deploy browser-worker bằng chart repo</h3>
+<p>Ngừng dùng chart <code>node-19.1.7</code> cho service này. Chart repo <code>agentops-worker</code> (đã là nguồn của deploy <code>agentops-worker</code>) hỗ trợ sẵn <code>browserWorker.enabled</code> (mặc định <code>true</code> ở <code>values.yaml</code>) và render đúng browser-deployment.</p>
+<p><b>Bước 1 — xem trạng thái hiện tại:</b></p>
+<pre>helm get values agentops-worker -n ho-agentops   # browserWorker đang bật/tắt? tag nào?
+helm list -n ho-agentops                          # xác nhận release "agentops-browser-worker" (chart node-19.1.7) tách rời</pre>
+<p><b>Bước 2 — để chart <code>agentops-worker</code> render browser-worker</b> (bật browserWorker + tag khớp worker):</p>
+<pre>helm upgrade agentops-worker infra/helm/agentops-worker -n ho-agentops --reuse-values \
+  --set browserWorker.enabled=true \
+  --set browserWorker.image.repository=harbor.frt.vn/frt/agentops-worker \
+  --set browserWorker.image.tag=&lt;TAG khớp worker, vd ci-7769&gt;</pre>
+<p class="muted">Chart LUÔN render worker chính (deployment.yaml không gate cờ) + thêm browser-worker khi <code>browserWorker.enabled=true</code> — không có <code>worker.enabled</code>.</p>
+<p><b>Bước 3 — gỡ release chart node cũ</b> (để hết 2 chart tranh chấp / object thừa):</p>
+<pre>helm uninstall agentops-browser-worker -n ho-agentops   # release của chart node-19.1.7</pre>
+<p class="warn">⚠️ Chuyển đổi TÊN: chart repo có thể đặt tên Deployment/Service browser KHÁC (vd <code>{release}-browser</code>) so với <code>agentops-browser-worker</code> của chart node. Caller (API) connect <code>ws://&lt;svc&gt;:9333</code> — kiểm tra &amp; trỏ đúng tên Service mới, hoặc set <code>fullnameOverride</code>/tên service trong values browserWorker để GIỮ tên cũ. Xác nhận trước khi gỡ release node để không gián đoạn.</p>
+<p><b>Pipeline:</b> nếu deploy do pipeline shared điều khiển → cập nhật job deploy của <code>agentops-browser-worker</code> trỏ về chart repo này (đường dẫn <code>infra/helm/agentops-worker</code> + <code>browserWorker.enabled=true</code>) thay vì chart generic <code>node</code> derive-theo-tên.</p>
+
+<h3>Option B — Override tạm trên chart generic (KHÔNG khuyến nghị lâu dài)</h3>
+<p>Nếu chưa thể bỏ chart <code>node-19.1.7</code> ngay, override values của nó cho đủ 4 thứ:</p>
+<ul>
+<li><code>image.repository = harbor.frt.vn/frt/agentops-worker</code> + tag khớp worker.</li>
+<li>Dùng <b><code>args</code></b> <code>[playwright, run-server, --host, 0.0.0.0, --port, "9333", --max-clients, "&lt;n&gt;"]</code> và <b>BỎ <code>command</code></b> (giữ tini).</li>
+<li>Thêm volume tmpfs <code>dshm</code> (<code>emptyDir.medium=Memory</code>, <code>sizeLimit≈1Gi</code>) mount <code>/dev/shm</code>.</li>
+<li>Thêm NetworkPolicy hạn chế tới :9333.</li>
+</ul>
+<p class="muted">→ Đây là tái tạo thủ công đúng những gì chart repo đã có ⇒ dễ lệch, nên chỉ dùng tạm.</p>
+
+<h2>5. Live-patch hiện đang giữ (để biết trạng thái + re-apply nếu revert trước khi fix)</h2>
+<p>Em đã patch tay (ephemeral) — image + command→args. Nếu pipeline revert trước khi Option A xong, re-apply:</p>
+<pre># 1) đúng image (bump tag khớp worker mới nhất)
+kubectl -n ho-agentops set image deploy/agentops-browser-worker \
+  browser-worker=harbor.frt.vn/frt/agentops-worker:&lt;TAG worker mới nhất&gt;
+# 2) command → args (giữ tini ENTRYPOINT)
+kubectl -n ho-agentops patch deploy/agentops-browser-worker --type=json -p \
+  '[{"op":"remove","path":"/spec/template/spec/containers/0/command"},
+    {"op":"add","path":"/spec/template/spec/containers/0/args",
+     "value":["playwright","run-server","--host","0.0.0.0","--port","9333"]}]'</pre>
+<p class="bad">Live-patch VẪN THIẾU /dev/shm tmpfs + NetworkPolicy — hai thứ này chỉ có khi deploy bằng chart repo (Option A). Đừng coi live-patch là fix cuối.</p>
+
+<h2>6. Checklist nghiệm thu sau khi fix (Option A)</h2>
+<ul>
+<li>☐ <code>helm list -n ho-agentops</code> — browser-worker do chart <code>agentops-worker</code> quản (không còn <code>node-19.1.7</code>).</li>
+<li>☐ image = <code>agentops-worker:&lt;tag khớp worker&gt;</code>; <code>command</code> rỗng, <code>args</code> = run-server.</li>
+<li>☐ PID1 = <code>tini</code> (vd <code>kubectl exec … -- cat /proc/1/cmdline</code> → <code>/usr/bin/tini</code>); zombie <code>&lt;defunct&gt;</code> = 0 và không tăng theo thời gian.</li>
+<li>☐ <code>/dev/shm</code> là tmpfs &gt; 64MB (<code>kubectl exec … -- df -h /dev/shm</code>).</li>
+<li>☐ NetworkPolicy tồn tại, chỉ cho caller hợp lệ tới :9333.</li>
+<li>☐ readiness/liveness :9333 healthy; run dùng browser-fetch (replay recording) chạy không lag.</li>
+</ul>
+
+<h2>7. Tham chiếu (repo)</h2>
+<ul>
+<li><b>Chart đúng:</b> <code>infra/helm/agentops-worker/templates/browser-deployment.yaml</code> (+ <code>browser-networkpolicy.yaml</code>, <code>browser-pdb.yaml</code>, <code>browser-service.yaml</code>), values <code>browserWorker.*</code>.</li>
+<li><b>Image gốc (tini + playwright):</b> <code>infra/docker/worker.Dockerfile</code>.</li>
+<li><b>Image deprecated (đừng dùng):</b> <code>infra/browser-worker/Dockerfile</code> (header tự ghi DEPRECATED).</li>
+</ul>
+
+<p class="muted" style="margin-top:24px">Soạn cho team DevOps · nguồn: kiểm tra trực tiếp cluster CI + chart repo. Liên hệ team AgentOps nếu cần làm rõ values hoặc tên cờ chart.</p>
+
+</div></body></html>

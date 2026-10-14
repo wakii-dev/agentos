@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pillar 04 — Agent Runtime &amp; Governance · HO AgentOps</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f7; --paper: #ffffff; --paper-2: #fafafb;
+    --ink: #1d1d1f; --ink-2: #2c2c2e; --muted: #6e6e73;
+    --line: #d2d2d7; --line-soft: #e5e5ea;
+    --accent: #007a78; --accent-soft: #eaf6f5;
+    --ok: #166534; --ok-bg: #dcfce7;
+    --warn: #92400e; --warn-bg: #fef3c7;
+    --err: #991b1b; --err-bg: #fee2e2;
+    --info: #1e40af; --info-bg: #dbeafe;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111113; --paper: #1c1c1e; --paper-2: #2c2c2e;
+      --ink: #f5f5f7; --ink-2: #e5e5e7; --muted: #98989d;
+      --line: #3a3a3c; --line-soft: #2c2c2e;
+      --accent: #00b3b0; --accent-soft: #0d2e2d;
+      --ok: #4ade80; --ok-bg: #052e16;
+      --warn: #fbbf24; --warn-bg: #451a03;
+      --err: #f87171; --err-bg: #450a0a;
+      --info: #60a5fa; --info-bg: #172554;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink);
+    font-family: var(--font); font-size: 16px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 56px 32px 96px; }
+  header.doc-head { margin-bottom: 48px; }
+  .eyebrow { text-transform: uppercase; letter-spacing: 0.08em;
+    font-size: 12px; font-weight: 600; color: var(--accent); margin-bottom: 8px; }
+  h1 { font-size: 44px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 16px; line-height: 1.1; }
+  .lede { font-size: 18px; color: var(--ink-2); max-width: 720px; margin: 0; }
+  .meta { display: flex; flex-wrap: wrap; gap: 24px;
+    margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line-soft);
+    font-size: 14px; color: var(--muted); }
+  .meta strong { color: var(--ink); font-weight: 600; margin-right: 6px; }
+  section { margin-top: 56px; }
+  h2 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 8px;
+       display: flex; align-items: baseline; gap: 12px; }
+  h2 .num { color: var(--muted); font-weight: 500; font-size: 20px; }
+  h3 { font-size: 18px; font-weight: 600; margin: 28px 0 10px; }
+  h4 { font-size: 14px; font-weight: 600; margin: 20px 0 8px; color: var(--ink-2);
+       text-transform: uppercase; letter-spacing: 0.04em; }
+  p { margin: 0 0 12px; color: var(--ink-2); }
+  ul, ol { padding-left: 22px; margin: 0 0 14px; }
+  li { margin: 5px 0; color: var(--ink-2); }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code { font-family: var(--font-mono); font-size: 13px;
+    background: var(--paper-2); padding: 2px 6px;
+    border-radius: 5px; border: 1px solid var(--line-soft); color: var(--ink); }
+  .card { background: var(--paper); border: 1px solid var(--line-soft);
+          border-radius: 14px; padding: 22px 26px; margin: 14px 0; }
+  .card.accent { border-left: 3px solid var(--accent); }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0;
+          font-size: 13px; background: var(--paper);
+          border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 14px;
+           border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  th { background: var(--paper-2); font-weight: 600; font-size: 12px;
+       color: var(--ink); text-transform: uppercase; letter-spacing: 0.04em; }
+  tr:last-child td { border-bottom: none; }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px;
+          font-size: 12px; font-weight: 600; line-height: 1.6; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.err { background: var(--err-bg); color: var(--err); }
+  .pill.info { background: var(--info-bg); color: var(--info); }
+  .pill.muted { background: var(--paper-2); color: var(--muted); border: 1px solid var(--line-soft); }
+  hr { border: none; height: 1px; background: var(--line-soft); margin: 40px 0; }
+  .callout { background: var(--accent-soft); border-left: 3px solid var(--accent);
+             padding: 14px 18px; border-radius: 8px; margin: 18px 0; font-size: 14px; }
+  .callout strong { color: var(--accent); }
+  .footer { margin-top: 64px; padding-top: 24px;
+            border-top: 1px solid var(--line-soft); color: var(--muted); font-size: 13px; }
+  @media (max-width: 720px) { h1 { font-size: 32px; } .wrap { padding: 32px 20px 64px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="doc-head">
+  <div class="eyebrow">Pillar · 04</div>
+  <h1>Agent Runtime &amp; Governance</h1>
+  <p class="lede">
+    Multi-agent runtime (MA-0..MA-5) + Phase 4 agent platform (Registry, Tasks, Policy, Observability) + governance / approval flow. Pillar này sở hữu Temporal workflows, agent activities, policy engine và toàn bộ chain audit từ trigger đến approver decision.
+  </p>
+  <div class="meta">
+    <div><strong>Owner:</strong> PM (placeholder)</div>
+    <div><strong>Status:</strong> <span class="pill ok">MA 0–5 DONE</span> · <span class="pill info">Phase 4 SDD-ready</span></div>
+    <div><strong>Last reviewed:</strong> 2026-05-20</div>
+    <div><strong>Master roadmap:</strong> <a href="../master-roadmap.html">../master-roadmap.html</a></div>
+  </div>
+</header>
+
+<section id="scope">
+  <h2><span class="num">01</span> Scope</h2>
+  <p>
+    Pillar 04 sở hữu Multi-Agent stream (MA-0 platform foundation, MA-1 registry binding, MA-2 contributions inbox / work graph, MA-3a router + v2 sequential, MA-3b parallel DAG, MA-4 governance + audit, MA-5 UI polish + name alignment) và Phase 4A–D agent platform (Registry, Task tables, Policy engine, Observability).
+  </p>
+  <p>
+    Cross-cutting: approval flow (D-002), policy engine, SSE backend (D-005), RBAC enforcement (D-006), agent observability (D-004). Pillar này là đối tác chính của Pillar 03 cho mọi UX feature liên quan đến agent run / approval / governance.
+  </p>
+</section>
+
+<section id="status">
+  <h2><span class="num">02</span> Status</h2>
+  <table>
+    <thead><tr><th>Stream / Phase</th><th>Coverage</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>MA-0 Platform Foundation</td><td>100%</td><td><span class="pill ok">DONE</span></td></tr>
+      <tr><td>MA-1 Registry Binding</td><td>100%</td><td><span class="pill ok">DONE</span></td></tr>
+      <tr><td>MA-2 Contributions Inbox + Work Graph</td><td>100%</td><td><span class="pill ok">DONE</span></td></tr>
+      <tr><td>MA-3a Router + v2 Sequential</td><td>100%</td><td><span class="pill ok">DONE</span></td></tr>
+      <tr><td>MA-3b Parallel DAG</td><td>100%</td><td><span class="pill ok">DONE</span></td></tr>
+      <tr><td>MA-4 Governance + Audit</td><td>100%</td><td><span class="pill ok">DONE</span></td></tr>
+      <tr><td>MA-5 UI Polish + Name Alignment</td><td>100%</td><td><span class="pill ok">DONE</span></td></tr>
+      <tr><td>Phase 4A — Agent Registry + Postgres migration</td><td>SDD locked</td><td><span class="pill info">SDD-ready</span></td></tr>
+      <tr><td>Phase 4B — Task + Contribution tables</td><td>SDD locked</td><td><span class="pill info">SDD-ready</span></td></tr>
+      <tr><td>Phase 4C — Agent Policy Engine</td><td>SDD locked</td><td><span class="pill info">SDD-ready</span></td></tr>
+      <tr><td>Phase 4D — Agent Observability</td><td>SDD locked</td><td><span class="pill info">SDD-ready</span></td></tr>
+      <tr><td>Governance activity scaffold (SHA <code>02e6600</code>)</td><td>Initial</td><td><span class="pill info">In-tree</span></td></tr>
+      <tr><td>SSE backend handlers</td><td>0% — FE consumed but BE absent (ADR-0005 gap)</td><td><span class="pill err">Gap</span></td></tr>
+    </tbody>
+  </table>
+  <p style="margin-top:16px"><strong>Overall:</strong> MA stream 100% DONE; Phase 4 SDD-locked, awaiting runtime team execute; SSE BE gap is the active blocker.</p>
+</section>
+
+<section id="children">
+  <h2><span class="num">03</span> Child references</h2>
+  <p>Canonical link layer post-W3.1. MA plan + phase-4 plans archived; the 7 MA SDDs + 4 phase-4 SDDs remain at <code>docs/design/</code> (untouched).</p>
+
+  <h3>Archived plans</h3>
+  <ul>
+    <li><code>docs/plans/_archive/ma/multi-agent-conversion-finance-tax-fptshop-plan.html</code> — master MA plan (Round 4 finalized names)</li>
+    <li><code>docs/plans/_archive/phase4/sprint-phase4-first-class-agent-domain-model-plan.html</code> — Phase 4 first-class agent domain model</li>
+    <li><code>docs/plans/_archive/phase4/phase-4a-postgres-migration-plan.html</code> — Phase 4A Postgres migration (cross-references Pillar 01)</li>
+  </ul>
+
+  <h3>Historical board reviews (archived under hot-work — see Pillar 05)</h3>
+  <ul>
+    <li><code>docs/plans/_archive/hot-work/architecture-board-agent-platform-review.html</code></li>
+    <li><code>docs/plans/_archive/hot-work/architecture-board-agent-platform-review-round-2.html</code></li>
+  </ul>
+
+  <h3>MA SDDs (7 — Multi-Agent stream, all DONE)</h3>
+  <ul>
+    <li><code>docs/design/ma-0-platform-foundation-sdd.html</code> — runtime contract, 9 normalized tables, schema registry, idempotency, SessionVault SQLite fallback, observability standard</li>
+    <li><code>docs/design/ma-1-registry-binding-sdd.html</code></li>
+    <li><code>docs/design/ma-2-contributions-inbox-work-graph-sdd.html</code></li>
+    <li><code>docs/design/ma-3a-router-and-v2-sequential-sdd.html</code></li>
+    <li><code>docs/design/ma-3b-parallel-dag-sdd.html</code></li>
+    <li><code>docs/design/ma-4-governance-and-audit-sdd.html</code> — defines <code>auto_approve_governance</code> fixture in <code>services/tests/conftest.py</code></li>
+    <li><code>docs/design/ma-5-ui-polish-and-name-alignment-sdd.html</code> — overlaps Pillar 03</li>
+  </ul>
+
+  <h3>Phase 4 SDDs (Agent platform — SDD-locked, awaiting impl)</h3>
+  <ul>
+    <li><code>docs/design/phase-4a-agent-registry-sdd.html</code> + <code>docs/design/phase-4a-postgres-migration-sdd.html</code></li>
+    <li><code>docs/design/phase-4b-task-contribution-tables-sdd.html</code></li>
+    <li><code>docs/design/phase-4c-agent-policy-engine-sdd.html</code></li>
+    <li><code>docs/design/phase-4d-agent-observability-sdd.html</code></li>
+  </ul>
+
+  <h3>Code surfaces (in-tree)</h3>
+  <ul>
+    <li><code>services/runtime/activities/governance.py</code> — governance activity scaffold (SHA <code>02e6600</code>)</li>
+    <li><code>services/runtime/workflow.py</code> — RunWorkflow + approve signal</li>
+    <li><code>services/runtime/worker.py</code> — Temporal worker entrypoint</li>
+    <li><code>services/api/auth.py</code> — RBAC core / 5-role inventory (source of truth per ADR-0006; cross-referenced from Pillar 01)</li>
+    <li><code>services/tests/conftest.py</code> — <code>auto_approve_governance</code> fixture</li>
+    <li><code>services/integrations/fptchat/{client,exceptions}.py</code> — FPTChat HTTP connector (port from AIN, landed at SHA <code>9766768</code>; merge <code>eeb9af1</code>)</li>
+    <li><code>services/notifications/{service,recipients,templates}.py</code> — notification orchestrator + recipient resolution + Jinja templates</li>
+    <li><code>services/api/routes_notification.py</code> — Portal CRUD routes for notification channels / templates</li>
+    <li><code>services/runtime/agents/router.py</code> — <code>FptChatNotifier</code> wired into AgentRouter</li>
+  </ul>
+
+  <h3>Recently archived plans (2026-05-20)</h3>
+  <ul>
+    <li><code>docs/plans/_archive/hot-work/b3-fptchat-port-plan.html</code> — ✅ COMPLETE. Port shipped at SHA <code>9766768</code> via merge <code>eeb9af1</code> of <code>ma-finance-multi-agent</code>. SDD at <code>docs/design/b3-fptchat-port-sdd.html</code> retained as active reference.</li>
+  </ul>
+</section>
+
+<section id="blocked-by">
+  <h2><span class="num">04</span> Blocked by</h2>
+  <table>
+    <thead><tr><th>Dep</th><th>Source pillar</th><th>Why it blocks</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>BE architecture convention</td>
+        <td><a href="01-platform-foundation.html">01 · Platform</a></td>
+        <td>Phase 4A–D sẽ extend FastAPI + Temporal; cần BE pattern lock để consistent với existing MA codepaths.</td>
+      </tr>
+      <tr>
+        <td>API contract convention (W2.1)</td>
+        <td><a href="01-platform-foundation.html">01 · Platform</a></td>
+        <td>SSE envelope ở ADR-0005 cần được codify trong api-contract.md trước khi BE viết handlers.</td>
+      </tr>
+      <tr>
+        <td>Telemetry stack baseline</td>
+        <td><a href="05-operations-and-deployment.html">05 · Ops</a></td>
+        <td>Phase 4D Observability dựa trên OTel infrastructure (ADR-0004) đã ship; runbook + dashboards trong <code>docs/devops-deployment/</code> phải reachable.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="adrs">
+  <h2><span class="num">05</span> ADRs consumed</h2>
+  <ul>
+    <li><a href="../decisions/0006-rbac-matrix.md">ADR-0006 — RBAC matrix</a> · <span class="pill warn">Auto-locked-with-gap</span> — 5-role inventory authoritative trong <code>auth.py</code>; gap: 4 endpoints thiếu <code>require_role</code> + FE drift cần W2.x rename.</li>
+    <li><a href="../decisions/0002-approval-reason-schema.md">ADR-0002 — Approval reason schema</a> · <span class="pill ok">Accepted (auto-locked)</span> — cross-cutting với Pillar 03; <code>{reason_category, reason_note}</code> chuẩn cho BE Pydantic + Temporal signal + audit log.</li>
+    <li><a href="../decisions/0005-sse-contract.md">ADR-0005 — SSE contract</a> · <span class="pill warn">Auto-locked-with-gap</span> — BE handlers chưa implement; pillar này phải close gap (3 endpoints + envelope helper + 25s heartbeat) ở W3.x.</li>
+    <li><a href="../decisions/0004-telemetry-infrastructure.md">ADR-0004 — Telemetry</a> · cross-cutting với Pillar 05 — Phase 4D dùng OTel SDK pattern đã codify; agent spans, tool-call attributes, run_id propagation.</li>
+  </ul>
+</section>
+
+<div class="footer">
+  <p>← Back to <a href="../master-roadmap.html">Master Roadmap</a> · Source plan <code>docs/plans/roadmap-reset-master-plan.html</code> · Last reviewed 2026-05-20.</p>
+</div>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Generic Period Dataset & Retention — Cumulative Reporting</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Generic Period Dataset &amp; Retention — Cumulative Reporting</h1>
+  <div class="sub">Spec slug <code>period-dataset-retention</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-08-27 · ZaloPay daily reconciliation (báo cáo doanh thu lũy kế theo shop) là <strong>test case đầu tiên</strong> — capability được thiết kế <strong>generic</strong> (architecture-conformance §1).</div>
+
+  <!-- ═══════════════════ CHANGELOG ═══════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-08-27</td><td>Bản nháp đầu, chưng cất từ thảo luận kiến trúc với B (KhoiPD): raw = source of truth, checkpoint là cache dẫn xuất; retention tiered + PII governance; phân loại harness-memory. Tech verify PG partitioning qua Context7. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-09-29</td><td>Sửa đồng bộ cấu hình retention ở generic UI tier: mỗi control chỉ phát phần thay đổi và controller hợp nhất trên working intake mới nhất; thao tác liên tiếp không còn làm rơi <code>business_date_field</code> hoặc các lựa chọn retention trước đó.</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════ CONTEXT ═══════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <p><strong>Use case dẫn đường (ZaloPay).</strong> Workflow tự động mỗi ngày tải báo cáo giao dịch ngày <code>D-1</code> từ portal ZaloPay, tổng hợp doanh thu theo shop, xuất báo cáo <em>lũy kế từ đầu tháng đến D-1</em> (month-to-date). Đây nối tiếp chuỗi document/URL đã làm: fetch (A) → extract (B) → validate (C) → deliver (D).</p>
+    <p><strong>Vấn đề.</strong> Báo cáo lũy kế cần dữ liệu các ngày trước. Team cân nhắc 2 hướng: <em>(1) checkpoint</em> — chỉ lưu kết quả tổng hợp của lần chạy trước, hôm sau cộng thêm ngày mới; <em>(2) giữ toàn bộ raw</em> — lưu tích lũy giao dịch chi tiết dài hạn. Câu hỏi cốt lõi: <strong>có được lưu trữ dữ liệu kế toán dài hạn (tháng/quý/năm) không, và lưu thế nào?</strong></p>
+    <p><strong>Kết luận kiến trúc (chốt trong thảo luận).</strong> Với domain kế toán, <strong>checkpoint-only là lỗi đúng-đắn tiềm ẩn</strong> (không đảo ngược được restatement, không idempotent, không audit, không reconcile). <strong>Raw là source of truth (giữ dài hạn); checkpoint chỉ là cache dẫn xuất, luôn rebuild được từ raw.</strong> "Hybrid" hợp lệ là <em>hot/cold tiering của raw</em> (tất cả đều giữ) + checkpoint là lớp perf vuông góc — KHÔNG phải "raw HAY checkpoint" thay thế nhau.</p>
+    <p><strong>Generic-first (architecture-conformance).</strong> Đây là capability tổng quát — <em>persist một dataset theo kỳ + retention + tổng hợp lũy kế deterministic</em>. ZaloPay chỉ là <strong>test case</strong> validate cơ chế; KHÔNG tạo bảng/hàm production tên theo use case (<code>zalopay_*</code>).</p>
+    <p><strong>Harness-first.</strong> Dữ liệu này thuộc component <strong>Context</strong> (grounding deterministic) persist thành <em>dataset / system-of-record</em> ở domain data plane, feed <strong>Validation</strong> (aggregate + reconcile); audit qua <strong>AgentOps</strong>; PII qua <strong>Security</strong>; tenant/RBAC qua <strong>Governance</strong>. Độ tin cậy đến từ <em>recompute deterministic trên raw</em>, KHÔNG từ một phép fold trạng thái mong manh.</p>
+  </section>
+
+  <!-- ═══════════════════ REQUIREMENTS ═══════════════════ -->
+  <h2>Requirements <span class="gate">CHỜ APPROVE</span></h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><strong>Raw = source of truth.</strong> Mỗi lần fetch persist raw chi tiết: file gốc → MinIO (evidence), rows → PG; giữ dài hạn.</td><td>Xoá toàn bộ checkpoint/rollup → báo cáo bất kỳ kỳ nào vẫn tái tạo <em>byte-identical</em> chỉ từ raw.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><strong>Ingest idempotent.</strong> Chạy lại một ngày = upsert theo natural key (gồm partition key), không nhân đôi/drift.</td><td>Chạy ngày D hai lần → row count + aggregate giống hệt.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><strong>Báo cáo lũy kế deterministic.</strong> MTD = query aggregate thuần trên raw <code>[month_start, D-1]</code>, không stateful fold.</td><td>Report = <code>SUM … GROUP BY shop</code>; không có biến tích luỹ nào là SoT.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><strong>Restatement-safe.</strong> Ngày quá khứ bị điều chỉnh = re-fetch + versioned upsert; report tự đúng lại, bản cũ giữ cho audit.</td><td>Restate D-3 → MTD phản ánh chỉnh sửa; bản trước vẫn truy được.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><strong>Generic, no per-case.</strong> Dataset/retention/aggregate qua primitive tổng quát; ZaloPay là config + test case, KHÔNG bảng/hàm <code>zalopay_*</code> production.</td><td>Nguồn thứ 2 (synthetic) tái dùng đúng primitive chỉ bằng config, 0 bảng mới.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><strong>Reconcile gate (Validation).</strong> Check deterministic <code>sum(Gold kỳ) == sum(raw kỳ)</code>, fail-loud khi lệch (ngày thiếu/trùng).</td><td>Inject ngày thiếu/trùng → gate đỏ, chặn xuất báo cáo.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><strong>Retention policy.</strong> Config per-dataset; dữ liệu tài chính giữ theo floor pháp lý, PII tối thiểu hoá/redact sau khi kỳ chốt; tiering hot/cold qua partition detach.</td><td>Job retention soft-delete→purge khi qua floor; pass redaction PII sau close kỳ; verify partition cũ không còn PII.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-8</td><td><strong>Access control.</strong> Tenant-isolated; RBAC least-privilege (raw = finance-only, Gold = rộng hơn &amp; PII-free); PII qua <code>domain_redaction_policies</code> fail-closed; audit mọi truy cập raw; MinIO qua presigned <code>download-url</code> scoped.</td><td>Cross-tenant read bị chặn; role non-finance không đọc được raw; mọi read raw ghi <code>audit_events</code>; download-url hết hạn + scoped.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><strong>Đúng tầng harness-memory.</strong> Lưu như Context-grounding dataset ở domain data plane, KHÔNG vào bảng agent-cognition (<code>agent_episodic/semantic/procedural</code>).</td><td>Grep: 0 ghi business rows vào <code>agent_*</code> memory tables.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════ DESIGN ═══════════════════ -->
+  <h2>Design <span class="gate">CHỜ APPROVE</span></h2>
+  <section class="card">
+    <h3>Kiến trúc — medallion (raw SoT → aggregate dẫn xuất) + map harness</h3>
+    <div class="diagram">
+      <div class="flabel">Daily pipeline (D-1)</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Portal ZaloPay</span><span class="d">Fetch báo cáo D-1 (reuse chain A)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Bronze — SoT</span><span class="d">File→MinIO (immutable, checksum) · rows→PG (partition/tháng, upsert idempotent)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Gold — Report</span><span class="d">Aggregate query MTD [month_start..D-1] · deterministic</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Deliver</span><span class="d">Doanh thu theo shop (chain D)</span></div>
+      </div>
+      <div class="flabel">Reconcile gate + checkpoint (dẫn xuất, tuỳ chọn)</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Validation</span><span class="d">sum(Gold kỳ) == sum(raw kỳ) → fail-loud</span></div>
+        <span class="farrow">⟲</span>
+        <div class="fnode"><span class="t">Checkpoint</span><span class="d">Daily rollup shop×ngày — rebuild được từ Bronze, KHÔNG authoritative</span></div>
+      </div>
+      <div class="legend">
+        <span class="l-accent">Reuse/Changed</span>
+        <span class="l-ok">Raw = source of truth</span>
+        <span class="l-err">Anti: running-total nguyên khối (không đảo ngược)</span>
+      </div>
+    </div>
+
+    <div class="flabel">Map harness component (đặt việc đúng tầng)</div>
+    <div class="diagram">
+      <div class="layers">
+        <div class="layer"><div class="label">Context</div><div class="nodes">
+          <div class="node"><span class="t">File gốc → MinIO</span><span class="d">qua bảng <code>artifacts</code> (checksum, immutable evidence)</span></div>
+          <div class="node"><span class="t">Rows → PG</span><span class="d"><code>period_dataset_records</code> partition/tháng, upsert theo natural key</span></div>
+        </div></div>
+        <div class="layer"><div class="label">Validation</div><div class="nodes">
+          <div class="node"><span class="t">Aggregate MTD</span><span class="d">query thuần (Gold)</span></div>
+          <div class="node"><span class="t">Reconcile gate</span><span class="d">sum(Gold)==sum(raw), fail-loud</span></div>
+        </div></div>
+        <div class="layer"><div class="label">Cross-cutting</div><div class="nodes">
+          <div class="node"><span class="t">AgentOps</span><span class="d">audit mỗi ingest/read → <code>audit_events</code></span></div>
+          <div class="node"><span class="t">Security</span><span class="d">PII redact fail-closed → <code>domain_redaction_policies</code></span></div>
+          <div class="node"><span class="t">Governance</span><span class="d">tenant isolation + RBAC (Keycloak)</span></div>
+        </div></div>
+      </div>
+    </div>
+
+    <h3>Storage design — lưu ở đâu, hình dạng gì</h3>
+    <ul>
+      <li><strong>MinIO (object store):</strong> file gốc portal tải về, đăng ký qua <code>artifacts</code> (key + checksum + size + content_type). Evidence pháp lý bất biến "ngày D portal đưa đúng cái này" + để reprocess-from-source. Không nhét blob lớn vào PG.</li>
+      <li><strong>PG — bảng generic <code>period_dataset_records</code></strong> (KHÔNG <code>zalopay_*</code>):</li>
+    </ul>
+    <pre>CREATE TABLE period_dataset_records (
+  tenant_id      text        NOT NULL,
+  dataset_id     text        NOT NULL,      -- vd 'zalopay_txn' (config, không phải bảng riêng)
+  source         text        NOT NULL,
+  business_date  date        NOT NULL,      -- partition key (hay dùng trong WHERE)
+  natural_key    text        NOT NULL,      -- vd zalopay transaction id
+  version        int         NOT NULL DEFAULT 1,   -- restatement: bản mới supersede, giữ bản cũ
+  payload        jsonb       NOT NULL,      -- raw source-specific (flexible)
+  shop_id        text,                      -- projection typed cho aggregate/index
+  amount         numeric(18,2),
+  checksum       text,
+  run_id         text,
+  status         text        NOT NULL DEFAULT 'active',  -- soft-delete
+  ingested_at    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, dataset_id, business_date, natural_key, version)
+) PARTITION BY RANGE (business_date);
+-- partition theo tháng; index (tenant_id, dataset_id, business_date, shop_id) cho aggregate.
+-- UNIQUE phải chứa partition key (business_date) — ràng buộc của partitioned table.</pre>
+    <ul>
+      <li><strong>Ingest idempotent:</strong> <code>INSERT … ON CONFLICT (tenant_id,dataset_id,business_date,natural_key,version) DO UPDATE</code> (hoặc <code>COPY</code> vào staging rồi upsert). Restatement = version mới, bản cũ giữ (audit + R-4).</li>
+      <li><strong>Gold:</strong> báo cáo là <em>query</em>. Checkpoint (nếu cần) = bảng <em>daily rollup</em> shop×ngày — luôn rebuild từ Bronze.</li>
+    </ul>
+
+    <h3>Retention — tiered, có governance (không "forever" mù)</h3>
+    <ul>
+      <li>Hai lực ngược: kế toán/thuế <strong>bắt giữ lâu</strong> (Luật KT — nhiều loại tới ~10 năm; <em>confirm compliance</em>) ↔ PDPD (NĐ 13/2023) <strong>bắt tối thiểu hoá PII</strong>.</li>
+      <li><strong>Tách tuổi thọ:</strong> dữ liệu tài chính giữ theo floor pháp lý; <strong>PII redact/pseudonymize sau khi kỳ chốt + reconcile xong</strong> qua <code>domain_redaction_policies</code>. Gold (revenue-by-shop) không PII → giữ thoải mái.</li>
+      <li><strong>Cơ chế:</strong> <code>retention</code> config per-dataset (không hardcode) + job scheduled: <code>ALTER TABLE … DETACH PARTITION … CONCURRENTLY</code> để archive partition cũ sang cold (object store) rồi drop khi qua floor. Hot (PG partition gần đây) / cold (archive).</li>
+    </ul>
+
+    <h3>Storage sizing — ước lượng (⚠️ plug số txn/ngày thật để chốt)</h3>
+    <table>
+      <tr><th>Giả định txn/ngày</th><th>PG /ngày (~1KB/row incl index)</th><th>PG /tháng</th><th>PG /năm</th><th>MinIO /năm (CSV nén)</th></tr>
+      <tr><td>100k</td><td>~100 MB</td><td>~3 GB</td><td>~36 GB</td><td>vài GB</td></tr>
+      <tr><td>1M</td><td>~1 GB</td><td>~30 GB</td><td>~365 GB</td><td>chục GB</td></tr>
+    </table>
+    <p class="muted">PG chịu hàng trăm triệu row thoải mái với partition; Gold aggregate = KB. Storage KHÔNG phải constraint ở scale này. Object storage ~$0.02/GB/tháng.</p>
+
+    <h3>Performance</h3>
+    <ul>
+      <li><strong>Write:</strong> upsert 1 ngày = bulk <code>INSERT … ON CONFLICT</code> / <code>COPY</code> → 100k row sub-second→vài giây, 1 lần/ngày → trivial.</li>
+      <li><strong>Read (MTD):</strong> <code>SELECT shop_id, sum(amount) … WHERE tenant=? AND business_date BETWEEN month_start AND D-1 GROUP BY shop_id</code> → partition pruning về đúng partition tháng + index → chục ms→giây.</li>
+      <li><strong>Khi nào checkpoint đáng làm:</strong> nếu tháng phình lớn → thêm <em>daily rollup</em> (shop×ngày, ~30 dòng/shop/tháng) → MTD = sum ~30 dòng. Đây mới là "hybrid" đúng: rollup theo NGÀY (rebuild được), KHÔNG phải running-total nguyên khối.</li>
+    </ul>
+
+    <h3>Harness-memory classification — đây là loại memory gì? (điểm dễ sai)</h3>
+    <p>Platform có <code>agent_episodic / agent_semantic / agent_procedural</code> = <strong>memory CỦA AGENT</strong> (cognition). Dữ liệu giao dịch ZaloPay <strong>KHÔNG thuộc các loại này</strong> — nhét vào là <em>category error</em> + vi phạm architecture-conformance (nhồi business data vào bảng agent-cognition).</p>
+    <table>
+      <tr><th>Loại (platform)</th><th>Là gì</th><th>Dữ liệu ZaloPay?</th></tr>
+      <tr><td><code>agent_episodic</code></td><td>Trải nghiệm/past-run của agent</td><td>❌</td></tr>
+      <tr><td><code>agent_semantic</code></td><td>Facts/tri thức của agent</td><td>❌</td></tr>
+      <tr><td><code>agent_procedural</code></td><td>Kỹ năng/how-to của agent</td><td>❌</td></tr>
+      <tr><td><strong>Context-grounding dataset</strong> (domain data plane)</td><td><strong>Business event log bất biến</strong> — feed Validation/aggregate</td><td class="ok">✅ ĐÂY</td></tr>
+    </table>
+    <p>Nếu buộc gắn nhãn: nó là <em>episodic ở tầng NGHIỆP VỤ/hệ thống</em> ("giao dịch X xảy ra ngày D") — long-term factual business record — nhưng lưu như <strong>dataset first-class</strong>, tuyệt đối KHÔNG ở <code>agent_*</code>. Component harness = <strong>Context</strong> (persist) → <strong>Validation</strong> (consume).</p>
+
+    <h3>Access control</h3>
+    <ul>
+      <li><strong>Tenant isolation:</strong> mọi query scope <code>tenant_id</code> (FPTShop vs Long Châu tách tuyệt đối), enforce ở data layer — không cross-tenant.</li>
+      <li><strong>RBAC least-privilege (Keycloak):</strong> raw/Bronze = chỉ finance role + service identity workflow; report/Gold (PII-free) = business role rộng hơn. <strong>Auth default DENY</strong>.</li>
+      <li><strong>PII qua <code>domain_redaction_policies</code>:</strong> mask mặc định, unmask cần authorization + audit (fail-closed, đúng pattern extraction).</li>
+      <li><strong>Audit:</strong> mọi truy cập raw ghi <code>audit_events</code> (đọc dữ liệu KT là auditable).</li>
+      <li><strong>MinIO file:</strong> qua flow <code>/download-url</code> presigned, scoped tenant+role, time-limited — không public.</li>
+      <li><strong>Integrity:</strong> raw append-only + checksum → tamper-evident. Correction = versioned new row (KHÔNG update in-place) → giữ audit + đúng restatement.</li>
+      <li><strong>Least-privilege "miễn phí":</strong> Gold không chứa PII → share báo cáo rộng an toàn; raw PII khoá chặt finance. Medallion cho split này sẵn.</li>
+    </ul>
+
+    <h3>Technology verification (Context7)</h3>
+    <table>
+      <tr><th>Library / pattern</th><th>Dùng</th><th>Trạng thái (verify)</th></tr>
+      <tr><td>PostgreSQL declarative <em>range partitioning</em> theo <code>business_date</code></td><td>PG 16/17</td><td><span class="ok">OK</span> — current (postgresql_current); pattern chuẩn.</td></tr>
+      <tr><td><code>DETACH PARTITION … CONCURRENTLY</code> (archive/purge retention)</td><td>PG 16/17</td><td><span class="ok">OK</span> — current; low-lock, purge cả partition nhanh.</td></tr>
+      <tr><td>Partition pruning (<code>enable_partition_pruning=on</code>, mặc định)</td><td>PG 16/17</td><td><span class="ok">OK</span> — WHERE trên partition key skip partition khác.</td></tr>
+      <tr><td>MinIO (<code>s3_client</code>) · <code>artifacts</code> · <code>domain_redaction_policies</code> · <code>audit_events</code> · <code>idempotency_keys</code></td><td>reuse hiện có</td><td><span class="ok">OK</span> — primitive nền, KHÔNG dep mới.</td></tr>
+    </table>
+    <p class="muted">Note: UNIQUE/PK trên partitioned table PHẢI chứa partition key (<code>business_date</code>) — đã phản ánh trong PK ở trên.</p>
+  </section>
+
+  <!-- ═══════════════════ TASKS ═══════════════════ -->
+  <h2>Tasks <span class="gate">CHỜ APPROVE</span></h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Bảng generic <code>period_dataset_records</code> + range partition theo tháng + migration idempotent (<code>IF NOT EXISTS</code>) + index aggregate.</td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-2</td><td>Ingest path idempotent: upsert theo natural key (gồm <code>business_date</code>) + file→MinIO(<code>artifacts</code>)+checksum. Auto tạo partition tháng.</td><td>M</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-3</td><td>Aggregate lũy kế deterministic (query MTD) + (tuỳ chọn) daily rollup checkpoint rebuild-được.</td><td>M</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td>Reconcile gate (Validation): <code>sum(Gold)==sum(raw)</code> fail-loud; bắt ngày thiếu/trùng.</td><td>M</td><td>T-3</td><td>⬜</td></tr>
+      <tr><td>T-5</td><td>Retention: config per-dataset + job <code>DETACH PARTITION CONCURRENTLY</code>→archive/purge qua floor + PII redaction-after-close qua <code>domain_redaction_policies</code>.</td><td>M</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>Access control: tenant scope + RBAC (raw finance-only / Gold rộng) + audit access + presigned <code>download-url</code>.</td><td>M</td><td>T-2</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>ZaloPay như <strong>test case</strong> (config <code>dataset_id='zalopay_txn'</code> + fixture, KHÔNG production hardcode) + E2E: fetch D-1 → ingest → MTD → reconcile.</td><td>M</td><td>T-2, T-3, T-4</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>Senior review (review-quality) + security scan trước commit.</td><td>M/A</td><td>T-1…T-7</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. Owner: B=KhoiPD (kiến trúc/approve), M=AI/dev (implement), A=human approver (L3+).</p>
+  </section>
+
+  <!-- ═══════════════════ VERIFICATION ═══════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><strong>R-1:</strong> xoá checkpoint/rollup → recompute MTD từ raw → báo cáo byte-identical.</li>
+      <li><strong>R-2:</strong> chạy ngày D hai lần → row count + aggregate không đổi (test idempotency).</li>
+      <li><strong>R-3/R-4:</strong> restate fixture D-3 (version mới) → MTD phản ánh chỉnh sửa; bản version cũ vẫn truy được.</li>
+      <li><strong>R-5:</strong> dataset synthetic thứ 2 tái dùng primitive chỉ bằng config → 0 bảng/hàm mới.</li>
+      <li><strong>R-6:</strong> inject ngày thiếu/trùng → reconcile gate đỏ, chặn xuất.</li>
+      <li><strong>R-7:</strong> job retention qua floor → soft-delete→purge; pass redaction → verify partition cũ không còn PII.</li>
+      <li><strong>R-8:</strong> cross-tenant read bị chặn; role non-finance đọc raw bị 403; read raw ghi <code>audit_events</code>; download-url hết hạn + scoped.</li>
+      <li><strong>R-9:</strong> grep/assert 0 business rows vào <code>agent_episodic/semantic/procedural</code>.</li>
+      <li>Tests PG-only (harness thật), migration verify idempotent (chạy 2 lần không lỗi). E2E qua kind cluster (deploy.md §11), không uvicorn đơn lẻ.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════ OPEN QUESTIONS ═══════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Floor lưu trữ pháp lý cho giao dịch ZaloPay (kế toán vs PII) — bao lâu?</td><td>Chờ finance/compliance owner xác nhận.</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>ZaloPay có restate ngày quá khứ không, và qua tín hiệu gì (full re-export vs delta)?</td><td>Giả định full re-export → upsert-by-natural-key xử được; confirm với team tích hợp.</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Báo cáo ZaloPay có PII gì (định danh khách hàng)? Quyết định scope redaction.</td><td>Chờ mẫu dữ liệu thật.</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>Làm checkpoint (daily rollup) ngay hay defer?</td><td><strong>Defer</strong> — raw query đủ nhanh ở scale này; chỉ thêm khi đo thực sự chậm.</td><td>2026-08-27</td></tr>
+      <tr><td>OQ-5</td><td>Floor retention của file MinIO (evidence) so với PG rows — giống hay khác?</td><td>Chờ compliance; mặc định file evidence giữ ≥ rows.</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════ REFERENCES ═══════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Steering: <code>.kiro/steering/{harness-first, architecture-conformance, infrastructure, security-precommit, bmad, techdebt}.md</code>.</li>
+      <li>Primitive tái dùng: <code>artifacts</code>, <code>domain_redaction_policies</code>, <code>audit_events</code>, <code>idempotency_keys</code>, <code>s3_client</code> (MinIO), <code>dataset_gate</code>.</li>
+      <li>Context7: PostgreSQL declarative partitioning + <code>DETACH … CONCURRENTLY</code> (<code>/websites/postgresql_current</code>).</li>
+      <li>Spec liên quan: <code>docs/specs/document-ingestion/*</code> (chain A fetch → B extract → C validate → D deliver — nguồn sinh dữ liệu ngày).</li>
+      <li>Compliance: Luật Kế toán VN (retention chứng từ), Nghị định 13/2023 (PDPD — bảo vệ dữ liệu cá nhân).</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════ REVIEWER LOG (append-only) ═══════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-08-27</h3>
+    <p>Soạn bởi B (KhoiPD) từ thảo luận kiến trúc. Chốt: raw = SoT, checkpoint dẫn xuất; retention tiered + PII governance; harness = Context-grounding dataset (KHÔNG agent memory). Tech PG partitioning verify qua Context7. <strong>Chưa code</strong> — spec-only, chờ approve Requirements/Design/Tasks (out-of-band, không lưu state trong HTML) trước khi implement. Change này khả năng <strong>L3+</strong> (dữ liệu tài chính + retention + access) → cần A hoàn tất Responsible AI Checklist trước merge (bmad.md).</p>
+    <h3>Pass 2 — 2026-09-29</h3>
+    <p>Root-cause session <code>ts_fddd8ee0c461</code>: whole-snapshot updates từ các control retention có thể ghi đè lựa chọn trước trong chuỗi thao tác nhanh, làm mất cột ngày dù kiểu ngày vẫn còn. Fix generic bằng field-level patch + synchronous latest-working-copy ref; thêm regression test cho cột ngày và kiểu ngày liên tiếp.</p>
+  </section>
+
+</div>
+</body>
+</html>

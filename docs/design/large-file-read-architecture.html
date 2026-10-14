@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Kiến trúc đọc file lớn (dùng chung) — Large-File Read</title>
+<style>
+  :root{
+    --bg:#fbfbfd; --card:#fff; --ink:#1d1d1f; --sub:#6e6e73; --line:#e5e5ea;
+    --accent:#0071e3; --ok:#1d8a4e; --warn:#b25000; --bad:#c0341d; --code:#f5f5f7;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{--bg:#000; --card:#1c1c1e; --ink:#f5f5f7; --sub:#98989d; --line:#2c2c2e;
+      --accent:#0a84ff; --ok:#30d158; --warn:#ff9f0a; --bad:#ff453a; --code:#161618;}
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .wrap{max-width:880px;margin:0 auto;padding:56px 24px 96px}
+  h1{font-size:34px;font-weight:680;letter-spacing:-.02em;margin:0 0 6px}
+  .lede{color:var(--sub);font-size:18px;margin:0 0 36px}
+  h2{font-size:22px;font-weight:640;letter-spacing:-.01em;margin:42px 0 12px;
+    padding-top:18px;border-top:1px solid var(--line)}
+  h3{font-size:17px;font-weight:620;margin:22px 0 6px}
+  p{margin:10px 0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;
+    padding:18px 20px;margin:14px 0}
+  code{background:var(--code);border-radius:6px;padding:1px 6px;font:13.5px/1.5 "SF Mono",ui-monospace,Menlo,monospace}
+  pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow:auto}
+  pre code{background:none;padding:0}
+  table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14.5px}
+  th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--sub);font-weight:600}
+  .tag{display:inline-block;font-size:12px;font-weight:640;padding:2px 9px;border-radius:980px;border:1px solid var(--line)}
+  .t-ok{color:var(--ok)} .t-warn{color:var(--warn)} .t-bad{color:var(--bad)} .t-acc{color:var(--accent)}
+  .muted{color:var(--sub)}
+  ul{margin:8px 0 8px 2px;padding-left:20px} li{margin:5px 0}
+  .kpi{display:flex;gap:14px;flex-wrap:wrap;margin:14px 0}
+  .kpi div{flex:1;min-width:150px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+  .kpi b{display:block;font-size:22px;letter-spacing:-.01em} .kpi span{color:var(--sub);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Kiến trúc đọc file lớn — dùng chung</h1>
+<p class="lede">Một cổng đọc bảng lớn duy nhất (CSV/TSV/Excel), tiết kiệm RAM, kế thừa hạ tầng perf sẵn có. Gỡ phụ thuộc "nâng RAM worker" cho báo cáo 500MB+; scale tới hàng trăm run đồng thời.</p>
+
+<h2>1. Bối cảnh &amp; vấn đề</h2>
+<div class="card">
+<p>Run production tải báo cáo lớn (vd <code>BaoCaoBanHangChiTiet</code> — <b>516MB</b>, TAB-delimited, 49 cột, hàng triệu dòng). Đường đọc hiện tại:</p>
+<pre><code>fetch → load_download_frame() → read_csv_robust() → pd.read_csv(WHOLE FILE)
+      → 1 pandas DataFrame ~2–5× kích thước file trong RAM → OOM worker (2G)</code></pre>
+<p>Hiện chỉ chạy được nhờ <b>bump worker 8Gi</b> để giữ trọn frame. <span class="t-bad">Không scale</span>: N run × file lớn = N×(2–5×) RAM. Đây là <b>perf INPUT</b> — KHÁC với perf OUTPUT (spill) đã có.</p>
+</div>
+
+<h2>2. "Đã chunk file lúc xử lý" — đánh giá kế thừa</h2>
+<table>
+<tr><th>Thành phần sẵn có</th><th>Làm gì</th><th>Kế thừa?</th></tr>
+<tr><td><code>perf/table_transport.py</code><br/>(spill 205a687e)</td><td>Spill frame OUTPUT lớn → <b>Parquet cột</b>; <code>resolve_ref</code> đọc <b>column-projected</b>. Lo transport GIỮA step, KHÔNG lo đọc INPUT (frame phải tồn tại trước).</td><td class="t-ok"><span class="tag t-ok">CÓ</span> — pattern Parquet-cột + đọc theo cột</td></tr>
+<tr><td><code>perf/backend.py</code></td><td>Selector pandas↔<b>polars</b> (<code>read_csv</code>/<code>read_excel</code>). Polars đã cài. Hiện <b>chỉ benchmark</b> (guardrail-ignore, fixtures cố định — KHÔNG phải đường upload).</td><td class="t-ok"><span class="tag t-ok">CÓ</span> — promote polars-read lên production cho file lớn</td></tr>
+<tr><td><code>csv_io.read_csv_robust</code></td><td>Reader production: tự dò encoding+delimiter (chọn read ra NHIỀU cột nhất), <code>pd.read_csv</code>, cap <code>nrows</code>, override <code>encoding/sep</code>.</td><td class="t-warn"><span class="tag t-warn">SỬA</span> — tách phần "detect format" để tái dùng; phần đọc thành lazy/chunk</td></tr>
+</table>
+<p class="muted">Kết luận: cái đã có là <b>chunk OUTPUT</b> (spill Parquet) — không tự giải quyết được đọc INPUT, nhưng <b>pattern Parquet-cột + polars</b> tái dùng được. Cần thêm tầng đọc INPUT lazy/streaming.</p>
+
+<h2>3. Cổng dùng chung: <code>read_large_table</code></h2>
+<div class="card">
+<p>MỘT cổng duy nhất (DRY) cho mọi nơi đọc bảng lớn: đường run (<code>load_download_frame</code>), preview trial, join-inference… Threshold-gated, không per-usecase.</p>
+<pre><code>read_large_table(source, *, kind, schema_hint=None, ops=None)
+  detect = read_csv_robust._detect_format(source)        # tái dùng detection
+  if size &lt; SMALL_THRESHOLD:  return pandas_read(...)     # parity, đường cũ
+  else:                       return _lazy_or_chunked(...) # đường tiết kiệm RAM</code></pre>
+</div>
+
+<h3>Phase 1 — Đọc tiết kiệm RAM (polars lazy scan)</h3>
+<ul>
+<li>File ≥ ngưỡng → <code>polars.scan_csv</code> (lazy) với CÙNG encoding/delimiter mà <code>read_csv_robust</code> dò ra (tách <code>_detect_format()</code> để dùng chung — không đoán 2 lần).</li>
+<li>Trả <b>LazyFrame</b> (hoặc wrapper mỏng) thay vì pandas frame đã materialize. Kế thừa <code>perf/backend.py</code> (promote polars từ benchmark → production gateway).</li>
+<li>File nhỏ giữ pandas (parity tuyệt đối, không đổi golden).</li>
+</ul>
+
+<h3>Phase 2 — Push-down + streaming collect</h3>
+<ul>
+<li>Op transform (filter/derive/group) chạy trên LazyFrame: polars <code>filter / with_columns / group_by</code> → engine <b>push-down</b> filter+projection và <b>STREAM</b> aggregate. Chỉ <code>collect(streaming=True)</code> KẾT QUẢ (bảng per-shop, nhỏ). RAM ~ working set, không phải cả file.</li>
+<li>Op chưa có tương đương polars → fallback <b>chunked pandas</b>: <code>read_csv(chunksize=N)</code> → mỗi chunk: filter→derive→<b>aggregate cộng dồn</b> → gộp. <code>N</code> là knob trong config (sized theo memory budget — đây mới là "chunk size" thực, hiện chưa tồn tại).</li>
+<li>Pipeline kết-thúc-bằng-aggregate (use case báo cáo phổ biến) là <b>chunkable</b> vì aggregate có tính kết hợp.</li>
+</ul>
+
+<h3>Phase 3 — Trung gian dạng cột (tái dùng table_transport)</h3>
+<ul>
+<li>Giữa step, intermediate lớn spill Parquet (đã có) + đọc <b>column-projected</b> (chỉ cột bước sau cần). Mở rộng cổng đọc để đọc column-projected từ chính INPUT (Parquet/Arrow), không nạp cột thừa.</li>
+</ul>
+
+<h2>4. Hợp đồng generic</h2>
+<ul>
+<li>MỘT cổng <code>read_large_table</code> dùng mọi nơi đọc bảng lớn (DRY, không rải <code>pd.read_csv</code>).</li>
+<li>Threshold-gated: nhỏ → pandas parity; lớn → lazy/streaming.</li>
+<li>Engine-agnostic ở tầng op khi có thể; chunked-pandas fallback khi không.</li>
+<li><b>Không per-usecase</b> (không tên cột/shop code). Áp cho mọi báo cáo lớn.</li>
+</ul>
+
+<h2>5. Tác động</h2>
+<div class="kpi">
+  <div><b>8Gi → ~1–2Gi</b><span>RAM worker / run (streaming working set thay vì full frame)</span></div>
+  <div><b>N×</b><span>scale run đồng thời (không còn N×full-frame)</span></div>
+  <div><b>0</b><span>thay đổi đường file nhỏ (parity)</span></div>
+</div>
+<p class="muted">Trực giao với A+B đã ship (A: empty-frame giữ cột; B: composer nhánh đúng). Kiến trúc này lo <b>RAM khi ĐỌC</b> — phần A/B không động tới.</p>
+
+<h2>6. Lộ trình</h2>
+<table>
+<tr><th>Bước</th><th>Nội dung</th><th>Rủi ro</th></tr>
+<tr><td>P1</td><td><code>read_large_table</code> + tách <code>_detect_format</code> + polars lazy scan (promote backend.py); threshold-gated. Test parity nhỏ/lớn.</td><td class="t-ok">Thấp (đường nhỏ không đổi)</td></tr>
+<tr><td>P2</td><td>Op chạy lazy (polars) cho filter/derive/aggregate; chunked-pandas fallback + knob chunksize. Test trên sample 516MB thật: RAM bounded, kết quả khớp full-read.</td><td class="t-warn">Trung bình (đụng interpreter/ops)</td></tr>
+<tr><td>P3</td><td>Đọc column-projected từ INPUT (Parquet/Arrow), mở rộng table_transport. Đo lại RAM/scale.</td><td class="t-warn">Trung bình</td></tr>
+</table>
+
+<h2>7. Verify gate</h2>
+<ul>
+<li>Reproduce report 516MB: RAM peak ≤ budget (vd 2Gi) + kết quả per-shop khớp byte-for-byte với full-read (golden).</li>
+<li>Suite hiện tại xanh: <code>test_perf_table_transport</code>, <code>test_intake_*</code>, transform/aggregate/derive.</li>
+<li>Concurrency: chạy nhiều run lớn đồng thời không OOM (mục tiêu hàng trăm session).</li>
+</ul>
+
+<p class="muted" style="margin-top:36px">— Soạn cùng phần fix run_5f6a493ff9a84afa (A: empty-frame columns; B: composer branch). Kiến trúc input-read là effort riêng (Phase 1–3), kế thừa polars backend + Parquet spill sẵn có.</p>
+
+</div>
+</body>
+</html>

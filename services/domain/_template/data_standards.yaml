@@ -1,0 +1,83 @@
+# CASAN 6 Data Standards — Template
+# Copy this file to services/domain/{pack}/data_standards.yaml and customize.
+#
+# The 6 standards (Vietnamese names per CASAN):
+#   1. Đúng (Accuracy)     — data matches source of truth
+#   2. Đủ (Completeness)   — no missing required fields/records
+#   3. Sạch (Clean)        — dedup, format validation, entity resolution
+#   4. Sống (Freshness)    — data updated within SLA window
+#   5. Thống nhất (Consistency) — single source of truth per entity
+#   6. Dùng chung (Shared) — cross-domain typed contracts
+
+domain_pack: "_template"
+version: "1.0"
+
+standards:
+  accuracy:
+    # Đúng: validate data matches authoritative source
+    enabled: true
+    checks:
+      - type: "source_comparison"
+        description: "Compare output against source system"
+        source_table: ""          # e.g. "raw_invoices"
+        target_table: ""          # e.g. "reconciled_invoices"
+        key_columns: []           # e.g. ["invoice_id"]
+        value_columns: []         # e.g. ["amount", "vat"]
+        tolerance: 0              # numeric tolerance for value comparison
+
+  completeness:
+    # Đủ: ensure no missing required fields/records
+    enabled: true
+    checks:
+      - type: "required_fields"
+        description: "All required columns present and non-null"
+        table: ""
+        required_columns: []      # e.g. ["invoice_id", "amount", "date"]
+      - type: "record_count"
+        description: "Expected record count within range"
+        table: ""
+        min_records: 0
+        max_records: null         # null = no upper bound
+
+  clean:
+    # Sạch: dedup, format validation, entity resolution
+    enabled: true
+    checks:
+      - type: "dedup"
+        description: "No duplicate records on key"
+        table: ""
+        key_columns: []
+      - type: "format_validation"
+        description: "Values match expected format"
+        table: ""
+        validations: {}           # e.g. {"tax_code": "^[0-9]{10,13}$"}
+
+  freshness:
+    # Sống: data updated within SLA window
+    enabled: true
+    checks:
+      - type: "freshness_sla"
+        description: "Data not older than SLA"
+        table: ""
+        timestamp_column: ""      # e.g. "updated_at"
+        max_age_hours: 24         # SLA: data must be < N hours old
+
+  consistency:
+    # Thống nhất: single source of truth per entity
+    enabled: true
+    checks:
+      - type: "single_source"
+        description: "Entity has exactly one authoritative source"
+        entity: ""                # e.g. "invoice"
+        source_table: ""          # the canonical table
+
+  shared:
+    # Dùng chung: cross-domain typed contracts
+    enabled: true
+    checks:
+      - type: "contract_exists"
+        description: "Typed contract schema exists for cross-domain sharing"
+        contract_path: ""         # e.g. "services/domain/{pack}/schemas.py"
+      - type: "contract_validated"
+        description: "Output conforms to published contract"
+        schema_ref: ""            # JSON Schema $ref or Python type

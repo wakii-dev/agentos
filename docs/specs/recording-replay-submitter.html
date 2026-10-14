@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Recording-Replay Runtime Submitter · AgentOps</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f7; --paper: #ffffff; --paper-2: #fafafb; --ink: #1d1d1f; --ink-2: #2c2c2e; --muted: #6e6e73;
+    --line: #d2d2d7; --line-soft: #e5e5ea; --accent: #007a78; --accent-soft: #eaf6f5;
+    --ok: #166534; --ok-bg: #dcfce7; --warn: #92400e; --warn-bg: #fef3c7; --err: #991b1b; --err-bg: #fee2e2; --info: #1e40af; --info-bg: #dbeafe;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) { :root {
+    --bg:#111113;--paper:#1c1c1e;--paper-2:#2c2c2e;--ink:#f5f5f7;--ink-2:#e5e5e7;--muted:#98989d;--line:#3a3a3c;--line-soft:#2c2c2e;--accent:#00b3b0;--accent-soft:#0d2e2d;--ok:#4ade80;--ok-bg:#052e16;--warn:#fbbf24;--warn-bg:#451a03;--err:#f87171;--err-bg:#450a0a;--info:#60a5fa;--info-bg:#172554; } }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; background:var(--bg); color:var(--ink); font-family:var(--font); font-size:16px; line-height:1.55; -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:1000px; margin:0 auto; padding:56px 32px 96px; }
+  .eyebrow { text-transform:uppercase; letter-spacing:0.08em; font-size:12px; font-weight:600; color:var(--accent); margin-bottom:8px; }
+  h1 { font-size:38px; font-weight:700; letter-spacing:-0.02em; margin:0 0 16px; line-height:1.1; }
+  .lede { font-size:18px; color:var(--ink-2); max-width:840px; margin:0; }
+  .meta { display:flex; flex-wrap:wrap; gap:24px; margin-top:28px; padding-top:20px; border-top:1px solid var(--line-soft); font-size:14px; color:var(--muted); }
+  .meta strong { color:var(--ink); font-weight:600; margin-right:6px; }
+  section { margin-top:48px; }
+  h2 { font-size:25px; font-weight:700; letter-spacing:-0.01em; margin:0 0 8px; }
+  h3 { font-size:17px; font-weight:600; margin:26px 0 10px; }
+  p, li { color:var(--ink-2); }
+  ul, ol { padding-left:22px; margin:0 0 14px; }
+  code { font-family:var(--font-mono); font-size:13px; background:var(--paper-2); padding:2px 6px; border-radius:5px; border:1px solid var(--line-soft); color:var(--ink); }
+  table { width:100%; border-collapse:collapse; margin:14px 0; font-size:14px; }
+  th, td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line-soft); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:0.04em; }
+  .badge { display:inline-block; font-size:12px; font-weight:600; padding:2px 9px; border-radius:999px; }
+  .b-ok { background:var(--ok-bg); color:var(--ok); } .b-warn { background:var(--warn-bg); color:var(--warn); } .b-info { background:var(--info-bg); color:var(--info); } .b-err { background:var(--err-bg); color:var(--err); }
+  .callout { background:var(--warn-bg); border:1px solid color-mix(in srgb, var(--warn) 30%, transparent); border-radius:12px; padding:16px 20px; margin:18px 0; }
+  .callout strong { color:var(--warn); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Spec · Runtime / Browser Automation · DRAFT FOR REVIEW</div>
+    <h1>Recording-Replay Runtime Submitter</h1>
+    <p class="lede">Wire the recording-replay browser path (R-06..R-08) into the production runtime so a taught fetch agent can establish a portal session by replaying its captured login recording and return evidence to the workflow. The replay engine + browser worker are built and tested; what is missing is the runtime <em>submitter</em> that invokes them during a real run.</p>
+    <div class="meta">
+      <span><strong>Slug</strong> recording-replay-submitter</span>
+      <span><strong>Date</strong> 2026-05-28</span>
+      <span><strong>Status</strong> IMPLEMENTED — submitter built + unit-tested (2026-05-29); real-portal e2e pending</span>
+      <span><strong>Owner</strong> (pending)</span>
+    </div>
+  </header>
+
+  <div class="callout">
+    <strong>Status update (2026-05-29):</strong> the user greenlit "build now". The submitter is now <strong>implemented + unit-tested</strong> — <code>services/runtime/activities/recording_fetch.py</code> (<code>fetch_via_recording</code>, registered) with <code>test_recording_fetch.py</code> (9 tests, fake worker + synthetic ctx). Design decisions resolved: <strong>Q1</strong> build now (opt-in per step, direct-read untouched); <strong>Q2</strong> one BrowserWorker per invocation (no pool — Playwright owns its chromium lifecycle in <code>_fetch_via_recording</code>); <strong>Q3</strong> standalone registered activity alongside <code>live_fetch</code>, selected per fetch step. <strong>Remaining gap:</strong> end-to-end against a REAL portal + REAL captured recording needs real credentials and has NOT been run unattended — that integration verification is the only thing left.
+  </div>
+
+  <section>
+    <h2>Context — what exists today</h2>
+    <table>
+      <tr><th>Piece</th><th>Status</th><th>Where</th></tr>
+      <tr><td>Replay engine (drives a Playwright page through recorded steps + dynamic params, writes artifacts)</td><td><span class="badge b-ok">BUILT + TESTED</span></td><td><code>services/runtime/replay_engine.py</code> · <code>test_replay_engine.py</code>, <code>test_recording_versioning.py</code></td></tr>
+      <tr><td>BrowserWorker recording-replay branch (loads agent-scoped recording, launches chromium, calls replay, returns EvidenceBundle)</td><td><span class="badge b-ok">BUILT</span></td><td><code>services/runtime/browser_worker.py</code> <code>_fetch_via_recording()</code> + <code>_handle()</code> (<code>access_method == "browser_recording"</code>)</td></tr>
+      <tr><td>Capture + bind (record a login, store <code>agent_recordings</code>, bind to agent)</td><td><span class="badge b-ok">WIRED</span></td><td>recording studio + session vault (Stage 2/3D)</td></tr>
+      <tr><td>Runtime session read scoped by agent↔chain (service principal)</td><td><span class="badge b-ok">WIRED</span></td><td><code>runtime_session_client.fetch_session</code> (Stage 3I)</td></tr>
+      <tr><td><strong>Production runtime submitter</strong> — an activity that, during a run, enqueues a <code>browser_recording</code> FetchJob and feeds evidence back to the workflow</td><td><span class="badge b-err">MISSING</span></td><td>—</td></tr>
+      <tr><td>Live tax-recon fetch (today's production path)</td><td><span class="badge b-ok">LIVE (direct-read)</span></td><td><code>services/runtime/activities/live_fetch.py</code> — direct API download via <code>fetch_session</code>, NOT browser replay</td></tr>
+    </table>
+    <p>The only code that submits a <code>FetchJob</code> is <code>services/runtime/agents/fetch_agent.py</code>, which its own docstring marks test-only ("Do not treat as a live code path until that submitter lands").</p>
+  </section>
+
+  <section>
+    <h2>Gap</h2>
+    <p>Nothing in the production runtime creates <code>FetchJob(access_method="browser_recording", recording_id=…, agent_id=…)</code> and submits it to a <code>BrowserWorker</code> during a run. So a fetch step that should authenticate by replaying a taught browser recording cannot — only the direct-API <code>live_fetch</code> path runs.</p>
+  </section>
+
+  <section>
+    <h2>Requirements (proposed)</h2>
+    <table>
+      <tr><th>ID</th><th>Requirement</th></tr>
+      <tr><td>R-06</td><td>A runtime activity resolves a fetch agent's bound recording and replays it via BrowserWorker to obtain an EvidenceBundle, returned to the workflow like any other fetch result.</td></tr>
+      <tr><td>R-07</td><td>The session used for replay is read through the service-principal endpoint scoped by agent↔chain (reuse Stage 3I path) — replay must not bypass tenant/ownership.</td></tr>
+      <tr><td>R-08</td><td>Failures (recording missing, replay step failure, session expired) surface as structured run errors, not silent fallbacks.</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Design — options &amp; open questions (NEED INPUT)</h2>
+    <h3>Q1 — When is recording-replay used vs direct-read?</h3>
+    <p>Per fetch step config (<code>access_method</code>: <code>browser_recording</code> vs <code>api</code>/<code>direct</code>)? Per data source (some portals have APIs, some only a web UI)? This is a product/architecture decision — direct-read is preferred where an API exists; recording-replay is the fallback for UI-only portals.</p>
+    <h3>Q2 — BrowserWorker lifecycle in the Temporal worker</h3>
+    <p>Playwright + a headless chromium per replay is heavy. One BrowserWorker per activity invocation (simple, isolated) vs a pooled/long-lived worker (efficient, more state)? Activities run in the <code>agentops-worker-browser</code> pod — confirm capacity/limits.</p>
+    <h3>Q3 — Integration with <code>live_fetch.py</code></h3>
+    <p>Does the recording-replay activity live alongside the CQT/BI/einvoice direct-download activities, selected per source? Or a separate generic "fetch via recording" activity the workflow calls? Must not regress the working direct-read path.</p>
+    <h3>Proposed shape (for discussion)</h3>
+    <p>A new activity, e.g. <code>services/runtime/activities/recording_fetch.py::fetch_via_recording(ctx, *, source, agent_id, recording_id)</code> that: resolves <code>_run_chain</code> (identity), constructs a <code>FetchJob</code>, runs it through a per-invocation <code>BrowserWorker</code>, and returns the EvidenceBundle ref. Unit-testable with a fake BrowserWorker; integration-tested only against a real portal + recording.</p>
+  </section>
+
+  <section>
+    <h2>Verification plan</h2>
+    <ul>
+      <li><span class="badge b-info">UNIT</span> Activity logic with a fake BrowserWorker returning a synthetic EvidenceBundle (no browser/portal) — feasible in CI.</li>
+      <li><span class="badge b-warn">INTEGRATION (BLOCKER)</span> Real end-to-end requires a <em>real captured recording</em> for a <em>real portal</em> + valid session — cannot be done unattended/in this autonomous run. Needs a staging portal account or a sandboxed capture.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Related — live_fetch real-portal download (verification-only gap)</h2>
+    <p><code>live_fetch.py</code> (direct-read) is implemented but its real-portal download has not been exercised against a live CQT/BI/einvoice portal in this environment — that is a <em>verification</em> gap (needs real credentials/session), not missing code. No implementation action; flagged for a real-portal smoke test when credentials are available.</p>
+  </section>
+
+  <section>
+    <h2>Open Questions</h2>
+    <ul>
+      <li>Q1–Q3 above (recording-replay vs direct-read policy; BrowserWorker lifecycle; live_fetch integration).</li>
+      <li>Is recording-replay even on the near-term roadmap, or is direct-read sufficient for the current portals (CQT/BI/einvoice all have download paths)? If direct-read covers all current sources, the submitter may be deferrable indefinitely.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>References</h2>
+    <ul>
+      <li><code>services/runtime/agents/fetch_agent.py</code> — the test-only module documenting this deferral.</li>
+      <li><code>services/runtime/browser_worker.py</code> <code>_fetch_via_recording()</code> — the built replay path.</li>
+      <li><code>services/runtime/activities/live_fetch.py</code> — the live direct-read path.</li>
+      <li><code>docs/specs/recording-session-auth-model.html</code> — the session-auth model this builds on.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Reviewer Log</h2>
+    <h3>Pass 1 — 2026-05-28</h3>
+    <p>Drafted during the overnight autonomous run after confirming (via code read) that the replay engine + BrowserWorker branch are built/tested and only the production submitter is missing. Deliberately not implemented — awaited design input on Q1–Q3.</p>
+    <h3>Pass 2 — 2026-05-29</h3>
+    <p>User greenlit "build now". Implemented <code>fetch_via_recording</code> (registered activity) + 9 unit tests (fake worker, fails-closed on missing binding/chain/recording, both in-process + Temporal ctx shapes). Q1–Q3 resolved (see status callout). live_fetch regression suite stays green. Real-portal e2e remains a manual verification gap.</p>
+  </section>
+</div>
+</body>
+</html>

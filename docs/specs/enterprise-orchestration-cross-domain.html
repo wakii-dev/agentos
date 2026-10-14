@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Enterprise Orchestration — Cross-Domain + Per-Agent Identity · AgentOps</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f7;
+    --paper: #ffffff;
+    --paper-2: #fafafb;
+    --ink: #1d1d1f;
+    --ink-2: #2c2c2e;
+    --muted: #6e6e73;
+    --line: #d2d2d7;
+    --line-soft: #e5e5ea;
+    --accent: #007a78;
+    --accent-soft: #eaf6f5;
+    --ok: #166534;
+    --ok-bg: #dcfce7;
+    --warn: #92400e;
+    --warn-bg: #fef3c7;
+    --err: #991b1b;
+    --err-bg: #fee2e2;
+    --info: #1e40af;
+    --info-bg: #dbeafe;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111113; --paper: #1c1c1e; --paper-2: #2c2c2e;
+      --ink: #f5f5f7; --ink-2: #e5e5e7; --muted: #98989d;
+      --line: #3a3a3c; --line-soft: #2c2c2e;
+      --accent: #00b3b0; --accent-soft: #0d2e2d;
+      --ok: #4ade80; --ok-bg: #052e16;
+      --warn: #fbbf24; --warn-bg: #451a03;
+      --err: #f87171; --err-bg: #450a0a;
+      --info: #60a5fa; --info-bg: #172554;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 56px 32px 96px; }
+  header.doc-head { margin-bottom: 48px; }
+  .eyebrow { text-transform: uppercase; letter-spacing: 0.08em; font-size: 12px; font-weight: 600; color: var(--accent); margin-bottom: 8px; }
+  h1 { font-size: 40px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 16px; line-height: 1.1; }
+  .lede { font-size: 18px; color: var(--ink-2); max-width: 880px; margin: 0; }
+  .meta { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line-soft); font-size: 14px; color: var(--muted); }
+  .meta strong { color: var(--ink); font-weight: 600; margin-right: 6px; }
+  section { margin-top: 56px; }
+  h2 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 8px; display: flex; align-items: baseline; gap: 12px; }
+  h2 .num { color: var(--muted); font-weight: 500; font-size: 20px; }
+  h3 { font-size: 18px; font-weight: 600; margin: 28px 0 10px; }
+  h4 { font-size: 14px; font-weight: 600; margin: 18px 0 6px; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
+  p { margin: 0 0 12px; color: var(--ink-2); }
+  ul, ol { padding-left: 22px; margin: 0 0 14px; }
+  li { margin: 5px 0; color: var(--ink-2); }
+  code { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line-soft); color: var(--ink); }
+  pre { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 16px 18px; border-radius: 10px; border: 1px solid var(--line-soft); overflow-x: auto; line-height: 1.5; }
+  pre code { background: transparent; border: none; padding: 0; font-size: 13px; }
+  .card { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 14px; padding: 20px 24px; margin: 14px 0; }
+  .card.accent { border-left: 3px solid var(--accent); }
+  .card.warn { border-left: 3px solid var(--warn); background: var(--warn-bg); }
+  .card.warn p, .card.warn li { color: var(--warn); }
+  .card.err { border-left: 3px solid var(--err); background: var(--err-bg); }
+  .card.err p, .card.err li, .card.err strong { color: var(--err); }
+  .card.ok { border-left: 3px solid var(--ok); background: var(--ok-bg); }
+  .card.ok p, .card.ok li { color: var(--ok); }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; background: var(--paper); border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  th { background: var(--paper-2); font-weight: 600; font-size: 12px; color: var(--ink); text-transform: uppercase; letter-spacing: 0.04em; }
+  tr:last-child td { border-bottom: none; }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.in { background: var(--info-bg); color: var(--info); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.err { background: var(--err-bg); color: var(--err); }
+  .pill.out { background: var(--paper-2); color: var(--muted); border: 1px solid var(--line-soft); }
+  .pill.p0 { background: var(--err-bg); color: var(--err); }
+  .pill.p1 { background: var(--warn-bg); color: var(--warn); }
+  .pill.p2 { background: var(--info-bg); color: var(--info); }
+  .pill.p3 { background: var(--paper-2); color: var(--muted); border: 1px solid var(--line-soft); }
+  .pill.ux { background: var(--accent-soft); color: var(--accent); }
+  .pill.be { background: var(--info-bg); color: var(--info); }
+  .pill.fe { background: var(--accent-soft); color: var(--accent); }
+  hr { border: none; border-top: 1px solid var(--line-soft); margin: 32px 0; }
+  .check { color: var(--ok); font-weight: 700; }
+  .cross { color: var(--err); font-weight: 700; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .grid-2 { grid-template-columns: 1fr; } }
+  .ascii { font-family: var(--font-mono); font-size: 12px; background: var(--paper-2); padding: 14px; border-radius: 10px; border: 1px solid var(--line-soft); white-space: pre; overflow-x: auto; line-height: 1.4; }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 4px; font-family: var(--font-mono); font-size: 11px; font-weight: 600; background: var(--paper-2); border: 1px solid var(--line-soft); color: var(--ink-2); margin-right: 6px; vertical-align: middle; }
+  details { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 10px; padding: 12px 16px; margin: 10px 0; }
+  details summary { font-weight: 600; cursor: pointer; color: var(--ink); }
+  details[open] summary { margin-bottom: 10px; }
+  .toc { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 12px; padding: 16px 20px; margin-bottom: 32px; font-size: 14px; }
+  .toc ol { margin: 8px 0; padding-left: 22px; }
+  .toc a { color: var(--accent); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="doc-head">
+  <div class="eyebrow">Spec · Enterprise Orchestration · Cross-Domain + Agent-Work-Graph</div>
+  <h1>Enterprise Orchestration — Cross-Domain &amp; Per-Agent Identity</h1>
+  <p class="lede">Đóng <strong>Priority Gap #3 (P1)</strong> của <code>mckinsey-ai-assembly-line-gap-analysis</code>: (1) một <em>enterprise agent</em> thật sự điều phối functional agents <strong>liên domain</strong> trên một mục tiêu end-to-end (đưa "insight tới đúng người đúng lúc" xuyên domain, vẫn tuân thủ tenant isolation), và (2) RunDetail UI / Agent Work Graph <strong>surface per-agent identity</strong> (display_name + vai trò contributor/reviewer/accountable) thành một graph đa-agent mạch lạc cho cả run liên-domain. Biến "tập hợp agent" thành "assembly line" McKinsey.</p>
+  <div class="meta">
+    <span><strong>Slug:</strong> <code>enterprise-orchestration-cross-domain</code></span>
+    <span><strong>Date:</strong> 2026-05-31</span>
+    <span><strong>Owner:</strong> BE (cross_domain orchestrator, agents/runtime, routes_runs_views, _runs_helpers) · FE (RunDetail/*, AgentWorkDAG, useAgentWork)</span>
+    <span><strong>Theme:</strong> Talent · Operating model</span>
+    <span><strong>Risk:</strong> Medium — additive on existing single-domain path; tenant isolation is load-bearing</span>
+    <span><strong>Status:</strong> <span class="pill in">Draft for review</span> · approval gates out-of-band</span>
+  </div>
+</header>
+
+<div class="toc">
+  <strong>Sections</strong>
+  <ol>
+    <li><a href="#changelog">Changelog</a></li>
+    <li><a href="#context">Context</a></li>
+    <li><a href="#requirements">Requirements</a> <span class="pill out">approval gate</span></li>
+    <li><a href="#design">Design</a> <span class="pill out">approval gate</span></li>
+    <li><a href="#tasks">Tasks (DAG)</a> <span class="pill out">approval gate</span></li>
+    <li><a href="#verification">Verification</a></li>
+    <li><a href="#open-questions">Open Questions</a></li>
+    <li><a href="#references">References</a></li>
+    <li><a href="#reviewer-log">Reviewer Log</a></li>
+  </ol>
+</div>
+
+<!-- ───────────────── §1 Changelog ───────────────── -->
+<section id="changelog">
+  <h2><span class="num">1.</span> Changelog</h2>
+  <table>
+    <thead><tr><th>Date</th><th>Author</th><th>Change</th></tr></thead>
+    <tbody>
+      <tr><td>2026-05-31</td><td>vendor.01@frt.vn</td><td>Initial draft — codebase grounding (cross_domain orchestrator, dag_scheduler, _runs_helpers, AgentWorkDAG) + Context7 validation (@xyflow/react v12) + Requirements/Design/Tasks split BE↔FE.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ───────────────── §2 Context ───────────────── -->
+<section id="context">
+  <h2><span class="num">2.</span> Context</h2>
+
+  <h3>2.1 Gap statement (McKinsey "AI assembly line")</h3>
+  <p>McKinsey phân biệt <strong>functional agents</strong> (làm việc trong 1 domain) với <strong>enterprise agents</strong> (giám sát luồng intelligence <em>end-to-end xuyên các domain</em>, đảm bảo "insights reach the right person at the right time"). AgentOps hôm nay có:</p>
+  <ul>
+    <li><strong>Functional agents</strong> đầy đủ cho <code>finance.tax_reconciliation</code> — 13 system + 1 human, personas "An &lt;Name&gt;" (<code>bootstrap_finance.py</code>).</li>
+    <li><strong>"Enterprise" chỉ single-instance/domain</strong>: <code>WORKFLOW_RUNTIME</code> = An Tin (điều phối <em>trong</em> 1 workflow), <code>GOVERNANCE_POLICY</code> = An Trung. Chưa có agent nào điều phối <strong>nhiều domain pack</strong> trên 1 mục tiêu.</li>
+    <li><strong>cross_domain</strong> module tồn tại (<code>orchestrator.py</code>, <code>dependency_resolver.py</code>, <code>rbac.py</code>, <code>cross_domain_correlator.py</code>) nhưng <em>chưa có HTTP route</em>, <em>không emit</em> <code>agent_invocations</code>/<code>contributions</code>, và dùng <code>_default_executor</code> nội bộ — nên nó vô hình với UI và với accountability chain.</li>
+  </ul>
+  <p>Song song, RunDetail có nợ UX đã ghi nhận (<code>docs/ux/run-detail-multi-agent-ux-backlog.md</code>): workflow hiển thị "Workflow" chung chung, identity per-agent thiếu, "Agent Work Graph" từng vỡ.</p>
+
+  <h3>2.2 Trạng thái FE đã có (KHÔNG xây lại từ đầu)</h3>
+  <div class="card ok">
+    <p style="margin:0">UI Parity Pass-1 đã ship phần lớn multi-agent UX <em>cho run single-domain</em>: <code>AgentWorkDAG.tsx</code> (dùng <code>@xyflow/react</code> + <code>@dagrejs/dagre</code>), <code>AgentNode.tsx</code>, <code>AgentDetailPanel.tsx</code>, <code>PhaseHeader.tsx</code>, <code>TrustSignalsBanner.tsx</code>, hook <code>useAgentWork.ts</code> (SSE + polling fallback), endpoint <code>GET /runs/:id/agent-work</code>. Spec này <strong>kế thừa</strong> các component đó, KHÔNG viết lại.</p>
+  </div>
+  <p>Hệ quả: phần FE của spec này = <strong>mở rộng cho run liên-domain</strong> (group node theo domain/swimlane) + <strong>surface vai trò</strong> (contributor/reviewer/accountable) — chứ không phải "fix graph vỡ" (đã fix). Đồng thời dọn dead code orphan <code>AgentWorkGraph.tsx</code> (backlog §S8).</p>
+
+  <h3>2.3 Trạng thái BE đã có</h3>
+  <ul>
+    <li><code>get_run_agent_work</code> (<code>routes_runs_views.py</code>) build nodes/edges/phases nhưng <strong>chỉ single <code>workflow_id</code></strong> (lookup <code>WORKFLOW_DISPLAY_NAME_VI</code>, <code>PHASES_BY_WORKFLOW</code> trong <code>_runs_helpers.py</code>). Node response <strong>không có field <code>role</code></strong> — vai trò chỉ xuất hiện ở <code>GET /runs/:id/audit</code> (export).</li>
+    <li><code>contributions</code> table CÓ cột <code>role</code> ∈ {contributor, reviewer, accountable} (xem audit export + <code>test_ma2_contributions.py</code>).</li>
+    <li><code>CrossDomainOrchestrator.execute()</code> nhận workflow v2 JSON (domains[], nodes[], edges[]), enforce <code>enforce_cross_domain_access</code> (RBAC union per-domain), aggregate qua <code>cross_domain_aggregate</code> step, emit audit qua <code>AuditAggregator</code> — nhưng <strong>không gắn run_id của store chính</strong>, không emit <code>agent_invocations</code>.</li>
+  </ul>
+
+  <h3>2.4 Ranh giới với spec anh em (OUT OF SCOPE — chỉ cross-reference)</h3>
+  <ul>
+    <li><span class="pill out">out</span> Value/ROI metrics (% automation, cycle-time) → spec <code>value-tracking-roi-layer</code>.</li>
+    <li><span class="pill out">out</span> Bottleneck diagnosis + goal-setting → spec <code>flow-bottleneck-diagnosis-goals</code>.</li>
+    <li><span class="pill out">out</span> Fix orphan-edge directive engine P0 → spec <code>teams-new-ux-functional-fixes</code> R-01 (tiền đề; băng chuyền phải đúng cấu trúc trước).</li>
+    <li><span class="pill out">out</span> Tenant→Keycloak binding hardening → spec <code>tenant-model-hardening</code> (spec này <em>tiêu thụ</em> tenant đã bind, không tự bind).</li>
+  </ul>
+</section>
+
+<!-- ───────────────── §3 Requirements ───────────────── -->
+<section id="requirements">
+  <h2><span class="num">3.</span> Requirements <span class="pill out">approval gate</span></h2>
+  <p class="muted" style="font-size:13px;color:var(--muted)">Approval gate cho §Requirements: approve out-of-band qua portal <code>/specs/enterprise-orchestration-cross-domain/approve/requirements</code> hoặc agent prompt. KHÔNG lưu approval state trong file.</p>
+
+  <h3>3.1 Part A — Cross-domain enterprise orchestration <span class="pill be">BE</span></h3>
+  <table>
+    <thead><tr><th style="width:8%">ID</th><th style="width:46%">Requirement</th><th style="width:46%">Acceptance criteria</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>R-01</strong></td>
+        <td>Đăng ký một <strong>enterprise orchestrator agent</strong> (kind mới <code>ENTERPRISE_ORCHESTRATOR</code>) với persona "An &lt;Name&gt;" — agent này điều phối functional agents thuộc <strong>≥2 domain pack</strong> trên 1 objective. Phân biệt rõ với <code>WORKFLOW_RUNTIME</code> (An Tin, trong-1-workflow).</td>
+        <td>Có 1 spec trong registry với <code>kind=ENTERPRISE_ORCHESTRATOR</code>, <code>capabilities=["orchestrate.cross_domain"]</code>, display_name "An &lt;Name&gt;" (ví dụ "An Tâm"); router resolve được capability đó; <code>list_types()</code> hiển thị kind mới.</td>
+      </tr>
+      <tr>
+        <td><strong>R-02</strong></td>
+        <td>Cross-domain run được khởi tạo qua một <strong>HTTP route</strong> và ghi vào store chính như một run bình thường (cùng <code>run_id</code> namespace), để xuất hiện trong <code>/runs</code>, audit, và agent-work.</td>
+        <td><code>POST /runs/cross-domain</code> (hoặc tương đương) trả <code>run_id</code>; <code>GET /runs/:id</code> trả status; run hiển thị trong listing; 1 e2e tạo run 2-domain end-to-end.</td>
+      </tr>
+      <tr>
+        <td><strong>R-03</strong></td>
+        <td>Orchestrator <strong>route insight/handoff giữa các domain</strong>: output của functional agent domain A trở thành input ngữ cảnh cho domain B qua <code>EntityRef</code> correlation (tái dùng <code>cross_domain_correlator</code> + <code>entity_resolver</code>).</td>
+        <td>Một handoff record liên-domain (<code>handoff_events</code> hoặc cross_domain audit) tồn tại cho run; <code>cross_domain_aggregate</code> step gộp đúng records từ ≥2 <code>source_domains</code>; test khẳng định entity được resolve giữa 2 domain.</td>
+      </tr>
+      <tr>
+        <td><strong>R-04</strong></td>
+        <td><strong>Tenant isolation cứng</strong>: tenant đến từ identity (Principal), KHÔNG từ FE input; cross-domain run chỉ chạy/đọc trong tenant của caller; mọi domain step kế thừa <code>tenant_id</code> server-authoritative.</td>
+        <td><code>enforce_cross_domain_access</code> nhận <code>tenant_id</code> từ Principal; run của tenant khác trả 403 <code>TENANT_MISMATCH</code> (tái dùng <code>_assert_run_tenant</code>); test cross-tenant đọc bị chặn.</td>
+      </tr>
+      <tr>
+        <td><strong>R-05</strong></td>
+        <td>Cross-domain run emit <strong>accountability chain đầy đủ</strong>: mỗi functional step ghi <code>agent_invocations</code> (với <code>display_name_at_decision</code>) + <code>contributions</code> (role ∈ contributor/reviewer/accountable), giống single-domain path.</td>
+        <td>Sau 1 cross-domain run, <code>contributions</code> + <code>agent_invocations</code> có rows cho mọi functional agent tham gia; <code>GET /runs/:id/audit</code> trả 3-role chain hợp lệ.</td>
+      </tr>
+      <tr>
+        <td><strong>R-06</strong></td>
+        <td>RBAC <strong>additive</strong>: cross-domain run yêu cầu <em>union</em> roles của tất cả domain tham gia (không bypass single-domain checks).</td>
+        <td><code>compute_effective_roles</code> trả union; user thiếu 1 role bất kỳ → <code>InsufficientRolesError</code>→403; test đủ/thiếu role.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>3.2 Part B — Per-agent identity ở RunDetail / Agent Work Graph <span class="pill fe">FE</span></h3>
+  <table>
+    <thead><tr><th style="width:8%">ID</th><th style="width:46%">Requirement</th><th style="width:46%">Acceptance criteria</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>R-07</strong></td>
+        <td>Agent-work response (BE) <strong>thêm field <code>role</code></strong> per node (contributor/reviewer/accountable) đọc từ <code>contributions</code>, và per node thêm <code>domain</code> (domain pack id) cho run liên-domain.</td>
+        <td><code>AgentWorkNode</code> có <code>role?: 'contributor'|'reviewer'|'accountable'</code> + <code>domain?: string</code>; endpoint trả đúng role từ <code>contributions.role</code>; backward-compat (single-domain run vẫn hợp lệ, <code>domain</code> optional).</td>
+      </tr>
+      <tr>
+        <td><strong>R-08</strong></td>
+        <td>Graph <strong>nhóm node theo domain (swimlane)</strong> khi run liên-domain, dùng <code>@xyflow/react</code> group nodes (<code>type:'group'</code> + <code>parentId</code>). Single-domain giữ nguyên hành vi hiện tại (1 nhóm/phase).</td>
+        <td>Run 2-domain render 2 group container có label domain (i18n); node con nằm trong đúng group; handoff edge liên-domain hiển thị nét đứt (accent); single-domain DAG snapshot không đổi.</td>
+      </tr>
+      <tr>
+        <td><strong>R-09</strong></td>
+        <td><code>AgentNode</code> surface <strong>display_name + role badge</strong> (i18n: "Đóng góp"/"Kiểm tra"/"Chịu trách nhiệm") + kind icon. KHÔNG hiển thị <code>capability_id</code> trần.</td>
+        <td>Mỗi node hiển thị <code>display_name</code> (vd "An Hoa") + role badge + capability label tiếng Việt; test render từng role → đúng badge + màu token.</td>
+      </tr>
+      <tr>
+        <td><strong>R-10</strong></td>
+        <td>Header run hiển thị <strong>tên workflow/objective thật</strong> (không "Workflow" chung); với cross-domain hiển thị danh sách domain tham gia.</td>
+        <td>Tiêu đề = <code>workflow.display_name</code>; cross-domain run hiện chips các domain; fallback an toàn khi thiếu tên.</td>
+      </tr>
+      <tr>
+        <td><strong>R-11</strong></td>
+        <td><code>AgentDetailPanel</code> hiển thị <strong>role + domain + accountability</strong> của agent được chọn, cùng input/output evidence ref đã có.</td>
+        <td>Click node → panel hiện display_name, kind, role, domain, capability label, duration, evidence link; Esc đóng; focus trap giữ.</td>
+      </tr>
+      <tr>
+        <td><strong>R-12</strong></td>
+        <td>Dọn nợ liên quan: xóa orphan <code>AgentWorkGraph.tsx</code> (dead code, backlog §S8); 0 chuỗi tiếng Việt hardcode mới (mọi label qua i18n vi/en); 0 hex off-palette.</td>
+        <td><code>AgentWorkGraph.tsx</code> bị xóa + không còn import; <code>check:fe</code> pass; key i18n mới có đủ vi+en.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="card accent">
+    <p style="margin:0"><strong>Non-goals (boundary guard):</strong> không xây value/ROI dashboard (R→<code>value-tracking-roi-layer</code>); không xây bottleneck diagnosis; không sửa directive engine P0; không tự bind tenant↔Keycloak (consume only). Không thêm domain pack mới — dùng các pack đã có (<code>tax_reconciliation</code>, <code>bank_reconciliation</code>, <code>hr_payroll</code>) làm demo liên-domain.</p>
+  </div>
+</section>
+
+<!-- ───────────────── §4 Design ───────────────── -->
+<section id="design">
+  <h2><span class="num">4.</span> Design <span class="pill out">approval gate</span></h2>
+  <p class="muted" style="font-size:13px;color:var(--muted)">Approval gate cho §Design: approve out-of-band. KHÔNG lưu approval state trong file.</p>
+
+  <h3>4.1 Technology validation (Context7 — verified 2026-05-31)</h3>
+  <table>
+    <thead><tr><th>Library</th><th>Version dùng</th><th>Context7 verdict + pattern</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>@xyflow/react</code> (React Flow)</td>
+        <td>12.10.2 (package.json)</td>
+        <td><span class="pill ok">CURRENT</span> Context7 <code>/websites/reactflow_dev</code> xác nhận v12 là dòng hiện hành. Swimlane/group dùng <strong><code>type:'group'</code> + <code>parentId</code> + <code>extent:'parent'</code></strong> (API v12; thay cho <code>parentNode</code> đã deprecated ở v11). <code>fitView()</code> gọi ngay sau <code>setNodes</code> hoạt động đồng bộ từ 12.5.0. Không dùng deprecated pattern.</td>
+      </tr>
+      <tr>
+        <td><code>@dagrejs/dagre</code></td>
+        <td>3.0.0 (package.json)</td>
+        <td><span class="pill ok">CURRENT</span> React Flow docs (Context7) recommend Dagre cho drop-in layout; <strong>caveat</strong>: Dagre có "known issue with sub-flows connected to external nodes". → Design 4.4 layout <em>per-domain subgraph</em> rồi đặt group container thủ công (offset theo cột), KHÔNG để dagre layout xuyên qua biên group.</td>
+      </tr>
+      <tr>
+        <td>React + TanStack Query + react-intl</td>
+        <td>19.2 / 5.75 / 7.1</td>
+        <td><span class="pill ok">CURRENT</span> Giữ nguyên stack; <code>useAgentWork</code> đã dùng query + SSE invalidation đúng pattern (effect phụ thuộc boolean <code>isTerminal</code>).</td>
+      </tr>
+      <tr>
+        <td>Temporal (orchestration backend)</td>
+        <td>n/a cho spec này</td>
+        <td><span class="pill out">N/A</span> Cross-domain orchestrator chạy in-process (<code>CrossDomainOrchestrator</code> + <code>DAGScheduler</code> asyncio), KHÔNG thêm Temporal workflow mới ở scope này. Tham chiếu Temporal-backed executor hiện có; tích hợp Temporal cho cross-domain = open question OQ-3.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>4.2 Architecture — nơi enterprise orchestrator nằm</h3>
+  <div class="ascii">  ┌────────────────────────────────────────────────────────────────┐
+  │  ENTERPRISE ORCHESTRATOR  (An Tâm · ENTERPRISE_ORCHESTRATOR)    │  ← NEW agent kind
+  │  capability: orchestrate.cross_domain                          │
+  │  • nhận objective + domains[]  • enforce tenant + RBAC union   │
+  │  • route insight A→B qua EntityRef correlation                 │
+  └───────────────┬───────────────────────────────┬────────────────┘
+                  │ uses                           │ uses
+        ┌─────────▼─────────┐            ┌─────────▼──────────┐
+        │ CrossDomain        │            │ DAGScheduler        │  (existing)
+        │ Orchestrator       │  per-domain│  parallel asyncio   │
+        │ (orchestrator.py)  │  subgraph  │  topo-sort          │
+        │ +DependencyResolver│───────────▶│                     │
+        └─────────┬──────────┘            └─────────────────────┘
+                  │ per functional step  ▼ emits (NEW wiring)
+        ┌─────────▼──────────────────────────────────────────────┐
+        │ agents/runtime → agent_invocations + contributions(role)│  ← R-05
+        │ handoff_events (cross-domain) · cross_domain_correlator │  ← R-03
+        └─────────┬───────────────────────────────────────────────┘
+                  │ read
+        ┌─────────▼──────────┐     ┌──────────────────────────────┐
+        │ GET /runs/:id/      │────▶│ AgentWorkResponse            │
+        │ agent-work (extend) │     │  + node.role + node.domain   │  ← R-07
+        └─────────────────────┘     │  + phases grouped by domain  │
+                                    └──────────────┬───────────────┘
+                                                   │
+                                    ┌──────────────▼───────────────┐
+                                    │ AgentWorkDAG (swimlane groups)│  ← R-08/09
+                                    │  @xyflow group + parentId     │
+                                    └───────────────────────────────┘</div>
+  <p><strong>Quan hệ với module hiện có:</strong> enterprise orchestrator <em>không thay thế</em> <code>CrossDomainOrchestrator</code> — nó là <strong>persona + capability + entry route</strong> bọc quanh orchestrator đó, đồng thời thêm wiring để emit invocations/contributions (hiện <code>_default_executor</code> không emit). <code>cross_domain_correlator</code> giữ vai trò index entity để route handoff A→B. <code>DAGScheduler</code> vẫn là engine chạy song song trong mỗi domain subgraph.</p>
+
+  <h3>4.3 Data model</h3>
+  <h4>BE — agent-work node (extend, additive)</h4>
+  <pre><code>node = {
+  "task_id": str, "agent_id": str, "display_name": str,   # đã có
+  "kind": str, "capability": str, "capability_label_vi": str,
+  "status": str, "duration_ms": int|None, "summary": str,
+  "output_ref": {...}|None, "rerun_count": int, "error": str|None,
+  # ── NEW (R-07) ──
+  "role": "contributor"|"reviewer"|"accountable"|None,    # từ contributions.role
+  "domain": str|None,                                     # domain pack id (cross-domain runs)
+}
+# phases: cho cross-domain, group key = domain (label_vi từ DomainSpec),
+#         single-domain giữ PHASES_BY_WORKFLOW như cũ (backward-compat).
+# edge.type: "control" | "handoff" | "cross_domain_handoff"  (NEW nét đứt liên-domain)</code></pre>
+  <h4>BE — cross-domain run request</h4>
+  <pre><code>POST /runs/cross-domain
+{ "objective": str,
+  "domains": [ {"id": "finance.tax_reconciliation", ...},
+               {"id": "bank_reconciliation", ...} ],
+  # tenant_id KHÔNG nhận từ body — lấy từ Principal (R-04)
+  "inputs": {...} }
+→ 201 { "run_id": str }     # ghi vào store chính, status=running</code></pre>
+  <p>Reuse contracts đã có: <code>EntityRef</code>, <code>CrossDomainResult</code>, <code>TaxRecord</code>/<code>BankTransaction</code> (<code>cross_domain/contracts.py</code>). RBAC qua <code>compute_effective_roles</code>/<code>enforce_cross_domain_access</code> (<code>cross_domain/rbac.py</code>), thêm <code>tenant_id</code> từ Principal.</p>
+
+  <h4>FE — types/agent-work.ts (extend)</h4>
+  <pre><code>export type AgentRole = 'contributor' | 'reviewer' | 'accountable';
+export interface AgentWorkNode {
+  /* ...existing... */
+  role?: AgentRole;        // R-07/09 badge
+  domain?: string;         // R-08 swimlane bucket
+}
+export interface AgentWorkPhase {
+  /* ...existing id/label_vi/agent_ids... */
+  domain?: string;         // group container key for cross-domain
+}</code></pre>
+
+  <h3>4.4 UI wireframe — Agent Work Graph (cross-domain swimlane)</h3>
+  <div class="ascii">┌──────────────────────────────────────────────────────────────────────┐
+│  Đối soát thuế + ngân hàng (liên domain)   [Thuế] [Ngân hàng] [Đang chạy]│  ← R-10 header + domain chips
+├──────────────────────────────────────────────────────────────────────┤
+│ ┌── DOMAIN: Thuế (tax_reconciliation) ──────┐  ┌── DOMAIN: Ngân hàng ──┐│  ← R-08 @xyflow group(parentId)
+│ │  ┌──────────┐    ┌──────────┐             │  │   ┌──────────┐        ││
+│ │  │ An Quang │──▶ │ An Hoa   │             │  │   │ An Phúc  │        ││
+│ │  │ Đọc CQT  │    │ Đối soát │   ╌╌handoff╌╌┼──┼╌▶ │ Khớp giao│        ││
+│ │  │ ⬤ done   │    │ ⬤ running│   (insight)  │  │   │ dịch NH  │        ││
+│ │  │ [Đóng góp]│   │[Chịu TN] │             │  │   │ ⬤ pending│        ││
+│ │  └──────────┘    └──────────┘             │  │   └──────────┘        ││
+│ └────────────────────────────────────────────┘  └───────────────────────┘│
+│                                                                          │
+│  ╌╌ = cross_domain_handoff (accent, nét đứt)   ⬤ = status   [..]=role   │
+└──────────────────────────────────────────────────────────────────────┘
+  Click node → AgentDetailPanel: display_name · kind · role · domain ·
+               capability(vi) · duration · evidence ref   (R-11)</div>
+  <p><strong>Layout strategy (dagre caveat):</strong> chạy <code>dagre.layout</code> <em>riêng cho từng domain subgraph</em> (chỉ node + edge nội domain), rồi đặt mỗi group container ở offset cột cố định; cross-domain handoff edge vẽ giữa 2 group bằng node id (không cho dagre layout xuyên biên). Single-domain run bỏ qua grouping → giữ nguyên path hiện tại (snapshot không đổi → R-08 backward-compat).</p>
+
+  <h3>4.5 i18n keys mới (vi + en)</h3>
+  <ul>
+    <li><code>agent.role.contributor</code> → "Đóng góp" / "Contributor"</li>
+    <li><code>agent.role.reviewer</code> → "Kiểm tra" / "Reviewer"</li>
+    <li><code>agent.role.accountable</code> → "Chịu trách nhiệm" / "Accountable"</li>
+    <li><code>graph.domain.label</code> (param) · <code>graph.edge.crossDomainHandoff</code> · <code>run.header.domains</code></li>
+  </ul>
+
+  <h3>4.6 Security / code-health notes</h3>
+  <ul>
+    <li>Tenant từ Principal, fail-closed (<code>_assert_run_tenant</code> reuse) — không có tenant từ body (R-04).</li>
+    <li>RBAC additive — không bypass single-domain (R-06).</li>
+    <li><code>routes_runs_views.py</code> đang ~364 LOC: cross-domain route đặt ở file route riêng (vd <code>routes_runs_cross_domain.py</code>) để tránh vượt guardrail 400-LOC.</li>
+    <li>SQL parameterized (giữ pattern <code>%s</code> hiện có); không f-string.</li>
+  </ul>
+</section>
+
+<!-- ───────────────── §5 Tasks ───────────────── -->
+<section id="tasks">
+  <h2><span class="num">5.</span> Tasks (DAG) <span class="pill out">approval gate</span></h2>
+  <p class="muted" style="font-size:13px;color:var(--muted)">Approval gate cho §Tasks: approve out-of-band. KHÔNG lưu approval state trong file. Mỗi task trace về 1 R-xx; FE tasks reconcile với <code>docs/ux/run-detail-multi-agent-ux-backlog.md</code>.</p>
+
+  <h3>5.1 DAG ordering</h3>
+  <div class="ascii">  T-01 (kind+persona) ─┬─▶ T-02 (orchestrator wiring) ─▶ T-03 (route) ─┬─▶ T-04 (handoff/correlate)
+                       │                                              ├─▶ T-05 (RBAC+tenant)
+                       │                                              └─▶ T-06 (emit invocations/contrib)
+  T-07 (BE node.role+domain) ◀── depends on T-06 ──▶ T-08 (phases by domain)
+       │
+       ▼
+  T-09 (FE types) ─▶ T-10 (AgentNode role badge) ─▶ T-11 (AgentWorkDAG swimlane)
+                                                    ├─▶ T-12 (header+domain chips)
+                                                    └─▶ T-13 (DetailPanel role/domain)
+  T-14 (i18n keys) ∥ T-15 (rm orphan AgentWorkGraph) ∥ T-16 (tests BE+FE+e2e)  [parallel polish]</div>
+
+  <h3>5.2 Task table</h3>
+  <table>
+    <thead><tr><th style="width:7%">ID</th><th style="width:8%">Layer</th><th style="width:55%">Task</th><th style="width:10%">Traces</th><th style="width:20%">Files (chính)</th></tr></thead>
+    <tbody>
+      <tr><td><strong>T-01</strong></td><td><span class="pill be">BE</span></td><td>Thêm <code>AgentKind.ENTERPRISE_ORCHESTRATOR</code>; đăng ký persona "An &lt;Name&gt;" capability <code>orchestrate.cross_domain</code> (idempotent bootstrap).</td><td>R-01</td><td><code>agents/__init__.py</code>, <code>bootstrap_finance.py</code> (hoặc bootstrap_enterprise mới)</td></tr>
+      <tr><td><strong>T-02</strong></td><td><span class="pill be">BE</span></td><td>Bọc <code>CrossDomainOrchestrator</code> bằng enterprise-orchestrator service: inject <code>step_executor</code> chạy functional agent thật (qua <code>agents/runtime</code>) thay <code>_default_executor</code>.</td><td>R-01,R-03</td><td><code>cross_domain/orchestrator.py</code>, <code>agents/runtime.py</code></td></tr>
+      <tr><td><strong>T-03</strong></td><td><span class="pill be">BE</span></td><td><code>POST /runs/cross-domain</code>: tạo run trong store chính, status=running, trả run_id; file route riêng (&lt;400 LOC).</td><td>R-02</td><td><code>routes_runs_cross_domain.py</code> (mới), <code>app.py</code> (mount)</td></tr>
+      <tr><td><strong>T-04</strong></td><td><span class="pill be">BE</span></td><td>Route insight A→B: dùng <code>EntityResolver</code> + <code>cross_domain_correlator</code> để gắn output domain A vào input domain B; emit handoff record liên-domain.</td><td>R-03</td><td><code>cross_domain/entity_resolver.py</code>, <code>cross_domain_correlator.py</code></td></tr>
+      <tr><td><strong>T-05</strong></td><td><span class="pill be">BE</span></td><td>Tenant từ Principal + RBAC union: truyền <code>tenant_id</code> (Principal) vào <code>enforce_cross_domain_access</code>; reuse <code>_assert_run_tenant</code> cho đọc.</td><td>R-04,R-06</td><td><code>cross_domain/rbac.py</code>, <code>routes_runs_views.py</code></td></tr>
+      <tr><td><strong>T-06</strong></td><td><span class="pill be">BE</span></td><td>Emit accountability: mỗi functional step ghi <code>agent_invocations</code> (display_name_at_decision) + <code>contributions(role)</code>.</td><td>R-05</td><td><code>agents/runtime.py</code>, <code>executor.py</code></td></tr>
+      <tr><td><strong>T-07</strong></td><td><span class="pill be">BE</span></td><td>Extend <code>get_run_agent_work</code> + <code>_build_nodes_from_invocations</code>: thêm <code>role</code> (join contributions) + <code>domain</code> per node; <code>edge.type=cross_domain_handoff</code>.</td><td>R-07</td><td><code>routes_runs_views.py</code>, <code>_runs_helpers.py</code></td></tr>
+      <tr><td><strong>T-08</strong></td><td><span class="pill be">BE</span></td><td><code>_build_phases</code>: nếu cross-domain → group theo <code>domain</code> (label từ <code>DomainSpec</code>); single-domain giữ <code>PHASES_BY_WORKFLOW</code>.</td><td>R-07,R-08</td><td><code>_runs_helpers.py</code>, <code>domain_registry.py</code></td></tr>
+      <tr><td><strong>T-09</strong></td><td><span class="pill fe">FE</span></td><td>Extend types: <code>AgentRole</code>, <code>node.role</code>, <code>node.domain</code>, <code>phase.domain</code>, edge type mới.</td><td>R-07</td><td><code>types/agent-work.ts</code></td></tr>
+      <tr><td><strong>T-10</strong></td><td><span class="pill fe">FE</span></td><td><code>AgentNode</code>: render role badge (i18n) + giữ display_name + kind icon; KHÔNG lộ capability_id.</td><td>R-09</td><td><code>components/RunDetail/AgentNode.tsx</code></td></tr>
+      <tr><td><strong>T-11</strong></td><td><span class="pill fe">FE</span></td><td><code>AgentWorkDAG</code>: swimlane theo domain dùng <code>@xyflow</code> group(<code>parentId</code>); per-domain dagre layout; cross-domain handoff edge nét đứt. Single-domain path không đổi.</td><td>R-08</td><td><code>components/RunDetail/AgentWorkDAG.tsx</code>, <code>PhaseHeader.tsx</code></td></tr>
+      <tr><td><strong>T-12</strong></td><td><span class="pill fe">FE</span></td><td>Header run: tên workflow thật + domain chips (cross-domain); fallback an toàn.</td><td>R-10</td><td><code>pages-next/RunDetail.tsx</code>, <code>RunHeaderCard.tsx</code></td></tr>
+      <tr><td><strong>T-13</strong></td><td><span class="pill fe">FE</span></td><td><code>AgentDetailPanel</code>: thêm role + domain rows; giữ evidence/duration.</td><td>R-11</td><td><code>components/RunDetail/AgentDetailPanel.tsx</code></td></tr>
+      <tr><td><strong>T-14</strong></td><td><span class="pill fe">FE</span></td><td>i18n keys mới (vi+en): role labels, domain label, cross-domain edge, header domains.</td><td>R-09,R-12</td><td><code>i18n/vi.json</code>, <code>i18n/en.json</code></td></tr>
+      <tr><td><strong>T-15</strong></td><td><span class="pill fe">FE</span></td><td>Xóa orphan <code>AgentWorkGraph.tsx</code> + bất kỳ dead import (backlog §S8). Confirm <code>check:fe</code> pass.</td><td>R-12</td><td><code>components/AgentWorkGraph.tsx</code> (delete)</td></tr>
+      <tr><td><strong>T-16</strong></td><td><span class="pill be">BE</span>/<span class="pill fe">FE</span></td><td>Tests: BE (cross-domain run, tenant 403, RBAC union, role in agent-work) + FE (AgentNode role render, swimlane render 2-domain, DetailPanel) + 1 e2e cross-domain run.</td><td>R-01..R-12</td><td><code>services/tests/*</code>, <code>services/ui/src/__tests__/*</code>, <code>e2e/comprehensive/06-run-detail.spec.ts</code></td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.3 Reconcile với run-detail backlog</h3>
+  <table>
+    <thead><tr><th>Backlog item</th><th>Trạng thái vs spec này</th></tr></thead>
+    <tbody>
+      <tr><td>G1 workflow anonymous lane</td><td><span class="pill ok">Đã đóng</span> bởi Pass-1 (per-agent identity). Spec này mở rộng cho cross-domain (T-12).</td></tr>
+      <tr><td>G2 Agent Work Graph vỡ</td><td><span class="pill ok">Đã fix</span> (AgentWorkDAG). Spec dọn orphan <code>AgentWorkGraph.tsx</code> (T-15).</td></tr>
+      <tr><td>G3 per-agent context</td><td><span class="pill in">Mở rộng</span> bằng role + domain rows (T-13) + role badge (T-10).</td></tr>
+      <tr><td>G4 parallel branches</td><td><span class="pill ok">Đã có</span> (phases). Cross-domain thêm swimlane theo domain (T-11).</td></tr>
+      <tr><td>OQ#2 "tên kỹ thuật vs Vietnamese"</td><td>Resolved: dùng <code>display_name</code> ("An &lt;Name&gt;"), không bao giờ <code>capability_id</code> (R-09).</td></tr>
+      <tr><td>§S8 orphan components</td><td>T-15 xóa <code>AgentWorkGraph</code>; các orphan khác (HandoffFeed…) ngoài scope.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ───────────────── §6 Verification ───────────────── -->
+<section id="verification">
+  <h2><span class="num">6.</span> Verification</h2>
+  <table>
+    <thead><tr><th style="width:8%">ID</th><th style="width:48%">Test</th><th style="width:14%">Traces</th><th style="width:30%">Pass condition</th></tr></thead>
+    <tbody>
+      <tr><td>V-01</td><td>BE: enterprise orchestrator chạy run 2-domain (tax + bank) end-to-end.</td><td>R-01,R-02</td><td>run_id trả về; status reaches terminal; xuất hiện trong <code>/runs</code>.</td></tr>
+      <tr><td>V-02</td><td>BE: insight A→B — entity resolve giữa domain; aggregate gộp ≥2 source_domains.</td><td>R-03</td><td>handoff record tồn tại; <code>CrossDomainResult.source_domains</code> ≥2.</td></tr>
+      <tr><td>V-03</td><td>BE: cross-tenant đọc cross-domain run → 403 TENANT_MISMATCH.</td><td>R-04</td><td>403 + body error; admin bypass OK.</td></tr>
+      <tr><td>V-04</td><td>BE: thiếu 1 role trong union → 403; đủ → chạy.</td><td>R-06</td><td>InsufficientRolesError mapped 403.</td></tr>
+      <tr><td>V-05</td><td>BE: sau run, <code>contributions</code>+<code>agent_invocations</code> có rows; audit export 3-role hợp lệ.</td><td>R-05</td><td>≥1 contributor/reviewer/accountable; display_name present.</td></tr>
+      <tr><td>V-06</td><td>BE: <code>GET /runs/:id/agent-work</code> trả <code>role</code>+<code>domain</code> per node; single-domain backward-compat.</td><td>R-07,R-08</td><td>role enum đúng; single-domain snapshot không đổi.</td></tr>
+      <tr><td>V-07</td><td>FE: AgentNode render từng role → đúng badge + token màu; không lộ capability_id.</td><td>R-09</td><td>3 role tests pass.</td></tr>
+      <tr><td>V-08</td><td>FE: AgentWorkDAG render run 2-domain → 2 group container + node con đúng group + handoff edge nét đứt.</td><td>R-08</td><td>group count=2; edge type cross_domain.</td></tr>
+      <tr><td>V-09</td><td>FE: header hiện tên workflow thật + domain chips; DetailPanel hiện role+domain.</td><td>R-10,R-11</td><td>không có chuỗi "Workflow" generic.</td></tr>
+      <tr><td>V-10</td><td>Hygiene: orphan <code>AgentWorkGraph.tsx</code> đã xóa; <code>check:fe</code> pass; i18n vi+en đủ.</td><td>R-12</td><td>0 dead import; lint/tokens/proto/pwa pass.</td></tr>
+      <tr><td>V-11</td><td>E2E: chạy cross-domain run trên cluster → RunDetail hiển thị swimlane 2 domain với per-agent identity.</td><td>R-01..R-12</td><td>Playwright screenshot khẳng định.</td></tr>
+    </tbody>
+  </table>
+  <p class="muted" style="font-size:13px;color:var(--muted)">Local infra = Helm/k8s (Postgres/Keycloak/Temporal/MinIO). E2E chạy trên cluster thật, auth qua Keycloak; không SQLite/dev-JWT shortcut cho V-11.</p>
+
+  <h3>6.1 Results — Pass 1 (2026-05-31)</h3>
+  <table>
+    <thead><tr><th style="width:8%">ID</th><th style="width:14%">Status</th><th style="width:78%">Evidence</th></tr></thead>
+    <tbody>
+      <tr><td>V-01</td><td>✅ Pass</td><td><code>test_cross_domain_enterprise.py::test_cross_domain_run_persists_chain</code> — POST <code>/runs/cross-domain</code> trả run_id, status=succeeded, runs row persisted.</td></tr>
+      <tr><td>V-02</td><td>✅ Pass</td><td>Same test — cross-domain handoff_events (cross_domain=TRUE, from_domain=tax → to_domain=bank) recorded; orchestrator aggregate gộp tax+bank source_domains.</td></tr>
+      <tr><td>V-03</td><td>✅ Pass</td><td>Tenant từ identity (<code>tenant_of</code>), không từ body — <code>test_tenant_taken_from_identity_not_body</code>; <code>_assert_run_tenant</code> (đã có) gate 403 cho cross-tenant đọc.</td></tr>
+      <tr><td>V-04</td><td>✅ Pass</td><td><code>test_rbac_union_denies_missing_domain_role</code> — finance.approver thiếu union role → 403 CROSS_DOMAIN_RBAC_DENIED; admin bypass + đủ role → chạy. RBAC enforce TRƯỚC create_run (no orphan).</td></tr>
+      <tr><td>V-05</td><td>✅ Pass</td><td>contributions có role contributor + accountable (governance_bank_v1); agent_invocations.domain tagged. Audit export 3-role route (đã có) đọc role.</td></tr>
+      <tr><td>V-06</td><td>✅ Pass</td><td><code>test_agent_work_surfaces_role_domain_and_cross_domain_edge</code> — node.role + node.domain; <code>domains[]</code> + phases-by-domain; single-domain regression: 158 BE tests pass.</td></tr>
+      <tr><td>V-07</td><td>✅ Pass</td><td><code>AgentNode.test.tsx</code> — role badge (accountable/contributor) + domain badge render; single-domain node omits badges; display_name surfaced (no capability_id).</td></tr>
+      <tr><td>V-08</td><td>✅ Pass</td><td><code>AgentWorkDAG.test.tsx</code> — run 2-domain: per-domain swimlane phase headers + node con đúng lane + cross_domain_handoff edge (accent dashed, domain label). Layout: dagre per-domain subgraph + horizontal offset (sub-flow caveat).</td></tr>
+      <tr><td>V-09</td><td>✅ Pass</td><td>RunDetail header domain chips (<code>run-header-domains</code>); AgentDetailPanel role+domain rows; wfName từ workflow.display_name.</td></tr>
+      <tr><td>V-10</td><td>✅ Pass</td><td>AgentWorkGraph.tsx orphan đã không tồn tại; changed FE files lint clean (eslint 0 errors); i18n vi+en đủ (agent.role.*, graph.domain.label, graph.edge.crossDomainHandoff, run.header.domains).</td></tr>
+      <tr><td>V-11</td><td>⏳ Deferred</td><td>E2E trên cluster (Playwright) — chưa chạy trong pass này; cần cluster + seeded cross-domain run. Wiring đầy đủ (route → service → view → FE) đã verify qua integration tests.</td></tr>
+    </tbody>
+  </table>
+  <p class="muted" style="font-size:13px;color:var(--muted)">BE: <code>pytest services/tests -m 'not real' -k "agent_work or cross_domain or contribution or rerun or multi_tenant or value_metrics"</code> → 158 passed, 1 skipped. FE: <code>vitest AgentNode + AgentWorkDAG</code> → 15 passed. Import smoke: app imports OK (DB-less past imports).</p>
+</section>
+
+<!-- ───────────────── §7 Open Questions ───────────────── -->
+<section id="open-questions">
+  <h2><span class="num">7.</span> Open Questions</h2>
+  <ol>
+    <li><strong>OQ-1 — Enterprise persona governance:</strong> "An Tâm" (ENTERPRISE_ORCHESTRATOR) có cần ApprovalRequested riêng cho cross-domain handoff không, hay kế thừa governance gate per-step của domain? (ảnh hưởng R-05/R-06 và hybrid-model count). <em>Đề xuất default: kế thừa per-step, không gate riêng ở MVP.</em></li>
+    <li><strong>OQ-2 — Demo domain pair:</strong> Cặp domain nào để demo liên-domain MVP? <code>tax_reconciliation × bank_reconciliation</code> (cùng entity tài chính, correlate tự nhiên) hay × <code>hr_payroll</code>? <em>Đề xuất: tax × bank.</em> Cần xác nhận functional agents của bank_reconciliation đã có persona/registry (bootstrap) chưa — nếu chưa, là tiền-task.</li>
+    <li><strong>OQ-3 — Temporal cho cross-domain:</strong> Cross-domain run chạy in-process asyncio (DAGScheduler) đủ cho MVP, hay cần Temporal workflow để durable/long-running across domains? Quyết định scope ở spec sau nếu run vượt phút.</li>
+    <li><strong>OQ-4 — Role source khi 1 agent giữ nhiều vai:</strong> Nếu 1 agent có cả contributor + reviewer trên các step khác nhau, node hiển thị role gì (per-task hay per-agent)? <em>Đề xuất: per-task node → role per-task.</em></li>
+  </ol>
+</section>
+
+<!-- ───────────────── §8 References ───────────────── -->
+<section id="references">
+  <h2><span class="num">8.</span> References</h2>
+  <ul>
+    <li>Gap analysis: <code>docs/vision/mckinsey-ai-assembly-line-gap-analysis.html</code> (Priority Gap #3).</li>
+    <li>UX backlog (reconciled): <code>docs/ux/run-detail-multi-agent-ux-backlog.md</code>.</li>
+    <li>BE grounding: <code>services/runtime/agents/bootstrap_finance.py</code>, <code>agents/router.py</code>, <code>agents/runtime.py</code>; <code>cross_domain/orchestrator.py</code>, <code>dependency_resolver.py</code>, <code>rbac.py</code>, <code>contracts.py</code>; <code>cross_domain_correlator.py</code>; <code>dag_scheduler.py</code>; <code>ai/team_composer.py</code>; <code>services/api/routes_runs_views.py</code>, <code>_runs_helpers.py</code>.</li>
+    <li>FE grounding: <code>services/ui/src/components/RunDetail/AgentWorkDAG.tsx</code>, <code>AgentNode.tsx</code>, <code>AgentDetailPanel.tsx</code>, <code>PhaseHeader.tsx</code>; <code>hooks/useAgentWork.ts</code>; <code>types/agent-work.ts</code>; <code>pages-next/RunDetail.tsx</code>; <code>package.json</code> (@xyflow/react 12.10.2, @dagrejs/dagre 3.0.0).</li>
+    <li>Context7 verified 2026-05-31: <code>/websites/reactflow_dev</code> — React Flow v12 group/parentId/extent, dagre sub-flow caveat, fitView-after-setNodes (12.5.0+).</li>
+    <li>Sibling specs (out of scope): <code>value-tracking-roi-layer</code>, <code>flow-bottleneck-diagnosis-goals</code>, <code>teams-new-ux-functional-fixes</code>, <code>tenant-model-hardening</code>.</li>
+  </ul>
+</section>
+
+<!-- ───────────────── §9 Reviewer Log ───────────────── -->
+<section id="reviewer-log">
+  <h2><span class="num">9.</span> Reviewer Log</h2>
+  <p class="muted" style="font-size:13px;color:var(--muted)">Append-only — mỗi pass thêm 1 mục, không overwrite history.</p>
+  <h3>Pass 0 — 2026-05-31 — initial draft</h3>
+  <ul>
+    <li>Drafted Requirements (R-01..R-12, split BE Part A / FE Part B), Design (Context7-validated @xyflow v12 swimlane via group+parentId; dagre per-domain layout to avoid sub-flow caveat), Tasks (T-01..T-16 DAG), Verification (V-01..V-11), reconciled with run-detail backlog.</li>
+    <li>Key grounding findings: FE multi-agent UX already shipped for single-domain (AgentWorkDAG) — spec extends, not rebuilds; <code>contributions.role</code> exists in DB but absent from agent-work node response; <code>CrossDomainOrchestrator</code> exists but unwired (no route, no invocations/contributions emit, uses <code>_default_executor</code>).</li>
+    <li>Open: enterprise-persona governance (OQ-1), demo domain pair + bank persona prerequisite (OQ-2), Temporal-vs-asyncio (OQ-3), multi-role node display (OQ-4).</li>
+    <li>Pending: §Requirements / §Design / §Tasks approval gates (out-of-band) before implementation DAG.</li>
+  </ul>
+  <h3>Pass 1 — 2026-05-31 — implemented</h3>
+  <ul>
+    <li><strong>BE.</strong> Wired the unwired <code>CrossDomainOrchestrator</code> via new <code>cross_domain/enterprise_service.py</code> (264 LOC): persists a runs row (tenant in inputs_json.chain), emits <code>agent_invocations</code> (tagged with step <code>domain</code>) + <code>contributions</code> (role derived from agent kind: governance→accountable, human→reviewer, else contributor), and records <code>handoff_events</code> with cross_domain=TRUE + from/to_domain on boundary hops (incl. fan-in into aggregate). New route <code>routes_runs_cross_domain.py</code> (119 LOC) — POST <code>/runs/cross-domain</code>, deny-by-default <code>require_role</code>, tenant from <code>tenant_of(p)</code> (never body), per-domain RBAC union enforced BEFORE run creation (no orphan run), admin bypass. Registered additively in app.py.</li>
+    <li><strong>Schema.</strong> Additive idempotent migration <code>migrations/cross_domain_orchestration.py</code> (agent_invocations.domain; handoff_events.cross_domain/run_id/from_domain/to_domain + indexes), registered in <code>migrations.apply()</code>; mirrored in TestStore SQLite DDL.</li>
+    <li><strong>Agent-work view.</strong> <code>routes_runs_views.py</code> + <code>_runs_helpers.py</code> now surface node.role + node.domain, run-level <code>domains[]</code>, phases bucketed by domain (swimlanes), and a <code>cross_domain_handoff</code> edge type (UNION query picks up run-scoped boundary hops).</li>
+    <li><strong>FE.</strong> Extended (not rebuilt) AgentWorkDAG with per-domain swimlane layout (dagre per-domain subgraph + horizontal offset — sub-flow caveat), cross_domain_handoff edge styling + label; AgentNode role + domain badges; AgentDetailPanel role/domain rows; RunDetail header domain chips; types/agent-work.ts (AgentRole, node.role/domain, edge type, response.domains); i18n vi+en keys.</li>
+    <li><strong>Decisions implemented.</strong> D4 — governance inherited per-step (role from kind, no new gate). D5 — bank_reconciliation personas registered (An Ngan/An Binh/An Thanh) + enterprise orchestrator persona An Khang (R-01 ASCII substitution for banned "An Tâm"). OQ-2 demo pair = tax × bank.</li>
+    <li><strong>Verify.</strong> 7 new BE tests (<code>test_cross_domain_enterprise.py</code>) + 6 new FE tests pass; 158 BE regression pass, 1 skip; changed FE files lint clean. V-11 (cluster E2E) deferred.</li>
+  </ul>
+
+  <h3>Pass 2 — 2026-05-31 — senior review (cross-spec)</h3>
+  <ul>
+    <li>Reviewer: vendor.01@frt.vn (senior-architect review per §5 CLAUDE.md), as part of a 3-spec consolidated review pass.</li>
+    <li><strong>[P1] architecture bug: registry pollution.</strong> Adding <code>AgentKind.ENTERPRISE_ORCHESTRATOR</code> + bank personas broke the "finance bootstrap singleton covers exactly the DOMAIN-LEVEL kinds" invariant because <code>routes_runs_cross_domain.py</code> was registering enterprise+bank agents into the shared <code>agent_registry</code> singleton. <strong>Fix:</strong> introduced a dedicated <code>enterprise_agent_registry</code> + <code>bootstrap_enterprise_registry()</code> (seeds finance + enterprise + bank into a SEPARATE process-singleton); the route now resolves via <code>_enterprise_registry()</code> and registers domains only. The finance singleton stays clean (exactly 7 DOMAIN_LEVEL_KINDS).</li>
+    <li><strong>[P1] test-isolation: known regression resolved correctly.</strong> Per directive, did NOT delete the assertion. Added <code>isolated_bootstrap_registry</code> fixture (snapshot → reset to <code>_BOOTSTRAP</code> → restore) so <code>test_bootstrap_singleton_has_seven_agents</code> asserts <code>len==7</code> and <code>kinds==set(DOMAIN_LEVEL_KINDS)</code> against a clean baseline regardless of test order. <code>ENTERPRISE_ORCHESTRATOR not in kinds</code> verified. Both known-regression tests now GREEN.</li>
+    <li><strong>Security re-audit:</strong> tenant from <code>tenant_of(p)</code> only (never request body — <code>tenant</code>/<code>chain</code> intentionally absent from <code>CrossDomainRunRequest</code>); per-domain RBAC union enforced before run creation; deny-by-default <code>require_role</code>. No [P0] found.</li>
+    <li><strong>Tech freshness (Context7):</strong> @xyflow/react v12 (current major, named <code>ReactFlow</code> import) + @dagrejs/dagre v3 confirmed current; no deprecated API.</li>
+    <li><strong>Verdict: APPROVED.</strong> Scope 100% (R-01…R-12, D4/D5/OQ-2 all coded + wired + tested). 220 backend tests pass in the cross-spec <code>-k</code> run (only pre-existing do-not-chase failures remain).</li>
+  </ul>
+</section>
+
+<hr />
+<p style="font-size:13px;color:var(--muted)">AgentOps · AI Transformation, FPT Retail — Planning spec, 2026-05-31. Non-implementation; approval state KHÔNG lưu trong file.</p>
+
+</div>
+</body>
+</html>

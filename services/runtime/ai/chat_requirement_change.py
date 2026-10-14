@@ -1,0 +1,209 @@
+"""Atomic requirement change across intent and executable draft stores.
+
+A requirement-bearing chat turn must not update only ``analysis``. This helper
+validates and commits the full analysis plus every implementation lane currently
+present: structured intake before build, and agent specs after build.
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+import logging
+from typing import Any
+
+from services.api.teams_draft_mutations import (
+    DraftInvariantError,
+    DraftNoChangeError,
+    DraftSpecEditRefused,
+    MutationReceipt,
+    mutate_draft,
+)
+from services.runtime.ai.analysis_confidence import apply_grounded_confidence
+
+logger = logging.getLogger("agentops.runtime.ai.chat_agent")
+SEMANTIC_ANALYSIS_KEYS = (
+    "business_rules", "decision_points", "detailed_operations",
+)
+
+
+def prepare_analysis(
+    tool_input: dict[str, Any], sess: dict[str, Any], tenant_id: str,
+    user_message: str, required_keys: tuple[str, ...],
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """Validate and ground the full analysis shared by both chat write doors."""
+    raw = tool_input.get("analysis")
+    if not isinstance(raw, dict):
+        return None, {"error": "ANALYSIS_INVALID", "detail": "analysis must be an object"}
+    missing = [key for key in required_keys if key not in raw]
+    if missing:
+        return None, {"error": "ANALYSIS_INVALID", "missing_fields": missing}
+
+    analysis = dict(raw)
+    snapshot = sess.get("analysis")
+    try:
+        from services.api.routes_teams import _detect_required_sessions
+        analysis["required_sessions"] = _detect_required_sessions(
+            analysis, tenant_id=tenant_id, extra_text=user_message,
+        )
+    except (ImportError, SystemExit) as exc:
+        logger.warning("portal detection unavailable for chat refine: %s", exc)
+        if isinstance(snapshot, dict) and "required_sessions" in snapshot:
+            analysis["required_sessions"] = snapshot["required_sessions"]
+    apply_grounded_confidence(analysis)
+    return analysis, None
+
+
+def has_structured_intake(sess: dict[str, Any]) -> bool:
+    intake_spec = sess.get("intake_spec")
+    intake = intake_spec.get("intake") if isinstance(intake_spec, dict) else None
+    return isinstance(intake, dict) and bool(intake.get("transforms"))
+
+
+def semantic_analysis_changed(
+    before: dict[str, Any] | None, after: dict[str, Any],
+) -> bool:
+    return isinstance(before, dict) and any(
+        before.get(key) != after.get(key) for key in SEMANTIC_ANALYSIS_KEYS
+    )
+
+
+def _apply_intake_edits(
+    fresh: dict[str, Any], edits: list[dict[str, Any]], tenant_id: str,
+) -> dict[str, Any]:
+    spec = deepcopy(fresh.get("intake_spec") or {})
+    intake = deepcopy(spec.get("intake") or {})
+    transforms = list(intake.get("transforms") or [])
+    if not transforms:
+        raise DraftInvariantError("structured intake has no editable transforms")
+    if not edits:
+        raise DraftInvariantError(
+            "requirement change must include intake_transform_edits"
+        )
+
+    changed = False
+    seen: set[int] = set()
+    for edit in edits:
+        index = edit.get("transform_index")
+        transform = edit.get("transform")
+        if not isinstance(index, int) or index < 0 or index >= len(transforms):
+            raise DraftInvariantError("intake transform_index is out of range")
+        if index in seen:
+            raise DraftInvariantError("intake transform_index must be unique")
+        if not isinstance(transform, dict):
+            raise DraftInvariantError("intake transform must be an object")
+        seen.add(index)
+        if transforms[index] != transform:
+            transforms[index] = deepcopy(transform)
+            changed = True
+    if not changed:
+        raise DraftNoChangeError("intake transform edit produced no change")
+
+    intake["transforms"] = transforms
+    from services.runtime.ai.intake_schema import validate_intake
+    errors = validate_intake(intake)
+    if errors:
+        raise DraftInvariantError("; ".join(errors))
+
+    from services.runtime.ai.intake_mapper import map_intake
+    try:
+        mapped = map_intake(intake, tenant_id=tenant_id).as_dict()
+    except (TypeError, ValueError) as exc:
+        raise DraftInvariantError(f"intake mapping failed: {exc}") from exc
+
+    spec["intake"] = intake
+    spec["mapped"] = mapped
+    spec["definition"] = None
+    spec["overrides"] = {**(spec.get("overrides") or {}), "confirmed": True}
+    readiness = dict(mapped.get("readiness") or {})
+    from services.api._intake_column_gate import apply_column_gate
+    spec["readiness"] = apply_column_gate(readiness, spec)
+    return spec
+
+
+def _apply_agent_edits(
+    fresh: dict[str, Any], edits: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    if not edits:
+        raise DraftInvariantError(
+            "requirement change must include agent_operation_edits"
+        )
+    from services.api._teams_spec import find_agent_spec, prepare_spec_edit
+
+    working = deepcopy(fresh)
+    changed = False
+    for edit in edits:
+        agent_id = str(edit.get("agent_id") or "").strip()
+        operations = edit.get("operations")
+        if not agent_id or not isinstance(operations, list):
+            raise DraftInvariantError(
+                "agent operation edit requires agent_id and operations"
+            )
+        prior = find_agent_spec(working, agent_id)
+        if prior is None:
+            raise DraftInvariantError(f"agent spec not found: {agent_id}")
+        if prior.get("operations") == operations:
+            continue
+        raw_spec = deepcopy(prior)
+        raw_spec["operations"] = deepcopy(operations)
+        outcome = prepare_spec_edit(working, agent_id, raw_spec)
+        if outcome.get("status") != "ok":
+            raise DraftSpecEditRefused(outcome)
+        working["agent_specs"] = outcome["agent_specs"]
+        working["team_proposal"] = outcome["team_proposal"]
+        changed = True
+    if not changed:
+        raise DraftNoChangeError("agent operation edits produced no change")
+    return working["agent_specs"], working["team_proposal"]
+
+def apply_requirement_change(
+    store: Any,
+    session_id: str,
+    tenant_id: str,
+    *,
+    analysis: dict[str, Any],
+    intake_transform_edits: list[dict[str, Any]],
+    agent_operation_edits: list[dict[str, Any]],
+) -> MutationReceipt:
+    """Validate and commit intent + all present implementation lanes once."""
+
+    def build(fresh: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+        patch: dict[str, Any] = {"analysis": deepcopy(analysis)}
+        fields = ["analysis"]
+        has_implementation = False
+
+        intake_spec = fresh.get("intake_spec")
+        intake = intake_spec.get("intake") if isinstance(intake_spec, dict) else None
+        if isinstance(intake, dict) and (intake.get("transforms") or []):
+            patch["intake_spec"] = _apply_intake_edits(
+                fresh, intake_transform_edits, tenant_id,
+            )
+            fields.append("intake_spec")
+            has_implementation = True
+
+        if fresh.get("agent_specs"):
+            specs, proposal = _apply_agent_edits(fresh, agent_operation_edits)
+            patch["agent_specs"] = specs
+            patch["team_proposal"] = proposal
+            fields.extend(["agent_specs", "team_proposal"])
+            has_implementation = True
+
+        if not has_implementation:
+            raise DraftInvariantError(
+                "draft has no implementation; use submit_refined_analysis first"
+            )
+        return patch, fields
+
+    return mutate_draft(
+        store,
+        session_id,
+        tenant_id,
+        action="apply_requirement_change",
+        target="requirement",
+        build_patch=build,
+        invalidate_trial=True,
+    )
+
+
+__all__ = [
+    "apply_requirement_change", "has_structured_intake", "prepare_analysis",
+    "semantic_analysis_changed",
+]

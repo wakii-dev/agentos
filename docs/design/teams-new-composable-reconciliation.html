@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SDD — Composable BI↔CQT Đối-soát (generic-ops chain)</title>
+<style>
+  :root {
+    --bg: #fbfbfd; --surface: #ffffff; --ink: #1d1d1f; --ink-soft: #6e6e73;
+    --line: #e5e5ea; --line-soft: #f0f0f3; --accent: #0071e3; --ok: #1d8a4e;
+    --ok-bg: #e8f6ee; --warn: #8a6d1d; --warn-bg: #fbf3df; --code-bg: #f5f5f7;
+    --radius: 16px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --surface: #1c1c1e; --ink: #f5f5f7; --ink-soft: #98989d;
+      --line: #2c2c2e; --line-soft: #242426; --accent: #2997ff; --ok: #30d158;
+      --ok-bg: #10301c; --warn: #ffd60a; --warn-bg: #332a06; --code-bg: #161618;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+      "Helvetica Neue", Arial, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; font-size: 17px; letter-spacing: -0.01em;
+  }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 72px 28px 120px; }
+  header.hero { margin-bottom: 56px; }
+  .eyebrow { color: var(--accent); font-weight: 600; font-size: 14px; letter-spacing: 0.02em; text-transform: uppercase; }
+  h1 { font-size: 40px; line-height: 1.1; font-weight: 700; margin: 10px 0 14px; letter-spacing: -0.03em; }
+  h2 { font-size: 26px; font-weight: 650; margin: 64px 0 18px; letter-spacing: -0.02em; }
+  h3 { font-size: 19px; font-weight: 650; margin: 32px 0 10px; }
+  p { color: var(--ink); margin: 12px 0; }
+  .sub { color: var(--ink-soft); font-size: 18px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px 26px; margin: 20px 0; }
+  .badge { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+  .badge.ok { color: var(--ok); background: var(--ok-bg); }
+  .badge.warn { color: var(--warn); background: var(--warn-bg); }
+  code, pre { font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 2px 6px; border-radius: 6px; font-size: 14px; }
+  pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; overflow-x: auto; font-size: 13.5px; line-height: 1.55; }
+  table { border-collapse: collapse; width: 100%; margin: 18px 0; font-size: 14.5px; }
+  th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--ink-soft); font-weight: 600; font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.03em; }
+  td code { font-size: 13px; }
+  ol, ul { padding-left: 22px; } li { margin: 7px 0; }
+  .step { display: flex; gap: 14px; align-items: baseline; }
+  .step .n { flex: 0 0 28px; height: 28px; width: 28px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+  .muted { color: var(--ink-soft); font-size: 15px; }
+  hr { border: none; border-top: 1px solid var(--line); margin: 40px 0; }
+  .kpi { display: flex; gap: 18px; flex-wrap: wrap; margin: 18px 0; }
+  .kpi .box { flex: 1 1 150px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+  .kpi .v { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
+  .kpi .l { color: var(--ink-soft); font-size: 13px; }
+  .placeholder { border: 1px dashed var(--line); border-radius: var(--radius); padding: 22px 24px; color: var(--ink-soft); background: transparent; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <div class="eyebrow">Software Design Document · Teams-New</div>
+  <h1>Composable BI↔CQT Đối-soát</h1>
+  <p class="sub">Chứng minh các <strong>generic base ops</strong> của nền tảng — không op mới, không code domain — kết hợp thành một chuỗi tái hiện đúng kết quả vàng: <strong>10108 khớp / 1 lệch</strong> trên dữ liệu FAF001 thật, chạy qua <em>interpreter</em> production thật.</p>
+  <span class="badge ok">Stage 1 · W-A — PASSED</span>
+</header>
+
+<h2>1 · Context</h2>
+<p>Nghiệp vụ <em>đối-soát thuế</em> FPTShop so khớp hóa đơn nội bộ (BI / FAF001) với hóa đơn cơ quan thuế (CQT) để xuất <code>DS_HD_Lech</code> (danh sách chênh lệch). Bản triển khai gốc nằm ở <code>services/domain/tax_reconciliation</code> (BiTransformer + TaxTransformer + TaxReconciler) — code domain chuyên biệt.</p>
+<p>Mục tiêu Stage 1: <strong>chứng minh nền tảng generic</strong> (7 op-kind cấu hình được trong <code>services/runtime/operations/*</code>) đủ sức biểu đạt toàn bộ chuỗi này, chạy qua đúng <code>Interpreter.run_agent_spec</code> (đường thực thi production, <code>validate=True</code>) — <strong>không thêm op domain/bespoke, không workaround, không hotfix</strong>.</p>
+
+<div class="card">
+  <h3>Ground truth (đã xác minh)</h3>
+  <ul>
+    <li><strong>BI</strong> <code>bi_faf001_17052026.csv</code>: UTF-16, TAB, header dòng 0, 37 cột (~48.358 dòng thô). Đọc: <code>pd.read_csv(encoding='utf-16', sep='\t', dtype=str)</code>.</li>
+    <li><strong>6 CQT</strong> xlsx (hddt 19 cột, mtt 17 cột): <strong>header ở dòng 5</strong>. Đọc: <code>pd.read_excel(header=5, dtype=str)</code>. hddt &amp; mtt <em>cùng tên cột canonical</em> (chỉ khác vị trí) → rename theo tên dùng chung cho cả 6 nguồn.</li>
+    <li><strong>Vàng</strong> <code>DS_HD_Lech.xlsx</code> shape (1, 19): đúng 1 dòng BI-only, <code>Phan_loai='Có trên BI, không có trên CQT'</code>, <code>Số Đơn Hàng=1856022568</code> (dòng có <code>Ký hiệu HĐ</code>/<code>Số Hóa Đơn Đỏ</code> rỗng → MAP rỗng → chỉ tồn tại bên BI).</li>
+    <li><strong>Target:</strong> <code>matched(both) == 10108</code> &amp; <code>discrepancy == 1</code>.</li>
+  </ul>
+</div>
+
+<h2>Stage 1 — W-A Composition Proof</h2>
+
+<div class="kpi">
+  <div class="box"><div class="v" style="color:var(--ok)">10108</div><div class="l">khớp (both-side)</div></div>
+  <div class="box"><div class="v" style="color:var(--ok)">1</div><div class="l">lệch (BI-only)</div></div>
+  <div class="box"><div class="v">19</div><div class="l">cột DS_HD_Lech</div></div>
+  <div class="box"><div class="v">0</div><div class="l">op mới / code domain</div></div>
+</div>
+
+<h3>Op-chain (toàn bộ là generic base ops)</h3>
+<p class="muted">CQT side (concat 6 nguồn → chuẩn hoá → MAP → gộp trùng MAP), BI side (chuẩn hoá → gộp 8-cột-BR để có thứ tự ổn định → MAP → gộp trùng MAP), rồi <code>reconcile</code> → phân loại → lọc → report.</p>
+<table>
+  <thead><tr><th>#</th><th>op id</th><th>kind</th><th>tham số chính</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td><code>cqt_unified</code></td><td><code>merge</code></td><td><code>mode=concat</code>, <code>expected_parts=6</code>, <code>on_missing_part=fail</code> · input_ref=[cqt_0..cqt_5]</td></tr>
+    <tr><td>2</td><td><code>cqt_norm</code></td><td><code>transform</code></td><td>rename→{TemplateCode,InvoiceSerial,InvoiceNo,InvoiceDate,NetAmount,VatAmount,TotalAmount}; normalize InvoiceNo/TemplateCode/InvoiceSerial (strip_apostrophe,trim) + InvoiceDate (date→dd/MM/yyyy); <strong>keep_rows</strong> <code>TemplateCode=='1'</code>; <strong>drop_rows</strong> <code>InvoiceNo null/''</code>; cast NetAmount/VatAmount/TotalAmount→float</td></tr>
+    <tr><td>3</td><td><code>cqt_map</code></td><td><code>derive_column</code></td><td><code>MAP = TemplateCode + InvoiceSerial + InvoiceNo.zfill(8)</code>; <code>InvoiceSymbol = TemplateCode + InvoiceSerial</code></td></tr>
+    <tr><td>4</td><td><code>cqt_agg</code></td><td><code>aggregate</code></td><td><code>group_by=[MAP]</code>; first InvoiceSymbol/InvoiceDate; sum NetAmount/VatAmount/TotalAmount (gộp trùng MAP)</td></tr>
+    <tr><td>5</td><td><code>bi_norm</code></td><td><code>transform</code></td><td>rename→{InvoiceSymbol,RedInvoiceNo,OrderNo,OrderNoRsa,Province,ReturnDocNo,InvoiceDate,OrderType,NetAmount,VatAmount,TotalAmount}; normalize strip_apostrophe/trim (khử ' của export ASP.NET) + InvoiceDate date; fill '' các key; cast NetAmount/VatAmount/TotalAmount→float</td></tr>
+    <tr><td>6</td><td><code>bi_group</code></td><td><code>aggregate</code></td><td><code>group_by=[Province,InvoiceSymbol,RedInvoiceNo,OrderNo,OrderNoRsa,ReturnDocNo,InvoiceDate,OrderType]</code>; sum NetAmount/VatAmount/TotalAmount — tái lập <em>sort ổn định</em> của business-group (để dòng BI-only chọn đúng Số Đơn Hàng)</td></tr>
+    <tr><td>7</td><td><code>bi_map</code></td><td><code>derive_column</code></td><td><code>MAP = InvoiceSymbol + RedInvoiceNo</code></td></tr>
+    <tr><td>8</td><td><code>bi_agg</code></td><td><code>aggregate</code></td><td><code>group_by=[MAP]</code>; first InvoiceSymbol/RedInvoiceNo/OrderNo/OrderNoRsa/InvoiceDate; sum NetAmount/VatAmount/TotalAmount</td></tr>
+    <tr><td>9</td><td><code>recon</code></td><td><code>reconcile</code></td><td><code>left_ref=bi_agg</code>, <code>right_ref=cqt_agg</code>, <code>key=[MAP]</code>, <code>compare_fields=[NetAmount,VatAmount,TotalAmount]</code>, <code>tolerance=100</code>, <code>on_mismatch=flag</code> → outer-join + <code>_match</code></td></tr>
+    <tr><td>10</td><td><code>classify</code></td><td><code>derive_column</code></td><td>InvoiceSymbolFinal (BI fallback CQT); Phan_loai 4-case priority (missing_right→only-BI, missing_left→only-CQT, InvoiceDate_left≠InvoiceDate_right→Ngày HD, mismatch→Tiền); CL_DT/VAT/TT (guarded); CL_NgayHD</td></tr>
+    <tr><td>11</td><td><code>filter_diff</code></td><td><code>transform</code></td><td><strong>keep_rows</strong>: <code>(InvoiceSymbolFinal[-3:] ∈ integrated_suffixes OR one-side) AND Phan_loai != ''</code></td></tr>
+    <tr><td>12</td><td><code>finalize</code></td><td><code>transform</code></td><td>rename → 19 cột golden (BI_NgayHD/BI_DT/…, CQT_*); derive <code>Ghi_chu=''</code></td></tr>
+    <tr><td>13</td><td><code>report_ds</code></td><td><code>report</code></td><td><code>format=xlsx</code>, <code>columns=[19 cột DS_HD_Lech]</code>, <code>filename=DS_HD_Lech.xlsx</code></td></tr>
+  </tbody>
+</table>
+
+<h3>Op-config enrichment</h3>
+<p><span class="badge ok">none — all existing config</span> &nbsp; <strong>Không op nào bị sửa/enrich.</strong> Toàn bộ chuỗi biểu đạt bằng tham số có sẵn của 6 op-kind hiện hữu (<code>merge</code>, <code>transform</code> với rule rename/normalize[strip_apostrophe,trim,date]/keep_rows/drop_rows/cast/fill/derive, <code>derive_column</code> với <code>.zfill()</code> + slice + ternary của expr-engine, <code>aggregate</code> first/sum, <code>reconcile</code>, <code>report</code>). File op <code>services/runtime/operations/*</code> giữ nguyên; toàn bộ test op hiện hữu vẫn xanh (126 passed).</p>
+
+<h3>Quyết định tự ra (Autonomous Decisions)</h3>
+<ul>
+  <li><strong>Không lọc TenSP "vật phẩm + cục nóng".</strong> Bản domain BiTransformer lọc dòng này — chính là dòng <code>Số Đơn Hàng=1856022568</code> (MAP rỗng) mà golden GIỮ làm 1 lệch BI-only. Chuỗi generic theo đúng mô tả task: <em>không</em> lọc → dòng MAP-rỗng sống sót → đúng 1 lệch. Đã đối chiếu: BiTransformer bỏ filter cũng cho 10108/1 với cùng Số Đơn Hàng.</li>
+  <li><strong>BI dùng 2 lần aggregate</strong> (gộp 8-cột business rồi gộp MAP). Lý do: golden chọn "first others" của dòng MAP-rỗng theo <em>thứ tự đã sort</em> của business-group (<code>pandas groupby(sort=True)</code>). Trong số các dòng key-rỗng, sort theo (Province, …, OrderNo) chọn đúng dòng BI-only (Số Đơn Hàng <code>1856022568</code>). Gộp MAP một tầng trên dữ liệu thô (chưa sort) sẽ chọn nhầm một dòng khác.</li>
+  <li><strong>So ngày ở mức NGÀY.</strong> BI <code>Ngày Cập Nhật Doanh Thu</code> có giờ (<code>17/05/2026 08:00:38</code>), CQT khác định dạng. Dùng <code>normalize date</code> đưa cả hai về <code>dd/MM/yyyy</code> trước khi reconcile/so sánh — khớp cách golden tính <code>CL_NgayHD = (bi_date − cqt_date).days</code>. Nếu không, mọi dòng both bị gán "Chênh lệch Ngày HD" (10109 dòng lọt filter).</li>
+  <li><strong>archetype = <code>reconcile</code></strong>, <code>allowed_tools=[]</code> (deny-by-default, chuỗi không dùng MCP tool). Mọi op-kind đều thuộc op-family hợp lệ (transform-family: merge/aggregate/derive_column; reconcile; report) → validator semantic xanh.</li>
+</ul>
+
+<h3>Context7 — pandas (W1)</h3>
+<p class="muted">Verified qua Context7 (<code>/pandas-dev/pandas</code>) trước khi code. Runtime: <strong>pandas 3.0.3</strong>, numpy 2.4.6, Python 3.12.</p>
+<table>
+  <thead><tr><th>Idiom</th><th>Context7 xác nhận (current, không deprecated)</th><th>Op dùng</th></tr></thead>
+  <tbody>
+    <tr><td>outer merge + indicator</td><td><code>pd.merge(l, r, on=key, how='outer', indicator=True)</code> → cột <code>_merge</code> (left_only/right_only/both)</td><td><code>reconcile</code></td></tr>
+    <tr><td>concat</td><td><code>pd.concat([...], ignore_index=True)</code></td><td><code>merge</code> (mode=concat)</td></tr>
+    <tr><td>named aggregation</td><td><code>groupby(keys).agg(out=pd.NamedAgg(column=f, aggfunc='sum'/'first'))</code></td><td><code>aggregate</code></td></tr>
+    <tr><td>numeric tolerance</td><td><code>abs(float(a) − float(b)) &gt; tol</code> (per-row, NaN-safe)</td><td><code>reconcile</code></td></tr>
+  </tbody>
+  </table>
+<p class="muted">Kết luận: các op dùng đúng idiom hiện hành; không có API deprecated trong đường chạy.</p>
+
+<h3>Test evidence</h3>
+<p>File test: <code>services/tests/test_composable_reconciliation_chain.py</code> — đọc 7 file thật read-only, build spec, chạy qua <code>Interpreter.run_agent_spec(..., validate=True)</code>.</p>
+<pre>$ AGENTOPS_TEST_PG_URL="$(cat tmp/.test_pg_url)" .venv/bin/python -m pytest \
+    services/tests/test_composable_reconciliation_chain.py -p no:cacheprovider -o addopts='' -q
+
+services/tests/test_composable_reconciliation_chain.py::test_build_reconciliation_spec_validates_and_uses_only_generic_ops PASSED [ 50%]
+services/tests/test_composable_reconciliation_chain.py::test_composable_chain_reproduces_golden_10108_matched_1_lech PASSED [100%]
+2 passed, 6 warnings in 8.08s
+
+# Assertion values (qua interpreter thật, validate=True):
+matched(both)        = 10108   ✓  (== 10108)
+missing_left (CQT-only) = 0
+missing_right (BI-only) = 1     ✓
+discrepancy rows     = 1        ✓  (== 1)
+report cols          = 19
+Phan_loai            = {'Có trên BI, không có trên CQT': 1}
+Số Đơn Hàng          = '1856022568'  ✓</pre>
+
+<h3>Reusable builder</h3>
+<p>Hàm canonical (Stage 2's extractor + FE preset import được):</p>
+<pre>build_reconciliation_spec(
+    column_map: dict[str, dict[str, str]] | None = None,   # {"bi": {role: src_col}, "cqt": {...}}
+    keys: list[str] | None = None,                          # khoá join, mặc định ["MAP"]
+    tolerance: float = 100.0,
+    integrated_suffixes: list[str] | None = None,
+    *, bi_input="bi", cqt_inputs=("cqt_0"…"cqt_5"),
+    agent_id="reconcile_bi_cqt", agent_name="Đối soát BI ↔ CQT",
+) -> dict   # → agent_spec sẵn sàng cho Interpreter.run_agent_spec</pre>
+<p class="muted">Vị trí: <code>services/runtime/ai/reconciliation_chain.py</code> (345 LOC, &lt; 500). Cấu hình hoá (column_map/keys/tolerance/suffixes) để tái dùng cho cash / e-wallet đối-soát.</p>
+
+<hr />
+
+<h2>Stage 1 — W-C RC-6 (recording-bind)</h2>
+<p><b>Vấn đề:</b> Mode-B trial của một agent portal-fetch ĐÃ DẠY báo <code>simulated</code> ("Mô phỏng") thay vì replay recording đã dạy.</p>
+
+<h3>Root cause (đọc seam end-to-end)</h3>
+<p><b>Consumer (chỗ thiếu):</b> <code>POST /v1/teams/{sid}/trial</code> → <code>routes_teams.trial_run</code> đọc <em>frozen</em> <code>team_proposal</code> đưa thẳng vào <code>trial_runner.run_real_trial</code>. Mode B gọi <code>trial_recording._replay_recording_fetch</code>, chỉ giữ fetch op khi <code>_is_recording_fetch_op</code> VÀ <code>_is_real_recording_id(op.params.recording_id)</code>. Op vẫn mang sentinel <code>rec_pending_*</code> (recording dạy sau propose ghi vào <code>agents.config_json</code>, không ghi lại snapshot; <code>config_draft.recording_id=None</code>) → <code>rec_ops</code> rỗng → trả None → <code>fetch</code> raise <code>FetchNotAvailable</code> → <code>trial.py</code> báo "Mô phỏng". Không bao giờ replay.</p>
+<p><b>Vì sao build/activate đã chạy (cơ chế cần tái dùng):</b> <code>activate_flow.activate_workflow</code> + <code>_teams_contract._build_definition_for_validation</code> build map <code>{agent → real recording id}</code> bằng <code>spec_inputs.recording_bindings_from_proposal</code>, đưa vào <code>spec_workflow.build_workflow_definition(recording_bindings=…)</code> → gọi <code>_resolve_recording_id_for_spec</code> mỗi node. Read path (<code>routes_workflows.get_workflow</code>) cũng làm vậy. <b>Trial là consumer DUY NHẤT chưa làm.</b></p>
+
+<h3>Seam đã vá (root cause, không workaround, không trùng logic)</h3>
+<ul>
+  <li><b>New:</b> <code>services/api/_teams_trial_binding.py::bind_recordings_into_proposal()</code> (86 LOC) — hydrate → build bindings → resolve mỗi embedded spec op, <em>in place</em> (read-time, không persist — cùng hợp đồng với <code>_hydrate_recording_bindings</code>). Chỉ compose helper sẵn có; KHÔNG có resolver song song.</li>
+  <li><b>Wired:</b> <code>routes_teams.trial_run</code> gọi qua <code>asyncio.to_thread(bind_recordings_into_proposal, team)</code> chỉ khi <code>runner_mode == "B"</code> (+12 LOC; Mode A không replay → no-op).</li>
+</ul>
+
+<h3>Helper tái dùng (DRY — giống build/activate/read-path)</h3>
+<table>
+  <thead><tr><th>Bước</th><th>Helper tái dùng</th><th>Nguồn</th></tr></thead>
+  <tbody>
+  <tr><td>Hydrate <code>config_draft.recording_id</code> từ <code>agents.config_json</code></td><td><code>_hydrate_recording_bindings</code></td><td><code>services/api/routes_teams.py</code></td></tr>
+  <tr><td>Build <code>{agent → real recording id}</code></td><td><code>recording_bindings_from_proposal</code></td><td><code>services/runtime/ai/spec_inputs.py</code></td></tr>
+  <tr><td>Rewrite <code>rec_pending → real</code></td><td><code>_resolve_recording_id_for_spec</code></td><td><code>services/runtime/ai/spec_workflow.py</code> (đúng fn <code>build_workflow_definition</code> gọi)</td></tr>
+  </tbody>
+</table>
+<p class="muted">W1 (Context7): internal-only — không đụng API thư viện ngoài.</p>
+
+<h3>Producer ↔ Consumer contract + fail-loud</h3>
+<ul>
+  <li><b>Producer:</b> teach bind session→agent lúc capture (<code>routes_recording.recording_start</code> → <code>session_agent_binding</code>) + persist recording; id chuẩn ghi ở <code>agents.config_json.recording_id</code>. Trial ghi-lại vào session ở read-time qua <code>_hydrate_recording_bindings</code>.</li>
+  <li><b>Consumer:</b> <code>run_real_trial</code> (Mode B) đọc <code>recording_id</code> đã resolve trên embedded op → <code>_replay_recording_fetch</code> replay → frame chảy xuống op kế qua blackboard <code>produced_outputs</code>.</li>
+  <li><b>Fail-loud:</b> session đã dạy nhưng không có binding thật → <code>recording_bindings_from_proposal</code> trả <code>{}</code> → op giữ <code>rec_pending</code> → fetch báo <code>simulated</code> trung thực (<code>real_pass=False</code>). Không bao giờ silent-green.</li>
+</ul>
+
+<h3>Test evidence (executed, không simulated)</h3>
+<pre>$ AGENTOPS_TEST_PG_URL="$(cat tmp/.test_pg_url)" .venv/bin/python -m pytest \
+    services/tests/test_rc6_recording_bind_trial.py -p no:cacheprovider -o addopts='' -q
+
+test_mode_b_trial_replays_taught_recording  PASSED   # fetch mode=='executed', no 'Mô phỏng',
+                                                      # real_pass=True, replayed 7-row frame → downstream
+test_mode_b_trial_fail_loud_when_unbound    PASSED   # unbound → honestly 'simulated' (fail-loud)
+2 passed</pre>
+<p class="muted">Genuineness: tắt fix → positive test fail (<code>any_simulated=True</code>); bật lại → pass. 220 test trial/recording/endpoint liên quan vẫn xanh trên PG.</p>
+
+<hr />
+
+<h2>Stage 2 — W-D Extractor + Golden-gate</h2>
+<p>Mục tiêu Stage 2 (W-D): biến <strong>EXTRACTOR</strong> thành nơi <em>soạn</em> chuỗi đối-soát Stage-1 từ một <strong>mô tả đa nguồn</strong>, và nối <strong>golden-gate R-10</strong> để một bản soạn SAI <strong>fail-loud</strong> (không bao giờ fake-green). Đồng thời chứng minh đối-soát THỨ HAI (tiền mặt / ví điện tử) soạn được từ <em>cùng</em> bộ generic ops bằng config (tier-2). Không op mới, không workaround, PG-only, không sửa chuỗi Stage-1.</p>
+
+<div class="kpi">
+  <div class="box"><div class="v" style="color:var(--ok)">100%</div><div class="l">golden match (real FAF001)</div></div>
+  <div class="box"><div class="v" style="color:var(--ok)">10108/1</div><div class="l">khớp / lệch (qua dry-run thật)</div></div>
+  <div class="box"><div class="v" style="color:var(--ok)">0.01%</div><div class="l">golden khi sai param → FAIL-loud</div></div>
+  <div class="box"><div class="v">0</div><div class="l">op mới / file domain sửa</div></div>
+</div>
+
+<h3>Seam: mô tả đối-soát → <code>build_reconciliation_spec</code></h3>
+<p>Đúng "đường khâu" (the right seam): LLM/extractor chỉ <em>trích tham số</em> (R-01 — extract, không compose); builder tất định <em>lắp</em> chuỗi đã validate. <code>reconciliation_extractor</code> thực hiện 4 bước, KHÔNG re-author chuỗi (chỉ import <code>build_reconciliation_spec</code>):</p>
+<ol>
+  <li><strong>Nhận diện</strong> — <code>is_reconciliation_intent(text)</code>: cần một động từ đối-soát (đối soát / đối chiếu / so khớp / reconcile) VÀ cặp đa nguồn (BI↔CQT hoặc ledger↔cổng thanh toán). Không phải đối-soát → fallback về <code>extract_intake</code> generic.</li>
+  <li><strong>Trích tham số</strong> — <code>extract_reconciliation_params(text)</code>: chọn preset (column_map + danh tính) + số nguồn CQT → trả kwargs cho <code>build_reconciliation_spec</code> (column_map / keys / tolerance / integrated_suffixes / bi_input / cqt_inputs). Đây là "what the LLM fills"; bản tất định dùng preset đã validate.</li>
+  <li><strong>Lắp chuỗi</strong> — <code>compose_reconciliation_spec(text)</code> → <code>build_reconciliation_spec(**params)</code>: agent_spec với CHỈ 6 generic kind {<code>merge,transform,derive_column,aggregate,reconcile,report</code>}. Bằng-hệt output của builder Stage-1 (test khẳng định <code>spec == build_reconciliation_spec(...)</code>).</li>
+  <li><strong>Bọc thành WorkflowDefinition</strong> — <code>build_reconciliation_definition(text)</code> → 1 node mang agent_spec → <code>spec_workflow.build_workflow_definition</code> (khai báo <code>bi</code>+<code>cqt_0..5</code> là run-level upload, chạy contract gate). 1 step spec-backed; dry-run chạy op-chain trên mẫu rồi golden-gate so khớp.</li>
+</ol>
+<p class="muted">Vị trí: <code>services/runtime/ai/reconciliation_extractor.py</code> (255 LOC, &lt; 500). Additive — KHÔNG sửa <code>extract_intake</code> / mapper / builder. Chạy được KHÔNG cần LLM thật (đường nhận diện tất định — đúng "deterministic đối-soát-intent path").</p>
+
+<h3>Golden-gate fail-loud (nơi FAIL được sinh ra)</h3>
+<p>Cổng R-10 đã có sẵn ở <code>POST /{sid}/intake/dry-run</code> (nhận <code>expected</code> + <code>golden_keys</code>, diff keyed-tolerant terminal frame vs golden → <code>preview.golden</code>). Stage 2 vá 2 lỗ làm cổng <em>nói dối</em>:</p>
+<table>
+  <thead><tr><th>Lỗ (trước)</th><th>Hệ quả</th><th>Vá (surgical)</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><code>_intake_golden._norm_cell</code>: <code>""</code> (rỗng) ≠ <code>NaN</code></td>
+      <td><strong>False-FAIL</strong>: chuỗi xuất <code>""</code> cho ô trống (MAP/Ký hiệu HĐ của dòng BI-only), golden Excel lưu ô trống là NaN → một bản soạn ĐÚNG vẫn lệch 4 cột (match 0%).</td>
+      <td><code>str.strip()==""</code> → <code>None</code> (≡ NaN). "no value" = "no value". Giá trị thật vs "" vẫn khác (None ≠ value). +10/−1 dòng.</td>
+    </tr>
+    <tr>
+      <td><code>gate_trial_status_from_dry_run</code> chỉ xét <code>overall_status=='pass'</code>, <strong>bỏ qua</strong> <code>preview.golden</code></td>
+      <td><strong>Silent-WRONG</strong>: một op-run XANH nhưng SAI kết quả (sai column_map/tolerance) vẫn thoả publish-gate vì mọi op chạy không lỗi — golden 0.01% bị làm ngơ.</td>
+      <td>Khi có golden: yêu cầu khớp 100% (helper <code>_golden_diff_passes</code>) mới trả status thoả gate; lệch/ key_error → <code>None</code> (gate KHÔNG thoả). +29 dòng.</td>
+    </tr>
+  </tbody>
+</table>
+<p>Tín hiệu FAIL hiển thị ở <code>preview.golden</code> (<code>match_pct</code> &lt; 100, <code>missing/extra/value_differs</code> — actual-vs-expected). Tín hiệu BLOCK ở publish-gate: golden lệch → <code>publish_gate_satisfied_via</code> KHÔNG được set. Hai mặt đều fail-loud.</p>
+
+<h3>Boundary shape — dry-run reader ↔ chuỗi (đã trace E2E)</h3>
+<p class="muted">Dry-run đọc upload bằng <code>read_csv_robust</code> / <code>read_excel_robust</code> với <em>native dtype</em> (không <code>dtype=str</code> như test Stage-1) + header detect (CQT header ở dòng 6). Đã trace 1 giá trị xuyên cổng: chuỗi vẫn cho 10108/1 (op normalize ép str trước <code>zfill</code>/<code>strip_apostrophe</code>; cast float idempotent). Golden key dùng <code>Số Đơn Hàng</code> (MAP của dòng BI-only rỗng → ""/NaN sau khi vá là tương đương). Row-cap OQ-3 nâng tạm trong test (BI ~48k dòng) — cap là bound bảo vệ pod, không phải giới hạn fidelity.</p>
+
+<h3>Tier-2 — đối-soát THỨ HAI bằng config (no new op)</h3>
+<p><code>CASH_EWALLET_COLUMN_MAP</code> ánh xạ CÙNG các role canonical (<code>invoice_symbol/red_invoice_no/net_amount/vat_amount/total_amount</code>…) sang tên cột của ledger ví ↔ sao kê cổng thanh toán. <code>build_reconciliation_spec(column_map=CASH_EWALLET_COLUMN_MAP)</code> <strong>validate OK</strong> và dùng CHỈ generic kinds — chuỗi op-kind y hệt tier-1, chỉ tên cột nguồn khác (config). Chứng minh tái dùng, không chuỗi bespoke song song.</p>
+
+<h3>Context7 (W1)</h3>
+<p class="muted">Internal-only — Stage 2 không đụng API thư viện ngoài (chỉ import <code>reconciliation_chain</code>, <code>spec_workflow</code>, các helper intake nội bộ; pandas idioms đã verify ở Stage-1 W-A).</p>
+
+<h3>Files (Stage 2)</h3>
+<table>
+  <thead><tr><th>File</th><th>LOC</th><th>Vai trò</th></tr></thead>
+  <tbody>
+    <tr><td>NEW <code>services/runtime/ai/reconciliation_extractor.py</code></td><td>255</td><td>seam: recognize → params → <code>build_reconciliation_spec</code> → definition; presets bi_cqt + cash_ewallet</td></tr>
+    <tr><td>MOD <code>services/api/_intake_golden.py</code></td><td>+10/−1</td><td><code>_norm_cell</code>: "" ≡ NaN (sửa false-FAIL)</td></tr>
+    <tr><td>MOD <code>services/api/_intake_definition.py</code></td><td>+29</td><td>golden là acceptance-gate cho publish bridge (sửa silent-WRONG) + <code>_golden_diff_passes</code></td></tr>
+    <tr><td>NEW <code>services/tests/test_composable_reconciliation_extractor.py</code></td><td>316</td><td>exit gates 1/2/3 (extractor→chain, dry-run golden ±, tier-2)</td></tr>
+  </tbody>
+</table>
+<p class="muted">KHÔNG sửa: <code>services/runtime/operations/*</code>, <code>services/domain/tax_reconciliation/*</code>, <code>templates/finance.tax_reconciliation.v2.json</code>, <code>reconciliation_chain.py</code> (chỉ import).</p>
+
+<h3>Test evidence</h3>
+<pre>$ AGENTOPS_TEST_PG_URL="$(cat tmp/.test_pg_url)" .venv/bin/python -m pytest \
+    services/tests/test_composable_reconciliation_extractor.py -p no:cacheprovider -o addopts='' -q
+5 passed in 28.31s
+
+# Exit gate 1 — extractor → chuỗi
+compose_reconciliation_spec(desc).operations  → kinds ⊆ {merge,transform,derive_column,aggregate,reconcile,report}
+compose_reconciliation_spec(desc) == build_reconciliation_spec(cqt_inputs=[cqt_0..5], bi_input='bi')   ✓
+
+# Exit gate 2 — golden-gate qua dry-run THẬT (POST /intake/dry-run, bound to pg_store)
+[GOOD]  golden match_pct = 100.0, matched=1, missing/extra/value_differs = []  (= 10108/1, Số Đơn Hàng 1856022568)
+        overall_status = pass, agent executed, publish_gate_satisfied_via = "intake_dry_run"   ✓
+[BAD]   tolerance=0 → terminal 9636 dòng (thay vì 1) → golden match_pct ≪ 100, extra > 0  (FAIL-loud, actual-vs-expected)
+        publish_gate_satisfied_via  ABSENT  → gate KHÔNG thoả (no fake-green)   ✓
+
+# Exit gate 3 — tier-2 (cash/e-wallet) bằng config
+build_reconciliation_spec(column_map=CASH_EWALLET_COLUMN_MAP, …) → validate_agent_spec OK, kinds ⊆ generic   ✓
+
+# Exit gate 4 — regression intake/extractor/dry-run/golden (PG)
+346 passed in 165.73s   (intake_extractor/mapper/builder/schema, dry_run_gate/autobind,
+                         routes_intake, golden_e2e/tax, composable_reconciliation_chain + extractor)</pre>
+
+<h2>Stage 2 — W-B Composable preset (FE OpChainEditor)</h2>
+<p>Đưa <em>cùng</em> chuỗi reconciliation generic lên FE: user lắp một đối-soát (thuế / tiền mặt / ví điện tử) bằng cách điền <strong>chỉ tên cột</strong> — không UI bespoke per-case. Preset CHÍNH LÀ chuỗi generic.</p>
+<table>
+  <thead><tr><th>File</th><th>LOC</th><th>Vai trò</th></tr></thead>
+  <tbody>
+    <tr><td>NEW <code>services/ui/src/lib/reconciliationPreset.ts</code></td><td>301</td><td>builder thuần (no JSX): <code>buildReconciliationOps(config)</code> phát 8 op-kind theo thứ tự thành <code>IntakeTransform[]</code>; <code>ReconciliationConfig</code>, <code>RECONCILIATION_BI_ROLES/CQT_ROLES</code>, <code>RECONCILIATION_OUTPUT_COLUMNS</code> mirror <code>reconciliation_chain.py</code> role-for-role</td></tr>
+    <tr><td>NEW <code>services/ui/src/pages-next/teamCreation/ReconciliationPreset.tsx</code></td><td>218</td><td>nút toggle + form config INLINE (không modal → không cần focus-trap); "Áp dụng" → <code>buildReconciliationOps</code> → editor <code>commitOps</code> (round-trip qua POST /intake/confirm)</td></tr>
+    <tr><td>MOD <code>services/ui/src/pages-next/teamCreation/OpChainEditor.tsx</code></td><td>+4</td><td>import + render <code>&lt;ReconciliationPreset onInsert={commitOps}/&gt;</code></td></tr>
+    <tr><td>MOD <code>services/ui/src/i18n/{en,vi}.json</code></td><td>+9/+9</td><td>preset UI strings (key <code>team_creation.intake.reconciliation.*</code>)</td></tr>
+    <tr><td>NEW <code>services/ui/src/__tests__/reconciliationPreset.test.tsx</code></td><td>225</td><td>9 test: thứ tự kind, field config sửa được, đổi column_map → đối-soát thứ 2 (cùng kind, cột khác)</td></tr>
+  </tbody>
+</table>
+
+<h3>Config-driven (tier-2 by config)</h3>
+<p>8 op-KIND + thứ tự cố định (shape generic). Thứ duy nhất đổi giữa thuế / tiền mặt / ví điện tử là <code>column_map</code> (role canonical → cột nguồn thật). <code>buildReconciliationOps</code> biến <code>column_map</code> thành <strong>rule rename</strong> của bước <code>transform</code> (<code>{ &lt;cột nguồn&gt; : &lt;cột canonical&gt; }</code>); phần còn lại bind vào tên canonical ổn định. Đổi <code>column_map</code> → cùng kind, cột khác — đối-soát thứ 2 (kiểm bằng test).</p>
+
+<h3>Boundary shape — preset op-chain ↔ interpreter operations[] (trace E2E)</h3>
+<p class="muted">FE <code>IntakeTransform.op</code> (verb) == interpreter <code>operation.kind</code> (đối chiếu <code>_intake_build_transforms._build_transform_op</code> + <code>_intake_build_wiring</code>). Refs nằm TRONG <code>params</code>: <code>merge → params.input_ref: string[]</code> (fan-in ≥2 của wiring); <code>reconcile → params.left/right</code> (KHÔNG left_ref/right_ref — backend đọc <code>left_ref || left</code>, nên emit <code>left/right</code> giữ quyền cho picker edit về sau); op single-input bỏ ref → mặc định nối tuyến tính prior-output. Đã trace 1 giá trị: gõ <code>COL_KYHIEU</code> vào field BI <code>invoice_symbol</code> → rename map <code>{COL_KYHIEU:'InvoiceSymbol'}</code> trên body POST /intake/confirm <code>transforms[1].params.rules[0].map</code>.</p>
+<p class="muted">Canonical names trong preset (InvoiceSymbol/RedInvoiceNo/InvoiceNo/NetAmount/VatAmount/TotalAmount/InvoiceDate/InvoiceSymbolFinal…) mirror <code>reconciliation_chain.py</code> 1:1. Role keys (invoice_symbol/red_invoice_no/template_code/invoice_serial/net_amount…) == backend <code>DEFAULT_COLUMN_MAP</code> keys.</p>
+
+<h3>Context7 (W1)</h3>
+<p class="muted">React 19.2 (form: <code>useState</code> + immutable spread, đã verify <code>/reactjs/react.dev</code>); react-intl 7.1; vitest 2.1. Không thêm dependency, không API deprecated.</p>
+
+<h3>Test evidence</h3>
+<pre>$ cd services/ui && npx vitest run src/__tests__/reconciliationPreset.test.tsx src/__tests__/OpChainEditor.test.tsx
+  → 2 files, 35 passed (9 preset + 26 existing, no regression)
+$ npx tsc --noEmit        → exit 0
+$ npx eslint &lt;4 changed&gt; → exit 0
+$ node scripts/check-fe-tokens.mjs → 112 == baseline (NET-ZERO added; my files token-clean)
+$ grep -rinE "doisoat|đối-soát" services/ui/src → EMPTY (English-only names)</pre>
+
+<h3>Naming (steering — English file/variable names)</h3>
+<p class="muted">Toàn bộ tên file / identifier / biến dùng tiếng Anh chuẩn ngành (<code>reconciliation</code>/<code>reconcile</code>). Chỉ giữ tiếng Việt cho: (a) <strong>data contract</strong> — 19 cột output DS_HD_Lech (<code>Ký hiệu HĐ</code>, <code>Phan_loai</code>, <code>BI_NgayHD</code>…) + header file nguồn thật (fixed bởi golden/file), và (b) <strong>UI copy</strong> (i18n message values, nhãn cột hiển thị) + regex nhận diện intent (khớp mô tả tiếng Việt của BA = dữ liệu, không phải tên).</p>
+
+</div>
+</body>
+</html>

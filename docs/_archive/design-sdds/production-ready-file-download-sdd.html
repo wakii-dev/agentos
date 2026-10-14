@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SDD: Production-Ready File Download</title>
+<style>
+:root { color-scheme: light dark; --bg:#f5f5f7; --paper:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --accent:#007a78; --ok:#166534; --warn:#92400e; --err:#991b1b; --shadow:0 18px 60px rgba(0,0,0,.06); }
+@media (prefers-color-scheme: dark) { :root { --bg:#111113; --paper:#1c1c1e; --ink:#f5f5f7; --muted:#a1a1a6; --line:#3a3a3c; --shadow:0 18px 60px rgba(0,0,0,.45); } }
+* { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+main { width:min(1080px, calc(100% - 32px)); margin:0 auto; padding:56px 0 72px; }
+.eyebrow { color:var(--accent); font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; margin-bottom:10px; }
+h1 { font-size:clamp(28px, 5vw, 48px); line-height:1.05; letter-spacing:-.03em; margin:0; }
+.sub { color:var(--muted); font-size:17px; margin:14px 0 0; max-width:780px; }
+section { background:var(--paper); border:1px solid var(--line); border-radius:18px; box-shadow:var(--shadow); padding:26px; margin-top:18px; }
+h2 { font-size:20px; margin:0 0 14px; } h3 { font-size:15px; margin:18px 0 8px; }
+p, li { margin:6px 0; } ul, ol { margin:8px 0 0 20px; padding:0; }
+code { background:color-mix(in srgb, var(--line) 40%, transparent); border-radius:5px; padding:1px 5px; font-size:.9em; font-family:ui-monospace, Menlo, monospace; }
+pre { background:color-mix(in srgb, var(--line) 40%, transparent); border-radius:8px; padding:14px 16px; overflow-x:auto; font-size:13px; }
+table { width:100%; border-collapse:collapse; margin-top:10px; } th, td { border-bottom:1px solid var(--line); padding:10px 8px; text-align:left; font-size:14px; }
+th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
+.ok { color:var(--ok); } .warn { color:var(--warn); } .err { color:var(--err); }
+.tag { display:inline-flex; border-radius:999px; background:color-mix(in srgb, var(--accent) 12%, transparent); color:var(--accent); font-size:12px; font-weight:700; padding:4px 10px; margin:3px 4px 3px 0; }
+.cell-ok { background:color-mix(in srgb, var(--ok) 12%, transparent); }
+.cell-warn { background:color-mix(in srgb, var(--warn) 12%, transparent); }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="eyebrow">SDD · 2026-05-19</div>
+  <h1>Production-Ready File Download</h1>
+  <p class="sub">MinIO ingress + presigned URL cho artifacts &amp; source files (CQT/BI/E-Invoice). Browser tải trực tiếp từ MinIO; API pod không proxy bytes nữa.</p>
+</header>
+
+<section>
+  <h2>1. Context</h2>
+  <p>Plan: <code>docs/plans/production-ready-file-download-plan.html</code> (8 deliverables D1–D8).</p>
+  <p>Trước thay đổi này: download artifact đi qua API pod (read full bytes vào RAM rồi return). 1 BI CSV 35MB = 35MB heap mỗi request, 100 download song song = OOM 512MB pod limit. Source files (CQT Excel, BI CSV) chỉ tồn tại trên local disk worker pod, mất khi pod restart.</p>
+  <p>Sau thay đổi: API trả 302 redirect tới presigned URL trên <code>s3.agentops.test</code> (MinIO ingress). Browser tải trực tiếp từ MinIO; API pod chỉ generate URL (vài KB). Source files được upload lên MinIO sau mỗi fetch step → bền vững qua pod restart.</p>
+</section>
+
+<section>
+  <h2>2. Requirements (deliverable matrix)</h2>
+  <table>
+    <thead><tr><th>ID</th><th>Deliverable</th><th>Status</th><th>Evidence</th></tr></thead>
+    <tbody>
+      <tr><td>D1</td><td>MinIO ingress <code>s3.agentops.test</code> → MinIO svc :9000</td><td class="cell-ok">✅ DONE</td><td><code>infra/helm/agentops-api/templates/minio-ingress.yaml</code> + <code>minio-external-svc.yaml</code></td></tr>
+      <tr><td>D2</td><td>API config <code>AGENTOPS_S3_EXTERNAL_URL</code></td><td class="cell-ok">✅ DONE</td><td><code>services/api/config.py</code> + helm values</td></tr>
+      <tr><td>D3</td><td>Upload source files (CQT, BI, E-Invoice) lên MinIO sau fetch</td><td class="cell-ok">✅ DONE</td><td><code>services/runtime/activities/live_fetch.py</code> + <code>_s3.py</code> helper</td></tr>
+      <tr><td>D4</td><td>Artifact download endpoint: presigned URL redirect + fallback streaming</td><td class="cell-ok">✅ DONE</td><td><code>services/api/app.py::download_artifact</code></td></tr>
+      <tr><td>D5</td><td>Source files endpoints (list + download)</td><td class="cell-ok">✅ DONE</td><td><code>services/api/app.py::list_source_files / download_source_file</code></td></tr>
+      <tr><td>D6</td><td>FE RunDetail: artifacts + source files panels</td><td class="cell-ok">✅ DONE</td><td><code>services/ui/src/pages-next/RunDetail.tsx</code> + <code>lib/api.js</code></td></tr>
+      <tr><td>D7</td><td>MinIO bucket CORS cho <code>agentops.test</code> origin</td><td class="cell-ok">✅ DONE</td><td><code>scripts/set_minio_cors.py</code></td></tr>
+      <tr><td>D8</td><td>E2E verify (browser → 302 → MinIO download)</td><td class="cell-warn">⏳ Pending</td><td>Sau helm upgrade + /etc/hosts entry</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>3. Design Decisions</h2>
+
+  <h3>3.1 Path-style addressing + SigV4 (boto3 best practice)</h3>
+  <p>Verified via Context7 boto3 docs (2026-05-19): presigned URL phải dùng <code>signature_version='s3v4'</code> + <code>addressing_style</code> phù hợp. MinIO single-host nên dùng <code>'path'</code> (URL form: <code>http://s3.agentops.test/&lt;bucket&gt;/&lt;key&gt;?X-Amz-...</code>). Nếu để default <code>'virtual'</code>, boto3 sẽ ký URL <code>http://&lt;bucket&gt;.s3.agentops.test/&lt;key&gt;</code> không match ingress rule và CORS.</p>
+  <pre><code>def _s3_presign_client():
+    return boto3.client(
+        "s3",
+        endpoint_url=settings.s3_external_url,           # http://s3.agentops.test
+        aws_access_key_id=settings.s3_access_key,
+        aws_secret_access_key=settings.s3_secret_key,
+        region_name="us-east-1",
+        config=Config(signature_version="s3v4",
+                      s3={"addressing_style": "path"}),
+    )</code></pre>
+
+  <h3>3.2 Tách 2 S3 clients: internal vs external</h3>
+  <ul>
+    <li><code>_s3_client()</code> dùng <code>s3_endpoint = http://minio.ho-agentops-infra.svc.cluster.local:9000</code> — cho operations chạy server-side (list_objects, get_object fallback streaming).</li>
+    <li><code>_s3_presign_client()</code> dùng <code>s3_external_url = http://s3.agentops.test</code> — chỉ để generate presigned URL. URL này phải reach được từ browser, nên phải dùng external hostname.</li>
+  </ul>
+  <p>Lý do tách: nếu dùng chung 1 client với external URL, list_objects từ API pod sẽ DNS-resolve <code>s3.agentops.test</code> qua coredns → ingress controller → MinIO (extra hop, NetworkPolicy có thể block). Internal endpoint = direct ClusterIP, an toàn hơn.</p>
+
+  <h3>3.3 Ingress KHÔNG rewrite Host header</h3>
+  <p>Phát hiện trong tech-freshness pass: annotation <code>upstream-vhost: minio.ho-agentops-infra.svc.cluster.local</code> sẽ làm SigV4 fail vì signature ký với Host=<code>s3.agentops.test</code> còn MinIO lại nhận Host=<code>minio.*</code> sau khi ingress rewrite → MinIO trả <code>SignatureDoesNotMatch</code>. Đã bỏ annotation này; MinIO chấp nhận path-style với bất kỳ Host header nào (mặc định <code>MINIO_DOMAIN</code> không set).</p>
+  <p>Annotations còn lại: <code>proxy-body-size: "0"</code> (không giới hạn — BI CSV 35MB+, Excel CQT có thể lớn), <code>proxy-read-timeout/send-timeout: 600</code> (cho file lớn, slow client).</p>
+
+  <h3>3.4 ExternalName service làm bridge cross-namespace</h3>
+  <p>Ingress trong namespace <code>ho-agentops</code> không thể trỏ thẳng sang Service ở <code>ho-agentops-infra</code>. Tạo <code>minio-external</code> kiểu <code>ExternalName</code> trỏ về FQDN <code>minio.ho-agentops-infra.svc.cluster.local</code>; ingress backend trỏ tới Service local này.</p>
+
+  <h3>3.5 Upload best-effort, không break workflow</h3>
+  <p><code>_s3.upload_to_s3()</code> wrap try/except, log warning khi fail. Logic: source files là tiện ích để AF tải về double-check, không phải critical path. Nếu MinIO down tạm thời, run vẫn tiếp tục với local file.</p>
+
+  <h3>3.6 Fallback streaming khi presigned URL fail</h3>
+  <p>Trong <code>download_artifact</code> + <code>download_source_file</code>: nếu generate presigned URL ném exception (ví dụ MinIO ingress chưa lên), API rơi xuống đường stream qua API pod như cũ. Đây là safety net để FE không bị broken nếu deploy ingress chậm hơn deploy API.</p>
+
+  <h3>3.7 Source files: 4 loại</h3>
+  <table>
+    <thead><tr><th>Loại</th><th>Nguồn</th><th>Key trên MinIO</th></tr></thead>
+    <tbody>
+      <tr><td>HDDT (Excel)</td><td>CQT portal export</td><td><code>runs/{run_id}/sources/HDDT_*.xlsx</code></td></tr>
+      <tr><td>MTT (Excel)</td><td>CQT portal export</td><td><code>runs/{run_id}/sources/MTT_*.xlsx</code></td></tr>
+      <tr><td>BI (CSV)</td><td>FPT Shop BI export</td><td><code>runs/{run_id}/sources/BI_*.csv</code></td></tr>
+      <tr><td>E-Invoice (JSON)</td><td>portal.search_invalid() result</td><td><code>runs/{run_id}/sources/einvoice_results.json</code></td></tr>
+    </tbody>
+  </table>
+  <p>E-Invoice không có file nguồn (API trả JSON list); chúng ta serialize <code>{date_range, result_count, results}</code> rồi upload — đủ để AF re-trace.</p>
+</section>
+
+<section>
+  <h2>4. File Changes</h2>
+  <table>
+    <thead><tr><th>File</th><th>Status</th><th>Mục đích</th></tr></thead>
+    <tbody>
+      <tr><td><code>infra/helm/agentops-api/templates/minio-ingress.yaml</code></td><td>NEW</td><td>D1 — Ingress <code>s3.agentops.test</code> → minio-external (path-only, no host rewrite)</td></tr>
+      <tr><td><code>infra/helm/agentops-api/templates/minio-external-svc.yaml</code></td><td>NEW</td><td>D1 — ExternalName service bridge sang ho-agentops-infra/minio</td></tr>
+      <tr><td><code>infra/helm/agentops-api/values.yaml</code></td><td>MOD</td><td>D2 — <code>minio.ingress.host</code> + <code>AGENTOPS_S3_EXTERNAL_URL</code> env</td></tr>
+      <tr><td><code>services/api/config.py</code></td><td>MOD</td><td>D2 — <code>s3_external_url</code> setting (env <code>AGENTOPS_S3_EXTERNAL_URL</code>)</td></tr>
+      <tr><td><code>services/api/app.py</code></td><td>MOD</td><td>D4+D5 — <code>_s3_presign_client()</code> SigV4 path-style, <code>list_source_files</code>, <code>download_source_file</code>, presigned 302 + fallback streaming</td></tr>
+      <tr><td><code>services/runtime/activities/_s3.py</code></td><td>NEW</td><td>D3 — <code>upload_to_s3(key, data)</code> helper (best-effort)</td></tr>
+      <tr><td><code>services/runtime/activities/live_fetch.py</code></td><td>MOD</td><td>D3 — Upload HDDT, MTT, BI CSV, E-Invoice JSON sau fetch</td></tr>
+      <tr><td><code>services/ui/src/lib/api.js</code></td><td>MOD</td><td>D6 — <code>downloadUrl()</code>, <code>getSourceFiles()</code>, <code>sourceFileUrl()</code></td></tr>
+      <tr><td><code>services/ui/src/pages-next/RunDetail.tsx</code></td><td>MOD</td><td>D6 — <code>SourceFilesPanel</code> + Artifacts section, <code>&lt;a target=_blank&gt;</code> follow 302</td></tr>
+      <tr><td><code>scripts/set_minio_cors.py</code></td><td>NEW</td><td>D7 — CORS cho origin <code>http(s)://agentops.test</code></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>5. Tech Freshness Verify (Context7)</h2>
+  <table>
+    <thead><tr><th>Library</th><th>Version</th><th>API used</th><th>Verdict</th></tr></thead>
+    <tbody>
+      <tr><td>boto3</td><td>via services/requirements.txt (latest stable line)</td><td><code>generate_presigned_url('get_object', Params, ExpiresIn)</code> + <code>Config(signature_version='s3v4', s3={'addressing_style':'path'})</code></td><td class="cell-ok">OK — match boto3 official guide (s3-presigned-urls.rst)</td></tr>
+      <tr><td>FastAPI</td><td>existing</td><td><code>RedirectResponse(url, status_code=302)</code> cho presigned redirect</td><td class="cell-ok">OK — current API</td></tr>
+      <tr><td>nginx ingress</td><td>existing</td><td>annotation <code>proxy-body-size</code>, <code>backend-protocol</code>; bỏ <code>upstream-vhost</code> (gây SigV4 fail)</td><td class="cell-ok">OK — fixed</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>6. Verification Plan</h2>
+  <ol>
+    <li><strong>Unit/integration:</strong> <code>pytest services/tests</code> — không regression cho live_fetch, app endpoints.</li>
+    <li><strong>Helm template:</strong> <code>helm template infra/helm/agentops-api</code> — render minio-ingress + minio-external-svc clean.</li>
+    <li><strong>Deploy:</strong> <code>helm upgrade agentops-api infra/helm/agentops-api -n ho-agentops</code>.</li>
+    <li><strong>Bootstrap CORS:</strong> port-forward MinIO, chạy <code>scripts/set_minio_cors.py</code> (one-time per cluster).</li>
+    <li><strong>/etc/hosts:</strong> add <code>127.0.0.1 s3.agentops.test</code>.</li>
+    <li><strong>E2E browser:</strong> trigger run mới → đợi fetch xong → mở RunDetail → click "Tải về" trên artifact + source file → confirm browser nhận 302 → URL cuối là <code>http://s3.agentops.test/agentops-artifacts/...?X-Amz-Signature=...</code> → file đúng.</li>
+    <li><strong>Memory check:</strong> <code>kubectl top pod agentops-api</code> trước/sau download BI CSV — RAM không tăng đáng kể (so với version cũ tăng ~35MB).</li>
+  </ol>
+</section>
+
+<section>
+  <h2>7. Known limits / Out of scope</h2>
+  <ul>
+    <li>HTTPS: production deploy cần TLS cho cả <code>agentops.test</code> + <code>s3.agentops.test</code>. Local dev dùng HTTP (đã document trong plan).</li>
+    <li>Disk cleanup: source files vẫn còn local copy trên worker pod sau upload. Cron cleanup không trong scope plan này.</li>
+    <li>Auth: presigned URL có TTL 1h — đủ cho UX click-to-download. Không có row-level auth check trên MinIO; URL leak trong TTL window = ai có URL đều tải được. Chấp nhận risk vì TTL ngắn + URL chỉ chia sẻ qua FE đã auth.</li>
+  </ul>
+</section>
+
+</main>
+</body>
+</html>

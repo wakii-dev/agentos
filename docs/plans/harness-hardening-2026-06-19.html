@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Harness Hardening Plan — runtime reliability + real lifecycle proof</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--mut:#6e6e73;--line:#e5e5ea;--accent:#0071e3;--ok:#1a7f37;--warn:#9a6700;--bad:#b3261e;--card:#f5f5f7}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--fg:#f5f5f7;--mut:#a1a1a6;--line:#2c2c2e;--accent:#2997ff;--card:#1c1c1e}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;color:var(--fg);background:var(--bg)}
+.wrap{max-width:920px;margin:0 auto;padding:64px 24px}
+h1{font-size:40px;letter-spacing:-.02em;margin:0 0 8px}h2{font-size:26px;letter-spacing:-.01em;margin:48px 0 12px;padding-top:16px;border-top:1px solid var(--line)}h3{font-size:19px;margin:24px 0 8px}
+.sub{color:var(--mut);font-size:19px;margin:0 0 8px}
+.card{background:var(--card);border-radius:14px;padding:18px 20px;margin:14px 0}
+code{font:14px/1.5 "SF Mono",ui-monospace,Menlo,monospace;background:var(--card);padding:1px 6px;border-radius:5px}
+pre{background:var(--card);border-radius:12px;padding:16px;overflow:auto;font:13px/1.5 "SF Mono",ui-monospace,Menlo,monospace}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14.5px}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:600}
+.p0{color:var(--bad);font-weight:700}.p1{color:var(--warn);font-weight:700}.p2{color:var(--mut);font-weight:700}
+.tag{display:inline-block;font-size:12px;padding:2px 9px;border-radius:20px;background:var(--card);color:var(--mut);border:1px solid var(--line)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+ul{margin:6px 0 6px 0;padding-left:22px}li{margin:3px 0}
+</style></head><body><div class="wrap">
+
+<h1>Harness Hardening</h1>
+<p class="sub">Runtime reliability + a real lifecycle proof — closing the "tests green but rollout unusable" gap.</p>
+<p><span class="tag">Plan · 2026-06-19</span> <span class="tag">branch: harden/runtime-reliability off ci</span> <span class="tag">Temporal Python SDK 1.27 (Context7-verified)</span></p>
+
+<h2>1 · Context — the real failure (ground truth from the deployed cluster)</h2>
+<div class="card">
+<p>Despite a green test suite (5422 passed on PG), the deployed product is unusable on rollout. Evidence from the live <code>ho-agentops</code> cluster:</p>
+<ul>
+<li><b>1/3 of runs fail</b> (12 failed / 24 succeeded).</li>
+<li><b>Orphan Temporal schedules</b> — ≥6 schedules (<code>wf_328b597382d5</code>, <code>wf_9ae97aea1c6f</code>, …) whose <code>workflow_id</code> exists in <b>neither <code>workflows</code> nor <code>workflow_drafts</code></b> (deleted/never-persisted) keep firing <code>ScheduledRunWorkflow</code> since 2026-06-15.</li>
+<li><b>Permanent errors retried forever</b> — <code>create_scheduled_run</code> hits <code>runs_workflow_id_fkey</code> (FK violation) at <b>attempt 3439</b>; <code>load_workflow_def</code> raises "workflow def not found" at <b>attempt 3592</b>. <code>_retry_policy_for</code> only marks <code>PermissionError</code>/<code>ValueError</code> non-retryable, so these permanent failures retry endlessly → <b>worker drain</b> → real user runs starve → "không dùng được".</li>
+</ul>
+</div>
+
+<h3>Why the harness did not catch it (honest evaluation)</h3>
+<table>
+<tr><th>Gap</th><th>Consequence</th></tr>
+<tr><td><b>Tests SEED FK parents</b> (workflows/defs/agents) before <code>create_run</code></td><td>The real "workflow not persisted / deleted / orphan schedule" failures are never exercised. (The PG-only migration added many such seeds — correct for unit isolation, but it means the harness <i>cannot</i> see this class.)</td></tr>
+<tr><td><b>No real lifecycle E2E</b></td><td>Playwright comprehensive (820) asserts screens render + APIs reachable with seeded/mock data — never <code>create → schedule → run → succeeded + output</code> against real Temporal.</td></tr>
+<tr><td><b>No reliability/operability tests</b></td><td>Nothing tests permanent-error retry behavior, orphan-schedule accumulation, failed-run ratio, worker drain.</td></tr>
+<tr><td><b>Delete ≠ unschedule</b></td><td><code>activate_flow._create_temporal_schedule</code> has no delete counterpart; workflow delete never cancels the Temporal schedule → orphans accumulate.</td></tr>
+</table>
+
+<h2>2 · Deliverables</h2>
+<table>
+<tr><th>#</th><th>Pri</th><th>Deliverable</th><th>Exit criteria (verifiable)</th></tr>
+<tr><td>D1</td><td class="p0">P0</td><td>Permanent errors → <b>non-retryable</b>. <code>create_scheduled_run</code> (workflow missing → FK) and <code>load_workflow_def</code> (def not found) raise <code>ApplicationError(non_retryable=True)</code>; add their types to <code>non_retryable_error_types</code>.</td><td>A run/scheduled-run against a missing workflow fails <b>once</b> (attempt 1), not 3000×. Unit test asserts non-retryable.</td></tr>
+<tr><td>D2</td><td class="p0">P0</td><td><b>Orphan-schedule reaper</b>: when <code>create_scheduled_run</code> finds the workflow missing, it <b>deletes its own schedule</b> (<code>get_schedule_handle(sched_id).delete()</code>) so it stops firing — no retry, no future fire.</td><td>A schedule for a deleted workflow self-cancels on next fire; no FK row attempted.</td></tr>
+<tr><td>D3</td><td class="p0">P0</td><td><b>Delete → unschedule</b>: workflow delete (and deactivate) calls <code>ScheduleHandle.delete()</code> + clears <code>workflow_schedules.temporal_schedule_id</code>.</td><td>Deleting a scheduled workflow leaves zero live Temporal schedules for it.</td></tr>
+<tr><td>D4</td><td class="p0">P0</td><td><b>Clean the current zombies</b>: cancel the ≥6 orphan schedules draining the worker now (ops script, idempotent).</td><td>Worker log shows zero <code>create_scheduled_run</code>/<code>def not found</code> failures after.</td></tr>
+<tr><td>D5</td><td class="p1">P1</td><td><b>Real lifecycle E2E</b> (CI, real Temporal, NO seed shortcut): create a workflow via the API/store → run it → assert <b>status=succeeded + correct output</b>. The test that catches "user can't use it".</td><td>New test in <code>runtime_proof</code> (or a new lane) green on real Temporal; fails if the run doesn't reach succeeded.</td></tr>
+<tr><td>D6</td><td class="p1">P1</td><td><b>Operability probe</b>: a check/test for "no orphan schedule" (every live schedule's workflow_id exists) + failed-run-ratio bound.</td><td>Probe red when an orphan schedule exists.</td></tr>
+<tr><td>D7</td><td class="p2">P2</td><td><b>UC10 real-data validation</b>: ingest <code>docs/requirements/af/fptshop/uc10</code> (FAF001 BI report + CQT invoices, UTF-16) → run the reconciliation → verify đối-soát output is correct (not synthetic).</td><td>A run over real UC10 data reaches succeeded with a sensible discrepancy result.</td></tr>
+</table>
+
+<h2>3 · Design decisions (Context7-verified Temporal 1.x)</h2>
+<div class="card">
+<h3>Non-retryable permanent errors (D1)</h3>
+<pre>from temporalio.exceptions import ApplicationError
+# in create_scheduled_run / load_workflow_def, when the workflow/def is absent:
+raise ApplicationError(f"workflow {wid} not found", type="WorkflowNotFound", non_retryable=True)
+# + workflow.py _retry_policy_for: non_retryable_error_types += ["WorkflowNotFound","ForeignKeyViolation"]</pre>
+<p>FK violation is a permanent condition for a missing parent — detect the missing workflow <i>before</i> the insert and raise the typed non-retryable error (cleaner than catching psycopg's FK error, which also avoids a poisoned transaction).</p>
+<h3>Reaper + delete→unschedule (D2/D3)</h3>
+<pre>handle = client.get_schedule_handle(f"sched_{workflow_id}")
+await handle.delete()   # async def delete(self) -> None  (Context7-verified)</pre>
+<p>D2 runs inside the scheduled-run activity (self-heal on fire); D3 runs on the delete/deactivate API path. Both idempotent (delete of a missing schedule is swallowed).</p>
+</div>
+
+<h2>4 · Workflow (W1–W6) + verification</h2>
+<ul>
+<li><b>W1</b> ✓ this plan; Temporal APIs Context7-verified.</li>
+<li><b>W2</b> implement D1–D6 with SDD at <code>docs/design/harness-hardening.html</code>; D7 real-data test.</li>
+<li><b>W3</b> scope check — every D has code+test+wired.</li>
+<li><b>W4</b> senior review (opus): correctness, boundary shape (schedule_id ↔ workflow_id; activity error type ↔ RetryPolicy), tech freshness, no-silent-green.</li>
+<li><b>W5</b> security scan before commit; new branch <code>harden/runtime-reliability</code> off <code>ci</code>; MR.</li>
+<li><b>UC10</b> deploy + run the FAF001 reconciliation on real data → confirm a user can actually use it.</li>
+</ul>
+
+<h3>Non-goals</h3>
+<p>Not rewriting the scheduler, not the Stage-4 P2 backlog (separate). Focused on the reliability gap + the real lifecycle proof.</p>
+
+</div></body></html>

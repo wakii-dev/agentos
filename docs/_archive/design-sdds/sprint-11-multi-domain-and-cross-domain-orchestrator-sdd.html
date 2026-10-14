@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HO AgentOps — Sprint 11 Multi-domain Orchestrator SDD</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f5f5f7; --paper:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --soft:#eef7f5; --accent:#007a78; --shadow:rgba(0,0,0,.05); --code:#f2f2f7; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#111113; --paper:#1c1c1e; --ink:#f5f5f7; --muted:#a1a1a6; --line:#3a3a3c; --soft:#10211f; --shadow:rgba(0,0,0,.35); --code:#2c2c2e; } }
+    * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif; line-height:1.58; }
+    main { max-width:1080px; margin:0 auto; padding:48px 24px 80px; }
+    header, section { background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:30px; margin-bottom:20px; box-shadow:0 18px 60px var(--shadow); }
+    h1 { margin:0 0 12px; font-size:clamp(34px,6vw,54px); line-height:1.1; } h2 { margin:0 0 14px; font-size:25px; } h3 { margin:20px 0 8px; font-size:17px; }
+    p { margin:0 0 12px; } ul,ol { padding-left:22px; } li { margin:7px 0; }
+    code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; background:var(--code); border-radius:6px; padding:1px 5px; font-size:.93em; }
+    pre { background:#111827; color:#f5f5f7; padding:16px; border-radius:12px; overflow-x:auto; font-size:13px; } pre code { background:none; padding:0; }
+    table { width:100%; border-collapse:collapse; margin-top:12px; font-size:14px; } th,td { border:1px solid var(--line); padding:10px 12px; text-align:left; vertical-align:top; } th { background:color-mix(in srgb,var(--paper),var(--bg) 55%); }
+    .muted { color:var(--muted); } .eyebrow { color:var(--accent); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
+    .callout { border-left:4px solid var(--accent); background:var(--soft); border-radius:0 14px 14px 0; padding:16px 18px; margin:16px 0; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Software Design Document</div>
+    <h1>Sprint 11 — Multi-domain Bootstrap &amp; Cross-domain Orchestrator</h1>
+    <p class="muted">Scaffold implementation: domain registry, event bus, cross-domain correlator, event schema, portfolio UI placeholder. Date: 2026-05-17.</p>
+  </header>
+
+  <section>
+    <h2>Context</h2>
+    <p>The platform currently runs Finance tax reconciliation as a single domain. Sprint 10 introduces Bank Reconciliation as the second domain. Sprint 11 extracts shared infrastructure so additional domains can onboard without platform changes.</p>
+    <p>This SDD covers the <strong>scaffold phase</strong> — establishing the foundational abstractions (registry, event bus, correlator, event schema) with in-process implementations. Full wiring to production infrastructure is deferred to Part B.</p>
+  </section>
+
+  <section>
+    <h2>Requirements</h2>
+    <ul>
+      <li>Domain Registry: runtime-discoverable registry of all domains with metadata (id, name, owner_role, approver_role, templates).</li>
+      <li>Event Schema: standardized Pydantic 2 event models for run lifecycle (started, step_completed, approval_requested, approval_decided, finished, artifact_ready).</li>
+      <li>Event Bus: publish/subscribe pattern with in-process implementation; abstract interface for future distributed upgrade.</li>
+      <li>Cross-domain Correlator: given a business entity reference, find all runs across domains that touched it.</li>
+      <li>Portfolio UI: placeholder page showing cross-domain run overview (wiring deferred).</li>
+      <li>All modules export singletons for easy integration.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Design Decisions</h2>
+    <table>
+      <thead><tr><th>Decision</th><th>Choice</th><th>Rationale</th></tr></thead>
+      <tbody>
+        <tr><td>Registry pattern</td><td>Pluggable via entry-points; singleton instance</td><td>Allows future plugin-based domain discovery without changing core code. Convention-based auto-discovery from template directory.</td></tr>
+        <tr><td>Event bus implementation</td><td>In-process (asyncio.Queue + subscriber list) initially</td><td>No external infrastructure dependency. TBD distributed upgrade path (Redis Streams / NATS) when scale demands it.</td></tr>
+        <tr><td>Event schema</td><td>Pydantic 2 BaseModel hierarchy with base Event class</td><td>Type-safe, JSON-serializable, schema-versioned. Consistent with project's existing Pydantic usage.</td></tr>
+        <tr><td>Correlator</td><td>In-memory dict populated from event subscriptions</td><td>O(1) lookup. Sufficient for single-process deployment. ABC allows future DB-backed implementation.</td></tr>
+        <tr><td>Separate from existing bus.py</td><td>New <code>event_bus.py</code> module, singleton <code>bus_v2</code></td><td>Existing <code>bus.py</code> is approval signal/wait mechanism. Event bus is a different concern (lifecycle events).</td></tr>
+      </tbody>
+    </table>
+    <div class="callout">
+      <strong>Non-Goals (per plan §8):</strong> NO Kafka/RabbitMQ; NO cross-domain saga/transactions; single-tenant only.
+    </div>
+  </section>
+
+  <section>
+    <h2>Event Schema</h2>
+    <p>All events inherit from <code>Event</code> base class providing: <code>event_id</code> (UUID4), <code>event_type</code> (auto-set), <code>schema_version</code> ('1.0'), <code>tenant</code> ('ho-agentops').</p>
+    <table>
+      <thead><tr><th>Event</th><th>Key Fields</th><th>Emitted When</th></tr></thead>
+      <tbody>
+        <tr><td>RunStarted</td><td>run_id, workflow_id, domain, initiator, started_at, inputs_summary</td><td>Executor begins a run</td></tr>
+        <tr><td>StepCompleted</td><td>run_id, step_id, step_type, status, started_at, finished_at, outputs_summary, agent_id</td><td>A workflow step finishes</td></tr>
+        <tr><td>ApprovalRequested</td><td>run_id, approval_id, role, payload_summary, requested_at</td><td>Human approval gate reached</td></tr>
+        <tr><td>ApprovalDecided</td><td>run_id, approval_id, decided_by, status, comment, decided_at</td><td>Approver acts</td></tr>
+        <tr><td>RunFinished</td><td>run_id, status, finished_at, error</td><td>Run completes (success/failure)</td></tr>
+        <tr><td>ArtifactReady</td><td>run_id, artifact_id, name, path, size, content_type, created_at</td><td>Output artifact produced</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>File Changes</h2>
+    <table>
+      <thead><tr><th>File</th><th>Action</th><th>Purpose</th></tr></thead>
+      <tbody>
+        <tr><td><code>services/runtime/events.py</code></td><td>Create</td><td>Pydantic 2 event models</td></tr>
+        <tr><td><code>services/runtime/domain_registry.py</code></td><td>Create</td><td>DomainRegistry + DomainSpec + singleton</td></tr>
+        <tr><td><code>services/runtime/event_bus.py</code></td><td>Create</td><td>EventBus ABC + InProcessEventBus + singleton</td></tr>
+        <tr><td><code>services/runtime/cross_domain_correlator.py</code></td><td>Create</td><td>CrossDomainCorrelator ABC + InMemoryCorrelator</td></tr>
+        <tr><td><code>services/ui/src/pages/Portfolio.jsx</code></td><td>Create</td><td>Placeholder portfolio page</td></tr>
+        <tr><td><code>services/ui/src/App.jsx</code></td><td>Modify</td><td>Add /portfolio route</td></tr>
+        <tr><td><code>services/tests/test_orchestrator_scaffold.py</code></td><td>Create</td><td>Scaffold smoke tests</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Verification</h2>
+    <ul>
+      <li>All event models instantiate and serialize to JSON without error.</li>
+      <li>Registry singleton is importable; register/lookup round-trips correctly.</li>
+      <li>InProcessEventBus publish/subscribe delivers events to handlers.</li>
+      <li>InMemoryCorrelator populates index from events and returns hits.</li>
+      <li><code>pytest services/tests/ -x -q</code> stays green (no regressions).</li>
+      <li>Scaffold test file covers: registry register/lookup, bus publish/subscribe roundtrip.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Open Questions</h2>
+    <ul>
+      <li>When to upgrade from in-process bus to distributed? Threshold: &gt;1000 events/day or multi-process deployment.</li>
+      <li>Should correlator persist to SQLite for crash recovery? Deferred to Part B.</li>
+      <li>Event retention policy? TBD — likely 90 days for audit compliance.</li>
+      <li>How does GovernanceAgent subscribe to cross-domain events? Deferred to Sprint 11 Week 4.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

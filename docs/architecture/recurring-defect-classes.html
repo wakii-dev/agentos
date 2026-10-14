@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Recurring Defect Classes — Enforcement Registry</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  a { color: var(--accent); }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin: 0 0 12px; }
+  .topnav { font-size: 13px; margin: 0 0 32px; padding: 10px 14px; background: var(--card);
+    border: 1px solid var(--line); border-radius: 12px; color: var(--muted); }
+  h2 { font-size: 20px; letter-spacing: -0.01em; margin: 0 0 4px; }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 24px 28px; margin-bottom: 20px; }
+  .dsec { border-top: 3px solid var(--err); }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; overflow-wrap: anywhere; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  .scroll { overflow-x: auto; margin: 12px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  .scroll table { margin: 0; min-width: 760px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .muted { color: var(--muted); }
+  .note { color: var(--muted); font-size: 12.5px; }
+  ul, ol { padding-left: 22px; } li { margin: 5px 0; }
+  blockquote { margin: 12px 0; padding: 10px 16px; border-left: 3px solid var(--accent);
+    background: var(--code-bg); border-radius: 0 10px 10px 0; }
+  blockquote p { margin: 6px 0; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+    letter-spacing: .03em; }
+  .pblock { background: rgba(196,38,74,.12); color: var(--err); }
+  .pwarn { background: rgba(178,80,0,.14); color: var(--warn); }
+  .ptest { background: rgba(29,138,78,.12); color: var(--ok); }
+  .preview { background: rgba(0,113,227,.12); color: var(--accent); }
+  .impact { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .07em;
+    text-transform: uppercase; color: var(--muted); border: 1px solid var(--line);
+    border-radius: 999px; padding: 1px 10px; }
+
+  /* Diagram primitives */
+  .diagram { margin: 18px 0; }
+  .diagram svg { display: block; width: 100%; height: auto; }
+  svg .b { fill: var(--card); stroke: var(--line); stroke-width: 1; }
+  svg .b.err { stroke: var(--err); }
+  svg .b.ok { stroke: var(--ok); }
+  svg .b.acc { stroke: var(--accent); }
+  svg .b.warn { stroke: var(--warn); }
+  svg .b.dim { fill: var(--code-bg); }
+  svg .st { fill: var(--ink); font: 600 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  svg .sd { fill: var(--muted); font: 10px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  svg .sl { fill: var(--muted); font: 700 9.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; letter-spacing: .1em; }
+  svg .ln { stroke: var(--muted); stroke-width: 1.3; fill: none; }
+  svg .ah { fill: var(--muted); stroke: none; }
+  svg .lnerr { stroke: var(--err); stroke-width: 1.3; fill: none; }
+  svg .aherr { fill: var(--err); }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 14px 0; }
+  .fnode { flex: 1 1 170px; min-width: 150px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .fnode .cap { display: block; font-size: 10px; font-weight: 700; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 8px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 10px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+
+  /* Registry summary grid */
+  .reg { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; margin: 16px 0; }
+  .rcard { background: var(--code-bg); border: 1px solid var(--line); border-left: 3px solid var(--err);
+    border-radius: 12px; padding: 12px 14px; }
+  .rcard .id { font-weight: 700; font-size: 13.5px; }
+  .rcard .nm { font-size: 13px; display: block; margin: 2px 0 7px; }
+  .rcard .gl { display: block; font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+
+  /* Defect card header */
+  .dhd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+  .dstep { background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px 14px; margin: 10px 0; font-size: 13.5px; }
+  .dstep.sym { border-left: 3px solid var(--err); }
+  .dstep.rule { border-left: 3px solid var(--accent); }
+  .dstep.guard { border-left: 3px solid var(--ok); }
+  .dstep .cap { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+  .dstep p { margin: 0; }
+  .dstep ul { margin: 6px 0 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1 id="recurring-defect-classes--enforcement-registry">Recurring Defect Classes — Enforcement Registry</h1>
+  <p class="sub">Each recurring bug class paired with a mechanical guard. A defect that has a
+    guard here cannot be re-committed — the gate goes red.</p>
+  <p class="topnav">🗺 Full-system interactive diagram:
+    <a href="agentops-system-architecture.html">agentops-system-architecture.html</a> ·
+    Guard script: <code>scripts/lint-guardrails.sh</code> · Hook: <code>.githooks/pre-commit</code></p>
+
+  <section class="card">
+    <blockquote>
+      <p><strong>Purpose.</strong> Some bug classes have recurred repeatedly (mock-seam tests that go green
+      without testing the real path; partial sweeps that leave the same defect elsewhere;
+      divergent implementations that drift; band-aids that don't trace to root). The rules
+      against them already live in <code>CLAUDE.md</code> (§4.1 DRY, §5.1 scope-completeness, §root-cause)
+      — but rules enforced by <em>memory</em> get skipped under "just make it work" pressure.</p>
+      <p><strong>This registry pairs each recurring class with a MECHANICAL guard</strong> (a grep in
+      <code>scripts/lint-guardrails.sh</code>, run by <code>.githooks/pre-commit</code>, and/or a contract test).
+      A defect that has a guard here <strong>cannot be re-committed</strong> — the gate goes red.</p>
+    </blockquote>
+
+    <h3 id="fix-protocol">Protocol (mandatory) — when you fix a defect</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="cap">Step 1</span><span class="t">Trace to root</span><span class="d">the architectural root, not the symptom site</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="cap">Step 2</span><span class="t">Sweep the WHOLE repo</span><span class="d">grep for the same class — fix every instance, not just the one that bit you</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="cap">Step 3</span><span class="t">Prove with real data</span><span class="d">push real data through the real path — never co-author both sides of the seam</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="cap">Step 4</span><span class="t">Add/extend a guard</span><span class="d">lock the class forever. A new class may happen <em>once</em>; after that it must be in this registry with a guard</span></div>
+      </div>
+    </div>
+
+    <h3 id="registry-at-a-glance">The registry at a glance</h3>
+    <div class="reg">
+      <div class="rcard">
+        <span class="id">D-1</span> <span class="impact">Data integrity</span>
+        <span class="nm">Divergent file readers (encoding/delimiter)</span>
+        <span class="pill pblock">GREP BLOCK</span> <span class="pill ptest">CONTRACT TEST</span>
+        <span class="gl">One robust reader: <code>services/runtime/csv_io.py</code></span>
+      </div>
+      <div class="rcard">
+        <span class="id">D-2</span> <span class="impact">Reliability</span>
+        <span class="nm">One DB-connect door + boot resilience</span>
+        <span class="pill pwarn">GREP WARN</span> <span class="pill ptest">HELM</span>
+        <span class="gl">Pooled + jittered retry: <code>db_pool.py</code>, <code>store_boot.py</code></span>
+      </div>
+      <div class="rcard">
+        <span class="id">D-3</span> <span class="impact">Data integrity</span>
+        <span class="nm">LLM emits a shape the engine refuses</span>
+        <span class="pill ptest">CONTRACT TEST</span>
+        <span class="gl">Teach the exact buildable shape, per verb</span>
+      </div>
+      <div class="rcard">
+        <span class="id">D-4</span> <span class="impact">False green</span>
+        <span class="nm">Mock-seam test (co-authoring both sides)</span>
+        <span class="pill preview">REVIEW RULE</span>
+        <span class="gl">Two surfaces must be two <em>real</em> functions</span>
+      </div>
+      <div class="rcard">
+        <span class="id">D-5</span> <span class="impact">Drift</span>
+        <span class="nm">BE/FE (or cross-language) duplicated logic</span>
+        <span class="pill ptest">CONTRACT TEST</span> <span class="pill preview">REVIEW RULE</span>
+        <span class="gl">Shared golden fixture + <code>// MIRROR OF &lt;path&gt;</code></span>
+      </div>
+      <div class="rcard">
+        <span class="id">D-6</span> <span class="impact">Wasted fixes</span>
+        <span class="nm">Shallow diagnosis / unverified assumption</span>
+        <span class="pill preview">PROCESS</span>
+        <span class="gl">Adversarial-verify before building on a root cause</span>
+      </div>
+    </div>
+    <div class="legend">
+      <span class="l-err">Blocks the commit</span>
+      <span class="l-accent">Enforced at review</span>
+      <span class="l-ok">Enforced by a test</span>
+    </div>
+  </section>
+
+  <section class="card dsec">
+    <div class="dhd">
+      <h2 id="d-1--divergent-file-readers-encodingdelimiter--data-integrity">D-1 · Divergent file readers (encoding/delimiter)</h2>
+      <span class="impact">Data integrity</span>
+    </div>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode bad"><span class="cap">Symptom</span><span class="t">Picker says 37 columns, the RUN says 1</span><span class="d">5 readers, 3 selection strategies; two run-time readers used bare <code>pd.read_csv</code> → garbled output or <code>UnicodeDecodeError</code> on the same UTF-16/TAB upload</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="cap">Root cause</span><span class="t">No single reader door</span><span class="d">"Unify" was claimed but missed the run path</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="cap">Guard</span><span class="t">grep BLOCK + golden contract test</span><span class="d">raw pandas readers outside <code>csv_io</code> are rejected; one fixture asserts picker = join = dry-run = RUN</span></div>
+      </div>
+    </div>
+    <div class="dstep sym">
+      <span class="cap">Symptom history</span>
+      <p>3 CSV readers (picker / join-inference / dry-run) used different
+      selection strategies; a 4th + 5th run-time reader (<code>artifact_data.load_download_frame</code>,
+      <code>api_fetch</code>) used bare <code>pd.read_csv</code>. → the column <strong>picker</strong> showed 37 cols while the
+      <strong>run</strong> garbled to 1 / raised <code>UnicodeDecodeError</code> on the same UTF-16/TAB upload. "Unify"
+      was claimed but missed the run path.</p>
+    </div>
+    <div class="dstep rule">
+      <span class="cap">Canonical rule</span>
+      <p>Every file→DataFrame read goes through the ONE shared robust reader
+      <code>services/runtime/csv_io.read_csv_robust</code> (CSV/TSV) + the shared Excel helper. No module
+      may parse an uploaded file with raw <code>pd.read_csv</code> / <code>pd.read_excel</code>.</p>
+    </div>
+    <div class="dstep guard">
+      <span class="cap">Guards</span>
+      <ul>
+        <li><strong>Guard (grep).</strong> <code>pd.read_csv(</code> / <code>pd.read_excel(</code> / <code>csv.reader(</code> outside the
+          allowlist (<code>services/runtime/csv_io.py</code>, test fixtures) → <strong>BLOCK</strong>.</li>
+        <li><strong>Guard (contract test).</strong> ONE golden fixture (UTF-16/TAB + UTF-8/<code>;</code>) asserts
+          <code>picker == join == dry-run == RUN</code> column count, each via its <strong>own real function</strong>
+          (<code>services/tests/test_csv_io_unify.py</code> — the "run" arm must call
+          <code>load_download_frame</code>/<code>api_fetch</code>, NOT the dry-run reader).</li>
+      </ul>
+      <p class="note">Đường dẫn cập nhật theo code 2026-10-08: the shared Excel helper is
+      <code>services/runtime/csv_io.read_excel_robust</code>; the run readers are
+      <code>services/runtime/specs/artifact_data.load_download_frame</code> and
+      <code>services/runtime/activities/api_fetch._parse_to_frame</code>.</p>
+    </div>
+  </section>
+
+  <section class="card dsec">
+    <div class="dhd">
+      <h2 id="d-2--one-db-connect-door--boot-resilience--reliability">D-2 · One DB-connect door + boot resilience</h2>
+      <span class="impact">Reliability</span>
+    </div>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode bad"><span class="cap">Symptom</span><span class="t">Pod crash-loop on a PG restart</span><span class="d">boot-time <code>Store()</code> connected with no retry; hardened on the <strong>api</strong> only, the <strong>worker</strong> kept the identical raw boot connect; backoff added without jitter → 6 processes thundering one recovering PG</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="cap">Root cause</span><span class="t">Multiple connect doors, partial sweep</span><span class="d">no single bounded + jittered boot path</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="cap">Guard</span><span class="t">grep WARN + helm initContainer</span><span class="d">raw <code>psycopg.connect(</code> blocked outside the allowlist; every DB-dependent deployment renders <code>wait-for-postgres</code></span></div>
+      </div>
+    </div>
+    <div class="dstep sym">
+      <span class="cap">Symptom history</span>
+      <p>Boot-time <code>Store()</code> connected to Postgres with no retry → a PG
+      OOM/restart window crash-looped the pod. Hardened on the <strong>api</strong> only; the <strong>worker</strong>
+      was left with the identical raw boot connect. Backoff added without jitter (thundering
+      herd of 6 processes against one recovering PG).</p>
+    </div>
+    <div class="dstep rule">
+      <span class="cap">Canonical rule</span>
+      <p>All PG connects go through <code>db_pool.pooled_connection</code>; boot/migrate
+      connects go through <code>services/runtime/store_boot.store_with_retry</code> (bounded, <strong>jittered</strong>
+      backoff). Every long-running deployment that connects at boot has a <code>wait-for-postgres</code>
+      initContainer.</p>
+    </div>
+    <div class="dstep guard">
+      <span class="cap">Guards</span>
+      <ul>
+        <li><strong>Guard (grep).</strong> <code>psycopg.connect(</code> outside the allowlist
+          (<code>services/runtime/db_pool.py</code>, <code>services/runtime/store_boot.py</code>, per-call closed paths
+          like <code>services/runtime/session_vault.py</code>) → <strong>BLOCK</strong>. A module-level <code>Store(</code> not
+          wrapped by <code>store_with_retry</code> → <strong>WARN</strong>. A retry <code>time.sleep(</code> with no <code>random</code> in the
+          same function → <strong>WARN</strong>.</li>
+        <li><strong>Guard (helm).</strong> Each <code>agentops-*</code> deployment that needs the DB renders a
+          <code>wait-for-postgres</code> initContainer.</li>
+      </ul>
+      <p class="note">Đường dẫn cập nhật theo code 2026-10-08: the <code>wait-for-postgres</code>
+      initContainer is rendered by <code>infra/helm/agentops-api/templates/deployment.yaml</code> and
+      <code>infra/helm/agentops-worker/templates/deployment.yaml</code>. No helm-render test under
+      <code>services/tests/</code> currently asserts it — the original "checked in a helm-render test"
+      claim is not yet backed by a test.</p>
+    </div>
+  </section>
+
+  <section class="card dsec">
+    <div class="dhd">
+      <h2 id="d-3--llm-emits-a-shape-the-engine-refuses-prose-vs-structured--data-integrity">D-3 · LLM emits a shape the engine refuses (prose vs structured)</h2>
+      <span class="impact">Data integrity</span>
+    </div>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode bad"><span class="cap">Symptom</span><span class="t">Intake DAG cascade-break</span><span class="d">the LLM emitted a <code>filter</code> as a prose predicate <code>NOT(contains('a') AND contains('b'))</code>; the engine correctly refuses prose (anti-silent-wipe)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="cap">Root cause</span><span class="t">Per-verb fix, not per-class</span><span class="d"><code>derive</code> had the identical exposure (free expr over spaced columns) and was left unfixed in the first pass</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="cap">Guard</span><span class="t">Per-verb contract test</span><span class="d">the taught example / mock output must map→build without an engine refusal on a real-shaped op</span></div>
+      </div>
+    </div>
+    <div class="dstep sym">
+      <span class="cap">Symptom history</span>
+      <p>The LLM emitted a <code>filter</code> as a prose predicate
+      <code>NOT(contains('a') AND contains('b'))</code>; the engine correctly refuses prose (anti-silent-wipe)
+      → the whole intake DAG cascade-broke. Fixed for <code>filter</code> by teaching the structured
+      shape — but <code>derive</code> had the <strong>identical</strong> exposure (free expr over spaced columns →
+      engine raise), left unfixed in the first pass.</p>
+    </div>
+    <div class="dstep rule">
+      <span class="cap">Canonical rule</span>
+      <p>For EVERY intake verb the engine builds, the LLM extraction prompt +
+      tool schema + golden examples + mock teach the <strong>exact buildable shape the engine
+      accepts</strong> (structured params, or <code>col['…']</code>-wrapped exprs for non-identifier columns) —
+      never a prose/boolean string. When teaching one verb's structured shape, teach all verbs
+      with the same prose exposure.</p>
+    </div>
+    <div class="dstep guard">
+      <span class="cap">Guard</span>
+      <p><strong>Guard (contract test).</strong> For each verb, a test asserts the taught example / mock output
+      <strong>maps→builds without an engine refusal</strong> on a real-shaped op (incl. spaced/diacritic
+      column names). <code>services/tests/test_intake_extractor.py</code> +
+      <code>services/tests/test_intake_builder.py</code>.</p>
+    </div>
+  </section>
+
+  <section class="card dsec">
+    <div class="dhd">
+      <h2 id="d-4--mock-seam-test-co-authoring-both-sides--false-green">D-4 · Mock-seam test (co-authoring both sides)</h2>
+      <span class="impact">False green</span>
+    </div>
+    <div class="diagram">
+      <div class="flabel">The false-green shape — both operands resolve to one function</div>
+      <div class="flow">
+        <div class="fnode bad"><span class="cap">Operand A</span><span class="t">Hand-authored expectation</span><span class="d">extractor mock + hardcoded schema</span></div>
+        <span class="farrow">=</span>
+        <div class="fnode bad"><span class="cap">Operand B</span><span class="t">Same function, relabelled</span><span class="d">the CSV "unify" test's <em>run</em> arm called the dry-run reader and <em>labelled</em> it "run"</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode bad"><span class="cap">Result</span><span class="t">Green, proves nothing</span><span class="d">the divergent real path is never exercised</span></div>
+      </div>
+      <div class="flabel">The required shape — one fixture, two distinct real functions</div>
+      <div class="flow">
+        <div class="fnode good"><span class="cap">Shared fixture</span><span class="t">One golden input</span><span class="d">real bytes, real column names</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="cap">Surface 1</span><span class="t">Real function A</span><span class="d">e.g. the picker reader</span></div>
+        <span class="farrow">=</span>
+        <div class="fnode good"><span class="cap">Surface 2</span><span class="t">Real function B</span><span class="d">e.g. the RUN reader</span></div>
+      </div>
+      <div class="legend">
+        <span class="l-err">Rejected at review</span>
+        <span class="l-ok">Accepted</span>
+      </div>
+    </div>
+    <div class="dstep sym">
+      <span class="cap">Symptom history</span>
+      <p>Intake tests authored BOTH sides of a real-data seam in one function
+      (extractor mock + hardcoded schema; the CSV "unify" test's <code>run</code> arm called the dry-run
+      reader and <em>labelled</em> it "run"). The test is green precisely because it never exercises
+      the divergent real path.</p>
+    </div>
+    <div class="dstep rule">
+      <span class="cap">Canonical rule</span>
+      <p>A test asserting two surfaces AGREE (<code>picker == run</code>, <code>BE == FE</code>,
+      <code>extract → build</code>) MUST drive <strong>distinct real functions</strong> on <strong>one shared fixture</strong>. If
+      the assertion's two operands resolve to the same function, it proves nothing.</p>
+    </div>
+    <div class="dstep guard">
+      <span class="cap">Guard</span>
+      <p><strong>Guard (review rule, in §5 checklist).</strong> Reject any seam-equivalence test where both
+      operands call the same function, or where one side is hand-authored to match the other.
+      Prefer a shared golden fixture pushed through each real surface.</p>
+    </div>
+  </section>
+
+  <section class="card dsec">
+    <div class="dhd">
+      <h2 id="d-5--befe-or-cross-language-duplicated-logic--drift">D-5 · BE/FE (or cross-language) duplicated logic</h2>
+      <span class="impact">Drift</span>
+    </div>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode bad"><span class="cap">Symptom</span><span class="t">TS mirror goes stale, silently</span><span class="d"><code>agentOpAdapter.ts</code> hand-ports the Python op-lowering; the confidence rollup exists in both <code>intake_mapper.py</code> and <code>IntakePanel.tsx</code> → a Python change makes the mirror stale and pickers quietly go read-only</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="cap">Root cause</span><span class="t">Fail-safe but fail-silent</span><span class="d">the round-trip gate can't corrupt data, but nothing shouts when the copies diverge</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="cap">Guard</span><span class="t">Golden fixture across languages</span><span class="d">CI fails loud on drift; <code>// MIRROR OF &lt;path&gt;</code> on both copies</span></div>
+      </div>
+    </div>
+    <div class="dstep sym">
+      <span class="cap">Symptom history</span>
+      <p><code>agentOpAdapter.ts</code> hand-ports the Python op-lowering; the confidence
+      rollup is implemented in both <code>intake_mapper.py</code> and <code>IntakePanel.tsx</code>. Fail-safe (the
+      round-trip gate can't corrupt) but <strong>fail-silent</strong>: a Python change makes the TS mirror
+      stale and pickers quietly go read-only.</p>
+      <p class="note">Đường dẫn cập nhật theo code 2026-10-08:
+      <code>services/ui/src/components/builder/agentOpAdapter.ts</code>,
+      <code>services/runtime/ai/intake_mapper.py</code>,
+      <code>services/ui/src/pages-next/teamCreation/IntakePanel.tsx</code>.</p>
+    </div>
+    <div class="dstep rule">
+      <span class="cap">Canonical rule</span>
+      <p>Avoid cross-language duplication; where a true round-trip proof needs
+      it, guard the coupling with a <strong>shared golden fixture + contract test</strong> that fails CI loud
+      on drift, and a <code>// MIRROR OF &lt;path&gt;</code> comment on both copies.</p>
+    </div>
+    <div class="dstep guard">
+      <span class="cap">Guard</span>
+      <p><strong>Guard (contract test).</strong> A golden fixture asserts Python <code>_build_transform_op(op)</code> ==
+      TS <code>lowerVerbBack(raise(op))</code> per verb; Python <code>overall_confidence</code> == FE
+      <code>overallConfidence</code> per fixture.</p>
+      <p class="note">Đường dẫn cập nhật theo code 2026-10-08: <code>_build_transform_op</code> lives in
+      <code>services/runtime/ai/_intake_build_transforms.py</code>; <code>overall_confidence</code> in
+      <code>services/runtime/ai/intake_mapper.py</code>; <code>lowerVerbBack</code> is re-exported from
+      <code>services/ui/src/components/builder/agentOpAdapter.ts</code>.</p>
+    </div>
+  </section>
+
+  <section class="card dsec">
+    <div class="dhd">
+      <h2 id="d-6--shallow-diagnosis--unverified-assumption--wasted-fixes">D-6 · Shallow diagnosis / unverified assumption</h2>
+      <span class="impact">Wasted fixes</span>
+    </div>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode bad"><span class="cap">Symptom</span><span class="t">Wrong root cause enshrined in a spec</span><span class="d">"api has no chromium" (checked the wrong <code>$PLAYWRIGHT_BROWSERS_PATH</code>); "flag OFF" (queried the wrong deploy name)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="cap">Root cause</span><span class="t">Asserted without verifying</span><span class="d">a claim about live state made from an adjacent, non-equivalent check</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="cap">Guard</span><span class="t">Adversarial verification</span><span class="d">an independent agent whose job is to falsify the diagnosis, before anything is built on it</span></div>
+      </div>
+    </div>
+    <div class="dstep sym">
+      <span class="cap">Symptom history</span>
+      <p>"api has no chromium" (checked the wrong <code>$PLAYWRIGHT_BROWSERS_PATH</code>);
+      "flag OFF" (queried the wrong deploy name). A wrong root cause was then enshrined in a spec.</p>
+    </div>
+    <div class="dstep rule">
+      <span class="cap">Canonical rule</span>
+      <p>Before asserting a root cause, <strong>verify it on the live system / in
+      git</strong> (the exact path, the exact resource name, the actual code). A forensic claim cites
+      file:line / cluster output / git sha. The §6 + §5 reviewers must refute, not rubber-stamp.</p>
+    </div>
+    <div class="dstep guard">
+      <span class="cap">Guard</span>
+      <p><strong>Guard (process).</strong> Adversarial-verify every non-trivial diagnosis (an independent agent
+      whose job is to falsify it) before building on it — the pattern used throughout this
+      codebase's reviews.</p>
+    </div>
+  </section>
+
+  <h3 id="how-the-guard-runs">How the guard runs</h3>
+  <section class="card">
+    <p><code>scripts/lint-guardrails.sh</code> (invoked by <code>.githooks/pre-commit</code> via <code>core.hooksPath</code>) greps
+    the staged diff and BLOCKs the commit. Extending a guard = one block in the script + a row
+    here.</p>
+
+    <div class="diagram">
+      <svg viewBox="0 0 600 150" role="img" aria-label="Guard pipeline: staged diff goes into lint-guardrails.sh run by the pre-commit hook, which blocks or warns; contract tests run in pytest">
+        <rect class="b dim" x="8" y="26" width="104" height="44" rx="10"></rect>
+        <text class="st" x="60" y="46" text-anchor="middle">Staged diff</text>
+        <text class="sd" x="60" y="60" text-anchor="middle">git add</text>
+        <path class="ln" d="M112 48h14"></path><polygon class="ah" points="126,44 132,48 126,52"></polygon>
+        <rect class="b acc" x="132" y="26" width="150" height="44" rx="10"></rect>
+        <text class="st" x="207" y="46" text-anchor="middle">lint-guardrails.sh</text>
+        <text class="sd" x="207" y="60" text-anchor="middle">.githooks/pre-commit · core.hooksPath</text>
+        <path class="lnerr" d="M282 40h20"></path><polygon class="aherr" points="302,36 308,40 302,44"></polygon>
+        <rect class="b err" x="308" y="20" width="130" height="36" rx="10"></rect>
+        <text class="st" x="373" y="42" text-anchor="middle">BLOCK — D-1</text>
+        <path class="ln" d="M282 58h20"></path><polygon class="ah" points="302,54 308,58 302,62"></polygon>
+        <rect class="b warn" x="308" y="60" width="130" height="36" rx="10"></rect>
+        <text class="st" x="373" y="82" text-anchor="middle">WARN — D-2</text>
+        <rect class="b dim" x="8" y="96" width="104" height="44" rx="10"></rect>
+        <text class="st" x="60" y="116" text-anchor="middle">Golden fixtures</text>
+        <text class="sd" x="60" y="130" text-anchor="middle">real bytes</text>
+        <path class="ln" d="M112 118h14"></path><polygon class="ah" points="126,114 132,118 126,122"></polygon>
+        <rect class="b ok" x="132" y="96" width="150" height="44" rx="10"></rect>
+        <text class="st" x="207" y="116" text-anchor="middle">Contract tests</text>
+        <text class="sd" x="207" y="130" text-anchor="middle">pytest — D-1 · D-3 · D-5</text>
+        <path class="ln" d="M282 118h166"></path><polygon class="ah" points="448,114 454,118 448,122"></polygon>
+        <rect class="b ok" x="454" y="96" width="138" height="44" rx="10"></rect>
+        <text class="st" x="523" y="116" text-anchor="middle">Class locked</text>
+        <text class="sd" x="523" y="130" text-anchor="middle">cannot be re-committed</text>
+        <text class="sl" x="454" y="34">REVIEW-ONLY</text>
+        <text class="sd" x="454" y="50">D-4 seam · D-5 drift</text>
+        <text class="sd" x="454" y="64">D-6 verify-before-asserting</text>
+      </svg>
+    </div>
+
+    <h3 id="live-guards">Live guards (enforced now)</h3>
+    <ul>
+      <li><strong>D-1 (BLOCK)</strong> — a staged <code>.py</code> adding <code>pd.read_csv(</code> / <code>pd.read_excel(</code> outside
+        <code>services/runtime/csv_io.py</code> is blocked (escape: <code># guardrail-ignore: &lt;reason&gt;</code> for a
+        genuinely fixed-format non-upload reader). <em>Verified: a probe file with a raw
+        <code>pd.read_csv</code> is rejected (exit 1); the ignore-comment passes.</em></li>
+      <li><strong>D-2 (WARN)</strong> — a staged file adding a module-level <code>…store… = Store(</code> without
+        <code>store_with_retry</code> warns.</li>
+      <li><strong>D-1 contract test</strong> — <code>services/tests/test_csv_io_unify.py</code> drives the REAL run readers
+        (<code>load_download_frame</code> / <code>api_fetch</code>), not the dry-run reader, on UTF-16/TAB + UTF-8/<code>;</code>.</li>
+      <li><strong>D-1 sweep test</strong> — <code>services/tests/test_csv_io_sweep.py</code> drives the migrated
+        tax-domain + picker readers (<code>preview._detect_excel_header</code>,
+        <code>TaxTransformer._read_excel_fast</code>, <code>BiTransformer._load_file</code>) and asserts each yields
+        the SAME columns as a direct pandas read on a real fixture (no lost behavior).</li>
+    </ul>
+
+    <h3 id="swept-readers">Swept (2026-06-17 — all uploaded-file readers now route through <code>csv_io</code>)</h3>
+    <p>The pre-existing raw readers below were migrated to <code>read_csv_robust</code> / <code>read_excel_robust</code>:</p>
+    <ul>
+      <li><code>services/runtime/preview.py</code> <code>_detect_excel_header</code> → <code>read_excel_robust(header=None)</code>
+        (raw-grid read; the CQT-aware detector still places columns itself).</li>
+      <li><code>services/domain/tax_reconciliation/transformers/tax_transformer.py</code> <code>_read_excel_fast</code>
+        → <code>read_excel_robust(header=…, skiprows=…)</code> (forwards the CQT-spec <code>header=None,
+        skiprows=5</code>; the caller is the header authority).</li>
+      <li><code>services/domain/tax_reconciliation/transformers/bi_transformer.py</code> <code>_load_file</code>
+        → <code>read_csv_robust(encoding=…, sep=…)</code> — the domain's CONFIGURED UTF-16/TAB format is
+        passed as an EXPLICIT override (honored exactly, not re-detected). <code>read_csv_robust</code>
+        gained optional <code>encoding</code>/<code>sep</code>, <code>read_excel_robust</code> gained <code>header</code>/<code>skiprows</code>, so a
+        caller that knows its format routes through the shared reader without re-guessing.</li>
+    </ul>
+
+    <h3 id="ignored-d1">Genuinely-ignored D-1 instances (NOT upload paths — <code># guardrail-ignore</code>)</h3>
+    <ul>
+      <li><code>services/runtime/perf/backend.py:42,54</code> — a pandas-vs-polars BENCHMARK selector over
+        fixed local perf fixtures (not untrusted uploads); <code>csv_io</code> is pandas-only, so routing
+        there would defeat the polars arm the bench exists to measure. Marked
+        <code># guardrail-ignore: perf bench, fixed local fixtures (not an upload path)</code> by design.</li>
+    </ul>
+
+    <h3 id="review-only-rules">Review-only rules (no clean grep — enforced in §5)</h3>
+    <p>D-2 "no unbounded raw connect" (per-call closed fallbacks like <code>session_vault</code>/<code>migrate</code>
+    are fine; the rule targets unbounded/un-pooled), D-4 anti-mock-seam, D-5 BE/FE drift,
+    D-6 verify-before-asserting.</p>
+  </section>
+
+</div>
+</body>
+</html>

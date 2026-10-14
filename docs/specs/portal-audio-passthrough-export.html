@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portal audio pass-through — tải file audio từ portal và xuất ra nguyên trạng</title>
+<style>
+  :root{--bg:#fff;--fg:#1d1d1f;--muted:#6e6e73;--line:#e5e5ea;--card:#f5f5f7;--accent:#0071e3;--ok:#1d8e3a;--warn:#b25000;--err:#c1121f;--code:#f5f5f7;}
+  @media (prefers-color-scheme:dark){:root{--bg:#000;--fg:#f5f5f7;--muted:#98989d;--line:#2c2c2e;--card:#1c1c1e;--accent:#2997ff;--ok:#30d158;--warn:#ff9f0a;--err:#ff453a;--code:#1c1c1e;}}
+  *{box-sizing:border-box}
+  body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--fg);line-height:1.6;margin:0;padding:0 24px;-webkit-font-smoothing:antialiased;}
+  .wrap{max-width:920px;margin:0 auto;padding:56px 0 120px;}
+  h1{font-size:38px;letter-spacing:-.02em;font-weight:700;margin:0 0 8px;}
+  .sub{color:var(--muted);font-size:19px;margin:0 0 40px;}
+  h2{font-size:26px;font-weight:650;margin:52px 0 16px;padding-top:16px;border-top:1px solid var(--line);}
+  h3{font-size:19px;font-weight:600;margin:30px 0 10px;}
+  p,li{font-size:16.5px}
+  code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:13.5px;background:var(--code);padding:2px 6px;border-radius:6px;}
+  pre{background:var(--code);padding:16px 18px;border-radius:12px;overflow:auto;font-size:13px;line-height:1.5;}
+  pre code{background:none;padding:0;}
+  .card{background:var(--card);border-radius:16px;padding:20px 24px;margin:16px 0;}
+  table{border-collapse:collapse;width:100%;margin:16px 0;font-size:15px;}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top;}
+  th{font-weight:600;color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:.04em;}
+  .gate{border-left:3px solid var(--accent);padding:4px 16px;margin:14px 0;color:var(--muted);font-size:14.5px;}
+  ul.tight li{margin:4px 0;}
+  .tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:20px;}
+  .ok{background:rgba(48,209,88,.16);color:var(--ok);} .warn{background:rgba(255,159,10,.16);color:var(--warn);} .err{background:rgba(255,69,58,.16);color:var(--err);}
+  .p1{background:rgba(178,80,0,.16);color:var(--warn);} .p2{background:rgba(0,113,227,.14);color:var(--accent);} .p3{background:rgba(110,110,115,.14);color:var(--muted);}
+  .meta{font-size:13.5px;color:var(--muted);}
+  /* flow diagram */
+  .flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:0;margin:16px 0;}
+  .fnode{flex:1 1 0;min-width:130px;background:var(--code);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px;}
+  .fnode .t{font-weight:600;display:block;margin-bottom:2px;}
+  .fnode .d{color:var(--muted);font-size:12px;}
+  .fnode.bad{border-color:var(--err);} .fnode.good{border-color:var(--ok);} .fnode.act{border-color:var(--accent);}
+  .farrow{align-self:center;color:var(--muted);font-size:20px;padding:0 10px;flex:0 0 auto;}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;margin:12px 0;font-size:12px;color:var(--muted);}
+  .legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:middle;}
+  .legend .l-ok::before{background:var(--ok);} .legend .l-err::before{background:var(--err);} .legend .l-accent::before{background:var(--accent);}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Portal binary pass-through</h1>
+<p class="sub">Tải file <strong>không phải bảng</strong> (audio, ảnh, pptx, wav...) từ portal (record → replay → download) rồi <strong>xuất ra nguyên trạng</strong> qua report — KHÔNG ép thành bảng, KHÔNG xử lý nội dung. Audio là use case dẫn dắt; thiết kế generic cho mọi định dạng non-tabular. Multi-file là hướng mở rộng ngoài scope.</p>
+<p class="meta">Spec slug <code>portal-audio-passthrough-export</code> · Owner <code>110199</code> · Born 2026-09-07 · Status: <span class="tag warn">DRAFT — chờ approve Requirements · Design · Tasks</span></p>
+
+<h2 id="changelog">Changelog</h2>
+<table><thead><tr><th>Date</th><th>Change</th></tr></thead><tbody>
+<tr><td>2026-09-07</td><td>Spec created sau khi trace 3 luồng file (portal/upload/report). User chốt scope <strong>A — pass-through</strong> (chỉ tải audio ra, chưa làm luồng xử lý).</td></tr>
+<tr><td>2026-09-07</td><td>OQ update: Q-1 cap = 512 MB; Q-2 <strong>CHỈ portal recording</strong> (không đụng user upload); Q-3 chuyển thành <strong>BLOCKED</strong> cho tới khi có technology-validation evidence. Scope siết portal-only → D-4 (FE upload accept) gỡ khỏi scope.</td></tr>
+<tr><td>2026-09-07</td><td>Design refined sau thảo luận: (1) <strong>binary = phần bù của bảng+document</strong>, KHÔNG phải allowlist audio — mọi thứ không phải table/document (audio, png, jpg, pptx, wav...) → pass-through. (2) Điểm chặn = ngay sau khi lưu artifact, trước <code>load_download_frame</code> trong <code>recording_fetch</code>. (3) Report = nhánh pass-through (Cách 2) để có deliverable format hoá + mở rộng <strong>multi-file</strong> sau này.</td></tr>
+<tr><td>2026-09-07</td><td>Thêm R-6 + D-5: <strong>UI edit surface cho binary deliverable</strong>. Report KHÔNG convert binary sang định dạng khác. Trên UI: dropdown <em>định dạng đầu ra</em> + <em>loại (inline/download)</em> KHÓA (mặc định = gốc / download); chỉ <em>tên file</em> sửa được, đuôi khóa theo file gốc.</td></tr>
+<tr><td>2026-09-07</td><td>Khóa 3 điểm sau Q&A: (1) <code>BinaryRef</code> là <strong>tham chiếu by-design</strong> (như <code>TableRef</code>) — trần Temporal ~2 MB + chống OOM, KHÔNG inline bytes. (2) Binary path <strong>KHÔNG giải nén zip</strong>; zip chỉ unwrap ở table path (reuse <code>_intake_archive.expand_zip_single</code> + cap có sẵn) → tránh vượt ngưỡng. (3) Download qua <strong>presigned URL (302)</strong> thẳng từ MinIO, không nạp RAM API pod.</td></tr>
+<tr><td>2026-09-07</td><td>Thêm §Scope note: requirement hiện tại binary CHỈ giữ nguyên trạng (không parse). Bài toán xử lý binary (audio→transcribe, image→OCR/vision...) là <strong>tương lai</strong> — khi đó mới thêm bước parse binary, KHÔNG thuộc spec này.</td></tr>
+<tr><td>2026-09-07</td><td>Review generic-tier [P1]: GIỮ <code>classify_content</code> fail-loud (không nới contract chung ảnh hưởng luồng bảng/intake). Quyết định "binary = cái classifier từ chối" **khu trú ở tầng passthrough** (recording-fetch): classify OK→parse; <code>OperationError</code>→binary. R-1/R-4/D-1/D-2 cập nhật theo. Thêm [P2] verify: content-kind gate interpreter, media_type động cho attachment, vị trí edit-surface.</td></tr>
+<tr><td>2026-09-07</td><td>Review trước approval: đồng bộ T1/Verification với classifier fail-loud; bổ sung contract <code>BinaryRef</code> xuyên schema → fetch → interpreter → report → materialize và trial parity; thu scope về single-file; xác định đúng UI surface <code>ReportOutputPicker</code>; khóa gate technology validation và code-health config.</td></tr>
+<tr><td>2026-09-07</td><td>Q-3 verified bằng Context7: <code>/boto/boto3</code>, <code>/boto/botocore</code>, <code>/python/cpython/v3.13.9</code>. Chốt Python 3.12 dùng <code>mimetypes.guess_type</code>; S3 download dùng presigned <code>get_object</code> với response-header overrides, không copy/re-upload bytes. Design gate được mở lại.</td></tr>
+</tbody></table>
+
+<h2 id="context">Context</h2>
+<p>User cần một team: agent lái browser tải file <strong>audio</strong> từ portal, rồi kết quả run cho phép tải file audio đó về nguyên trạng. Đây là biến thể của <code>browser-download-agent.html</code> — nhưng spec đó biến download thành <strong>DataFrame (table)</strong>. Audio không thể (và không cần) parse thành bảng.</p>
+
+<div class="card">
+<h3 style="margin-top:0">Đã có sẵn (KHÔNG dựng lại)</h3>
+<ul class="tight">
+<li><strong>Capture + replay + download</strong>: <code>replay_engine.py::_process_download</code> đã stream file portal xuất ra về MinIO nguyên trạng (<code>download.suggested_filename</code>, <code>content_type="application/octet-stream"</code>) — <strong>không có allowlist</strong>, nên audio tải về đã chạy ở tầng capture.</li>
+<li><strong>Artifact downloadable</strong>: <code>GET /artifacts/{id}/download</code> (<code>routes_runs_views.py</code>) trả <code>FileResponse</code> với <code>content_type</code> từ artifact row (fallback <code>mimetypes.guess_type</code>).</li>
+<li><strong>Delivery boundary</strong>: <code>report_delivery/materialize.py::materialize_rendered_deliveries</code> → <code>store.add_artifact(...)</code> tạo run artifact tải được.</li>
+</ul>
+</div>
+
+<div class="card">
+<h3 style="margin-top:0">Điểm gãy hiện tại (3) — vì sao audio chưa chạy end-to-end</h3>
+<div class="flow">
+  <div class="fnode good"><span class="t">1 · Portal capture</span><span class="d">replay_engine._process_download → MinIO (octet-stream). OK, không chặn audio.</span></div>
+  <div class="farrow">→</div>
+  <div class="fnode bad"><span class="t">2 · fetch op</span><span class="d">operations/fetch.py: accepted_content_kinds = {table, document}. Không có <em>binary</em> → audio không có đường đi.</span></div>
+  <div class="farrow">→</div>
+  <div class="fnode bad"><span class="t">3 · parse download</span><span class="d">artifact_data._kind_for + content_formats.classify_content: audio suffix/MIME không thuộc allowlist → OperationError (fail-closed).</span></div>
+  <div class="farrow">→</div>
+  <div class="fnode bad"><span class="t">4 · report/export</span><span class="d">report_delivery/capabilities.py: chỉ 7 format text/bảng. Không có channel xuất artifact nguyên trạng.</span></div>
+</div>
+<div class="legend"><span class="l-ok">OK</span><span class="l-err">Chặn audio</span></div>
+</div>
+
+<div class="card">
+<h3 style="margin-top:0">⚠️ Scope note — binary chỉ pass-through (KHÔNG parse)</h3>
+<p>Với requirement HIỆN TẠI, data binary <strong>chỉ được giữ nguyên trạng</strong> (chuyền key/tham chiếu → xuất ra đúng file gốc). Hệ thống KHÔNG mở/đọc nội dung file nhị phân.</p>
+<p>Nếu TƯƠNG LAI phát triển các bài toán xử lý binary — vd <strong>audio → transcribe</strong> (speech-to-text), <strong>image → OCR / vision</strong>, video → trích khung hình... — thì lúc đó mới cần thêm <strong>bước parse binary</strong> (một Tool/op mới biến <code>BinaryRef</code> → text/table/document rồi mới chạy tiếp). Bước parse đó <strong>KHÔNG thuộc spec này</strong>; spec này chỉ dựng đường ống pass-through generic để về sau cắm thêm bước xử lý vào giữa mà không phải làm lại.</p>
+</div>
+
+<h2 id="requirements">Requirements</h2>
+<div class="gate">Approval gate — Requirements. Cần user approve trước khi sang Design/implement.</div>
+<table><thead><tr><th>ID</th><th>Requirement</th><th>Acceptance</th></tr></thead><tbody>
+<tr><td><strong>R-1</strong></td><td><strong>Binary = phần bù của bảng + document</strong> (không allowlist per-format), quyết định <strong>KHU TRÚ ở tầng passthrough</strong> — KHÔNG nới lỏng classifier dùng chung.</td><td><code>classify_content</code> giữ nguyên hành vi (nhận table/document, <strong>raise</strong> cái lạ — fail-loud cho luồng bảng/intake). Ở luồng download-passthrough: thử classify → table (<code>.csv .tsv .xlsx .xls .json .zip</code>) / document (<code>.pdf .docx .html .md</code>) thì đi luồng cũ; <strong>classify raise (không nhận diện)</strong> → coi là <code>binary</code> (audio, png, pptx, wav...). Không liệt kê đuôi audio, cũng không đổi contract chung.</td></tr>
+<tr><td><strong>R-2</strong></td><td><strong>Chặn ép-bảng ngay sau khi lưu artifact</strong>: download non-tabular giữ nguyên là artifact, không qua <code>load_download_frame</code>.</td><td>Ở <code>recording_fetch.resolve_browser_recording_fetch_data</code>: nếu download là shape <code>binary</code> → KHÔNG gọi <code>load_download_frame</code> (tránh raise "unknown type" làm fail run); thay vào đó trả <code>BinaryRef</code> (artifact_id/key + filename + content_type + size). <code>fetch.py</code> accepted_content_kinds thêm <code>binary</code>, pass-through ref (giống TableRef/document).</td></tr>
+<tr><td><strong>R-3</strong></td><td><strong>Report pass-through</strong> (Cách 2): report xuất một binary input như một deliverable, giữ nguyên bytes + MIME, KHÔNG render.</td><td><code>report</code> nhận <code>BinaryRef</code> qua content-kind contract rõ ràng; capability <code>attachment</code> chỉ cho channel <code>download</code>; materialization tham chiếu object đã có thay vì tải/re-upload bytes. Nhánh render bảng/pdf/xlsx giữ nguyên. <strong>Multi-file nằm ngoài scope</strong>; không tuyên bố hỗ trợ khi recording-fetch hiện chỉ chọn một download.</td></tr>
+<tr><td><strong>R-4</strong></td><td>Size cap enforced; filename sanitized. <strong>Fail-loud của classifier chung KHÔNG bị nới</strong>.</td><td>File vượt cap 512 MB → lỗi rõ ràng, actionable. Filename qua <code>Path(name).name</code> + reject traversal. <code>classify_content</code>/<code>_kind_for</code> vẫn raise cho luồng bảng/intake (guard silent-wrong nguyên vẹn); "cái lạ → binary" CHỈ áp ở tầng passthrough (bắt <code>OperationError</code> tại đó), không phải ở classifier.</td></tr>
+<tr><td><strong>R-5</strong></td><td><strong>Config tập trung</strong> (code-health: no scattered config).</td><td>Size cap khai trong <code>Settings</code> (<code>services/api/config.py</code>) — <code>doc_limit_binary_bytes = 512MB</code>, không <code>os.getenv</code> rải rác.</td></tr>
+<tr><td><strong>R-6</strong></td><td><strong>UI edit surface cho binary deliverable</strong>: report KHÔNG convert binary; user chỉ sửa được tên file.</td><td>Khi deliverable là binary/attachment: dropdown <em>định dạng đầu ra</em> KHÓA (= định dạng gốc), <em>loại đầu ra</em> KHÓA = <code>download</code> (không cho inline). Ô <em>tên file</em> mở nhưng <strong>đuôi khóa theo file gốc</strong> (đổi <code>abc.mp3</code>→<code>abc.pdf</code> bị chặn). Bảng/document giữ nguyên cả 3 ô mở như cũ.</td></tr>
+</tbody></table>
+
+<h2 id="design">Design</h2>
+<div class="gate">Implementation status — User đã approve Requirements/Design/Tasks. T1–T4 đã implement; T5 đang bị chặn bởi môi trường local không có kind/kubectl/helm/docker và không có PostgreSQL test DSN.</div>
+
+<h3>D-1 · Ingestion — GIỮ <code>classify_content</code> fail-loud (R-1, R-4, R-5) · component Harness: <em>Context</em></h3>
+<p><strong>KHÔNG</strong> đổi <code>classify_content</code> thành fail-open (bản trước đề xuất "raise → binary" bị review [P1] loại: nó nới contract chung → luồng bảng/intake mất guard silent-wrong, và chỉ 1/nhiều consumer được wire). <code>classify_content</code> + <code>_kind_for</code> <strong>giữ nguyên</strong>: nhận table/document, <strong>raise</strong> cái lạ.</p>
+<p>Quyết định binary được <strong>khu trú ở tầng passthrough</strong> (xem D-2): "binary = cái mà classifier từ chối". Cần một helper nhỏ, generic, ví dụ <code>content_formats.classify_or_binary(filename, content_type)</code> → trả descriptor table/document nếu nhận diện, ngược lại trả một <code>ContentFormat(id="binary", shape="binary", limits=ContentLimits(settings.doc_limit_binary_bytes))</code>. Helper này <strong>chỉ</strong> được luồng passthrough gọi; các consumer bảng/intake tiếp tục gọi <code>classify_content</code> (fail-loud) như cũ — không đổi hành vi của chúng.</p>
+<p>Size cap phải đi qua <code>Settings</code>, không gọi <code>os.getenv</code> rải rác. Vì <code>services/api/config.py</code> hiện vượt guardrail 500 LOC, implementation phải đặt field trong module config đã/được tách đúng ownership rồi re-export qua <code>settings</code>; không được tăng thêm monolith. Giá trị mặc định: <code>512 * 1024 * 1024</code> (Q-1). MIME giữ theo file gốc, hoặc <code>mimetypes.guess_type(filename)</code> khi object chỉ có octet-stream.</p>
+
+<h3>D-2 · Chặn ép-bảng — <code>BinaryRef</code> pass-through (R-2) · component Harness: <em>Orchestration</em></h3>
+<p><code>services/runtime/specs/artifact_data.py</code>: thêm canonical <code>BinaryRef</code> JSON-safe với discriminator <code>content_kind="binary"</code> và các field <code>artifact_id</code>, <code>uri/minio_key</code>, <code>filename</code>, <code>content_type</code>, <code>size_bytes</code>; thêm <code>is_binary_ref</code> + <code>load_download_blob</code> chỉ resolve metadata, KHÔNG đọc/parse bytes. Trong <code>activities/recording_fetch.resolve_browser_recording_fetch_data</code>, dùng <code>classify_or_binary</code>: table/document đi <code>load_download_frame</code> như cũ; binary đi <code>load_download_blob</code>. <code>ai/trial_recording._test_run_fetch_data</code> bắt buộc dùng cùng shared resolver để trial và production không drift.</p>
+<p><code>operations/fetch.py</code> pass-through <code>BinaryRef</code> và khai <code>accepted_content_kinds</code> gồm <code>binary</code>. <code>specs/content_input_bindings.require_accepted_content</code> phải nhận diện generic content kind (table/document/binary/structured_data) rồi fail-loud nếu consumer không khai nhận; không thêm một check binary one-off. JSON Schema cập nhật <code>params_fetch.content_kind</code> và các output/input shape liên quan để <code>binary</code> không bị reject trước runtime.</p>
+<p><strong>BinaryRef là tham chiếu by-design</strong> (khớp pattern <code>TableRef</code>): chỉ mang key + filename + content_type + size, <strong>KHÔNG</strong> inline bytes. Lý do cứng: (a) payload Temporal trần ~2 MB — nhét bytes file lớn vào là vỡ; (b) chống OOM khi truyền giữa các op. Bytes nằm yên trong MinIO; chỉ tới bước download mới đọc thật (qua link, D-3).</p>
+<p><strong>Zip giữ nguyên contract table hiện tại</strong>: <code>classify_content</code> nhận <code>.zip</code> là table nên recording-fetch tiếp tục gọi <code>load_download_frame</code> và reuse <code>_intake_archive.expand_zip_single</code> cùng các cap có sẵn (<code>ZIP_MAX_TOTAL_UNCOMPRESSED=256MB</code>, <code>ZIP_MAX_DIRECTORY_ENTRIES=200</code>, portal <code>_PORTAL_ZIP_MEMBER_MAX=1GiB</code>). Binary path không giải nén; chỉ định dạng mà classifier không nhận mới đi <code>BinaryRef</code>. Không đổi semantics ZIP trong spec này và không mint parser mới.</p>
+
+<h3>D-3 · Report pass-through — capability <code>attachment</code> (R-3, Cách 2) · component Harness: <em>Report</em></h3>
+<p><code>operations/report.py</code> khai nhận <code>binary</code> và dispatch <strong>trước</strong> <code>resolve_report_input</code>: table/structured-data tiếp tục qua <code>CanonicalReport → render_delivery</code>; <code>BinaryRef</code> chỉ chấp nhận đúng một deliverable <code>{channel:"download", format:"attachment"}</code> rồi tạo một pass-through delivery/ref, không dựng DataFrame và không gọi renderer. <code>operation_kinds.schema.json</code>, capability registry và report-output validation cùng nhận <code>attachment</code>; mọi combination khác fail-loud.</p>
+<p><code>materialize.py</code> xử lý hai contract phân biệt: rendered delivery có bytes thì upload như cũ; attachment delivery có <code>BinaryRef</code> thì đăng ký run artifact trỏ tới cùng object key, giữ <code>content_type</code>/<code>size_bytes</code>, không đọc hoặc re-upload bytes. Filename output gồm stem user sửa + suffix nguồn đã canonicalize. Contract phải ghi rõ source suffix là authority; server reject suffix khác, traversal, hidden/empty name và duplicate logical name.</p>
+<p><strong>Download qua presigned link</strong>: <code>routes_runs_views.download_artifact</code>/<code>get_artifact_download_url</code> ký <code>get_object</code> bằng client S3 hiện có. Theo Boto3, <code>generate_presigned_url</code> nhận <code>Params</code> của client method; với GetObject, truyền thêm <code>ResponseContentType=BinaryRef.content_type</code> và <code>ResponseContentDisposition="attachment; filename=..."</code>. Như vậy client tải THẲNG từ MinIO với MIME/tên logic đúng mà không copy object, không re-upload và không nạp bytes vào RAM API pod. Tên đưa vào header phải qua sanitizer và encoder phù hợp; object key/bytes giữ nguyên.</p>
+<p class="meta">Lưu ý boundary (review-quality §5.3): <code>BinaryRef.content_type</code> (producer) ↔ <code>add_artifact.content_type</code> ↔ <code>FileResponse.media_type</code> / presigned object ContentType (consumer, <code>routes_runs_views</code>) phải khớp field-by-field — trace 1 file E2E qua cả 3. Fallback <code>obj["Body"].read()</code> (khi presign lỗi) nạp cả bytes vào RAM — với file rất lớn là rủi ro; ghi techdebt nếu chạm.</p>
+
+<h3>D-4 · <span class="tag p3">OUT OF SCOPE</span> FE upload accept</h3>
+<p>Gỡ khỏi scope: Q-2 chốt <strong>chỉ portal recording</strong>. Portal download không đi qua <code>accept=</code> của input upload nên không cần đổi FE. Nếu sau này cần upload audio thủ công → mở spec riêng cho intake/<code>/uploads</code> allowlist.</p>
+
+<h3>D-5 · UI edit surface cho binary deliverable (R-6) · component Harness: <em>Report / edit surface</em></h3>
+<p>Surface đúng là shared <code>pages-next/teamCreation/ReportOutputPicker.tsx</code>, được mount qua <code>OpChainEditorCore</code> và adapter hiện có. Khi <code>format == "attachment"</code> (binary):</p>
+<ul class="tight">
+<li><strong>Dropdown "định dạng đầu ra"</strong> → KHÓA (disabled), hiển thị định dạng gốc của file (vd "MP3", "PNG"). Không liệt kê pdf/xlsx/csv vì không convert được.</li>
+<li><strong>"Loại đầu ra" (inline/download)</strong> → KHÓA = <code>download</code>. Capability <code>attachment</code> chỉ khai <code>channels={"download"}</code> nên <code>normalize_deliverables</code> đã reject inline ở BE (fail-loud); UI khóa để nhất quán.</li>
+<li><strong>Ô "tên file"</strong> → mở để sửa phần tên; <strong>đuôi khóa</strong> theo file gốc. <code>_safe_filename</code> (capabilities.py) cần điều chỉnh: với <code>attachment</code>, extension = đuôi gốc của <code>BinaryRef</code> (không phải <code>capability.extension</code> cố định) → chặn đổi đuôi.</li>
+</ul>
+<p class="meta">Consistency (teams-wizard-architecture INV-2): giữ một shared edit surface; rule attachment nằm trong <code>ReportOutputPicker</code> dùng chung, không mint editor mới. API capability phải cung cấp metadata đủ để UI render label định dạng gốc và trạng thái locked. Bảng/document giữ hành vi hiện tại. Test bao phủ disabled format/channel, suffix lock, add/remove behavior, a11y và cân bằng i18n <code>en</code>/<code>vi</code>.</p>
+
+<h2 id="tasks">Tasks</h2>
+<div class="gate">Approval gate — Tasks. §Design + §Tasks hoàn thiện song song với code (working-model §2).</div>
+<table><thead><tr><th>#</th><th>Task</th><th>Dep</th><th>Sev</th></tr></thead><tbody>
+<tr><td>T0</td><td><strong>DONE trong planning.</strong> Context7 verified <code>/boto/boto3</code>, <code>/boto/botocore</code>, <code>/python/cpython/v3.13.9</code>: dùng <code>mimetypes.guess_type</code> cho Python 3.12; dùng presigned <code>get_object</code> Params để override response MIME/disposition. PyPI chính thức ghi latest stable tại thời điểm verify là <code>boto3 1.43.89</code>, trong khi repo chỉ khai floor <code>boto3&gt;=1.35</code>; implementation phải chốt reproducible range phù hợp và chạy regression với MinIO/checksum config hiện có, không nâng mù.</td><td>—</td><td><span class="tag ok">DONE</span></td></tr>
+<tr><td>T1</td><td><strong>IMPLEMENTED.</strong> Giữ nguyên <code>classify_content</code> fail-loud; thêm helper passthrough <code>classify_or_binary</code>, test contract và binary size limit 512 MB trong config module đúng ownership.</td><td>T0</td><td><span class="tag ok">DONE</span></td></tr>
+<tr><td>T2</td><td><strong>IMPLEMENTED.</strong> Tạo canonical <code>BinaryRef</code>/<code>is_binary_ref</code>/<code>load_download_blob</code>; shared resolver cho production/trial; cập nhật fetch pass-through, generic content-kind gate, JSON Schema và regression tests.</td><td>T1</td><td><span class="tag ok">DONE</span></td></tr>
+<tr><td>T3</td><td><strong>IMPLEMENTED.</strong> Report dispatch <code>BinaryRef</code> trước renderer; attachment materialize by-reference; MIME/size/filename được giữ và validate. Senior-review fix còn đối chiếu <code>artifact_id</code> với object key để chặn forged reference.</td><td>T2</td><td><span class="tag ok">DONE</span></td></tr>
+<tr><td>T4</td><td><strong>IMPLEMENTED.</strong> Shared <code>ReportOutputPicker</code> khóa format/channel, chỉ sửa stem và giữ suffix nguồn; có test UI/a11y/add-remove/API mapping/i18n. Senior-review fix loại suffix renderer cũ khi chuyển sang attachment và sửa nhãn Việt.</td><td>T3</td><td><span class="tag ok">DONE</span></td></tr>
+<tr><td>T5</td><td><strong>ENVIRONMENT BLOCKED.</strong> E2E yêu cầu redeploy trên kind + PostgreSQL; máy hiện tại không có <code>kind</code>, <code>kubectl</code>, <code>helm</code>, <code>docker</code> trong PATH và không có <code>AGENTOPS_TEST_PG_URL</code>. Không hạ xuống SQLite theo repo rule.</td><td>T2,T3,T4</td><td><span class="tag warn">BLOCKED</span></td></tr>
+<tr><td>T6</td><td><strong>PARTIAL.</strong> Senior review đã chạy và mọi finding trong scope đã patch; static AST/schema/i18n parity, BinaryRef smoke và diff check pass; changed-file strong-secret scan pass. Full pytest bị PG harness chặn; FE Vitest chưa chạy vì dependency install không hoàn tất; không commit/push.</td><td>T1–T5</td><td><span class="tag warn">PARTIAL</span></td></tr>
+</tbody></table>
+
+<h2 id="verification">Verification</h2>
+<ul class="tight">
+<li>Ingestion: <code>classify_content("x.mp3")</code> và <code>classify_content("x.foo")</code> đều giữ fail-loud; <code>classify_or_binary(...)</code> tại passthrough trả shape <code>binary</code>; file &gt; cap → lỗi actionable.</li>
+<li>Bridge: một MinIO audio object → <code>BinaryRef</code> đúng key/MIME/size trong <code>fetch_data[op_id]</code>, không parse.</li>
+<li>Contract: JSON Schema chấp nhận binary fetch + attachment report; generic interpreter cho binary đi vào report nhưng fail-loud nếu đi vào operation không khai nhận.</li>
+<li>Trial parity: cùng download metadata tạo cùng <code>BinaryRef</code> shape ở production recording-fetch và trial-recording.</li>
+<li>Export: delivery <code>attachment</code> → run artifact trỏ cùng object, không render/re-upload; bytes tải về == bytes portal xuất; filename/suffix và <code>Content-Type</code> đúng nguồn.</li>
+<li>E2E kind: record→replay→download(audio)→report(attachment)→<code>GET /artifacts/{id}/download</code> trả đúng file.</li>
+</ul>
+
+<h2 id="open-questions">Open Questions</h2>
+<table><thead><tr><th>ID</th><th>Question</th><th>Decision</th></tr></thead><tbody>
+<tr><td>Q-1</td><td>Size cap cho binary/audio?</td><td><span class="tag ok">RESOLVED</span> 512 MB (<code>doc_limit_binary_bytes</code>).</td></tr>
+<tr><td>Q-2</td><td>Chỉ portal recording, hay cả user upload?</td><td><span class="tag ok">RESOLVED</span> CHỈ portal recording. Upload audio ngoài scope spec này.</td></tr>
+<tr><td>Q-3</td><td>Technology validation cho <code>mimetypes</code> và boto3/S3 presigned download.</td><td><span class="tag ok">RESOLVED</span> Context7: Python 3.13 mới thêm <code>guess_file_type</code>; baseline Python 3.12 dùng <code>mimetypes.guess_type(filename, strict=True)</code>, ưu tiên MIME gốc và fallback <code>application/octet-stream</code> khi trả <code>None</code>. Boto3 dùng <code>generate_presigned_url("get_object", Params=...)</code>; response headers được đặt qua GetObject Params, không cần đọc/copy bytes. Latest stable đối chiếu PyPI: <code>1.43.89</code> (repo hiện <code>&gt;=1.35</code>).</td></tr>
+<tr><td>Q-4</td><td>Có cần allowlist audio không?</td><td><span class="tag ok">RESOLVED</span> Không. Binary là phần bù tại riêng passthrough boundary; test dùng MP3/PNG/PPTX/unknown suffix làm mẫu, không biến mẫu thành production allowlist.</td></tr>
+<tr><td>Q-5</td><td>Multi-file trong một recording-fetch?</td><td><span class="tag ok">RESOLVED</span> Ngoài scope. Spec này xử lý đúng một download như hành vi hiện tại; multi-file cần spec riêng xác định mapping, ordering và collision semantics.</td></tr>
+</tbody></table>
+
+<h2 id="references">References</h2>
+<ul class="tight">
+<li>Sibling spec: <code>docs/specs/browser-download-agent.html</code> (download→DataFrame; audio là nhánh binary song song)</li>
+<li>Ingestion: <code>services/runtime/content_formats.py</code>, <code>services/runtime/specs/artifact_data.py</code> (<code>_kind_for</code>, <code>load_download_frame</code>)</li>
+<li>Op: <code>services/runtime/operations/fetch.py</code>; Capture: <code>services/runtime/replay_engine.py::_process_download</code></li>
+<li>Interpreter/schema/trial: <code>services/runtime/specs/content_input_bindings.py</code>, <code>services/runtime/specs/schemas/operation_kinds.schema.json</code>, <code>services/runtime/ai/trial_recording.py</code></li>
+<li>Export: <code>services/runtime/report_delivery/{capabilities,renderers,materialize}.py</code>; Download: <code>services/api/routes_runs_views.py</code></li>
+<li>UI: <code>services/ui/src/pages-next/teamCreation/ReportOutputPicker.tsx</code> mounted by shared <code>OpChainEditorCore.tsx</code></li>
+<li>Config: <code>services/api/config.py</code> facade + config module đúng ownership sau khi tách theo code-health guardrail</li>
+<li>Context7 evidence: <code>/boto/boto3</code> — S3 presigned URL guide; <code>/boto/botocore</code> — S3 operation model; <code>/python/cpython/v3.13.9</code> — <code>mimetypes</code> API/version history.</li>
+<li>Official references: <a href="https://boto3.amazonaws.com/v1/documentation/api/latest/guide/s3-presigned-urls.html">Boto3 presigned URLs</a>; <a href="https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/s3/client/get_object.html">S3 GetObject</a>; <a href="https://pypi.org/project/boto3/">Boto3 releases on PyPI</a>; <a href="https://docs.python.org/3/library/mimetypes.html">Python mimetypes</a>.</li>
+</ul>
+
+<h2 id="reviewer-log">Reviewer Log</h2>
+<p class="meta">Append-only. Mỗi pass review thêm một mục <code>Pass N — YYYY-MM-DD</code>, không overwrite.</p>
+<h3>Pass 1 — 2026-09-07</h3>
+<p>Verdict: <span class="tag warn">REQUEST CHANGES → PATCHED IN SPEC</span>. Đã sửa các finding P1/P2 về classifier contradiction, binary boundary shape, trial parity, schema coverage, multi-file overclaim, UI surface, technology gate và config file-size guardrail. Spec vẫn DRAFT; chưa có approval và chưa được phép implement cho tới khi T0 hoàn tất.</p>
+<h3>Pass 2 — 2026-09-07</h3>
+<p>Verdict: <span class="tag ok">Q-3 VERIFIED</span>. Context7 đã khả dụng và được gọi theo đúng resolve-library-id → query-docs. T0 hoàn tất; Design không còn blocked bởi technology freshness. Điều chỉnh D-3 để presign GetObject với response MIME/disposition thay vì copy/re-upload object. Spec vẫn DRAFT và chờ human approve Requirements, Design, Tasks.</p>
+<h3>Pass 3 — 2026-09-07</h3>
+<p>Verdict: <span class="tag warn">IMPLEMENTED; E2E ENVIRONMENT BLOCKED</span>. User đã approve và T1–T4 đã được triển khai. Senior review phát hiện hai P1 (BinaryRef chưa đối chiếu artifact↔key; chuyển rendered format sang attachment giữ suffix cũ) và hai P2 (nhãn Việt lỗi encoding; nguồn không suffix thiếu nhãn localized); cả bốn đã patch và có regression coverage tương ứng. Static AST/schema/i18n parity, BinaryRef smoke, <code>git diff --check</code> và changed-file strong-secret scan đều pass. T5/full regression chưa được tuyên bố pass vì máy không có kind toolchain/PostgreSQL DSN; Vitest chưa khả dụng do <code>npm ci</code> không hoàn tất.</p>
+
+</div>
+</body>
+</html>

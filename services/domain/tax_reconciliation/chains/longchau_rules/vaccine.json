@@ -1,0 +1,16 @@
+{
+  "_comment": "Long Chau — Vaccine center segment. TODO confirm with LC business team.",
+  "DS_KyHieuHD": {
+    "1L26VAC": "Tích hợp",
+    "1L26VAB": "Tích hợp",
+    "1L26VAS": "Làm trực tiếp Portal Einvoice",
+    "6L26VAC": "Tích hợp",
+    "integrated_suffixes": ["VAC", "VAB"]
+  },
+  "tolerance": {
+    "CL_DT": 100,
+    "CL_VAT": 100,
+    "CL_TT": 100
+  },
+  "bi_filters": []
+}

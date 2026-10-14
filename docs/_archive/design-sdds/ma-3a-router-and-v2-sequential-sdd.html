@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MA-3a — AgentRouter + v2 Sequential Template SDD</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--muted:#86868b;--border:#d2d2d7;--accent:#0071e3;--code-bg:#f5f5f7;--section-gap:3rem}
+@media(prefers-color-scheme:dark){:root{--bg:#1d1d1f;--fg:#f5f5f7;--muted:#86868b;--border:#424245;--accent:#2997ff;--code-bg:#2c2c2e}}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg);line-height:1.6;max-width:860px;margin:0 auto;padding:2rem 1.5rem}
+h1{font-size:2rem;font-weight:700;letter-spacing:-.02em;margin-bottom:.5rem}
+h2{font-size:1.4rem;font-weight:600;margin-top:var(--section-gap);margin-bottom:1rem;padding-bottom:.5rem;border-bottom:1px solid var(--border)}
+h3{font-size:1.1rem;font-weight:600;margin-top:1.5rem;margin-bottom:.5rem}
+p,li{font-size:.95rem;color:var(--fg)}
+.meta{color:var(--muted);font-size:.85rem;margin-bottom:2rem}
+code{font-family:"SF Mono",Menlo,monospace;font-size:.85rem;background:var(--code-bg);padding:.15em .4em;border-radius:4px}
+pre{background:var(--code-bg);padding:1rem;border-radius:8px;overflow-x:auto;margin:1rem 0;font-size:.82rem;line-height:1.5}
+pre code{background:none;padding:0}
+table{width:100%;border-collapse:collapse;margin:1rem 0;font-size:.85rem}
+th,td{text-align:left;padding:.5rem .75rem;border-bottom:1px solid var(--border)}
+th{font-weight:600;color:var(--muted);text-transform:uppercase;font-size:.75rem;letter-spacing:.03em}
+ul,ol{padding-left:1.5rem;margin:.5rem 0}
+li{margin:.3rem 0}
+.tag{display:inline-block;font-size:.7rem;font-weight:600;padding:.15em .5em;border-radius:4px;background:var(--accent);color:#fff;margin-left:.5rem;vertical-align:middle}
+</style>
+</head>
+<body>
+
+<h1>MA-3a — AgentRouter + v2 Sequential Template</h1>
+<p class="meta">Software Design Document · Sprint MA-3a · 2026-05-18 · Branch: ma-finance-multi-agent</p>
+
+<h2>1. Context</h2>
+<p>MA-3a introduces capability-based agent routing to replace direct agent imports. The AgentRouter resolves agents by capability priority and implements the An Linh → An Tri fallback chain for column mapping when Anthropic is unavailable. A v2 template extends v1 with <code>capability</code>, <code>candidate_agents</code>, and <code>depends_on</code> fields while maintaining diff-zero output compatibility.</p>
+
+<h2>2. Requirements</h2>
+<p>Mapped from plan §5 MA-3a deliverables:</p>
+<table>
+<tr><th>#</th><th>Requirement</th><th>Status</th></tr>
+<tr><td>R1</td><td>AgentRouter with resolve/select/ranking by priority</td><td>✅</td></tr>
+<tr><td>R2</td><td>An Linh → An Tri fallback with UI banner + FPTChat notification</td><td>✅</td></tr>
+<tr><td>R3</td><td>HeuristicMappingAgent (An Tri) using stdlib only</td><td>✅</td></tr>
+<tr><td>R4</td><td>is_available HTTP HEAD with 2s timeout, 30s cache</td><td>✅</td></tr>
+<tr><td>R5</td><td>DSL extension: capability, candidate_agents, depends_on</td><td>✅</td></tr>
+<tr><td>R6</td><td>v2 template with capability per step + governance_gate</td><td>✅</td></tr>
+<tr><td>R7</td><td>Preview endpoint routes via AgentRouter</td><td>✅</td></tr>
+<tr><td>R8</td><td>Executor handles governance_gate step type (NO-OP in MA-3a)</td><td>✅</td></tr>
+<tr><td>R9</td><td>12 tests covering all behaviors</td><td>✅</td></tr>
+</table>
+
+<h2>3. Design Decisions</h2>
+
+<h3>3.1 Ranking Algorithm</h3>
+<p>Agents are ranked by registration order in <code>find_by_capability()</code>. In <code>bootstrap_finance.py</code>, <code>ai_mapping_agent</code> is registered before <code>heuristic_mapping_agent</code>, giving it higher priority. The router iterates candidates in order and selects the first available one.</p>
+
+<h3>3.2 Fallback Chain (map.columns)</h3>
+<pre><code>select('map.columns')
+  → resolve() → [ai_mapping_agent, heuristic_mapping_agent]
+  → is_available('ai_mapping_agent') via HTTP HEAD to Anthropic (2s timeout, 30s cache)
+  → if True: return ai_mapping_agent
+  → if False: log warning, notify FPTChat, set fallback_info, return heuristic_mapping_agent
+  → if neither available: raise AgentUnavailableError</code></pre>
+
+<h3>3.3 FPTChat Notification Interface</h3>
+<p><code>FptChatNotifier.notify(message)</code> POSTs to <code>FPTCHAT_WEBHOOK_URL</code> env var if set. If unset, logs and returns False. Channel ID from <code>FPTCHAT_CHANNEL_ID</code>. Tests mock HTTP layer — never hit real FPTChat.</p>
+
+<h3>3.4 v2 Template Structure</h3>
+<p>Copy of v1 with additions:</p>
+<ul>
+<li><code>capability</code> field on every step (maps to agent capability name)</li>
+<li><code>depends_on</code> for sequential ordering (MA-3b enables parallelism)</li>
+<li>New <code>governance_gate_resubmit</code> step (type: governance_gate, NO-OP in MA-3a)</li>
+<li><code>based_on: "finance.tax_reconciliation.v1"</code> for lineage</li>
+<li>All inputs/outputs/permissions identical to v1</li>
+</ul>
+
+<h3>3.5 Health Check (is_available)</h3>
+<ul>
+<li><code>heuristic_mapping_agent</code>: always True (local code)</li>
+<li><code>ai_mapping_agent</code>: HTTP HEAD to <code>https://api.anthropic.com/v1/messages</code> with 2s timeout</li>
+<li>Result cached 30s in-memory dict <code>{agent_id: (bool, expiry_ts)}</code></li>
+<li>Missing ANTHROPIC_API_KEY → False</li>
+<li>No circuit breaker in v1 (per plan §1C C10)</li>
+</ul>
+
+<h2>4. File Changes</h2>
+<table>
+<tr><th>File</th><th>Action</th><th>Description</th></tr>
+<tr><td><code>services/runtime/agents/router.py</code></td><td>NEW</td><td>AgentRouter + FptChatNotifier + AgentUnavailableError + health cache</td></tr>
+<tr><td><code>services/runtime/agents/heuristic_mapping.py</code></td><td>NEW</td><td>HeuristicMappingAgent (An Tri) — stdlib difflib</td></tr>
+<tr><td><code>services/runtime/dsl.py</code></td><td>MODIFIED</td><td>+capability, +candidate_agents, +depends_on, +governance_gate type, +validation</td></tr>
+<tr><td><code>templates/finance.tax_reconciliation.v2.json</code></td><td>NEW</td><td>v2 template with capability + depends_on + governance_gate</td></tr>
+<tr><td><code>services/runtime/executor.py</code></td><td>MODIFIED</td><td>+governance_gate step handler (NO-OP)</td></tr>
+<tr><td><code>services/api/app.py</code></td><td>MODIFIED</td><td>Preview endpoint routes via AgentRouter.select</td></tr>
+<tr><td><code>services/tests/test_ma3a_router.py</code></td><td>NEW</td><td>12 tests</td></tr>
+<tr><td><code>docs/design/ma-3a-router-and-v2-sequential-sdd.html</code></td><td>NEW</td><td>This document</td></tr>
+</table>
+
+<h2>5. Verification</h2>
+<table>
+<tr><th>Check</th><th>Result</th></tr>
+<tr><td><code>pytest services/tests/test_ma3a_router.py -q</code></td><td>12 passed</td></tr>
+<tr><td>Full regression (excl. live/browser/uat)</td><td>179 passed, 0 failed</td></tr>
+<tr><td>v2 template parse smoke test</td><td>OK — 11 steps, based_on=v1</td></tr>
+<tr><td>v1 template unchanged</td><td>✅ not modified</td></tr>
+</table>
+
+<h3>5.1 Diff-zero Note (Test 7)</h3>
+<p>Test 7 verifies structural equivalence: all shared steps between v1 and v2 have identical <code>type</code>, <code>activity</code>, <code>inputs</code>, <code>outputs</code>, and <code>guard</code> fields. The only difference is v2-only fields (<code>capability</code>, <code>depends_on</code>, <code>candidate_agents</code>) which do not affect execution output. v2 adds one new step (<code>governance_gate_resubmit</code>) which is NO-OP. No timestamp/hash stripping needed.</p>
+
+<h3>5.2 Technology Freshness</h3>
+<p>No new external dependencies added. All code uses Python stdlib (<code>difflib</code>, <code>unicodedata</code>, <code>time</code>, <code>os</code>) plus existing project deps (<code>httpx</code>, <code>pydantic</code>).</p>
+
+</body>
+</html>

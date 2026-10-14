@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SDD — Test Harness PG-only (AgentOps)</title>
+<style>
+  :root{--bg:#fbfbfd;--surface:#fff;--surface-2:#f5f5f7;--ink:#1d1d1f;--ink-2:#6e6e73;--line:#e3e3e6;--accent:#0071e3;--ok:#1d8a4e;--okbg:#e7f6ee;--warn:#9a6a00;--warnbg:#fff5e0;--code-bg:#f5f5f7;--shadow:0 1px 3px rgba(0,0,0,.06),0 8px 30px rgba(0,0,0,.05)}
+  @media(prefers-color-scheme:dark){:root{--bg:#000;--surface:#1c1c1e;--surface-2:#161618;--ink:#f5f5f7;--ink-2:#9a9aa0;--line:#2c2c2e;--accent:#2997ff;--ok:#30d158;--okbg:#0e2a18;--warn:#ffd60a;--warnbg:#2a2206;--code-bg:#161618;--shadow:0 1px 3px rgba(0,0,0,.5),0 8px 30px rgba(0,0,0,.4)}}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.62;font-size:17px;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1000px;margin:0 auto;padding:64px 28px 120px}
+  .eyebrow{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);font-weight:600;margin:0 0 14px}
+  h1{font-size:38px;line-height:1.1;letter-spacing:-.02em;font-weight:680;margin:0 0 18px}
+  h2{font-size:25px;font-weight:640;margin:54px 0 14px;padding-top:18px;border-top:1px solid var(--line)}
+  h3{font-size:19px;font-weight:620;margin:26px 0 10px}
+  p{margin:0 0 14px}.muted{color:var(--ink-2)}.small{font-size:13.5px}
+  code{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-size:.85em;background:var(--code-bg);padding:.12em .42em;border-radius:6px;border:1px solid var(--line)}
+  pre{background:var(--code-bg);border:1px solid var(--line);border-radius:12px;padding:16px 18px;overflow:auto;font-size:13px;line-height:1.5}
+  pre code{background:none;border:none;padding:0}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px 24px;box-shadow:var(--shadow);margin:18px 0}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-weight:620;color:var(--ink-2);font-size:12px;letter-spacing:.03em;text-transform:uppercase}
+  .callout{border-left:3px solid var(--accent);background:var(--surface-2);border-radius:0 12px 12px 0;padding:14px 18px;margin:18px 0}
+  .callout.ok{border-color:var(--ok)}
+  .pill{display:inline-block;font-size:11px;font-weight:680;padding:3px 9px;border-radius:999px;background:var(--okbg);color:var(--ok)}
+  ul,ol{margin:0 0 14px;padding-left:22px}li{margin:5px 0}
+  .stamp{font-size:13px;color:var(--ink-2);margin-top:8px}
+</style>
+</head>
+<body><div class="wrap">
+<p class="eyebrow">Software Design Document · written alongside code (W2)</p>
+<h1>Test Harness PG-only — SDD</h1>
+<p class="stamp">Workspace <code>frt-aix-bo</code> · branch <code>fix/test-harness-pg-only</code> · MR #259 → <code>ci</code> · 2026-06-18 · Plan: <code>docs/plans/test-harness-pg-only-2026-06-17.html</code> · Execution: <code>docs/_handoff/test-harness-pg-only-execution.md</code></p>
+
+<h2>1 · Context</h2>
+<p>Prod is PostgreSQL-only (<code>infrastructure.md</code>), but the backend test suite runs on SQLite via <code>store.py:158-159</code> (the prod <code>Store()</code> factory imports <code>services.tests.test_store_fixture.TestStore</code>) + <code>conftest.py</code> forcing <code>AGENTOPS_DB_URL=sqlite://…</code>. That masks an entire class of PG-only defects. Two were reproduced LIVE on the kind cluster PG and fixed (Stage 0); Stage 1 adds the PG fidelity lane so the rest can be swept onto real PG.</p>
+
+<h2>2 · Requirements (traced to plan)</h2>
+<table><thead><tr><th>ID</th><th>Requirement</th><th>Stage</th></tr></thead><tbody>
+<tr><td>D1</td><td>Fresh/empty DB migrates to a complete schema in one pass (DR / new-env)</td><td>0 ✅</td></tr>
+<tr><td>C4</td><td>Executor binds psycopg <code>%s</code>, not <code>?</code></td><td>0 ✅</td></tr>
+<tr><td>H1</td><td><code>pg_store</code> fixture: real PgStore on isolated PG, fast (template clone), opt-in</td><td>1 ✅</td></tr>
+<tr><td>H2</td><td>CI lane on real Postgres; <code>make test-pg</code></td><td>0 ✅</td></tr>
+<tr><td>H3</td><td>Flip default to PG, sweep ~382 files, delete SQLite, fix layering</td><td>2–3 ⏳</td></tr>
+</tbody></table>
+
+<h2>3 · Design Decisions</h2>
+<h3>3.1 · D1 fresh-DB migrate (P0)</h3>
+<p>Root cause: Phase-4 tenant-augmentation steps (<code>workflows_tenant</code>, <code>tasks_tenant</code>) ran inside <code>migrations.apply</code> and referenced tables that <code>phase3</code>/<code>phase4b</code> create later; <code>migrate.py</code> also never ran <code>phase4b</code>. Fix: (a) guard the augmentation DDL on table existence (idempotent; phase3/phase4b own the authoritative create); (b) <code>migrate.py</code> runs the full fresh-capable order <code>apply → phase4b → phase3 → phase4c → apply</code> (2nd idempotent pass lands the now-creatable tenant columns). Verified live: empty DB → exit 0, 64 tables, <code>workflows/tasks.tenant_id</code> present, idempotent.</p>
+<h3>3.2 · C4 executor placeholder (P1)</h3>
+<p><code>executor.py</code> <code>start()</code>/<code>run_sync()</code> used <code>UPDATE runs SET workspace=? …</code> on a psycopg connection. <code>?</code> → <code>%s</code>. Reproduced live (<code>ProgrammingError: 0 placeholders but 2 parameters</code>); valid after.</p>
+<h3>3.3 · H1 pg_store fixture</h3>
+<p>Session-scoped <code>_pg_template</code> creates a template DB and migrates it ONCE (full sequence). Function-scoped <code>pg_store</code> does <code>CREATE DATABASE … TEMPLATE</code> (≈100 ms clone) → yields a real <code>PgStore</code> → drops after (terminating stragglers first). Opt-in via <code>AGENTOPS_TEST_PG_URL</code>; unset → skip (SQLite default unaffected). This gives PG fidelity (<code>%s</code>, JSONB, CHECK, generated cols, <code>ON CONFLICT</code>, advisory locks, multi-col <code>RETURNING</code>) with template-clone speed.</p>
+
+<h2>4 · Autonomous Decisions</h2>
+<div class="card">
+<ul>
+<li><strong>D1 fix = guard, not reorder.</strong> The inter-phase dependency is interleaved (phase3 ALTERs <code>agents</code> needing apply's agents; apply's augmentation needs phase3's workflows), so a top-level reorder can't fix it cleanly. Guarding the augmentation DDL on table existence + a 2nd idempotent apply pass is minimal, safe on fresh AND drifted DBs.</li>
+<li><strong>pg_store = hand-rolled template-clone, not pytest-postgresql <code>postgresql_noproc</code>.</strong> The existing conftest is heavyweight (import-time SessionVault monkeypatch, autouse SoT/registry resets, xdist worker rebind). Wiring <code>postgresql_noproc</code>'s own DB lifecycle risks fixture-ordering conflicts. The hand-rolled clone gives the same speed + full control. <code>pytest-postgresql</code> stays in <code>requirements.txt</code> (Context7-verified <code>/dbfixtures/pytest-postgresql</code>) as the documented CI/template path.</li>
+<li><strong>Layering fix (<code>store.py:158-159</code>) deferred to Stage 3.</strong> Making <code>Store()</code> raise on non-pg URLs would break all 382 SQLite tests immediately. It lands AFTER the sweep converts them (keeps the suite green incrementally).</li>
+<li><strong>PgStore boot-migrate cost accepted for now.</strong> <code>PgStore.__init__</code> re-runs <code>migrations.apply</code> (phase4) per instance; on a template-cloned DB this is idempotent no-ops but adds ~0.3–0.5 s/test. Optimisation (skip-boot-migrate flag) deferred to Stage 2 if the sweep proves it material.</li>
+</ul>
+</div>
+
+<h2>5 · File Changes</h2>
+<table><thead><tr><th>File</th><th>Change</th><th>Commit</th></tr></thead><tbody>
+<tr><td><code>services/runtime/migrate.py</code></td><td>full fresh-capable phase order + 2nd apply pass</td><td>7ab0de0</td></tr>
+<tr><td><code>services/runtime/migrations/workflows_tenant.py</code> · <code>tasks_tenant.py</code></td><td>guard DDL on table existence</td><td>7ab0de0</td></tr>
+<tr><td><code>services/runtime/executor.py</code></td><td><code>?</code>→<code>%s</code> (×2)</td><td>7ab0de0</td></tr>
+<tr><td><code>services/tests/conftest.py</code></td><td>+ <code>_pg_template</code> / <code>pg_store</code> fixtures (opt-in)</td><td>Stage 1</td></tr>
+<tr><td><code>services/tests/test_fresh_db_migrate_pg.py</code> · <code>test_pg_store_fixture.py</code></td><td>PG regression + fixture smoke</td><td>de90862 / Stage 1</td></tr>
+<tr><td><code>services/requirements.txt</code></td><td>+ <code>pytest-postgresql>=6</code></td><td>Stage 1</td></tr>
+<tr><td><code>.gitlab-ci.yml</code> · <code>Makefile</code></td><td><code>fresh-db-migrate-pg</code> lane + <code>make test-pg</code></td><td>b70a60a</td></tr>
+<tr><td><code>neon-flow-app/</code> · <code>neon-flow-demo/</code> · <code>workflow_drafts_extend.sql</code></td><td>deleted (dead)</td><td>cd3ee40</td></tr>
+</tbody></table>
+
+<h2>6 · Verification</h2>
+<div class="callout ok">
+<ul style="margin:0">
+<li><span class="pill">LIVE</span> Fresh empty DB on cluster PG → <code>migrate</code> exit 0; 64 tables; <code>workflows/tasks.tenant_id</code> present; idempotent on re-run.</li>
+<li><span class="pill">LIVE</span> C4: <code>?</code> reproduced <code>ProgrammingError</code> before; <code>%s</code> valid after.</li>
+<li><span class="pill">PG LANE</span> <code>test_pg_store_fixture.py</code> + <code>test_fresh_db_migrate_pg.py</code> = <strong>6 passed</strong> on cluster PG.</li>
+<li><span class="pill">NON-BREAKING</span> Without <code>AGENTOPS_TEST_PG_URL</code>: pg_store tests skip; SQLite slice 9 passed / 9 skipped.</li>
+<li><span class="pill">E2E</span> Stage-0 deploy: smoke 26/26; comprehensive UI 820 passed / 4 skipped on local kind.</li>
+</ul>
+</div>
+<p class="small muted">Remaining (Stage 2–5) tracked in <code>docs/_handoff/test-harness-pg-only-execution.md</code>: convert ~382 files to <code>pg_store</code> + harvest/fix surfaced PG bugs; delete SQLite shims + land the layering fix; close deep-pass P2s; senior review + E2E.</p>
+</div></body></html>

@@ -1,0 +1,46 @@
+# Guard release — Gemma 4 E4B (serves the `guard` tier: input/output content safety).
+# Separate release so guard QPS never contends with composer latency (R-13 / ADR-0057
+# OQ-5). E4B is small — a MIG slice or a small GPU is enough (runbook sizing).
+#   helm install agentops-vllm-guard infra/helm/vllm -n ho-agentops-infra \
+#     -f infra/helm/vllm/values-guard.yaml --set persistence.storageClass=<gpu-sc>
+
+model:
+  id: "google/gemma-4-E4B-it"
+  servedName: "google/gemma-4-E4B-it"       # == LLM_MODEL_GUARD
+
+serving:
+  # E4B is tiny — bf16 fits easily, no quantization needed by default.
+  quantization: ""
+  kvCacheDtype: "auto"
+  # Guard prompts are tiny (temperature=0, max_tokens=32) — long context is unnecessary.
+  maxModelLen: 8192
+  # High QPS, very short completions ⇒ a wide batch.
+  maxNumSeqs: 128
+  # Assumes a dedicated small GPU / MIG slice. If the guard shares a large GPU via MIG,
+  # 0.90 of the SLICE is fine; lower it if co-located differently (runbook).
+  gpuMemoryUtilization: "0.90"
+  tensorParallelSize: 1
+  enablePrefixCaching: true                  # guard prompt prefix is highly repetitive
+
+persistence:
+  size: 40Gi
+
+gpu:
+  count: 1
+
+resources:
+  requests:
+    cpu: "2"
+    memory: 12Gi
+  limits:
+    cpu: "4"
+    memory: 24Gi
+
+# E4B does not need tensor-parallel shm.
+shm:
+  enabled: false
+  size: 2Gi
+
+# Fill the GPU node pool at deploy (a MIG slice is enough for E4B):
+# nodeSelector: { nvidia.com/gpu.product: NVIDIA-H100-80GB-HBM3-MIG-1g.10gb }
+# tolerations: [{ key: nvidia.com/gpu, operator: Exists, effect: NoSchedule }]

@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SDD — Auth Session Expiry → Auto-Redirect to /login</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f7;
+    --paper: #ffffff;
+    --paper-2: #fafafb;
+    --ink: #1d1d1f;
+    --ink-2: #2c2c2e;
+    --muted: #6e6e73;
+    --line: #d2d2d7;
+    --line-soft: #e5e5ea;
+    --accent: #007a78;
+    --accent-soft: #eaf6f5;
+    --ok: #166534;
+    --ok-bg: #dcfce7;
+    --warn: #92400e;
+    --warn-bg: #fef3c7;
+    --err: #991b1b;
+    --err-bg: #fee2e2;
+    --info: #1e40af;
+    --info-bg: #dbeafe;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111113; --paper: #1c1c1e; --paper-2: #2c2c2e;
+      --ink: #f5f5f7; --ink-2: #e5e5e7; --muted: #98989d;
+      --line: #3a3a3c; --line-soft: #2c2c2e;
+      --accent: #00b3b0; --accent-soft: #0d2e2d;
+      --ok: #4ade80; --ok-bg: #052e16;
+      --warn: #fbbf24; --warn-bg: #451a03;
+      --err: #f87171; --err-bg: #450a0a;
+      --info: #60a5fa; --info-bg: #172554;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 56px 32px 96px; }
+  header.doc-head { margin-bottom: 48px; }
+  .eyebrow { text-transform: uppercase; letter-spacing: 0.08em; font-size: 12px; font-weight: 600; color: var(--accent); margin-bottom: 8px; }
+  h1 { font-size: 42px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 16px; line-height: 1.1; }
+  .lede { font-size: 18px; color: var(--ink-2); max-width: 760px; margin: 0; }
+  .meta { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line-soft); font-size: 14px; color: var(--muted); }
+  .meta strong { color: var(--ink); font-weight: 600; margin-right: 6px; }
+  section { margin-top: 56px; }
+  h2 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 8px; display: flex; align-items: baseline; gap: 12px; }
+  h2 .num { color: var(--muted); font-weight: 500; font-size: 20px; }
+  h3 { font-size: 18px; font-weight: 600; margin: 28px 0 10px; }
+  h4 { font-size: 14px; font-weight: 600; margin: 18px 0 6px; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
+  p { margin: 0 0 12px; color: var(--ink-2); }
+  ul, ol { padding-left: 22px; margin: 0 0 14px; }
+  li { margin: 5px 0; color: var(--ink-2); }
+  code { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line-soft); color: var(--ink); }
+  pre { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 16px 18px; border-radius: 10px; border: 1px solid var(--line-soft); overflow-x: auto; line-height: 1.5; }
+  pre code { background: transparent; border: none; padding: 0; font-size: 13px; }
+  .card { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 14px; padding: 22px 26px; margin: 14px 0; }
+  .card.accent { border-left: 3px solid var(--accent); }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; background: var(--paper); border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  th { background: var(--paper-2); font-weight: 600; font-size: 12px; color: var(--ink); text-transform: uppercase; letter-spacing: 0.04em; }
+  tr:last-child td { border-bottom: none; }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.in { background: var(--info-bg); color: var(--info); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  hr { border: none; border-top: 1px solid var(--line-soft); margin: 32px 0; }
+  .check { color: var(--ok); font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="doc-head">
+  <div class="eyebrow">SDD · UI Auth</div>
+  <h1>Session Expiry → Auto-Redirect</h1>
+  <p class="lede">Software Design Document — chi tiết implementation và verification cho behavior tự đẩy user về <code>/login</code> khi BE trả 401, kèm preserve <code>?next</code> để quay lại trang cũ sau login.</p>
+  <div class="meta">
+    <span><strong>Plan:</strong> docs/plans/auth-session-expiry-redirect-plan.html</span>
+    <span><strong>Date:</strong> 2026-05-21</span>
+    <span><strong>Status:</strong> Implemented · Awaiting senior review</span>
+  </div>
+</header>
+
+<section>
+  <h2><span class="num">1.</span> Context</h2>
+  <p>Trước thay đổi: token expire không tự redirect, user thấy lỗi 401 trên UI nhưng URL vẫn ở trang cũ; chỉ logout thủ công mới về <code>/login</code>. Plan đã approve với scope client-only, reactive 401 detection.</p>
+</section>
+
+<section>
+  <h2><span class="num">2.</span> Technology Validation (Context7)</h2>
+  <table>
+    <thead><tr><th>Library</th><th>Installed</th><th>API used</th><th>Latest verified</th><th>Verdict</th></tr></thead>
+    <tbody>
+      <tr><td><code>react-router-dom</code></td><td>^6.22.0</td><td><code>useSearchParams</code>, <code>useNavigate(path, { replace: true })</code></td><td>v6.30.3 (newest v6); v7 exists but separate migration</td><td><span class="pill ok">OK</span> API stable, no deprecation in v6</td></tr>
+      <tr><td><code>react-intl</code></td><td>^7.1.0</td><td><code>useIntl().formatMessage({ id })</code></td><td>7.x current</td><td><span class="pill ok">OK</span></td></tr>
+      <tr><td><code>vitest</code></td><td>^2.1.9</td><td><code>vi.stubGlobal</code>, <code>vi.fn</code>, <code>describe/it/expect</code></td><td>2.x</td><td><span class="pill ok">OK</span></td></tr>
+      <tr><td><code>@testing-library/react</code></td><td>^16.3.2</td><td><code>render</code>, <code>screen.getByText</code>, <code>fireEvent</code></td><td>16.x</td><td><span class="pill ok">OK</span></td></tr>
+    </tbody>
+  </table>
+  <p>Decision: stay on react-router v6.22 (v7 upgrade out of scope). All APIs current, no deprecated patterns.</p>
+</section>
+
+<section>
+  <h2><span class="num">3.</span> Requirements (from Plan §2)</h2>
+  <ol>
+    <li>401 from API → clear creds + navigate to <code>/login?next=&lt;path&gt;&amp;reason=expired</code></li>
+    <li>Idempotent — không loop khi đã ở <code>/login</code></li>
+    <li>Banner i18n hiển thị khi <code>?reason=expired</code></li>
+    <li>Honor <code>?next</code> với whitelist (<code>startsWith('/')</code> &amp; <code>!startsWith('//')</code>)</li>
+    <li>Unit + component tests</li>
+  </ol>
+</section>
+
+<section>
+  <h2><span class="num">4.</span> Design Decisions Applied</h2>
+  <table>
+    <thead><tr><th>ID</th><th>Decision</th><th>Chosen</th></tr></thead>
+    <tbody>
+      <tr><td>D1</td><td>Detection</td><td>Reactive — HTTP 401 from <code>fetch</code></td></tr>
+      <tr><td>D2</td><td>UX surface</td><td>Inline banner trên <code>Login.tsx</code> (Sonner Toaster chưa mount)</td></tr>
+      <tr><td>D3</td><td>Navigation</td><td>Hard reload <code>window.location.assign</code> — sạch in-memory state</td></tr>
+      <tr><td>D4</td><td>Preserve return path</td><td>Có, with whitelist guard</td></tr>
+      <tr><td>D5</td><td>SSO honor <code>next</code></td><td>Out — v1 không forward; comment marker in code</td></tr>
+      <tr><td>D6</td><td>Idle timeout</td><td>Out of scope</td></tr>
+      <tr><td>D7</td><td>SSE 401</td><td>Out of scope — <code>sse.ts</code> không qua <code>call()</code>; ghi nhận tách story</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2><span class="num">5.</span> Section A — <code>api.js</code> 401 Interceptor (Stream A)</h2>
+
+  <h3>5.1 Implementation</h3>
+  <p>File: <code>services/ui/src/lib/api.js</code></p>
+  <ul>
+    <li>Module-private helper <code>redirectToLogin(reason)</code> added at L12–24:
+      <ul>
+        <li>Clear <code>agentops.token</code> via <code>clearToken()</code>, clear <code>agentops.user</code>.</li>
+        <li>Guard SSR/test: <code>typeof window === "undefined"</code> → return.</li>
+        <li>Guard idempotent: <code>window.location.pathname === "/login"</code> → return (no redirect, but creds still cleared).</li>
+        <li>Build <code>next = pathname + search</code>; call <code>window.location.assign(\`/login?next=${encodeURIComponent(next)}&reason=${encodeURIComponent(reason)}\`)</code>.</li>
+      </ul>
+    </li>
+    <li>In <code>call()</code> at L33–36: branch before existing <code>!res.ok</code> handler:
+      <pre><code>if (res.status === 401) {
+  redirectToLogin("expired");
+  throw new Error(`401 Unauthorized`);
+}</code></pre>
+    </li>
+  </ul>
+
+  <h3>5.2 Why hard reload (D3)</h3>
+  <p><code>api.js</code> là plain module — không có react-router context. <code>navigate</code> chỉ dùng trong React components. <code>location.assign</code> ngoài việc đơn giản còn reset toàn bộ TanStack Query cache + react state → khi user đăng nhập lại, mọi data fetch lại sạch, không có residual stale data của user cũ. Đây là behavior an toàn cho expired-session.</p>
+
+  <h3>5.3 Why still throw after redirect</h3>
+  <p>Browser navigation là async — caller có thể đang render UI. Throw để stop downstream <code>then</code>/<code>await</code> không tiếp tục cập nhật UI rỗng trong khoảng thời gian browser unload trang.</p>
+</section>
+
+<section>
+  <h2><span class="num">6.</span> Section B — Login.tsx + i18n (Stream B)</h2>
+
+  <h3>6.1 <code>Login.tsx</code> changes</h3>
+  <ul>
+    <li>L2: import <code>useSearchParams</code> from <code>react-router-dom</code>.</li>
+    <li>L20–32: derive <code>reason</code>, <code>rawNext</code>, <code>safeNext</code>. Whitelist (tightened in senior review P1 patch): <code>rawNext === '/' || /^\/[^/\\]/.test(rawNext)</code> — chỉ accept "/" hoặc "/" theo sau bởi ký tự KHÔNG phải "/" hoặc "\". Đã reject backslash bypass (<code>/\evil.com</code> → WHATWG URL parser normalize thành <code>http://evil.com/</code>).</li>
+    <li>L34: inline code comment "SSO next-honor deferred (plan D5)".</li>
+    <li>L44: post-login navigate → <code>navigate(safeNext || '/dashboard', { replace: true })</code> (was <code>navigate('/dashboard')</code>).</li>
+    <li>L59–71: banner element above SSO/form, rendered chỉ khi <code>reason === 'expired'</code>. Sử dụng semantic tokens <code>bg-status-warn-bg</code> + <code>text-status-warn</code> (sau khi reviewer feedback đầu — chuyển từ raw <code>amber-*</code> Tailwind classes sang design tokens).</li>
+  </ul>
+
+  <h3>6.2 i18n keys added</h3>
+  <table>
+    <thead><tr><th>Key</th><th>vi</th><th>en</th></tr></thead>
+    <tbody>
+      <tr><td><code>auth.session.expired.title</code></td><td>Phiên đăng nhập đã hết hạn</td><td>Your session has expired</td></tr>
+      <tr><td><code>auth.session.expired.body</code></td><td>Vui lòng đăng nhập lại để tiếp tục.</td><td>Please sign in again to continue.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>6.3 Open-redirect protection</h3>
+  <p>Whitelist từ chối:</p>
+  <ul>
+    <li>URL tuyệt đối: <code>https://evil.com</code> — không bắt đầu bằng <code>/</code>.</li>
+    <li>Protocol-relative: <code>//evil.com</code> — bắt đầu bằng <code>/</code> nhưng tiếp theo cũng là <code>/</code>.</li>
+    <li>Cả 2 fallback về <code>/dashboard</code>.</li>
+  </ul>
+</section>
+
+<section>
+  <h2><span class="num">7.</span> File Changes Summary</h2>
+  <table>
+    <thead><tr><th>File</th><th>Loại</th><th>Lines</th></tr></thead>
+    <tbody>
+      <tr><td><code>services/ui/src/lib/api.js</code></td><td><span class="pill in">EDIT</span></td><td>+15 (helper) +4 (handler)</td></tr>
+      <tr><td><code>services/ui/src/pages-next/Login.tsx</code></td><td><span class="pill in">EDIT</span></td><td>+18</td></tr>
+      <tr><td><code>services/ui/src/i18n/vi.json</code></td><td><span class="pill in">EDIT</span></td><td>+2</td></tr>
+      <tr><td><code>services/ui/src/i18n/en.json</code></td><td><span class="pill in">EDIT</span></td><td>+2</td></tr>
+      <tr><td><code>services/ui/src/__tests__/auth-expiry.test.ts</code></td><td><span class="pill ok">NEW</span></td><td>110</td></tr>
+      <tr><td><code>services/ui/src/__tests__/Login.next.test.tsx</code></td><td><span class="pill ok">NEW</span></td><td>~140</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2><span class="num">8.</span> Verification</h2>
+
+  <h3>8.1 Scope completeness checklist (plan §7)</h3>
+  <table>
+    <thead><tr><th>#</th><th>Criterion</th><th>Status</th><th>Evidence</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>401 → clear + redirect</td><td><span class="check">✓</span></td><td><code>api.js</code> L33–36 + auth-expiry.test.ts test 1</td></tr>
+      <tr><td>2</td><td>Idempotent <code>/login</code></td><td><span class="check">✓</span></td><td><code>api.js</code> L19 + auth-expiry.test.ts test 2</td></tr>
+      <tr><td>3</td><td>Banner xuất hiện khi <code>?reason=expired</code></td><td><span class="check">✓</span></td><td>Login.tsx L59 + Login.next.test.tsx test 1</td></tr>
+      <tr><td>4</td><td>Honor <code>?next</code> with whitelist</td><td><span class="check">✓</span></td><td>Login.tsx L24 + Login.next.test.tsx test 3,4,5</td></tr>
+      <tr><td>5</td><td>Unit/component tests</td><td><span class="check">✓</span></td><td>10/10 mới (3 auth-expiry + 7 Login.next, +2 backslash regression từ senior review) · 86/86 toàn suite</td></tr>
+      <tr><td>6</td><td>Type-check clean (no new errors)</td><td><span class="check">✓</span></td><td><code>tsc --noEmit</code> baseline = post-change (3 errors pre-existing in <code>HandoffFeed.tsx</code>, <code>useBuilderRBAC.ts</code>, <code>a11y-admin.test.tsx</code> — not our files)</td></tr>
+      <tr><td>7</td><td>Lint clean trên file đã sửa</td><td><span class="check">✓</span></td><td>ESLint 0 errors on 4 files</td></tr>
+      <tr><td>8</td><td>Full suite không regress</td><td><span class="check">✓</span></td><td>84/84 pass</td></tr>
+    </tbody>
+  </table>
+
+  <h3>8.2 Test output (post senior review)</h3>
+  <pre><code>Test Files  15 passed (15)
+     Tests  86 passed (86)
+   Duration  2.78s</code></pre>
+</section>
+
+<section>
+  <h2><span class="num">8a.</span> Senior Review Log (Opus 4.7)</h2>
+  <table>
+    <thead><tr><th>Finding</th><th>Severity</th><th>Action</th></tr></thead>
+    <tbody>
+      <tr><td>Open-redirect bypass via backslash trong <code>?next</code>. <code>startsWith('/') &amp;&amp; !startsWith('//')</code> không reject <code>/\evil.com</code> vì WHATWG URL parser normalize <code>\</code> thành <code>/</code> trong path → resolve <code>http://evil.com/</code>.</td><td><span class="pill warn">P1</span></td><td>Patched: whitelist đổi thành <code>rawNext === '/' || /^\/[^/\\]/.test(rawNext)</code>. Thêm 2 test backslash regression (<code>/\evil.com</code> + <code>/\/x</code>) — đều fallback <code>/dashboard</code>.</td></tr>
+    </tbody>
+  </table>
+  <p><strong>Verdict:</strong> APPROVED. 0 remaining [P0]–[P2]. Tech freshness clean (react-router v6.22 / react-intl 7 / vitest 2.x — tất cả APIs đang dùng đều current, không deprecated; v7 / v3+ upgrades là việc tách story riêng).</p>
+</section>
+
+<section>
+  <h2><span class="num">9.</span> Risks &amp; Follow-ups</h2>
+  <ul>
+    <li><strong>SSE 401:</strong> <code>services/ui/src/lib/sse.ts</code> không qua <code>call()</code>; nếu BE đóng EventSource với 401 phía SSE handshake, behavior này chưa cover. Tách story.</li>
+    <li><strong>Pre-existing TS errors</strong> trong <code>HandoffFeed.tsx</code>, <code>useBuilderRBAC.ts</code>, <code>a11y-admin.test.tsx</code>: không phải scope task này, log riêng.</li>
+    <li><strong>SSO honor <code>next</code></strong> (D5): defer cho story sau khi BE Entra federation hoàn thiện <code>state</code> param.</li>
+  </ul>
+</section>
+
+<hr />
+<section>
+  <h2><span class="num">10.</span> Sign-off</h2>
+  <div class="card accent">
+    <p>Sẵn sàng cho senior review (Opus 4.7). Pending: scope verdict + tech freshness verdict + final patch loop.</p>
+  </div>
+</section>
+
+</div>
+</body>
+</html>

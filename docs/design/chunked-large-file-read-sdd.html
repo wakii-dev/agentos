@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>SDD — Chunked Large-File Read + Op Processing</title>
+<style>
+  :root{--bg:#fbfbfd;--card:#fff;--ink:#1d1d1f;--sub:#6e6e73;--line:#e5e5ea;--accent:#0071e3;--ok:#1d8a4e;--warn:#b25000;--bad:#c0341d;--code:#f5f5f7;}
+  @media (prefers-color-scheme: dark){:root{--bg:#000;--card:#1c1c1e;--ink:#f5f5f7;--sub:#98989d;--line:#2c2c2e;--accent:#0a84ff;--ok:#30d158;--warn:#ff9f0a;--bad:#ff453a;--code:#161618;}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:920px;margin:0 auto;padding:56px 24px 96px}
+  h1{font-size:32px;font-weight:680;letter-spacing:-.02em;margin:0 0 6px}
+  .lede{color:var(--sub);font-size:18px;margin:0 0 32px}
+  h2{font-size:21px;font-weight:640;margin:40px 0 12px;padding-top:18px;border-top:1px solid var(--line)}
+  h3{font-size:16px;font-weight:620;margin:20px 0 6px}
+  p{margin:10px 0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 20px;margin:14px 0}
+  code{background:var(--code);border-radius:6px;padding:1px 6px;font:13px/1.5 "SF Mono",ui-monospace,Menlo,monospace}
+  pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow:auto}
+  pre code{background:none;padding:0}
+  table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px}
+  th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--sub);font-weight:600}
+  .tag{display:inline-block;font-size:12px;font-weight:640;padding:2px 9px;border-radius:980px;border:1px solid var(--line)}
+  .t-ok{color:var(--ok)}.t-warn{color:var(--warn)}.t-bad{color:var(--bad)}.t-acc{color:var(--accent)}
+  .muted{color:var(--sub)} ul{margin:8px 0 8px 2px;padding-left:20px} li{margin:5px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>SDD — Chunked Large-File Read + Op Processing</h1>
+<p class="lede">Implementation of <code>docs/design/large-file-read-architecture.html</code>: a fetch→filter→derive→aggregate report pipeline over a 516MB CSV runs inside a 2Gi worker without materializing the full ~2–5GB pandas frame at ANY step. Generic, threshold-gated, parity-preserving.</p>
+
+<h2>1. Context</h2>
+<div class="card">
+<p>Root cause: <code>specs/artifact_data.load_download_frame</code> → <code>csv_io.read_csv_robust</code> → <code>pd.read_csv(WHOLE FILE)</code> built one pandas frame (~2–5× the file) → OOM at 2Gi. Each downstream transform op also materialized its full input (resolved from a Parquet <code>TableRef</code> via <code>perf/table_transport.resolve_ref</code>).</p>
+<p>Two tiers: the OUTPUT-transport tier (<code>perf/table_transport</code>, columnar Parquet spill + run/step key + S3 gateway — already shipped) is REUSED; a new INPUT-read tier streams the read and a new chunked-op layer streams each transform.</p>
+</div>
+
+<h2>2. Design decisions (tech verified via Context7 + local probe)</h2>
+<table>
+<tr><th>Decision</th><th>Why</th></tr>
+<tr><td><b>polars <code>scan_csv</code> → <code>sink_parquet</code></b> (polars 1.40.1, verified <code>/pola-rs/polars</code> py_1_32_3 + local probe)</td><td>Streams a large CSV to columnar Parquet WITHOUT a full pandas frame. <code>infer_schema_length=None</code> = whole-file inference → a late int→float column widens correctly (no silent value loss, probe-confirmed).</td></tr>
+<tr><td><b>utf-16/latin-1 → utf-8 stream-transcode</b> before polars</td><td>polars <code>scan_csv</code> reads utf-8 only; the tax BI export is UTF-16-LE. <code>codecs.getreader</code> streams 1MB-char chunks (bounded). Detected <code>(encoding,sep)</code> reused from <code>csv_io.detect_csv_format</code> (one detector, no re-guess).</td></tr>
+<tr><td><b>pyarrow <code>ParquetFile.iter_batches(batch_size=N)</code></b> (pyarrow 24.0.0, local probe)</td><td>The DRY row-group iterator. <code>batch_size</code> bounds rows-per-batch EVEN within one row-group → peak ≈ one batch regardless of file size. Per-batch dtypes == whole-file <code>read_parquet</code> (fixed Parquet schema) → exact op parity.</td></tr>
+<tr><td><b>Reuse per-frame op logic per batch</b></td><td>chunked filter calls <code>transform._apply_rule</code>; chunked derive calls <code>derive_column._apply_plan</code>; chunked aggregate reuses <code>aggregate._plan_aggregate</code> validation. DRY ⇒ parity by construction.</td></tr>
+<tr><td><b>Aggregate decompose → partial → combine</b></td><td>sum/min/max combine with the same func; count → sum-of-counts; mean → (sum,count) carried separately then divided. The only non-associative func made associative. Combine pass mirrors the materialized groupby (column order, sort=True, dropna=False).</td></tr>
+</table>
+
+<h2>3. File changes</h2>
+<table>
+<tr><th>File</th><th>Change</th></tr>
+<tr><td><code>perf/table_io.py</code> <span class="tag t-acc">NEW</span></td><td><code>read_large_table</code> (gateway), <code>iter_ref_batches</code> (DRY row-group iterator), <code>ParquetStreamWriter</code> (locked-schema streaming output → ref), <code>is_chunkable_ref</code>, <code>arrow_schema_of</code>, knobs.</td></tr>
+<tr><td><code>operations/_chunked_ops.py</code> <span class="tag t-acc">NEW</span></td><td><code>chunked_transform</code>/<code>chunked_derive</code>/<code>chunked_aggregate</code> + <code>*_is_chunkable</code> gates. Imported LAZILY by ops (cycle-free).</td></tr>
+<tr><td><code>csv_io.py</code></td><td>Extracted <code>_detect_format</code> + public <code>detect_csv_format</code> (encoding+sep) from <code>read_csv_robust</code> — no behaviour change (refactor).</td></tr>
+<tr><td><code>perf/table_transport.py</code></td><td>Extracted <code>_persist_spill_file</code> + <code>_assert_spill_uri</code>; added <code>spill_table_file</code> (spill an already-written Parquet — the streamed output). <code>spill_frame</code> behaviour unchanged.</td></tr>
+<tr><td><code>operations/transform.py</code>, <code>derive_column.py</code>, <code>aggregate.py</code></td><td>Top-of-<code>execute</code> chunk dispatch: large chunkable ref + chunkable params → chunked driver; else <code>resolve_ref_full</code> → existing materialized path. Factored reusable helpers (<code>_build_plan</code>/<code>_apply_plan</code>, <code>_plan_aggregate</code>/<code>_aggregate_frame</code>).</td></tr>
+<tr><td><code>operations/fetch.py</code></td><td>Pass a <code>TableRef</code> through (large fetch read spilled to a ref).</td></tr>
+<tr><td><code>specs/interpreter.py</code></td><td><code>_CHUNKABLE_KINDS</code>; <code>_resolve_data</code> + <code>_coerce_table_inputs</code> leave a large chunkable ref UNRESOLVED for a chunkable op; <code>_ground_operations</code> reads columns from a <code>TableRef</code>.</td></tr>
+<tr><td><code>specs/artifact_data.py</code></td><td><code>load_download_frame</code> run path (<code>max_rows None</code> + run/step) streams a large csv/tsv to a Parquet ref via <code>read_large_table</code>; small → unchanged pandas read. Added <code>_stream_object_to_file</code>, <code>_read_csv_run_path</code>.</td></tr>
+<tr><td><code>activities/recording_fetch.py</code></td><td>Thread <code>run_id</code>/<code>step_id</code> into the run-path fetch read.</td></tr>
+<tr><td><code>api/config.py</code></td><td>Knobs: <code>table_read_large_threshold_bytes</code> (8MB), <code>table_chunk_threshold_bytes</code> (4MB), <code>table_chunk_rows</code> (50k).</td></tr>
+</table>
+
+<h2>4. How memory is bounded</h2>
+<ul>
+<li><b>Fetch:</b> object streamed to disk in 1MB chunks (never full bytes in RAM); polars streams CSV→Parquet (never the full frame). Peak ≈ polars streaming working set + the on-disk Parquet (disk, not RAM).</li>
+<li><b>Each op:</b> <code>iter_ref_batches(batch_size=50k)</code> yields one pandas batch at a time; row-wise ops stream the result batch straight to an output Parquet; aggregate keeps only per-group partials. Peak ≈ one batch (+ small aggregate state), independent of total rows.</li>
+<li><b>Across ops:</b> intermediate results are Parquet <code>TableRef</code>s (on S3/disk), never inlined frames.</li>
+</ul>
+
+<h2>5. Boundary shapes (traced E2E)</h2>
+<p><code>load_download_frame → fetch_data[op] → fetch op → namespace → _resolve_data → chunked op → output ref → next op → … → aggregate frame</code>. A <code>TableRef</code> is <code>{__kind__, uri:"runs/&lt;run&gt;/spill/&lt;step&gt;/…", format:"parquet", rows, columns, bytes, content_hash}</code> — identical contract to <code>spill_frame</code>; consumed by <code>is_table_ref</code>/<code>is_chunkable_ref</code>/<code>resolve_ref</code>/<code>iter_ref_batches</code>. Verified by <code>test_interpreter_e2e_chunked_equals_materialized</code> (a value flows fetch-ref→filter-ref→derive-ref→aggregate-frame and equals the materialized path).</p>
+
+<h2>6. Coverage vs deferred (HONEST)</h2>
+<table>
+<tr><th>Op</th><th>Chunked</th><th>Falls back to materialized</th></tr>
+<tr><td>transform</td><td class="t-ok">keep_rows, drop_rows, rename, cast, fill, normalize</td><td>dedupe (cross-batch), per-row <code>derive</code> rule</td></tr>
+<tr><td>derive_column</td><td class="t-ok">all-<code>_vec</code> (add/sub/mul → float64)</td><td>per-row expr derivations (dtype could drift; also MAX_PREDICATE_ROWS-bounded)</td></tr>
+<tr><td>aggregate</td><td class="t-ok">sum, count, min, max, mean (per-shop &amp; global; locale numbers; null keys)</td><td>nunique, first, last; genuinely-non-numeric min/max (lexicographic)</td></tr>
+<tr><td>merge/join/reconcile/pivot/detect/report</td><td>—</td><td>always materialized (need whole frame) — not regressed</td></tr>
+<tr><td>read gateway</td><td class="t-ok">direct CSV/TSV (utf-8 + transcoded utf-16/latin-1)</td><td>Excel keeps the existing calamine streaming reader; <b>.zip-wrapped</b> large CSV still unwraps to bytes then full-reads (deferred)</td></tr>
+</table>
+<p class="muted">The GOAL pipeline (fetch→filter→derive→aggregate over a direct CSV) is fully chunked. Parity caveat: float sum/mean match within FP tolerance (summation order); the parity tests use exact-representable data so they are bit-exact.</p>
+
+<h2>7. Verification</h2>
+<ul>
+<li><b>Parity:</b> <code>test_ops_chunked.py</code> — filter/derive/aggregate chunked == materialized (<code>assert_frame_equal</code>, default dtype+order check); locale numbers; null group keys; global aggregate; interpreter E2E.</li>
+<li><b>Chunked-path-taken + bounded peak:</b> row-group spy asserts ≥2 batches and max batch rows ≤ chunk size; <code>resolve_ref</code> not called in the chunked aggregate.</li>
+<li><b>Fallbacks:</b> dedupe / per-row derive / nunique fall back to a frame with parity.</li>
+<li><b>Gateway:</b> <code>read_large_table</code> utf-8 + utf-16/TAB value-parity vs <code>read_csv_robust</code>; <code>load_download_frame</code> large→ref, small→frame.</li>
+<li><b>Transport:</b> extended <code>test_perf_table_transport.py</code> — <code>spill_table_file</code>, <code>iter_ref_batches</code>, <code>ParquetStreamWriter</code> (incl. empty-preserves-columns), <code>is_chunkable_ref</code> gating.</li>
+<li><b>Regression:</b> mandated gate + transform/condition/aggregate/derive/csv/artifact/interpreter/trial = 384 passed; 1 pre-existing unrelated failure (<code>test_rc6…</code> asserts English "7 rows" vs the Vietnamese "7 dòng × 2 cột" emitted by <code>trial.py</code> — fails identically on the un-changed base).</li>
+</ul>
+
+</div>
+</body>
+</html>

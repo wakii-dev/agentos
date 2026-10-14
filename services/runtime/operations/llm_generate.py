@@ -1,0 +1,273 @@
+"""``llm_generate`` operation — the pure-LLM boundary (spec R-07, W4 T-4.1).
+
+This is the foundation brick for every *pure-LLM* agent (An Tóm Lược / summarize,
+An Trích Xuất / extract, An Phân Loại / classify and the waves after them): a
+parameterized step that sends a prompt through the **existing** LLM gateway
+(:class:`services.runtime.ai.llm_service.LLMService`) and returns the generated
+text. It is NOT a new client — it reuses the one centralised door so cost,
+redaction, breaker, retry and audit all stay in one place.
+
+Three properties make it safe to run inside the deterministic agent interpreter:
+
+* ``${ref}`` substitution — the ``prompt`` / ``system_prompt`` templates are
+  resolved against the run blackboard (declared inputs + every upstream op's
+  output) BEFORE the call, so a pure-LLM step composes on the same wiring as the
+  deterministic ops.
+* fail-closed MOCK in a trial — during a pre-activation trial (``ctx.extra
+  ["trial"]``), with the global ``LLM_MOCK`` flag, or when no API key is
+  configured, the op returns a deterministic mock string and **never** calls the
+  real LLM on sample data (cost + non-determinism). This mirrors ``fetch``'s
+  fail-closed contract (it raises ``FetchNotAvailable``; this op degrades to a
+  labelled mock so a summarize/classify step still produces a sample output).
+* cost-budget guard — before any real call the op estimates the call's USD cost
+  from its model tier + token budget (reusing :func:`estimate_cost_usd`) and
+  raises :class:`CostBudgetExceeded` when it exceeds the per-op or global ceiling
+  (``settings.llm_op_cost_budget_usd``). A pure-LLM step can never silently run
+  away on spend.
+
+The gateway call is synchronous (``LLMService.complete``); the interpreter runs
+inside an event loop, so the blocking call is dispatched with
+``asyncio.to_thread`` to avoid stalling the loop.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import re
+from typing import Any
+
+import pandas as pd
+
+from .base import OpContext, OperationError, register
+
+# A single ``${ ... }`` placeholder. The body is a dotted lookup path, optionally
+# suffixed with ``?`` to mark it OPTIONAL (missing → empty string instead of an
+# error). Matches the blackboard-ref form used by the run engines (workflow.py).
+_REF_RE = re.compile(r"\$\{([^}]+)\}")
+
+
+class CostBudgetExceeded(OperationError):
+    """The estimated cost of this ``llm_generate`` call exceeds the budget ceiling."""
+
+
+def _lookup(path: str, blackboard: dict[str, Any]) -> Any:
+    """Resolve a dotted ``a.b.c`` path against the blackboard.
+
+    Direct keys win first (the interpreter seeds both ``op_id`` and
+    ``op_id.output`` as flat keys), then a dotted walk into dict/attr values.
+    Returns ``None`` when any segment is missing (the caller decides required vs
+    optional)."""
+    if path in blackboard:
+        return blackboard[path]
+    cur: Any = blackboard
+    for seg in path.split("."):
+        if seg.startswith("_"):
+            # Never walk private/dunder attributes (`${input.__class__}` …) —
+            # the attr fallback below is for column access only.
+            return None
+        if isinstance(cur, dict) and seg in cur:
+            cur = cur[seg]
+        elif isinstance(cur, pd.DataFrame) and seg in cur.columns:
+            cur = cur[seg]
+        elif hasattr(cur, seg):
+            cur = getattr(cur, seg)
+        else:
+            return None
+    return cur
+
+
+def _stringify(value: Any) -> str:
+    """Render a blackboard value into prompt text deterministically.
+
+    A DataFrame becomes its CSV (stable row/col order — no index); a Series (a
+    single referenced column, e.g. ``${input.text}``) becomes its values one per
+    line (no index/dtype noise); other values use ``str``. ``None`` renders empty
+    (only reached for an OPTIONAL ref)."""
+    if value is None:
+        return ""
+    if isinstance(value, pd.DataFrame):
+        return value.to_csv(index=False)
+    if isinstance(value, pd.Series):
+        return "\n".join("" if v is None else str(v) for v in value.tolist())
+    return str(value)
+
+
+def _substitute(template: str, blackboard: dict[str, Any], *, op_id: str | None) -> str:
+    """Substitute every ``${ref}`` in ``template`` from the blackboard.
+
+    A bare ``${ref}`` is REQUIRED: an unresolved one fails closed (the prompt
+    would otherwise silently lose context). ``${ref?}`` is OPTIONAL (missing →
+    ``""``). This keeps a pure-LLM step honest about its inputs."""
+
+    def repl(match: "re.Match[str]") -> str:
+        body = match.group(1).strip()
+        optional = body.endswith("?")
+        path = body[:-1].strip() if optional else body
+        value = _lookup(path, blackboard)
+        if value is None and not optional:
+            raise OperationError(
+                f"prompt references ${{{path}}} which resolved to nothing; "
+                f"make it optional (${{{path}?}}) or wire the upstream output",
+                op_id=op_id,
+                kind="llm_generate",
+            )
+        return _stringify(value)
+
+    return _REF_RE.sub(repl, template)
+
+
+# Approximate output-token reservation for the cost estimate when the prompt is
+# token-light: budget for the full ``max_tokens`` of output (the worst case) and
+# a rough input-token count (~4 chars/token). Deterministic — no provider call.
+_CHARS_PER_TOKEN = 4
+
+
+def _estimate_pre_call_cost(
+    *, prompt: str, system_prompt: str, feature: str, model_tier: str,
+    max_tokens: int, tenant_id: str | None
+) -> tuple[float, str]:
+    """Estimate a call's USD cost BEFORE invoking the gateway.
+
+    Resolves the concrete provider+model the gateway would pick — SAME ``feature`` +
+    ``model_tier`` + tenant override the real call resolves with, so the price
+    tier always matches the actual call (a hardcoded feature here would price a
+    standard/heavy-tier call at the light rate and let it slip past the budget) —
+    and assumes worst-case output (full ``max_tokens``). Passing the PROVIDER keeps
+    the estimate consistent with the authoritative post-call cost: a self-hosted
+    (``openai_compat``) call is priced at 0.0 (ADR-0057), so a USD budget never
+    blocks a call that will be recorded as free. Returns ``(cost_usd, model)``."""
+    from services.runtime.ai.llm_cost import estimate_cost_usd
+    from services.runtime.ai.llm_service import _resolve_tier_config
+
+    _tier, tier_cfg = _resolve_tier_config(feature, model_tier, tenant_id)
+    model = tier_cfg["model"]
+    input_tokens = (len(prompt) + len(system_prompt)) // _CHARS_PER_TOKEN + 1
+    usage = {"input_tokens": input_tokens, "output_tokens": max_tokens}
+    return estimate_cost_usd(model, usage, provider=tier_cfg.get("provider", "")), model
+
+
+def _budget_ceiling(params: dict) -> float:
+    """The effective USD ceiling: the tighter of the per-op ``cost_budget_usd``
+    and the global ``settings.llm_op_cost_budget_usd`` (0/absent on a side = that
+    side imposes no cap). Returns 0.0 when neither caps (guard disabled)."""
+    from services.api.config import llm_op_cost_budget_usd
+
+    global_cap = llm_op_cost_budget_usd()
+    op_cap_raw = params.get("cost_budget_usd")
+    op_cap = float(op_cap_raw) if op_cap_raw is not None else 0.0
+    caps = [c for c in (global_cap, op_cap) if c and c > 0]
+    return min(caps) if caps else 0.0
+
+
+def _mock_text(prompt: str, *, reason: str) -> str:
+    """A deterministic, clearly-labelled mock generation for trial/mock mode.
+
+    Stable for a given prompt (no wall-clock, no randomness) so a trial is
+    reproducible and never green-washes a real generation."""
+    head = prompt.strip().splitlines()[0] if prompt.strip() else ""
+    snippet = head[:80]
+    return f"[MÔ PHỎNG · {reason}] {snippet}".rstrip()
+
+
+def _is_trial_or_mock(ctx: OpContext) -> str | None:
+    """Return a mock-reason string when the op MUST NOT call the real LLM, else
+    ``None``. Fail-closed precedence: an explicit trial flag, the global mock
+    switch, then a missing API key (can't call → mock rather than crash)."""
+    from services.api.config import llm_mock_enabled, settings
+
+    if ctx.extra.get("trial"):
+        return "trial"
+    if llm_mock_enabled():
+        return "mock"
+    if not (settings.anthropic_api_key or "").strip():
+        return "no-api-key"
+    return None
+
+
+@register("llm_generate")
+async def execute(params: dict, data, ctx: OpContext):
+    op_id = ctx.extra.get("_current_op_id")
+    prompt_tmpl = params.get("prompt") or ""
+    if not prompt_tmpl:
+        raise OperationError("llm_generate requires a non-empty 'prompt'", op_id=op_id, kind="llm_generate")
+
+    blackboard: dict[str, Any] = ctx.extra.get("_blackboard") or {}
+    # When the op has a resolved input_ref, expose it under `input` too so a prompt
+    # can reference ${input} without knowing the upstream op id.
+    if data is not None:
+        blackboard = {**blackboard, "input": data}
+
+    prompt = _substitute(prompt_tmpl, blackboard, op_id=op_id)
+    system_prompt = _substitute(params.get("system_prompt") or "", blackboard, op_id=op_id)
+    feature = params.get("feature") or "narrative"
+    model_tier = params.get("model_tier") or "auto"
+    max_tokens = int(params.get("max_tokens") or 1024)
+    output_field = params.get("output_field")
+
+    # Fail-closed: in a trial / mock / no-key context, never touch the real LLM.
+    mock_reason = _is_trial_or_mock(ctx)
+    if mock_reason is not None:
+        # Record the simulation so the trial runner can surface status
+        # "simulated" (same contract as fetch → FetchNotAvailable, AC-7.1)
+        # instead of green/red-washing acceptance evaluated on mock text. The
+        # trial runner pre-seeds the list so the shallow extra-copy shares it.
+        ctx.extra.setdefault("_llm_simulated", []).append(op_id or "llm_generate")
+        text = _mock_text(prompt, reason=mock_reason)
+        return _shape_output(text, data, output_field)
+
+    tenant_id = ctx.extra.get("tenant_id") or ctx.extra.get("tenant_of")
+
+    # Cost-budget guard — estimate BEFORE the call and fail closed if over budget.
+    ceiling = _budget_ceiling(params)
+    if ceiling > 0:
+        est_cost, _model = _estimate_pre_call_cost(
+            prompt=prompt, system_prompt=system_prompt, feature=feature,
+            model_tier=model_tier, max_tokens=max_tokens, tenant_id=tenant_id,
+        )
+        if est_cost > ceiling:
+            raise CostBudgetExceeded(
+                f"estimated cost ${est_cost:.6f} exceeds budget ${ceiling:.6f} "
+                f"(tier={model_tier}, max_tokens={max_tokens}); raise the budget "
+                f"or lower max_tokens / model_tier",
+                op_id=op_id, kind="llm_generate",
+            )
+
+    # The gateway is synchronous; the interpreter is async → run off the loop.
+    metadata = {"tenant_id": tenant_id} if tenant_id else None
+
+    def _call():
+        from services.runtime.ai.llm_service import LLMService
+        svc = LLMService()
+        return svc.complete(
+            feature=feature,
+            system_prompt=system_prompt,
+            user_prompt=prompt,
+            model_tier=model_tier,
+            max_tokens=max_tokens,
+            metadata=metadata,
+        )
+
+    try:
+        resp = await asyncio.to_thread(_call)
+    except OperationError:
+        raise
+    except Exception as exc:  # gateway error (unavailable, breaker) — fail closed
+        raise OperationError(
+            f"llm_generate call failed: {exc}", op_id=op_id, kind="llm_generate"
+        ) from exc
+
+    return _shape_output(resp.text or "", data, output_field)
+
+
+def _shape_output(text: str, data, output_field):
+    """Return the generated text, or — when a table input + ``output_field`` was
+    given — a COPY of that frame with the text written into ``output_field`` (so a
+    downstream op can keep operating on a frame). Never mutates the input."""
+    if output_field and isinstance(data, pd.DataFrame):
+        out = data.copy()
+        out[output_field] = text
+        return out
+    return text
+
+
+__all__ = ["execute", "CostBudgetExceeded"]

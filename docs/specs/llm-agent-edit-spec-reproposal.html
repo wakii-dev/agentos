@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Spec — LLM sửa Agent qua đề-xuất-spec có kiểm chứng</title>
+<style>
+  :root{--bg:#fbfbfd;--paper:#fff;--ink:#1d1d1f;--muted:#6e6e73;--line:#e5e5ea;--accent:#0071e3;--ok:#34c759;--warn:#ff9f0a;--err:#ff3b30;--code:#f5f5f7;--p0:#ff3b30;--p1:#ff9f0a;--p2:#0071e3;--p3:#8e8e93;}
+  @media (prefers-color-scheme:dark){:root{--bg:#000;--paper:#1c1c1e;--ink:#f5f5f7;--muted:#98989d;--line:#38383a;--code:#2a2a2e;}}
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;}
+  .wrap{max-width:960px;margin:0 auto;padding:48px 24px 120px;}
+  h1{font-size:32px;letter-spacing:-.02em;margin:0 0 4px;}
+  h2{font-size:24px;margin:48px 0 12px;padding-top:16px;border-top:1px solid var(--line);}
+  h3{font-size:18px;margin:26px 0 8px;}
+  .sub{color:var(--muted);font-size:15px;}
+  .num{color:var(--muted);font-weight:600;margin-right:8px;}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px;}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top;}
+  th{color:var(--muted);font-weight:600;}
+  code{background:var(--code);padding:1px 6px;border-radius:5px;font:13px/1.4 "SF Mono",ui-monospace,monospace;}
+  pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow:auto;}
+  pre code{background:none;padding:0;font-size:12.5px;line-height:1.55;}
+  .pill{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;color:#fff;}
+  .p0{background:var(--p0);}.p1{background:var(--p1);}.p2{background:var(--p2);}.p3{background:var(--p3);}
+  .ok{background:var(--ok);}.out{background:transparent;color:var(--muted);border:1px solid var(--line);}
+  .w1{background:var(--accent);}.w2{background:var(--p3);}.w3{background:var(--p3);}
+  .tag{display:inline-block;font:700 12px "SF Mono",monospace;background:var(--ink);color:var(--paper);padding:1px 7px;border-radius:5px;margin-right:8px;}
+  details{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:10px 0;}
+  summary{cursor:pointer;font-weight:600;}
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0;}
+  .card.warn{border-color:var(--warn);}.card.tip{border-color:var(--accent);}
+  ul,ol{padding-left:22px;} a{color:var(--accent);text-decoration:none;}
+  nav.toc{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px 18px;font-size:14px;}
+  nav.toc ol{columns:2;margin:6px 0;}
+  .flow{font:12.5px/1.5 "SF Mono",monospace;white-space:pre;color:var(--ink);}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>LLM sửa Agent qua đề-xuất-spec có kiểm chứng</h1>
+<p class="sub">Sửa nền tảng pipeline <strong>"chat với LLM → chỉnh sửa Agent"</strong>: chuyển từ "dịch NL sang lệnh vi mô → áp im lặng" sang <strong>"LLM đề xuất lại toàn bộ <code>agent_spec</code> → schema-validate → diff → duyệt → hiển thị kết quả"</strong>. Giải pháp tổng quát, không vá case-by-case. Khởi nguồn: ca thực tế "An Khang lặp 3 entity" trả về <code>ℹ️</code> no-op câm.</p>
+
+<nav class="toc">
+  <strong>Mục lục</strong>
+  <ol>
+    <li><a href="#changelog">Changelog</a></li>
+    <li><a href="#context">Context</a></li>
+    <li><a href="#requirements">Requirements</a> <span class="pill out">gate</span></li>
+    <li><a href="#design">Design</a> <span class="pill out">gate</span></li>
+    <li><a href="#tasks">Tasks</a> <span class="pill out">gate</span></li>
+    <li><a href="#verification">Verification</a></li>
+    <li><a href="#open">Open Questions</a></li>
+    <li><a href="#references">References</a></li>
+    <li><a href="#reviewer">Reviewer Log</a></li>
+  </ol>
+</nav>
+
+<section id="changelog">
+  <h2><span class="num">1.</span> Changelog</h2>
+  <table><thead><tr><th>Date</th><th>Author</th><th>Change</th></tr></thead><tbody>
+    <tr><td>2026-06-03</td><td>vendor.01@frt.vn</td><td>Spec khởi tạo. Phạm vi chốt với user: <strong>Wave 1 = lõi (1) re-proposal toàn-spec + (4) phản hồi trung thực</strong>; Wave 2 = <code>foreach</code> iteration; Wave 3 = sửa cấp team (decompose). Tech §Design verified qua Context7 (Anthropic tool_use <code>strict:true</code>).</td></tr>
+    <tr><td>2026-06-03</td><td>vendor.01@frt.vn</td><td><strong>Wave 2 (R-06 foreach) implemented.</strong> Quyết định user: entities <strong>tường minh</strong> + lỗi 1 entity → <strong>chạy hết + báo partial per-entity</strong>. Iteration là field trên <code>agent_spec</code> (nối thẳng Wave 1: proposer giờ emit được → ca An Khang chuyển not_applicable→proposed). Xem §4.8.</td></tr>
+    <tr><td>2026-06-03</td><td>vendor.01@frt.vn</td><td><strong>Wave 3 (R-07 decompose) implemented.</strong> Chat "tách thành N agent riêng" → status <code>decompose</code> → thay 1 agent bằng N copy per-entity, cập nhật <strong>atomically</strong> agent_specs + current_graph (fan edges) + team_proposal. Quyết định: <strong>thay</strong> gốc, mỗi copy entity-bound + kế thừa edges. Xem §4.9.</td></tr>
+  </tbody></table>
+</section>
+
+<section id="context">
+  <h2><span class="num">2.</span> Context — pipeline chat-edit đang giòn &amp; mù</h2>
+  <p>Flow hiện tại dịch câu lệnh NL thành <strong>một tập "operation" hẹp cố định</strong> (<code>update_config{path,value}</code>) rồi áp. Audit code xác nhận 3 khiếm khuyết:</p>
+  <table>
+    <thead><tr><th>Khiếm khuyết</th><th>Hiện trạng (file:line)</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Giòn (vocab hẹp)</strong></td><td><code>directive_parser._llm_parse</code> (services/runtime/ai/directive_parser.py:155) ánh xạ NL → <code>update_config</code> ops. Yêu cầu ngoài vocab (lặp, fan-out, tách agent) → <strong>0 op</strong>.</td></tr>
+      <tr><td><strong>Mù (no-op câm)</strong></td><td><code>AgentProfilePanel.tsx:73-74</code>: <code>else if (res.operations.length === 0)</code> → hiện <code>ℹ️ ${interpretation}</code>. Echo lại yêu cầu như đã làm, thực chất <strong>không đổi gì</strong>. Khi có op (>0) thì line 78-79 hiện <code>📋</code> + <strong>tự approve</strong>.</td></tr>
+      <tr><td><strong>Đơn vị quá nhỏ</strong></td><td>Sửa = 1 field của 1 agent. Không diễn đạt được thay đổi cấu trúc. <code>agent_spec.schema.json</code> + <code>operation_kinds.schema.json</code> <strong>không có</strong> <code>loop/foreach/iterate</code>; <code>outputs</code> là list tĩnh; <code>fetch</code> single-shot.</td></tr>
+      <tr><td><strong>Kết quả không thấy</strong></td><td>Tab profile hiển thị <code>config_draft</code> (config của graph node), <strong>không</strong> phải <code>agent_spec</code>. Dù có sửa thật, user không thấy trên info agent.</td></tr>
+    </tbody>
+  </table>
+  <div class="card warn"><strong>Ca chứng minh:</strong> user yêu cầu sửa <code>agent_01_fetch_cqt</code> (An Khang) "lặp 3 lần cho 3 entity HCM/HNI/DAG, mỗi lần 1 session token, xuất 6 file". Parser sinh 0 op (capability không tồn tại) → <code>ℹ️</code> no-op câm → user không biết đã áp hay chưa. Đây là <strong>vấn đề bản chất của pipeline</strong>, không phải lỗi của riêng ca này.</div>
+  <p><strong>Mục tiêu spec:</strong> làm pipeline chat-edit <em>đáng tin</em> — mọi sửa đổi schema-hỗ-trợ đều <strong>diff review được</strong>; mọi thứ không làm được đều <strong>nói thật + đề xuất hướng</strong>; mọi kết quả đều <strong>hiển thị</strong>. Đồng thời mở đường (Wave 2/3) cho năng lực còn thiếu (iteration, decompose).</p>
+</section>
+
+<section id="requirements">
+  <h2><span class="num">3.</span> Requirements <span class="pill out">approval gate</span></h2>
+  <p class="sub">Wave 1 = R-01…R-05 (lõi). Wave 2/3 = R-06…R-07 (roadmap, deferred — liệt kê để thấy đường đi, không code ở wave này).</p>
+
+  <details open><summary><span class="tag">R-01</span><span class="pill p1">P1</span><span class="pill w1">W1</span> Đơn vị sửa = toàn bộ <code>agent_spec</code> (re-proposal)</summary>
+    <p>Thay vì NL → micro-op, đưa <code>(agent_spec hiện tại + ngữ cảnh team + câu lệnh)</code> cho LLM → LLM emit <strong>một <code>agent_spec</code> ứng viên HOÀN CHỈNH</strong> (StructuredOutput ép schema). LLM giờ sửa được <strong>bất kỳ gì schema cho phép</strong> (đổi <code>outputs</code>, thêm/sửa <code>operations</code>, đổi <code>params</code>, <code>acceptance_criteria</code>…), không bị giới hạn vocabulary cũ. Tái dùng máy của <code>spec_generator</code> (SPEC_TOOL_SCHEMA + <code>tool_choice</code> forced), seed bằng spec hiện tại thay vì sinh-từ-đầu.</p>
+  </details>
+
+  <details open><summary><span class="tag">R-02</span><span class="pill p1">P1</span><span class="pill w1">W1</span> Diff + approval gate — không áp cấu trúc khi chưa review</summary>
+    <p>Tính <strong>structural diff</strong> giữa spec mới và spec cũ (added/removed/changed theo path ổn định: <code>inputs[name]</code>, <code>outputs[name]</code>, <code>operations[id]</code>, <code>acceptance[id]</code>) → render trong chat + info agent → user <strong>duyệt rõ ràng</strong> mới persist (version mới + audit). Bỏ <strong>silent auto-approve</strong> cho thay đổi cấu trúc (auto-apply chỉ chấp nhận cho sửa cosmetics tầm thường, nếu giữ).</p>
+  </details>
+
+  <details open><summary><span class="tag">R-03</span><span class="pill p0">P0</span><span class="pill w1">W1</span> Phản hồi trung thực — cấm no-op câm</summary>
+    <p>Thay nhánh <code>operations.length===0 → ℹ️ echo</code> bằng <strong>máy trạng thái phản hồi</strong> rõ ràng: <code>applied</code> / <code>proposed</code> (chờ duyệt) / <code>not_applicable</code> (kèm <strong>lý do</strong> + nếu được, <strong>đề xuất phân rã</strong>) / <code>needs_clarification</code> / <code>error</code>. Khi LLM không diễn đạt được yêu cầu (vd "lặp theo entity" — chưa có ở Wave 1) → trả <code>not_applicable</code> với lý do "cần <code>foreach</code> (Wave 2) hoặc tách N agent per-entity (Wave 3)", <strong>không bao giờ</strong> <code>ℹ️</code> đọc như đã xong.</p>
+  </details>
+
+  <details open><summary><span class="tag">R-04</span><span class="pill p1">P1</span><span class="pill w1">W1</span> Kết quả luôn hiển thị</summary>
+    <p>Sau khi approve, info agent / tab "Agent Spec" <strong>re-render spec mới</strong> (các field vừa đổi nổi bật theo diff). Bump <code>version</code> + ghi <code>provenance.last_edit</code> ("sửa qua chat: «tóm tắt»"). User luôn <strong>thấy</strong> điều gì đã đổi — không phải tự đoán.</p>
+  </details>
+
+  <details open><summary><span class="tag">R-05</span><span class="pill p0">P0</span><span class="pill w1">W1</span> An toàn &amp; fidelity của re-proposal</summary>
+    <p>Spec mới phải <strong>giữ identity</strong> (<code>agent_id</code>, <code>provenance</code>) + <strong>tenant</strong>; ép schema bằng tool_use <code>strict:true</code> <em>và</em> server-side <code>jsonschema</code> re-validate (defense-in-depth — không tin model một mình); <strong>fail-closed</strong> (invalid → giữ spec cũ + trả <code>validation_errors</code>); idempotent; audit per principal; redaction PII theo policy <code>directive</code> sẵn có.</p>
+  </details>
+
+  <details open><summary><span class="tag">R-06</span><span class="pill p2">P2</span><span class="pill ok">W2 done</span> <code>foreach</code> iteration trong spec model</summary>
+    <p>Construct lặp: field <code>iteration</code> trên agent_spec — iterate theo list <code>entities=[HCM,HNI,DAG]</code>, bind session theo entity, fan-out <code>&lt;output&gt;__&lt;entity&gt;</code>, partial per-entity report. Mở khoá ca An Khang (proposer giờ emit được). Implemented: schema + interpreter (<code>_run_iterated</code>) + validator + vault lookup + trial (reused) + UI. Chi tiết §4.8.</p>
+  </details>
+
+  <details open><summary><span class="tag">R-07</span><span class="pill p2">P2</span><span class="pill ok">W3 done</span> Sửa cấp team (decompose đa-agent)</summary>
+    <p>Chat phát hiện ý "tách thành N agent riêng" → proposer trả status <code>decompose</code> + entities; server dựng N spec per-entity (entity-bound) + thay node gốc bằng N node (fan edges) + N proposal card; approve cập nhật atomically agent_specs + current_graph + team_proposal. Implemented: proposer + <code>directive_engine.decompose_node</code> + <code>_teams_decompose</code> (handle/approve) + UI (diff agent[..] +N/-1, panel đóng + reload team). Chi tiết §4.9.</p>
+  </details>
+</section>
+
+<section id="design">
+  <h2><span class="num">4.</span> Design <span class="pill out">approval gate</span></h2>
+  <div class="card tip"><strong>Design thesis:</strong> không xây subsystem mới — <strong>tái dùng 3 seam sẵn có</strong> và nối lại đúng: (a) <code>spec_generator</code> đã có tool-call ép schema (SPEC_TOOL_SCHEMA, <code>tool_choice</code> forced — spec_generator.py:458-459) → dùng lại cho EDIT (seed current_spec); (b) <code>routes_teams_directives</code> đã park <code>preview_spec</code> + có <code>/approve</code> 2 pha → mở rộng payload; (c) <code>recordingDiff</code> đã có pattern diff → áp cho spec. Wave 1 chủ yếu là <strong>tái-bố-trí + phản hồi trung thực</strong>, ít code mới.</p></div>
+
+  <h3>4.1 Kiến trúc — pipeline re-proposal</h3>
+  <pre class="flow">chat input ─▶ POST /v1/teams/{sid}/directive  (scope="spec", mode="reproposal", agent_id)
+            │
+            ▼
+   spec_edit_proposer(current_spec, instruction, team_ctx)
+            │   LLM tool_use: propose_agent_spec  (strict:true, tool_choice forced)
+            ▼
+   jsonschema.validate(proposed, agent_spec.schema.json)   ← defense-in-depth, fail-closed
+            │
+            ▼
+   spec_diff(current_spec, proposed)  ─▶ {added, removed, changed[]}
+            │
+            ▼
+   park pending_spec_directives[directive_id] = {agent_id, spec: proposed, diff}
+            │
+            ▼
+   return {status, interpretation, diff, validation_errors}   ── status ∈ FeedbackState
+            │
+   UI: render diff cards + [Duyệt] [Bỏ]      (status=proposed)
+       hoặc ⚠️ lý do + đề xuất               (status=not_applicable / needs_clarification)
+            │  (user bấm Duyệt)
+            ▼
+   POST /directive/approve ─▶ replace agent_specs[i]=proposed, version++, provenance, audit
+            ▼
+   AgentSpecForm re-render (diff highlight)   ← R-04 kết quả hiển thị</pre>
+
+  <h3>4.2 Cơ chế LLM ép schema <span class="pill ok">Context7-verified 2026-06-03</span></h3>
+  <p>Dùng <strong>Anthropic Messages API tool_use</strong>: tool <code>propose_agent_spec</code> với <code>input_schema = agent_spec.schema.json</code> (JSON Schema draft 2020-12), <code>tool_choice={"type":"tool","name":"propose_agent_spec"}</code> (ép gọi), và <strong><code>strict: true</code></strong> — theo docs chính thức: <em>"When true, guarantees schema validation on tool names and inputs."</em> Đây là cách mới nhất, mạnh hơn tool_use trần. Verified: platform.claude.com (Claude API, tool object <code>strict</code> field) qua Context7, 2026-06-03.</p>
+  <div class="card"><strong>Defense-in-depth:</strong> <code>strict</code> ép phía model nhưng <strong>vẫn</strong> re-validate server-side bằng <code>jsonschema</code> (lib đã dùng trong repo) — không tin một lớp. <code>spec_generator</code> hiện <strong>chưa</strong> set <code>strict</code> (spec_generator.py:459) → spec này thêm <code>strict:true</code> cho tool edit, và đề xuất backport cho <code>submit_agent_specs</code>. <code>llm_service.py</code> đã truyền nguyên <code>tools=</code> + <code>tool_choice=</code> (line 392-393) nên thêm field <code>strict</code> vào tool dict là đủ.</p></div>
+
+  <h3>4.3 Spec diff engine</h3>
+  <p>Diff đệ quy theo <strong>path ổn định</strong> (key theo định danh, không theo index): <code>inputs[name]</code> · <code>outputs[name]</code> · <code>operations[id]</code> · <code>acceptance[id]</code> · scalar fields (<code>mission</code>, <code>archetype</code>…). Output: <code>{added:[path], removed:[path], changed:[{path, old, new}]}</code>. Thuần Python deterministic, có test riêng. Tái dùng tinh thần <code>recordingDiff</code> (đã có ở backend recording).</p>
+
+  <h3>4.4 Máy trạng thái phản hồi (R-03)</h3>
+  <table>
+    <thead><tr><th>FeedbackState</th><th>Khi nào</th><th>UI</th></tr></thead>
+    <tbody>
+      <tr><td><code>proposed</code></td><td>diff ≠ rỗng + schema valid</td><td>📋 diff cards + [Duyệt] [Bỏ]</td></tr>
+      <tr><td><code>applied</code></td><td>sau khi /approve</td><td>✅ "Đã cập nhật v{n}" + spec hiển thị</td></tr>
+      <tr><td><code>not_applicable</code></td><td>diff rỗng / vượt năng lực model</td><td>⚠️ lý do + đề xuất (vd "cần foreach/tách agent")</td></tr>
+      <tr><td><code>needs_clarification</code></td><td>LLM thiếu thông tin</td><td>❓ câu hỏi làm rõ</td></tr>
+      <tr><td><code>error</code></td><td>validation_errors / LLM fail</td><td>🛑 lỗi + giữ spec cũ</td></tr>
+    </tbody>
+  </table>
+  <p>Bỏ hẳn nhánh <code>operations.length===0 → ℹ️ echo</code> ở <code>AgentProfilePanel.tsx:73-74</code>. LLM tool trả thêm field <code>change_summary</code> + (khi không làm được) <code>not_applicable_reason</code> + <code>suggestion</code> để UI render trung thực.</p>
+
+  <h3>4.5 Persistence &amp; provenance</h3>
+  <p>Path spec-scope ở <code>routes_teams_directives</code> đã park <code>preview_spec</code> dưới <code>pending_spec_directives[directive_id]</code> và <code>/approve</code> đã replace trong <code>agent_specs[]</code> + <code>store.update</code>. Wave 1 mở rộng: park nguyên <code>proposed</code> + <code>diff</code>; <code>/approve</code> bump <code>version</code>, ghi <code>provenance.last_edit={by, at, instruction, change_summary}</code>, audit <code>approve_spec</code>. Fail-closed giữ nguyên.</p>
+
+  <h3>4.6 UI</h3>
+  <ul>
+    <li><code>AgentProfilePanel.tsx</code>: gọi directive <code>scope="spec"</code> mode reproposal; render <strong>diff cards</strong> + nút <strong>Duyệt/Bỏ</strong> (thôi dựa silent auto-approve line 79); copy theo FeedbackState (i18n vi/en).</li>
+    <li><code>AgentSpecForm</code> (tab Agent Spec): re-render khi approve, <strong>highlight</strong> field vừa đổi theo diff.</li>
+  </ul>
+
+  <h3>4.7 Ranh giới Wave 1 (cố ý KHÔNG làm)</h3>
+  <p>Không thêm iteration construct (Wave 2), không sửa cấp team đa-agent (Wave 3). Yêu cầu thuộc 2 nhóm đó → R-03 trả <code>not_applicable</code> + <code>suggestion</code> rõ ràng. Nghĩa là ca "An Khang lặp 3 entity" sau Wave 1 sẽ <strong>không còn câm</strong>: nó báo "chưa hỗ trợ lặp theo entity — cần foreach (Wave 2) hoặc tách 3 agent (Wave 3)", thay vì <code>ℹ️</code> giả-thành-công.</p>
+
+  <h3>4.8 Wave 2 — <code>foreach</code> iteration <span class="pill ok">implemented</span></h3>
+  <p>Iteration là <strong>field <code>iteration</code> trên <code>agent_spec</code></strong> (không phải step type riêng) — interpreter chạy operations một lần / item, fan-out outputs, nên <strong>cả executor (live) lẫn trial cùng dùng <code>run_agent_spec</code> đều có iteration</strong>. Nối thẳng Wave 1: schema có <code>iteration</code> → proposer re-proposal emit được → "An Khang lặp 3 entity" chuyển <code>not_applicable</code>→<code>proposed</code>.</p>
+  <pre><code>"iteration": {
+  "over": ["HCM","HNI","DAG"],   // list tường minh (hoặc tên 1 input list)
+  "as": "entity",                  // biến tiêm vào mỗi vòng (inputs + ctx.extra)
+  "bind_session_by": "entity"      // resolve session capture theo entity (vault)
+}</code></pre>
+  <ul>
+    <li><strong>Execution</strong> (<code>interpreter._run_iterated</code>): mỗi item → <code>_run_once</code> với <code>{as: item}</code> tiêm vào inputs + <code>ctx.extra["session_entity"]</code>; outputs gom thành <code>&lt;tên&gt;__&lt;item&gt;</code> + <code>_iteration_report</code> (per-item status) + <code>_iteration_summary</code>.</li>
+    <li><strong>Error semantics</strong> (quyết định user): <strong>chạy HẾT</strong>, lỗi 1 entity → ghi <code>failed</code> trong report, không abort các entity khác (partial). Nếu MỌI item chỉ thiếu live-fetch (pre-activate) → re-raise 1 <code>FetchNotAvailable</code> → trial map "simulated".</li>
+    <li><strong>Session per-entity</strong>: <code>session_vault.find_session_by_entity(entity, source_system, tenant_id)</code> (parameterized) — live fetch resolve session capture của entity. Pre-activate: simulated.</li>
+    <li><strong>UI</strong>: <code>AgentSpecForm</code> hiện section "Lặp (foreach)" — sửa list entity / bỏ lặp; kết quả chat-edit thấy được (R-04).</li>
+    <li><strong>Ranh giới giữ nguyên</strong>: fan-out sang NHIỀU agent độc lập vẫn là <strong>Wave 3</strong> → proposer trả <code>not_applicable</code>.</li>
+  </ul>
+
+  <h3>4.9 Wave 3 — decompose đa-agent <span class="pill ok">implemented</span></h3>
+  <p>Khi mỗi entity cần <strong>logic khác nhau</strong> (không chỉ lặp cùng ops), chat "tách thành N agent riêng" → proposer status <code>decompose</code> + <code>entities</code>. Server (KHÔNG để LLM tự viết N spec) dựng từ spec gốc: N spec <code>&lt;base&gt;_&lt;entity&gt;</code>, tên "X — ENTITY", version reset, iteration bỏ, <code>provenance.bound_entity</code> = entity (live fetch resolve session qua <code>find_session_by_entity</code>).</p>
+  <ul>
+    <li><strong>Graph</strong> (<code>directive_engine.decompose_node</code>): thay node gốc bằng N node — mỗi predecessor → MỌI node mới, mỗi node mới → MỌI successor (fan, giữ DAG). Orphan-prune + <code>validate_graph</code> ở approve.</li>
+    <li><strong>Atomic apply</strong> (<code>_teams_decompose.approve_team_directive</code>): re-validate từng spec + graph (fail-closed 422) → cập nhật <strong>agent_specs</strong> (xoá gốc, thêm N) + <strong>current_graph</strong> + <strong>team_proposal.agents</strong> trong 1 <code>store.update</code>.</li>
+    <li><strong>Two-phase</strong>: park <code>pending_team_directives</code> → trả FeedbackState <code>proposed</code> + team-diff (<code>agent[id]</code> +N/-1) → Duyệt/Bỏ (UI tái dùng diff cards).</li>
+    <li><strong>UI</strong>: sau Duyệt, agent gốc biến mất → panel đóng + <code>onTeamChanged</code> → <code>teamGet</code> reload proposal+graph (không re-propose).</li>
+    <li><strong>Code-health</strong>: tách <code>_teams_decompose.py</code> (130 LOC) giữ <code>routes_teams_directives.py</code> 332 LOC (&lt;400).</li>
+  </ul>
+</section>
+
+<section id="tasks">
+  <h2><span class="num">5.</span> Tasks <span class="pill out">approval gate</span></h2>
+  <p class="sub">DAG Wave 1. Mỗi task có code + test. §Verification chốt scope completeness trước khi tuyên bố done.</p>
+  <table>
+    <thead><tr><th>ID</th><th>Task</th><th>Output</th><th>Dep</th></tr></thead>
+    <tbody>
+      <tr><td><strong>T1</strong></td><td>BE: <code>spec_edit_proposer</code> — LLM tool_use <code>strict:true</code>, seed <code>current_spec</code> + instruction + team_ctx; redaction policy directive; trả <code>{proposed, change_summary, not_applicable_reason?, suggestion?}</code></td><td>services/runtime/ai/spec_edit_proposer.py + tests</td><td>—</td></tr>
+      <tr><td><strong>T2</strong></td><td>BE: server-side <code>jsonschema</code> re-validate (defense-in-depth) + fail-closed wrap</td><td>trong T1 module</td><td>T1</td></tr>
+      <tr><td><strong>T3</strong></td><td>BE: <code>spec_diff(current, proposed)</code> structural, path-ổn-định</td><td>services/runtime/ai/spec_diff.py + tests</td><td>—</td></tr>
+      <tr><td><strong>T4</strong></td><td>BE: mở rộng <code>POST /directive</code> (scope=spec, mode=reproposal) → trả <code>{status, interpretation, diff, validation_errors}</code>; <code>/approve</code> bump version + provenance + audit</td><td>routes_teams_directives.py + tests</td><td>T1,T2,T3</td></tr>
+      <tr><td><strong>T5</strong></td><td>FE: <code>AgentProfilePanel</code> — wire reproposal, render diff cards + Duyệt/Bỏ, FeedbackState copy (i18n); bỏ nhánh ℹ️-no-op</td><td>AgentProfilePanel.tsx + i18n</td><td>T4</td></tr>
+      <tr><td><strong>T6</strong></td><td>FE: <code>AgentSpecForm</code> re-render + diff highlight sau approve</td><td>AgentSpecForm.tsx</td><td>T4</td></tr>
+      <tr><td><strong>T7</strong></td><td>Tests: proposer (mock + strict-schema), diff engine, state machine, persistence/version, UI states (incl. ca An Khang → not_applicable)</td><td>services/tests/* + ui __tests__</td><td>T1–T6</td></tr>
+      <tr><td><strong>T8</strong></td><td>Senior review (Opus 4.8) + scope completeness + tech freshness (Context7)</td><td>§Reviewer Log</td><td>T7</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="verification">
+  <h2><span class="num">6.</span> Verification</h2>
+  <table>
+    <thead><tr><th>Acceptance</th><th>Cách kiểm</th></tr></thead>
+    <tbody>
+      <tr><td>R-01 re-proposal: sửa đại diện được</td><td>Lệnh "đổi output sang xlsx + thêm cột <code>region</code>" → proposed spec valid, diff đúng 2 thay đổi</td></tr>
+      <tr><td>R-02 diff + approve</td><td>Diff hiển thị trước; chưa Duyệt thì <code>agent_specs</code> không đổi; Duyệt → version++ persisted</td></tr>
+      <tr><td>R-03 trung thực (ca An Khang)</td><td>Lệnh "lặp 3 entity, 6 file" → trả <code>not_applicable</code> + lý do "cần foreach/tách agent" — <strong>KHÔNG</strong> <code>ℹ️</code> giả-xong</td></tr>
+      <tr><td>R-04 hiển thị</td><td>Sau approve, tab Agent Spec render field mới + highlight; provenance.last_edit có mặt</td></tr>
+      <tr><td>R-05 fail-closed</td><td>Inject proposed invalid (vd thiếu <code>agent_id</code>) → giữ spec cũ + <code>validation_errors</code>; audit có log</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="open">
+  <h2><span class="num">7.</span> Open Questions</h2>
+  <ol>
+    <li><strong>Approve UX:</strong> nút Duyệt tường minh (đề xuất) vs auto-apply-with-undo? Cho thay đổi cấu trúc → nghiêng tường minh.</li>
+    <li><strong>Mức tự do của re-proposal:</strong> có chốt guardrail cấm LLM đổi <code>operations</code> quá tay (vd xoá hết) không, hay tin diff+approve là đủ?</li>
+    <li><strong>Đề xuất phân rã (Wave 3):</strong> khi <code>not_applicable</code> vì cần đa-agent — chỉ message, hay nút "tạo N agent giúp tôi"?</li>
+    <li><strong>Backport <code>strict</code>:</strong> có nên set <code>strict:true</code> luôn cho <code>spec_generator.submit_agent_specs</code> (tạo mới) trong cùng wave?</li>
+  </ol>
+</section>
+
+<section id="references">
+  <h2><span class="num">8.</span> References</h2>
+  <ul>
+    <li>Context7 — Anthropic Claude API, tool object <code>strict</code> field ("guarantees schema validation on tool names and inputs"), <code>tool_choice</code> forced. <code>/websites/platform_claude_en_api</code>, accessed 2026-06-03.</li>
+    <li>Code: <code>AgentProfilePanel.tsx:68-81</code> (ℹ️/📋 logic), <code>routes_teams_directives.py</code> (directive 2-pha + park preview_spec + approve), <code>directive_parser.py:155,285</code> (<code>_llm_parse</code>/<code>parse_directive</code>/<code>_finalize_spec_result</code>), <code>spec_generator.py:44,458-459</code> (SPEC_TOOL_SCHEMA + tool_choice), <code>llm_service.py:250,378,392-393</code> (tools/tool_choice passthrough), <code>specs/schemas/agent_spec.schema.json</code>, <code>specs/schemas/operation_kinds.schema.json</code>.</li>
+    <li>Spec liên quan: <code>agent-fidelity-capture-execute-verify.html</code> (agent_spec model, interpreter, R-05 edit per-agent).</li>
+  </ul>
+</section>
+
+<section id="reviewer">
+  <h2><span class="num">9.</span> Reviewer Log</h2>
+  <p class="sub">Append-only. Mỗi pass review thêm 1 mục, không overwrite.</p>
+  <h3>Pass 0 — 2026-06-03 — spec draft</h3>
+  <p>Spec khởi tạo, chờ approval 3 gate (Requirements / Design / Tasks). Tech §4.2 verified Context7. Chưa code.</p>
+
+  <h3>Pass 3 — 2026-06-03 — Wave 3 (decompose) implemented + senior review</h3>
+  <p>R-07 implemented (§4.9): proposer status <code>decompose</code> + <code>_build_decomposed_specs</code> · <code>directive_engine.decompose_node</code> (fan edges, DAG-safe) · <code>_teams_decompose</code> (handle/approve atomic 3-store) · UI team-diff + panel-close + <code>teamGet</code> reload. <strong>Senior review (Opus 4.8): APPROVED</strong> — patched 2×[P1]: (a) agent_id collision → spec/graph/card desync (dedup + numeric-suffix disambiguation); (b) copy id colliding with a SURVIVING team agent (fail-closed guard); +[P2] empty-decompose → not_applicable (no agent-deleting no-op). +8 tests (cycle-safety diamond, isolated node, dedup). Verified clean: cycle-safety (fan never copy→copy; validated input has preds∩succs=∅), atomicity (re-validate fail-closed before single store.update), idempotency (double-approve→404), tenant isolation. No [P0]/[P1] còn lại. Tests 148 passed; UI tsc clean; routes_teams_directives 332 LOC (&lt;400).</p>
+
+  <h3>Pass 2 — 2026-06-03 — Wave 2 (foreach) implemented + senior review</h3>
+  <p>R-06 implemented (§4.8): schema <code>iteration</code> field · interpreter <code>_run_iterated</code> (fan-out + partial/simulated) · <code>session_vault.find_session_by_entity</code> · proposer emit iteration (nối Wave 1↔2: An Khang case → proposed) · <code>spec_diff</code> track iteration · UI section "Lặp (foreach)". Quyết định user: entities tường minh + chạy-hết-báo-partial. <strong>Senior review (Opus 4.8): APPROVED</strong> — patched 3×[P1]: (a) <code>output_suffix</code> dead-config → honor template; (b) <strong>fan-out key collision = data-loss che thành success</strong> → fail-closed collision check + <code>uniqueItems</code>; (c) <strong>empty iteration → false-green</strong> → raise InterpreterError. +5 tests. No [P0]/[P1] còn lại. Tests 138 passed; UI tsc clean. P2/INFO: live per-entity session consumption là activation-wave (pre-activate vẫn simulated, đúng §4.8).</p>
+
+  <h3>Pass 1 — 2026-06-03 — Wave 1 implemented + senior review</h3>
+  <p>3 gate approved. Wave 1 (R-01…R-05) implemented + shipped (commit <code>0fa619f</code>): <code>spec_edit_proposer</code> (re-proposal + <code>strict:true</code> + fail-closed) · <code>spec_diff</code> (stable-path) · <code>routes_teams_directives</code> (FeedbackState + version/provenance) · <code>AgentProfilePanel</code> (diff cards + Duyệt/Bỏ, bỏ ℹ️ no-op) · <code>AgentSpecForm</code> refetch. <strong>Senior review (Opus 4.8): APPROVED</strong> — patched [P2] provenance lineage loss + [P3] phantom version-diff, +1 regression test; no [P0]/[P1]. Tests 50 passed, UI tsc clean, security scan CLEAN. Open Questions chốt: approve UX = nút tường minh; tin diff+approve (guard identity/tenant); decompose Wave 3 = message; backport <code>strict</code> cho spec_generator = done. Ca "An Khang lặp 3 entity" → <code>not_applicable</code> + gợi ý (không còn câm). Wave 2 (foreach) / Wave 3 (decompose) deferred.</p>
+</section>
+
+</div>
+</body>
+</html>

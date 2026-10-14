@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Spec — Ecommerce Domain Pack + Bootstrap/Migrate Script</title>
+<style>
+ :root{--bg:#fbfbfd;--fg:#1d1d1f;--muted:#6e6e73;--line:#e3e3e6;--card:#fff;--accent:#0071e3;--ok:#1d8a4e;--chip:#f2f2f4;--code:#f5f5f7}
+ @media(prefers-color-scheme:dark){:root{--bg:#000;--fg:#f5f5f7;--muted:#98989d;--line:#2a2a2d;--card:#1c1c1e;--chip:#2a2a2d;--code:#1c1c1e;--accent:#2997ff}}
+ *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.62 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
+ .wrap{max-width:1000px;margin:0 auto;padding:64px 28px 120px}
+ h1{font-size:38px;letter-spacing:-.02em;margin:0 0 6px}h2{font-size:25px;margin:54px 0 12px;padding-top:16px;border-top:1px solid var(--line)}h3{font-size:18px;margin:28px 0 8px}
+ .sub{color:var(--muted);font-size:18px}.meta{color:var(--muted);font-size:13px;margin:16px 0 0}
+ code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:13px;background:var(--code);padding:1px 6px;border-radius:5px}
+ pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow:auto;font:12.5px/1.5 "SF Mono",ui-monospace,Menlo,monospace}
+ table{width:100%;border-collapse:collapse;margin:14px 0;font-size:13.5px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+ .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin:12px 0}
+ .gate{display:inline-block;border:1px dashed var(--accent);color:var(--accent);border-radius:8px;padding:2px 10px;font-size:12px;font-weight:600;margin-right:6px}
+ .ok{color:var(--ok);font-weight:600}.tag{font-size:12px;color:var(--muted)}ul{padding-left:22px}
+</style></head><body><div class="wrap">
+
+<h1>Ecommerce Domain Pack + Bootstrap/Migrate Script</h1>
+<p class="sub">Onboard lĩnh vực Thương mại điện tử theo cơ chế domain-pack có sẵn, kèm script bootstrap idempotent để migrate lên server thật sau khi verify trên k8s local.</p>
+<p class="meta">Spec · Kiro-style · 2026-06-10 · builds on docs/specs/domain-pack-onboarding.html (Legal là reference pack) + keycloak-realm-rbac-bootstrap.html</p>
+<div style="margin-top:14px"><span class="gate">Requirements</span><span class="gate">Design</span><span class="gate">Tasks</span></div>
+
+<h2>Changelog</h2>
+<table>
+<tr><th>Ngày</th><th>Thay đổi</th></tr>
+<tr><td>2026-06-10</td><td>Khởi tạo spec. Approval Requirements/Design qua chat (user: “implement cái này đi, và thêm script migrate, bootstrap để run lên server thật sau khi chạy test OK ở k8s local”). Spec hoàn thiện song song với code theo workflow §2.</td></tr>
+</table>
+
+<h2>Context</h2>
+<p>Phân tích kiến trúc (cùng phiên) xác nhận: phòng ban / lĩnh vực là <strong>app-side registry</strong> (Postgres SoT), còn role/group Keycloak là <strong>closed set tĩnh</strong> (VALID_ROLES trong code + realm template, provision lúc deploy). Onboard một lĩnh vực mới có ranh giới quyền riêng cần đủ 3 nửa: <em>code half</em> (VALID_ROLES + realm files + LLM enum), <em>pack half</em> (builtin JSON → DB SoT), và <em>ops half</em> (role/group trên Keycloak đang chạy + apply DB trên cluster). Nửa thứ 3 trước nay là thao tác tay — spec này bổ sung script bootstrap/migrate chuẩn hoá.</p>
+<p>Phát hiện kèm theo (fix tận gốc trong scope): <code>EXPECTED_ROLES</code> trong <code>provision-keycloak.sh</code> là hand-list 13 role đã drift khỏi template (17 role — thiếu legal.*) → verify không guard role mới. Root cause = duplicate source of truth; fix = derive từ rendered template.</p>
+
+<h2>Requirements</h2>
+<table>
+<tr><th>ID</th><th>Yêu cầu</th><th>Acceptance criteria</th></tr>
+<tr><td>R-01</td><td>Lĩnh vực <code>ecommerce</code> hoạt động đầy đủ như <code>legal</code></td><td>Domain + NIST + redaction + department “Thương mại điện tử” + tenant bindings (fptshop, long_chau) + RBAC grants có trong DB SoT; 4 role <code>ecommerce.{lead,operator,approver,auditor}</code> trong VALID_ROLES và CẢ HAI realm files; drift test pass.</td></tr>
+<tr><td>R-02</td><td>Script bootstrap/migrate generic theo slug</td><td><code>scripts/bootstrap_domain_pack.sh &lt;slug&gt;</code> chạy được cả <code>--local</code> (kind) lẫn prod (env-driven như provision-keycloak.sh); idempotent; fail-closed verify cả Keycloak half lẫn DB half; không đụng client/user/secret.</td></tr>
+<tr><td>R-03</td><td>Gate chống nửa vời</td><td>Script từ chối apply DB half nếu image đang deploy chưa ship pack JSON / code half (thông báo “deploy first” rõ ràng).</td></tr>
+<tr><td>R-04</td><td>Fix drift verify của provisioner</td><td><code>EXPECTED_ROLES</code> derive từ rendered template — không còn hand-list để drift.</td></tr>
+<tr><td>R-05</td><td>Verify live trên k8s local trước khi giao</td><td>Deploy image mới → bootstrap --local → KC roles/groups + GET /domains + departments + rbac matrix + tenant bindings đều xanh trên cluster kind.</td></tr>
+</table>
+
+<h2>Design</h2>
+<h3>Role/Group quyết định</h3>
+<p><strong>Role là bắt buộc</strong> (app authz chỉ đọc <code>realm_access.roles</code>); group là mirror 1:1 theo convention hiện có (phương tiện gán). Bộ 4 role theo pattern hr/legal. Group claim không tham gia authz — giữ nguyên hành vi.</p>
+<h3>Pack design (builtin/ecommerce.json)</h3>
+<table>
+<tr><th>Trường</th><th>Giá trị</th><th>Căn cứ</th></tr>
+<tr><td>vertical</td><td><code>ecommerce</code></td><td>Vertical mới — có NIST profile riêng</td></tr>
+<tr><td>NIST</td><td>L3 · confidence 0.90 · amount_threshold 50M VND · controls: human_approval_above_threshold, audit_trail_immutable, pii_redaction_enforced, human_escalation_available</td><td>Calibrate giữa finance (L3/0.995/100M) và general (L4/0.80): giao dịch TMĐT có giá trị tiền + PII khách hàng nhưng rủi ro thấp hơn kế toán thuế</td></tr>
+<tr><td>redaction</td><td><code>order_analysis</code>, <code>campaign_review</code> — mask_identity, preserve_deidentified_amounts</td><td>Đơn hàng chứa PII (tên/SĐT/địa chỉ); số tiền sau de-identify gửi thật theo PII policy</td></tr>
+<tr><td>grants</td><td>Mirror legal: inbox.read/write, sse.run, policy.read, builder.publish, agent_type.review, domain_pack.review, cross_domain.run</td><td>Cùng job-shape lead/operator/approver/auditor</td></tr>
+</table>
+<h3>Bootstrap script (ops half)</h3>
+<pre>bootstrap_domain_pack.sh &lt;slug&gt; [--local] [--kc-only|--db-only] [--verify-only]
+  Phase 1  KC half   : upsert role + group 1:1 từ pack.roles (kc-lib.sh, additive)
+  Phase 2  IMAGE GATE: kubectl exec api → verify_domain_pack --code-only (R-03)
+  Phase 3  DB half   : kubectl exec api → onboard_domain_pack (seed-only)
+  Phase 4  VERIFY    : KC (role+group+mapping) + verify_domain_pack full — fail-closed</pre>
+<p>Shared helpers tách vào <code>infra/keycloak/kc-lib.sh</code> (kc_api/kc_status/get_admin_token/client_uuid/upsert_realm_role/upsert_group_for_role) — provision-keycloak.sh source cùng lib (DRY, §4.1). <code>scripts/verify_domain_pack.py</code> read-only, ship trong image (Dockerfile đã COPY scripts), exit code 0/1/2.</p>
+<p><strong>Prod path:</strong> (1) merge MR → deploy image (boot tự apply pack DB-half), (2) chạy <code>provision-keycloak.sh</code> qua CI job có sẵn HOẶC <code>bootstrap_domain_pack.sh ecommerce</code> với env KC_* — cả hai idempotent, (3) script verify fail-closed chốt trạng thái. Gán user vào role/group qua /admin/users hoặc KC console (company-owned).</p>
+<h3>Technology validation</h3>
+<p>Không thêm dependency mới (curl + jq + kubectl + cơ chế pack có sẵn). Keycloak Admin REST per-resource upsert đã được Context7-validate ở spec keycloak-realm-rbac-bootstrap (KC 26.x — header provision-keycloak.sh ghi rõ); local cluster chạy <code>quay.io/keycloak/keycloak:26.0</code> khớp pattern đã verify. Bash giữ tương thích 3.2 (macOS) — không mapfile.</p>
+
+<h2>Tasks</h2>
+<table>
+<tr><th>#</th><th>Task</th><th>Files</th><th>Status</th></tr>
+<tr><td>T1</td><td>Code half: 4 role + enum</td><td>services/api/auth.py · infra/keycloak/realm-export.json · infra/keycloak/agentops-realm.template.json · services/runtime/ai/job_analyzer.py</td><td class="ok">✅</td></tr>
+<tr><td>T2</td><td>Pack half</td><td>services/runtime/domain_packs/builtin/ecommerce.json</td><td class="ok">✅</td></tr>
+<tr><td>T3</td><td>kc-lib.sh + fix EXPECTED_ROLES drift (R-04)</td><td>infra/keycloak/kc-lib.sh · infra/keycloak/provision-keycloak.sh</td><td class="ok">✅</td></tr>
+<tr><td>T4</td><td>Bootstrap + verify scripts (R-02, R-03)</td><td>scripts/bootstrap_domain_pack.sh · scripts/verify_domain_pack.py</td><td class="ok">✅</td></tr>
+<tr><td>T5</td><td>Tests (pack + verify script + drift)</td><td>services/tests/test_domain_packs.py</td><td class="ok">✅</td></tr>
+<tr><td>T6</td><td>Deploy k8s local + bootstrap --local + live verify (R-05)</td><td>—</td><td class="ok">✅</td></tr>
+<tr><td>T7</td><td>Senior review + security scan + MR</td><td>—</td><td class="ok">✅ (Reviewer Log)</td></tr>
+</table>
+
+<h2>Verification</h2>
+<ul>
+<li>Unit: <code>pytest services/tests/test_domain_packs.py services/tests/test_rbac_role_reconciliation.py</code> → 35 passed (7 test ecommerce mới; drift test guard cả 2 realm files == VALID_ROLES).</li>
+<li>Liên đới: 15 test files đụng VALID_ROLES/domain_detected/pack-loading → 365 passed, 1 failed (<code>test_spec_workflow.py</code> — reproduce CHỈ với WIP chưa commit của orchestration trên working tree; HEAD sạch pass → ngoài scope spec này).</li>
+<li>Live (T6): bootstrap --local trên kind; verify roles/groups trong KC realm ho-agentops, domain/dept/grants qua API + verify_domain_pack.</li>
+<li>Re-run bootstrap lần 2 → no-op + verify pass (idempotency proof).</li>
+</ul>
+
+<h2>Open Questions</h2>
+<ul>
+<li>Seed dev user mang role ecommerce trong realm-export (như finance/hr demo users)? — Mặc định KHÔNG (legal cũng không có); thêm sau nếu cần demo login.</li>
+<li>Template/team mẫu cho ecommerce (template_ids đang rỗng)? — Ngoài scope; domain chạy được với builder/teams hiện có.</li>
+</ul>
+
+<h2>References</h2>
+<ul>
+<li>docs/specs/domain-pack-onboarding.html — cơ chế pack + Legal reference</li>
+<li>docs/specs/keycloak-realm-rbac-bootstrap.html — realm/roles/clients provisioning</li>
+<li>infra/keycloak/README.md — local vs prod realm artifacts</li>
+</ul>
+
+<h2>Reviewer Log</h2>
+<h3>Pass 1 — 2026-06-10</h3>
+<p>3 reviewer lens song song (shell-correctness, python-api, scope-vs-spec; Opus) + adversarial verify từng finding. <strong>Scope verdict: APPROVED ×3 — không P0/P1.</strong> 10 raw findings → 3 bị bác qua refutation, 7 confirmed &amp; đã patch:</p>
+<ul>
+<li>[P2] kc-lib.sh — <code>mktemp .XXXXXX.json</code> không portable trên BSD/macOS (template bị hiểu literal, fail khi có file sót) → bỏ suffix; quét cùng defect-class trong provision-keycloak.sh (9 chỗ) fix luôn.</li>
+<li>[P2] verify_domain_pack.py — chạy local thiếu <code>AGENTOPS_DB_URL</code> bị fail-safe của stores nuốt RuntimeError → report "gaps" gây hiểu lầm → thêm probe backend, exit 3 + message riêng.</li>
+<li>[P2] infra/keycloak/README.md — hardcode "13 roles/13 groups" (thực tế 21; thiếu legal/ecommerce) — cùng defect-class với R-04 → bỏ literal count, liệt kê family, trỏ về VALID_ROLES + drift test.</li>
+<li>[P3] bootstrap script chưa được document trong 2 README → thêm mục "Onboarding a pack onto a LIVE cluster".</li>
+<li>[P3] usage() in lọt dòng <code>set -euo pipefail</code> → đổi sang awk in đúng comment block.</li>
+<li>[P3] main() đòi kubectl cả ở prod --kc-only (không cần) → conditional theo --local/pod-phases.</li>
+<li>[P3] port-forward --local: thiếu liveness check PF_PID + port cứng 18080 → thêm <code>kill -0</code> trong wait loop + env <code>LOCAL_KC_PORT</code>.</li>
+</ul>
+<p>Sau patch: bash -n ×3 OK; 35 tests pass; exit-3 path verified; --help sạch; redeploy api + bootstrap --local re-run OK. Pass 2 (re-review patches) + §6 security scan: xem Pass 2.</p>
+<h3>Pass 2 — 2026-06-10</h3>
+<p><strong>CLEAN — 0 finding.</strong> Re-review (Opus) toàn bộ 7 patch của Pass 1: không regression, không fix nửa vời, awk/kill -0/exit-3 path đúng trên cả macOS + GNU. Security scan §6 (Opus, 13 files): verdict <strong>CLEAN</strong> — 0 BLOCK / 0 WARN; INFO đều là dev-secret local pre-existing (đã track riêng — diff này chỉ thêm role/group entries) hoặc false-positive regex. Bootstrap --local re-run lần cuối trên image đã patch: SUCCESS (kc=ok, db=ok). Review loop exit.</p>
+
+</div></body></html>

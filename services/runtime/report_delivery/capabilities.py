@@ -1,0 +1,273 @@
+"""Single source of truth for report delivery capabilities and request validation."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import PurePath
+from typing import Any, Iterable
+
+
+@dataclass(frozen=True)
+class Capability:
+    format: str
+    channels: frozenset[str]
+    extension: str | None
+    media_type: str
+    label_vi: str
+    label_en: str
+    passthrough: bool = False
+    extension_locked: bool = False
+    aliases: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class DeliveryRequest:
+    channel: str
+    format: str
+    filename: str | None = None
+    #: xlsx download written INTO a sheet of an input workbook copy (spec
+    #: excel-multi-sheet-selection R-9): ``{input, sheet, sheet_pattern?}``.
+    template: dict[str, str] | None = None
+
+
+_CAPABILITIES: tuple[Capability, ...] = (
+    Capability("text", frozenset({"inline"}), None, "text/plain; charset=utf-8", "Văn bản", "Text"),
+    Capability("pdf", frozenset({"download"}), ".pdf", "application/pdf", "PDF", "PDF"),
+    Capability("md", frozenset({"inline", "download"}), ".md", "text/markdown; charset=utf-8", "Markdown", "Markdown"),
+    Capability("txt", frozenset({"download"}), ".txt", "text/plain; charset=utf-8", "Văn bản (.txt)", "Text (.txt)"),
+    Capability(
+        "xlsx", frozenset({"download"}), ".xlsx",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Excel (.xlsx)", "Excel (.xlsx)", aliases=frozenset({"excel"}),
+    ),
+    Capability(
+        "docx", frozenset({"download"}), ".docx",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "Word (.docx)", "Word (.docx)", aliases=frozenset({"word"}),
+    ),
+    Capability("csv", frozenset({"download"}), ".csv", "text/csv; charset=utf-8", "CSV (.csv)", "CSV (.csv)"),
+    Capability(
+        "attachment", frozenset({"download"}), None, "application/octet-stream",
+        "Tệp đính kèm", "Attachment", passthrough=True, extension_locked=True,
+    ),
+)
+CAPABILITIES = {item.format: item for item in _CAPABILITIES}
+OUTPUT_FORMATS = ("xlsx", "csv", "pdf", "docx", "md", "txt")
+_FORMAT_ALIASES = {
+    "excel": "xlsx", "xls": "xlsx", "spreadsheet": "xlsx", "word": "docx",
+    "doc": "docx", "markdown": "md", "plain text": "txt", "text": "txt",
+}
+
+
+def supported_formats() -> tuple[str, ...]:
+    return tuple(CAPABILITIES)
+
+
+def normalize_report_format(value: Any, *, default: str | None = None) -> str:
+    """Return the canonical id for a known user-facing report format.
+
+    Intake extraction may emit a natural label (for example ``Excel``) while the
+    executable contract uses stable ids (``xlsx``).  Known labels, extensions and
+    aliases are normalized here at the capability registry boundary.  Unknown values
+    remain intact so validation can fail loudly instead of silently changing intent.
+    """
+    missing = value is None or (isinstance(value, str) and not value.strip())
+    candidate = default if missing and default is not None else value
+    raw = str(candidate if candidate is not None else "").strip().casefold()
+    for capability in _CAPABILITIES:
+        accepted = {
+            capability.format,
+            capability.label_vi.strip().casefold(),
+            capability.label_en.strip().casefold(),
+            *(alias.strip().casefold() for alias in capability.aliases),
+        }
+        if capability.extension:
+            accepted.add(capability.extension.lower())
+            accepted.add(capability.extension.lstrip(".").lower())
+        if raw in accepted:
+            return capability.format
+    return raw
+
+
+def report_format_picker_options() -> list[dict[str, Any]]:
+    """Registry projection for the output-format picker (SoT for GET /report/formats).
+
+    Both locale labels are emitted so the client can switch language without a
+    round-trip. Keeping this projection here (not inline in the route) prevents the
+    route from drifting when a new :class:`Capability` field is added.
+    """
+    return [
+        {
+            "id": item.format,
+            "label_vi": item.label_vi,
+            "label_en": item.label_en,
+            "channels": sorted(item.channels),
+            "extensions": [item.extension] if item.extension else [],
+            "passthrough": item.passthrough,
+            "extension_locked": item.extension_locked,
+        }
+        for item in _CAPABILITIES
+    ]
+
+
+def normalize_output_format(value: Any) -> str:
+    """Validate the file formats selectable by the Portal v2 output control.
+
+    Reuses the unified ``normalize_report_format`` (canonicalizes known labels, leaves
+    an unknown value intact) and then STRICTLY enforces membership in ``OUTPUT_FORMATS``
+    — so the Portal v2 output picker fails loudly on an unsupported format (e.g. the
+    legacy ``pages``), which the intake format-chooser surface catches as a blocker.
+    """
+    fmt = normalize_report_format(value)
+    if fmt not in OUTPUT_FORMATS:
+        raise ValueError(
+            f"unsupported report format {value!r}; supported: {', '.join(OUTPUT_FORMATS)}")
+    return fmt
+
+
+def output_format_options(language: str = "vi") -> list[dict[str, Any]]:
+    return [item for item in supported_format_options(language) if item["format"] in OUTPUT_FORMATS]
+
+
+def supported_format_options(language: str = "vi") -> list[dict[str, Any]]:
+    locale = "en" if language == "en" else "vi"
+    return [
+        {
+            "format": item.format,
+            "label": item.label_en if locale == "en" else item.label_vi,
+            "channels": sorted(item.channels),
+            "extension": item.extension,
+            "extensions": [item.extension] if item.extension else [],
+            "passthrough": item.passthrough,
+            "extension_locked": item.extension_locked,
+        }
+        for item in _CAPABILITIES
+    ]
+
+
+def _safe_filename(value: Any, capability: Capability) -> str:
+    raw = str(value or "report").strip()
+    if not raw or raw in {".", ".."} or raw.startswith("."):
+        raise ValueError("report filename must be a non-hidden file name")
+    if PurePath(raw).name != raw or "/" in raw or "\\" in raw:
+        raise ValueError("report filename must not contain a directory")
+    extension = capability.extension or ""
+    stem = PurePath(raw).stem if PurePath(raw).suffix else raw
+    return f"{stem}{extension}"
+
+
+def _template(item: dict[str, Any], fmt: str, channel: str) -> dict[str, str] | None:
+    raw = item.get("template")
+    if raw is None:
+        return None
+    if fmt != "xlsx" or channel != "download":
+        raise ValueError("report template requires an xlsx download deliverable")
+    if not isinstance(raw, dict) or not all(
+        isinstance(raw.get(key), str) and raw[key].strip() for key in ("input", "sheet")
+    ):
+        raise ValueError("report template requires non-empty 'input' and 'sheet'")
+    return {
+        key: raw[key].strip() for key in ("input", "sheet", "sheet_pattern")
+        if isinstance(raw.get(key), str) and raw[key].strip()
+    }
+
+
+def normalize_output_filename(fmt: str, value: Any) -> str:
+    """Validate a Portal-selected download name and align its extension to ``fmt``."""
+    if isinstance(value, str) and value.strip().endswith("."):
+        raise ValueError("report filename must not end with a dot")
+    return _safe_filename(value, CAPABILITIES[normalize_output_format(fmt)])
+
+
+def normalize_output_config(value: Any, *, default_filename: Any = "report") -> dict[str, str]:
+    """Validate one user-owned download config at the runtime boundary."""
+    if not isinstance(value, dict) or set(value) - {"format", "filename"} or not value.get("format"):
+        raise ValueError("output config requires format and optional filename only")
+    fmt = normalize_output_format(value["format"])
+    filename = default_filename if value.get("filename") is None else value["filename"]
+    return {"format": fmt, "filename": normalize_output_filename(fmt, filename)}
+
+
+def normalize_deliverables(
+    params: dict[str, Any], *, default: Iterable[dict[str, Any]] | None = None
+) -> tuple[DeliveryRequest, ...]:
+    """Validate the executable contract; legacy ``format`` becomes one delivery."""
+    raw = params.get("deliverables")
+    if raw is None:
+        if "format" in params:
+            fmt = normalize_report_format(params["format"])
+            raw = [{"channel": "inline" if fmt == "text" else "download", "format": fmt,
+                    "filename": params.get("filename")}]
+        elif default is not None:
+            raw = list(default)
+        else:
+            raise ValueError("report requires deliverables or legacy format")
+    if not isinstance(raw, list) or not raw:
+        raise ValueError("report deliverables must be a non-empty array")
+    normalized: list[DeliveryRequest] = []
+    download_names: set[str] = set()
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ValueError("each report deliverable must be an object")
+        fmt = normalize_report_format(item.get("format", ""))
+        capability = CAPABILITIES.get(fmt)
+        if capability is None:
+            raise ValueError(
+                f"unsupported report format {fmt!r}; supported: {', '.join(supported_formats())}"
+            )
+        channel = str(item.get("channel", "")).lower()
+        if channel not in capability.channels:
+            raise ValueError(f"report format {fmt!r} does not support channel {channel!r}")
+        filename = None
+        if channel == "download":
+            filename = _safe_filename(item.get("filename"), capability)
+            if filename in download_names:
+                raise ValueError(f"duplicate report download filename {filename!r}")
+            download_names.add(filename)
+        normalized.append(DeliveryRequest(channel, fmt, filename, _template(item, fmt, channel)))
+    return tuple(normalized)
+
+
+def normalize_attachment_deliverable(
+    params: dict[str, Any], *, source_filename: str
+) -> DeliveryRequest:
+    """Validate the deliberately narrow binary pass-through contract.
+
+    The source suffix is authoritative: callers may rename only the stem.  A
+    missing filename preserves the source name, while an explicitly supplied
+    different suffix is rejected instead of being silently rewritten.
+    """
+    source = str(source_filename or "").strip()
+    if not source or source in {".", ".."} or source.startswith("."):
+        raise ValueError("attachment source filename must be a non-hidden file name")
+    if PurePath(source).name != source or "/" in source or "\\" in source:
+        raise ValueError("attachment source filename must not contain a directory")
+    source_suffix = PurePath(source).suffix
+
+    raw = params.get("deliverables")
+    if raw is None and params.get("format") == "attachment":
+        raw = [{"channel": "download", "format": "attachment", "filename": params.get("filename")}]
+    if not isinstance(raw, list) or len(raw) != 1 or not isinstance(raw[0], dict):
+        raise ValueError("binary report requires exactly one attachment deliverable")
+    item = raw[0]
+    if str(item.get("format", "")).lower() != "attachment":
+        raise ValueError("binary report only supports format 'attachment'")
+    if str(item.get("channel", "")).lower() != "download":
+        raise ValueError("attachment format only supports channel 'download'")
+
+    requested = str(item.get("filename") or source).strip()
+    if not requested or requested in {".", ".."} or requested.startswith("."):
+        raise ValueError("attachment filename must be a non-hidden file name")
+    if PurePath(requested).name != requested or "/" in requested or "\\" in requested:
+        raise ValueError("attachment filename must not contain a directory")
+    requested_suffix = PurePath(requested).suffix
+    if requested_suffix and requested_suffix.lower() != source_suffix.lower():
+        raise ValueError(
+            f"attachment filename suffix must remain {source_suffix or '(none)'}"
+        )
+    if not source_suffix and requested_suffix:
+        raise ValueError("attachment filename suffix must match the suffix-less source")
+    stem = PurePath(requested).stem if requested_suffix else requested
+    if not stem or stem.startswith("."):
+        raise ValueError("attachment filename stem must not be empty or hidden")
+    return DeliveryRequest("download", "attachment", f"{stem}{source_suffix}")

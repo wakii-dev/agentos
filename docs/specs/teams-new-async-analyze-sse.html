@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Teams/new — Phân tích bất đồng bộ (async analyze, hết timeout 50s)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p0 { background: rgba(196,38,74,.12); color: var(--err); }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+  .diagram { background: var(--code-bg); border-radius: 12px; padding: 18px; margin: 14px 0; }
+  .diagram svg { width: 100%; height: auto; display: block; }
+  .seq-txt { font: 12px -apple-system, sans-serif; fill: var(--ink); }
+  .seq-mut { font: 11px -apple-system, sans-serif; fill: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Teams/new — Phân tích bất đồng bộ (async analyze)</h1>
+  <div class="sub">Spec slug <code>teams-new-async-analyze-sse</code> · Fix bền vững cho lỗi "Lỗi máy chủ" khi phân tích BRD lớn · Surfaced 2026-06-30 từ trace sự cố trên <code>ci.agent.frt.vn</code></div>
+
+  <!-- CHANGELOG -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-06-30</td><td>Initial spec. Root-cause trace: <code>POST /v1/teams/from-requirement</code> chạy <code>analyze_requirement</code> (LLM <code>claude-sonnet-4-6</code>, <code>max_tokens=4096</code>) <strong>đồng bộ ~54s</strong> khi BRD phức tạp. LB ngoài (FKE) trước ingress timeout <strong>~50s</strong> → <code>HTTP 499</code> → FE generic "Lỗi máy chủ". Fix: tách LLM analyze ra <strong>background task</strong>, trả session ngay. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-06-30</td><td>Design revision (user pushback "đẩy Postgres ảnh hưởng performance, sao không Redis?"): kênh giao kết quả đổi từ <strong>poll-Postgres-2.5s</strong> → <strong>Redis-backed SSE pub/sub</strong> (kênh chính, tin cậy xuyên pod). Postgres giữ artifact bền (ghi 1 lần, vốn đã có); FE hydrate 1 <code>teamGet</code> khi nhận event; poll chỉ còn safety-net 1-phát. Thêm <strong>T0</strong>: back <code>sse_bus</code> bằng Redis (<code>REDIS_URL</code> đã có trên CI, bus đã thiết kế sẵn để swap — <code>sse_bus.py:24</code>, <code>config.py:333</code>) — fix luôn cross-pod flakiness cho mọi event wizard.</td></tr>
+    </table>
+  </section>
+
+  <!-- CONTEXT -->
+  <h2>Context — sự cố gốc</h2>
+  <section class="card">
+    <p>Người dùng upload <code>BRD_DoisoatTTOL.docx</code>, nhấn <strong>Phân tích</strong> → "Lỗi máy chủ, vui lòng thử lại trong ít phút", lặp lại nhiều lần đều lỗi.</p>
+    <p><strong>Trace (bằng chứng log CI):</strong></p>
+    <ul>
+      <li>Ingress log: mọi lần fail = <code>HTTP 499</code> tại <strong>chính xác ~50.00s</strong>; lần thành công 42–48s. <code>499</code> = client/LB đóng kết nối.</li>
+      <li>LLM log: <code>analyze_requirement … latency_ms=54076 tokens_out=4096</code> — chạm trần <code>max_tokens</code> ⇒ ~54s.</li>
+      <li>nginx trong cluster (ingress 600s, ui-nginx 300s) và FE (không có fetch-timeout) đều bị loại. Thủ phạm timeout 50s = <strong>LB ngoài FKE</strong> (Service <code>ingress-nginx-controller</code> type <code>LoadBalancer</code>).</li>
+    </ul>
+    <p><strong>Bản chất:</strong> race giữa độ trễ LLM (~54s) và timeout LB (~50s). Doc nhỏ qua được, BRD lớn luôn fail. Không phải lỗi file/code — code trên <code>origin/ci</code> tái hiện <code>200 OK</code> đúng file này.</p>
+    <p><strong>Gỡ tạm (song song, DevOps):</strong> nâng timeout LB 50s→≥120s — xem <code>docs/devops-deployment/ci-analyze-50s-lb-timeout-handoff.md</code>. Spec này là fix app bền vững để <em>request blocking dài biến mất hoàn toàn</em>, không còn phụ thuộc ngưỡng LB.</p>
+  </section>
+
+  <!-- REQUIREMENTS -->
+  <h2>Requirements <span class="gate">CHỜ APPROVE</span></h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Pri</th></tr>
+      <tr><td>R-1</td><td><strong>Non-blocking analyze:</strong> <code>POST /from-requirement</code> trả về trong &lt; 3s với <code>{session_id, status:"analyzing"}</code>; LLM analyze chạy nền. Không còn request HTTP nào treo gần ngưỡng timeout LB.</td><td><span class="pill p0">P0</span></td></tr>
+      <tr><td>R-2</td><td><strong>Validation nhanh vẫn đồng bộ:</strong> các lỗi rẻ &amp; fail-fast (UNSUPPORTED_FORMAT, FILE_TOO_LARGE, INVALID_FILENAME, PARSE_FAILED, EMPTY_DOCUMENT, VALIDATION_ERROR, rate-limit 429) PHẢI trả ngay trong response của POST như hiện tại — user thấy lỗi inline tức thì, không phải chờ rồi mới biết file sai.</td><td><span class="pill p0">P0</span></td></tr>
+      <tr><td>R-3</td><td><strong>Cross-pod an toàn qua Redis:</strong> kết quả phải đến FE kể cả khi background task ở pod A còn SSE của FE đi vào pod B (CI 3 replica + LB round-robin). ⇒ <strong>back SSE bus bằng Redis pub/sub</strong> (đã thiết kế sẵn, <code>REDIS_URL</code> đã có trên CI) làm kênh giao chính; artifact analysis bền ở Postgres (ghi 1 lần); FE hydrate bằng <strong>1</strong> <code>teamGet()</code> khi nhận event. Poll Postgres chỉ là safety-net 1-phát khi hết deadline.</td><td><span class="pill p0">P0</span></td></tr>
+      <tr><td>R-4</td><td><strong>Lỗi nền hiển thị thân thiện:</strong> nếu analyze nền fail (LLM_UNAVAILABLE / ANALYSIS_FAILED), trạng thái session = <code>analysis_failed</code> + mã lỗi; FE render đúng copy thân thiện (vd "AI chưa được cấu hình…") thay vì treo vô hạn hay "Lỗi máy chủ".</td><td><span class="pill p0">P0</span></td></tr>
+      <tr><td>R-5</td><td><strong>UX chờ rõ ràng:</strong> FE hiển thị trạng thái "Đang phân tích yêu cầu…" (có thể kèm tiến trình/skeleton) trong lúc chờ; nút Phân tích disabled; có thể rời trang &amp; quay lại (resume) mà vẫn thấy kết quả khi xong.</td><td><span class="pill p1">P1</span></td></tr>
+      <tr><td>R-6</td><td><strong>Re-analyze cũng async:</strong> đường <code>reanalyze_session_id</code> dùng cùng cơ chế nền + reset downstream như cũ.</td><td><span class="pill p1">P1</span></td></tr>
+      <tr><td>R-7</td><td><strong>Không hồi quy:</strong> trial/intake/propose SSE + resume/HYDRATE hiện có vẫn chạy; DraftState vẫn là SoT (teams-wizard INV-1).</td><td><span class="pill p1">P1</span></td></tr>
+      <tr><td>R-8</td><td><strong>Timeout/giới hạn nền:</strong> background analyze có deadline cứng (vd 90s khớp Anthropic read-timeout); quá hạn ⇒ <code>analysis_failed</code> với mã <code>ANALYSIS_TIMEOUT</code>. Không để task treo/leak.</td><td><span class="pill p2">P2</span></td></tr>
+    </table>
+  </section>
+
+  <!-- DESIGN -->
+  <h2>Design <span class="gate">CHỜ APPROVE</span></h2>
+
+  <section class="card">
+    <h3>Quyết định kiến trúc — Redis-backed SSE là kênh chính (tách durable ⟂ signaling)</h3>
+    <p><strong>Hai tầng tách bạch, mỗi tầng dùng đúng store:</strong></p>
+    <table>
+      <tr><th>Thứ</th><th>Store</th><th>Lý do</th></tr>
+      <tr><td>Kết quả phân tích (artifact bền)</td><td><strong>Postgres</strong> session store</td><td>SoT cho resume/audit/HYDRATE (teams-wizard INV-1). Code đồng bộ <em>hiện tại đã</em> <code>store.update(analysis=…)</code> — async KHÔNG thêm write, vẫn ghi <strong>đúng 1 lần</strong> mỗi analyze. Redis evictable/non-durable ⇒ sai chỗ cho artifact.</td></tr>
+      <tr><td>Tín hiệu "đã xong" + giao xuyên pod</td><td><strong>Redis pub/sub</strong></td><td>Ephemeral, fan-out mọi pod. Đúng việc của Redis.</td></tr>
+    </table>
+    <p><strong>Vì sao Redis, không phải poll-Postgres:</strong> SSE bus (<code>sse_bus.py</code>) hiện <strong>in-memory per-process</strong> (replay 128/topic, <code>Last-Event-ID</code>). CI chạy <strong>3 pod API</strong> + LB round-robin ⇒ background task emit ở <em>pod A</em> còn EventSource của FE cắm vào <em>pod B</em> → event mất. Bus đã được <strong>thiết kế sẵn để swap sang Redis pub/sub</strong> (<code>sse_bus.py:24</code>) và config đã ghi chủ đích <em>"wire Redis before replicas&gt;1"</em> (<code>config.py:333</code>). <code>REDIS_URL</code> <strong>đã được cấu hình trên CI</strong> (managed Redis) và local có <code>redis</code> trong <code>ho-agentops-infra</code>.</p>
+    <p><strong>Luồng giao kết quả:</strong></p>
+    <ol>
+      <li>Background task (pod bất kỳ) xong → <code>publish</code> <code>phase_complete</code>/<code>analysis_failed</code> lên <strong>Redis channel</strong> (payload nhỏ: chỉ tín hiệu + status, KHÔNG nhồi cả analysis).</li>
+      <li>Redis fan-out → mọi pod → pod giữ SSE của FE đẩy event về FE.</li>
+      <li>FE nhận event → gọi <code>teamGet()</code> <strong>đúng 1 lần</strong> để hydrate analysis từ Postgres.</li>
+    </ol>
+    <p><strong>Không còn vòng poll 2.5s.</strong> Postgres bị đọc 1 lần (không phải 12–24 lần). <code>teamGet</code> poll chỉ còn <strong>safety-net 1 phát khi hết deadline</strong> (lo case Redis chết / task chết do pod evict — OQ-3).</p>
+    <p class="ok">Lợi ích rộng hơn: SSE in-memory hiện làm <strong>mọi event wizard</strong> (trial/propose/activate) cũng chập chờn trên CI 3-replica. Redis-backed bus fix toàn bộ wizard SSE đa-replica — món nợ kiến trúc đã quá hạn, không riêng analyze.</p>
+  </section>
+
+  <section class="card">
+    <h3>Luồng đề xuất (sequence)</h3>
+    <div class="diagram">
+      <svg viewBox="0 0 820 360" role="img" aria-label="Sequence: async analyze with poll + SSE">
+        <!-- lifelines -->
+        <text x="60"  y="20" class="seq-txt" text-anchor="middle">FE wizard</text>
+        <text x="270" y="20" class="seq-txt" text-anchor="middle">API pod A (POST)</text>
+        <text x="500" y="20" class="seq-txt" text-anchor="middle">Bg task + Redis bus</text>
+        <text x="700" y="20" class="seq-txt" text-anchor="middle">Postgres store</text>
+        <line x1="60"  y1="28" x2="60"  y2="345" stroke="var(--line)" />
+        <line x1="270" y1="28" x2="270" y2="345" stroke="var(--line)" />
+        <line x1="500" y1="28" x2="500" y2="345" stroke="var(--line)" />
+        <line x1="700" y1="28" x2="700" y2="345" stroke="var(--line)" />
+        <!-- POST -->
+        <line x1="60" y1="55" x2="268" y2="55" stroke="var(--accent)" marker-end="url(#ah)" />
+        <text x="70" y="49" class="seq-mut">POST /from-requirement (file)</text>
+        <!-- sync validate + create -->
+        <rect x="262" y="60" width="16" height="40" fill="var(--accent)" opacity="0.25" />
+        <text x="285" y="74" class="seq-mut">sync: parse + validate (fail-fast R-2)</text>
+        <line x1="270" y1="92" x2="698" y2="92" stroke="var(--ink)" marker-end="url(#ah)" />
+        <text x="300" y="86" class="seq-mut">create session status="analyzing"</text>
+        <!-- spawn -->
+        <line x1="278" y1="112" x2="498" y2="112" stroke="var(--ink)" marker-end="url(#ah)" />
+        <text x="300" y="106" class="seq-mut">create_task(analyze)</text>
+        <!-- 202 back -->
+        <line x1="268" y1="132" x2="62" y2="132" stroke="var(--accent)" stroke-dasharray="4 3" marker-end="url(#ah)" />
+        <text x="70" y="126" class="seq-mut">202 {session_id, status:"analyzing"}  (&lt;3s)</text>
+        <!-- FE opens SSE + poll loop -->
+        <text x="70" y="158" class="seq-mut">→ navigate, mở SSE stream, bắt đầu poll teamGet</text>
+        <!-- background runs LLM -->
+        <rect x="492" y="118" width="16" height="120" fill="var(--warn)" opacity="0.3" />
+        <text x="515" y="180" class="seq-mut">analyze_requirement (LLM ~54s)</text>
+        <!-- background persists -->
+        <line x1="508" y1="240" x2="698" y2="240" stroke="var(--ink)" marker-end="url(#ah)" />
+        <text x="515" y="234" class="seq-mut">update analysis + status="analyzed"</text>
+        <!-- Redis fan-out SSE -->
+        <line x1="500" y1="262" x2="62" y2="262" stroke="var(--ok)" marker-end="url(#ah)" />
+        <text x="110" y="256" class="seq-mut">publish→Redis fan-out→pod giữ SSE→FE (xuyên pod, tin cậy)</text>
+        <!-- FE hydrates once -->
+        <line x1="60" y1="292" x2="698" y2="292" stroke="var(--accent)" marker-end="url(#ah)" />
+        <text x="70" y="286" class="seq-mut">teamGet() MỘT lần → analysis (Postgres)</text>
+        <line x1="698" y1="312" x2="62" y2="312" stroke="var(--accent)" stroke-dasharray="4 3" marker-end="url(#ah)" />
+        <text x="70" y="330" class="seq-mut">dispatch ANALYZE(analysis) → render. Deadline 90s = safety-net teamGet 1-phát.</text>
+        <defs>
+          <marker id="ah" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
+            <path d="M0,0 L7,3 L0,6 Z" fill="var(--ink)" />
+          </marker>
+        </defs>
+      </svg>
+    </div>
+  </section>
+
+  <section class="card">
+    <h3>Backend</h3>
+    <ul>
+      <li><strong>Session status mới:</strong> <code>analyzing</code> → <code>analyzed</code> | <code>analysis_failed</code>. Thêm cột/giá trị status (idempotent migration, theo infrastructure.md) + field <code>analysis_error</code> (mã + message_vi) khi fail.</li>
+      <li><strong><code>create_from_requirement</code> tách 2 pha:</strong>
+        <ol>
+          <li><em>Đồng bộ (giữ nguyên, nhanh):</em> rate-limit → validate name/input → sanitize filename/ext/size → storage.put → <code>parse_document</code> → <code>flatten_doc_content</code> → guard EMPTY_DOCUMENT. Mọi lỗi ở đây vẫn raise HTTPException 4xx ngay (R-2). Tạo/chọn session, set <code>status="analyzing"</code>, persist <code>uploaded_file_path</code>+<code>typed_description</code>, build <code>text</code>.</li>
+          <li><em>Nền (mới):</em> <code>asyncio.create_task(_run_analysis(session_id, text, tenant_id, locale))</code> theo pattern fire-and-forget đã có (<code>routes_recording_library.py:386</code>), track trong dict + lifecycle qua <code>_lifespan</code> để không leak. Trả <code>202 {session_id, status:"analyzing", intake_structured_enabled}</code>.</li>
+        </ol>
+      </li>
+      <li><strong><code>_run_analysis</code></strong>: <code>await asyncio.to_thread(analyze_requirement, …)</code> bọc <code>asyncio.wait_for(deadline=90s)</code> (R-8). Thành công ⇒ tính <code>required_sessions</code>, <code>store.update(analysis, status="analyzed", …)</code>, audit, <code>_emit_sse(phase_complete)</code>. Thất bại (LLM_UNAVAILABLE / exception / timeout) ⇒ <code>store.update(status="analysis_failed", analysis_error={code,message_vi})</code> + <code>_emit_sse("analysis_failed", {code})</code>. <em>Không</em> để exception thoát ra ngoài task.</li>
+      <li><strong><code>teamGet()</code> response</strong> phải trả thêm <code>status</code> + <code>analysis_error</code> để FE biết khi nào dừng poll và render gì. (Kiểm tra: nhiều khả năng đã có <code>status</code>; chỉ cần chắc analysis_error được surface.)</li>
+      <li><strong>Reuse, không mint mới:</strong> không thêm endpoint status riêng — <code>teamGet()</code> đã đủ (DRY, teams-wizard §2). SSE dùng <code>stream_events</code> sẵn có.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h3>Frontend (<code>TeamCreation.tsx</code> + <code>lib/api.ts</code>)</h3>
+    <ul>
+      <li><strong><code>teamFromRequirement()</code></strong>: response đổi từ "analysis đầy đủ" → <code>{session_id, status:"analyzing"}</code>. Caller chuyển sang trạng thái chờ thay vì dispatch ANALYZE ngay.</li>
+      <li><strong>SSE là kênh chính:</strong> listener <code>phase_complete{phase:"analysis"}</code> và <code>analysis_failed</code> trong <code>useEffect</code> SSE sẵn có (Redis-backed ⇒ tin cậy xuyên pod) ⇒ khi nhận event gọi <code>teamGet()</code> <strong>1 lần</strong> hydrate analysis → dispatch ANALYZE(analysis) (đường <code>mapTeamAnalysis</code> hiện có) hoặc render lỗi thân thiện theo <code>analysis_error.code</code> (tái dùng <code>api-errors.ts</code>). SSE đã subscribe ngay khi có <code>session_id</code> (effect on mount), <code>Last-Event-ID</code> + replay buffer phủ khoảng hở reconnect.</li>
+      <li><strong>Safety-net (không phải poll loop):</strong> đặt MỘT deadline (vd 90s khớp R-8). Nếu trong deadline không nhận terminal event (Redis chết / task chết do pod evict) ⇒ gọi <code>teamGet()</code> <strong>một phát</strong>; còn <code>analyzing</code> ⇒ hiện lỗi timeout thân thiện + nút "Phân tích lại". KHÔNG hammer 2.5s.</li>
+      <li><strong>UX (R-5):</strong> "Đang phân tích yêu cầu…" (skeleton/spinner), nút Phân tích disabled. Resume/refresh giữa chừng: mount đọc <code>teamGet</code>, thấy <code>analyzing</code> ⇒ re-subscribe SSE + arm lại deadline.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h3>Reuse map — bắt đầu từ cái đã có, KHÔNG dựng mới per-case</h3>
+    <p>Nguyên tắc: map hạ tầng sẵn có TRƯỚC khi thiết kế; chỉ thêm ở <strong>tầng generic</strong>. Hầu hết spec này là <strong>reuse</strong>; phần mới duy nhất ở backend là hoàn thiện nhánh Redis <em>bên trong interface <code>SSEBus</code> đã chừa sẵn</em> (ADR-0005, <code>sse_bus.py:23–24</code>) — public API + mọi caller giữ nguyên.</p>
+    <table>
+      <tr><th>Thành phần</th><th>Vị trí</th><th>Reuse / Mới</th></tr>
+      <tr><td>SSE endpoint <code>GET /{id}/stream</code></td><td><code>routes_teams.py:277–304</code></td><td><span class="ok">Reuse</span> — FE đã cắm sẵn</td></tr>
+      <tr><td>Drain + heartbeat + disconnect</td><td><code>sse_drain.py</code></td><td><span class="ok">Reuse</span> nguyên trạng</td></tr>
+      <tr><td>Emit wrapper <code>_emit_sse()</code></td><td><code>_teams_session.py:41</code></td><td><span class="ok">Reuse</span></td></tr>
+      <tr><td>Event <code>phase_complete{phase:"analysis"}</code></td><td><code>routes_teams.py:251</code></td><td><span class="ok">Reuse</span> — <strong>đã emit sẵn</strong>, FE chỉ chưa nghe</td></tr>
+      <tr><td>Bus public API (publish/subscribe/replay/Last-Event-ID)</td><td><code>sse_bus.py</code></td><td><span class="ok">Reuse</span> — interface KHÔNG đổi</td></tr>
+      <tr><td>FE client <code>connectSSE</code></td><td><code>lib/sse.ts</code></td><td><span class="ok">Reuse</span> (fetch-event-source, backoff)</td></tr>
+      <tr><td>FE subscription useEffect</td><td><code>TeamCreation.tsx:1064–1149</code></td><td><span class="ok">Reuse</span> — chỉ <strong>thêm 2 case</strong> vào switch</td></tr>
+      <tr><td>Hydrate + lỗi thân thiện</td><td><code>mapTeamAnalysis</code>, <code>api-errors.ts</code></td><td><span class="ok">Reuse</span></td></tr>
+      <tr><td>Fire-and-forget + lifecycle</td><td><code>routes_recording_library.py:386</code>, <code>_lifespan</code></td><td><span class="ok">Reuse</span> pattern</td></tr>
+      <tr><td><code>REDIS_URL</code> config</td><td><code>config.py::get_redis_url()</code></td><td><span class="ok">Reuse</span> — không thêm config</td></tr>
+      <tr><td><strong>Nhánh Redis trong <code>SSEBus</code></strong></td><td><code>sse_bus.py</code> (T0)</td><td><span class="pill p1">Mới</span> — thay ruột sau interface; fix chung mọi event wizard</td></tr>
+      <tr><td>status values + <code>analysis_error</code></td><td>migration (T1)</td><td><span class="pill p2">Mới</span> nhỏ</td></tr>
+      <tr><td>Tách sync-validate / background <code>_run_analysis</code></td><td><code>create_from_requirement</code> (T2/T3)</td><td><span class="pill p2">Refactor</span> — reuse analyze/emit/store/audit</td></tr>
+      <tr><td>FE wait-state + 2 listener + deadline</td><td>TeamCreation/api.ts (T4/T5)</td><td><span class="pill p2">Mới</span> nhỏ</td></tr>
+    </table>
+  </section>
+
+  <!-- TASKS -->
+  <h2>Tasks (DAG) <span class="gate">CHỜ APPROVE</span></h2>
+  <section class="card">
+    <table>
+      <tr><th>#</th><th>Task</th><th>Layer</th><th>Dep</th></tr>
+      <tr><td>T0</td><td><strong>Back SSE bus bằng Redis pub/sub</strong>: implement nhánh Redis của <code>sse_bus.publish/subscribe</code> khi <code>REDIS_URL</code> set (giữ in-memory làm fallback khi không có). Mỗi pod subscribe Redis channel theo topic <code>session_id</code>; <code>publish_sync</code> đẩy lên Redis. Giữ replay/<code>Last-Event-ID</code> (per-pod buffer hydrate từ Redis Stream HOẶC chấp nhận miss-window nhỏ — quyết trong design). Fix dùng chung cho <strong>mọi</strong> event wizard.</td><td>Infra/API</td><td>—</td></tr>
+      <tr><td>T1</td><td>Migration idempotent: status values <code>analyzing/analyzed/analysis_failed</code> + field <code>analysis_error</code> (JSONB). Verify <code>teamGet</code> trả <code>status</code>+<code>analysis_error</code>.</td><td>DB/store</td><td>—</td></tr>
+      <tr><td>T2</td><td>Tách <code>create_from_requirement</code> thành pha-sync (validate/parse, raise 4xx như cũ) + spawn <code>asyncio.create_task(_run_analysis)</code>; trả 202. Task-tracking + lifecycle trong <code>_lifespan</code>.</td><td>API</td><td>T1</td></tr>
+      <tr><td>T3</td><td><code>_run_analysis</code>: wait_for(90s), persist analyzed/analysis_failed vào Postgres, <code>publish</code> SSE <code>phase_complete</code>/<code>analysis_failed</code> (payload nhỏ) qua bus Redis, nuốt mọi exception trong task.</td><td>API</td><td>T0,T2</td></tr>
+      <tr><td>T4</td><td><code>teamFromRequirement()</code> đổi shape (trả <code>{session_id,status}</code>); FE chuyển sang trạng thái chờ thay vì dispatch ANALYZE ngay.</td><td>FE</td><td>T1</td></tr>
+      <tr><td>T5</td><td>SSE listener <code>phase_complete{analysis}</code> + <code>analysis_failed</code> → <code>teamGet()</code> 1 lần hydrate/render; deadline safety-net 1-phát; trạng thái chờ + disable nút + resume.</td><td>FE</td><td>T4</td></tr>
+      <tr><td>T6</td><td>Tests: BE async unit (sync-fail-fast vẫn 4xx; nền analyzed/failed/timeout persist đúng; publish gọi đúng) + <strong>cross-pod test</strong> (publish ở instance A, subscribe ở B qua Redis nhận được) + Playwright E2E qua kind 3-replica: BRD lớn → 202 nhanh → SSE → render (không "Lỗi máy chủ").</td><td>Test</td><td>T3,T5</td></tr>
+      <tr><td>T7</td><td>Senior review (Fable 5) + scope-completeness vs R-1..R-8 + security scan (Opus, đặc biệt KHÔNG leak REDIS_URL/secret) trước commit. Deploy-fast qua kind, E2E verify (deploy.md §11).</td><td>Gate</td><td>T6</td></tr>
+    </table>
+  </section>
+
+  <!-- VERIFICATION -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><strong>Latency:</strong> ingress log không còn dòng <code>from-requirement … 499 … 50.00x</code>; POST trả &lt;3s; analyze hoàn tất qua poll/SSE.</li>
+      <li><strong>Cross-pod:</strong> với 3 replica, lặp lại nhiều lần upload BRD lớn → luôn render kết quả (Redis fan-out đảm bảo SSE tới đúng pod giữ FE). Test trực tiếp: publish ở instance A, subscribe ở B → nhận được.</li>
+      <li><strong>Fail-fast còn nguyên:</strong> file sai định dạng/scan-rỗng vẫn báo lỗi inline tức thì (không phải chờ rồi mới biết).</li>
+      <li><strong>Fail thân thiện:</strong> tắt LLM key (env staging riêng) → <code>analysis_failed</code> → FE hiện "AI chưa được cấu hình…", không treo.</li>
+      <li><strong>Không hồi quy:</strong> usecase1–5 E2E xanh; trial/propose SSE + resume vẫn chạy.</li>
+    </ul>
+  </section>
+
+  <!-- OPEN QUESTIONS -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <ul>
+      <li><strong>OQ-1 (T0 design):</strong> Replay/<code>Last-Event-ID</code> khi bus chạy Redis — dùng <strong>Redis Stream</strong> (durable replay, đúng buffer 128) hay <strong>Redis pub/sub thuần</strong> (chấp nhận miss-window nhỏ vì FE subscribe ngay khi có session_id + có safety-net teamGet)? Đề xuất pub/sub thuần cho đơn giản; nâng lên Stream nếu cần replay chặt.</li>
+      <li><strong>OQ-2:</strong> Có muốn tiến trình "thật" (token streaming) thay vì spinner? Cần đổi <code>complete_with_tool</code> sang stream + đẩy chunk qua SSE — lớn hơn, đề xuất pha sau.</li>
+      <li><strong>OQ-3:</strong> Task chết khi pod evict/scale-down giữa chừng → session kẹt <code>analyzing</code>. Redis fix được cross-pod <em>delivery</em> nhưng KHÔNG hồi sinh task đã chết. Deadline safety-net của FE (→ lỗi timeout + "Phân tích lại") đủ chưa, hay cần job-recovery mạnh hơn (Temporal)? Đề xuất deadline-FE cho analyze (rẻ, chạy lại được); Temporal là overkill ở bước này.</li>
+    </ul>
+  </section>
+
+  <!-- REFERENCES -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Endpoint: <code>services/api/routes_teams.py</code> — <code>create_from_requirement</code> (85–272), <code>stream_events</code> (277–304), <code>_emit_sse phase_complete</code> (251).</li>
+      <li>LLM: <code>services/runtime/ai/job_analyzer.py</code> (model/max_tokens/retry-once), <code>services/runtime/ai/llm_service.py</code> (Anthropic read-timeout 90s).</li>
+      <li>SSE bus: <code>services/api/sse_bus.py</code> (in-memory, replay 128, Last-Event-ID), <code>sse_drain.py</code>, <code>_teams_session.py:41-46</code>.</li>
+      <li>FE: <code>services/ui/src/pages-next/TeamCreation.tsx</code> (1064–1149 SSE), <code>lib/sse.ts</code> (connectSSE), <code>lib/api.ts</code> (1015–1027 teamFromRequirement), <code>lib/api-errors.ts</code> (friendly mapping).</li>
+      <li>Background pattern: <code>routes_recording_library.py:386-393</code>, <code>app.py:258-287</code> (_lifespan).</li>
+      <li>DevOps gỡ tạm: <code>docs/devops-deployment/ci-analyze-50s-lb-timeout-handoff.md</code>.</li>
+      <li>Steering: <code>teams-wizard-architecture.md</code> (INV-1 DraftState SoT), <code>infrastructure.md</code> (migration idempotent), <code>deploy.md</code> (§11 E2E qua kind).</li>
+    </ul>
+  </section>
+
+  <!-- REVIEWER LOG -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">Append-only. Mỗi pass review thêm một mục <code>Pass N — YYYY-MM-DD</code>, không overwrite.</p>
+    <h3>Pass 1 — 2026-06-30 (implementation + self-test)</h3>
+    <ul>
+      <li><strong>Design change during build (recorded):</strong> ban đầu định "đẩy Postgres + poll"; user phản biện → đổi sang <strong>Redis-backed SSE</strong> (T0). Sau đó hit regression overload <code>status</code> → tách <strong><code>analyze_status</code></strong> riêng khỏi durable draft <code>status</code>.</li>
+      <li><strong>Hybrid sync/async:</strong> thêm để giữ contract đồng bộ cho fast docs + toàn bộ test hiện có (mock LLM settle trong budget) ⇒ <strong>không phải rewrite 11 test file</strong>. Slow BRD → 202 analyzing.</li>
+      <li><strong>Tests (green):</strong> BE <code>test_routes_teams.py</code> 92 pass (gồm <code>TestAsyncAnalyzeEndpoint</code> + <code>TestRunAnalysisUnit</code> analyzed/failed/timeout), <code>test_sse_bus_redis_fanout.py</code> 6 pass (mirror/origin-skip/garbage/local-fallback); regression: routes_intake/coherence/tenant_isolation/sse_streams/ai_team_e2e/unified_flow… ~240 pass. FE: full suite <strong>1300 pass</strong> (sau khi thêm <code>AnalyzeStatus</code>/<code>TeamStatus</code> vào 3 vi.mock factory render TeamCreation). tsc + eslint changed-files clean.</li>
+      <li><strong>Senior review:</strong> spawned — kết quả append ở Pass 2.</li>
+    </ul>
+    <h3>Pass 2 — 2026-06-30 (senior review — Opus 4.8; Fable 5 unavailable)</h3>
+    <p><strong>Verdict: APPROVED</strong> (review loop exited clean, 0 [P0]–[P3] còn lại). Scope R-1…R-8 ✅ tất cả. 2 fix đã apply:</p>
+    <ul>
+      <li><strong>[P1] Fresh slow analyze không subscribe SSE.</strong> Trên đường slow lần-đầu, <code>handleAnalyze</code> set URL + <code>analyzingSession</code> nhưng KHÔNG bind <code>draft.sessionId</code> (chỉ <code>ANALYZE</code>/<code>HYDRATE</code> set, cả hai không fire ở slow path) ⇒ SSE effect (<code>if(!sessionId)return</code>) không có subscriber ⇒ <code>phase_complete{analysis}</code> rơi, kết quả chỉ về qua deadline ~95s — đúng kịch bản production (BRD lớn, analyze đầu). <strong>Fix:</strong> thêm action reducer tối thiểu <code>SET_SESSION_ID</code> (idempotent, chỉ set id) + dispatch trên slow path ⇒ SSE connect ngay. Re-analyze không ảnh hưởng (sessionId đã có).</li>
+      <li><strong>[P2] <code>_redis_listen</code> leak pubsub connection mỗi reconnect.</strong> <strong>Fix:</strong> <code>finally</code> đóng pubsub (version-safe <code>aclose</code>/<code>close</code>) trước khi reconnect.</li>
+      <li><strong>Accepted as-is:</strong> [P3] sync-redis-publish trên event loop (khớp precedent <code>_teams_rate_limit</code>, 1s timeout, best-effort); [P3] <code>except (TimeoutError, Exception)</code> redundant nhưng vô hại (task tự nuốt lỗi; <code>CancelledError</code> vẫn propagate); to_thread vẫn chạy sau timeout (bounded bởi 90s ≈ Anthropic read-timeout).</li>
+      <li><strong>Files patched:</strong> <code>sse_bus.py</code>, <code>draftReducer.ts</code> (+SET_SESSION_ID), <code>TeamCreation.tsx</code>. <strong>Re-test sau patch:</strong> BE 92+6 ✅ · FE full <strong>1300 ✅</strong> · tsc clean.</li>
+    </ul>
+  </section>
+</div>
+</body>
+</html>

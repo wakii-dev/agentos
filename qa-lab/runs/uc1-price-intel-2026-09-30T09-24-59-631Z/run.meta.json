@@ -1,0 +1,50 @@
+{
+  "runId": "uc1-price-intel-2026-09-30T09-24-59-631Z",
+  "caseId": "uc1-price-intel",
+  "baseUrl": "https://agentops.test",
+  "user": "finance.lead",
+  "startedAt": "2026-09-30T09:24:59.632Z",
+  "thresholds": {
+    "uiActionMs": 1000,
+    "apiP95Ms": 500,
+    "lcpMs": 2500,
+    "inpMs": 200,
+    "cls": 0.1,
+    "llmStepMs": 60000,
+    "agentMs": 10000,
+    "payloadBytes": 1000000,
+    "dupCallsPerStep": 3,
+    "nPlusOne": 5,
+    "regressionPct": 20,
+    "regressionMinMs": 200
+  },
+  "contract": {
+    "synced_at": "2026-09-30T08:56:49.744Z",
+    "product_commit": "a8f9e70f",
+    "base_url": "https://agentops.test",
+    "counts": {
+      "api_paths": 211,
+      "testids": 390,
+      "routes": 35,
+      "archetypes": 13
+    },
+    "hashes": {
+      "openapi.json": "9d734e7bf77f911e",
+      "testids.json": "aa4ff4be6cadc548",
+      "routes.json": "b73dd062ad4d1c38",
+      "archetypes.json": "e714967f5d68f7b6"
+    }
+  },
+  "mission": {
+    "title": "Usecase 1 — Theo dõi giá bán lẻ",
+    "source": {
+      "confluence": null,
+      "expected_file": null
+    }
+  },
+  "endedAt": "2026-09-30T09:25:19.800Z",
+  "metricsAvailable": true,
+  "videoSrc": "/Users/huyenduong/Documents/Dev/Git-lab/frt-aix-bo/qa-lab/test-results/uc1-price-intel-uc1.case.t-77d3f-ase-1-—-Theo-dõi-giá-bán-lẻ/video.webm",
+  "appRunId": "run_c2d83abfdc444c7f",
+  "video": "video.webm"
+}

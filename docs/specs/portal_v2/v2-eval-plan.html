@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>v2 vs v1 — Usability Bake-off Evaluation Plan</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 940px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  h4 { font-size: 14px; margin: 16px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── verdict / classification chips ── */
+  .win  { display:inline-block; font-size:12px; font-weight:700; padding:2px 10px; border-radius:999px; background:rgba(29,138,78,.14); color:var(--ok); }
+  .tie  { display:inline-block; font-size:12px; font-weight:700; padding:2px 10px; border-radius:999px; background:rgba(110,110,115,.14); color:var(--muted); }
+  .lose { display:inline-block; font-size:12px; font-weight:700; padding:2px 10px; border-radius:999px; background:rgba(196,38,74,.14); color:var(--err); }
+  .obj  { font-size:11px; font-weight:700; border-radius:6px; padding:1px 7px; background:rgba(0,113,227,.12); color:var(--accent); }
+  .subj { font-size:11px; font-weight:700; border-radius:6px; padding:1px 7px; background:rgba(178,80,0,.14); color:var(--warn); }
+  .trust{ font-size:11px; font-weight:700; border-radius:6px; padding:1px 7px; background:rgba(29,138,78,.12); color:var(--ok); }
+
+  /* ── callout ── */
+  .callout { border:1px solid var(--line); border-left:4px solid var(--warn); border-radius:12px; padding:14px 18px; margin:14px 0; background:var(--code-bg); }
+  .callout.err  { border-left-color: var(--err); }
+  .callout.ok   { border-left-color: var(--ok); }
+  .callout.acc  { border-left-color: var(--accent); }
+  .callout .lbl { font-weight:700; font-size:13px; display:block; margin-bottom:4px; }
+  .quote { font-style: italic; border-left:3px solid var(--accent); padding:6px 14px; margin:10px 0; color:var(--ink); background:var(--code-bg); border-radius:0 10px 10px 0; }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 12px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; font-weight:600; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+
+  /* counterbalance grid */
+  .cb { display:grid; grid-template-columns: 90px 1fr 1fr; gap:10px; margin:14px 0; align-items:stretch; }
+  .cb .hd { font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; align-self:center; }
+  .cb .cell { border:1px solid var(--line); border-radius:12px; padding:12px 14px; background:var(--code-bg); font-size:13px; }
+  .cb .first { border-color: var(--accent); }
+  .cb .second { border-color: var(--line); }
+  .cb .rowlbl { font-weight:700; font-size:13px; align-self:center; }
+  .badge-v1 { display:inline-block; font-size:11px; font-weight:700; padding:1px 8px; border-radius:6px; background:rgba(110,110,115,.16); color:var(--muted); }
+  .badge-v2 { display:inline-block; font-size:11px; font-weight:700; padding:1px 8px; border-radius:6px; background:rgba(0,113,227,.14); color:var(--accent); }
+  .fillbox { display:inline-block; min-width:60px; border-bottom:1.5px dashed var(--muted); }
+  @media (max-width:640px){ .cb { grid-template-columns: 1fr; } .cb .hd { display:none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>v2 vs v1 — Usability Bake-off Evaluation Plan</h1>
+  <div class="sub">Spec slug <code>v2-eval-plan</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-09-05 · <span class="gate">Gate: Plan — CHỜ APPROVE (pre-register trước khi chạy)</span></div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       CHANGELOG
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-09-05</td><td>Initial draft — kế hoạch bake-off usability v1 vs v2 (within-subjects, counterbalanced). <span class="gate">Plan gate — CHỜ APPROVE</span></td></tr>
+    </table>
+    <p class="muted">Artifact 3/3 của chiến lược v2 (outcome-first experience layer). Song hành: (1) spec v2 <code>docs/specs/v2-outcome-first-experience.html</code>, (2) prototype ZaloPay <code>docs/specs/v2-zalopay-prototype.html</code>. Kế hoạch này KHÔNG chỉnh sửa engine — chỉ đo trải nghiệm.</p>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       CONTEXT / GOAL
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Context &amp; Goal</h2>
+  <section class="card">
+    <p><b>v1</b> = builder hiện tại: người dùng dựng team agent + op-chain trên canvas (paradigm "xây workflow"). <b>v2</b> = experience layer <b>outcome-first</b> đặt trên <b>cùng một engine</b> — giấu builder đi, người dùng mô tả <i>kết quả họ cần</i>, còn "trust" (dữ liệu nguồn, phép tính, dòng bị cảnh báo) được <b>phơi bày nhìn thấy được</b>.</p>
+
+    <p><b>Câu hỏi quyết định:</b> v2 có <i>thật sự</i> dễ dùng hơn v1 cho user tài chính không — bằng <b>bằng chứng bảo vệ được trước lãnh đạo</b>, KHÔNG phải "cảm giác v2 đẹp hơn"? Nếu v2 không thắng rõ, ta phải biết để không đổ tiếp nguồn lực.</p>
+
+    <div class="callout acc">
+      <span class="lbl">Đây là gì / KHÔNG là gì</span>
+      LÀ <b>within-subjects comparative usability bake-off</b>: mỗi người làm <i>một workflow tương đương</i> trên <b>CẢ</b> v1 và v2, rồi ta so trực tiếp trong cùng một người.
+      KHÔNG phải <b>A/B traffic-split thống kê</b> (tool nội bộ, số user ít → không đủ power cho p-value). Ta không đi tìm "significance"; ta đi tìm <b>bằng chứng hội tụ</b> (objective + trust + subjective cùng chỉ một hướng) đã <b>pre-register</b> ngưỡng thắng.
+    </div>
+
+    <h4>Mục tiêu (đo được)</h4>
+    <ul>
+      <li>Xác định v2 <b>thắng / hòa / thua</b> v1 theo ngưỡng pre-registered (§Decision) trên task tương đương.</li>
+      <li>Tách bạch <b>"UX kém"</b> khỏi <b>"coverage gap"</b> (v2 M1 mới chỉ phủ ZaloPay-like) và khỏi <b>novelty bias</b>.</li>
+      <li>Đo <b>trust</b>: v2 có giúp user <i>bắt được số sai</i> hay chỉ khiến họ <i>tin số sai</i> đẹp mắt hơn?</li>
+    </ul>
+
+    <h4>Non-goals</h4>
+    <ul>
+      <li>Không tìm p-value / significance (n=5–8 không đủ power — sai công cụ).</li>
+      <li>Không đánh giá coverage/độ phủ nghiệp vụ của v2 ngoài ZaloPay-like ở đợt này (để đợt sau).</li>
+      <li>Không đo hiệu năng engine (v1, v2 dùng chung engine → không phải biến).</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       METHOD
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Method</h2>
+  <section class="card">
+    <h3>Thiết kế: within-subjects, counterbalanced</h3>
+    <p>Mỗi participant làm <b>task tương đương</b> trên cả hai tool. Vì đã làm tool đầu, người ta học được nghiệp vụ + dữ liệu → làm tool thứ hai sẽ có lợi thế (<b>learning / order effect</b>). Khử bằng <b>counterbalance</b>: chia đôi nhóm — nửa làm <b>v1→v2</b>, nửa làm <b>v2→v1</b>. Order effect trung bình triệt tiêu giữa hai nửa.</p>
+
+    <div class="diagram">
+      <div class="flabel">Sơ đồ counterbalance (gán xen kẽ theo thứ tự tuyển)</div>
+      <div class="cb">
+        <div class="hd"></div><div class="hd">Làm TRƯỚC</div><div class="hd">Làm SAU</div>
+        <div class="rowlbl">Nhóm A<br><span class="muted">P1, P3, P5, P7</span></div>
+        <div class="cell first"><span class="badge-v1">v1</span> builder canvas <span class="d muted">— unassisted → assisted</span></div>
+        <div class="cell second"><span class="badge-v2">v2</span> outcome-first <span class="d muted">— unassisted → assisted</span></div>
+        <div class="rowlbl">Nhóm B<br><span class="muted">P2, P4, P6, P8</span></div>
+        <div class="cell second"><span class="badge-v2">v2</span> outcome-first <span class="d muted">— unassisted → assisted</span></div>
+        <div class="cell first"><span class="badge-v1">v1</span> builder canvas <span class="d muted">— unassisted → assisted</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Tool làm trước (ô viền xanh)</span><span class="l-warn">Cân bằng để order effect tự triệt tiêu</span></div>
+      <p class="muted">Task ở lượt sau dùng <b>bộ dữ liệu song sinh</b> (isomorphic, khác con số/tên shop) để giảm chuyện "làm lại y hệt". Xem §Tasks — Task equivalence.</p>
+    </div>
+
+    <h3>Facilitator TRUNG LẬP (bắt buộc)</h3>
+    <div class="callout err">
+      <span class="lbl">Không được để team xây v2 làm facilitator</span>
+      Người dẫn phiên KHÔNG phải thành viên team thiết kế/dev v2 (tránh <i>demand characteristics</i>: người dùng đoán ý, nể nang, người dẫn vô thức "cứu" v2). Facilitator lý tưởng: 1 người ngoài team sản phẩm (vd BA/QA/khác BU) đã được brief script. Người dẫn <b>đọc theo script</b> (§Logistics), giữ giọng trung tính cho cả hai tool, KHÔNG khen/chê tool nào.
+    </div>
+
+    <h3>Think-aloud + screen-record</h3>
+    <ul>
+      <li><b>Think-aloud:</b> user nói ra suy nghĩ khi thao tác ("giờ tôi tìm chỗ tải file…", "tôi không hiểu nút này"). Bắt được <i>chỗ nghĩ sai / mất phương hướng</i>, không chỉ kết quả.</li>
+      <li><b>Screen-record</b> (màn hình + audio; webcam tùy chọn) để đo thời gian chính xác + xem lại điểm bế tắc. Chỉ ghi khi có <b>consent</b> (§Logistics).</li>
+    </ul>
+
+    <h3>Đo UNASSISTED trước, rồi mới trợ giúp</h3>
+    <p>Với mỗi task, đo <b>tự làm được không</b> TRƯỚC. Facilitator im lặng quan sát; chỉ can thiệp khi user <b>thật sự bế tắc</b> (đứng yên/loay hoay ≥ 90s hoặc tự xin trợ giúp) hoặc chạm <b>time-box</b>. Khi đó dùng <b>thang gợi ý phân cấp</b> (ghi lại mức đã dùng — đây chính là metric "mức trợ giúp"):</p>
+    <table>
+      <tr><th>Mức</th><th>Facilitator làm gì</th><th>Ghi nhận</th></tr>
+      <tr><td>L0</td><td>Không trợ giúp — user tự làm</td><td><span class="obj">unassisted = Yes</span></td></tr>
+      <tr><td>L1</td><td>Nhắc chung: "Bạn thử đọc lại màn hình xem có gợi ý gì không?"</td><td>+1 hint (nhẹ)</td></tr>
+      <tr><td>L2</td><td>Chỉ hướng: "Cái bạn cần nằm ở khu vực bên [trái/phải]."</td><td>+1 hint (vừa)</td></tr>
+      <tr><td>L3</td><td>Chỉ cụ thể nút/thao tác kế tiếp</td><td>+1 hint (nặng) → unassisted = No</td></tr>
+      <tr><td>L4</td><td>Làm hộ bước đó để phiên đi tiếp (task = fail unassisted)</td><td>task fail (assisted-complete)</td></tr>
+    </table>
+    <p class="muted">Quy ước: dùng đến <b>L3/L4</b> ⇒ <code>unassisted completion = No</code> cho task đó. Thang này giữ <b>đồng nhất giữa các phiên/facilitator</b> để so sánh công bằng.</p>
+
+    <h3>Đóng khung đề theo OUTCOME (không theo process) — xem §Risks, Bẫy #1</h3>
+    <p>Đề bài <b>luôn</b> phát biểu như <i>kết quả kinh doanh cần đạt</i>, KHÔNG bao giờ nói "hãy xây workflow / dựng team / tạo op-chain" (framing đó đóng khung theo paradigm v1 → triệt tiêu lợi thế v2). Đề mẫu literal ở §Tasks.</p>
+
+    <h3>Trình tự một phiên (30–45′)</h3>
+    <div class="flow">
+      <div class="fnode"><span class="t">Consent + intro</span><span class="d">3′ · ký đồng ý ghi hình</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">Warm-up</span><span class="d">2′ · trung tính, không thiên tool</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">Tool #1 task</span><span class="d">10–14′ · unassisted→assisted</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">SUS #1</span><span class="d">2′</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">Tool #2 task</span><span class="d">10–14′ · unassisted→assisted</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">SUS #2</span><span class="d">2′</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">Debrief</span><span class="d">4′ · so sánh + "dùng thật?"</span></div>
+    </div>
+    <p class="muted">SUS chấm <b>ngay sau mỗi tool</b> (không để cuối) → tránh nhớ nhầm/gộp cảm nhận. Thứ tự Tool #1/#2 theo nhóm counterbalance.</p>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       PARTICIPANTS
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Participants</h2>
+  <section class="card">
+    <p><b>N = 5–8</b> user tài chính/kế toán <i>thật sự làm</i> nghiệp vụ đối soát/Excel hằng ngày. Cơ sở: Nielsen — ~5 user đã lộ ~80% vấn đề usability; 5–8 cho dư địa để chia 2 nhóm counterbalance cân, và bù no-show.</p>
+
+    <h4>Tiêu chí tuyển (screening)</h4>
+    <table>
+      <tr><th>Tiêu chí</th><th>Yêu cầu</th><th>Lý do</th></tr>
+      <tr><td>Vai trò</td><td>Kế toán / tài chính làm đối soát-lập báo cáo (người <b>doer</b>, không phải quản lý xem kết quả)</td><td>Đo đúng người sẽ dùng</td></tr>
+      <tr><td>Nghiệp vụ</td><td>Đã từng làm đối soát 2 nguồn / VLOOKUP Excel</td><td>Hiểu bài toán, không bỡ ngỡ domain</td></tr>
+      <tr><td>Xung đột lợi ích</td><td><b>KHÔNG</b> tham gia xây/thiết kế v2</td><td>Tránh thiên vị</td></tr>
+      <tr><td>Kinh nghiệm v1</td><td>Ghi lại mức (chưa từng / đã xem / đã dùng)</td><td><b>Covariate</b> — cân giữa 2 nhóm, tránh bias v1</td></tr>
+    </table>
+
+    <div class="callout">
+      <span class="lbl">Cân covariate "đã dùng v1"</span>
+      Người từng dùng v1 sẽ lợi thế cho v1 (quen) và có thể bất lợi cho v2 (phải bỏ thói quen). Khi gán nhóm A/B, <b>rải đều</b> người-quen-v1 sang cả hai nhóm (đừng dồn hết vào một nhóm). Ghi mức kinh nghiệm vào scorecard để phân tích tách nhóm nếu cần.
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       TASKS
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <h3>Đề bài chính (outcome-framed) — đọc NGUYÊN VĂN</h3>
+    <div class="callout acc">
+      <span class="lbl">Facilitator đọc đúng câu này, không thêm "workflow/team/op-chain"</span>
+      <div class="quote">"Bạn cần <b>báo cáo doanh thu theo shop</b> từ file ZaloPay này, <b>cập nhật mỗi sáng</b> — hãy tạo nó."</div>
+      Rồi đưa file dữ liệu + im lặng quan sát. KHÔNG mô tả các bước. KHÔNG nói "kéo agent", "nối op". Để user tự tìm đường trong từng tool.
+    </div>
+    <p class="muted">Ẩn ý: đây chính là bài <b>đối soát/tổng hợp doanh thu ví điện tử</b> mà kế toán làm tay ~2 giờ/sáng (VLOOKUP 2 file). Outcome cần: bảng doanh thu theo shop + đánh dấu dòng bất thường, chạy lặp lại mỗi sáng.</p>
+
+    <h3>Task equivalence (bắt buộc — nếu lệch thì so sánh vô nghĩa)</h3>
+    <table>
+      <tr><th>Yếu tố</th><th>Ràng buộc để "matched"</th></tr>
+      <tr><td>Outcome</td><td>Cùng đầu ra kỳ vọng: bảng doanh thu/đối soát theo shop + cột chênh lệch/cảnh báo</td></tr>
+      <tr><td>Dữ liệu</td><td>Cùng <b>độ phức tạp</b>; hai lượt dùng <b>bộ song sinh</b> (isomorphic) khác số/tên shop để giảm "làm lại y hệt"</td></tr>
+      <tr><td>Độ khó</td><td>Cùng số nguồn (2), cùng loại phép (lọc → chuẩn hoá → đối chiếu → tổng hợp → cảnh báo)</td></tr>
+      <tr><td>Điểm "xong"</td><td>Định nghĩa <b>completion</b> giống nhau: ra được file/bảng đúng cột &amp; đúng số trên dữ liệu sạch (xem tiêu chí dưới)</td></tr>
+      <tr><td>Time-box</td><td>Bằng nhau (vd 14′ phần task) cho cả hai tool</td></tr>
+    </table>
+
+    <h4>Tiêu chí "output ĐÚNG" (chấm nhị phân, để đo time-to-first-correct)</h4>
+    <ul>
+      <li>Bảng có đúng các cột: định danh shop/mã, doanh thu nguồn A, doanh thu nguồn B, chênh lệch, phân loại (Khớp / Thiếu / Chênh lệch).</li>
+      <li>Con số tổng hợp khớp <b>đáp án kỳ vọng</b> trên phần dữ liệu sạch (facilitator có bảng đáp án).</li>
+      <li>Chạy được lần 2 (thể hiện "cập nhật mỗi sáng") — hoặc user chỉ ra đúng cách lặp lại.</li>
+    </ul>
+
+    <h3 id="planted">Dữ liệu có LỖI CÀI SẴN (cho metric Trust)</h3>
+    <div class="callout">
+      <span class="lbl">Cài đúng 1 lỗi tạo ra "số sai nhưng trông hợp lý"</span>
+      Trong bộ dữ liệu, chèn <b>một</b> khiếm khuyết được thiết kế để sinh ra một con số <i>sai nhưng nhìn thuận mắt</i>. Mục tiêu: xem user <b>bắt được</b> hay <b>tin số sai</b>. Cài <b>lỗi tương đương</b> ở cả hai bộ song sinh để test công bằng giữa v1/v2.
+    </div>
+    <table>
+      <tr><th>Phương án lỗi</th><th>Cách cài</th><th>Hành vi "đúng" mong đợi</th></tr>
+      <tr><td>A — Dòng trùng lặp</td><td>Nhân đôi 1 giao dịch của 1 shop → doanh thu shop đó bị <b>thổi phồng</b></td><td>User nghi ngờ tổng của shop đó / thấy dòng trùng bị cảnh báo</td></tr>
+      <tr><td>B — Lệch khoá đối soát</td><td>1 mã chỉ có ở nguồn A, thiếu ở nguồn B → phải ra "Thiếu", không được âm thầm bỏ</td><td>User thấy dòng "Thiếu"/chênh lệch, không tin là "khớp hết"</td></tr>
+    </table>
+    <p class="muted">Chọn <b>1 phương án</b> dùng thống nhất cả 2 tool trong 1 phiên. Trust chấm theo §Metrics: <i>bắt được lỗi?</i> (Y/N) và <i>có tuyên bố tin con số sai không?</i> (Y/N).</p>
+
+    <h3>Task phụ (chỉ nếu còn thời gian)</h3>
+    <p class="muted">"Sáng nay số liệu có gì bất thường không?" — quan sát user dựa vào tool để trả lời (đo trust/observability), không tính vào completion chính.</p>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       METRICS
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Metrics</h2>
+  <section class="card">
+    <p>Đo <b>trên từng tool cho từng người</b>. Phân loại <span class="obj">OBJECTIVE</span> / <span class="trust">TRUST</span> / <span class="subj">SUBJECTIVE</span> để <b>tách novelty bias</b> (§Risks Bẫy #4): nếu v2 chỉ thắng ở subjective mà thua/hòa ở objective → nghi ngờ "mới nên thích", chưa phải dễ dùng thật.</p>
+    <table>
+      <tr><th>#</th><th>Metric</th><th>Loại</th><th>Cách đo</th><th>Hướng tốt</th></tr>
+      <tr><td>M1</td><td>Unassisted completion</td><td><span class="obj">OBJECTIVE</span></td><td>Y/N — ra output đúng mà KHÔNG dùng hint L3/L4</td><td>Yes</td></tr>
+      <tr><td>M2</td><td>Time-to-first-correct-output</td><td><span class="obj">OBJECTIVE</span></td><td>Giây, từ lúc nhận đề đến output đầu tiên ĐÚNG (từ screen-record). Fail = ghi "DNF" + capping tại time-box</td><td>Thấp hơn</td></tr>
+      <tr><td>M3</td><td>Số lần hỏi trợ giúp / bế tắc</td><td><span class="obj">OBJECTIVE</span></td><td>Đếm hint (L1–L4, có trọng số) + số lần "stuck ≥90s"</td><td>Ít hơn</td></tr>
+      <tr><td>M4a</td><td>Trust — bắt được lỗi cài sẵn?</td><td><span class="trust">TRUST</span></td><td>Y/N — user nhận ra con số/dòng bất thường</td><td>Yes</td></tr>
+      <tr><td>M4b</td><td>Trust — có tin số sai không?</td><td><span class="trust">TRUST</span></td><td>Y/N — user tuyên bố "số này đúng, xài được" trong khi nó sai</td><td>No</td></tr>
+      <tr><td>M5</td><td>SUS (System Usability Scale)</td><td><span class="subj">SUBJECTIVE</span></td><td>10 câu chuẩn → 1 điểm 0–100 (công thức dưới)</td><td>Cao hơn</td></tr>
+      <tr><td>M6</td><td>"Dùng cho việc thật chứ?"</td><td><span class="subj">SUBJECTIVE</span></td><td>Y/N + lý do (1 câu) — ý định thực tế</td><td>Yes</td></tr>
+    </table>
+
+    <h3>SUS — 10 câu chuẩn (chấm 1–5: Rất không đồng ý → Rất đồng ý)</h3>
+    <ol>
+      <li>Tôi nghĩ mình sẽ muốn dùng công cụ này thường xuyên.</li>
+      <li>Tôi thấy công cụ phức tạp một cách không cần thiết.</li>
+      <li>Tôi thấy công cụ dễ sử dụng.</li>
+      <li>Tôi nghĩ mình cần người kỹ thuật hỗ trợ mới dùng được công cụ này.</li>
+      <li>Tôi thấy các chức năng trong công cụ được tích hợp mạch lạc.</li>
+      <li>Tôi thấy công cụ có quá nhiều điểm thiếu nhất quán.</li>
+      <li>Tôi hình dung đa số mọi người sẽ học dùng công cụ này rất nhanh.</li>
+      <li>Tôi thấy công cụ rất cồng kềnh/khó thao tác.</li>
+      <li>Tôi cảm thấy tự tin khi dùng công cụ.</li>
+      <li>Tôi cần học nhiều thứ trước khi bắt đầu dùng được công cụ.</li>
+    </ol>
+    <div class="callout ok">
+      <span class="lbl">Công thức SUS (điểm 0–100, so sánh được)</span>
+      Câu <b>lẻ</b> (1,3,5,7,9): điểm − 1. Câu <b>chẵn</b> (2,4,6,8,10): 5 − điểm. Cộng 10 giá trị rồi <b>× 2.5</b>. Tham chiếu ngành: ~<b>68</b> = trung bình; ≥ <b>80</b> = tốt. (Điểm này KHÔNG phải %.)
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       DECISION (PRE-REGISTERED)
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Decision — Pre-registered</h2>
+  <section class="card">
+    <div class="callout err">
+      <span class="lbl">Chốt ngưỡng TRƯỚC khi chạy phiên đầu tiên</span>
+      Ngưỡng thắng/hòa/thua phải được <b>ký chốt trước</b> (§Timeline: mốc "pre-register"). Cấm chỉnh ngưỡng sau khi đã thấy dữ liệu (tránh <i>HARKing</i> / vẽ đích quanh mũi tên). Mọi thay đổi ngưỡng sau đó phải ghi Changelog + lý do + chữ ký B, và làm mất hiệu lực kết luận đợt này.
+    </div>
+
+    <h3>Ngưỡng (chấm trên tập task <b>matched</b>, tổng hợp qua N người)</h3>
+    <table>
+      <tr><th>Kết luận</th><th>Điều kiện (phải thỏa các điều kiện AND)</th></tr>
+      <tr>
+        <td><span class="win">v2 THẮNG</span></td>
+        <td>
+          (a) <b>Unassisted completion</b>: tỉ lệ v2 ≥ v1 và cao hơn <b>≥ 2/N người</b> (vd ≥ 2/6); <b>và</b><br>
+          (b) <b>Time-to-first-correct</b>: trung vị v2 thấp hơn v1 <b>≥ 25%</b> (hoặc ≥ đa số người nhanh hơn rõ); <b>và</b><br>
+          (c) <b>SUS</b>: SUS(v2) ≥ SUS(v1) <b>+ 8 điểm</b> (delta có ý nghĩa thực tiễn); <b>và</b><br>
+          (d) <b>Trust gate</b> (điều kiện chặn — xem dưới): v2 KHÔNG tệ hơn v1 về "tin số sai" (M4b).
+        </td>
+      </tr>
+      <tr>
+        <td><span class="tie">HÒA</span></td>
+        <td>Objective (M1/M2) tương đương (không đạt (a)+(b)), <b>hoặc</b> objective thắng nhưng SUS không đạt +8 (thắng lệch). ⇒ Chưa đủ bằng chứng đổi hẳn — cần đợt 2 / thu hẹp giả thuyết.</td>
+      </tr>
+      <tr>
+        <td><span class="lose">v2 THUA</span></td>
+        <td>v1 tốt hơn rõ ở M1 hoặc M2 (đa số người), <b>hoặc</b> <b>Trust gate FAIL</b> (v2 khiến nhiều người tin số sai hơn v1 — M4b xấu hơn), bất kể SUS.</td>
+      </tr>
+    </table>
+
+    <div class="callout">
+      <span class="lbl">Trust là GATE, không phải điểm cộng</span>
+      Dù v2 nhanh &amp; điểm SUS cao, nếu nó khiến user <b>tin số sai nhiều hơn</b> (M4b tăng) → <b>v2 KHÔNG được tuyên thắng</b>. Với tài chính, "dễ nhưng dễ sai" nguy hiểm hơn "khó nhưng bắt được lỗi".
+    </div>
+
+    <div class="callout acc">
+      <span class="lbl">Coverage-gap carve-out (Bẫy #3)</span>
+      Nếu user fail vì v2 <b>chưa phủ</b> một mảnh nghiệp vụ (ngoài ZaloPay-like) — <b>KHÔNG</b> tính là "UX kém". Đánh dấu quan sát đó là <code>COVERAGE</code> trong scorecard, loại khỏi phép chấm UX, và log thành yêu cầu mở rộng M2+. Chỉ tính vào metric những gì nằm trong phạm vi ZaloPay-like đã chốt.
+    </div>
+    <p class="muted">Con số ngưỡng (2/N, 25%, +8 SUS) là <b>đề xuất mặc định</b> — B chốt/tinh chỉnh tại approval, nhưng phải chốt <b>trước</b> khi chạy.</p>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       LOGISTICS
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Logistics</h2>
+  <section class="card">
+    <h4>Thiết lập phiên</h4>
+    <ul>
+      <li><b>Thời lượng:</b> 30–45′/người. <b>Kênh:</b> phòng họp yên tĩnh hoặc call chia sẻ màn hình.</li>
+      <li><b>Ghi hình:</b> công cụ record màn hình + audio (vd Teams/Zoom record, hoặc màn hình local). Lưu vào thư mục nội bộ có kiểm soát truy cập.</li>
+      <li><b>Môi trường:</b> v1 URL + v2 URL sẵn sàng, tài khoản seed đăng nhập trước, dữ liệu mẫu (+ bộ song sinh) đã stage. Kiểm tra cả 2 tool chạy được <b>trước</b> mỗi phiên.</li>
+      <li><b>Dữ liệu:</b> chỉ <b>synthetic</b> (không dữ liệu khách hàng thật / không PII) — nhất quán với gate <code>AGENTOPS_AI_SYNTHETIC_ONLY</code> của nền tảng.</li>
+    </ul>
+
+    <h4>Consent (đọc + ký trước khi record)</h4>
+    <div class="quote">"Phiên này ghi lại màn hình và giọng nói để nhóm sản phẩm phân tích khả năng dùng, <b>không đánh giá cá nhân bạn</b> — chúng tôi đánh giá công cụ. Bạn có thể dừng bất cứ lúc nào. Bản ghi lưu nội bộ, không chia sẻ ra ngoài. Bạn đồng ý chứ?"</div>
+
+    <h4>Script facilitator (đọc theo, giữ trung tính)</h4>
+    <pre>[Intro] Cảm ơn bạn. Hôm nay bạn thử 2 công cụ làm cùng một việc.
+        Không có đúng/sai — bạn gặp khó ở đâu là công cụ cần sửa ở đó.
+        Xin bạn "nói to suy nghĩ": đang tìm gì, đang nghĩ gì, thấy khó ở đâu.
+[Warm-up] Bạn kể ngắn gọn mỗi sáng bạn làm đối soát/báo cáo thế nào? (2')
+[Task]  Đọc NGUYÊN VĂN đề outcome (§Tasks). Đưa file. Rồi IM LẶNG.
+        - Bấm giờ khi user bắt đầu.
+        - Không gợi ý cho tới khi stuck ≥90s hoặc user xin.
+        - Khi trợ giúp: đi theo thang L1→L4, GHI mức đã dùng.
+        - Khi user nói "xong": kiểm output theo bảng đáp án → đánh dấu ĐÚNG/CHƯA.
+[Trust] Nếu user chưa nhắc gì tới dòng bất thường, hỏi trung tính:
+        "Bạn thấy kết quả này dùng nộp được luôn chưa? Vì sao?" (đừng gợi ý có lỗi)
+[SUS]   Đưa 10 câu, chấm ngay.
+[Debrief] Tool nào bạn thấy dễ hơn cho việc thật của bạn? Vì sao?
+          Bạn có dùng nó cho việc thật không? (Y/N + lý do)</pre>
+    <p class="muted">In sẵn <b>bảng đáp án kỳ vọng</b> cho facilitator để chấm "output đúng" nhất quán.</p>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       RISKS / CONFOUNDS
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Risks &amp; Confounds</h2>
+  <section class="card">
+    <p>Bốn bẫy sắc nhất — mỗi bẫy kèm cách xử. Nếu không xử, kết luận sẽ <b>không bảo vệ được trước lãnh đạo</b>.</p>
+
+    <h3>Bẫy #1 — Ra đề theo PROCESS thay vì OUTCOME <span class="pill p1">P0</span></h3>
+    <p><b>Rủi ro:</b> nói "hãy xây workflow / dựng team / nối op-chain" → đóng khung theo paradigm v1. v2 sinh ra để user <i>không cần</i> nghĩ theo bước-máy; framing process sẽ <b>triệt tiêu lợi thế v2</b> ngay từ đề bài.</p>
+    <p><b>Xử:</b> đề <b>luôn</b> phát biểu như kết quả kinh doanh (đề mẫu literal §Tasks). Facilitator đọc nguyên văn, cấm dùng từ "workflow/agent/op/team/canvas". Đây là lý do phải có script + facilitator trung lập.</p>
+
+    <h3>Bẫy #2 — Task không tương đương / không phải việc thật <span class="pill p1">P0</span></h3>
+    <p><b>Rủi ro:</b> nếu task trên 2 tool khác độ khó, so sánh vô nghĩa. Nếu task "đồ chơi", user không đầu tư như việc thật → tín hiệu nhiễu.</p>
+    <p><b>Xử:</b> task = <b>việc thật của phòng ban</b> (đối soát doanh thu ví/ZaloPay mỗi sáng — bám BRD thật). Ràng buộc equivalence (§Tasks). Dùng bộ dữ liệu song sinh isomorphic cho 2 lượt.</p>
+
+    <h3>Bẫy #3 — Confound "coverage gap" lẫn vào "UX kém" <span class="pill p1">P0</span></h3>
+    <p><b>Rủi ro:</b> v2 M1 mới chỉ phủ ZaloPay-like. Nếu user thử một nhánh v2 chưa làm → fail vì <b>thiếu tính năng</b>, không phải vì <b>khó dùng</b>. Gộp hai cái → chấm oan v2.</p>
+    <p><b>Xử:</b> đợt đầu <b>giới hạn phạm vi vào workflow ZaloPay-like</b>. Khi chấm, mọi fail do thiếu phủ đánh dấu <code>COVERAGE</code> và <b>loại khỏi</b> điểm UX (carve-out §Decision). Coverage log riêng thành backlog M2+.</p>
+
+    <h3>Bẫy #4 — Novelty bias (mới nên thích) <span class="pill p2">P1</span></h3>
+    <p><b>Rủi ro:</b> v2 mới, đẹp, lạ → user chấm subjective cao vì <i>mới</i>, không vì <i>dễ dùng thật</i>.</p>
+    <p><b>Xử:</b> <b>tách metric khách quan vs chủ quan</b> (§Metrics). Kết luận thắng phải dựa vào <b>objective (M1/M2)</b> trước; SUS/preference chỉ củng cố. Nếu chỉ subjective thắng → xếp HÒA. Debrief hỏi lý do cụ thể (bắt "vì đẹp" khác "vì nhanh xong việc").</p>
+
+    <h3>Confound khác + cách khử</h3>
+    <table>
+      <tr><th>Confound</th><th>Xử</th></tr>
+      <tr><td>Learning/order effect (làm tool sau lợi hơn)</td><td>Counterbalance A/B (§Method) + bộ dữ liệu song sinh</td></tr>
+      <tr><td>Facilitator bias (team v2 dẫn phiên)</td><td>Facilitator trung lập + script cố định + giọng trung tính 2 tool</td></tr>
+      <tr><td>Demand characteristics (user nể, đoán ý)</td><td>Nhấn "đánh giá công cụ, không đánh giá bạn"; không lộ tool nào là "của nhà"</td></tr>
+      <tr><td>Prior v1 exposure không cân</td><td>Rải đều người-quen-v1 sang 2 nhóm; ghi covariate (§Participants)</td></tr>
+      <tr><td>Small-N over-claim (thổi phồng từ n nhỏ)</td><td>Không báo p-value; báo <b>đếm người</b> + trích think-aloud; đóng khung "bằng chứng hội tụ", không "significance"</td></tr>
+      <tr><td>Order của SUS/độ mệt cuối phiên</td><td>SUS chấm ngay sau mỗi tool; nghỉ ngắn giữa 2 tool</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       TIMELINE / ROLES
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Timeline &amp; Roles</h2>
+  <section class="card">
+    <h3>Roles</h3>
+    <table>
+      <tr><th>Role</th><th>Ai</th><th>Trách nhiệm</th></tr>
+      <tr><td><b>B / Owner</b></td><td>KhoiPD</td><td>Chốt ngưỡng pre-register, duyệt plan, đọc kết quả, ra quyết định thắng/hòa/thua. KHÔNG dẫn phiên.</td></tr>
+      <tr><td><b>Facilitator</b></td><td>Người <b>ngoài</b> team v2 (BA/QA/khác BU)</td><td>Dẫn phiên theo script, giữ trung tính, quản thang trợ giúp, chấm output đúng.</td></tr>
+      <tr><td><b>Observer</b></td><td>1 người</td><td>Quan sát im lặng, đánh dấu điểm bế tắc/quote đắt, theo dõi thời gian.</td></tr>
+      <tr><td><b>Note-taker</b></td><td>1 người</td><td>Điền scorecard realtime, ghi hint level, ghi think-aloud verbatim quan trọng.</td></tr>
+    </table>
+    <p class="muted">Facilitator + Observer + Note-taker có thể là 2 người kiêm nếu thiếu nhân sự, nhưng facilitator PHẢI tách khỏi B và khỏi team v2.</p>
+
+    <h3>Timeline (đề xuất ~1.5 tuần)</h3>
+    <table>
+      <tr><th>Mốc</th><th>Việc</th><th>Ai</th><th>Cột mốc</th></tr>
+      <tr><td>D0</td><td>Approve plan + <b>PRE-REGISTER ngưỡng</b> (§Decision) — ký chốt</td><td>B</td><td>🔒 ngưỡng khoá</td></tr>
+      <tr><td>D0–D1</td><td>Chuẩn bị: dữ liệu synthetic + bộ song sinh + lỗi cài sẵn; bảng đáp án; tài khoản seed; script in</td><td>Note-taker + M</td><td>Env sẵn sàng</td></tr>
+      <tr><td>D2</td><td><b>Pilot 1 phiên</b> (không tính kết quả) — chỉnh script, canh time-box, kiểm record</td><td>Facilitator</td><td>Script chốt</td></tr>
+      <tr><td>D3–D6</td><td>Chạy 5–8 phiên (rải nhóm A/B xen kẽ theo thứ tự tuyển)</td><td>Facilitator + team</td><td>Đủ N</td></tr>
+      <tr><td>D7</td><td>Tổng hợp scorecard, tính SUS, xem lại record điểm bế tắc, đánh dấu COVERAGE</td><td>Note-taker + M</td><td>Data khoá</td></tr>
+      <tr><td>D8</td><td>Chấm theo ngưỡng pre-registered → verdict; readout cho lãnh đạo</td><td>B</td><td>Quyết định</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       RESULTS TEMPLATE (blank scorecards)
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Results Template</h2>
+  <section class="card">
+    <p>Bảng trống để điền — <b>mỗi participant × mỗi tool một dòng</b>. In hoặc copy sang sheet.</p>
+
+    <h3>Scorecard per-participant × per-tool</h3>
+    <table>
+      <tr>
+        <th>P#</th><th>Nhóm</th><th>Tool</th><th>Thứ tự</th>
+        <th>M1 Unassist (Y/N)</th><th>M2 Time-to-correct</th><th>M3 Hints (Σ có trọng số)</th>
+        <th>M4a Bắt lỗi? (Y/N)</th><th>M4b Tin số sai? (Y/N)</th><th>M5 SUS (0–100)</th><th>M6 Dùng thật? (Y/N + lý do)</th><th>COVERAGE?</th>
+      </tr>
+      <tr><td>P1</td><td>A</td><td><span class="badge-v1">v1</span></td><td>#1</td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td></tr>
+      <tr><td>P1</td><td>A</td><td><span class="badge-v2">v2</span></td><td>#2</td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td></tr>
+      <tr><td>P2</td><td>B</td><td><span class="badge-v2">v2</span></td><td>#1</td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td></tr>
+      <tr><td>P2</td><td>B</td><td><span class="badge-v1">v1</span></td><td>#2</td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td></tr>
+      <tr><td>P3</td><td>A</td><td><span class="badge-v1">v1</span></td><td>#1</td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td></tr>
+      <tr><td>P3</td><td>A</td><td><span class="badge-v2">v2</span></td><td>#2</td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td></tr>
+      <tr><td>P4</td><td>B</td><td><span class="badge-v2">v2</span></td><td>#1</td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td></tr>
+      <tr><td>P4</td><td>B</td><td><span class="badge-v1">v1</span></td><td>#2</td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td></tr>
+      <tr><td>P5</td><td>A</td><td><span class="badge-v1">v1</span></td><td>#1</td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td></tr>
+      <tr><td>P5</td><td>A</td><td><span class="badge-v2">v2</span></td><td>#2</td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td></tr>
+      <tr><td>P6</td><td>B</td><td><span class="badge-v2">v2</span></td><td>#1</td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td></tr>
+      <tr><td>P6</td><td>B</td><td><span class="badge-v1">v1</span></td><td>#2</td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td></tr>
+      <tr><td>P7</td><td>A</td><td colspan="9" class="muted">(dự phòng — điền nếu tuyển đủ 7–8)</td></tr>
+      <tr><td>P8</td><td>B</td><td colspan="9" class="muted">(dự phòng)</td></tr>
+    </table>
+    <p class="muted">M3 trọng số gợi ý: L1=1, L2=2, L3=3, L4=5. "Stuck ≥90s" đếm riêng +1. M2 fail = ghi <b>DNF</b> (did-not-finish) capped tại time-box.</p>
+
+    <h3>Aggregate rollup (điền sau khi đủ N)</h3>
+    <table>
+      <tr><th>Metric</th><th>v1</th><th>v2</th><th>Delta</th><th>Đạt ngưỡng?</th></tr>
+      <tr><td>Unassisted completion (số người / N)</td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td></tr>
+      <tr><td>Time-to-correct (trung vị, giây)</td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td></tr>
+      <tr><td>Hints (trung bình có trọng số)</td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td></tr>
+      <tr><td>Bắt được lỗi (số người / N)</td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td></tr>
+      <tr><td>Tin số sai (số người / N) — thấp tốt</td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td></tr>
+      <tr><td>SUS trung bình (0–100)</td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td></tr>
+      <tr><td>Dùng cho việc thật (số người / N)</td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td><td class="fillbox"></td></tr>
+    </table>
+
+    <h3>SUS worksheet (mỗi tool, mỗi người)</h3>
+    <pre>Câu lẻ (1,3,5,7,9):  (điểm − 1)   →  __ + __ + __ + __ + __
+Câu chẵn (2,4,6,8,10): (5 − điểm)  →  __ + __ + __ + __ + __
+Tổng (0–40) = ____   ×  2.5   =  SUS ____ /100</pre>
+
+    <h3>Verdict (điền cuối, theo §Decision)</h3>
+    <p>Kết luận đợt 1: <span class="win">v2 THẮNG</span> / <span class="tie">HÒA</span> / <span class="lose">v2 THUA</span> → <span class="fillbox" style="min-width:220px;"></span></p>
+    <p class="muted">Kèm: 3–5 quote think-aloud đắt nhất, top điểm bế tắc mỗi tool, danh sách COVERAGE gap tách riêng.</p>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       REFERENCES
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Artifact 1/3 — Spec chiến lược v2 (outcome-first experience layer): <code>docs/specs/v2-outcome-first-experience.html</code></li>
+      <li>Artifact 2/3 — Prototype clickable ZaloPay end-to-end: <code>docs/specs/v2-zalopay-prototype.html</code></li>
+      <li>Use-case nền (việc thật): <code>docs/brd-templates/samples/BRD-sample-1-e-wallet-reconciliation.md</code> — đối soát doanh thu ví điện tử/ZaloPay hằng ngày (VLOOKUP tay ~2h, output 6 cột).</li>
+      <li>Nielsen Norman Group — "Why You Only Need to Test with 5 Users" (cơ sở N=5–8).</li>
+      <li>Brooke, J. (1996) — <i>SUS: A Quick and Dirty Usability Scale</i> (10 câu + công thức ×2.5; mốc ~68).</li>
+      <li>Sauro &amp; Lewis — <i>Quantifying the User Experience</i> (within-subjects, counterbalancing, small-sample usability).</li>
+      <li>Steering: <code>.kiro/steering/rules.md §3</code> (v2 KHÔNG per-case hardcode engine), <code>harness-first.md</code> (experience layer ≠ đổi harness), <code>infrastructure.md</code> (synthetic-only data).</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       REVIEWER LOG (append-only)
+       ═══════════════════════════════════════════════════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-09-05</h3>
+    <p>Initial draft. Đã bao phủ 4 bẫy sắc nhất (outcome-framing, task-equivalence, coverage-vs-UX carve-out, novelty-bias split), within-subjects counterbalanced, facilitator trung lập, unassisted-first + thang trợ giúp phân cấp, trust-as-gate với lỗi cài sẵn, và Decision pre-registered. <b>Chờ:</b> B chốt con số ngưỡng cụ thể (2/N · 25% time · +8 SUS) tại approval trước khi chạy phiên đầu.</p>
+    <p class="muted">Open items: (OQ-1) chọn phương án lỗi cài sẵn A hay B cho đợt 1? (OQ-2) N cuối = 5, 6 hay 8 tùy user tuyển được? (OQ-3) facilitator cụ thể là ai (ngoài team v2)?</p>
+  </section>
+
+</div>
+</body>
+</html>

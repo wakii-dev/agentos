@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Handoff — Recording studio "browser đứng" + owner-pod WS routing fix</title>
+<style>
+:root{--bg:#f5f5f7;--card:#fff;--ink:#1d1d1f;--sub:#5a5a60;--line:#e3e3e8;--acc:#0066cc;--ok:#1d8a4e;--warn:#9a5800;--bad:#b32218;--code:#f0f0f3}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#161618;--ink:#f5f5f7;--sub:#9b9ba1;--line:#28282c;--acc:#3a9bff;--ok:#30d158;--warn:#ff9f0a;--bad:#ff453a;--code:#161618}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.62 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:960px;margin:0 auto;padding:44px 26px 90px}
+h1{font-size:29px;font-weight:680;letter-spacing:-.02em;margin-bottom:4px}
+h2{font-size:20px;font-weight:640;margin:30px 0 10px;padding-top:18px;border-top:1px solid var(--line)}
+h3{font-size:15.5px;font-weight:620;margin:16px 0 6px}
+p,li{color:var(--ink)}.sub{color:var(--sub)}
+code{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:.84em;background:var(--code);padding:1px 6px;border-radius:6px;border:1px solid var(--line)}
+pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:13px 15px;overflow:auto;font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:12.5px;line-height:1.5;margin:10px 0}
+ul,ol{margin:8px 0 8px 22px}li{margin:5px 0}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px}
+th,td{border:1px solid var(--line);padding:8px 11px;text-align:left;vertical-align:top}
+th{background:color-mix(in srgb,var(--acc) 6%,var(--card));font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--sub)}
+.tldr{background:color-mix(in srgb,var(--acc) 7%,var(--card));border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:0 14px 14px 0;padding:16px 18px;margin:14px 0}
+.ok{color:var(--ok);font-weight:600}.bad{color:var(--bad);font-weight:600}.warn{color:var(--warn);font-weight:600}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px}
+.t-ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.t-bad{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
+.t-wip{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.t-rec{background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc)}
+.muted{color:var(--sub);font-size:13px}
+.done::before{content:"✅ ";}.wip::before{content:"🔄 ";}.todo::before{content:"☐ ";}
+</style></head>
+<body><div class="wrap">
+
+<h1>Handoff — Recording studio "không mở được browser" → owner-pod WS routing fix</h1>
+<p class="sub">2026-06-29 · CI <code><ci-cluster></code> ns <code>ho-agentops</code> · <ci-host> · branch <code>docs/browser-worker-handoff</code></p>
+
+<div class="tldr">
+<b>Triệu chứng:</b> Recording studio (<code>/builder/agents/report_frt/recording-studio?...&session=ts_157b78101bcf</code>) mở browser để record nhưng <b>đứng &gt;5 phút</b>, preview không lên.
+<br><br>
+<b>Root cause:</b> <code>agentops-api</code> chạy <b>3 replica</b> (HPA min1/max3, ghim 3 do mem 95%/80%), Service <code>sessionAffinity=None</code>, mọi traffic proxy qua <b>1 pod nginx ui</b> (<code><ui-pod-ip></code>) → LB ngẫu nhiên 1/3 api pod. Phiên record giữ trong dict in-process <code>_active_recordings</code> của 1 pod + browser context pool buộc vào connection của pod đó (<b>không re-attach được</b>). WS <code>/stream</code> (và <code>/stop</code>,<code>/discard</code>) rơi pod khác → đóng <code>4012 "another replica"</code> → FE reconnect loop → preview không bao giờ lên.
+<br><br>
+<b>Trạng thái:</b> <span class="tag t-ok">Phase 1 unblock DONE</span> (CI, ephemeral) · <span class="tag t-wip">Phase 2 root fix: code + unit test DONE, còn E2E/review/scan/deploy</span>
+</div>
+
+<h2>1. Bằng chứng (đã xác minh trực tiếp trên CI)</h2>
+<ul>
+<li>Pods all Running; browser-worker up 27h (tách release). API/UI/worker restart ~4h47m trước (pipeline).</li>
+<li><b>Mis-route proof:</b> pod <code>...zltm9</code> phục vụ <b>2</b> <code>recordings/start</code> nhưng <b>0</b> stream WS; <code>discard rec_7fc65b59756d → 404</code>; 6 mã <code>rec_*</code> trong ~50' (retry/re-record). Tất cả stream WS source = <code><ui-pod-ip></code> (ui pod).</li>
+<li>Pool connect khỏe (<code>browser pool connected in 0.07s</code>) → worker KHÔNG phải nút thắt.</li>
+<li>HPA: <code>agentops-api</code> cpu 2%/80%, <b>mem 95%/80%</b> → ghim 3 replica. Service endpoints = 3 pod IP.</li>
+<li><b>Bug phụ:</b> <code>browser_worker | ERROR | runtime session fetch errored: httpx.ConnectTimeout (15s)</code> lặp trên cả 3 pod → Mode-B trial replay fail. Do <code>runtime_session_client.fetch_session</code> gọi <b>sync</b> <code>httpx.post</code> trong event loop async → starvation dưới sức ép mem.</li>
+<li><b>Latent:</b> browser-worker <code>/dev/shm</code> chỉ <b>64M</b>; deploy bằng sai chart <code>node-19.1.7</code> (xem <code>docs/devops-deployment/browser-worker-deploy-handoff.html</code>).</li>
+</ul>
+
+<h2>2. Phase 1 — Unblock CI <span class="tag t-ok">DONE (ephemeral)</span></h2>
+<pre>kubectl --kubeconfig env-ci/<ci-cluster>-kubeconfig \
+  patch svc/agentops-api -n ho-agentops \
+  -p '{"spec":{"sessionAffinity":"ClientIP","sessionAffinityConfig":{"clientIP":{"timeoutSeconds":10800}}}}'</pre>
+<p>Mọi traffic đến từ 1 pod nginx ui → ClientIP ghim về 1 api pod → start+stream+stop+discard cùng pod. <span class="warn">CẢNH BÁO:</span> đây là band-aid — <b>bị revert khi <code>helm upgrade</code></b> (chart chưa có affinity → Phase 2 đã encode vào chart). <b>Cần user thử record lại để xác nhận live.</b></p>
+
+<h2>3. Phase 2 — Root fix: owner-pod WS routing</h2>
+<p>Plan: <code>docs/plans/recording-owner-pod-ws-routing.html</code> (đã approve). Ý tưởng: lưu địa chỉ <b>API pod sở hữu</b> phiên vào registry; pod không sở hữu <b>reverse-proxy thẳng tới pod sở hữu</b> (dial pod IP, bypass kube-proxy), có cờ <code>_proxied=1</code> chống loop. Đúng ở mọi replica count.</p>
+
+<h3>3.1 Đã implement <span class="tag t-ok">code + unit test green (13 passed PG)</span></h3>
+<table>
+<tr><th>File</th><th>Thay đổi</th><th>State</th></tr>
+<tr><td><code>services/api/config.py</code></td><td>+ <code>pod_ip</code> setting + <code>self_pod_addr()</code> (đọc <code>AGENTOPS_POD_IP</code> động)</td><td class="done"></td></tr>
+<tr><td><code>infra/helm/agentops-api/templates/deployment.yaml</code></td><td>env block luôn hiện + <code>AGENTOPS_POD_IP ← fieldRef status.podIP</code></td><td class="done"></td></tr>
+<tr><td><code>infra/helm/agentops-api/templates/service.yaml</code></td><td>+ <code>sessionAffinity ClientIP</code> (values-overridable, default 10800s)</td><td class="done"></td></tr>
+<tr><td><code>services/runtime/migrations/recording_sessions_live_owner_pod.py</code> (new)</td><td><code>ADD COLUMN IF NOT EXISTS owner_pod TEXT</code></td><td class="done"></td></tr>
+<tr><td><code>services/runtime/migrations/__init__.py</code></td><td>wire migration sau base recording_sessions_live</td><td class="done"></td></tr>
+<tr><td><code>services/runtime/recording_live_store.py</code></td><td><code>owner_pod</code> trong <code>_COLS</code>/<code>register</code>/<code>try_admit</code>/<code>set_routing</code> (COALESCE giữ giá trị)</td><td class="done"></td></tr>
+<tr><td><code>services/api/_owner_proxy.py</code> (new)</td><td>WS proxy (<code>aiohttp.ws_connect</code>) + HTTP proxy (<code>httpx.AsyncClient</code>) tới owner, dial pod IP, <code>is_proxied()</code> loop guard, <code>OwnerUnreachable</code></td><td class="done"></td></tr>
+<tr><td><code>services/api/routes_recording.py</code></td><td><code>recording_start</code> stamp owner_pod; <code>recording_stream_ws</code> proxy nhánh fresh-row (owner≠self & not _proxied → relay; owner==self miss → 4010; legacy → 4012); <code>stop</code>/<code>discard</code> proxy qua <code>_maybe_proxy_control_to_owner</code></td><td class="done"></td></tr>
+<tr><td><code>services/runtime/browser_worker.py</code></td><td>G3: <code>await asyncio.to_thread(fetch_session, ...)</code> (non-blocking, giữ test seam)</td><td class="done"></td></tr>
+<tr><td><code>services/runtime/runtime_session_client.py</code></td><td>G3: docstring rõ phải gọi qua <code>to_thread</code> (giữ sync, không thêm async dup)</td><td class="done"></td></tr>
+<tr><td><code>services/tests/test_recording_owner_pod_routing.py</code> (new)</td><td>5 test owner_pod registry + loop-guard parametrize → <b>13 passed</b></td><td class="done"></td></tr>
+</table>
+
+<h3>3.2 Quyết định kỹ thuật (autonomous)</h3>
+<ul>
+<li><b>G3</b> dùng <code>asyncio.to_thread(fetch_session)</code> (như <code>activities/live_fetch.py</code> đã làm) thay vì viết <code>fetch_session_async</code> mới — giữ test seam <code>test_browser_worker_recording_cutover.py</code> (patch <code>fetch_session</code> sync), DRY, fix đúng event-loop blocking.</li>
+<li><b>owner_pod</b> stamp tại <code>try_admit</code> (sớm nhất biết owner) + reaffirm ở <code>set_routing</code> (<code>COALESCE</code> không bao giờ clear).</li>
+<li><b>WS fresh-miss:</b> owner==self mà local miss → <code>4010</code> (không 4012 loop, vì affinity retry lại cùng pod).</li>
+<li>Context7 verified: aiohttp 3.13.2 <code>ws_connect</code>/<code>WSMsgType</code> (repo pin <code>&gt;=3.10</code>, không thêm dep).</li>
+</ul>
+
+<h3>3.3 CÒN LẠI <span class="tag t-wip">TODO để đóng</span></h3>
+<ol>
+<li class="todo"><b>Full pytest</b>: <code>AGENTOPS_TEST_PG_URL=$(cat tmp/.test_pg_url) .venv/bin/python -m pytest services -x -ra</code> (đặc biệt <code>test_browser_worker_recording_cutover.py</code>, <code>test_recording_stream_state_loss.py</code>, recording suite).</li>
+<li class="todo"><b>E2E trên kind</b> (deploy.md §11, KHÔNG uvicorn đơn lẻ): <code>./scripts/deploy-fast.sh --helm api</code> (helm vì đổi values/template) → <code>kubectl scale deploy/agentops-api --replicas=3</code> → record từ UI → preview lên, step events, stop lưu version, discard OK; lặp nhiều lần KHÔNG còn 4012-loop/404. Xác minh log "owner-proxy WS relaying to owner=…".</li>
+<li class="todo"><b>SDD</b>: <code>docs/design/recording-owner-pod-ws-routing.html</code> (W2 — viết khi code).</li>
+<li class="todo"><b>Senior review</b> subagent (W4, opus): scope vs plan + boundary shape (FE <code>useBrowserStream</code> close-code contract 4010/4012/4004 ↔ WS handler; registry cols ↔ <code>_COLS</code>). Patch loop tới 0 P0–P1.</li>
+<li class="todo"><b>Security scan</b> subagent (W5) trước commit: token chỉ ở query/Authorization, KHÔNG log (đã tránh log query string).</li>
+<li class="todo"><b>Deploy CI</b>: <code>scripts/deploy/deploy-prod.sh</code>-style helm upgrade api (POD_IP + affinity) + migration tự chạy lúc boot. Verify record OK với 3 replica thật.</li>
+<li class="todo"><b>G4 (DevOps, tách):</b> browser-worker <code>/dev/shm</code> + chart đúng — theo <code>docs/devops-deployment/browser-worker-deploy-handoff.html</code> Option A.</li>
+</ol>
+
+<h2>4. Cách resume nhanh</h2>
+<pre># CI kubeconfig (read-only diag)
+export KUBECONFIG=env-ci/<ci-cluster>-kubeconfig
+kubectl get pods -n ho-agentops -o wide
+
+# Local test PG (kind) — port-forward + cached DSN
+kubectl --context kind-ho-agentops port-forward -n ho-agentops-infra svc/postgres-postgresql 5433:5432 &
+export AGENTOPS_TEST_PG_URL="$(cat tmp/.test_pg_url)"
+.venv/bin/python -m pytest services/tests/test_recording_owner_pod_routing.py \
+  services/tests/test_recording_live_store.py \
+  services/tests/test_browser_worker_recording_cutover.py -q   # currently green
+
+# E2E on kind (after deploy-fast --helm api + scale to 3)
+kubectl --context kind-ho-agentops scale deploy/agentops-api -n ho-agentops --replicas=3</pre>
+
+<h2>5. Rủi ro / lưu ý</h2>
+<table>
+<tr><th>Mục</th><th>Ghi chú</th></tr>
+<tr><td>Phase 1 affinity ephemeral</td><td>Bị revert khi helm upgrade api — đến khi Phase 2 chart (service.yaml affinity) deploy thì mới bền.</td></tr>
+<tr><td>Proxy loop</td><td><code>_proxied=1</code> + owner==self→4010 đảm bảo tối đa 1 hop. Đã test <code>is_proxied</code>.</td></tr>
+<tr><td>Owner pod chết</td><td><code>OwnerUnreachable</code> → 4010 re-record (WS) / fall-through 404 (stop/discard), không treo.</td></tr>
+<tr><td>Token</td><td>Forward qua query (WS) / Authorization header (HTTP); KHÔNG log query string. Security scan phải xác nhận.</td></tr>
+<tr><td>Migration prod</td><td><code>ADD COLUMN IF NOT EXISTS</code> idempotent; cột nullable; code fallback khi rỗng (self_pod_addr() "" → local-only).</td></tr>
+<tr><td>FE close-code contract</td><td>4012 (retry) vẫn giữ cho legacy row không owner_pod; FE <code>useBrowserStream</code> phải hiểu 4010/4012/4004 — senior review verify.</td></tr>
+</table>
+
+<p class="muted" style="margin-top:22px">Branch hiện tại có sẵn thay đổi UI khác (neon-flow…) chưa liên quan — KHÔNG commit kèm. Commit fix này tách scope. Soạn bởi phiên debug Kiro; nguồn: kiểm tra trực tiếp CI cluster + repo.</p>
+
+</div></body></html>

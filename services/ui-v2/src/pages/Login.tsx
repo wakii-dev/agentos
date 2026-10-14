@@ -1,0 +1,93 @@
+import { useState, type FormEvent } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { api } from "@/lib/api";
+import { ApiError } from "@/lib/http";
+import { FileCheck2, ShieldCheck, Workflow } from "lucide-react";
+import { Button, Field, TextInput, ErrorNote } from "@/components/ui";
+
+export function LoginPage() {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      await api.login(username, password);
+      const next = params.get("next") || "/workflows";
+      navigate(next, { replace: true });
+    } catch (err) {
+      const msg = err instanceof ApiError && err.status === 401
+        ? "Sai tài khoản hoặc mật khẩu."
+        : "Đăng nhập thất bại. Thử lại sau.";
+      setError(msg);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-sidebar-gradient p-4 sm:p-8">
+      <div className="pointer-events-none absolute -left-32 -top-32 h-96 w-96 rounded-full bg-accent/30 blur-3xl" aria-hidden="true" />
+      <div className="pointer-events-none absolute -bottom-40 right-0 h-[30rem] w-[30rem] rounded-full bg-domain-operations/20 blur-3xl" aria-hidden="true" />
+      <div className="relative w-full max-w-5xl rounded-[25px] bg-gradient-ai p-px shadow-[var(--glow-ai-strong)]">
+      <div className="grid overflow-hidden rounded-3xl bg-card lg:grid-cols-[1fr_0.82fr]">
+        <section className="bg-sidebar-gradient relative overflow-hidden p-8 text-on-ai sm:p-10 lg:p-12">
+          <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-accent/35 blur-3xl" aria-hidden="true" />
+          <div className="pointer-events-none absolute -bottom-24 left-16 h-56 w-56 rounded-full bg-domain-operations/25 blur-3xl" aria-hidden="true" />
+          <div className="relative flex h-full min-h-80 flex-col">
+            <div className="flex items-center justify-center gap-3 text-center"><div className="bg-gradient-ai glow-ai grid h-11 w-11 place-items-center rounded-xl font-bold">A</div><div className="text-2xl font-bold tracking-[-0.03em] text-on-ai drop-shadow-[0_0_14px_rgba(32,199,217,0.32)]">AgentOps</div></div>
+            <div className="my-auto py-10">
+              <h1 className="text-center text-3xl font-semibold leading-tight tracking-[-0.035em] sm:text-4xl"><span className="text-gradient-ai ao-shimmer">Trợ lý tự động hóa</span></h1>
+              <div className="mt-8 grid gap-3">
+                <Benefit icon={Workflow} text="Quy trình nhất quán qua mỗi lần chạy" />
+                <Benefit icon={FileCheck2} text="Kết quả có thể kiểm tra và đối chiếu" />
+                <Benefit icon={ShieldCheck} text="Dữ liệu và phiên đăng nhập được bảo vệ" />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="relative flex items-center p-7 sm:p-10 lg:p-12">
+          <span className="absolute left-0 top-0 h-1 w-full bg-gradient-ai lg:h-full lg:w-1" aria-hidden="true" />
+          <div className="w-full">
+            <div className="mb-8">
+              <p className="text-sm font-semibold text-accent">Đăng nhập</p>
+              <h2 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-ink">Chào mừng trở lại</h2>
+              <p className="mt-2 text-base leading-6 text-muted">Tiếp tục các quy trình và công việc đang chờ bạn.</p>
+            </div>
+            <form onSubmit={onSubmit} className="flex flex-col gap-5">
+          <Field label="Tài khoản" id="username">
+            <TextInput
+              id="username" value={username} autoComplete="username" required
+              onChange={(e) => setUsername(e.target.value)}
+            />
+          </Field>
+          <Field label="Mật khẩu" id="password">
+            <TextInput
+              id="password" type="password" value={password} autoComplete="current-password" required
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </Field>
+          {error && <ErrorNote message={error} />}
+          <Button type="submit" disabled={busy} className="mt-1 w-full py-3">
+            {busy ? "Đang đăng nhập…" : "Đăng nhập"}
+          </Button>
+            </form>
+            <div className="mt-6 flex items-center gap-2 text-xs text-muted"><ShieldCheck className="h-4 w-4 text-status-ok" aria-hidden="true" />Phiên đăng nhập được bảo vệ</div>
+          </div>
+        </section>
+      </div>
+      </div>
+    </div>
+  );
+}
+
+function Benefit({ icon: Icon, text }: { icon: typeof Workflow; text: string }) {
+  return <div className="flex items-center gap-3 rounded-xl border border-on-ai/12 bg-on-ai/8 px-3.5 py-3 text-sm text-on-ai/85 backdrop-blur transition duration-200 hover:translate-x-1 hover:border-domain-operations/45 hover:bg-on-ai/12 hover:shadow-[0_0_24px_rgba(32,199,217,0.12)]"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-on-ai/12 text-domain-operations"><Icon className="h-4 w-4" aria-hidden="true" /></span>{text}</div>;
+}

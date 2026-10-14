@@ -1,0 +1,233 @@
+# Redis HA with Sentinel — R-11 / T-5. A NEW release `redis-ha` ALONGSIDE the existing
+# single-pod `redis` (infra/k8s/local/redis.yaml); the old one is NOT deleted — Stage 2
+# switches app config (sentinel URLs) over, then the old pod can be retired.
+#
+# TOPOLOGY (exactly as specced): 1 master + 1 replica (StatefulSet `redis-ha`, 2 pods) +
+# 3 standalone Sentinels (Deployment `redis-sentinel`, quorum 2). 3 sentinels give a true
+# majority quorum with only 2 data pods — lighter than 3 full data nodes, and the classic
+# Sentinel reference topology.
+#
+# LIGHTEST / PORTABLE: official `redis:7-alpine` + raw k8s (no chart, no bitnami image /
+# licensing) — matches redis.yaml. Portable to FPT Cloud / AWS self-hosted as-is; on AWS
+# you would instead use ElastiCache (managed failover) and point the client there — the
+# client is sentinel-AWARE (E1-redis, services/runtime/cache.py) so either works by config.
+#
+# FAILOVER CORRECTNESS: the redis bootstrap asks Sentinel "who is master?" on every
+# (re)start — so a rejoining old master comes back as a REPLICA (no split brain), and a
+# cold bootstrap falls back to the pod-0 = master / pod-N = replica rule. `resolve-hostnames`
+# + `replica-announce-ip <stable-fqdn>` make Sentinel track nodes by their StatefulSet DNS,
+# not ephemeral pod IPs. No auth (local parity with redis.yaml); prod adds requirepass +
+# `sentinel auth-pass` (runbook).
+# DO NOT apply directly; Stage 2 runs install-data-ha.sh. See docs/runbook/data-ha-local.md.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: redis-ha-config
+  labels:
+    app: redis-ha
+data:
+  redis.conf: |
+    port 6379
+    protected-mode no
+    dir /data
+    # Pure cache: no durability. The Postgres SoT is authoritative; losing Redis costs
+    # only a cache rebuild (the client degrades to direct PG — R-11 safe-degrade).
+    save ""
+    appendonly no
+    maxmemory 256mb
+    maxmemory-policy allkeys-lru
+    # Diskless replica sync (no RDB file churn on the emptyDir).
+    repl-diskless-sync yes
+    repl-diskless-load on-empty-db
+  start-redis.sh: |
+    #!/bin/sh
+    set -eu
+    NS="ho-agentops-infra"
+    HOSTNAME="$(hostname)"
+    ORDINAL="${HOSTNAME##*-}"
+    FQDN="${HOSTNAME}.redis-ha.${NS}.svc.cluster.local"
+    MASTER0="redis-ha-0.redis-ha.${NS}.svc.cluster.local"
+    SENTINEL="redis-sentinel.${NS}.svc.cluster.local"
+    cp /config/redis.conf /tmp/redis.conf
+    # Announce by stable DNS so Sentinel tracks us across pod-IP changes.
+    echo "replica-announce-ip ${FQDN}" >> /tmp/redis.conf
+    # Ask Sentinel who the current master is (empty on cold bootstrap / Sentinel not up).
+    MASTER="$(redis-cli -h "$SENTINEL" -p 26379 --timeout 2 \
+                sentinel get-master-addr-by-name mymaster 2>/dev/null | head -n1 || true)"
+    if [ -z "$MASTER" ]; then
+      # Cold bootstrap: pod-0 is master; every other pod replicates pod-0.
+      [ "$ORDINAL" != "0" ] && echo "replicaof ${MASTER0} 6379" >> /tmp/redis.conf
+    elif [ "$MASTER" != "$FQDN" ]; then
+      # Sentinel already elected a master and it is not me → come back as its replica
+      # (this is what demotes a restarted OLD master — no split brain).
+      echo "replicaof ${MASTER} 6379" >> /tmp/redis.conf
+    fi
+    exec redis-server /tmp/redis.conf
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-ha
+  labels:
+    app: redis-ha
+spec:
+  clusterIP: None  # headless → stable per-pod DNS redis-ha-{0,1}.redis-ha.<ns>.svc
+  publishNotReadyAddresses: true
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: 6379
+  selector:
+    app: redis-ha
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis-ha
+  labels:
+    app: redis-ha
+spec:
+  serviceName: redis-ha
+  replicas: 2  # 1 master (pod-0) + 1 replica (pod-1)
+  selector:
+    matchLabels:
+      app: redis-ha
+  template:
+    metadata:
+      labels:
+        app: redis-ha
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/config/start-redis.sh"]
+          ports:
+            - name: redis
+              containerPort: 6379
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "-h", "127.0.0.1", "ping"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 6
+          livenessProbe:
+            tcpSocket:
+              port: 6379
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: data
+              mountPath: /data
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 320Mi
+      volumes:
+        - name: config
+          configMap:
+            name: redis-ha-config
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: redis-sentinel-config
+  labels:
+    app: redis-sentinel
+data:
+  sentinel.conf: |
+    port 26379
+    # Track master/replica by their StatefulSet DNS names, not ephemeral pod IPs.
+    sentinel resolve-hostnames yes
+    sentinel announce-hostnames yes
+    # Monitor the bootstrap master (pod-0) with quorum 2 of 3 sentinels.
+    sentinel monitor mymaster redis-ha-0.redis-ha.ho-agentops-infra.svc.cluster.local 6379 2
+    sentinel down-after-milliseconds mymaster 5000
+    sentinel failover-timeout mymaster 10000
+    sentinel parallel-syncs mymaster 1
+  start-sentinel.sh: |
+    #!/bin/sh
+    set -eu
+    # Sentinel REWRITES its config at runtime → copy to a writable path first.
+    cp /config/sentinel.conf /tmp/sentinel.conf
+    exec redis-sentinel /tmp/sentinel.conf
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis-sentinel
+  labels:
+    app: redis-sentinel
+spec:
+  replicas: 3  # 3 sentinels → majority quorum (2) survives one sentinel loss
+  selector:
+    matchLabels:
+      app: redis-sentinel
+  template:
+    metadata:
+      labels:
+        app: redis-sentinel
+    spec:
+      terminationGracePeriodSeconds: 15
+      containers:
+        - name: sentinel
+          image: redis:7-alpine
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/config/start-sentinel.sh"]
+          ports:
+            - name: sentinel
+              containerPort: 26379
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "-h", "127.0.0.1", "-p", "26379", "ping"]
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 6
+          livenessProbe:
+            tcpSocket:
+              port: 26379
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+          resources:
+            requests:
+              cpu: 25m
+              memory: 24Mi
+            limits:
+              memory: 64Mi
+      volumes:
+        - name: config
+          configMap:
+            name: redis-sentinel-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-sentinel
+  labels:
+    app: redis-sentinel
+spec:
+  type: ClusterIP
+  ports:
+    - name: sentinel
+      port: 26379
+      targetPort: 26379
+  selector:
+    app: redis-sentinel

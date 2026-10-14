@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Teams Intake — Durable Upload Source · AgentOps</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f5f5f7; --paper:#fff; --paper2:#fafafb; --ink:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --accent:#007a78; --accent2:#eaf6f5; --ok:#166534; --okbg:#dcfce7; --warn:#92400e; --warnbg:#fef3c7; --err:#991b1b; --errbg:#fee2e2; --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif; --mono:"SF Mono",Menlo,Consolas,monospace; }
+  @media (prefers-color-scheme:dark) { :root { --bg:#111113; --paper:#1c1c1e; --paper2:#2c2c2e; --ink:#f5f5f7; --muted:#98989d; --line:#3a3a3c; --accent:#00b3b0; --accent2:#0d2e2d; --ok:#4ade80; --okbg:#052e16; --warn:#fbbf24; --warnbg:#451a03; --err:#f87171; --errbg:#450a0a; } }
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--font)} .wrap{max-width:1080px;margin:auto;padding:56px 30px 96px} header{margin-bottom:42px}.eyebrow{color:var(--accent);text-transform:uppercase;letter-spacing:.08em;font-size:12px;font-weight:700}h1{font-size:40px;line-height:1.1;margin:8px 0 14px}h2{font-size:27px;margin:52px 0 10px}h3{font-size:19px;margin:28px 0 9px}p{margin:0 0 12px;color:var(--ink)}a{color:var(--accent)}code,pre{font-family:var(--mono)}code{font-size:13px;background:var(--paper2);border:1px solid var(--line);border-radius:5px;padding:2px 5px}pre{background:var(--paper2);border:1px solid var(--line);border-radius:10px;padding:15px;overflow:auto;font-size:13px}.meta{display:flex;flex-wrap:wrap;gap:18px;border-top:1px solid var(--line);padding-top:18px;color:var(--muted);font-size:14px}.lede{font-size:18px;max-width:900px}.toc,.card,.diagram{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:18px 22px;margin:15px 0}.toc ol{columns:2}.toc a{text-decoration:none}.warn{border-left:4px solid var(--warn);background:var(--warnbg)}.ok{border-left:4px solid var(--ok);background:var(--okbg)}.err{border-left:4px solid var(--err);background:var(--errbg)}table{width:100%;border-collapse:collapse;background:var(--paper);border:1px solid var(--line);font-size:14px}th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}th{background:var(--paper2);font-size:12px;text-transform:uppercase;letter-spacing:.04em}.pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700}.p1{color:var(--warn);background:var(--warnbg)}.gate{color:var(--muted);border:1px solid var(--line)}ul,ol{padding-left:22px}.flow{display:flex;align-items:stretch;gap:10px;overflow:auto}.node{min-width:150px;flex:1;border:1px solid var(--line);border-radius:11px;padding:13px;background:var(--paper2)}.node strong{display:block;margin-bottom:5px}.arrow{display:flex;align-items:center;color:var(--accent);font-size:24px;font-weight:700}.bad{border-color:var(--err)}.good{border-color:var(--ok)}.split{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:720px){.split{grid-template-columns:1fr}.flow{flex-direction:column}.arrow{transform:rotate(90deg);justify-content:center}.toc ol{columns:1}h1{font-size:32px}}
+</style>
+</head>
+<body><main class="wrap">
+<header>
+  <div class="eyebrow">Spec · Bugfix · Teams/New Intake</div>
+  <h1>Durable source cho file upload ở bước Intake</h1>
+  <p class="lede">Loại bỏ sự phụ thuộc của <code>POST /v1/teams/{session_id}/intake</code> vào file <code>/tmp</code> của một API pod. Intake phải đọc tài liệu qua <code>TeamsFileStorage</code> để mọi replica nhận cùng source; nếu durable object thật sự không còn, hệ thống giữ UX fallback về <code>analysis.summary</code> nhưng phát warning và ghi provenance quan sát được.</p>
+  <div class="meta"><span><strong>Slug:</strong> teams-intake-durable-upload-source</span><span><strong>Date:</strong> 2026-07-17</span><span><strong>Severity:</strong> <span class="pill p1">P1 data fidelity</span></span><span><strong>Status:</strong> Implementation in progress</span></div>
+</header>
+
+<nav class="toc"><strong>Mục lục</strong><ol><li><a href="#changelog">Changelog</a></li><li><a href="#context">Context</a></li><li><a href="#requirements">Requirements</a></li><li><a href="#design">Design</a></li><li><a href="#tasks">Tasks</a></li><li><a href="#verification">Verification</a></li><li><a href="#questions">Open Questions</a></li><li><a href="#references">References</a></li><li><a href="#reviewer">Reviewer Log</a></li></ol></nav>
+
+<section id="changelog"><h2>1. Changelog</h2><table><thead><tr><th>Date</th><th>Change</th></tr></thead><tbody><tr><td>2026-07-17</td><td>Initial spec từ RCA đã xác nhận trên CI session <code>ts_58afa5e1eda4</code> và <code>ts_b171239de649</code>. Chốt policy UX: giữ summary fallback, thêm warning + source provenance.</td></tr><tr><td>2026-07-17</td><td>Builder chốt ba open decisions: text-only re-analyze xóa upload cũ; typed text + missing file giữ mode <code>typed_description</code> kèm fallback reason; provenance top-level chỉ cho ops, chưa expose API/UI, và triển khai metric bounded ngay trong issue.</td></tr></tbody></table></section>
+
+<section id="context"><h2>2. Context</h2>
+  <h3>2.1 Hiện trạng code</h3>
+  <div class="diagram"><div class="flow">
+    <div class="node"><strong>POST /from-requirement</strong>Upload MinIO thành công; route tạo thêm local copy để parse.</div><div class="arrow">→</div>
+    <div class="node bad"><strong>Session</strong><code>uploaded_file_path=/tmp/…</code>, không persist durable locator/filename riêng.</div><div class="arrow">→</div>
+    <div class="node bad"><strong>POST /intake</strong><code>session_source_text()</code> re-parse local path trên pod được load-balance.</div><div class="arrow">→</div>
+    <div class="node bad"><strong>Silent fallback</strong>File absent → <code>analysis.summary</code> → vẫn <code>200 OK</code>.</div>
+  </div></div>
+  <p><code>TeamsFileStorage.put()</code> đã cung cấp abstraction MinIO/local. Tuy nhiên route lưu bản local pod-scoped vào session; <code>parse_uploaded_doc()</code> chỉ nhận filesystem path. Vì các request trong workflow độc lập, intake có thể chạy trên replica không sở hữu local copy.</p>
+
+  <h3>2.2 Evidence CI</h3>
+  <table><thead><tr><th>Evidence</th><th>Kết quả</th></tr></thead><tbody>
+    <tr><td>File distribution</td><td>1/3 API pod có <code>/tmp/agentops/.../Mô tả sắp ca.docx</code>; 2/3 pod không có.</td></tr>
+    <tr><td>Cùng session trên pod có file</td><td><code>session_source_text=988</code> chars; <code>summary=411</code>; <code>typed=0</code>.</td></tr>
+    <tr><td>Cùng session trên hai pod rỗng</td><td><code>session_source_text == analysis.summary == 411</code> chars.</td></tr>
+    <tr><td>Failing request log</td><td><code>POST /v1/teams/ts_b171239de649/intake</code> log <code>PARSE_FAILED: File not found: /tmp/...</code>, sau đó vẫn trả <code>200 OK</code>.</td></tr>
+    <tr><td>Durable object</td><td><code>TeamsFileStorage.get(...)</code> đọc được object MinIO 196,362 bytes.</td></tr>
+  </tbody></table>
+  <div class="card err"><strong>Root cause đã xác nhận:</strong> durable session tham chiếu một pod-local ephemeral path. Khi intake chạy trên replica không có file, raw source biến mất và code âm thầm dùng summary lossy; kết quả ops/cột/công thức phụ thuộc pod.</div>
+</section>
+
+<section id="requirements"><h2>3. Requirements <span class="pill gate">approval gate</span></h2>
+  <table><thead><tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th></tr></thead><tbody>
+    <tr><td>R-01</td><td>Durable upload reference</td><td>Session mới persist filename và storage locator/backend trả về bởi <code>TeamsFileStorage.put()</code>; <code>/tmp</code> không còn là durable source of truth.</td></tr>
+    <tr><td>R-02</td><td>Backend-agnostic read</td><td>Intake đọc bytes qua <code>TeamsFileStorage.get(tenant_id, session_id, filename)</code>; hoạt động với MinIO và local fallback, không hardcode SDK MinIO trong intake helper.</td></tr>
+    <tr><td>R-03</td><td>Parse từ bytes</td><td>DOCX/PDF/TXT/MD tải từ storage được parse mà không phụ thuộc file local lâu dài; kết quả tiếp tục đi qua shared <code>flatten_doc_content()</code>.</td></tr>
+    <tr><td>R-04</td><td>Giữ UX fallback</td><td>Nếu durable object và legacy local path đều không đọc được, intake fallback về <code>analysis.goal/description/summary</code> và tiếp tục trả kết quả như hiện tại.</td></tr>
+    <tr><td>R-05</td><td>Fallback quan sát được</td><td>Mỗi fallback do document unavailable phát đúng một WARNING có <code>tenant_id</code>, <code>session_id</code>, sanitized filename, reason; không log file content, summary, credential hoặc signed URL.</td></tr>
+    <tr><td>R-06</td><td>Source provenance</td><td>Session/intake result ghi <code>source_mode</code> ít nhất gồm <code>uploaded_document</code>, <code>typed_description</code>, <code>typed_and_uploaded</code>, <code>analysis_summary_fallback</code>; fallback ghi reason <code>uploaded_document_unavailable</code>.</td></tr>
+    <tr><td>R-07</td><td>Backward compatibility</td><td>Session cũ chỉ có <code>uploaded_file_path</code>: lấy sanitized basename, thử durable storage trước; nếu không có thì thử local path; cuối cùng mới fallback summary.</td></tr>
+    <tr><td>R-08</td><td>Replica consistency</td><td>Khi durable object tồn tại, cùng session trên mọi API replica trả cùng source length và SHA-256, kể cả local root khác nhau hoặc local copy bị xóa.</td></tr>
+    <tr><td>R-09</td><td>Không đổi UI flow</td><td>Không thêm endpoint hay wizard step; <code>/from-requirement → /intake</code>, DraftState và shared intake/op-chain surface giữ nguyên.</td></tr>
+  </tbody></table>
+</section>
+
+<section id="design"><h2>4. Design <span class="pill gate">approval gate</span></h2>
+  <h3>4.1 Target flow</h3>
+  <div class="diagram"><div class="flow">
+    <div class="node good"><strong>Upload</strong><code>TeamsFileStorage.put()</code></div><div class="arrow">→</div>
+    <div class="node good"><strong>Session metadata</strong>filename + key + backend; legacy path tạm giữ.</div><div class="arrow">→</div>
+    <div class="node good"><strong>Intake source resolver</strong><code>TeamsFileStorage.get()</code> → bytes parser.</div><div class="arrow">→</div>
+    <div class="node good"><strong>Full source</strong><code>flatten_doc_content()</code> → <code>intake_extractor</code>.</div>
+  </div></div>
+
+  <h3>4.2 Session contract</h3>
+  <pre><code>{
+  "uploaded_file_path": "/tmp/.../file.docx",   // legacy compatibility only
+  "uploaded_file_name": "file.docx",
+  "uploaded_file_key": "tenant/requirements/session/file.docx",
+  "uploaded_file_backend": "minio",
+  "intake_source": {
+    "mode": "uploaded_document",
+    "fallback_reason": null
+  }
+}</code></pre>
+  <p>Không cần DB migration riêng vì session data hiện là JSON. Mọi filename phải tiếp tục qua <code>Path(...).name</code> và validation hiện có. Storage key chỉ phục vụ audit/provenance; read path ưu tiên abstraction hiện có để giữ local fallback.</p>
+
+  <h3>4.3 Source resolution order</h3>
+  <ol>
+    <li>Thu thập <code>typed_description</code> nếu có.</li>
+    <li>Xác định filename mới; với legacy session, suy ra basename từ <code>uploaded_file_path</code>.</li>
+    <li>Nếu có upload metadata, gọi <code>TeamsFileStorage.get()</code>.</li>
+    <li>Nếu durable read thất bại và legacy path tồn tại, thử parser path cũ.</li>
+    <li>Nếu đọc được file, parse + flatten và kết hợp typed text như behavior hiện tại.</li>
+    <li>Nếu session có upload nhưng không đọc được ở cả hai nguồn: WARNING + provenance fallback, rồi dùng analysis summary.</li>
+  </ol>
+  <p><strong>Re-analyze contract:</strong> re-analyze không kèm file mới phải xóa <code>uploaded_file_path/name/key/backend</code> cũ để không ghép typed description mới với tài liệu cũ. Nếu typed description vẫn tồn tại khi document unavailable, resolver dùng typed text với <code>mode=typed_description</code> và vẫn ghi <code>fallback_reason=uploaded_document_unavailable</code>; chỉ dùng <code>analysis_summary_fallback</code> khi không còn raw typed text.</p>
+  <div class="card warn"><strong>UX decision:</strong> không fail request khi document unavailable. Hệ thống tiếp tục build bằng summary nhưng phải làm degradation quan sát được trong log và session metadata.</div>
+
+  <h3>4.4 Parser bytes API</h3>
+  <p>Thêm API dùng chung trong <code>services/runtime/onboarding/doc_parser.py</code>, ví dụ <code>parse_document_bytes(content, filename, max_pages=50)</code>. Reuse cùng implementation/shape với <code>parse_document(path)</code>; DOCX và PDF dùng file-like <code>BytesIO</code>, TXT/MD dùng decode hiện có. Không thêm dependency mới.</p>
+
+  <h3>4.5 Observability</h3>
+  <pre><code>logger.warning(
+    "intake source document unavailable; falling back to analysis summary "
+    "tenant_id=%s session_id=%s filename=%s reason=%s",
+    tenant_id, session_id, filename, "uploaded_document_unavailable",
+)</code></pre>
+  <p>Thêm <code>teams_intake_source_fallback_total{reason="uploaded_document_unavailable"}</code> theo default Prometheus registry. Label phải bounded, không dùng tenant/session/filename. Structured warning + persisted provenance là SHALL. <code>intake_source</code> persist top-level cho ops trace và chưa project ra API/UI trong issue này.</p>
+
+  <h3>4.6 Technology validation</h3>
+  <p>Không đề xuất library hay service mới. Thiết kế reuse Python <code>io.BytesIO</code>, parser packages đã cài, <code>TeamsFileStorage</code> và session JSON hiện có; vì vậy không có version/API bên ngoài mới cần Context7.</p>
+</section>
+
+<section id="tasks"><h2>5. Tasks <span class="pill gate">approval gate</span></h2>
+  <table><thead><tr><th>ID</th><th>Task</th><th>Depends on</th></tr></thead><tbody>
+    <tr><td>T-01</td><td>Thêm parser bytes dùng chung và parity tests cho DOCX/PDF/TXT/MD.</td><td>—</td></tr>
+    <tr><td>T-02</td><td>Persist upload filename/key/backend từ <code>storage_result</code> trong create/re-analyze flow; giữ legacy path compatibility.</td><td>—</td></tr>
+    <tr><td>T-03</td><td>Refactor source resolver để đọc durable bytes qua <code>TeamsFileStorage</code>, rồi legacy local path.</td><td>T-01, T-02</td></tr>
+    <tr><td>T-04</td><td>Giữ summary fallback; thêm warning an toàn và persist source mode/fallback reason.</td><td>T-03</td></tr>
+    <tr><td>T-05</td><td>Regression tests: khác local root/replica, local file absent, MinIO success, legacy session, total storage miss, Unicode filename, typed+file.</td><td>T-03, T-04</td></tr>
+    <tr><td>T-06</td><td>Chạy focused tests + routes/intake regression suite; kiểm tra teams wizard conformance.</td><td>T-05</td></tr>
+    <tr><td>T-07</td><td>Deploy CI và verify length/SHA-256 giống nhau trên ba replicas; xác nhận warning chỉ xuất hiện khi object thật sự unavailable.</td><td>T-06</td></tr>
+  </tbody></table>
+</section>
+
+<section id="verification"><h2>6. Verification</h2>
+  <table><thead><tr><th>Case</th><th>Expected</th></tr></thead><tbody>
+    <tr><td>Durable object tồn tại, local file chỉ có trên 1/3 pod</td><td>Cả ba pod resolve cùng full source length/hash; mode <code>uploaded_document</code>; không warning.</td></tr>
+    <tr><td>Xóa local copy sau upload</td><td>Intake vẫn đọc full document từ storage.</td></tr>
+    <tr><td>Durable read lỗi, legacy local path còn</td><td>Đọc local thành công; không summary fallback.</td></tr>
+    <tr><td>Durable và local đều mất</td><td>Một WARNING; mode <code>analysis_summary_fallback</code>; reason đúng; endpoint tiếp tục theo UX hiện tại.</td></tr>
+    <tr><td>Text-only</td><td>Dùng nguyên văn <code>typed_description</code>; behavior không đổi.</td></tr>
+    <tr><td>Typed + upload</td><td>Kết hợp typed text + full uploaded document như hiện tại.</td></tr>
+    <tr><td>Legacy session</td><td>Basename từ path tìm được MinIO object hoặc local path trước khi fallback.</td></tr>
+  </tbody></table>
+  <h3>Production/CI proof</h3>
+  <pre><code>python -c "from services.api._teams_session import get_store; from services.api._intake_helpers import session_source_text; import hashlib; s=get_store().get('SESSION_ID'); t=session_source_text(s); print({'chars':len(t),'sha256':hashlib.sha256(t.encode()).hexdigest()})"</code></pre>
+</section>
+
+<section id="questions"><h2>7. Open Questions</h2>
+  <p>Không còn câu hỏi blocking. Các quyết định metric, provenance và re-analyze đã được Builder chốt ngày 2026-07-17 và ghi trong §4.</p>
+</section>
+
+<section id="references"><h2>8. References</h2><ul>
+  <li><code>services/api/routes_teams.py</code> — upload, local materialization, session update.</li>
+  <li><code>services/api/teams_storage.py</code> — MinIO/local abstraction.</li>
+  <li><code>services/api/_intake_helpers.py</code> — source resolution và summary fallback.</li>
+  <li><code>services/api/routes_intake.py</code> — <code>POST /{session_id}/intake</code>.</li>
+  <li><code>services/runtime/onboarding/doc_parser.py</code> — document parsing.</li>
+  <li><code>.kiro/steering/rules.md §3.4-3.6</code> — one workflow, DraftState SoT, shared edit surface.</li>
+</ul></section>
+
+<section id="reviewer"><h2>9. Reviewer Log</h2><h3>Pass 0 — 2026-07-17</h3><p>Initial draft. Chưa implement. Chờ user duyệt Requirements, Design và Tasks.</p><h3>Pass 1 — 2026-07-17</h3><p>Builder xác nhận triển khai theo spec và chốt toàn bộ open decisions. Bắt đầu implementation; review kỹ thuật sau test sẽ append pass mới, không ghi đè lịch sử.</p></section>
+</main></body></html>

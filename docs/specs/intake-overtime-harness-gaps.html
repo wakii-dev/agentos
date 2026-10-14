@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Harness intake: quy trình ghi nhận giờ công tăng ca</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Harness intake: dựng được đội cho quy trình ghi nhận giờ công tăng ca</h1>
+  <div class="sub">Spec slug <code>intake-overtime-harness-gaps</code> · Nhánh <code>feat/harness-intake-overtime-gaps</code> · Born 2026-09-29</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-09-29</td><td>Viết sau khi đã làm (spec hồi tố): gom 7 gap tìm ra khi E2E tạo đội trên ci cho <code>sample_data/Quy_trinh_ghi_nhan_gio_cong_tang_ca.requirements.txt</code>. <span class="gate">Chờ B approve trước merge</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>E2E tạo đội trên ci (UI + API) cho quy trình tăng ca <b>không dựng được đội chạy đúng</b>, kể cả khi người dùng tự chỉnh intake. Các lỗi đều là <b>gap generic ở tầng harness</b>, không riêng use case này:</p>
+    <ul>
+      <li><b>Sai dữ liệu im lặng (Context/Validation):</b> dòng tiêu đề hai tầng không gộp ô (thứ ở dòng 1, ngày ở dòng 2) bị đọc thành cột <code>T3, T3.1…</code>, dòng ngày lẫn vào dữ liệu (unpivot 144 thay vì 114); <code>normalize date</code> để dateutil đoán nên <code>"T3"</code> thành <code>03/01/1</code> mà vẫn "ok".</li>
+      <li><b>Thiếu năng lực tất định (Tool):</b> LLM tự ghép regex/<code>int()</code> để tính số giờ, <code>concat</code> chính nó cho hằng số, <code>enumerate(range(len))</code> cho STT.</li>
+      <li><b>Không đáp ứng biểu mẫu (Context):</b> không đổi tên cột theo đầu ra (<code>Mã nhân viên ← Inside Thuốc</code>).</li>
+      <li><b>UI chỉ chọn 1 sheet</b> dù builder đã hỗ trợ nhiều sheet/nguồn; placeholder <code>value_vars</code> bị runtime từ chối.</li>
+      <li><b>Ngoại lệ bị bỏ im lặng (Validation + Governance):</b> left join đưa dòng không có trong Danh bạ vào Biểu mẫu với mã NV trống; filter "số giờ &gt; 0" xoá dòng lỗi; builder intake không sinh bước duyệt.</li>
+      <li><b>Dựng đội sai mà không báo (Orchestration):</b> join bỏ qua bước tính giờ (nhánh cụt); transform không có mục mapped bị bỏ; lỗi <code>INVALID_ANALYSIS_OUTPUT</code> không có đường sửa.</li>
+    </ul>
+    <p>Nguyên tắc (<code>harness-first.md</code>): sửa ở tầng component, dùng use case tăng ca làm test; không chỉnh prompt để "LLM đúng hơn".</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Nhận dòng tiêu đề hai tầng của pivot thưa không gộp ô.</td><td><code>detect_excel_header_row</code> trả <code>[0,1]</code>; cột ngày thành <code>T3 01/09/2026</code>; không dòng dữ liệu nào có cột định danh trống. Các sheet mẫu khác không đổi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Chuẩn hoá ngày tất định, không đoán.</td><td>Chỉ nhận ô có đúng một ngày đầy đủ; trích được ngày từ <code>T3 01/09/2026</code>; cả cột không có ngày → lỗi rõ ràng. Cho kết quả như nhau trên pandas 2 và 3.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Primitive <code>clock_span_hours</code> cho ô khung giờ.</td><td><code>15h-19h30</code> → 4.5; không đọc được hoặc kết thúc ≤ bắt đầu → null (không ra số âm); không coi cột là cột ngày.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Cột đầu ra theo biểu mẫu: đổi tên / hằng số / số thứ tự.</td><td><code>output.columns</code> nhận <code>{name, from|value|row_number}</code>; STT đếm trên các dòng thực sự được xuất; cổng cột chỉ đòi cột <code>from</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Chọn nhiều sheet của một workbook ở khung tải tệp mẫu; placeholder <code>value_vars</code> = mọi cột còn lại.</td><td>Route nhận field lặp <code>sheets</code>; UI là ô tick, không bỏ được sheet cuối; <code>"*"</code>/<code>"&lt;tất cả…&gt;"</code> không thành cột ảo.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Ngoại lệ "tách + duyệt".</td><td>Intake <code>checks</code> → file "Ngoại lệ cần xác nhận" (kèm mã kiểm tra, lý do) + bước duyệt có guard <code>exceptions &gt; 0</code> đứng trước báo cáo chính; báo cáo chính chỉ có dòng hợp lệ; join <code>mark_unmatched</code> gắn cờ dòng không khớp.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Builder intake không dựng đội sai im lặng.</td><td>Bước ingest/transform không chảy tới đầu ra (khi đội có báo cáo và không còn khoảng trống chưa giải quyết) → từ chối, nêu tên bước; transform không có mục mapped → báo rõ.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-8</td><td>Sửa lại phân tích một lần khi sai schema.</td><td>Gửi lại danh sách vi phạm của validator, tối đa 1 lần; vẫn sai → <code>INVALID_ANALYSIS_OUTPUT</code> như cũ.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Map vào component harness</h3>
+    <table>
+      <tr><th>Req</th><th>Component</th><th>Chỗ sửa (canonical path)</th></tr>
+      <tr><td>R-1</td><td>Context</td><td><code>csv_io.detect_excel_header_row</code> — nới gate <code>denser_below</code> thành "dòng dưới điền lại cột định danh", giữ <code>_reads_differently</code></td></tr>
+      <tr><td>R-2</td><td>Validation</td><td><code>operations/transform._normalize_series</code> — <code>_single_date_token</code> thay <code>format="mixed"</code></td></tr>
+      <tr><td>R-3</td><td>Tool</td><td><code>specs/expr_text.clock_span_hours</code> (tách helper text khỏi <code>expr_engine</code>); đăng ký vocab + sinh lại <code>exprVocabulary.json</code></td></tr>
+      <tr><td>R-4</td><td>Context + Validation</td><td><code>operations/_report_projection</code> + <code>report.column_map</code>; <code>_intake_build_parts._output_projection</code>; <code>intake_column_check</code></td></tr>
+      <tr><td>R-5</td><td>Orchestration / UI</td><td><code>api/_intake_sheet_choice.apply_sheet_choice</code> (list); <code>OpRowPartsSampleUploader</code>; <code>ai/_intake_column_wildcard</code></td></tr>
+      <tr><td>R-6</td><td>Validation + Governance</td><td><code>operations/_detect_partition</code> (<code>detect.emit</code>); <code>merge.mark_unmatched</code>; <code>ai/_intake_build_checks</code> chèn detect → report ngoại lệ → approval → report chính</td></tr>
+      <tr><td>R-7</td><td>Orchestration</td><td><code>ai/_contract_dead_end</code> gọi từ <code>intake_builder</code> (không đặt ở contract chung: template builtin cố ý kết thúc bằng bước findings)</td></tr>
+      <tr><td>R-8</td><td>Validation</td><td><code>ai/_job_analyzer_repair</code> gọi từ <code>job_analyzer</code></td></tr>
+    </table>
+    <h3>Luồng ngoại lệ (R-6)</h3>
+    <div class="flow">
+      <div class="fnode"><span class="t">Transform cuối</span><span class="d">join + mark_unmatched</span></div><div class="farrow">→</div>
+      <div class="fnode act"><span class="t">Kiểm tra ngoại lệ</span><span class="d">detect: valid · exceptions · summary</span></div><div class="farrow">→</div>
+      <div class="fnode"><span class="t">Ngoại lệ cần xác nhận</span><span class="d">file xlsx</span></div><div class="farrow">→</div>
+      <div class="fnode act"><span class="t">Xác nhận ngoại lệ</span><span class="d">approval, guard exceptions &gt; 0</span></div><div class="farrow">→</div>
+      <div class="fnode good"><span class="t">Biểu mẫu</span><span class="d">chỉ dòng hợp lệ</span></div>
+    </div>
+    <p class="muted">Báo cáo chính nhận dữ liệu từ bước kiểm tra (cạnh dữ liệu) và chờ bước duyệt (cạnh điều khiển). Chạy sạch thì guard false, bước duyệt tự qua; guard không đánh giá được thì fail-closed.</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>Req</th><th>Commit</th><th>Trạng thái</th></tr>
+      <tr><td>R-1</td><td><code>9102b053</code></td><td class="ok">Done</td></tr>
+      <tr><td>R-2</td><td><code>1bc1156e</code></td><td class="ok">Done</td></tr>
+      <tr><td>R-3</td><td><code>f2fb157e</code></td><td class="ok">Done</td></tr>
+      <tr><td>R-4</td><td><code>b21082c3</code></td><td class="ok">Done</td></tr>
+      <tr><td>R-5</td><td><code>9aca5235</code>, <code>fc03c385</code></td><td class="ok">Done</td></tr>
+      <tr><td>R-6</td><td><code>64d8d720</code></td><td class="ok">Done</td></tr>
+      <tr><td>R-7</td><td><code>aab49f0c</code></td><td class="ok">Done</td></tr>
+      <tr><td>R-8</td><td><code>16b2d8f6</code></td><td class="ok">Done</td></tr>
+      <tr><td>E2E</td><td><code>70e45874</code> — <code>scripts/e2e/overtime_hours_e2e.py</code></td><td class="ok">Done</td></tr>
+    </table>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>Test (PG thật, 95 file liên quan): 2104 pass; 2 fail có sẵn trên <code>ci</code> (<code>test_three_report_specs_are_schema_valid</code>, <code>test_mock_doisoat_chain_builds_end_to_end</code>).</li>
+      <li>Driver offline trên workbook mẫu: 9/9 — unpivot 114, Biểu mẫu 103 dòng / 7 cột, ngoại lệ 11 (E1=5, E3=1, E5=5), mã NV số nguyên, Ngày <code>dd/MM/2026</code>.</li>
+      <li>Hồi quy: driver sổ phụ ngân hàng 8/8; 11 sheet mẫu chỉ sheet tăng ca đổi header; cột ngày thật của mọi file mẫu parse y hệt.</li>
+      <li>Sau deploy: <code>python3 scripts/e2e/overtime_hours_e2e.py --base-url https://ci-agent.frt.vn</code> — lane C live phải PASS.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <ol>
+      <li><b>Approval không có guard tự duyệt</b> (<code>workflow.py</code>: <code>auto_skip=True</code>) — thẻ duyệt của <code>team_compose._gate_cards</code> vì vậy tự qua khi chạy thật. Ngoài phạm vi (dính replay Temporal), cần ticket riêng.</li>
+      <li><b>V6</b> — cột Ngày của Biểu mẫu hiện là chuỗi <code>dd/MM/yyyy</code>, chưa phải kiểu date trong Excel.</li>
+      <li><b>V4</b> — ngưỡng giờ tối đa cần số từ quy định công ty; thêm check <code>warn</code> khi có.</li>
+      <li>Test <code>test_batch_resolution_converges_to_zero_unresolved</code> đổi kỳ vọng: trạng thái "đã giải quyết" bỏ rơi 3 bước lọc nên nay bị từ chối (R-7). Cần B đồng ý.</li>
+      <li>Chạy thử Mode A khi chọn nhiều sheet: kiểm tra mỗi sheet lấy đúng dòng mẫu của nó.</li>
+    </ol>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/excel-multi-sheet-selection.html</code>, <code>intake-resolvable-inputs.html</code>, <code>intake-naming-report-projection.html</code>, <code>derive-date-format.html</code></li>
+      <li><code>.kiro/steering/rules.md §0</code>, <code>.kiro/mr-self-review.md</code></li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Reviewer</th><th>Note</th></tr>
+      <tr><td>2026-09-29</td><td>Self-review</td><td><b>VERDICT: SẴN SÀNG GỬI REVIEWER</b> (0 P0–P1 còn mở). 1 Harness-first: mỗi req map 1 component (bảng Design). 2 Arch-conformance: không tên file/hàm/nhánh theo use case; tên use case chỉ ở docstring/ví dụ mô tả schema. 3 Scope: R-1…R-8 Done + E2E driver. 4 Boundary: route <code>sheets[]</code> ↔ FE <code>fd.append('sheets')</code>; slot <code>sheets_used</code> ↔ <code>IntakeOpExtras</code>; <code>column_map</code>/<code>detect.emit</code>/<code>mark_unmatched</code> ↔ operation_kinds schema (cổng schema của builder đã bắt lệch lúc làm); guard <code>check_exceptions_summary.exceptions</code> ↔ output summary (dry-run pass); <code>Int64</code> NA → <code>None</code> khi serialize. 5 Security: regex <code>clock_span_hours</code> giới hạn 64 ký tự, lượng từ bị chặn; hằng số <code>column_map.value</code> đi qua <code>_neutralize_csv_injection</code> của renderer; prompt sửa lỗi chỉ gửi lại vi phạm của validator trên nội dung đã redact. 6 Tech: không dependency mới. 7 Infra: không migration. 8 Code-health: hook pass từng commit (tách <code>expr_text</code>, <code>_intake_sheet_choice</code>, <code>_intake_build_messages</code>, <code>_intake_schema_extras</code> để giữ trần). 9 Frontend: token ngữ nghĩa, <code>role=group</code> + <code>aria-labelledby</code>, i18n vi=en (2303 khoá), guide VN/EN cập nhật. 10 Tests: 2104 pass trên PG, 2 fail có sẵn trên ci; vitest 8/8 file sheet; tsc chỉ còn 2 lỗi có sẵn trên ci. 11 Scan: secret/PII CLEAN từng commit. Ledger: TD-0220 (approval không guard tự duyệt), TD-0221 (Ngày của Biểu mẫu là chuỗi — V6). BMAD: chạm governance (chèn approval) → cần B approve + Responsible AI Checklist trước merge.</td></tr>
+    </table>
+  </section>
+</div>
+</body>
+</html>

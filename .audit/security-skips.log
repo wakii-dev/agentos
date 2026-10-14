@@ -1,0 +1,1 @@
+2026-10-14T21:47+07:00 | KhoiPD@fpt.com | commit khởi tạo (snapshot frt-aix-bo @4588cb94 + bộ tài liệu v3) | --no-verify | hook code-health BLOCK 14 mục nợ có sẵn trên ci (TD-0366..0368); secret-scan --all chạy tay: BLOCK=0, WARN=3 đã xem

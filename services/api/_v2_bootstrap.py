@@ -1,0 +1,55 @@
+"""Tail router registration extracted from ``app.py`` to keep it under the 500-LOC
+file-size guardrail (code-health). Registers the two tail routers (admin analyzer,
+``/me``) and the Portal v2 BFF facade (``/v2/*``, tầng D of ``docs/specs/portal_v2/``).
+
+Behavior-preserving: called from ``app.py`` at the same point the inline
+``app.include_router(...)`` calls used to run (right before ``seed_registries``), and
+``app.router.routes`` is re-sorted by ``_sort_routes_static_first`` afterward — so route
+match order is identical to the previous inline registration. Router imports are done
+INSIDE the function (lazy) to avoid any import cycle at module load.
+"""
+from __future__ import annotations
+
+
+def include_tail_routers(app) -> None:
+    """Register the tail routers + the /v2 BFF facade on ``app`` (order-preserving)."""
+    from . import (
+        routes_admin_analyzer,
+        routes_guard,
+        routes_me,
+        routes_runs_reconciliation,
+        routes_runs_questions,
+        routes_recording_columns,
+        routes_recording_params,
+        routes_v2_workflows,
+        routes_v2_runs,
+        routes_v2_sessions,
+        routes_v2_sessions_actions,
+        routes_v2_setup,
+        routes_v2_setup_build,
+        routes_v2_setup_validation,
+        routes_v2_setup_recordings,
+        routes_v2_recording,
+    )
+
+    # Moved verbatim from app.py (unchanged order).
+    app.include_router(routes_admin_analyzer.router)
+    app.include_router(routes_me.router)
+    # Content-safety guard admin (spec llm-guardrails T-9) — policy + decision audit.
+    # Registered here (not inline in app.py) to keep app.py within its 500-LOC budget.
+    app.include_router(routes_guard.router)
+    app.include_router(routes_runs_reconciliation.router)
+    app.include_router(routes_runs_questions.router)
+    # Engine routes backing the compose-only Portal-v2 recording facade.
+    app.include_router(routes_recording_columns.router)
+    app.include_router(routes_recording_params.router)
+    # Portal v2 BFF facade (/v2/*) — compose-only over the engine routers.
+    app.include_router(routes_v2_workflows.router)
+    app.include_router(routes_v2_runs.router)
+    app.include_router(routes_v2_sessions.router)
+    app.include_router(routes_v2_sessions_actions.router)
+    app.include_router(routes_v2_setup.router)
+    app.include_router(routes_v2_setup_build.router)
+    app.include_router(routes_v2_setup_validation.router)
+    app.include_router(routes_v2_setup_recordings.router)
+    app.include_router(routes_v2_recording.router)

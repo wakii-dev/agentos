@@ -1,0 +1,406 @@
+{
+  "steps": [
+    {
+      "step": 1,
+      "phase": "Khám phá · Mở trang Đội nhóm AI để tìm đội cần chạy",
+      "intent": "Vào mục Đội nhóm AI để tìm đội Usecase 1",
+      "expect": "Màn hình hiển thị danh sách các đội nhóm AI",
+      "result": "pass",
+      "note": "URL /teams",
+      "startedAt": "2026-09-30T17:52:48.264Z",
+      "uiMs": 150,
+      "budgetMs": 5000,
+      "verdict": "ok",
+      "url": "/teams",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/v1/teams",
+          "status": 200,
+          "ms": 64,
+          "bytes": 650
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/01-before.png",
+        "after": "screens/01-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /v1/teams",
+          "calls": 1,
+          "totalMs": 51,
+          "avgMs": 51
+        }
+      ],
+      "vitals": [
+        {
+          "name": "TTFB",
+          "value": 47.39999997615814,
+          "rating": "good",
+          "page": "/dashboard"
+        },
+        {
+          "name": "FCP",
+          "value": 492,
+          "rating": "good",
+          "page": "/dashboard"
+        },
+        {
+          "name": "LCP",
+          "value": 27536,
+          "rating": "poor",
+          "page": "/dashboard"
+        },
+        {
+          "name": "CLS",
+          "value": 0.00014031023776416753,
+          "rating": "good",
+          "page": "/dashboard"
+        },
+        {
+          "name": "INP",
+          "value": 104,
+          "rating": "good",
+          "page": "/teams"
+        }
+      ],
+      "hints": [
+        {
+          "kind": "vital",
+          "severity": "P2",
+          "page": "/dashboard",
+          "message": "LCP 27536 ms trên /dashboard > 2500"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "phase": "Khám phá · Tìm đội 'Usecase 1 — Retail price intelligence'",
+      "intent": "Trang Đội nhóm AI chỉ có các bản nháp tuyển dụng, không thấy Usecase 1. Thử qua mục Quy trình để tìm đội có thể chạy.",
+      "expect": "Mở trang Quy trình, hy vọng thấy đội 'Usecase 1 — Retail price intelligence' để chạy.",
+      "result": "pass",
+      "note": "URL /workflows",
+      "startedAt": "2026-09-30T17:53:18.843Z",
+      "uiMs": 55,
+      "budgetMs": 5000,
+      "verdict": "ok",
+      "url": "/workflows",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/departments",
+          "status": 200,
+          "ms": 19,
+          "bytes": 1817
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows",
+          "status": 200,
+          "ms": 27,
+          "bytes": 5841
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/cross_domain.fptshop_overview.v1",
+          "status": 200,
+          "ms": 16,
+          "bytes": 4481
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/contract_review.s4.v1",
+          "status": 200,
+          "ms": 27,
+          "bytes": 6132
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/bank.reconciliation.v1",
+          "status": 200,
+          "ms": 28,
+          "bytes": 8191
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/customer_support.s5.v1",
+          "status": 200,
+          "ms": 36,
+          "bytes": 5148
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/finance.tax_reconciliation.v2",
+          "status": 200,
+          "ms": 45,
+          "bytes": 16853
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/finance.tax_reconciliation.v1",
+          "status": 200,
+          "ms": 46,
+          "bytes": 13800
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/hr.performance_review.v1",
+          "status": 200,
+          "ms": 49,
+          "bytes": 4256
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/hr.payroll_anomaly.v1",
+          "status": 200,
+          "ms": 52,
+          "bytes": 5959
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/loss_detection.s3.v1",
+          "status": 200,
+          "ms": 61,
+          "bytes": 5606
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/hr.recruitment_screening.v1",
+          "status": 200,
+          "ms": 62,
+          "bytes": 4813
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/usecase1_price_intel",
+          "status": 200,
+          "ms": 68,
+          "bytes": 27817
+        },
+        {
+          "method": "GET",
+          "path": "/api/workflows/usecase2_quality_audit",
+          "status": 200,
+          "ms": 74,
+          "bytes": 31565
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/02-before.png",
+        "after": "screens/02-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /workflows",
+          "calls": 1,
+          "totalMs": 19,
+          "avgMs": 19
+        },
+        {
+          "handler": "GET /departments",
+          "calls": 1,
+          "totalMs": 14,
+          "avgMs": 14
+        },
+        {
+          "handler": "GET /health",
+          "calls": 1,
+          "totalMs": 0,
+          "avgMs": 0
+        }
+      ],
+      "vitals": [],
+      "hints": [
+        {
+          "kind": "n-plus-one",
+          "severity": "P2",
+          "message": "GET /workflows/{wf_id} gọi 12 lần với id khác nhau trong 1 bước (N+1) — gợi ý 1 API lấy danh sách kèm chi tiết"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "phase": "Khám phá · Mở trang chạy của đội Usecase 1",
+      "intent": "Tìm thấy đội Usecase 1, bấm nút Chạy để vào trang bắt đầu chạy",
+      "expect": "Chuyển sang trang chạy quy trình Usecase 1, thấy nút bắt đầu chạy",
+      "result": "pass",
+      "note": "URL /workflows/cross_domain.fptshop_overview.v1/run",
+      "startedAt": "2026-09-30T17:54:13.455Z",
+      "uiMs": 92,
+      "budgetMs": 60000,
+      "verdict": "ok",
+      "url": "/workflows/cross_domain.fptshop_overview.v1/run",
+      "requests": [
+        {
+          "method": "GET",
+          "path": "/api/workflows/cross_domain.fptshop_overview.v1",
+          "status": 200,
+          "ms": 69,
+          "bytes": 4481
+        },
+        {
+          "method": "GET",
+          "path": "/api/portal-catalog",
+          "status": 200,
+          "ms": 108,
+          "bytes": 1025
+        },
+        {
+          "method": "GET",
+          "path": "/api/sessions",
+          "status": 200,
+          "ms": 170,
+          "bytes": 116
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/03-before.png",
+        "after": "screens/03-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /sessions",
+          "calls": 1,
+          "totalMs": 156,
+          "avgMs": 156
+        },
+        {
+          "handler": "GET /portal-catalog",
+          "calls": 1,
+          "totalMs": 99,
+          "avgMs": 99
+        },
+        {
+          "handler": "GET /health",
+          "calls": 2,
+          "totalMs": 2,
+          "avgMs": 1
+        }
+      ],
+      "vitals": [],
+      "hints": []
+    },
+    {
+      "step": 4,
+      "phase": "Khám phá · Chuyển sang bước Xác nhận & chạy",
+      "intent": "Bước Tham số không cần nhập gì, bấm Tiếp theo để tới bước xác nhận",
+      "expect": "Chuyển sang bước 2 'Xác nhận & chạy' và hiện nút bắt đầu chạy",
+      "result": "pass",
+      "note": "URL /workflows/cross_domain.fptshop_overview.v1/run",
+      "startedAt": "2026-09-30T17:54:44.310Z",
+      "uiMs": 32,
+      "budgetMs": 5000,
+      "verdict": "ok",
+      "url": "/workflows/cross_domain.fptshop_overview.v1/run",
+      "requests": [],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 0,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/04-before.png",
+        "after": "screens/04-after.png"
+      },
+      "server": [
+        {
+          "handler": "GET /health",
+          "calls": 1,
+          "totalMs": 0,
+          "avgMs": 0
+        }
+      ],
+      "vitals": [],
+      "hints": []
+    },
+    {
+      "step": 5,
+      "phase": "Khám phá · Bắt đầu chạy quy trình Usecase 1",
+      "intent": "Bấm nút Bắt đầu chạy để khởi động quy trình",
+      "expect": "Quy trình bắt đầu chạy, màn hình chuyển sang trang theo dõi tiến trình chạy",
+      "result": "pass",
+      "note": "URL /workflows/cross_domain.fptshop_overview.v1/run",
+      "startedAt": "2026-09-30T17:55:11.565Z",
+      "uiMs": 18,
+      "budgetMs": 60000,
+      "verdict": "ok",
+      "url": "/workflows/cross_domain.fptshop_overview.v1/run",
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/runs",
+          "status": 422,
+          "ms": 39,
+          "bytes": 1107
+        }
+      ],
+      "sensors": {
+        "jsErrors": 0,
+        "consoleErrors": 1,
+        "http5xx": 0,
+        "netFails": 0
+      },
+      "screens": {
+        "before": "screens/05-before.png",
+        "after": "screens/05-after.png"
+      },
+      "server": [
+        {
+          "handler": "POST /runs",
+          "calls": 1,
+          "totalMs": 33,
+          "avgMs": 33
+        }
+      ],
+      "vitals": [],
+      "hints": []
+    }
+  ],
+  "findings": [
+    {
+      "kind": "perf",
+      "severity": "P2",
+      "step": 1,
+      "message": "LCP 27536 ms trên /dashboard > 2500",
+      "evidence": {
+        "hint": "vital"
+      }
+    },
+    {
+      "kind": "perf",
+      "severity": "P2",
+      "step": 2,
+      "message": "GET /workflows/{wf_id} gọi 12 lần với id khác nhau trong 1 bước (N+1) — gợi ý 1 API lấy danh sách kèm chi tiết",
+      "evidence": {
+        "hint": "n-plus-one"
+      }
+    },
+    {
+      "kind": "console-error",
+      "severity": "P3",
+      "step": 5,
+      "message": "Failed to load resource: the server responded with a status of 422 ()"
+    }
+  ],
+  "checks": []
+}

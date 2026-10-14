@@ -1,0 +1,72 @@
+{
+  "steps": [],
+  "findings": [
+    {
+      "kind": "suspicion",
+      "severity": "P3",
+      "step": 0,
+      "message": "Người dùng ảo cho rằng bước \"Vào mục Đội nhóm AI để tìm đội cần chạy\" không như kỳ vọng: Bước trước báo lỗi trang bị đóng, không đọc được nội dung.",
+      "evidence": {
+        "url": "/dashboard"
+      }
+    },
+    {
+      "kind": "suspicion",
+      "severity": "P3",
+      "step": 0,
+      "message": "Người dùng ảo cho rằng bước \"Chờ trang hiện nội dung vì cây màn hình đang trống\" không như kỳ vọng: Cây màn hình trống, chưa đọc được nội dung trang; các bước chờ trước bị lỗi trang đóng.",
+      "evidence": {
+        "url": "/dashboard"
+      }
+    },
+    {
+      "kind": "suspicion",
+      "severity": "P3",
+      "step": 0,
+      "message": "Người dùng ảo cho rằng bước \"Mở lại trang tổng quan để màn hình hiển thị nội dung\" không như kỳ vọng: Các bước chờ trước đều lỗi do trang bị đóng, màn hình vẫn trống",
+      "evidence": {
+        "url": "/dashboard"
+      }
+    },
+    {
+      "kind": "suspicion",
+      "severity": "P3",
+      "step": 0,
+      "message": "Người dùng ảo cho rằng bước \"Mở lại trang tổng quan để màn hình hiển thị menu và nội dung\" không như kỳ vọng: Các bước chờ trước đều báo lỗi trang đã đóng, màn hình vẫn trống.",
+      "evidence": {
+        "url": "/dashboard"
+      }
+    },
+    {
+      "kind": "ux-friction",
+      "severity": "P2",
+      "step": 4,
+      "message": "Người dùng ảo lặp lại \"Mở lại trang tổng quan để màn hình hiển thị lại\" 3 lần ở /dashboard — có thể UI không phản hồi hoặc khó hiểu",
+      "evidence": {
+        "url": "/dashboard"
+      }
+    },
+    {
+      "kind": "data-mismatch",
+      "severity": "P1",
+      "step": 4,
+      "message": "EXP-goal Người dùng ảo đạt mục tiêu: Tìm đội \"Usecase 1 — Retail price intelligence\", chạy nó, chờ tới khi chạy xong,…: mong đợi done, thực tế loop: Lặp: Mở lại trang tổng quan để màn hình hiển thị lại"
+    }
+  ],
+  "checks": [
+    {
+      "id": "EXP-goal",
+      "group": "requirement",
+      "title": "Người dùng ảo đạt mục tiêu: Tìm đội \"Usecase 1 — Retail price intelligence\", chạy nó, chờ tới khi chạy xong,…",
+      "pass": false,
+      "expected": "done",
+      "actual": "loop: Lặp: Mở lại trang tổng quan để màn hình hiển thị lại",
+      "step": 4
+    }
+  ],
+  "explore": {
+    "outcome": "loop",
+    "summary": "Lặp: Mở lại trang tổng quan để màn hình hiển thị lại",
+    "steps": 4
+  }
+}

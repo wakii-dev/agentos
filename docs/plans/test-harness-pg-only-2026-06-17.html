@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Đề xuất Test Harness PG-only — AgentOps (deep-pass 2026-06-17)</title>
+<style>
+  :root{
+    --bg:#fbfbfd; --surface:#fff; --surface-2:#f5f5f7; --ink:#1d1d1f; --ink-2:#6e6e73;
+    --line:#e3e3e6; --accent:#0071e3; --ok:#1d8a4e; --okbg:#e7f6ee; --warn:#9a6a00; --warnbg:#fff5e0;
+    --crit:#c5283d; --critbg:#fdeaed; --p0:#c5283d; --p1:#d2691e; --p2:#9a6a00; --p3:#6e6e73;
+    --code-bg:#f5f5f7; --shadow:0 1px 3px rgba(0,0,0,.06),0 8px 30px rgba(0,0,0,.05);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#000; --surface:#1c1c1e; --surface-2:#161618; --ink:#f5f5f7; --ink-2:#9a9aa0;
+      --line:#2c2c2e; --accent:#2997ff; --ok:#30d158; --okbg:#0e2a18; --warn:#ffd60a; --warnbg:#2a2206;
+      --crit:#ff453a; --critbg:#2a0e10; --p0:#ff453a; --p1:#ff9f0a; --p2:#ffd60a; --p3:#9a9aa0;
+      --code-bg:#161618; --shadow:0 1px 3px rgba(0,0,0,.5),0 8px 30px rgba(0,0,0,.4);
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.62;-webkit-font-smoothing:antialiased;font-size:17px}
+  .wrap{max-width:1040px;margin:0 auto;padding:64px 28px 120px}
+  .eyebrow{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);font-weight:600;margin:0 0 14px}
+  h1{font-size:40px;line-height:1.1;letter-spacing:-.02em;font-weight:680;margin:0 0 18px}
+  h2{font-size:27px;letter-spacing:-.01em;font-weight:640;margin:60px 0 16px;padding-top:18px;border-top:1px solid var(--line)}
+  h3{font-size:20px;font-weight:620;margin:30px 0 10px}
+  p{margin:0 0 14px}
+  .lede{font-size:20px;color:var(--ink-2);max-width:80ch}
+  .muted{color:var(--ink-2)} .small{font-size:13.5px}
+  code{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-size:.85em;background:var(--code-bg);padding:.12em .42em;border-radius:6px;border:1px solid var(--line)}
+  pre{background:var(--code-bg);border:1px solid var(--line);border-radius:12px;padding:16px 18px;overflow:auto;font-size:13px;line-height:1.5}
+  pre code{background:none;border:none;padding:0}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px 24px;box-shadow:var(--shadow);margin:18px 0}
+  table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14px}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-weight:620;color:var(--ink-2);font-size:12px;letter-spacing:.03em;text-transform:uppercase}
+  .pill{display:inline-block;font-size:11px;font-weight:680;padding:3px 9px;border-radius:999px;white-space:nowrap}
+  .p0{background:var(--critbg);color:var(--p0)} .p1{background:var(--warnbg);color:var(--p1)}
+  .p2{background:var(--warnbg);color:var(--p2)} .p3{background:var(--surface-2);color:var(--p3)}
+  .ok-pill{background:var(--okbg);color:var(--ok)}
+  .tag{display:inline-block;font-size:11.5px;font-weight:620;padding:3px 9px;border-radius:6px;background:var(--surface-2);color:var(--ink-2);border:1px solid var(--line);margin:0 4px 4px 0}
+  .callout{border-left:3px solid var(--accent);background:var(--surface-2);border-radius:0 12px 12px 0;padding:14px 18px;margin:18px 0}
+  .callout.crit{border-color:var(--crit)} .callout.ok{border-color:var(--ok)} .callout.warn{border-color:var(--warn)}
+  ul,ol{margin:0 0 14px;padding-left:22px} li{margin:5px 0}
+  .kpi{display:flex;gap:14px;flex-wrap:wrap;margin:20px 0}
+  .kpi .box{flex:1;min-width:150px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:var(--shadow)}
+  .kpi .n{font-size:28px;font-weight:700;letter-spacing:-.02em} .kpi .l{font-size:12.5px;color:var(--ink-2)}
+  .stamp{font-size:13px;color:var(--ink-2);margin-top:8px}
+  .check{list-style:none;padding-left:0} .check li{padding-left:28px;position:relative}
+  .check li::before{content:"☐";position:absolute;left:0;color:var(--ink-2)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <p class="eyebrow">Deep-Scan · Đề xuất Test Harness · Plan-first (chưa code)</p>
+  <h1>Test Harness PG-only cho AgentOps — chấm dứt "CI xanh ≠ prod chạy"</h1>
+  <p class="lede">Gỡ SQLite khỏi đường test, dựng harness chạy trên PostgreSQL của kind cluster (đúng <code>infrastructure.md</code> "PostgreSQL Only" + "mọi việc qua k8s local"), biến mỗi test thành bằng chứng prod-fidelity. Mọi quyết định kỹ thuật đã được verify bằng bằng chứng chạy thật + Context7.</p>
+  <p class="stamp">Workspace <code>frt-aix-bo</code> · branch <code>fix/uc10-followup-234</code> (HEAD <code>3512d20</code>) · 2026-06-17 22:0x · Deep-pass evidence (Track A/B/C). Nguồn chi tiết: <code>docs/_handoff/deeppass-{backend-core,api-contract,migrations-tests}.md</code> + <code>scan-{data-integrity,run-flow,teams-new}.md</code>.</p>
+</header>
+
+<div class="callout crit">
+  <strong>Bằng chứng SỐNG (sinh ra hôm nay trên cluster PG <code>ho-agentops</code>, không phải đọc docs):</strong>
+  <ul style="margin:10px 0 0">
+    <li><strong>D1 (P0)</strong> — chạy <code>python -m services.runtime.migrate</code> trên DB trắng throwaway ⇒ <code>MIGRATE_EXIT=1</code>, <code>psycopg.errors.UndefinedTable: relation "workflows" does not exist</code> tại <code>workflows_tenant.py:30</code> (gọi từ <code>migrations/__init__.py:757</code>, trước khi phase3 tạo bảng ở <code>migrate.py:61</code>). DB <code>agentops</code> dev KHÔNG bị đụng.</li>
+    <li><strong>C4 (P1)</strong> — chạy đúng câu lệnh <code>executor.py:168/182</code> <code>UPDATE runs SET workspace=? WHERE run_id=?</code> trên psycopg ⇒ <code>psycopg.ProgrammingError: the query has 0 placeholders but 2 parameters were passed</code>.</li>
+    <li><strong>Root</strong> — <code>services/runtime/store.py:158-159</code>: factory <em>production</em> <code>Store()</code> import <code>from services.tests.test_store_fixture import TestStore</code> cho URL không phải <code>postgresql://</code> ⇒ <strong>code production phụ thuộc package test</strong>, và là lý do ~382 file test mặc định chạy SQLite.</li>
+  </ul>
+</div>
+
+<div class="kpi">
+  <div class="box"><div class="n" style="color:var(--p0)">~382</div><div class="l">file test chạy SQLite mặc định (qua factory store.py:158)</div></div>
+  <div class="box"><div class="n" style="color:var(--p1)">414</div><div class="l">LOC schema chép tay (_SQLITE_SCHEMA, 66 bảng) — bản 2 của ERD</div></div>
+  <div class="box"><div class="n">17</div><div class="l">file import shim SQLite trực tiếp (7 TestStore + 10 PgLikeConn)</div></div>
+  <div class="box"><div class="n ok-pill" style="background:none;color:var(--ok)">0.08%</div><div class="l">dup TS (jscpd) — FE sạch, vấn đề là size không phải copy-paste</div></div>
+</div>
+
+<h2>1 · Vấn đề gốc — vì sao "CI xanh" không chứng minh được gì</h2>
+<p>Harness hiện tại ép toàn bộ test chạy SQLite qua 3 lớp dính chặt:</p>
+<ol>
+  <li><strong>Factory production rẽ nhánh test</strong> — <code>store.py:158-159</code> trả <code>TestStore</code> (SQLite) cho mọi URL không <code>postgresql://</code>. Đây là <em>vi phạm layering</em> (prod→test) và là gốc rễ.</li>
+  <li><strong>conftest mặc định SQLite</strong> — <code>services/tests/conftest.py</code> (611 LOC) set <code>AGENTOPS_DB_URL=sqlite:///&lt;per-worker&gt;.sqlite</code> + monkeypatch <code>SessionVault</code> in-memory + rebind <code>app._store</code> mỗi xdist worker.</li>
+  <li><strong>Schema chép tay thứ 2</strong> — <code>test_store_fixture.py</code> (1164 LOC) chứa <code>_SQLITE_SCHEMA</code> (414 LOC, 66 bảng, ~25 self-heal ALTER) + <code>pg_like_adapter.py</code> (106 LOC dịch <code>%s→?</code>, dict-rows, strip <code>RETURNING id</code>).</li>
+</ol>
+<p>Hệ quả: cả lớp <strong>PostgreSQL-only</strong> không bao giờ được test — <code>%s</code> placeholder, <code>JSONB</code>/<code>-&gt;&gt;</code>/<code>::jsonb</code>, generated columns, <code>ON CONFLICT</code>, advisory lock, CHECK constraint, <code>gen_random_uuid()</code>, multi-col <code>RETURNING</code>, <code>(xmax=0)</code>. Ba lỗi đã reproduce (D1, C4, và class <code>%s</code>) đều thuộc nhóm "SQLite che lỗi prod".</p>
+
+<div class="callout warn">
+  <strong>Trạng thái nửa vời (mess):</strong> đường <em>migration-runner</em> SQLite đã gỡ (11 test skip <code>"SQLite migration path removed"</code>) nhưng <em>Store/harness</em> vẫn SQLite. Nửa migrate này để lại test chết + shim load-bearing — đúng định nghĩa "lộn xộn".
+</div>
+
+<h2>2 · Quyết định kỹ thuật (Context7-verified)</h2>
+<table>
+  <thead><tr><th>Quyết định</th><th>Chọn</th><th>Lý do · verify</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>Backend test DB</td>
+      <td><strong>PostgreSQL của kind cluster</strong> (reuse, không infra mới)</td>
+      <td><span class="tag">k8s-local ✓</span> Đúng <code>infrastructure.md</code>. Đã chứng minh chạy được: D1/C4 reproduce trực tiếp trên <code>postgres-postgresql-0</code>.</td>
+    </tr>
+    <tr>
+      <td>Fixture engine</td>
+      <td><strong>pytest-postgresql</strong> — <code>postgresql_noproc</code> + template DB</td>
+      <td><span class="tag">Context7 ✓ /dbfixtures/pytest-postgresql</span> <code>postgresql_noproc</code> kết nối server PG <em>có sẵn</em> (cluster, qua port-forward); <code>load=[migrations.apply]</code> dựng <strong>template DB một lần</strong>, mỗi test clone DB cô lập → nhanh + sạch. Đúng pattern cần.</td>
+    </tr>
+    <tr>
+      <td>(Loại) testcontainers</td>
+      <td><strong>Không dùng</strong></td>
+      <td><span class="tag">Context7 ✓ /testcontainers/testcontainers-python</span> Tự spin container PG riêng ⇒ cần Docker-in-test + <em>mâu thuẫn</em> "mọi việc qua k8s local" (đã có PG cluster). Loại có lý do.</td>
+    </tr>
+    <tr>
+      <td>Driver</td>
+      <td><strong>psycopg v3</strong> (đang dùng prod)</td>
+      <td><span class="tag">Existing</span> Test chạy đúng driver/placeholder <code>%s</code> như prod — đó chính là mục tiêu fidelity.</td>
+    </tr>
+    <tr>
+      <td>Contract FE↔BE (kèm)</td>
+      <td><strong>openapi-typescript</strong> + drift-check CI</td>
+      <td><span class="tag">Context7 ✓ (plan trước)</span> Sinh <code>types/api.ts</code> từ <code>/openapi.json</code> → diệt drift Approval.id / upload_id / decide-payload tại gốc.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>3 · Thiết kế harness</h2>
+<h3>3.1 · Sửa layering trước (tiền đề)</h3>
+<p>Gỡ nhánh test khỏi factory production. <code>store.Store()</code> chỉ còn biết PostgreSQL; <code>TestStore</code> (nếu còn cần tạm trong giai đoạn chuyển tiếp) do <em>test</em> tự dựng, không phải prod import.</p>
+<pre><code># services/runtime/store.py — TRƯỚC (vi phạm):
+def Store(url=None):
+    target = url or get_db_url()
+    if not target.startswith(("postgresql://","postgres://")):
+        from services.tests.test_store_fixture import TestStore   # ← prod→test
+        return TestStore(target)
+    return PgStore(target)
+
+# SAU: prod chỉ PostgreSQL, fail-fast đúng infrastructure.md
+def Store(url=None):
+    target = url or get_db_url()
+    if not target.startswith(("postgresql://","postgres://")):
+        raise RuntimeError(f"AGENTOPS_DB_URL must be postgresql:// (got {target.split(':',1)[0]}://)")
+    return PgStore(target)</code></pre>
+
+<h3>3.2 · Fixture nền (conftest)</h3>
+<pre><code># services/tests/conftest.py (mới)
+from pytest_postgresql import factories
+from services.runtime import migrations, migrations_phase3, migrations_phase4c
+
+# noproc: kết nối PG cluster đã port-forward (CI: service container)
+postgresql_noproc = factories.postgresql_noproc(
+    host=os.environ.get("AGENTOPS_TEST_PG_HOST", "127.0.0.1"),
+    port=int(os.environ.get("AGENTOPS_TEST_PG_PORT", "5433")),
+    user=os.environ["AGENTOPS_TEST_PG_USER"],
+    password=os.environ["AGENTOPS_TEST_PG_PASSWORD"],  # CI secret / port-forward
+)
+
+def _load_schema(**kwargs):
+    import psycopg
+    with psycopg.connect(**kwargs) as conn:   # template DB built ONCE
+        migrations.apply(conn)                # ← chạy CHÍNH migration prod
+        migrations_phase4c.apply_up(conn)
+        migrations_phase3.apply_phase3(conn)  # thứ tự đã fix (xem §4 B1)
+
+postgresql = factories.postgresql("postgresql_noproc", load=[_load_schema])
+
+@pytest.fixture
+def pg_store(postgresql):
+    """PgStore thật trên DB clone-từ-template, isolated mỗi test."""
+    dsn = f"postgresql://{postgresql.info.user}@{postgresql.info.host}:{postgresql.info.port}/{postgresql.info.dbname}"
+    from services.runtime.store import Store
+    return Store(dsn)   # PgStore — KHÔNG còn TestStore</code></pre>
+<p class="small muted">Template-DB clone (pytest-postgresql mặc định) cho cô lập nhanh; SessionVault dùng bản PG thật (bỏ monkeypatch in-memory) để test đúng access-control R-01/R-03 + <code>BYTEA</code>/<code>TIMESTAMPTZ</code>.</p>
+
+<h2>4 · Phân kỳ — suite luôn xanh từng bước (không big-bang)</h2>
+<table>
+  <thead><tr><th>Phase</th><th>Việc</th><th>Gate ra</th></tr></thead>
+  <tbody>
+    <tr><td><strong>0 · Keystone</strong></td><td>Thêm <code>pg_store</code>/<code>postgresql_noproc</code> fixture <em>song song</em> (chưa đụng default). Viết 3 regression test <em>fail trước</em>: fresh-DB migrate (D1), executor-start (C4), task_id join (D3).</td><td>Lane PG chạy; D1/C4/D3 đỏ đúng mô tả</td></tr>
+    <tr><td><strong>1 · Fix P0/P1</strong></td><td><strong>B1 [P0]</strong>: inject <code>apply_phase3</code> vào <code>_apply_all</code> giữa <code>:726</code>↔<code>:757</code> (hoặc guard <code>workflows_tenant.py:30</code> bằng DO/EXCEPTION — phase3 đã recreate idx ở <code>migrations_phase3.py:52</code>). <strong>C4 [P1]</strong>: <code>executor.py:168/182</code> <code>?</code>→<code>%s</code> (hoặc qua <code>store._exec</code>). <strong>Layering</strong>: gỡ <code>store.py:158-159</code>.</td><td>3 regression chuyển xanh trên PG</td></tr>
+    <tr><td><strong>2 · Flip default</strong></td><td>conftest mặc định trỏ PG throwaway; bỏ monkeypatch SessionVault. Sweep ~382 file theo nhóm, sửa lỗi PG <em>lộ ra</em> (đây chính là regression đang bị ẩn). Test thuần-unit (không DB) giữ nguyên.</td><td>Toàn suite xanh trên PG, từng nhóm</td></tr>
+    <tr><td><strong>3 · Xoá SQLite</strong></td><td>Xoá <code>pg_like_adapter.py</code>, nhánh <code>TestStore</code>/<code>_SQLITE_SCHEMA</code> trong <code>test_store_fixture.py</code>, 17 import shim. <code>grep -ri sqlite services/</code> = 0 (trừ doc lịch sử).</td><td>grep sqlite = 0; suite xanh</td></tr>
+    <tr><td><strong>4 · CI lane</strong></td><td>Job backend CI dùng PG (service container), set <code>AGENTOPS_TEST_PG_*</code>; <code>Makefile test</code> = PG; README cập nhật. Bật openapi-typescript drift-check.</td><td>CI gate xanh = prod-fidelity</td></tr>
+  </tbody>
+</table>
+
+<h2>5 · Dọn dead-code / dummy-test / junk (đi kèm)</h2>
+<table>
+  <thead><tr><th>Mục</th><th>Hành động</th><th>Bằng chứng</th></tr></thead>
+  <tbody>
+    <tr><td>11 test "SQLite migration path removed"</td><td><strong>Xoá</strong> (không để skip)</td><td>test_phase4a/b/c_*.py skip-mãi</td></tr>
+    <tr><td>23 stub UAT skip-and-pass</td><td>Tách khỏi suite tự động (đánh dấu manual) hoặc xoá</td><td><code>tests/uat/test_scenario_1..5.py</code></td></tr>
+    <tr><td>5 <code>assert True</code> "Defense:" (fake-green security)</td><td>Viết test thật hoặc xoá — tránh ảo giác an toàn</td><td><code>test_atlas_techniques.py:132,152,191,259,278</code></td></tr>
+    <tr><td>Orphan migration</td><td>Xoá file</td><td><code>migrations/phase4/workflow_drafts_extend.sql</code> (cột đã ở base CREATE — verify live)</td></tr>
+    <tr><td>App prototype chết</td><td>Xoá khỏi repo</td><td><code>neon-flow-app/</code>, <code>neon-flow-demo/</code> (chỉ ref trong <code>.claude/launch.json</code>)</td></tr>
+    <tr><td>Junk local ~188MB (gitignored)</td><td><code>rm -rf tmp/*.db tmp/*.sqlite "sqlite:" .agentops .agentops-demo services/tmp</code> + worktree thừa</td><td>file <code>sqlite:</code> 576KB, <code>tmp/</code> 186MB</td></tr>
+    <tr><td>Bảng chết</td><td>Xoá hoặc dùng</td><td><code>tenant_cost_ledger</code> = 0 rows live</td></tr>
+  </tbody>
+</table>
+
+<h2>6 · Rủi ro &amp; giảm thiểu</h2>
+<ul>
+  <li><strong>Sweep 382 file lộ lỗi PG hàng loạt.</strong> → Làm theo nhóm sau khi fixture PG xanh; suite không bao giờ đỏ qua đêm; mỗi nhóm 1 commit nhỏ.</li>
+  <li><strong>CI chậm hơn (PG thật).</strong> → Template-DB clone + truncate; chạy <code>-n auto</code>; chỉ data-touching test cần DB, unit thuần vẫn nhanh.</li>
+  <li><strong>Sửa thứ tự migrate ảnh hưởng DB đã drift.</strong> → Idempotent + test cả DB trắng <em>và</em> snapshot giống dev; PROD migrate là Helm pre-upgrade gate fail-loud (đã có).</li>
+  <li><strong>Secret PG cho test.</strong> → CI dùng service-container creds; local dùng port-forward; không hardcode (đúng <code>pre-commit-security.md</code>).</li>
+</ul>
+
+<h2>7 · Exit criteria</h2>
+<ul class="check">
+  <li><code>store.py</code> không còn import <code>services.tests.*</code>; <code>Store()</code> fail-fast nếu URL không <code>postgresql://</code>.</li>
+  <li><code>pg_store</code> fixture chạy migration thật trên PG cluster; D1/C4/D3 có regression PG (đỏ-trước, xanh-sau).</li>
+  <li>Fresh-DB migrate PG xanh + idempotent (B1); <code>grep -ri sqlite services/</code> = 0 (trừ doc).</li>
+  <li>CI backend lane chạy PG, gate merge; <code>Makefile test</code> = PG; openapi-typescript drift-check bật.</li>
+  <li>Dead-code/junk dọn: 11+23+5 test, orphan SQL, neon-flow, junk local, <code>tenant_cost_ledger</code>.</li>
+  <li>SDD tại <code>docs/design/</code>; senior review APPROVED (0 P0–P1); security scan CLEAN trước commit.</li>
+</ul>
+
+<hr style="border:none;border-top:1px solid var(--line);margin:28px 0"/>
+<p class="small muted">Tài liệu plan-first — <strong>chưa thay đổi code nào</strong>. Bằng chứng live sinh trên cluster PG (DB throwaway, đã drop; DB <code>agentops</code> dev không đụng). Khi approve, triển khai theo <code>PROMPT_TEMPLATE.md</code> (sub-agent DAG + SDD song song + senior review loop + security scan).</p>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SDD — Structured-INTAKE column-resolution & agg-shape hardening (UC10 FAF001)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #fff; --ink: #1d1d1f; --muted: #6e6e73; --line: #d2d2d7;
+    --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c01530; --code: #f0f0f2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#000; --card:#1c1c1e; --ink:#f5f5f7; --muted:#98989d; --line:#38383a;
+            --accent:#2997ff; --ok:#30d158; --warn:#ff9f0a; --err:#ff453a; --code:#2c2c2e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+    line-height:1.6; -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:920px; margin:0 auto; padding:56px 24px 96px; }
+  h1 { font-size:34px; font-weight:700; letter-spacing:-0.02em; margin:0 0 6px; }
+  .sub { color:var(--muted); font-size:16px; margin:0 0 40px; }
+  h2 { font-size:22px; font-weight:650; letter-spacing:-0.01em; margin:44px 0 14px;
+    padding-bottom:8px; border-bottom:1px solid var(--line); }
+  h3 { font-size:17px; font-weight:650; margin:24px 0 8px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px;
+    padding:22px 26px; margin:16px 0; }
+  code { background:var(--code); padding:1px 6px; border-radius:6px; font-size:13px;
+    font-family:"SF Mono",ui-monospace,Menlo,monospace; }
+  pre { background:var(--code); padding:16px; border-radius:12px; overflow-x:auto; font-size:12.5px;
+    font-family:"SF Mono",ui-monospace,Menlo,monospace; }
+  .pill { display:inline-block; font-size:11px; font-weight:600; padding:2px 9px; border-radius:20px;
+    vertical-align:middle; margin-left:8px; }
+  .p0 { background:rgba(192,21,48,.14); color:var(--err); }
+  .p1 { background:rgba(178,80,0,.14); color:var(--warn); }
+  .ok { color:var(--ok); font-weight:650; }
+  .err { color:var(--err); font-weight:650; }
+  table { border-collapse:collapse; width:100%; margin:12px 0; font-size:14px; }
+  th,td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  ul { padding-left:22px; } li { margin:5px 0; }
+  .mono-sm { font-size:12px; color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Structured-INTAKE hardening — UC10 FAF001</h1>
+  <p class="sub">Root-cause column-resolution (letters + fuzzy names), agg-shape boundary, and the BI↔CQT đối-soát verdict. Branch <code>harden/uc10-succeed</code>.</p>
+
+  <h2>Context</h2>
+  <div class="card">
+    <p>The <strong>structured INTAKE</strong> is the architecture-correct runnable path for a <code>teams/new</code> data team: <code>POST /intake</code> (LLM fills a fixed schema) → <code>map_intake</code> → user confirms → deterministic <code>build_from_mapped</code> → <code>POST /intake/dry-run</code> runs the confirmed op-chain over an uploaded sample via the same interpreter as a real run. A GREEN dry-run on a fetch-less team satisfies the publish gate (<code>publish_gate_satisfied_via=intake_dry_run</code>).</p>
+    <p>The live LLM extractor for the UC10 FAF001 doc emitted a chain that referenced columns by Excel LETTERS (<code>A/C/D/G/AC</code>), an ABBREVIATION (<code>'Số HĐ Đỏ'</code> for the real <code>'Số Hóa Đơn Đỏ'</code>), and an ARRAY-shaped agg — none of which bound to the real sampled header, so the dry-run referenced phantom columns and the group readiness falsely reported "needs agg".</p>
+  </div>
+
+  <h2>Root causes & fixes</h2>
+
+  <h3>RC-1 — letter-refs resolved at /confirm but not before the dry-run column gate <span class="pill p0">P0</span></h3>
+  <div class="card">
+    <p><strong>Root cause:</strong> <code>/confirm</code> grounded Excel letters against <code>spec.sample_columns</code>, but the dry-run column-existence gate checked the op-chain against the REAL uploaded frames — the two disagreed when no sample had been pre-sampled, so <code>A/C/D/G/AC</code> survived into the run and crashed.</p>
+    <p><strong>Fix:</strong> one shared resolver used by BOTH paths. The dry-run now reads the sample frame ONCE up front, computes the real header, and rebuilds the definition from the intake GROUNDED against that header before the column gate + per-op exec. <span class="mono-sm">(<code>_intake_dry_run.dry_run_for_session</code> → <code>resolve_definition(sample_header=…)</code> → <code>ground_columns</code>)</span></p>
+    <p><strong>Why root-cause:</strong> the dry-run and the build now derive the column set from the same <code>ground_columns</code> helper against the same header — they cannot diverge.</p>
+  </div>
+
+  <h3>RC-2 — extractor abbreviated a column name <span class="pill p0">P0</span></h3>
+  <div class="card">
+    <p><strong>Root cause:</strong> <code>'Số HĐ Đỏ'</code> ≠ real <code>'Số Hóa Đơn Đỏ'</code>; nothing bound the approximate extracted name to the real header.</p>
+    <p><strong>Fix:</strong> a header-aware fuzzy resolver (<code>intake_column_resolve.resolve_column_name</code>): exact → accent/case/space FOLD-exact → token ABBREVIATION/initialism (<code>HĐ</code> = <code>Hóa Đơn</code> initials), preferring a FULL-coverage header. It is <strong>fail-loud</strong>: an ambiguous match (≥2 plausible headers) is REFUSED with a named issue; a low-confidence match is left unchanged (the column-fidelity gate then names it). <strong>No silent wrong column.</strong></p>
+    <p><strong>Evidence:</strong> <code>'Số HĐ Đỏ'→'Số Hóa Đơn Đỏ'</code>, <code>'Doanh số thực'→'Doanh Số Thực'</code>, <code>'MAP'</code> (produced) left untouched, <code>'Tổng tiền'</code> against two headers → ambiguous refusal.</p>
+  </div>
+
+  <h3>RC-3 — group readiness "needs agg" + agg shape boundary mismatch <span class="pill p1">P1</span></h3>
+  <div class="card">
+    <p><strong>Root cause:</strong> the extractor emitted <code>agg</code> as an ARRAY <code>[{column,func}]</code>, but the build's <code>_normalize_aggregations</code> read <code>params['agg']</code> expecting a <code>{col:func}</code> MAP (→ <code>[]</code> → readiness "needs agg") and the FE <code>GroupPicker.asAggMap</code> returned <code>{}</code> for an array (→ empty picker). Three shapes, no agreement.</p>
+    <p><strong>Fix (one canonical shape = <code>{col:func}</code> map):</strong> coerce the array → map at the extraction boundary (<code>_normalize_intake._canonicalize_transform_agg</code>); make <code>_normalize_aggregations</code> + the FE <code>asAggMap</code> ALSO accept the array (backstop for pre-existing data); the shared resolver walker resolves agg column refs in both shapes.</p>
+  </div>
+
+  <h3>RC-4 — extracted chain had no join/reconcile vs CQT <span class="pill p1">P1</span></h3>
+  <div class="card">
+    <p><strong>Finding:</strong> the UC10 doc <code>AI_Bi_FAF001_Tax.docx</code> is a <strong>BI-report-prep</strong> requirement (login BI → export FAF001 → drop invalid → MAP=AF&amp;B → normalize date → group+sum → <code>HDBR_BCBH</code>). It describes <strong>no CQT, no đối-soát/reconcile</strong> — so the extractor was FAITHFUL in omitting one. The golden <code>DS_HD_Lech.xlsx</code> (1 lệch, 19 domain columns) belongs to a SEPARATE đối-soát process.</p>
+    <p><strong>Extractor IS capable:</strong> driving <code>POST /intake</code> with a genuine đối-soát description produced the correct chain — BI + CQT file sources + <code>derive MAP</code> (both) + <code>join</code> (left=T1, right=T2, on MAP, outer) + <code>derive CL</code> + <code>filter CL≠0</code> + <code>DS_HD_Lech</code> output. The existing prompt already teaches the reconcile decomposition; no extractor fix was needed.</p>
+    <p><strong>Golden gate fails loud:</strong> dry-running the đối-soát chain on real BI+CQT vs <code>DS_HD_Lech</code> returned <code>overall_status=fail</code>, named the absent columns, and reported <code>golden.match_pct=null</code> + <code>key_error</code> — <strong>NOT a fake 100%</strong>.</p>
+    <p><strong>Precise gap:</strong> reproducing <code>DS_HD_Lech</code>'s <code>10108/1</code> via generic intake ops is infeasible — it is the output of the domain <code>TaxReconciler</code> (6-file hddt/mtt CQT merge → unified MAP, composite-MAP outer-join, dedup-aggregate, 4-case Phan_loai, integrated-suffix filter, 100 VND tolerance), none of which the generic <code>join/derive/filter/reconcile</code> vocabulary replicates. The architecture-correct path for THIS đối-soát is the seeded <code>finance.tax_reconciliation.v2</code> (already proven to reach 10108/1) — left untouched as the reference.</p>
+  </div>
+
+  <h2>File changes</h2>
+  <div class="card">
+    <table>
+      <tr><th>File</th><th>Change</th></tr>
+      <tr><td><code>services/runtime/ai/intake_column_resolve.py</code> (new)</td><td>Fuzzy column-name resolver + combined letter+fuzzy transform walker, fail-loud on ambiguity (RC-1/RC-2).</td></tr>
+      <tr><td><code>services/runtime/ai/intake_letter_refs.py</code></td><td>Extracted parameterized <code>resolve_transform_columns(tr, scalar_fn, expr_fn)</code> site-walker shared by the letter + fuzzy passes (DRY); agg dict OR array handling.</td></tr>
+      <tr><td><code>services/runtime/ai/intake_column_check.py</code></td><td>Re-export the shared walker + expr helper (cycle-safe entry point).</td></tr>
+      <tr><td><code>services/api/_intake_column_gate.py</code></td><td><code>ground_columns(intake, header) → (intake, issues)</code> shared by confirm + dry-run; <code>ground_letter_columns</code> kept as back-compat wrapper.</td></tr>
+      <tr><td><code>services/api/_intake_definition.py</code></td><td><code>resolve_definition(…, sample_header)</code> rebuilds from grounded intake when the intake carries the op-chain; else uses the persisted/seeded definition; fail-loud on ambiguity.</td></tr>
+      <tr><td><code>services/api/_intake_dry_run.py</code></td><td>Read frames once → <code>_frame_union_columns</code> → ground vs REAL header → reuse frames in <code>run_dry_run(frames=…)</code>.</td></tr>
+      <tr><td><code>services/api/routes_intake.py</code></td><td>confirm uses <code>ground_columns</code> + folds ambiguity into the refusal; removed a redundant local import (UnboundLocalError fix).</td></tr>
+      <tr><td><code>services/runtime/ai/intake_extractor.py</code></td><td><code>_normalize_intake</code> coerces agg array → canonical map (RC-3).</td></tr>
+      <tr><td><code>services/runtime/ai/_intake_build_transforms.py</code></td><td><code>_normalize_aggregations</code> accepts the agg array shape (RC-3 backstop).</td></tr>
+      <tr><td><code>services/ui/src/pages-next/teamCreation/pickerShared.ts</code></td><td><code>asAggMap</code> accepts the agg array shape (RC-3 consumer side).</td></tr>
+      <tr><td><code>services/tests/test_intake_column_resolve.py</code> (new)</td><td>13 focused tests: fuzzy resolution, fail-loud ambiguity, letter+fuzzy chain, agg-shape acceptance + readiness.</td></tr>
+    </table>
+  </div>
+
+  <h2>Verification</h2>
+  <div class="card">
+    <p><strong class="ok">Unit/PG tests:</strong> 462 passed across the full intake suite (incl. the new 13 resolver tests); non-regressive.</p>
+    <p><strong class="ok">Cluster dry-run (BI-prep, fetch-less):</strong> <code>overall_status=pass</code>, <code>publish_gate_satisfied_via=intake_dry_run</code>, <code>missing_columns=None</code>. 6 agents pass+executed; group 5000→4115 rows. Final columns prove RC-1 (letters → <code>Tỉnh/Thành Phố</code>, <code>Số Đơn Hàng</code>, <code>Số đơn hàng RSA</code>, <code>Số chứng từ trả hàng</code>, <code>Loại Đơn Hàng</code>), RC-2 (<code>Số Hóa Đơn Đỏ</code>, <code>sum_Doanh Số Thực</code>), RC-3 (3 sum columns).</p>
+    <p><strong>Portal modeling (faithful to the doc's login):</strong> <code>overall_status=simulated</code> — all transforms pass, the BI fetch is honestly simulated (a portal team needs a browser recording; the dry-run cannot fetch). The publish gate is NOT satisfied for a fetch team — correct. The file-upload modeling is the fetch-less path that reaches GREEN + publish-gate and matches the "upload the FAF001 sample" dry-run flow.</p>
+    <p><strong>đối-soát golden gate:</strong> <code>match_pct=null</code> + <code>key_error</code> on a generic BI↔CQT chain vs <code>DS_HD_Lech</code> — fail-loud, never silent-wrong.</p>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>SDD — read_large_table: bounded chunked CSV→Parquet (516MB OOM fix)</title>
+<style>
+:root{--bg:#fbfbfd;--card:#fff;--ink:#1d1d1f;--sub:#6e6e73;--line:#e5e5ea;--acc:#0071e3;--ok:#1d8a4e;--warn:#b25000;--bad:#c0341d;--code:#f5f5f7}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--ink:#f5f5f7;--sub:#98989d;--line:#2c2c2e;--acc:#0a84ff;--ok:#30d158;--warn:#ff9f0a;--bad:#ff453a;--code:#161618}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:920px;margin:0 auto;padding:52px 24px 90px}h1{font-size:32px;font-weight:680;letter-spacing:-.02em;margin:0 0 4px}
+.lede{color:var(--sub);font-size:17px;margin:0 0 28px}
+h2{font-size:21px;font-weight:640;margin:36px 0 10px;padding-top:18px;border-top:1px solid var(--line)}
+h3{font-size:16px;font-weight:640;margin:18px 0 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin:12px 0}
+code{background:var(--code);border-radius:6px;padding:1px 6px;font:13px/1.5 "SF Mono",ui-monospace,Menlo,monospace}
+pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow:auto;font:12.5px/1.5 "SF Mono",ui-monospace,Menlo,monospace}
+table{border-collapse:collapse;width:100%;margin:10px 0;font-size:14px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--sub)}
+.tag{display:inline-block;font-size:12px;font-weight:640;padding:2px 9px;border-radius:980px;border:1px solid var(--line)}
+.b{color:var(--bad)}.w{color:var(--warn)}.o{color:var(--ok)}.a{color:var(--acc)}
+ul{margin:6px 0 6px 2px;padding-left:20px}li{margin:4px 0}.muted{color:var(--sub)}.kv{font-size:13px;color:var(--sub)}
+</style></head><body><div class="wrap">
+
+<h1>read_large_table — bounded chunked CSV→Parquet</h1>
+<p class="lede">SDD for post-functional hardening <b>item #2</b>: fix the OOM in
+<code>services/runtime/perf/table_io.py::read_large_table</code> on real-size files at 2Gi.
+Generic, no per-case literals. <span class="tag o">tests green</span> <span class="tag a">do-not-commit (orchestrator owns review+scan+commit)</span></p>
+
+<div class="card kv">
+<b>Stack verified (Context7 · W1):</b> pandas <b>3.0.3</b> — <code>read_csv(chunksize=…)</code> returns an iterable
+<code>TextFileReader</code> (context-manager), <code>dtype=str</code>, <code>on_bad_lines='error'</code> are current
+(no deprecated <code>error_bad_lines</code>). pyarrow <b>24.0.0</b> — <code>pq.ParquetWriter(path, schema)</code> +
+incremental <code>write_table()</code> (context-manager) is current (Arrow 19 docs). No deprecated patterns introduced.
+</div>
+
+<h2>1. Context</h2>
+<p>A live run <b>OOMKilled (exit137)</b> a 2Gi worker while loading a <b>516MB</b> CSV through the large-file read
+gateway. <code>_stream_object_to_file</code> already streams the S3 download to disk in 1MB chunks (bounded — not the
+gap). The gap was the CSV→Parquet conversion step inside <code>read_large_table</code>.</p>
+
+<h2>2. Root cause <span class="tag b">confirmed</span></h2>
+<p>The old gateway used polars:</p>
+<pre>lf = pl.scan_csv(utf8_path, separator=sep, encoding="utf8",
+                 has_header=True, infer_schema_length=None)  # whole-file inference
+lf.sink_parquet(parquet_tmp)                                 # "streaming" sink</pre>
+<ul>
+<li><b><code>infer_schema_length=None</code></b> forces polars to scan the <b>entire file</b> to infer column
+types — it must read/hold the whole 516MB before it can type the schema.</li>
+<li><code>sink_parquet</code> on that plan does <b>not</b> truly stream at this size (whole-file schema inference +
+a non-streaming collect), so peak memory tracks the <b>full file</b> (×2–5 expansion) → exit137 at 2Gi.</li>
+<li>The reviewer's memory test used a <b>~hundreds-row</b> fixture, so peak stayed tiny and the OOM never reproduced
+— the bug shipped behind a green test.</li>
+</ul>
+
+<h2>3. Requirements</h2>
+<ul>
+<li><b>Bounded for ANY size</b>: peak memory ~ one chunk, independent of file size.</li>
+<li><b>Identical contract</b>: same <code>read_large_table(...) → TableRef</code> shape (spill via
+<code>spill_table_file</code>); small files keep the existing <code>read_csv_robust</code> pandas path (parity).</li>
+<li><b>Generic</b>: no column names / use-case literals (architecture-conformance §1).</li>
+<li><b>Validated on a LARGE file</b>: assert peak RSS bounded + Parquet row count == CSV row count + parity vs a
+reference full read.</li>
+</ul>
+
+<h2>4. Design decisions</h2>
+<h3>4.1 Chunked pandas → one pyarrow.ParquetWriter (guaranteed bounded)</h3>
+<p>New helper <code>_csv_to_parquet_bounded(src, out, *, sep, encoding, chunk_n)</code>:</p>
+<pre>with pd.read_csv(src, sep=sep, encoding=encoding, dtype=str, chunksize=n,
+                 on_bad_lines="error", keep_default_na=False, na_filter=False) as reader:
+    for chunk in reader:
+        if writer is None:                       # lock schema from the header (first chunk)
+            columns = [str(c) for c in chunk.columns]
+            schema  = pa.schema([(c, pa.string()) for c in columns])
+            writer  = pq.ParquetWriter(out, schema)
+        writer.write_table(pa.Table.from_pandas(chunk[columns], schema=schema, preserve_index=False))
+        total_rows += len(chunk)</pre>
+<p>Peak memory is ~one <code>chunk_n</code>-row batch (default 50k, the existing <code>table_chunk_rows</code> knob),
+regardless of file size. <code>read_large_table</code> now calls this helper then spills the file — the
+<code>TableRef</code> return shape is <b>byte-for-byte unchanged</b>.</p>
+
+<h3>4.2 <code>dtype=str</code> — parity-safe AND higher fidelity</h3>
+<ul>
+<li>An all-<code>string</code> schema needs <b>no whole-file inference</b>, so chunks can never conflict and the file
+is never buffered to reconcile late-widening types — the exact step the polars path could not bound.</li>
+<li><b>Fidelity is preserved exactly</b>: a leading-zero code (<code>00123</code>) / 20-digit id is kept verbatim,
+not coerced to an int that drops zeros or overflows; a locale number (<code>"4,428.57"</code>) stays text. The old
+<code>infer_schema_length</code> path silently mangled such values — so this is a net fidelity <i>improvement</i>.</li>
+<li>Downstream ops coerce a number locale-aware exactly when one is required
+(<code>operations/_numeric.to_numeric_locale</code>, <code>expr_engine.num()</code>, the chunked aggregate) — the
+SAME coercion the small <code>read_csv_robust</code> path's columns undergo, so end-to-end parity holds.</li>
+<li><code>na_filter=False</code> keeps every field verbatim (empty cell → <code>""</code>, never a float
+<code>NaN</code> in a string column), so each batch casts cleanly to the locked schema with no per-chunk dtype drift.</li>
+</ul>
+
+<h3>4.3 Native-encoding read (transcode pass removed)</h3>
+<p>polars reads utf-8 only, so the old path stream-transcoded utf-16/latin-1 to a utf-8 temp first
+(<code>_transcode_to_utf8</code>). pandas decodes the native encoding directly, so that whole pass + temp file are
+<b>deleted</b> (dead code) — fewer moving parts, less disk/memory. <code>csv_io.detect_csv_format</code> still supplies
+<code>(encoding, separator)</code> — the one shared detector.</p>
+
+<h3>4.4 Edge: header-only file</h3>
+<p>A 0-data-row file yields no chunk; the helper then locks the schema from an <code>nrows=0</code> header read and
+writes a valid 0-row Parquet, preserving the empty-frame-columns invariant (so <code>pq.ParquetFile</code> opens it
+and the <code>TableRef</code> keeps its columns).</p>
+
+<h2>5. File changes</h2>
+<table>
+<tr><th>File</th><th>Change</th></tr>
+<tr><td><code>services/runtime/perf/table_io.py</code></td><td>Replaced polars <code>scan_csv/sink_parquet</code> in
+<code>read_large_table</code> with chunked-pandas → <code>ParquetWriter</code> via new <code>_csv_to_parquet_bounded</code>;
+removed dead <code>_transcode_to_utf8</code> + the function-local <code>import polars</code>; updated module docstring.
+414 LOC (&lt;500 guardrail).</td></tr>
+<tr><td><code>services/tests/test_ops_chunked.py</code></td><td>Added 5 tests: large-file memory-bound (subprocess RSS,
+small-vs-large sub-linearity + row-count parity), column-projected parity, text-fidelity, header-only edge, direct
+chunked-write (row groups + locked string schema). Existing utf8/utf16 parity tests now exercise the chunked path.</td></tr>
+<tr><td><code>docs/design/read-large-table-bounded.html</code></td><td>This SDD.</td></tr>
+</table>
+<p class="muted">Unchanged (verified): <code>spill_table_file</code> / <code>TableRef</code> shape,
+<code>artifact_data._read_csv_run_path</code> (size-gated large→ref, small→<code>read_csv_robust</code> fallback),
+<code>perf/backend.py</code> &amp; <code>dual_write.py</code> (polars stays a dependency for the backend selector).</p>
+
+<h2>6. Verification</h2>
+<h3>Memory-bound on a REAL-size file (the gap the small fixture missed)</h3>
+<table>
+<tr><th>File</th><th>Size</th><th>Rows</th><th>Peak RSS</th><th>Parquet rows == CSV rows</th></tr>
+<tr><td>small</td><td>30 MB</td><td>196,753</td><td>241.1 MB</td><td>✓</td></tr>
+<tr><td>large</td><td>220 MB</td><td>1,432,296</td><td><b>386.3 MB</b></td><td>✓ (no data loss)</td></tr>
+</table>
+<ul>
+<li><b>Absolute bound</b>: the 220MB read peaks at <b>386 MB</b> — far under the 2Gi worker it used to OOM
+(<code>&lt; 1024</code> MB cap).</li>
+<li><b>File-size independence</b>: ~7× more data raises peak by only <b>+145 MB</b> (allocator high-water creep over
+more chunks), <b>not</b> proportionally — an unbounded whole-file read would add ~900 MB (<code>&lt; 450</code> MB cap).</li>
+<li><b>Measurement</b>: each read runs in a FRESH subprocess (clean <code>ru_maxrss</code> baseline; macOS=bytes /
+Linux=KB normalized), so a prior test's high-water mark can't mask the result.</li>
+</ul>
+<h3>Parity</h3>
+<p>Chunked read == reference <code>read_csv_robust</code> full read (stringified), incl. after a column-projected
+resolve; utf-8 and utf-16/TAB; fidelity (<code>00123</code>, <code>1,234</code> preserved verbatim).</p>
+<h3>Test run</h3>
+<pre>$ export AGENTOPS_TEST_PG_URL="$(cat tmp/.test_pg_url)"
+$ .venv/bin/python -m pytest services/tests/test_perf_table_transport.py \
+                              services/tests/test_ops_chunked.py -q
+55 passed in 15.00s
+
+# collateral (dependents of the changed module):
+$ pytest test_artifact_data.py test_csv_io_unify.py test_recording_fetch.py test_hr_payroll_e2e.py -q
+73 passed in 13.98s</pre>
+
+<h2>7. Autonomous decisions</h2>
+<ul>
+<li><b>Removed</b> <code>_transcode_to_utf8</code> + the polars import from <code>read_large_table</code> (dead after
+the switch; pandas reads native encodings). polars remains for the backend selector elsewhere.</li>
+<li><b>Memory assertion strategy</b>: switched from a "delta after warmup" metric to a small-vs-large peak comparison
+after observing that mimalloc (jemalloc unavailable) retains freed pages → <code>ru_maxrss</code> creeps as a
+high-water mark. The sub-linear growth + absolute-ceiling pair is robust to allocator retention and platform
+(baseline cancels in the growth term).</li>
+<li><b>Test file size</b>: 30MB + 220MB (call ≈ 3.9s) — large enough that a full read clearly exceeds the bounds,
+small enough to keep the suite fast. Used <code>tmp_path</code> so fixtures auto-clean.</li>
+</ul>
+
+</div></body></html>

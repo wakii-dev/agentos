@@ -1,0 +1,31 @@
+# ATLAS Detection Rule: AML.T0040 — ML Model Inference API Access
+title: ATLAS T0040 - Unauthorized Model API Access
+id: atlas-t0040-inference-access
+status: production
+level: high
+description: Detects unauthorized or anomalous model inference API access patterns
+references:
+  - https://atlas.mitre.org/techniques/AML.T0040
+logsource:
+  product: agentops
+  service: model_gateway
+detection:
+  selection:
+    event_type: "model.invocation"
+  filter_authorized:
+    caller_authorized: true
+  condition: selection and not filter_authorized
+  timeframe: 5m
+  threshold:
+    count: 1
+    field: caller_id
+fields:
+  - caller_id
+  - model_id
+  - tenant_id
+  - source_ip
+falsepositives:
+  - New agent registration before policy propagation
+tags:
+  - atlas.t0040
+  - severity.high

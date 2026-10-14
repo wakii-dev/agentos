@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>/teams/new — State Single Source of Truth · AgentOps</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f7;
+    --paper: #ffffff;
+    --paper-2: #fafafb;
+    --ink: #1d1d1f;
+    --ink-2: #2c2c2e;
+    --muted: #6e6e73;
+    --line: #d2d2d7;
+    --line-soft: #e5e5ea;
+    --accent: #007a78;
+    --accent-soft: #eaf6f5;
+    --ok: #166534;
+    --ok-bg: #dcfce7;
+    --warn: #92400e;
+    --warn-bg: #fef3c7;
+    --err: #991b1b;
+    --err-bg: #fee2e2;
+    --info: #1e40af;
+    --info-bg: #dbeafe;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111113; --paper: #1c1c1e; --paper-2: #2c2c2e;
+      --ink: #f5f5f7; --ink-2: #e5e5e7; --muted: #98989d;
+      --line: #3a3a3c; --line-soft: #2c2c2e;
+      --accent: #00b3b0; --accent-soft: #0d2e2d;
+      --ok: #4ade80; --ok-bg: #052e16;
+      --warn: #fbbf24; --warn-bg: #451a03;
+      --err: #f87171; --err-bg: #450a0a;
+      --info: #60a5fa; --info-bg: #172554;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 56px 32px 96px; }
+  header.doc-head { margin-bottom: 48px; }
+  .eyebrow { text-transform: uppercase; letter-spacing: 0.08em; font-size: 12px; font-weight: 600; color: var(--accent); margin-bottom: 8px; }
+  h1 { font-size: 40px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 16px; line-height: 1.1; }
+  .lede { font-size: 18px; color: var(--ink-2); max-width: 880px; margin: 0; }
+  .meta { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line-soft); font-size: 14px; color: var(--muted); }
+  .meta strong { color: var(--ink); font-weight: 600; margin-right: 6px; }
+  section { margin-top: 56px; }
+  h2 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 8px; display: flex; align-items: baseline; gap: 12px; }
+  h2 .num { color: var(--muted); font-weight: 500; font-size: 20px; }
+  h3 { font-size: 18px; font-weight: 600; margin: 28px 0 10px; }
+  h4 { font-size: 14px; font-weight: 600; margin: 18px 0 6px; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
+  p { margin: 0 0 12px; color: var(--ink-2); }
+  ul, ol { padding-left: 22px; margin: 0 0 14px; }
+  li { margin: 5px 0; color: var(--ink-2); }
+  code { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line-soft); color: var(--ink); }
+  pre { font-family: var(--font-mono); font-size: 13px; background: var(--paper-2); padding: 16px 18px; border-radius: 10px; border: 1px solid var(--line-soft); overflow-x: auto; line-height: 1.5; }
+  pre code { background: transparent; border: none; padding: 0; font-size: 13px; }
+  .card { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 14px; padding: 20px 24px; margin: 14px 0; }
+  .card.accent { border-left: 3px solid var(--accent); }
+  .card.warn { border-left: 3px solid var(--warn); background: var(--warn-bg); }
+  .card.warn p, .card.warn li { color: var(--warn); }
+  .card.err { border-left: 3px solid var(--err); background: var(--err-bg); }
+  .card.err p, .card.err li, .card.err strong { color: var(--err); }
+  .card.ok { border-left: 3px solid var(--ok); background: var(--ok-bg); }
+  .card.ok p, .card.ok li { color: var(--ok); }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; background: var(--paper); border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  th { background: var(--paper-2); font-weight: 600; font-size: 12px; color: var(--ink); text-transform: uppercase; letter-spacing: 0.04em; }
+  tr:last-child td { border-bottom: none; }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.in { background: var(--info-bg); color: var(--info); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.err { background: var(--err-bg); color: var(--err); }
+  .pill.out { background: var(--paper-2); color: var(--muted); border: 1px solid var(--line-soft); }
+  .pill.p0 { background: var(--err-bg); color: var(--err); }
+  .pill.p1 { background: var(--warn-bg); color: var(--warn); }
+  .pill.p2 { background: var(--info-bg); color: var(--info); }
+  .pill.p3 { background: var(--paper-2); color: var(--muted); border: 1px solid var(--line-soft); }
+  .pill.ux { background: var(--accent-soft); color: var(--accent); }
+  hr { border: none; border-top: 1px solid var(--line-soft); margin: 32px 0; }
+  .check { color: var(--ok); font-weight: 700; }
+  .cross { color: var(--err); font-weight: 700; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .grid-2 { grid-template-columns: 1fr; } }
+  .ascii { font-family: var(--font-mono); font-size: 12px; background: var(--paper-2); padding: 14px; border-radius: 10px; border: 1px solid var(--line-soft); white-space: pre; overflow-x: auto; line-height: 1.4; }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 4px; font-family: var(--font-mono); font-size: 11px; font-weight: 600; background: var(--paper-2); border: 1px solid var(--line-soft); color: var(--ink-2); margin-right: 6px; vertical-align: middle; }
+  details { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 10px; padding: 12px 16px; margin: 10px 0; }
+  details summary { font-weight: 600; cursor: pointer; color: var(--ink); }
+  details[open] summary { margin-bottom: 10px; }
+  .toc { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 12px; padding: 16px 20px; margin-bottom: 32px; font-size: 14px; }
+  .toc ol { margin: 8px 0; padding-left: 22px; }
+  .toc a { color: var(--accent); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="doc-head">
+  <div class="eyebrow">Spec · Architecture / Refactor · /teams/new</div>
+  <h1>Team Creation — State Single Source of Truth</h1>
+  <p class="lede">Luồng <code>/teams/new</code> hiện không có single source of truth: cùng một dữ liệu (phase, agents, recording binding, graph, trial, form) sống song song ở React state · <code>sessionStorage</code> · URL params · backend session · <code>agents.config_json</code> — và drift. Ba bug liên tiếp (F-28 reuse draft, F-30 resume tụt phase, F-31 recording revert) đều nảy sinh từ chính sự phân mảnh này. Spec này hợp nhất state về <strong>backend = nguồn-sự-thật-duy-nhất</strong>, gộp 7+ writer rời thành một <code>useReducer</code> thuần, và dọn khai báo/sử dụng biến không nhất quán.</p>
+  <div class="meta">
+    <span><strong>Slug:</strong> <code>teams-new-state-single-source-of-truth</code></span>
+    <span><strong>Date:</strong> 2026-06-05</span>
+    <span><strong>Owner:</strong> FE (TeamCreation, api.ts, AgentProfilePanel) · BE (routes_teams, teams_session_store)</span>
+    <span><strong>Risk:</strong> High — đụng resume/teach-return (vùng F-28/30/31)</span>
+    <span><strong>Status:</strong> <span class="pill ok">Implemented A+B+C — senior review APPROVED</span></span>
+  </div>
+</header>
+
+<nav class="toc">
+  <strong>Mục lục</strong>
+  <ol>
+    <li><a href="#changelog">Changelog</a></li>
+    <li><a href="#context">Context — audit hiện trạng</a></li>
+    <li><a href="#requirements">Requirements</a></li>
+    <li><a href="#design">Design — target architecture</a></li>
+    <li><a href="#tasks">Tasks — DAG</a></li>
+    <li><a href="#verification">Verification</a></li>
+    <li><a href="#open-questions">Open Questions</a></li>
+    <li><a href="#references">References</a></li>
+    <li><a href="#reviewer-log">Reviewer Log</a></li>
+  </ol>
+</nav>
+
+<!-- ─────────────────────────── 1. CHANGELOG ─────────────────────────── -->
+<section id="changelog">
+  <h2><span class="num">1.</span> Changelog</h2>
+  <table>
+    <thead><tr><th>Date</th><th>Author</th><th>Change</th></tr></thead>
+    <tbody>
+      <tr><td>2026-06-05</td><td>vendor.01@frt.vn</td><td>Initial draft. Audit toàn luồng (2 Explore agents + verify tận dòng) → catalog SoT-violation + variable-inconsistency. Scope chốt với user = <strong>Full SoT redesign (A+B+C)</strong>. Tech verified qua Context7: React 19 <code>useReducer</code> (gộp multi-writer thành reducer thuần, testable) + react-query v5 <code>setQueryData</code>/<code>invalidateQueries</code> (server-state authoritative). Không thêm dependency mới.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ─────────────────────────── 2. CONTEXT ─────────────────────────── -->
+<section id="context">
+  <h2><span class="num">2.</span> Context — audit hiện trạng</h2>
+
+  <p>Component lõi: <code>services/ui/src/pages-next/TeamCreation.tsx</code> (~1500 LOC). Backend: <code>services/api/routes_teams.py</code>, <code>services/api/teams_session_store.py</code>, <code>services/api/routes_agents.py</code>. API map: <code>services/ui/src/lib/api.ts</code>.</p>
+
+  <h3>2.1 — Vi phạm Single Source of Truth (đã verify)</h3>
+  <table>
+    <thead><tr><th>Entity</th><th>Các nguồn song song</th><th>Authoritative thực tế</th><th>Drift</th></tr></thead>
+    <tbody>
+      <tr><td><code>phase</code></td><td>React · sessionStorage · URL <code>?phase=</code> · backend <code>session.phase</code></td><td>backend (nhưng resume suy từ data)</td><td><span class="pill p1">F-30</span> field stale → tụt màn Phân tích</td></tr>
+      <tr><td><code>agents[].config_draft</code> + <code>recording_id</code></td><td><code>team_proposal.agents[]</code> (snapshot) · <code>agents.config_json</code> (authoritative) · <code>current_graph.nodes[].data.config</code> · React · sessionStorage</td><td><code>agents.config_json</code></td><td><span class="pill p1">F-31</span> revert upload form; <code>handleGraphUpdate</code> (L565) vẫn clobber <code>config_draft</code></td></tr>
+      <tr><td><code>graph</code></td><td>React · backend <code>current_graph</code> · <code>team_proposal.orchestration</code> (fallback) · sessionStorage</td><td>backend <code>current_graph</code></td><td>directive update qua callback, không re-fetch → last-write-wins</td></tr>
+      <tr><td><code>trialResults</code></td><td><strong>chỉ</strong> React + sessionStorage</td><td>— (không có ở backend)</td><td>mất sau 24h TTL / clear browser; resume không khôi phục</td></tr>
+      <tr><td><code>formDraft</code> (schedule/departments/notifyOn/supervisor)</td><td><strong>chỉ</strong> React + sessionStorage</td><td>— (không có ở backend)</td><td>mất sau 24h; resume khởi tạo rỗng</td></tr>
+      <tr><td><code>name</code> · <code>analysis</code> · <code>activation</code></td><td>React · sessionStorage · backend</td><td>backend</td><td>sessionStorage có thể stale (one-way sync)</td></tr>
+    </tbody>
+  </table>
+  <div class="card warn">
+    <strong>Gốc rễ chung:</strong> <code>sessionStorage['agentops.teamCreation']</code> là một <em>nguồn-sự-thật-thứ-hai</em> cạnh tranh với backend session. F-28 (reuse nhầm draft), F-30 (phase stale), F-31 (recording revert) đều phát sinh từ lớp snapshot này hoặc từ snapshot <code>team_proposal</code> đóng băng. Thêm vào đó có <strong>7 writer</strong> cho <code>agents</code>, <strong>7</strong> cho <code>phase</code>, <strong>5</strong> cho <code>graph</code> — mỗi cái merge-semantics khác nhau, không reducer chung.
+  </div>
+
+  <h3>2.2 — Khai báo / sử dụng biến không nhất quán (đã verify tận dòng)</h3>
+  <table>
+    <thead><tr><th>Vấn đề</th><th>Vị trí</th><th>Mô tả</th></tr></thead>
+    <tbody>
+      <tr><td>Dead code</td><td><code>TeamCreation.tsx:236,427</code></td><td><code>const [_events, setEvents]</code> — <code>setEvents</code> được gọi nhưng <code>_events</code> không bao giờ đọc trong render.</td></tr>
+      <tr><td>Field thừa</td><td><code>TeamCreation.tsx:71</code></td><td><code>GraphData.nodes[].agent_id</code> — component chỉ match theo <code>n.id</code>, <code>agent_id</code> không nơi nào dùng.</td></tr>
+      <tr><td>Lệch tên field</td><td><code>:405</code> vs <code>:66</code></td><td>proposal trả <code>config_draft</code>; <code>getAgent</code> trả <code>config_json</code>. Effect "đã dạy" đọc <code>config_json</code> → ghi <code>config_draft</code>.</td></tr>
+      <tr><td>Double-cast che schema-drift</td><td><code>:460,558</code></td><td><code>res.orchestration as unknown as GraphData</code> — <code>orchestration</code> chỉ có <code>{edges, parallel_groups}</code> (KHÔNG <code>nodes</code>) nhưng ép thành <code>GraphData</code>.</td></tr>
+      <tr><td>Sentinel mong manh</td><td><code>:307</code></td><td><code>recording_id: rid ?? … ?? 'taught'</code> — dùng chuỗi <code>'taught'</code> làm cờ thay vì boolean tường minh.</td></tr>
+      <tr><td>State nên derived</td><td><code>:220,640,650</code></td><td><code>trialResults</code> persist vô ích; <code>savedFlash</code>/<code>copyFlash</code> nên dùng <code>useRef</code>+timer.</td></tr>
+      <tr><td>Naming asymmetry</td><td><code>:220,227</code></td><td><code>trialResults</code> (số nhiều) vs <code>activationResult</code> (số ít).</td></tr>
+    </tbody>
+  </table>
+  <p>Tham chiếu chéo: cùng vùng bug đã sửa trong <code>docs/specs/teams-new-ux-functional-fixes.html</code> (F-28/F-30/F-31). Spec này là <strong>fix triệt để lớp dưới</strong> để các bug đó không tái phát theo biến thể khác.</p>
+</section>
+
+<!-- ─────────────────────────── 3. REQUIREMENTS ─────────────────────────── -->
+<section id="requirements">
+  <h2><span class="num">3.</span> Requirements <span class="pill out">approval gate</span></h2>
+
+  <h3>Wave A — Consistency cleanup (low risk, không đổi persistence)</h3>
+  <details open>
+    <summary><span class="tag">R-A1</span><span class="pill p3">P3</span> Xóa dead/redundant declarations</summary>
+    <ul>
+      <li>Bỏ <code>_events</code> state + <code>setEvents</code> (giữ <code>sseState</code> — đang dùng cho indicator). Nếu cần debug SSE, thay bằng <code>console.debug</code> sau cờ env, không giữ state chết.</li>
+      <li>Bỏ field <code>agent_id</code> khỏi <code>GraphData.nodes</code> (không dùng) HOẶC nếu backend thực sự gửi, map nó nhất quán. AC: grep <code>agent_id</code> trong component = 0 sau khi sửa (trừ chỗ map có chủ đích).</li>
+    </ul>
+  </details>
+  <details open>
+    <summary><span class="tag">R-A2</span><span class="pill p2">P2</span> Thống nhất tên field config tại biên FE</summary>
+    <ul>
+      <li>Một accessor/type duy nhất cho config của agent. Quy ước: <strong>UI luôn dùng <code>config_draft</code></strong>; mọi đọc từ <code>getAgent</code> (<code>config_json</code>) đi qua một mapper <code>agentConfigOf(raw)</code> trong <code>api.ts</code> trả về <code>config_draft</code>. AC: component không truy cập trực tiếp <code>config_json</code> ở bất kỳ đâu.</li>
+    </ul>
+  </details>
+  <details open>
+    <summary><span class="tag">R-A3</span><span class="pill p2">P2</span> Bỏ sentinel <code>'taught'</code> → derived boolean</summary>
+    <ul>
+      <li>Trạng thái "đã dạy" = <code>isTaught(agent) = Boolean(agent.config_draft?.recording_id)</code>, tính derived (helper/useMemo), không stamp chuỗi placeholder. Teach-return chỉ set <code>recording_id</code> khi có <code>rid</code> thật; nếu thiếu <code>rid</code> → không ghi gì (để hydration server-side lo).</li>
+    </ul>
+  </details>
+  <details open>
+    <summary><span class="tag">R-A4</span><span class="pill p2">P2</span> Siết type — bỏ double-cast</summary>
+    <ul>
+      <li>Định nghĩa kiểu trả về của <code>teamPropose</code>/<code>teamGet</code> trong <code>api.ts</code> khớp <code>GraphData</code>/<code>AgentData</code>. Bỏ mọi <code>as unknown as GraphData</code>. AC: 0 occurrence <code>as unknown as</code> trong <code>TeamCreation.tsx</code>; build typecheck pass.</li>
+      <li>Xử lý đúng việc <code>orchestration</code> không có <code>nodes</code>: graph nodes phải được dựng từ <code>agents</code> tại một chỗ (mapper), không ép kiểu giả.</li>
+    </ul>
+  </details>
+  <details open>
+    <summary><span class="tag">R-A5</span><span class="pill p1">P1</span> Fix <code>handleGraphUpdate</code> clobber recording_id</summary>
+    <ul>
+      <li>Khi sync agents từ graph nodes (L561-576), <code>config_draft</code> phải <strong>merge</strong> giữ <code>recording_id</code> đã biết, không thay nguyên khối bằng <code>node.data.config</code>. Cùng lớp lỗi F-31. AC: test — graph update không xóa <code>recording_id</code> của agent đã dạy.</li>
+    </ul>
+  </details>
+
+  <h3>Wave B — Persist client-only state to backend</h3>
+  <details open>
+    <summary><span class="tag">R-B1</span><span class="pill p1">P1</span> Persist <code>trialResults</code> vào backend session</summary>
+    <ul>
+      <li>Trial run lưu kết quả vào <code>team_sessions.data.trial_results</code>. <code>get_draft</code> trả về; resume khôi phục. AC: chạy trial → resume từ list → vẫn thấy kết quả trial.</li>
+    </ul>
+  </details>
+  <details open>
+    <summary><span class="tag">R-B2</span><span class="pill p1">P1</span> Persist <code>formDraft</code> vào backend session</summary>
+    <ul>
+      <li><code>schedule/departments/notifyOn/supervisor</code> lưu vào <code>team_sessions.data.form_draft</code> (qua teamUpdateMeta mở rộng hoặc endpoint riêng). AC: nhập form Phase 5 → resume → form còn nguyên (không phụ thuộc sessionStorage 24h).</li>
+    </ul>
+  </details>
+
+  <h3>Wave C — Backend = single source of truth</h3>
+  <details open>
+    <summary><span class="tag">R-C1</span><span class="pill p0">P0</span> Bỏ <code>sessionStorage</code> như nguồn-sự-thật cạnh tranh</summary>
+    <ul>
+      <li>Sau khi đã có <code>sessionId</code>, mọi state durable nằm ở backend. <code>sessionStorage</code> KHÔNG còn lưu snapshot toàn bộ wizard. AC: xóa key <code>agentops.teamCreation</code> không làm mất tiến độ của một draft đã có session (reload vẫn khôi phục từ backend).</li>
+      <li>Pre-session (Phase 1, trước khi upload tạo session): xem <a href="#open-questions">Q1</a> — giữ cache tối thiểu chỉ <code>name/description</code> hoặc tạo session sớm hơn.</li>
+    </ul>
+  </details>
+  <details open>
+    <summary><span class="tag">R-C2</span><span class="pill p1">P1</span> Reload-resilience qua URL <code>?session=&lt;id&gt;</code></summary>
+    <ul>
+      <li>Khi có session, URL phản ánh <code>?session=&lt;id&gt;</code> (không scrub) → reload/bookmark re-fetch backend. Bỏ <code>?fresh=1</code> (F-29 Hướng B): bare <code>/teams/new</code> luôn sạch. AC: reload giữa wizard → khôi phục đúng từ backend; "Tạo team mới" luôn sạch; teach-return mang session.</li>
+    </ul>
+  </details>
+  <details open>
+    <summary><span class="tag">R-C3</span><span class="pill p1">P1</span> Gộp multi-writer thành một <code>useReducer</code> thuần</summary>
+    <ul>
+      <li><code>phase/name/analysis/agents/graph/trialResults/activation/formDraft/sessionId</code> quản lý bởi <strong>một</strong> <code>draftReducer(state, action)</code> thuần. Mỗi nguồn (HYDRATE từ backend, PROPOSE, TEACH_RETURN, GRAPH_UPDATE, RELOAD, SET_PHASE…) là một action — single in-memory writer, merge-semantics tập trung, test isolat. AC: không còn <code>setAgents</code>/<code>setPhase</code>/<code>setGraph</code> rải rác; reducer có unit test riêng.</li>
+    </ul>
+  </details>
+  <details open>
+    <summary><span class="tag">R-C4</span><span class="pill p1">P1</span> Một reconcile path cho recording binding</summary>
+    <ul>
+      <li>Server-side hydration (F-31) là điểm reconcile duy nhất; reducer KHÔNG bao giờ overwrite <code>recording_id</code> đã biết (merge trong reducer). Effect self-heal getAgent (L399-416) trở thành thừa → gỡ bỏ (server đã authoritative). AC: gỡ effect getAgent mà agent đã dạy vẫn hiển thị đúng qua resume + reload + edit-agent-khác.</li>
+    </ul>
+  </details>
+</section>
+
+<!-- ─────────────────────────── 4. DESIGN ─────────────────────────── -->
+<section id="design">
+  <h2><span class="num">4.</span> Design — target architecture <span class="pill out">approval gate</span></h2>
+
+  <h3>4.1 — Nguyên tắc</h3>
+  <div class="card accent">
+    <p><strong>Backend session (<code>team_sessions.data</code>) = nguồn-sự-thật-duy-nhất cho durable draft state.</strong> <code>agents.config_json</code> = authoritative cho per-agent runtime config (recording_id…), hydrate vào proposal lúc đọc (F-31). React = một <em>view/cache</em> hydrate từ backend, mutate optimistic rồi persist; KHÔNG phải nguồn song song. <code>sessionStorage</code> bỏ vai trò persistence; reload re-fetch backend qua <code>?session=</code>.</p>
+  </div>
+
+  <div class="ascii">
+ ┌────────────────────────────────────────────────────────────────┐
+ │                     SINGLE SOURCE OF TRUTH                      │
+ │                                                                │
+ │   team_sessions.data           agents.config_json              │
+ │   ├─ phase                      └─ recording_id, access_method │
+ │   ├─ name, analysis                        │ (authoritative)   │
+ │   ├─ team_proposal.agents[] ◄── hydrate (F-31) at read         │
+ │   ├─ current_graph                                             │
+ │   ├─ trial_results   (NEW R-B1)                                │
+ │   ├─ form_draft      (NEW R-B2)                                │
+ │   └─ activation                                                │
+ └───────────────▲────────────────────────────┬──────────────────┘
+        GET /teams/{id}  (hydrate)     PATCH meta / propose / directive
+                 │  (persist mutations) │
+ ┌───────────────┴──────────────────────▼──────────────────────────┐
+ │  React  —  ONE useReducer(draftReducer)                          │
+ │  HYDRATE · PROPOSE · TEACH_RETURN · GRAPH_UPDATE · RELOAD ·      │
+ │  SET_PHASE · SET_FORM · SET_TRIAL · SET_ACTIVATION              │
+ │  (single writer · centralized merge · pure · unit-tested)       │
+ └─────────────────────────────────────────────────────────────────┘
+       reload → URL ?session=<id> → re-fetch backend (NO snapshot)
+  </div>
+
+  <h3>4.2 — Reducer shape (FE)</h3>
+  <p>File mới: <code>services/ui/src/pages-next/teamCreation/draftReducer.ts</code> (pure, export reducer + actions + initial). React 19 <code>useReducer</code> (verified Context7 — canonical cho complex multi-setter; reducer thuần test isolat).</p>
+  <pre><code>type DraftState = {
+  sessionId: string | null;
+  phase: Phase;
+  name: string;
+  analysis: Analysis | null;
+  agents: AgentData[];
+  graph: GraphData;
+  trialResults: TrialResult[];
+  activation: ActivationResult | null;
+  formDraft: { schedule: string; departments: string; notifyOn: string[]; supervisor: string };
+};
+
+type DraftAction =
+  | { type: 'HYDRATE'; payload: TeamGetResult }      // từ backend (resume/reload) — authoritative
+  | { type: 'PROPOSE'; agents; graph }               // sau propose
+  | { type: 'TEACH_RETURN'; agentId; recordingId }   // ?taught=&rid=
+  | { type: 'GRAPH_UPDATE'; graph }                  // directive panel — MERGE giữ recording_id
+  | { type: 'RELOAD'; payload }                      // teamGet sau edit — MERGE giữ recording_id
+  | { type: 'SET_PHASE'; phase }
+  | { type: 'SET_FORM'; patch } | { type: 'SET_TRIAL'; results }
+  | { type: 'SET_ACTIVATION'; activation } | { type: 'SET_NAME'; name }
+  | { type: 'SESSION_GONE' };                        // 404 recovery → reset</code></pre>
+  <p>Quy tắc merge tập trung trong reducer: mọi action mang <code>agents</code> đều đi qua <code>mergeAgents(prev, next)</code> bảo toàn <code>recording_id</code> (giải quyết R-A5, R-C4, F-31 một chỗ). <code>phase</code> resume = <code>max(stored, dataDerived)</code> (giữ logic F-30, đưa vào reducer). Trivial UI flags (<code>loading, profileOpen, *FlashRef, chatInput…</code>) vẫn <code>useState</code>/<code>useRef</code> (Context7: mix-and-match khuyến nghị).</p>
+
+  <h3>4.3 — Backend schema + endpoints</h3>
+  <ul>
+    <li><strong>R-B1/B2:</strong> <code>team_sessions.data</code> thêm khóa <code>trial_results</code> + <code>form_draft</code> (JSONB blob, không cần migration cột — data là JSONB). Persist: mở rộng <code>PATCH /v1/teams/{id}</code> (teamUpdateMeta) nhận <code>form_draft</code>; trial endpoint <code>store.update(session_id, trial_results=...)</code>.</li>
+    <li><strong>get_draft</strong> trả thêm <code>trial_results</code>, <code>form_draft</code>. Giữ <code>_hydrate_recording_bindings</code> (F-31) làm reconcile duy nhất.</li>
+    <li><strong>teamUpdateMeta</strong> validate field cho phép (<code>phase</code>, <code>name</code>, <code>form_draft</code>) — fail-safe, không nhận khóa lạ.</li>
+  </ul>
+
+  <h3>4.4 — api.ts mapping</h3>
+  <ul>
+    <li><code>teamGet</code>/<code>teamPropose</code> typed khớp <code>AgentData</code>/<code>GraphData</code> (bỏ double-cast — R-A4). Bổ sung <code>trial_results</code>, <code>form_draft</code> vào shape.</li>
+    <li>Mapper <code>agentConfigOf(rawAgent)</code> chuẩn hóa <code>config_json</code>→<code>config_draft</code> (R-A2). <code>graphFromProposal(agents, orchestration)</code> dựng <code>GraphData.nodes</code> từ agents (R-A4, vì orchestration không có nodes).</li>
+  </ul>
+
+  <h3>4.5 — Migration / back-compat</h3>
+  <ul>
+    <li><strong>sessionStorage:</strong> gỡ ghi snapshot toàn bộ. Một lần đọc-rồi-xóa key cũ <code>agentops.teamCleanup</code> khi mount để dọn dữ liệu legacy (không dùng để hydrate). Reload dựa <code>?session=</code> + backend.</li>
+    <li><strong>?fresh=1:</strong> gỡ (F-29 Hướng B). Cập nhật 5 CTA "Tạo team mới" về <code>/teams/new</code> trơn; bare URL luôn sạch.</li>
+    <li><strong>Pre-session Phase 1:</strong> xem Q1 — mặc định giữ cache tối thiểu <code>name/description</code> (key riêng, xóa khi tạo session) để refresh nửa chừng Phase 1 không mất chữ; đây KHÔNG phải nguồn cạnh tranh vì chưa có session/backend.</li>
+  </ul>
+</section>
+
+<!-- ─────────────────────────── 5. TASKS ─────────────────────────── -->
+<section id="tasks">
+  <h2><span class="num">5.</span> Tasks — DAG <span class="pill out">approval gate</span></h2>
+  <table>
+    <thead><tr><th>ID</th><th>Task</th><th>Layer</th><th>Req</th><th>Depends</th></tr></thead>
+    <tbody>
+      <tr><td><code>T-A1</code></td><td>Gỡ <code>_events</code>; gỡ <code>GraphData.agent_id</code> thừa</td><td>FE</td><td>R-A1</td><td>—</td></tr>
+      <tr><td><code>T-A2</code></td><td><code>agentConfigOf</code> mapper + thay mọi truy cập <code>config_json</code> trực tiếp</td><td>FE</td><td>R-A2</td><td>—</td></tr>
+      <tr><td><code>T-A3</code></td><td><code>isTaught()</code> derived; bỏ sentinel <code>'taught'</code></td><td>FE</td><td>R-A3</td><td>T-A2</td></tr>
+      <tr><td><code>T-A4</code></td><td>Type <code>teamGet</code>/<code>teamPropose</code> khớp; <code>graphFromProposal</code>; bỏ double-cast</td><td>FE</td><td>R-A4</td><td>—</td></tr>
+      <tr><td><code>T-A5</code></td><td><code>mergeAgents</code> giữ recording_id; fix <code>handleGraphUpdate</code></td><td>FE</td><td>R-A5</td><td>T-A2</td></tr>
+      <tr><td><code>T-B1</code></td><td>BE: <code>trial_results</code> persist + get_draft trả về</td><td>BE</td><td>R-B1</td><td>—</td></tr>
+      <tr><td><code>T-B2</code></td><td>BE: <code>form_draft</code> persist (PATCH meta) + get_draft trả về</td><td>BE</td><td>R-B2</td><td>—</td></tr>
+      <tr><td><code>T-B3</code></td><td>api.ts + FE wire trial_results/form_draft (đọc/ghi backend)</td><td>FE</td><td>R-B1,R-B2</td><td>T-B1,T-B2</td></tr>
+      <tr><td><code>T-C1</code></td><td><code>draftReducer.ts</code> (pure) + actions + <code>mergeAgents</code>/phase-max + unit tests</td><td>FE</td><td>R-C3</td><td>T-A5</td></tr>
+      <tr><td><code>T-C2</code></td><td>Refactor TeamCreation dùng <code>useReducer</code>; thay mọi setX rải rác bằng dispatch</td><td>FE</td><td>R-C3</td><td>T-C1,T-B3</td></tr>
+      <tr><td><code>T-C3</code></td><td>Gỡ sessionStorage snapshot; reload qua <code>?session=</code>; gỡ <code>?fresh=1</code>; cập nhật 5 CTA</td><td>FE</td><td>R-C1,R-C2</td><td>T-C2</td></tr>
+      <tr><td><code>T-C4</code></td><td>Gỡ effect self-heal getAgent (server authoritative)</td><td>FE</td><td>R-C4</td><td>T-C2</td></tr>
+      <tr><td><code>T-V1</code></td><td>UI tests TeamCreation + reducer; BE tests trial/form persist; E2E resume/teach/reload</td><td>Test</td><td>tất cả</td><td>T-C3,T-C4</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ─────────────────────────── 6. VERIFICATION ─────────────────────────── -->
+<section id="verification">
+  <h2><span class="num">6.</span> Verification</h2>
+  <ul>
+    <li><strong>Reducer unit tests:</strong> mỗi action; đặc biệt <code>mergeAgents</code> giữ recording_id qua RELOAD/GRAPH_UPDATE; phase-max qua HYDRATE.</li>
+    <li><strong>E2E SoT (regression cho 3 bug cũ):</strong> (a) dạy agent → chỉnh agent khác → back → vẫn "Đã dạy" (F-31); (b) resume draft đã qua propose → land propose (F-30); (c) "Tạo team mới" → sạch (F-28); (d) reload giữa wizard → khôi phục từ backend (không sessionStorage); (e) nhập form Phase 5 + chạy trial → resume → còn nguyên (R-B1/B2).</li>
+    <li><strong>Live cluster:</strong> verify trên session Alepay <code>ts_a0db81e0a723</code> như F-31.</li>
+    <li><strong>Grep gates:</strong> 0 <code>as unknown as</code>, 0 truy cập <code>config_json</code> trực tiếp trong component, 0 <code>sessionStorage.setItem</code> cho draft snapshot, 0 <code>'taught'</code> literal.</li>
+    <li><strong>Senior review</strong> (Opus 4.8) + <strong>security scan</strong> trước commit (§5/§6 CLAUDE.md).</li>
+  </ul>
+</section>
+
+<!-- ─────────────────────────── 7. OPEN QUESTIONS ─────────────────────────── -->
+<section id="open-questions">
+  <h2><span class="num">7.</span> Open Questions</h2>
+  <table>
+    <thead><tr><th>ID</th><th>Câu hỏi</th><th>Đề xuất mặc định</th></tr></thead>
+    <tbody>
+      <tr><td><code>Q1</code></td><td>Pre-session Phase 1 (trước khi upload tạo session): refresh có cần giữ <code>name/description</code> đã gõ?</td><td>Giữ cache tối thiểu <code>{name,description}</code> key riêng <code>agentops.teamCreation.preSession</code>, xóa khi tạo session. Không phải nguồn cạnh tranh.</td></tr>
+      <tr><td><code>Q2</code></td><td>Persist <code>form_draft</code> mỗi keystroke (debounce) hay chỉ khi rời field / sang phase?</td><td>Debounce ~800ms + persist khi <code>SET_PHASE</code>. Tránh spam PATCH.</td></tr>
+      <tr><td><code>Q3</code></td><td>Làm 1 PR lớn hay tách Wave A → B → C thành 3 PR?</td><td>3 commit/PR theo wave (A an toàn trước, C cuối) — dễ review + rollback. Theo memory "autonomous execution": chạy hết DAG, commit theo wave.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ─────────────────────────── 8. REFERENCES ─────────────────────────── -->
+<section id="references">
+  <h2><span class="num">8.</span> References</h2>
+  <ul>
+    <li><code>docs/specs/teams-new-ux-functional-fixes.html</code> — F-28/F-30/F-31 (cùng vùng; spec này fix lớp dưới).</li>
+    <li><code>services/ui/src/pages-next/TeamCreation.tsx</code>, <code>services/ui/src/lib/api.ts</code>.</li>
+    <li><code>services/api/routes_teams.py</code> (<code>get_draft</code>, <code>_hydrate_recording_bindings</code>), <code>services/api/teams_session_store.py</code>.</li>
+    <li>React 19 <code>useReducer</code> — consolidate multi-setter state (Context7: reactjs/react.dev). react-query v5 <code>setQueryData</code>/<code>invalidateQueries</code> (Context7: tanstack/query).</li>
+  </ul>
+</section>
+
+<!-- ─────────────────────────── 9. REVIEWER LOG ─────────────────────────── -->
+<section id="reviewer-log">
+  <h2><span class="num">9.</span> Reviewer Log</h2>
+  <h3>Pass 0 — 2026-06-05 — Audit &amp; spec draft</h3>
+  <ul>
+    <li><strong>Method:</strong> 2 Explore agents (cross-layer SoT map + TeamCreation internal consistency) + verify tận dòng (interfaces L61-74, handleGraphUpdate L557-587, _events, casts, api.ts types).</li>
+    <li><strong>Findings:</strong> 6 SoT-violation entities + 7 variable-inconsistency. Gốc rễ: sessionStorage là nguồn-sự-thật-thứ-hai; 7/7/5 writer rời cho agents/phase/graph.</li>
+    <li><strong>Scope chốt với user:</strong> Full SoT redesign (A+B+C).</li>
+    <li><strong>Tech verified (Context7):</strong> React 19 <code>useReducer</code> (gộp writer, reducer thuần testable); react-query v5 server-state authoritative. Không thêm dependency.</li>
+    <li><strong>Next:</strong> Approval gate Requirements → Design → Tasks. Sau approve → implement theo DAG (Wave A→B→C), test mỗi wave, senior review + security scan trước commit.</li>
+  </ul>
+
+  <h3>Pass 1 — 2026-06-05 — Implement A+B+C + senior review</h3>
+  <ul>
+    <li><strong>Scope approved:</strong> Full SoT redesign (A+B+C), chạy tự động. Neon WIP (RunDetail UX) commit riêng trước (<code>7ae2e84</code>) để base TeamCreation.tsx sạch.</li>
+    <li><strong>Wave A</strong> (<code>a346e56</code>): gỡ <code>_events</code>/<code>agent_id</code>; <code>isTaught()</code> derived (bỏ sentinel <code>'taught'</code>); <code>mergeAgents</code> + fix <code>handleGraphUpdate</code> clobber recording_id; bỏ double-cast (api.ts typed + normalise graph nodes); gỡ effect self-heal <code>getAgent</code> (R-C4 sớm). UI 268 pass.</li>
+    <li><strong>Wave B</strong> (<code>fa8f859</code>): persist <code>trial_results</code> + <code>form_draft</code> (whitelist key) vào <code>team_sessions.data</code>; <code>get_draft</code> trả về; resume rehydrate; FE debounce-persist form 800ms. BE 44 pass (+2), UI 17 pass.</li>
+    <li><strong>Wave C</strong> (uncommitted → commit kế tiếp): <code>draftReducer.ts</code> thuần (single writer) + 14 unit test; TeamCreation chuyển 8 <code>useState</code>→1 <code>useReducer</code> (destructure giữ nguyên render reads); <strong>gỡ hẳn sessionStorage snapshot</strong> (backend = SoT), reload qua <code>?session=</code> anchor (set khi tạo session + giữ khi resume); bỏ <code>?fresh=1</code> (5 CTA); teach-return RecordingReview/Studio → <code>?session=</code> (recording_id hydrate server-side F-31, bỏ <code>?taught/&rid</code>).</li>
+    <li><strong>Verify:</strong> UI 282 pass (38 files, +14 reducer), BE 44 pass, typecheck 0 lỗi mới (2 pre-existing RecordingReview/StepEditor ngoài scope). Grep-gates pass: 0 <code>as unknown as</code> · 0 <code>config_json</code> trực tiếp · 0 sessionStorage snapshot · 0 <code>'taught'</code> · 0 <code>?fresh=1</code>. Live cluster (Alepay <code>ts_a0db81e0a723</code>): get_draft trả <code>trial_results</code>+<code>form_draft</code>, F-31 hydration giữ <code>rec_46853bb2bebb</code>.</li>
+    <li><strong>Senior review (Opus 4.8): APPROVED</strong> — 0 [P0]/[P1]. 2 lint-level [P2]/[P3] (unused imports, <code>setSearchParams</code> dep) tự patch. Xác nhận: destructure không sót setter; reload/teach-return không race read-after-write; reducer thuần; SESSION_GONE clear anchor.</li>
+  </ul>
+</section>
+
+</div>
+</body>
+</html>

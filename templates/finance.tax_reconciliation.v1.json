@@ -1,0 +1,239 @@
+{
+  "$schema": "https://ho-agentops/dsl/v1.json",
+  "id": "finance.tax_reconciliation.v1",
+  "name": "Finance Tax Reconciliation",
+  "description": "Reconcile internal BI sales vs CQT (tax authority) e-invoices. Produces DS_HD_Lech, HD_CQT_Loi, HD_BCBH_Loi.",
+  "version": "1.0.0",
+  "domain": "finance",
+  "owner_role": "finance.tax_lead",
+  "approver_role": "finance.approver",
+  "inputs": [
+    {
+      "name": "chain",
+      "type": "enum",
+      "values": ["fptshop", "longchau"],
+      "required": true,
+      "default": "fptshop"
+    },
+    {
+      "name": "tu_ngay",
+      "type": "date",
+      "format": "dd/MM/yyyy",
+      "required": true
+    },
+    {
+      "name": "den_ngay",
+      "type": "date",
+      "format": "dd/MM/yyyy",
+      "required": true
+    },
+    {
+      "name": "cqt_files",
+      "type": "file[]",
+      "accept": [".xlsx"],
+      "required": false,
+      "description": "CQT File1 + optional File2 from the tax authority portal."
+    },
+    {
+      "name": "bi_file",
+      "type": "file",
+      "accept": [".csv", ".tsv", ".txt"],
+      "required": false,
+      "description": "BI FPTShop export (UTF-16 tab-separated)."
+    },
+    {
+      "name": "column_map",
+      "type": "json",
+      "required": false,
+      "description": "Optional column-mapping overrides. Default uses chain conventions."
+    },
+    {
+      "name": "session_key",
+      "type": "string",
+      "required": false,
+      "description": "Vault session key for live fetch mode (fallback for all sources)."
+    },
+    {
+      "name": "cqt_session_key",
+      "type": "string",
+      "required": false,
+      "description": "Single CQT session key (legacy). Use cqt_session_keys for multi-entity."
+    },
+    {
+      "name": "cqt_session_keys",
+      "type": "array",
+      "required": false,
+      "description": "Array of CQT session keys — one per entity (HNI, HCM, DAG)."
+    },
+    {
+      "name": "bi_session_key",
+      "type": "string",
+      "required": false,
+      "description": "Session key for BI portal. Overrides session_key for BI."
+    },
+    {
+      "name": "einvoice_session_key",
+      "type": "string",
+      "required": false,
+      "description": "Session key for E-Invoice portal. Overrides session_key for E-Invoice."
+    },
+    {
+      "name": "live_mode",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "description": "When true, fetch sources from portals using saved session."
+    },
+    {
+      "name": "date_range",
+      "type": "object",
+      "required": false,
+      "description": "Date range for live fetch: {from, to} in ISO format."
+    }
+  ],
+  "steps": [
+    {
+      "id": "fetch_cqt_sources",
+      "type": "action",
+      "title": "Fetch CQT sources from portal (live mode)",
+      "activity": "fetch_cqt_sources",
+      "guard": "live_mode == true",
+      "inputs": {
+        "run_id": "${run_id}",
+        "cqt_session_key": "${cqt_session_key || session_key}",
+        "cqt_session_keys": "${cqt_session_keys}",
+        "actor": "${initiator}",
+        "roles": ["finance.operator"],
+        "task_id": "fetch_sources",
+        "date_range": "${date_range}"
+      },
+      "outputs": ["fetched_cqt_sources"]
+    },
+    {
+      "id": "fetch_einvoice_sources",
+      "depends_on": ["fetch_cqt_sources"],
+      "type": "action",
+      "title": "Fetch E-Invoice invalid invoice data (live mode)",
+      "activity": "fetch_einvoice_sources",
+      "guard": "live_mode == true",
+      "inputs": {
+        "run_id": "${run_id}",
+        "einvoice_session_key": "${einvoice_session_key || session_key}",
+        "actor": "${initiator}",
+        "roles": ["finance.operator"],
+        "task_id": "fetch_sources",
+        "date_range": "${date_range}"
+      },
+      "outputs": ["fetched_einvoice_sources"]
+    },
+    {
+      "id": "fetch_bi_source",
+      "depends_on": ["fetch_einvoice_sources"],
+      "type": "action",
+      "title": "Fetch BI source from report portal (live mode)",
+      "activity": "fetch_bi_source",
+      "guard": "live_mode == true",
+      "inputs": {
+        "run_id": "${run_id}",
+        "bi_session_key": "${bi_session_key || session_key}",
+        "actor": "${initiator}",
+        "roles": ["finance.operator"],
+        "task_id": "fetch_sources",
+        "date_range": "${date_range}"
+      },
+      "outputs": ["fetched_bi_source"]
+    },
+    {
+      "id": "resolve_inputs",
+      "depends_on": ["fetch_bi_source"],
+      "type": "action",
+      "title": "Resolve and merge input sources",
+      "activity": "resolve_tax_inputs",
+      "inputs": {
+        "run_id": "${run_id}",
+        "inputs": {"cqt_files": "${cqt_files}", "bi_file": "${bi_file}"},
+        "fetched_sources": {
+          "cqt_files": "${fetch_cqt_sources.cqt_files}",
+          "bi_file": "${fetch_bi_source.bi_file}",
+          "einvoice_results": "${fetch_einvoice_sources.einvoice_results}"
+        }
+      },
+      "outputs": ["resolved_inputs"]
+    },
+    {
+      "id": "transform_cqt",
+      "depends_on": ["resolve_inputs"],
+      "type": "transform",
+      "title": "Transform CQT files",
+      "activity": "transform_cqt",
+      "inputs": {"files": "${resolve_inputs.cqt_files}", "column_map": "${column_map}"},
+      "outputs": ["df_cqt"]
+    },
+    {
+      "id": "transform_bi",
+      "depends_on": ["transform_cqt"],
+      "type": "transform",
+      "title": "Transform BI file",
+      "activity": "transform_bi",
+      "inputs": {"file": "${resolve_inputs.bi_file}", "column_map": "${column_map}"},
+      "outputs": ["df_bi"]
+    },
+    {
+      "id": "detect",
+      "depends_on": ["transform_bi"],
+      "type": "rules",
+      "title": "Detect gaps / logic errors / unissued invoices",
+      "activity": "detect_anomalies",
+      "inputs": {"df_cqt": "${df_cqt}", "df_bi": "${df_bi}"},
+      "outputs": ["gap_result", "logic_result", "unissued_result"]
+    },
+    {
+      "id": "reconcile",
+      "depends_on": ["detect"],
+      "type": "reconcile",
+      "title": "Reconcile BI vs CQT",
+      "activity": "reconcile_bi_cqt",
+      "inputs": {"chain": "${chain}", "df_bi": "${df_bi}", "df_cqt": "${df_cqt}"},
+      "outputs": ["recon_result"]
+    },
+    {
+      "id": "report",
+      "depends_on": ["reconcile"],
+      "type": "report",
+      "title": "Write Excel reports",
+      "activity": "write_reports",
+      "inputs": {
+        "recon_result": "${recon_result}",
+        "gap_result": "${gap_result}",
+        "logic_result": "${logic_result}",
+        "unissued_result": "${unissued_result}"
+      },
+      "outputs": ["artifacts"]
+    },
+    {
+      "id": "resubmit_approval",
+      "depends_on": ["report"],
+      "type": "approval",
+      "title": "Approve CQT resubmit for invalid invoices",
+      "approver_role": "finance.approver",
+      "guard": "logic_result.total_flagged > 0",
+      "payload": {
+        "summary": "Resubmit ${logic_result.total_flagged} invalid invoice(s) to CQT portal",
+        "details": "${logic_result.summary}"
+      },
+      "on_approve": {
+        "activity": "resubmit_invoices",
+        "inputs": {"chain": "${chain}", "logic_result": "${logic_result}"}
+      },
+      "on_reject": {
+        "activity": "noop",
+        "inputs": {"reason": "approver rejected resubmit"}
+      }
+    }
+  ],
+  "permissions": {
+    "run": ["finance.tax_lead", "finance.operator"],
+    "approve": ["finance.approver"],
+    "view": ["finance.tax_lead", "finance.operator", "finance.approver", "finance.auditor"]
+  }
+}

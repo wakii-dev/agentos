@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HO AgentOps — Master Timeline &amp; Critical Path</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f5f5f7; --paper:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --accent:#007a78; --soft:#eef7f5; --warn:#a45b00; --danger:#b42318; --ok:#087443; --blue:#0a66c2; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#111113; --paper:#1c1c1e; --ink:#f5f5f7; --muted:#a1a1a6; --line:#3a3a3c; --soft:#12211f; } }
+    * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif; line-height:1.56; }
+    main { max-width:1280px; margin:0 auto; padding:48px 24px 80px; }
+    header, section { background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:30px; margin-bottom:20px; box-shadow:0 18px 60px rgba(0,0,0,.05); }
+    header { padding:42px; }
+    .eyebrow { color:var(--accent); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; margin-bottom:10px; }
+    h1 { margin:0 0 14px; font-size:clamp(32px,5vw,48px); line-height:1.12; } h2 { margin:0 0 14px; font-size:25px; } h3 { margin:20px 0 8px; font-size:17px; } p { margin:0 0 12px; }
+    .muted { color:var(--muted); } .pill { display:inline-flex; border:1px solid var(--line); border-radius:999px; padding:6px 10px; margin:6px 6px 0 0; color:var(--muted); font-size:13px; }
+    table { width:100%; border-collapse:collapse; margin:12px 0 18px; font-size:13px; } th,td { border:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top; } th { background:color-mix(in srgb,var(--paper),var(--bg) 55%); font-size:12px; }
+    ul,ol { padding-left:22px; margin:10px 0 16px; } li { margin:7px 0; }
+    code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.9em; }
+    .callout { border-left:4px solid var(--accent); background:var(--soft); border-radius:0 14px 14px 0; padding:16px 18px; margin:16px 0; }
+    .callout.warn { border-left-color:var(--warn); } .callout.ok { border-left-color:var(--ok); } .callout.danger { border-left-color:var(--danger); }
+    /* Status badges */
+    .st { display:inline-flex; align-items:center; border-radius:999px; padding:2px 8px; font-size:11px; font-weight:700; }
+    .st-done { background:#d1fae5; color:#065f46; } .st-active { background:#dbeafe; color:#1e40af; } .st-blocked { background:#fee2e2; color:#991b1b; }
+    .st-planned { background:#f3f4f6; color:#374151; } .st-gated { background:#fef3c7; color:#92400e; }
+    /* Gantt */
+    .gantt { width:100%; border-collapse:collapse; margin:16px 0; font-size:12px; }
+    .gantt th, .gantt td { padding:6px 4px; border:1px solid var(--line); }
+    .gantt th { text-align:center; font-size:11px; }
+    .gantt td:first-child { white-space:nowrap; font-weight:600; min-width:180px; }
+    .bar { height:18px; border-radius:4px; position:relative; }
+    .bar-done { background:#34d399; } .bar-active { background:#60a5fa; } .bar-planned { background:#d1d5db; } .bar-gated { background:#fbbf24; } .bar-blocked { background:#f87171; }
+    .bar-label { position:absolute; left:4px; top:1px; font-size:10px; color:#fff; font-weight:600; }
+    .dep-arrow { color:var(--danger); font-weight:700; }
+    /* Critical path highlight */
+    .critical td:first-child { border-left:3px solid var(--danger); }
+    @media (max-width:900px) { main { padding:28px 14px 56px; } header,section { padding:22px; } .gantt { display:block; overflow-x:auto; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Project Management</div>
+    <h1>Master Timeline &amp; Critical Path</h1>
+    <p class="muted">Single source of truth cho toàn bộ timeline dự án HO AgentOps. Cập nhật mỗi khi sprint status thay đổi. Dùng để trả lời: "Đang ở đâu? Tiếp theo làm gì? Khi nào xong?"</p>
+    <div><span class="pill">Last updated: 18/05/2026 17:55</span><span class="pill">Total duration: ~28 tuần (Q2–Q4 2026)</span><span class="pill">Critical path: 22 tuần</span></div>
+  </header>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <!-- SECTION 1: STATUS DASHBOARD -->
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <section>
+    <h2>1. Status Dashboard</h2>
+    <table>
+      <thead>
+        <tr><th>Sprint</th><th>Status</th><th>Duration</th><th>Progress</th><th>Blocker / Next Action</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Sprint 0 — Architecture Board</td><td><span class="st st-done">DONE</span></td><td>1w</td><td>100%</td><td>—</td></tr>
+        <tr><td>Sprint 1 — MVP Foundation</td><td><span class="st st-done">DONE</span></td><td>3w</td><td>100%</td><td>—</td></tr>
+        <tr><td>Sprint 2 — Post-MVP Hardening</td><td><span class="st st-done">DONE</span></td><td>2w</td><td>100%</td><td>—</td></tr>
+        <tr><td>Sprint 2 Live — FPTShop Tax E2E</td><td><span class="st st-active">ACTIVE</span></td><td>2w</td><td>95%</td><td>✅ CqtClient (HDDT+MTT httpx), BiClient (Playwright), EinvoicePortal wire, fetch_tax_sources, SessionVault→Postgres, heartbeat fix (3 phút), CQT timeout 180s, partial success HDDT. ✅ Live E2E: CQT HDDT OK (DAG 436KB, HNI 1.2MB, HCM 1.1MB). ✅ Sample-data acceptance smoke re-run 18/05 PASS (run_77c58f1c12d848de). <strong>Remaining (true live exit):</strong> Finance Operator BI re-login (8h TTL) → valid <code>source_system=bi_report</code> session in SessionVault → retry full <code>live_mode=true</code> E2E. CQT MTT server-side timeout (portal chậm) is portal-side, không block pipeline. Workspace already fast-forwarded to <code>origin/main</code> (no uncommitted live-fetch delta).</td></tr>
+        <tr><td>Roadmap S1.5 — Core Reliability</td><td><span class="st st-done">DONE</span></td><td>1w</td><td>100%</td><td>—</td></tr>
+        <tr><td>Roadmap S2 — Tax Recon v2</td><td><span class="st st-done">DONE</span></td><td>3w</td><td>100%</td><td>—</td></tr>
+        <tr><td>Roadmap S4 — Domain Template</td><td><span class="st st-done">DONE</span></td><td>2w</td><td>100%</td><td>—</td></tr>
+        <tr><td>Sprint 6 — Legacy Cleanup</td><td><span class="st st-done">DONE</span></td><td>2w</td><td>100% audit + sign-off (2026-05-18)</td><td>Closed by Arch Board 2026-05-18 — see track-2-legacy-cleanup-audit.md §6</td></tr>
+        <tr><td>Production Hardening</td><td><span class="st st-done">DONE</span></td><td>2w</td><td>100% (overnight 2026-05-17, verified 2026-05-18)</td><td>✅ All 5 gaps closed: CORS strict (env-driven AGENTOPS_CORS_ALLOWED_ORIGINS, commit <code>b67381d</code>); JWT iss/aud strict in production (<code>8db87c8</code>); HPA + PDB charts (<code>baada99</code>); NetworkPolicy charts (<code>acea595</code>); Worker /health probe on :9101 (<code>d7367ac</code>); + tests + audit doc (<code>fa7757b</code>). ✅ 18/05 verification: 20 tests PASS (production_hardening + auth + notification); Helm production render gate PASS with <code>PROD_HOST=agentops.frt.example.com</code> placeholder, CORS rendered <code>https://$PROD_HOST</code>, HPA CPU 70%/memory 80%/min 2/max 5, PDB minAvailable 1, NetworkPolicy + resource requests/limits; local kind apply created HPA/PDB and scaled to <code>minReplicas=2</code>. ✅ Production CORS domain decision (D13) locked: render-time <code>https://$PROD_HOST</code>, no <code>agentops.test</code>. <strong>Remaining (non-code):</strong> SRE load-test on metrics-enabled staging/prod-like cluster to validate HPA/PDB threshold behavior (local kind lacks <code>pods.metrics.k8s.io</code>). Evidence: <code>docs/verification/production-hardening-evidence.md</code>.</td></tr>
+        <tr><td>Sprint 8 — Long Châu AF</td><td><span class="st st-active">SCAFFOLDED</span></td><td>4w</td><td>15% (overnight 2026-05-17)</td><td>✅ 5 BU specs parsed → <code>docs/_overnight/long-chau-intake-normalized.md</code>. ✅ 5 chain skeletons (<code>longchau_{tax,ewallet,revenue_cogs,cod_gsm,cash}</code>) — commits <code>459b08d…7e5263e</code>. ✅ 5 workflow templates (<code>ca4c871</code>). ✅ SDD updated. All business rules raise <code>NotImplementedError("TBD: BU confirm ...")</code>. <strong>Gate:</strong> BU lead engagement.</td></tr>
+        <tr><td>Phase 4A — Agent Schema<br><small class="muted">SDD: <a href="../design/phase-4a-agent-registry-sdd.html">phase-4a-agent-registry-sdd.html</a></small></td><td><span class="st st-planned">PLANNED</span></td><td>2w</td><td>0%</td><td>After Sprint 6. Registry scaffold + DDL stubs created.</td></tr>
+        <tr><td>Phase 4B — Work Inbox<br><small class="muted">SDD: <a href="../design/phase-4b-task-contribution-tables-sdd.html">phase-4b-task-contribution-tables-sdd.html</a></small></td><td><span class="st st-planned">PLANNED</span></td><td>2w</td><td>0%</td><td>After Phase 4A</td></tr>
+        <tr><td>Phase 4C — Agent Router<br><small class="muted">SDD: <a href="../design/phase-4c-agent-policy-engine-sdd.html">phase-4c-agent-policy-engine-sdd.html</a></small></td><td><span class="st st-planned">PLANNED</span></td><td>2w</td><td>0%</td><td>After Phase 4B</td></tr>
+        <tr><td>Phase 4D — Governance<br><small class="muted">SDD: <a href="../design/phase-4d-agent-observability-sdd.html">phase-4d-agent-observability-sdd.html</a></small></td><td><span class="st st-planned">PLANNED</span></td><td>2w</td><td>0%</td><td>After Phase 4C</td></tr>
+        <tr><td>Sprint 9 — UAT Finance</td><td><span class="st st-active">UAT-READY</span></td><td>2w</td><td>20% (overnight 2026-05-17)</td><td>✅ 44 pytest scenarios across 5 files (<code>667391b</code>) — 21 automated pass, 23 manual-step skips. ✅ Masked fixtures. ✅ Evidence templates (<code>docs/verification/uat-template.md</code> + <code>uat-bugs-template.md</code>). ✅ 5-day runbook in plan. <strong>Gate:</strong> Book Finance UAT team.</td></tr>
+        <tr><td>Sprint 10 — Bank Recon (S3)</td><td><span class="st st-active">SCAFFOLDED</span></td><td>3w</td><td>20% (overnight 2026-05-17)</td><td>✅ SDD: <a href="../design/sprint-10-bank-reconciliation-sdd.html">sprint-10-bank-reconciliation-sdd.html</a>. ✅ 6 matchers + transformers + Pydantic schemas (<code>1b26d40</code>). ✅ Workflow template (<code>1af2eae</code>). All matcher.match() raise <code>NotImplementedError("TBD: Finance confirm ...")</code>. <strong>Gate:</strong> Finance bank schemas + thresholds.</td></tr>
+        <tr><td>Sprint 11 — Multi-domain (S5+S6)</td><td><span class="st st-active">SCAFFOLDED</span></td><td>4w</td><td>20% (overnight 2026-05-17)</td><td>✅ SDD: <a href="../design/sprint-11-multi-domain-and-cross-domain-orchestrator-sdd.html">sprint-11-multi-domain-and-cross-domain-orchestrator-sdd.html</a>. ✅ DomainRegistry + EventBus + CrossDomainCorrelator + 6 events (<code>79b1f99</code>). ✅ Portfolio.jsx UI placeholder. After Phase 4B.</td></tr>
+        <tr><td>Sprint 12 — Polars (S7)</td><td><span class="st st-active">SCAFFOLDED</span></td><td>3w</td><td>20% (overnight 2026-05-17)</td><td>✅ SDD: <a href="../design/sprint-12-performance-polars-migration-sdd.html">sprint-12-performance-polars-migration-sdd.html</a>. ✅ <code>services/runtime/perf/{backend,benchmark_harness,dual_write}.py</code> (<code>b46f3cc</code>). ✅ Optional polars dep. <strong>Gate:</strong> trigger condition not yet met.</td></tr>
+        <tr><td colspan="5" style="background:var(--brand-soft);padding:6px 10px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;">— UX-stream (parallel to data-stream, FE-led) —</td></tr>
+        <tr><td>Sprint 13 — UX Foundation (UX-A)</td><td><span class="st st-done">DONE</span></td><td>4w</td><td>100%</td><td>Closed 2026-05-18 — see s13-s15-scope-dossier.md + senior review APPROVED</td></tr>
+        <tr><td>Sprint 14 — Workflow Builder (UX-B)</td><td><span class="st st-done">DONE</span></td><td>2w</td><td>100%</td><td>Closed 2026-05-18 — see s13-s15-scope-dossier.md + senior review APPROVED</td></tr>
+        <tr><td>Sprint 15 — A11y / Mobile / Admin (UX-C)</td><td><span class="st st-done">DONE</span></td><td>3w</td><td>100%</td><td>Closed 2026-05-18 — see s13-s15-scope-dossier.md + senior review APPROVED</td></tr>
+      </tbody>
+    </table>
+
+    <div class="callout ok">
+      <strong>📊 Overnight autonomous run delta (2026-05-17 → 2026-05-18):</strong> 33 commits · 11 tracks · 7 sprints moved 0% → 15–60% scaffolded · Production Hardening 60% → 100% · 4 Phase-4 SDDs landed. See <a href="../_overnight/MORNING_REPORT.md"><code>docs/_overnight/MORNING_REPORT.md</code></a> for the full report. Status pills below have been updated with new % and commit-hash evidence.
+    </div>
+    <div class="callout">
+      <strong>Summary (updated 18/05 — post S13/S14/S15 closure):</strong> 8/21 items DONE (38%) · 2 ACTIVE (S2 Live last-mile, Production Hardening SRE load-test pending) · 9 PLANNED · 2 GATED · <strong>UX-stream S13/14/15 CLOSED 2026-05-18</strong> — senior review APPROVED, 0 scope gaps.<br>
+      <strong>Sprint 2 Live 95%:</strong> Sample acceptance smoke re-run PASS (run_77c58f1c12d848de) post sync. CQT HDDT live download OK (3 entity). True <code>live_mode=true</code> exit blocked on Finance Operator BI re-login. CQT MTT server-side timeout (portal issue, không phải code).<br>
+      <strong>Production Hardening:</strong> code/render/local-kind apply gates PASS; only SRE metrics-load-test remains.<br>
+      <strong>D14 locked:</strong> Phase 4A persistence must migrate to Postgres before Phase 4B. SQLite stays local-dev/test only.<br>
+      <strong>Next immediate action:</strong> Finance Operator BI re-login → retry true live E2E → SRE metrics load-test on staging/prod-like cluster → S6 Arch Board ack → Phase 4A Postgres migration before Phase 4B.
+    </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <!-- SECTION 2: GANTT TIMELINE -->
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <section>
+    <h2>2. Gantt Timeline (Q2–Q4 2026)</h2>
+    <p class="muted">Mỗi ô = 1 tuần. <span style="color:var(--ok)">■</span> Done <span style="color:var(--blue)">■</span> Active <span style="color:#9ca3af">■</span> Planned <span style="color:#f59e0b">■</span> Gated <span style="color:var(--danger)">■</span> Blocked. <strong>Critical path items có viền đỏ bên trái.</strong></p>
+
+    <table class="gantt">
+      <thead>
+        <tr>
+          <th>Sprint</th>
+          <th colspan="4">May</th><th colspan="4">Jun</th><th colspan="5">Jul</th><th colspan="4">Aug</th><th colspan="4">Sep</th><th colspan="5">Oct</th><th colspan="4">Nov</th>
+        </tr>
+        <tr>
+          <th></th>
+          <th>W3</th><th>W4</th><th>W5</th><th>W6</th>
+          <th>W7</th><th>W8</th><th>W9</th><th>W10</th>
+          <th>W11</th><th>W12</th><th>W13</th><th>W14</th><th>W15</th>
+          <th>W16</th><th>W17</th><th>W18</th><th>W19</th>
+          <th>W20</th><th>W21</th><th>W22</th><th>W23</th>
+          <th>W24</th><th>W25</th><th>W26</th><th>W27</th><th>W28</th>
+          <th>W29</th><th>W30</th><th>W31</th><th>W32</th>
+        </tr>
+      </thead>
+      <tbody>
+        <!-- CRITICAL PATH -->
+        <tr class="critical"><td>Sprint 2 Live ⚡</td>
+          <td colspan="2" style="background:#60a5fa;border-radius:4px;text-align:center;color:#fff;font-size:11px;font-weight:600">NOW</td>
+          <td colspan="28"></td></tr>
+        <tr class="critical"><td>Production Hardening</td>
+          <td></td><td colspan="2" style="background:#60a5fa;border-radius:4px;text-align:center;color:#fff;font-size:11px;font-weight:600">W4-5</td>
+          <td colspan="27"></td></tr>
+        <tr class="critical"><td>Sprint 6 — Legacy</td>
+          <td colspan="2"></td><td colspan="2" style="background:#d1d5db;border-radius:4px;text-align:center;font-size:11px;font-weight:600">W5-6</td>
+          <td colspan="26"></td></tr>
+        <tr class="critical"><td>Sprint 9 — UAT</td>
+          <td colspan="4"></td><td colspan="2" style="background:#d1d5db;border-radius:4px;text-align:center;font-size:11px;font-weight:600">W7-8</td>
+          <td colspan="24"></td></tr>
+        <tr class="critical"><td>Phase 4A — Schema</td>
+          <td colspan="4"></td><td colspan="2" style="background:#d1d5db;border-radius:4px;text-align:center;font-size:11px;font-weight:600">W7-8</td>
+          <td colspan="24"></td></tr>
+        <tr class="critical"><td>Phase 4B — Inbox</td>
+          <td colspan="6"></td><td colspan="2" style="background:#d1d5db;border-radius:4px;text-align:center;font-size:11px;font-weight:600">W9-10</td>
+          <td colspan="22"></td></tr>
+        <tr class="critical"><td>Phase 4C — Router</td>
+          <td colspan="8"></td><td colspan="2" style="background:#d1d5db;border-radius:4px;text-align:center;font-size:11px;font-weight:600">W11-12</td>
+          <td colspan="20"></td></tr>
+        <tr class="critical"><td>Phase 4D — Governance</td>
+          <td colspan="10"></td><td colspan="2" style="background:#d1d5db;border-radius:4px;text-align:center;font-size:11px;font-weight:600">W13-14</td>
+          <td colspan="18"></td></tr>
+
+        <!-- PARALLEL TRACK: Bank + Multi-domain -->
+        <tr><td>Sprint 10 — Bank Recon</td>
+          <td colspan="6"></td><td colspan="3" style="background:#fbbf24;border-radius:4px;text-align:center;font-size:11px;font-weight:600">W9-11 (gated)</td>
+          <td colspan="21"></td></tr>
+        <tr class="critical"><td>Sprint 11 — Multi-domain</td>
+          <td colspan="12"></td><td colspan="4" style="background:#d1d5db;border-radius:4px;text-align:center;font-size:11px;font-weight:600">W15-18</td>
+          <td colspan="14"></td></tr>
+
+        <!-- INDEPENDENT TRACKS -->
+        <tr><td>Sprint 8 — Long Châu</td>
+          <td colspan="8"></td><td colspan="4" style="background:#fbbf24;border-radius:4px;text-align:center;font-size:11px;font-weight:600">W11-14 (gated)</td>
+          <td colspan="18"></td></tr>
+        <tr><td>Sprint 12 — Polars</td>
+          <td colspan="16"></td><td colspan="3" style="background:#fbbf24;border-radius:4px;text-align:center;font-size:11px;font-weight:600">trigger</td>
+          <td colspan="11"></td></tr>
+      </tbody>
+    </table>
+
+    <div class="callout ok">
+      <strong>Critical Path Status:</strong> Sprint 2 Live 95% — code complete, sample-data acceptance smoke re-run PASS post sync (<code>run_77c58f1c12d848de</code>); true <code>live_mode=true</code> exit blocked on Finance Operator BI re-login (~5 phút). Production Hardening implementation DONE; remaining is SRE metrics load-test on a metrics-enabled cluster. Forward chain: SRE load-test → S6 Arch Board ack → Phase 4A (Postgres migration per D14, gate before Phase 4B) → Phase 4B–D (6w) → Sprint 11 (4w) = <strong>~16 tuần từ hôm nay</strong> (target: mid-September 2026 — on track).
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <!-- SECTION 3: CRITICAL PATH & DEPENDENCY GRAPH -->
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <section>
+    <h2>3. Critical Path &amp; Dependencies</h2>
+    <pre style="background:#1e293b;color:#e2e8f0;padding:20px;border-radius:14px;font-size:13px;overflow-x:auto;line-height:1.7">
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                        CRITICAL PATH (red border)                           │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+  ┌──────────────┐    ┌──────────────┐    ┌──────────────┐
+  │ Sprint 2 Live│───▶│  Production  │───▶│  Sprint 6    │
+  │  ⚡ ACTIVE   │    │  Hardening   │    │  Legacy      │
+  │  (2 weeks)   │    │  (2 weeks)   │    │  (2 weeks)   │
+  └──────────────┘    └──────────────┘    └──────┬───────┘
+                                                  │
+                              ┌────────────────────┼────────────────────┐
+                              ▼                    ▼                    │
+                      ┌──────────────┐    ┌──────────────┐             │
+                      │  Sprint 9    │    │  Phase 4A    │             │
+                      │  UAT Finance │    │  Schema      │             │
+                      │  (2 weeks)   │    │  (2 weeks)   │             │
+                      └──────────────┘    └──────┬───────┘             │
+                                                  ▼                    │
+                                          ┌──────────────┐             │
+                                          │  Phase 4B    │             │
+                                          │  Work Inbox  │             │
+                                          │  (2 weeks)   │             │
+                                          └──────┬───────┘             │
+                                                  ▼                    │
+                                          ┌──────────────┐             │
+                                          │  Phase 4C    │             │
+                                          │  Router      │             │
+                                          │  (2 weeks)   │             │
+                                          └──────┬───────┘             │
+                                                  ▼                    │
+                                          ┌──────────────┐             │
+                                          │  Phase 4D    │             │
+                                          │  Governance  │             │
+                                          │  (2 weeks)   │             │
+                                          └──────┬───────┘             │
+                                                  │                    │
+                              ┌────────────────────┘                    │
+                              ▼                                         │
+                      ┌──────────────┐                                  │
+                      │  Sprint 11   │◀─────────────────────────────────┘
+                      │  Multi-domain│       (also needs Sprint 10)
+                      │  (4 weeks)   │
+                      └──────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                     PARALLEL / GATED TRACKS                                  │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+  ┌──────────────┐         ┌──────────────┐
+  │  Sprint 10   │────────▶│  Sprint 11   │  (Sprint 10 feeds into 11)
+  │  Bank Recon  │         │  Multi-domain│
+  │  GATED: data │         └──────────────┘
+  └──────────────┘
+
+  ┌──────────────┐
+  │  Sprint 8    │  (independent — Long Châu BU requirements)
+  │  GATED: BU   │
+  └──────────────┘
+
+  ┌──────────────┐
+  │  Sprint 12   │  (independent — trigger-based, no dependency)
+  │  GATED: perf │
+  └──────────────┘
+    </pre>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <!-- SECTION 4: QUARTERLY MILESTONES -->
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <section>
+    <h2>4. Quarterly Milestones &amp; Checkpoints</h2>
+    <table>
+      <thead><tr><th>Date</th><th>Milestone</th><th>Gate Criteria</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td><strong>End May 2026</strong></td><td>Sprint 2 Live complete — FPTShop tax E2E works with real portals</td><td>Live fetch + reconcile + report for 1 month real data</td><td><span class="st st-active">95% DONE</span></td></tr>
+        <tr><td><strong>Mid Jun 2026</strong></td><td>Production Ready — Helm deployed, smoke tests pass, Sprint 6 done</td><td>Cluster healthy, no legacy deps, CI green</td><td><span class="st st-planned">PLANNED</span></td></tr>
+        <tr><td><strong>End Jun 2026</strong></td><td>UAT Sign-off — Finance team approves go-live</td><td>Sprint 9 exit criteria met, ≥95% accuracy</td><td><span class="st st-planned">PLANNED</span></td></tr>
+        <tr><td><strong>End Jul 2026</strong></td><td>Phase 4 halfway — Agent Schema + Work Inbox live</td><td>Contributions tracked, inbox API works</td><td><span class="st st-planned">PLANNED</span></td></tr>
+        <tr><td><strong>End Aug 2026</strong></td><td>Phase 4 complete — Full agent model operational</td><td>All 4 sub-sprints done, 47 tests pass</td><td><span class="st st-planned">PLANNED</span></td></tr>
+        <tr><td><strong>End Sep 2026</strong></td><td>Multi-domain live — ≥2 domains on platform</td><td>Sprint 10 + 11 done, portfolio view works</td><td><span class="st st-planned">PLANNED</span></td></tr>
+        <tr><td><strong>Q4 2026</strong></td><td>Scale — Long Châu onboarded, Polars if needed</td><td>Sprint 8 + 12 (trigger-based)</td><td><span class="st st-gated">GATED</span></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <!-- SECTION 5: IMMEDIATE NEXT ACTIONS -->
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <section>
+    <h2>5. Immediate Next Actions (This Week)</h2>
+    <div class="callout">
+      <strong>📍 Current position (18/05/2026 17:50):</strong> Workspace đã fast-forward lên <code>origin/main</code>. AC1–AC6 sample acceptance smoke PASS với <code>run_77c58f1c12d848de</code>; CORS/JWT/notification tests PASS; Helm production render gate PASS với HPA/PDB/NetworkPolicy, resource requests/limits, và CORS theo <code>https://$PROD_HOST</code>. Local kind apply created HPA/PDB and scaled API/worker to minReplicas=2, but metrics-based load validation remains blocked because the cluster lacks <code>pods.metrics.k8s.io</code>. Sprint 2 Live vẫn ở 95% vì true live BI/e-invoice run cần Finance Operator re-login để tạo session <code>bi_report</code> hợp lệ trong SessionVault. D14 đã chốt: Phase 4A persistence phải migrate sang Postgres trước Phase 4B.
+    </div>
+    <table>
+      <thead><tr><th>#</th><th>Action</th><th>Owner</th><th>Deadline</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td><strong>Workspace sync to origin/main</strong> — includes merged <code>ma-finance-multi-agent</code> plus D8/D9/D10/D14 PM updates</td><td>Platform Engineer</td><td>18/05/2026</td><td><span class="st st-done">DONE</span></td></tr>
+        <tr><td>2</td><td><strong>Re-login BI session</strong> — session expired sau 8h, user login lại qua Sessions UI → retry live E2E với BI download</td><td>Finance Operator</td><td>18/05/2026</td><td><span class="st st-planned">TODO</span></td></tr>
+        <tr><td>3</td><td><strong>Verify CQT MTT với date range ngắn</strong> — test 1-3 ngày để xác nhận MTT endpoint hoạt động khi portal không overload</td><td>Platform Engineer</td><td>18/05/2026</td><td><span class="st st-planned">TODO</span></td></tr>
+        <tr><td>4</td><td><strong>Full E2E run: live_mode=true</strong> — sau khi BI re-login: CQT HDDT + BI → transform → reconcile → 3 reports → approval gate → DONE. Sample AC1–AC6 smoke đã PASS; chưa thay thế live portal evidence.</td><td>Platform Engineer</td><td>19/05/2026</td><td><span class="st st-active">BLOCKED BY BI SESSION</span></td></tr>
+        <tr><td>5</td><td><strong>SRE validate production hardening</strong> — code/render/local-kind apply gates pass; remaining work is cluster load-test for HPA/PDB thresholds with metrics API enabled and SRE sign-off.</td><td>SRE</td><td>22/05/2026</td><td><span class="st st-active">APPLY PASS · METRICS LOAD TEST TODO</span></td></tr>
+        <tr><td>6</td><td><strong>Get Sprint 6 approval</strong> from Architecture Board</td><td>Platform Architect</td><td>23/05/2026</td><td><span class="st st-done">DONE 2026-05-18</span></td></tr>
+        <tr><td>7</td><td><strong>Book UAT schedule</strong> với Finance team (Sprint 9 prep)</td><td>PM</td><td>23/05/2026</td><td><span class="st st-planned">TODO</span></td></tr>
+        <tr><td>8</td><td><strong>Request Long Châu BU</strong> confirm sample data + schemas (Sprint 8 gate)</td><td>PM</td><td>23/05/2026</td><td><span class="st st-planned">TODO</span></td></tr>
+        <tr><td>9</td><td><strong>D14 Postgres gate before Phase 4B</strong> — migrate Phase 4A accountable/audit persistence from SQLite-dev path to Postgres-backed contract tests. Plan: <code>docs/plans/phase-4a-postgres-migration-plan.html</code>; SDD: <code>docs/design/phase-4a-postgres-migration-sdd.html</code>. Implementation done; 18 contract tests (ACR1–ACR8) PASS against real Postgres; 48 existing SQLite tests still PASS.</td><td>Platform Arch + SRE</td><td>Before Phase 4B kickoff</td><td><span class="st st-active">IMPLEMENTED · awaiting CI on main + senior review</span></td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <!-- SECTION 5.5: RESOURCE ALLOCATION (added 2026-05-18 — D9 sign-off) -->
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <section>
+    <h2>5.5. Resource allocation 2026-05 → 2026-07 (D9 sign-off)</h2>
+    <p class="muted">Locked 2026-05-18 per PM decision D9. See <code>docs/plans/pm-action-board.html</code> for rationale.</p>
+    <table>
+      <thead>
+        <tr><th>Stream</th><th>Capacity</th><th>Duration</th><th>Covers</th><th>Trigger to re-balance</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>UX stream</strong></td>
+          <td>2 FE + 1 BE (dedicated)</td>
+          <td>9 weeks (2026-05-19 → 2026-07-21)</td>
+          <td>Sprint 13 → Sprint 14 → Sprint 15</td>
+          <td>None planned. UAT regression risk (R6) blocks any rebalance.</td>
+        </tr>
+        <tr>
+          <td><strong>Agent platform</strong></td>
+          <td>1 BE (separate from UX)</td>
+          <td>4-6 weeks once gates open</td>
+          <td>Phase 4A Postgres migration + Phase 4B prep (after D4 + D10/D14 conditions close)</td>
+          <td>D14 Postgres gate: Phase 4B cannot start until registry/contribution/policy/idempotency tests pass against real Postgres.</td>
+        </tr>
+        <tr>
+          <td><strong>S12 Polars</strong></td>
+          <td>0 (trigger-gated)</td>
+          <td>n/a until trigger fires</td>
+          <td>Foundation already scaffolded; only activate when data &gt; 500MB OR worker memory &gt; 80% in prod</td>
+          <td>SRE load-test (D2) reports memory pressure → pull 1 BE from UX stream onto S12.</td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="muted"><strong>Conflict rule:</strong> if D2 SRE load-test fires the S12 trigger AND Phase 4A is in-flight, S12 takes priority (production memory pressure is incident-grade); Phase 4A BE re-tasked to Polars, Phase 4A timeline slips by however long S12 runs.</p>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <!-- SECTION 6: HOW TO UPDATE THIS DOCUMENT -->
+  <!-- ═══════════════════════════════════════════════════════════════════ -->
+  <section>
+    <h2>6. Cách cập nhật document này</h2>
+    <ol>
+      <li><strong>Khi sprint hoàn thành:</strong> Đổi status badge sang <code>st-done</code>, progress → 100%, xóa blocker text</li>
+      <li><strong>Khi sprint bắt đầu:</strong> Đổi status sang <code>st-active</code>, cập nhật progress %, ghi next action</li>
+      <li><strong>Khi bị block:</strong> Đổi sang <code>st-blocked</code>, ghi rõ blocker + escalation owner</li>
+      <li><strong>Khi gate met:</strong> Đổi từ <code>st-gated</code> sang <code>st-planned</code> hoặc <code>st-active</code></li>
+      <li><strong>Weekly:</strong> Review section 5 (Next Actions), update deadlines</li>
+      <li><strong>Monthly:</strong> Review section 4 (Milestones), adjust Gantt nếu có delay</li>
+    </ol>
+    <p class="muted">File này là living document. Mỗi standup/weekly sync nên reference nó. Nếu timeline shift &gt; 1 tuần, cập nhật Gantt + thông báo stakeholders.</p>
+  </section>
+
+</main>
+</body>
+</html>

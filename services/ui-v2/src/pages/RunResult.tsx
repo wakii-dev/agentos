@@ -1,0 +1,83 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link, useParams } from "react-router-dom";
+import { api } from "@/lib/api";
+import { Card, PageHeader, Spinner, ErrorNote, Badge } from "@/components/ui";
+import { fmtDateTime, fmtBytes } from "@/lib/format";
+import { runStatusLabel } from "@/lib/labels";
+import { TrustReconciliation } from "@/components/trust/TrustReconciliation";
+import { TrustQuestions } from "@/components/trust/TrustQuestions";
+
+export function RunResultPage() {
+  const { id = "" } = useParams();
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["run", id],
+    queryFn: () => api.getRun(id),
+    // Poll khi đang chạy để cập nhật trạng thái.
+    refetchInterval: (q) => {
+      const st = (q.state.data?.status ?? "") as string;
+      return st === "running" || st === "queued" ? 4000 : false;
+    },
+  });
+
+  if (isLoading) return <Spinner />;
+  if (error || !data) return <ErrorNote message="Không tải được kết quả chạy." />;
+
+  const st = runStatusLabel(data.status);
+  const failed = data.status === "failed";
+
+  return (
+    <div>
+      <PageHeader
+        title={data.workflow_name || "Kết quả chạy"}
+        desc={`Bắt đầu ${fmtDateTime(data.started_at)}`}
+        actions={<Badge className={st.cls}>{st.text}</Badge>}
+      />
+
+      {failed && (
+        <div className="mb-4 rounded-xl bg-status-err-bg px-4 py-3 text-sm text-status-err" role="alert">
+          Lần chạy này bị lỗi{data.error ? `: ${data.error}` : "."} Chưa có kết quả tin cậy.
+        </div>
+      )}
+
+      {/* Trust surface — chỉ hiện phần có dữ liệu (component tự ẩn nếu không áp dụng). */}
+      <div className="mb-4 flex flex-col gap-4">
+        <TrustReconciliation runId={id} />
+        <TrustQuestions runId={id} />
+      </div>
+
+      {data.artifacts.length > 0 && (
+        <Card className="mb-4">
+          <h2 className="mb-3 font-semibold text-ink">Báo cáo</h2>
+          <ul className="flex flex-col gap-2">
+            {data.artifacts.map((a) => (
+              <li key={a.id} className="flex items-center justify-between text-sm">
+                <span className="text-ink">{a.name}</span>
+                <span className="text-xs text-muted">{a.content_type || ""}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-muted">Tải file từ chi tiết báo cáo (link ký sẵn qua API).</p>
+        </Card>
+      )}
+
+      {data.source_files.length > 0 && (
+        <Card className="mb-4">
+          <h2 className="mb-3 font-semibold text-ink">Dữ liệu nguồn</h2>
+          <ul className="flex flex-col gap-1.5 text-sm">
+            {data.source_files.map((f, i) => (
+              <li key={i} className="flex items-center justify-between">
+                <span className="text-ink">{f.name || "—"}</span>
+                <span className="text-xs text-muted">{fmtBytes(f.size_bytes)}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      <div className="mt-4">
+        <Link to="/runs" className="text-sm text-accent hover:underline">← Về lịch sử</Link>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,92 @@
+# Redis Sentinel Cluster — Per-Region Configuration
+# Each region runs an independent Redis Sentinel cluster for SSE pub/sub.
+# No cross-region Redis traffic (per ADR-0039).
+
+clusters:
+  - region: vn
+    sentinel:
+      masterName: agentops-vn
+      nodes:
+        - host: redis-sentinel-vn-0.agentops.svc.cluster.local
+          port: 26379
+        - host: redis-sentinel-vn-1.agentops.svc.cluster.local
+          port: 26379
+        - host: redis-sentinel-vn-2.agentops.svc.cluster.local
+          port: 26379
+      quorum: 2
+    master:
+      host: redis-vn-master.agentops.svc.cluster.local
+      port: 6379
+      maxMemory: "2gb"
+      maxMemoryPolicy: allkeys-lru
+    replicas: 2
+    persistence:
+      enabled: true
+      aofEnabled: true
+
+  - region: jp
+    sentinel:
+      masterName: agentops-jp
+      nodes:
+        - host: redis-sentinel-jp-0.agentops.svc.cluster.local
+          port: 26379
+        - host: redis-sentinel-jp-1.agentops.svc.cluster.local
+          port: 26379
+        - host: redis-sentinel-jp-2.agentops.svc.cluster.local
+          port: 26379
+      quorum: 2
+    master:
+      host: redis-jp-master.agentops.svc.cluster.local
+      port: 6379
+      maxMemory: "1gb"
+      maxMemoryPolicy: allkeys-lru
+    replicas: 2
+    persistence:
+      enabled: true
+      aofEnabled: true
+
+  - region: eu
+    sentinel:
+      masterName: agentops-eu
+      nodes:
+        - host: redis-sentinel-eu-0.agentops.svc.cluster.local
+          port: 26379
+        - host: redis-sentinel-eu-1.agentops.svc.cluster.local
+          port: 26379
+        - host: redis-sentinel-eu-2.agentops.svc.cluster.local
+          port: 26379
+      quorum: 2
+    master:
+      host: redis-eu-master.agentops.svc.cluster.local
+      port: 6379
+      maxMemory: "1gb"
+      maxMemoryPolicy: allkeys-lru
+    replicas: 2
+    persistence:
+      enabled: true
+      aofEnabled: true
+
+  - region: us
+    sentinel:
+      masterName: agentops-us
+      nodes:
+        - host: redis-sentinel-us-0.agentops.svc.cluster.local
+          port: 26379
+        - host: redis-sentinel-us-1.agentops.svc.cluster.local
+          port: 26379
+        - host: redis-sentinel-us-2.agentops.svc.cluster.local
+          port: 26379
+      quorum: 2
+    master:
+      host: redis-us-master.agentops.svc.cluster.local
+      port: 6379
+      maxMemory: "1gb"
+      maxMemoryPolicy: allkeys-lru
+    replicas: 2
+    persistence:
+      enabled: true
+      aofEnabled: true
+
+pubsub:
+  channelPrefix: "agentops:sse:"
+  messageRetentionSeconds: 300

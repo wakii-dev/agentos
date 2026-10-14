@@ -1,0 +1,29 @@
+# ATLAS Detection Rule: AML.T0044 — Full ML Model Access
+title: ATLAS T0044 - Model Weight / Artifact Access Attempt
+id: atlas-t0044-model-access
+status: production
+level: critical
+description: Detects attempts to access full model weights or fine-tuned artifacts
+references:
+  - https://atlas.mitre.org/techniques/AML.T0044
+logsource:
+  product: agentops
+  service: artifact_store
+detection:
+  selection:
+    event_type:
+      - "artifact.access.denied"
+      - "model.weights.access"
+    authorized: false
+  condition: selection
+fields:
+  - tenant_id
+  - caller_id
+  - artifact_path
+  - model_id
+  - reason
+falsepositives:
+  - Authorized model deployment pipelines (verify caller role)
+tags:
+  - atlas.t0044
+  - severity.critical

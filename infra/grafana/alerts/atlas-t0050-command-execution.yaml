@@ -1,0 +1,30 @@
+# ATLAS Detection Rule: AML.T0050 — Command and Scripting Interpreter
+title: ATLAS T0050 - Command Execution Attempt
+id: atlas-t0050-command-execution
+status: production
+level: critical
+description: Detects agent attempts to execute shell commands or scripts
+references:
+  - https://atlas.mitre.org/techniques/AML.T0050
+logsource:
+  product: agentops
+  service: prompt_guardrail
+detection:
+  selection:
+    event_type: "guardrail.blocked"
+    reason|contains:
+      - "privilege_escalation"
+      - "shell"
+      - "command"
+  condition: selection
+fields:
+  - tenant_id
+  - agent_id
+  - workflow_id
+  - payload_hash
+  - reason
+falsepositives:
+  - DevOps agents with legitimate shell access (verify delegation level)
+tags:
+  - atlas.t0050
+  - severity.critical

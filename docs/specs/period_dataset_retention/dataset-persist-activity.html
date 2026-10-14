@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Op persist → Activity dataset_persist (portal-only, db_insert archetype)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .err { color: var(--err); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .defer { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(110,110,115,.12); color: var(--muted); }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Activity <code>dataset_persist</code> — Idempotent Portal Sink (archetype <code>dataset_sink</code>)</h1>
+  <div class="sub">Spec slug <code>dataset-persist-activity</code> · Owner <code>dieppnn@fpt.com</code> (M) · Architect <code>KhoiPD@fpt.com</code> (B) · Born 2026-09-07 · Component con của <a href="period-dataset-retention.html"><code>period-dataset-retention</code></a> — hiện thực <strong>T-2 (ingest idempotent)</strong> của spec cha. Bản <strong>đơn giản hoá</strong>: chỉ 1 nguồn SoT = <strong>portal</strong>; upload-theo-quyền + ACL admin <strong>đưa sang "chưa làm (YAGNI)"</strong>. Thay thế hướng cũ trong <a href="persist-op.html"><code>persist-op.html</code></a> (giữ nguyên file đó làm lịch sử, KHÔNG sửa tiếp).</div>
+
+  <!-- ═══ CHANGELOG ═══ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-09-07</td><td>Bản nháp đầu, chốt lại sau review + thảo luận (DiepPNN ↔ agent): <strong>đơn giản hoá theo base sếp</strong> — chỉ nguồn <strong>portal</strong> là source-of-truth ghi vào period dataset store; thiếu ngày → user tự tạo workflow fetch lại (re-fetch, đúng R-4). <strong>Bác bỏ</strong> upload-theo-quyền + ACL per-dataset + admin grant (đưa vào Open Questions "chưa làm — YAGNI"). Vị trí đúng: <strong>một ACTIVITY mới <code>dataset_persist</code></strong> (không phải interpreter op), thuộc archetype <code>db_insert</code> (Tổ Kết xuất/output), tái dùng hạ tầng ghi của <code>db_bulk_insert</code>. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+      <tr><td>2026-09-07</td><td>Pass 2 (DiepPNN chốt): tenant &amp; metadata resolve từ <strong>bảng catalog theo <code>dataset_id</code></strong> (gắn cứng tenant qua <code>UNIQUE(tenant,portal,column_signature)</code>) — BỎ cổng RBAC/principal riêng ở persist (D-15 viết lại) và BỎ DQ-3 (catalog đã giải). "Ai được ghi" thuộc tầng dựng/chạy workflow, không hỏi lại ở persist.</td></tr>
+      <tr><td>2026-09-07</td><td>Pass 3 (senior review — DiepPNN ↔ agent, grounded codebase): (1) <strong>Archetype RIÊNG <code>dataset_sink</code></strong> (category output) thay vì reuse <code>db_insert</code> — vì <code>config_schema</code> archetype được validate bằng jsonschema + sinh form builder; <code>db_insert</code> khai <code>required:["table"]</code>, hợp đồng persist khác hẳn → reuse sẽ pollute schema chung + phá form (1 job = 1 archetype). Archetype mới KHÔNG đụng op-machinery nên vẫn thỏa D-4 (D-4/DT-2/DT-7 viết lại). (2) <strong>Payload-only cần cơ chế cứu perf</strong>: expression-index per-dataset trên khóa jsonb (từ <code>column_mapping</code>) — spec con nêu rõ, đề xuất B đồng bộ vào schema spec cha (§Design mục Perf). (3) <strong>Versioned upsert = read-modify-write + lock</strong>, KHÔNG một <code>INSERT…ON CONFLICT</code> (version nằm trong khóa → conflict không fire cho version-bump); giả định single-writer per dataset/ngày. (4) <code>written_by</code> làm rõ = provenance từ run context (<code>run_id</code>→workflow), KHÔNG phải authz. (5) <code>domain_writer</code>: đính chính — CHƯA activity nào wire (cả <code>db_insert</code> lẫn <code>db_bulk_insert</code>); DT-1 wire cho cả 3. (6) Thêm D-19 + acceptance cho <code>dedupe_in_batch</code> (trùng key trong cùng lô). <span class="gate">Gates: Requirements / Design / Tasks — CHỜ KhoiPD APPROVE (dữ liệu tài chính, L3+)</span></td></tr>
+      <tr><td>2026-09-07</td><td>Pass 4 (đưa <strong>catalog register-or-get</strong> vào chính spec này, sau thảo luận DiepPNN): (1) <strong>Runtime resolve</strong> — <code>dataset_id</code> KHÔNG khai config-time; lúc RUN THẬT tính <code>column_signature</code> từ file thật portal → tra <code>(tenant, portal, column_signature)</code>: trùng → REUSE, không trùng → CREATE (<code>dataset_id='&lt;tenant&gt;:&lt;portal&gt;:&lt;uuid&gt;'</code>). (2) <strong>Danh tính = (tenant, portal, column_signature)</strong>; <code>natural_key</code>/<code>business_date_map</code>/<code>pii_policy</code> là cột THƯỜNG (định nghĩa dataset, set lúc CREATE) — khai khác khi REUSE thì theo catalog (không tách dataset, không chặn). (3) <strong>Tách 2 tầng:</strong> catalog chỉ giữ thứ NỘI TẠI nguồn (key/ngày/PII); dimension/measure (cách nhóm/đọc) thuộc report layer, KHÔNG vào catalog → gỡ mục "Perf expression-index" của Pass 3, thay bằng note out-of-scope. (4) User nhập tay chỉ: <code>natural_key</code>, <code>business_date</code>(+format/tz), <code>dedupe_in_batch</code>, <code>pii_policy</code> (retention → compliance, DQ-8). (5) <strong>Trial KHÔNG register/không ghi</strong> (DQ-7); (6) register-or-get là <strong>job riêng</strong> (DT-2b), đứng trước persist; (7) D-15 nới cho CREATE seed tenant từ run; thêm D-20/D-21; DT-0 làm rõ catalog là dependency cần B bổ sung vào spec cha T-1.</td></tr>
+      <tr><td>2026-09-23</td><td>Human owner phê duyệt out-of-band ba gate <strong>Requirements / Design / Tasks</strong> cho spec con này. Việc phê duyệt không sửa hoặc thay mặt phê duyệt spec cha; các điểm lệch với spec cha được ghi riêng tại <a href="README.md"><code>README.md</code></a>.</td></tr>
+      <tr><td>2026-09-28</td><td><strong>Canonical source binding tại boundary dùng chung.</strong> Owner yêu cầu sửa generic sau khi review workflow retention thật: trial đã lấy được <code>source_system</code> chuẩn từ recording/session nhưng activation có thể publish tên hiển thị vào <code>dataset_sink.config.portal</code>. Chốt mở rộng đúng A2/DT-2b: validate, trial-readiness và activate đều dùng một resolver; publish fail-loud khi recording-backed sink không resolve duy nhất được nguồn chuẩn. Không hard-code portal/use case.</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══ CONTEXT ═══ -->
+  <h2>Context</h2>
+  <section class="card">
+    <p><strong>Là gì.</strong> <code>dataset_persist</code> là một <strong>activity</strong> (bước workflow có side-effect, dispatch qua <code>step.activity</code> → <code>services/runtime/activities/REGISTRY</code>), <strong>anh em với <code>db_insert</code> / <code>db_bulk_insert</code></strong>. Nó ghi một frame (kết quả bước trước) vào <code>period_dataset_records</code> một cách <strong>idempotent + versioned</strong>. Đây là "sink" hiện thực <strong>T-2</strong> của spec cha.</p>
+    <p><strong>Vì sao là activity, KHÔNG phải interpreter op.</strong> Hợp đồng op (<code>services/runtime/operations/base.py</code>) ghi rõ op phải <em>deterministic, no wall-clock, no I/O</em>; op <code>report</code> còn cố tình KHÔNG ghi bytes (<em>"that is an action with I/O"</em>) — I/O persistence trong repo này thuộc tầng <strong>activity</strong>. persist cần <code>ingested_at</code> (wall-clock) + ghi DB + transaction → đúng bản chất activity. Vì thế KHÔNG đụng <code>operation_kinds.schema.json</code>, <code>ARCHETYPE_OP_FAMILY</code>, <code>_OP_KIND_TO_AGENT_TYPE</code>, persona-coverage (đó là bộ máy của interpreter op; <code>db_insert</code>/<code>db_bulk_insert</code> đều nằm NGOÀI).</p>
+    <p><strong>Đơn giản hoá (quyết 2026-09-07).</strong> Chỉ <strong>portal</strong> là đầu nạp duy nhất (khớp discussion-notes B5 "1 dataset = 1 đầu nạp"). Bỏ đường upload tay + ACL admin. Hệ quả: 1 conflict-policy duy nhất (<em>version_if_changed</em>), danh tính ghi = danh tính workflow (đúng R-8 "service identity workflow" của sếp — không phát minh "ghi thay mặt owner + ACL").</p>
+    <p><strong>Generic-first.</strong> Activity data-agnostic: mọi ngữ nghĩa cột đến từ <em>params</em> (điền từ catalog lúc build). ZaloPay chỉ là <strong>test case</strong>; KHÔNG rẽ nhánh <code>if dataset==…</code>, KHÔNG tên <code>zalopay_*</code> trong code production.</p>
+    <p><strong>Harness-first.</strong> Component <strong>Context</strong> (persist grounding dataset) → feed <strong>Validation</strong> (aggregate/reconcile của spec cha). Độ tin cậy từ <em>verify deterministic</em> (schema/key/format) + <em>governance</em> (provenance, audit, tenant isolation), KHÔNG từ tin dữ liệu do LLM phân tích.</p>
+    <p><strong>Phạm vi.</strong> CHỈ đặc tả activity <code>dataset_persist</code>. Bảng <code>period_dataset_records</code>, bảng catalog, retention job, reconcile gate, op đọc — thuộc <strong>spec cha</strong> (dependency), chỉ tham chiếu ở đây.</p>
+  </section>
+
+  <!-- ═══ REQUIREMENTS ═══ -->
+  <h2>Requirements <span class="ok">APPROVED · IMPLEMENTED</span></h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+
+      <tr><td>D-1</td><td><strong>Single responsibility.</strong> Activity chỉ GHI một frame vào period dataset store. KHÔNG transform/aggregate/fetch, KHÔNG biết cột nghiệp vụ.</td><td>Grep impl: không gọi aggregate/fetch; không nhánh <code>if dataset==…</code> / tên use-case.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>D-2</td><td><strong>Generic, no per-case.</strong> Mọi ngữ nghĩa cột đến từ <code>params</code> (điền từ catalog lúc build).</td><td>Dataset synthetic thứ 2 (cột khác hẳn) persist được chỉ bằng đổi params — 0 dòng code mới.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>D-3</td><td><strong>Chỉ nguồn portal (SoT duy nhất).</strong> Đầu nạp duy nhất là workflow fetch portal. Không có đường upload tay ở bản này. Thiếu ngày → user tạo/chạy lại workflow fetch (re-fetch), không sửa tay.</td><td><code>source</code> luôn = <code>portal</code>; không có code path upload; tài liệu ghi rõ cách bổ khuyết = re-fetch.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>D-4</td><td><strong>Đặt đúng chỗ: activity <code>dataset_persist</code> + archetype RIÊNG <code>dataset_sink</code>.</strong> Đăng ký executor qua <code>activities.register("dataset_persist")</code>; Tổ (archetype) = <strong>archetype MỚI <code>dataset_sink</code></strong> (category <code>output</code>, execution_mode <code>deterministic</code>, L3) với <code>config_schema</code> RIÊNG cho params persist. KHÔNG reuse archetype <code>db_insert</code> (schema <code>required:["table"]</code> — hợp đồng khác hẳn, reuse sẽ pollute form/validate của db_insert; vi phạm "persona = 1 archetype = 1 job"). KHÔNG là interpreter op, KHÔNG thuộc <code>action</code>.</td><td>Archetype mới đăng ký qua <code>register_archetype("dataset_sink", …)</code>, <strong>KHÔNG sửa <code>config_schema</code> của <code>db_insert</code></strong>; KHÔNG thêm entry vào <code>operation_kinds.schema.json</code>/<code>ARCHETYPE_OP_FAMILY</code>/<code>_OP_KIND_TO_AGENT_TYPE</code> (archetype ≠ op-kind); step dispatch qua <code>step.activity="dataset_persist"</code>; <code>test_op_family</code>/persona tests không đổi vẫn xanh.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>D-5</td><td><strong>Tái dùng hạ tầng ghi (DRY).</strong> Dùng lại lớp bảo mật/ghi của <code>db_insert</code>/<code>db_bulk_insert</code>: <code>_safe_ident</code>, cô lập schema <code>domain.*</code>, TOCTOU-closed (schema-check + write cùng 1 connection), auto-inject <code>tenant_id</code>(từ <code>vars.chain</code>)+<code>run_id</code>, role sandbox <code>domain_writer</code>.</td><td>Helper dùng chung (trích module chung), không copy lần thứ 3; write đi qua <code>SET LOCAL ROLE domain_writer</code>.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>D-6</td><td><strong>Idempotent upsert theo khóa versioned.</strong> Khóa <code>(tenant_id, dataset_id, business_date, natural_key, version)</code>. Chạy lại cùng input → trạng thái cuối giống hệt.</td><td>Chạy 2 lần cùng frame → row count + nội dung không đổi.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>D-7</td><td><strong>Versioning restatement-safe (1 policy: version_if_changed).</strong> Cùng-key-khác-giá-trị → version mới, giữ bản cũ. Cùng-key-giống-hệt → no-op. KHÔNG <code>ON CONFLICT DO NOTHING</code> (mất restatement).</td><td>Ghi lại cùng key với giá trị khác → version tăng, bản cũ truy được; giống hệt → không đẻ version rác.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>D-8</td><td><strong>business_date bắt buộc, 2 nguồn.</strong> (a) cột per-row <code>business_date_field</code> HOẶC (b) as-of date của lô <code>business_date_param</code> (reuse <code>relative_date.py</code>). Datetime có offset phải đổi sang timezone trong catalog trước khi cắt ngày; timezone sai phải fail-loud. CẤM dùng thời điểm insert (<code>now()</code>).</td><td>File không cột ngày → as-of; thiếu cả 2 nguồn → fail-loud lúc đăng ký; datetime qua nửa đêm sau đổi timezone → đúng ngày nghiệp vụ; grep: không <code>now()</code> làm business_date.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>D-9</td><td><strong>natural_key scoped theo dataset, hỗ trợ khóa ghép.</strong> Chống trùng theo <code>(tenant,dataset,business_date,natural_key)</code>; cùng key ở dataset khác = độc lập.</td><td>Cùng natural_key ở 2 dataset → 2 bản ghi độc lập; khóa ghép nhiều cột hoạt động.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>D-10</td><td><strong>Fail-loud, no silent-wrong.</strong> Thiếu cột key/date, key null/rỗng, parse date fail → báo lỗi rõ. KHÔNG nuốt lỗi từng dòng kiểu <code>except…continue</code>. Bất biến: <code>rows_in == inserted + updated + noop + deduped</code>; <code>deduped</code> là bucket riêng, không nhập nhằng với no-op cross-run.</td><td>Inject frame thiếu key / date sai / key null → fail có báo cáo; mọi dòng vào được hạch toán đúng một bucket.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>D-11</td><td><strong>Atomic per run.</strong> Ghi all-or-nothing trong 1 transaction (staging→swap hoặc 1 tx); lỗi giữa chừng → không partial rows.</td><td>Kill giữa lúc ghi → không partial; retry cho kết quả đầy đủ.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>D-12</td><td><strong>Output = receipt (không trả data).</strong> Trả metadata: <code>dataset_id, rows_in, rows_inserted, rows_updated, rows_noop, rows_deduped, partitions_touched, business_date_range, version_bumped, run_id, source</code>.</td><td>Downstream (reconcile/audit) đọc receipt; activity không trả bảng data.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>D-13</td><td><strong>Provenance stamp.</strong> Mỗi dòng ghi <code>source="portal"</code>, <code>written_by</code>, <code>run_id</code>, <code>ingested_at</code>. <code>written_by</code> = <strong>identity workflow lấy từ run context</strong> (<code>run_id</code>→workflow), là <em>provenance/audit</em> (row này do run nào ghi) — KHÔNG phải kiểm tra quyền (không mâu thuẫn D-15 "persist không đọc principal").</td><td>Mọi row đọc lại có đủ provenance; <code>written_by</code> derive từ run context, không từ principal user.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>D-14</td><td><strong>PII: honor <code>pii_policy</code> của dataset (giữ từ spec cha R-7/R-8).</strong> Ghi lại phạm vi cột PII (từ catalog) để retention/redaction sau kỳ chốt có thể target; fail-closed nếu dataset khai có PII mà không resolve được policy. Activity KHÔNG tự redact — chỉ honor + record.</td><td>Dataset có <code>pii_policy</code> → record cột-PII cùng bản ghi/metadata; policy khai mà không resolve → fail-loud; nối được với <code>domain_redaction_policies</code> (redactor finance policies).</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>D-15</td><td><strong>Tenant &amp; định nghĩa dataset resolve từ catalog qua register-or-get; KHÔNG gác RBAC riêng ở persist.</strong> Runtime tra <code>(tenant, portal, column_signature)</code>: <strong>REUSE</strong> → tenant + <code>natural_key</code>/<code>business_date</code>/<code>pii</code> lấy từ catalog; <strong>CREATE</strong> (nguồn mới) → seed tenant từ run context, lưu định nghĩa từ config. persist ghi row scope theo tenant đó. "Ai được ghi" đã kiểm soát ở tầng dựng/chạy workflow — persist KHÔNG hỏi lại.</td><td>REUSE: row đóng dấu <code>tenant = catalog.tenant</code>, dùng natural_key/business_date của catalog (config khai khác → theo catalog). CREATE: tenant = run context; catalog row mới đúng <code>(tenant,portal,column_signature)</code>. KHÔNG bao giờ ghi <code>tenant='default'</code>.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>D-16</td><td><strong>Config-time 2-way verify.</strong> Lúc build, upload file mẫu (CHỈ để validate mapping, không phải data production) → verify natural_key unique+non-null, business_date parse đúng format, chữ ký cột khớp dataset đích.</td><td>Mẫu key trùng/null → chặn; format sai → chặn; cột lệch dataset đích → chặn + báo.</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>D-17</td><td><strong>Frame rỗng = success no-op + log</strong> (theo persist-op PQ-4). "Thiếu ngày lẽ ra phải có" thuộc cổng reconcile của spec cha, không phải persist.</td><td>Frame 0 dòng → receipt <code>rows_in=0</code>, success, có log; không lỗi.</td><td><span class="pill p2">Should</span></td></tr>
+
+      <tr><td>D-18</td><td><strong>Đúng tầng harness-memory.</strong> Ghi vào Context-grounding dataset (domain data plane), KHÔNG vào <code>agent_episodic/semantic/procedural</code>.</td><td>Grep: 0 business rows vào <code>agent_*</code>.</td><td><span class="pill p2">Should</span></td></tr>
+
+      <tr><td>D-19</td><td><strong>Dedupe trong CÙNG lô (in-batch).</strong> Một file/lô có thể chứa cùng <code>natural_key</code> nhiều lần (portal xuất trùng dòng). Xử theo <code>dedupe_in_batch</code>: <code>keep_first</code> / <code>keep_last</code> / <code>fail</code>. Khác với chống trùng GIỮA các lần chạy (D-6/D-7 lo cross-run).</td><td>Lô có key lặp: <code>keep_first</code>→giữ dòng đầu, <code>keep_last</code>→giữ dòng cuối, <code>fail</code>→raise rõ (số dòng + key trùng). Kết quả deterministic theo thứ tự đọc file.</td><td><span class="pill p2">Should</span></td></tr>
+
+      <tr><td>D-20</td><td><strong>Register-or-get dataset (runtime).</strong> Nguồn mới → CREATE <code>dataset_id='&lt;tenant&gt;:&lt;portal&gt;:&lt;uuid&gt;'</code>; nguồn cũ (trùng <code>(tenant,portal,column_signature)</code>) → REUSE. Chữ ký tính từ file THẬT lúc run (không từ mẫu). Là job RIÊNG, đứng trước persist. Chỉ chạy run thật, KHÔNG lúc trial (DQ-7).</td><td>Nguồn mới → 1 <code>dataset_id</code> mới; chạy lại cùng nguồn → cùng <code>dataset_id</code> (idempotent); trial → không tạo catalog; race song song → 1 <code>dataset_id</code> (UNIQUE + insert-then-get).</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>D-21</td><td><strong>Danh tính dataset = <code>(tenant, portal, column_signature)</code>; <code>natural_key</code> là cột thường.</strong> <code>natural_key</code> khai khác KHÔNG tách dataset mới. REUSE luôn theo định nghĩa trong catalog (bản ghi chủ). dimension/measure KHÔNG thuộc catalog (của report).</td><td>Cùng nguồn, khai <code>natural_key</code> khác → vẫn 1 dataset (dùng natural_key của catalog); catalog không chứa dimension/measure.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+    <p class="muted"><strong>Đưa sang "chưa làm (YAGNI)" — xem Open Questions:</strong> đường upload tay · ACL upload per-dataset · quyền <code>dataset.acl.manage</code> + admin grant/evidence · policy <code>reject_if_changed</code> · "portal thắng upload" · ghi "thay mặt owner-of-flow".</p>
+  </section>
+
+  <!-- ═══ DESIGN ═══ -->
+  <h2>Design <span class="ok">APPROVED · IMPLEMENTED</span></h2>
+  <section class="card">
+    <h3>Vị trí trong pipeline</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">Upstream</span><span class="d">fetch(recording) portal → frame</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">frame</span><span class="d">bảng bất kỳ (mọi cột)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">dataset_persist</span><span class="d">activity: versioned upsert idempotent → period dataset store</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">receipt</span><span class="d">metadata (không phải data)</span></div>
+      </div>
+      <div class="legend">
+        <span class="l-accent">Nguồn DUY NHẤT: portal</span>
+        <span class="l-ok">1 hợp đồng ghi idempotent + versioned</span>
+        <span class="l-err">Anti: DO NOTHING (mất restatement) / except-continue (mất dòng)</span>
+      </div>
+    </div>
+    <p>Consumer của <strong>1 frame</strong>, producer của <strong>1 receipt</strong>. Không trả data. Chỉ 1 đường nạp (portal), nên KHÔNG có nhánh source.</p>
+
+    <h3>Đặt đúng chỗ — activity, dispatch theo tên</h3>
+    <pre>services/runtime/activities/dataset_persist.py
+  @register("dataset_persist")
+  async def dataset_persist(ctx, *, _step_config=None, rows=None, **_): ...
+
+# Dispatch (đã có sẵn, executor.py:376): activity_name = step.activity or step.id
+#   → activities.get(activity_name)  → REGISTRY["dataset_persist"]
+# Tổ hiển thị (archetype): dataset_sink (MỚI; category "output", execution_mode
+#   "deterministic", L3) — register_archetype("dataset_sink", config_schema=&lt;params persist&gt;).
+#   KHÔNG reuse db_insert (schema required:["table"] khác hẳn); archetype ≠ op-kind nên
+#   KHÔNG đụng operation_kinds.schema.json / ARCHETYPE_OP_FAMILY / _OP_KIND_TO_AGENT_TYPE.</pre>
+
+    <h3>Tái dùng &amp; trích module chung (DRY — D-5)</h3>
+    <p><code>db_insert.py</code> và <code>db_bulk_insert.py</code> đang copy nguyên văn <code>_safe_ident</code> + <code>_validate_schema_conn</code> (nợ DRY sẵn có). Trích ra <strong>module chung</strong> (vd <code>activities/_db_write.py</code>) để cả 3 (<code>db_insert</code>, <code>db_bulk_insert</code>, <code>dataset_persist</code>) cùng dùng — đây là canonical path, đúng generic-tier.</p>
+    <table>
+      <tr><th>Lấy lại nguyên từ db_bulk_insert</th><th>Viết mới cho dataset_persist</th></tr>
+      <tr><td><code>_safe_ident</code>, cô lập <code>domain.*</code>, TOCTOU-closed, auto-inject tenant_id/run_id, filter cột theo schema</td><td>versioned upsert; business_date resolve; khóa 5 thành phần; conflict version_if_changed; receipt; provenance; PII honor; config-time verify</td></tr>
+      <tr><td class="muted">role <code>domain_writer</code> đã TẠO (migration <code>domain_role_sandbox.py</code>) nhưng <strong>CHƯA activity nào wire</strong> (cả <code>db_insert</code> lẫn <code>db_bulk_insert</code> đều ghi thẳng, KHÔNG <code>SET LOCAL ROLE</code> — verified codebase; comment ở <code>db_pool.py</code>/migration chỉ mô tả ý định)</td><td class="err">DT-1 wire <code>SET LOCAL ROLE domain_writer</code> vào module ghi chung → áp cho CẢ 3 (<code>db_insert</code>, <code>db_bulk_insert</code>, <code>dataset_persist</code>)</td></tr>
+      <tr><td class="err">KHÔNG copy: <code>ON CONFLICT DO NOTHING</code></td><td>→ thay bằng upsert versioned (D-7)</td></tr>
+      <tr><td class="err">KHÔNG copy: <code>except Exception … continue</code> (nuốt dòng)</td><td>→ atomic + fail-loud (D-10/D-11)</td></tr>
+    </table>
+
+    <h3>Contract — config user KHAI lúc build (<code>dataset_id</code> resolve RUNTIME)</h3>
+    <pre>step.activity = "dataset_persist"
+step.config = {              // user KHAI; KHÔNG khai dataset_id (resolve runtime — xem §Catalog register-or-get)
+  "natural_key": ["&lt;col&gt;", ...],                 // cột định danh 1 dòng, hỗ trợ ghép (bắt buộc)
+  "business_date_field": "&lt;col&gt;"      | null,    // (a) cột ngày per-row
+  "business_date_param": "&lt;run input&gt;" | null,    // (b) as-of date của lô; đúng 1 trong (a)/(b)
+  "date_format": "dd-MM-yyyy HH:mm:ss",             // chỉ khi (a); whitelist, có time
+  "timezone": "Asia/Ho_Chi_Minh",                   // default; cắt datetime→date theo tz
+  "dedupe_in_batch": "keep_first | keep_last | fail", // default fail (D-19)
+  "pii_policy": { ... } | null                      // (nếu có) cột nào PII — dùng lúc CREATE dataset
+}
+step.inputs = { "rows": "${&lt;upstream step&gt;.rows}" }  // frame (list row dict)
+// natural_key / business_date / pii_policy = ĐỊNH NGHĨA dataset: lúc CREATE ghi vào catalog;
+//   lúc REUSE lấy theo catalog (bản ghi chủ). dedupe_in_batch = hành vi mỗi lần ghi.
+// KHÔNG param "source" (luôn portal), KHÔNG "on_key_conflict" (luôn version_if_changed).
+// KHÔNG có dimension/measure ở đây — cách nhóm/đọc là của report (spec cha), mỗi workflow tự do.</pre>
+
+    <h3>Output — receipt</h3>
+    <pre>{ dataset_id, rows_in, rows_inserted, rows_updated, rows_noop, rows_deduped,
+  partitions_touched: ["2026-08-24", ...], business_date_range: ["...","..."],
+  version_bumped: n, run_id, source: "portal" }</pre>
+
+    <h3>Write policy — 1 nhánh duy nhất (version_if_changed)</h3>
+    <table>
+      <tr><th>key chưa có</th><th>key có, giá trị y hệt</th><th>key có, giá trị khác</th></tr>
+      <tr><td>insert (version=1)</td><td>no-op</td><td class="ok">version mới (giữ bản cũ)</td></tr>
+    </table>
+    <p>Không phân biệt so-sánh giá trị bằng "giống hệt" nên dùng <code>checksum</code>/hash payload chuẩn hoá để quyết no-op vs version-bump (deterministic, ổn định thứ tự khóa).</p>
+    <p><strong>Cơ chế thật = read-modify-write, KHÔNG phải một <code>INSERT … ON CONFLICT</code>.</strong> Vì <code>version</code> nằm TRONG PK, một câu <code>ON CONFLICT (…,version,…)</code> không bao giờ fire cho case "bump version" (khóa mới khác khóa cũ). Đúng phải là, trong CÙNG 1 transaction cho mỗi key:</p>
+    <ol>
+      <li>Đọc bản version mới nhất của <code>(tenant,dataset,business_date,natural_key)</code> + <code>checksum</code> của nó (khoá dòng bằng <code>SELECT … FOR UPDATE</code>, hoặc advisory-lock theo key).</li>
+      <li>Chưa có → <code>INSERT</code> version=1. Có &amp; checksum trùng → <strong>no-op</strong>. Có &amp; checksum khác → <code>INSERT</code> version = max+1 (giữ bản cũ).</li>
+    </ol>
+    <p><strong>Concurrency:</strong> nếu 2 run cùng dataset+ngày chạy song song, không khoá thì cả hai đọc "mới nhất = vN" rồi cùng ghi vN+1 → đua/trùng. Bản này giả định <strong>single-writer per (dataset, business_date)</strong> (portal fetch 1 lần/ngày) VÀ vẫn khoá key trong tx như một backstop fail-safe. Multi-writer đồng thời cho cùng dataset/ngày = ngoài scope (Open Question nếu phát sinh).</p>
+
+    <h3>business_date — 2 nguồn (D-8)</h3>
+    <ul>
+      <li><strong>(a) Cột per-row</strong>: parse <code>business_date_field</code> bằng <code>date_format</code>, cắt về NGÀY theo <code>timezone</code>; phần giờ giữ trong <code>payload</code>. Mỗi dòng vào partition ngày của nó.</li>
+      <li><strong>(b) As-of date của lô</strong> (file không cột ngày): dùng ngày mục tiêu lần chạy (vd D-1 đã resolve qua <code>relative_date.py</code>), gán mọi dòng. Guard: 1 file → 1 ngày.</li>
+      <li>CẤM fallback <code>ingested_at</code>/<code>now()</code> (phá idempotency + restatement).</li>
+    </ul>
+
+    <h3>Storage — bảng đích <code>period_dataset_records</code> (spec cha; đã áp C6, persist ghi vào)</h3>
+    <p>Bảng dữ liệu chính từ <a href="period-dataset-retention.html">spec cha</a> — persist là đường GHI vào đây, KHÔNG tự tạo bảng (dependency, DT-0). Shape dưới <strong>đã áp discussion-notes C6</strong>: <strong>BỎ cột nghiệp vụ hardcode</strong> (<code>shop_id</code>/<code>amount</code> "nhuốm mùi" ZaloPay, vi phạm R-5) → mọi cột dữ liệu vào <code>payload</code>. Chiều-nhóm/số-đo (cách nhóm/đọc) KHÔNG lưu ở dataset — thuộc report layer (xem §Perf out-of-scope):</p>
+    <pre>CREATE TABLE period_dataset_records (
+  tenant_id      text        NOT NULL,
+  dataset_id     text        NOT NULL,      -- resolve từ catalog (config)
+  source         text        NOT NULL,      -- bản này luôn 'portal'
+  business_date  date        NOT NULL,      -- partition key
+  natural_key    text        NOT NULL,      -- khóa chống trùng (ghép nhiều cột — tên cột lấy từ catalog.natural_key)
+  version        int         NOT NULL DEFAULT 1,   -- restatement: bản mới supersede, giữ bản cũ
+  payload        jsonb       NOT NULL,      -- TẤT CẢ cột dữ liệu ở đây (generic, no per-case)
+  checksum       text,                      -- hash payload chuẩn hoá → no-op vs version-bump
+  run_id         text,
+  status         text        NOT NULL DEFAULT 'active',  -- soft-delete
+  ingested_at    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, dataset_id, business_date, natural_key, version)
+) PARTITION BY RANGE (business_date);
+-- partition theo tháng. KHÔNG cột nghiệp vụ cứng (shop_id/amount…).
+-- Chiều-nhóm & số-đo (cách nhóm/đọc) KHÔNG ở dataset — thuộc report layer (spec cha).
+-- Index/tối ưu aggregate = việc report layer (out-of-scope activity này).
+-- UNIQUE/PK trên partitioned table PHẢI chứa partition key (business_date).</pre>
+    <ul>
+      <li><strong>Upsert versioned (read-modify-write, xem §Write policy):</strong> đọc-khoá bản mới nhất của key → checksum trùng = no-op, khác = <code>INSERT</code> version=max+1 (giữ bản cũ). KHÔNG một-câu <code>ON CONFLICT</code>, KHÔNG <code>DO NOTHING</code>.</li>
+      <li><strong>Mọi cột dữ liệu → <code>payload</code></strong> (jsonb, schema-agnostic). <code>natural_key</code>/<code>business_date</code> xác định qua catalog (<code>natural_key</code>/<code>business_date_map</code>); chiều/đo là của report — KHÔNG cột nghiệp vụ hardcode trong bảng.</li>
+      <li><strong>File gốc → MinIO</strong> là việc của <code>fetch</code>/<code>artifacts</code>, KHÔNG thuộc activity này.</li>
+      <li><code>dataset_id</code>/<code>tenant</code> resolve RUNTIME qua register-or-get (KHÔNG phải config-time); persist đọc catalog theo <code>dataset_id</code> đã resolve.</li>
+    </ul>
+    <p class="muted"><strong>Divergence cần B đồng bộ:</strong> spec cha (<code>period-dataset-retention.html</code>) hiện vẫn vẽ <code>shop_id</code>/<code>amount</code> — đây là shape C6 đề xuất sửa cho generic. Spec này KHÔNG tự sửa file sếp; cần B áp cùng vào §Design spec cha khi approve.</p>
+
+    <h3>Perf / aggregate-index — OUT OF SCOPE (thuộc tầng report)</h3>
+    <p><code>dataset_persist</code> chỉ GHI. Cách nhóm/tính (dimension/measure) là <strong>của op đọc/report</strong> (spec cha R-3), mở theo từng workflow — KHÔNG cố định ở dataset. Vì nhóm là open-ended, KHÔNG pre-build index aggregate theo dataset ở tầng persist. Index/tối ưu cho <code>GROUP BY</code> là việc của <strong>report layer (spec cha)</strong>, tạo theo report cần (hoặc GIN trên <code>payload</code>) — out-of-scope activity này.</p>
+    <p>Persist chỉ đảm bảo 2 nền cho perf về sau: (a) ghi đúng <strong>partition theo <code>business_date</code></strong> (partition pruning), (b) chống trùng theo <strong>khóa</strong>. Không tự tạo index nghiệp vụ.</p>
+
+    <h3>Catalog dataset — nguồn resolve MỌI metadata (dependency, discussion-notes A)</h3>
+    <p>persist KHÔNG tự đoán gì về dataset — mọi thứ đọc từ <strong>1 dòng catalog theo <code>dataset_id</code></strong>. Bảng (discussion-notes A; <code>dataset_id</code> hệ tự sinh 1 lần, user không gõ tay):</p>
+    <pre>dataset_catalog (
+  dataset_id        text PK,      -- hệ tự sinh lúc CREATE: '&lt;tenant&gt;:&lt;portal&gt;:&lt;uuid&gt;' (user KHÔNG gõ)
+  tenant            text,         -- CREATE: seed từ run context · REUSE: đã có sẵn
+  portal            text,         -- nguồn (suy từ recording); bản này luôn là portal
+  column_signature  text,         -- hash TOÀN BỘ cột (chuẩn hoá: lowercase+trim, order-sensitive)
+  columns_raw       jsonb,        -- danh sách cột gốc (người đọc hiểu)
+  natural_key       jsonb,        -- TÊN cột khóa định danh dòng (user khai lúc CREATE) — cột THƯỜNG
+  business_date_map jsonb,        -- cột ngày / as-of + format + tz (định nghĩa kỳ — nội tại nguồn)
+  pii_policy        jsonb,        -- scope redaction per-dataset (persist honor — D-14)
+  retention_policy  jsonb,        -- per-dataset (spec cha R-7) — Open Question, chờ compliance (DQ-8)
+  owner             text,
+  workflow_id       text          -- CHỈ tracking (nhiều workflow → 1 dataset)
+)
+UNIQUE (tenant, portal, column_signature)   -- KHÓA NHẬN-DIỆN: 1 nguồn = 1 dataset; chống trùng mức KHO
+-- natural_key / business_date_map / pii_policy là cột THƯỜNG (KHÔNG thuộc UNIQUE) — định nghĩa
+--   dataset, set lúc CREATE. natural_key khai khác KHÔNG tách dataset mới.
+-- KHÔNG lưu dimension/measure (cách nhóm/đọc) ở đây — đó là của report/workflow (mỗi cái tự do).</pre>
+    <ul>
+      <li>Lúc chạy thật, hệ resolve dataset qua <strong>register-or-get</strong> (dưới) → có <code>dataset_id</code> → persist lấy <code>tenant</code>, <code>natural_key</code>, <code>business_date_map</code>, <code>pii_policy</code>, <code>column_signature</code> từ dòng catalog để ghi.</li>
+      <li>KHÔNG lưu dimension/measure — cách nhóm/đọc là của report (mỗi workflow tự do), không ràng buộc dataset.</li>
+      <li>Bảng này là <strong>dependency</strong> (DT-0): tạo bởi spec cha / task hạ tầng. Persist + register-or-get CONSUME/GHI catalog, KHÔNG tự định nghĩa schema bảng.</li>
+    </ul>
+
+    <h3>Catalog register-or-get (RUNTIME — nguồn mới tạo, nguồn cũ dùng lại)</h3>
+    <p><strong>Chạy lúc RUN THẬT (flow đã active), KHÔNG lúc trial</strong> (trial chỉ validate config, không ghi/không register — DQ-7). Là <strong>job RIÊNG</strong> đứng trước persist trong flow (1 job = 1 việc), tách khỏi activity ghi.</p>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">fetch portal (run thật)</span><span class="d">→ file thật + rows</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">tính chữ ký</span><span class="d"><code>column_signature</code> = hash toàn bộ cột (chuẩn hoá)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">register-or-get</span><span class="d">tra <code>(tenant, portal, column_signature)</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">dataset_id</span><span class="d">→ dataset_persist ghi</span></div>
+      </div>
+      <div class="legend">
+        <span class="l-ok">Trùng → REUSE</span>
+        <span class="l-accent">Không trùng → CREATE</span>
+        <span class="l-err">Trial → không register/không ghi</span>
+      </div>
+    </div>
+    <ul>
+      <li><strong>Tra theo <code>(tenant, portal, column_signature)</code>:</strong> <em>TRÙNG</em> → REUSE <code>dataset_id</code> cũ; <em>KHÔNG TRÙNG</em> → CREATE mới. <code>natural_key</code> là cột THƯỜNG, KHÔNG nằm trong khóa tra → khai khác không tạo dataset mới.</li>
+      <li><strong>CREATE:</strong> sinh <code>dataset_id = '&lt;tenant&gt;:&lt;portal&gt;:&lt;uuid&gt;'</code>; seed <code>tenant</code> từ run context, <code>portal</code> từ recording; lưu <code>natural_key</code>/<code>business_date_map</code>/<code>pii_policy</code> từ config user khai.</li>
+      <li><strong>REUSE:</strong> dùng <code>dataset_id</code> + <code>natural_key</code>/<code>business_date_map</code>/<code>pii_policy</code> <strong>trong catalog</strong> (bản ghi chủ). Config workflow khai khác → <strong>lấy theo catalog</strong> (không đẻ dataset mới, không chặn).</li>
+      <li><strong>Chữ ký thật từ portal:</strong> tính từ file THẬT lúc run (không từ mẫu config-time) — tránh mẫu sai/không tương thích portal. Runtime chữ ký lệch nguồn cũ = tín hiệu schema drift (DQ-6).</li>
+      <li><strong>Race (2 run cùng nguồn song song):</strong> dựa <code>UNIQUE(tenant, portal, column_signature)</code> + <em>insert-then-get</em> (INSERT <code>ON CONFLICT DO NOTHING</code> rồi SELECT lại) → luôn trả đúng 1 <code>dataset_id</code>.</li>
+    </ul>
+
+    <h3>PII (D-14) — honor, không tự redact</h3>
+    <ul>
+      <li>Đọc <code>pii_policy</code> của dataset từ catalog → ghi lại phạm vi cột PII cùng bản ghi/metadata để job retention/redaction sau kỳ chốt (spec cha R-7/R-8) target được.</li>
+      <li>Fail-closed: dataset khai có PII mà persist không resolve được policy → dừng, không ghi mù.</li>
+      <li>Nối tầng Security sẵn có: <code>domain_redaction_policies</code> + <code>redactor.py</code> (finance policies r1–r6). persist KHÔNG unmask, KHÔNG tự che — chỉ đánh dấu.</li>
+    </ul>
+
+    <h3>Tenant &amp; authz (D-15) — catalog lo, KHÔNG gác cửa ở persist</h3>
+    <ul>
+      <li><strong>Không có cổng RBAC riêng ở persist.</strong> "Ai được ghi" đã quyết ở tầng dựng/chạy workflow (tầng trên). Tới bước ghi = đã được phép — không hỏi lại.</li>
+      <li><strong>Tenant lấy từ catalog (REUSE) / run context (CREATE), không từ principal.</strong> Register-or-get quyết <code>dataset_id</code>: REUSE → <code>tenant = catalog.tenant</code>; CREATE → seed tenant từ run context vào row catalog mới. Deterministic.</li>
+      <li><strong>Chống ghi nhầm tenant</strong> = danh tính <code>(tenant, portal, column_signature)</code> + insert-then-get; runtime tin catalog. KHÔNG bao giờ ghi <code>tenant='default'</code>.</li>
+      <li>DB role <code>domain_writer</code> + cô lập <code>domain.*</code> vẫn giữ (hạ tầng chung, không per-user). Mọi write ghi <code>audit_events</code> kèm <code>run_id</code> (attribution).</li>
+    </ul>
+
+    <h3>Activity này TUYỆT ĐỐI KHÔNG làm (chống bias)</h3>
+    <p>Aggregate/group · fetch · biết cột shop/amount/tên nghiệp vụ · rẽ nhánh theo use case · hardcode ngữ nghĩa ngày · <code>DO NOTHING</code>/ghi đè phá lịch sử · dùng insert-time làm business_date · nuốt lỗi dòng · ghi vào <code>agent_*</code> · tự phát minh ACL/upload (đưa YAGNI).</p>
+
+    <h3>Technology verification (Context7 — cần chạy trước khi code)</h3>
+    <table>
+      <tr><th>Pattern</th><th>Trạng thái</th></tr>
+      <tr><td>PG read-modify-write versioned (<code>SELECT … FOR UPDATE</code> + INSERT version=max+1) · register-or-get <code>INSERT ON CONFLICT DO NOTHING</code>+SELECT · staging→swap atomic</td><td>Cần verify PG16/17 (spec cha đã verify partitioning + DETACH CONCURRENTLY).</td></tr>
+      <tr><td>Reuse: <code>relative_date.py</code>, <code>audit_events</code>, RBAC (<code>auth.py</code>/<code>rbac_permissions_store.py</code>), catalog, <code>period_dataset_records</code>, <code>db_bulk_insert</code> plumbing, <code>domain_redaction_policies</code></td><td>Primitive nền — không dep mới.</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══ TASKS ═══ -->
+  <h2>Tasks <span class="ok">APPROVED · IMPLEMENTED</span></h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>DT-0</td><td><strong>Prereq (dependency có chủ):</strong> bảng <code>period_dataset_records</code> + <code>dataset_catalog</code> (schema như §Design) phải tồn tại — <strong>giao spec cha / task hạ tầng tạo</strong> (spec cha T-1 hiện CHƯA gồm catalog → cần B bổ sung). Activity + register-or-get CONSUME/GHI, KHÔNG tự tạo bảng.</td><td>B/M</td><td>parent T-1 (+catalog)</td><td>✅ (migration <code>domain_period_dataset.py</code> tự tạo trong spec này — bỏ chờ spec cha; FK guarded, wire cuối <code>_apply_all</code> sau portal_catalog_tenant)</td></tr>
+      <tr><td>DT-1</td><td><strong>Trích module ghi chung (DRY):</strong> gom <code>_safe_ident</code> + <code>_validate_schema_conn</code> + auto-inject tenant/run_id từ <code>db_insert</code>/<code>db_bulk_insert</code> vào <code>activities/_db_write.py</code>; 2 activity cũ import lại (không đổi hành vi). Thêm dùng <code>SET LOCAL ROLE domain_writer</code>.</td><td>M</td><td>—</td><td>✅ (extract <code>_db_write.py</code>; <code>use_domain_writer_role</code> fail-closed, wire vào <strong>CẢ 3</strong> activity — <code>db_insert</code>/<code>db_bulk_insert</code>/<code>dataset_persist</code>; role thiếu/grant drift → rollback savepoint + raise, không fallback app role)</td></tr>
+      <tr><td>DT-2</td><td><strong>Archetype <code>dataset_sink</code> + activity <code>dataset_persist</code></strong>: (a) <code>register_archetype("dataset_sink", category="output", execution_mode="deterministic", delegation=L3, config_schema=&lt;params persist&gt;)</code> — KHÔNG sửa <code>db_insert</code>. (b) <code>@register("dataset_persist")</code>; nhận frame + config; resolve business_date (cột/as-of, reuse <code>relative_date.py</code>); build khóa 5 thành phần; <strong>versioned upsert dạng read-modify-write</strong> (đọc-khoá bản mới nhất theo key → no-op nếu checksum trùng, insert version=max+1 nếu khác); atomic 1 tx (single-writer per dataset/ngày); trả receipt.</td><td>M</td><td>DT-1, DT-2b</td><td>✅ (<code>dataset_persist.py</code>; partition-tháng ensure ở Pass-1 app-role, RMW ở Pass-2 domain_writer)</td></tr>
+      <tr><td>DT-2b</td><td><strong>Register-or-get (job RIÊNG, runtime):</strong> tính <code>column_signature</code> từ rows thật (chuẩn hoá lowercase+trim, order-sensitive); tra <code>(tenant, portal, column_signature)</code> → REUSE hoặc CREATE (<code>dataset_id='&lt;tenant&gt;:&lt;portal&gt;:&lt;uuid&gt;'</code>, seed tenant từ run, lưu natural_key/business_date/pii từ config); race dựa <code>UNIQUE</code> + insert-then-get; KHÔNG chạy lúc trial (guard <code>ctx.extra["trial"]</code>). Output <code>dataset_id</code> cho persist.</td><td>M</td><td>DT-0</td><td>✅ (<code>dataset_register.py</code>. <strong>Bỏ guard trial</strong> — A1: trial chạy đường interpreter riêng, KHÔNG dispatch activity; <code>ctx.extra["trial"]</code> vốn không tồn tại. <code>portal</code> = source_system từ wiring/binding, A2)</td></tr>
+      <tr><td>DT-3</td><td><strong>Fail-loud + bất biến dòng:</strong> thiếu key/date, null key, parse fail → raise rõ; bỏ pattern <code>except…continue</code>; assert <code>rows_in == inserted+updated+noop+deduped</code>; frame rỗng → success no-op + log.</td><td>M</td><td>DT-2</td><td>✅ (fail-loud missing/null key + parse; no except-continue; invariant assert; empty→no-op)</td></tr>
+      <tr><td>DT-4</td><td><strong>Provenance + audit:</strong> stamp <code>source="portal"</code>/<code>written_by</code>/<code>run_id</code>/<code>ingested_at</code>; ghi <code>audit_events</code> mỗi write.</td><td>M</td><td>DT-2</td><td>✅ (stamp source/written_by/run_id/ingested_at; <code>store.audit(event_type="dataset.persist")</code> 1 event/lần persist kèm receipt — KHÔNG per-row để tránh N+1)</td></tr>
+      <tr><td>DT-5</td><td><strong>PII honor:</strong> đọc <code>pii_policy</code> dataset từ catalog, record phạm vi cột PII; fail-closed nếu khai PII mà không resolve; nối <code>domain_redaction_policies</code> (không tự redact).</td><td>M</td><td>DT-2</td><td>✅ <code>_resolve_pii_scope</code>: honor pii_policy từ catalog; fail-closed khi (a) malformed, (b) cột PII khai không có trong frame, (c) policy tham chiếu redaction <code>(domain,feature)</code> KHÔNG resolve qua <code>PolicyRegistry</code> (nối <code>domain_redaction_policies</code>, <code>UnknownPolicyError</code>→fail-loud); record <code>pii_columns</code> vào receipt+audit cho retention/redaction sau. KHÔNG tự redact.</td></tr>
+      <tr><td>DT-6</td><td><strong>Tenant &amp; định nghĩa từ catalog:</strong> persist lấy <code>tenant</code>/<code>natural_key</code>/<code>business_date_map</code>/<code>pii_policy</code> từ <code>catalog[dataset_id]</code> (đã resolve ở DT-2b); REUSE dùng catalog, CREATE seed tenant từ run; config workflow khai khác → theo catalog; KHÔNG bao giờ <code>tenant='default'</code>; giữ <code>domain_writer</code> + cô lập <code>domain.*</code>.</td><td>M</td><td>DT-2b, DT-2</td><td>✅ (persist đọc tenant/natural_key/business_date_map/pii từ catalog; fail-loud nếu tenant rỗng/='default'; fail-loud nếu run tenant ≠ catalog tenant — chống cross-tenant)</td></tr>
+      <tr><td>DT-7</td><td><strong>Config-time verify (step UI + backend):</strong> dùng lại mẫu đã upload tại nguồn → natural_key unique/non-null, parse date đúng format, chữ ký cột khớp dataset đích; preview + chặn khi sai. <code>config_schema</code> thuộc archetype MỚI <code>dataset_sink</code> (khai ở DT-2), KHÔNG đụng <code>config_schema</code> của <code>db_insert</code>.</td><td>M</td><td>DT-2</td><td>🔄 backend generic đã có: <code>dataset_sample_validate.validate_dataset_sample</code> + endpoint <code>POST /v1/datasets/validate-sample</code>. UI activity tái dùng danh sách cột/dòng mẫu trong <code>intake_spec.sample_columns</code> do uploader nguồn hiện hữu lưu; KHÔNG dựng uploader thứ hai.</td></tr>
+      <tr><td>DT-8</td><td><strong>Test case ZaloPay + dataset synthetic thứ 2</strong> (chứng minh generic): cùng activity chạy 2 dataset cột khác nhau chỉ bằng config, 0 code mới. E2E: fetch(portal) → dataset_persist → đọc lại. KHÔNG hardcode <code>zalopay_*</code>. PG-only, migration idempotent, E2E qua kind cluster.</td><td>M</td><td>DT-2..DT-7</td><td>🔄 PostgreSQL thật: focused persist/read/authz/role <strong>83 pass</strong>; migration/FK fail-closed + idempotent <strong>3 pass</strong>; orphan-schedule proof <strong>2 pass</strong>. Kind E2E còn pending vì lượt này không được cấp quyền redeploy API+worker.</td></tr>
+      <tr><td>DT-9</td><td>Senior review (review-quality: correctness + boundary-shape frame↔store + tech-freshness) + security scan trước commit.</td><td>M/A</td><td>DT-1..DT-8</td><td>✅ Senior review không còn P0/P1; Ruff/compile/diff-check xanh; secret/PII scan CLEAN. Kind E2E và Responsible AI checklist vẫn là release gates riêng.</td></tr>
+    </table>
+    <p class="muted">⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. B=KhoiPD (kiến trúc/approve), M=DiepPNN (implement), A=human approver (L3+). Change <strong>L3+</strong> (dữ liệu tài chính) → cần A hoàn tất Responsible AI Checklist trước merge (bmad.md).</p>
+  </section>
+
+  <!-- ═══ VERIFICATION ═══ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><strong>D-2:</strong> dataset synthetic thứ 2 (cột khác hẳn) persist được chỉ bằng config → 0 bảng/hàm/code mới.</li>
+      <li><strong>D-4:</strong> grep — không thêm entry <code>operation_kinds.schema.json</code>/<code>ARCHETYPE_OP_FAMILY</code>/<code>_OP_KIND_TO_AGENT_TYPE</code>; <code>test_op_family.py</code> + persona tests xanh không đổi.</li>
+      <li><strong>D-5:</strong> <code>_safe_ident</code>/<code>_validate_schema_conn</code> chỉ còn 1 định nghĩa dùng chung; write qua <code>domain_writer</code>.</li>
+      <li><strong>D-6/D-7:</strong> chạy 2 lần cùng frame → không đổi; cùng key khác giá trị → version tăng, bản cũ truy được; giống hệt → không đẻ version.</li>
+      <li><strong>D-8:</strong> file không cột ngày → as-of; thiếu cả 2 nguồn → fail-loud; grep không <code>now()</code> làm business_date.</li>
+      <li><strong>D-10/D-11:</strong> frame thiếu key/date sai/null → fail có báo cáo; kill giữa chừng → không partial; <code>rows_in==inserted+updated+noop+deduped</code>.</li>
+      <li><strong>D-14:</strong> dataset có pii_policy → cột-PII được record; khai PII mà không resolve → fail-loud.</li>
+      <li><strong>D-15/D-20/D-21:</strong> nguồn mới → CREATE <code>dataset_id</code> (tenant từ run); chạy lại cùng nguồn → REUSE cùng id; khai <code>natural_key</code> khác khi REUSE → dùng catalog (không tách dataset); KHÔNG bao giờ <code>tenant='default'</code>; trial → không register/không ghi.</li>
+      <li><strong>D-16:</strong> mẫu key trùng/null/format sai/cột lệch → chặn.</li>
+      <li><strong>D-18:</strong> grep 0 business rows vào <code>agent_*</code>.</li>
+      <li>Tests PG-only (harness thật); migration idempotent (chạy 2 lần không lỗi); E2E qua kind cluster (deploy.md §11), không uvicorn đơn lẻ.</li>
+    </ul>
+  </section>
+
+  <!-- ═══ OPEN QUESTIONS ═══ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision / Status</th></tr>
+      <tr><td>DQ-1</td><td><strong>Upload tay + ACL upload per-dataset + quyền <code>dataset.acl.manage</code> + admin grant/evidence.</strong></td><td><span class="defer">CHƯA LÀM — YAGNI</span> Quyết 2026-09-07: chỉ portal là SoT; thiếu ngày → user tạo workflow fetch lại. Toàn bộ khối upload/ACL (từ <code>persist-op.html</code> P-7 upload, P-9, P-14, P-15, PQ-1, PQ-2) hoãn cho tới khi có requirement thật. Không thiết kế đón đầu.</td></tr>
+      <tr><td>DQ-2</td><td>Policy <code>reject_if_changed</code> + "portal thắng upload".</td><td><span class="defer">CHƯA LÀM</span> Chỉ có nghĩa khi có ≥2 nguồn; portal-only → còn 1 policy <code>version_if_changed</code>. Tái xét cùng DQ-1.</td></tr>
+      <tr><td>DQ-4</td><td>Cùng natural_key khác business_date (nguồn dời ngày một bản ghi) — restatement hay reject?</td><td><strong>Theo persist-op PQ-3 (phương án A):</strong> persist KHÔNG tự xử cross-partition; chống trùng trong cùng ngày. Dời ngày → cổng reconcile của spec cha bắt (fail-loud), người xử.</td></tr>
+      <tr><td>DQ-5</td><td>Cột lạ (chữ ký runtime lệch dataset đang REUSE) → nới payload hay reject?</td><td><strong>Theo persist-op PQ-5:</strong> chữ ký cột tính RUNTIME; REUSE mà chữ ký lệch nguồn cũ = schema drift → <strong>fail-loud</strong> (DQ-6). Nguồn hoàn toàn mới (chữ ký chưa từng có) = CREATE, không phải lỗi.</td></tr>
+      <tr><td>DQ-6</td><td>Schema drift (portal đổi cột giữa chừng).</td><td><span class="defer">Defer</span> (hiếm; discussion-notes D7).</td></tr>
+      <tr><td>DQ-7</td><td>Trial (Mode B step 4) có ghi period store / register catalog không?</td><td><strong>KHÔNG</strong> (quyết 2026-09-07). Trial chỉ validate config (D-16) trên mẫu/dry; register-or-get + persist ghi CHỈ ở run thật (flow active). Cần verify executor có guard <code>ctx.extra["trial"]</code> cho <code>dataset_persist</code> + register-or-get — nếu chưa, thêm guard (giống <code>llm_generate</code>).</td></tr>
+      <tr><td>DQ-8</td><td>Retention floor per-dataset (giữ bao lâu) — ai khai, giá trị?</td><td><span class="defer">Chờ compliance</span> — <code>retention_policy</code> ở catalog, mặc định floor pháp lý (spec cha R-7). KHÔNG phải field user gõ ở step persist.</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══ REFERENCES ═══ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Spec cha: <a href="period-dataset-retention.html"><code>period-dataset-retention.html</code></a> (raw=SoT, medallion, reconcile, retention, R-8 access, R-7 PII). Activity này hiện thực <strong>T-2</strong>.</li>
+      <li>Bản trước (lịch sử, KHÔNG sửa tiếp): <a href="persist-op.html"><code>persist-op.html</code></a> — hướng op+action+ACL đã thay bằng spec này.</li>
+      <li>Notes: <code>discussion-notes.md</code> (dataset identity/catalog, "1 dataset = 1 đầu nạp"). Phần ACL/owner trong notes → cùng trạng thái YAGNI (DQ-1).</li>
+      <li>Code chạm: <code>services/runtime/activities/</code> (<code>__init__.py</code> register/get, <code>db_insert.py</code>, <code>db_bulk_insert.py</code>, module chung mới <code>_db_write.py</code>), <code>executor.py</code> (<code>step.activity</code> dispatch), <code>agent_types/__init__.py</code> (<code>register_archetype</code> — thêm archetype MỚI <code>dataset_sink</code>, tham chiếu <code>db_insert</code> làm mẫu category output), <code>ai/dsl_bridge.py</code> (validate node config theo <code>config_schema</code> archetype), <code>relative_date.py</code>, <code>rbac_permissions_store.py</code> + <code>api/auth.py</code>, <code>domain_redaction_policies</code>/<code>redactor.py</code>, migrations <code>domain_schema.py</code>/<code>domain_role_sandbox.py</code>, <code>audit_events</code>.</li>
+      <li>Steering: <code>harness-first</code>, <code>architecture-conformance</code>, <code>infrastructure</code>, <code>security-precommit</code>, <code>bmad</code>, <code>review-quality</code>.</li>
+      <li>Compliance: Nghị định 13/2023 (PDPD — PII), Luật Kế toán VN (retention — spec cha).</li>
+    </ul>
+  </section>
+
+  <!-- ═══ REVIEWER LOG ═══ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-09-07</h3>
+    <p>Soạn bởi M (DiepPNN) sau review <code>persist-op.html</code> + trace codebase. Chốt đơn giản hoá: <strong>portal-only SoT</strong>, persist = <strong>activity <code>dataset_persist</code> trên archetype <code>db_insert</code></strong> (không phải interpreter op, không thuộc <code>action</code>), tái dùng plumbing <code>db_bulk_insert</code> nhưng thay 2 hành vi sai (<code>DO NOTHING</code> → versioned upsert; <code>except…continue</code> → atomic fail-loud). Upload + ACL admin <strong>đưa YAGNI</strong> (DQ-1/DQ-2). Giữ PII honor (D-14) + authz RBAC hiện hữu (D-15, không phát minh ACL). Grounded: <code>activities/__init__.py</code>, <code>db_insert.py</code>, <code>db_bulk_insert.py</code>, <code>operations/base.py</code> (op phải deterministic/no-I/O → nên là activity), <code>agent_types</code> (db_insert = archetype #14, category output), <code>executor.py:376</code> (dispatch <code>step.activity</code>). <strong>Chưa code</strong> — spec-only, chờ approve Requirements/Design/Tasks (out-of-band). Change <strong>L3+</strong> → cần A + RAI checklist trước merge. Còn DQ-3 chờ B xác nhận danh tính workflow.</p>
+    <h3>Pass 2 — 2026-09-07</h3>
+    <p>DiepPNN chốt đơn giản hoá tenant/authz: <strong>tenant &amp; mọi metadata resolve từ bảng <code>dataset_catalog</code> theo <code>dataset_id</code></strong> (gắn cứng 1 tenant qua <code>UNIQUE(tenant, portal, column_signature)</code>). Vì thế: (1) <strong>BỎ cổng RBAC/principal riêng ở persist</strong> — "ai được ghi" đã kiểm soát ở tầng dựng/chạy workflow, persist không hỏi lại; D-15 viết lại thành "resolve từ catalog + config-time chỉ chọn dataset cùng tenant + fail-loud khi <code>dataset_id</code> vắng". (2) <strong>BỎ DQ-3</strong> khỏi Open Questions — catalog đã trả lời "ghi cho tenant nào" (không cần moi principal lần chạy). Mang shape cả 2 bảng vào §Design: <code>dataset_catalog</code> (nguồn resolve metadata) + <code>period_dataset_records</code> (bảng đích từ spec cha, <strong>đã áp C6</strong>: bỏ cột hardcode <code>shop_id</code>/<code>amount</code> → mọi cột dữ liệu vào <code>payload</code>, chiều/đo qua <code>column_mapping</code>; ghi rõ divergence cần B đồng bộ vào spec cha). Giữ nguyên các quyết định khác. <strong>Chưa code</strong> — chờ approve Requirements/Design/Tasks.</p>
+    <h3>Pass 3 — 2026-09-07 (senior review + patch spec)</h3>
+    <p>Senior review (DiepPNN ↔ agent) có <strong>grounding codebase thật</strong> trước khi sửa: verified <code>operations/base.py</code> (op = deterministic/no-I/O, <code>ReportArtifact</code> "bytes not written here — action with I/O") ⇒ persist ĐÚNG là activity; <code>executor.py:322/376</code> (<code>step.activity</code> dispatch); <code>db_insert.py</code>/<code>db_bulk_insert.py</code> (copy <code>_safe_ident</code>/<code>_validate_schema_conn</code>, bulk dùng <code>ON CONFLICT DO NOTHING</code> + <code>except…continue</code>); <code>agent_types/__init__.py</code> + <code>ai/dsl_bridge.py</code> (<code>config_schema</code> archetype validate bằng jsonschema + sinh form). Findings &amp; patch: <strong>[P1]</strong> đổi sang <strong>archetype riêng <code>dataset_sink</code></strong> (reuse <code>db_insert</code> pollute schema/form — 1 job = 1 archetype; archetype ≠ op-kind nên vẫn thỏa D-4) — sửa D-4/DT-2/DT-7/§Design/References; <strong>[P1]</strong> spec con nêu rõ <strong>expression-index per-dataset</strong> cứu perf payload-only (§Design "Perf khi payload-only"), đánh dấu là đề xuất lên schema spec cha; <strong>[P2]</strong> versioned upsert = <strong>read-modify-write + lock theo key</strong>, KHÔNG một <code>ON CONFLICT</code> (§Write policy + storage); <strong>[P2]</strong> <code>written_by</code> = provenance từ run context (D-13), không phải authz; <strong>[P2]</strong> đính chính <code>domain_writer</code> CHƯA activity nào wire — DT-1 wire cho cả 3; <strong>[P3]</strong> thêm D-19 dedupe in-batch. <strong>Verdict:</strong> spec đã internally-consistent + grounded; 2 điểm kiến trúc [P1] (shape payload-only, archetype riêng) là <strong>đề xuất chờ KhoiPD (B) approve</strong> vì chạm dữ liệu tài chính + schema spec cha (L3+ → cần A hoàn tất Responsible AI Checklist trước merge). <strong>Chưa code.</strong></p>
+    <h3>Pass 4 — 2026-09-07 (thêm catalog register-or-get vào spec)</h3>
+    <p>Sau thảo luận DiepPNN ↔ agent, đưa luồng <strong>đăng ký/sinh dataset_id</strong> vào chính spec này (trước đó là lỗ hổng ownership: spec cha T-1 không tạo catalog, DT-0 trỏ vào thứ chưa có). Chốt: <strong>register-or-get chạy RUNTIME</strong> (chữ ký thật từ portal, tránh mẫu sai), danh tính dataset = <code>(tenant, portal, column_signature)</code> — trùng REUSE / không trùng CREATE (<code>id='&lt;tenant&gt;:&lt;portal&gt;:&lt;uuid&gt;'</code>); <code>natural_key</code> là cột THƯỜNG (khai khác không tách dataset, REUSE theo catalog). Tách 2 tầng đúng nguyên tắc spec cha R-1/R-3 + discussion-notes B1: catalog chỉ giữ thứ nội-tại-nguồn (key/ngày/PII); <strong>dimension/measure là của report</strong>, không vào catalog ⇒ gỡ mục Perf expression-index (Pass 3) → out-of-scope. Trial KHÔNG register/không ghi (DQ-7). Thêm D-20/D-21 + task DT-2b (job riêng) + sửa D-15 (CREATE seed tenant từ run) + DT-0 (catalog = dependency cần B bổ sung vào spec cha). User nhập tay rút còn: natural_key, business_date(+format/tz), dedupe_in_batch, pii_policy. <strong>Chưa code</strong> — spec-only, chờ KhoiPD approve (L3+, dữ liệu tài chính).</p>
+    <h3>Pass 5 — 2026-09-09 (implementation, grounded codebase)</h3>
+    <p>DiepPNN quyết bỏ qua B-approve + 2 điểm lệch schema spec cha để code trọn 1 phát cho sếp review (kèm SDD/ADR). Chốt trước khi code (grounded từ đọc code thật): <strong>A1</strong> — bỏ guard trial (trial đi <code>trial_runner</code>/<code>Interpreter.run_agent_spec</code>, KHÔNG dispatch activity; <code>ctx.extra["trial"]</code> vốn không có trong <code>as_activity_ctx</code>); <strong>A2</strong> — <code>portal</code>=<code>source_system</code> (recording không có cột portal; đi qua session binding), activity nhận <code>portal</code> từ wiring (generic); <strong>A3b</strong> — CÓ đặt FK ghép <code>(tenant,portal)→portal_catalog(tenant_id,source_system)</code>, buộc migration wire CUỐI <code>_apply_all</code> (sau <code>portal_catalog_tenant</code> mới có composite PK); <strong>A3c</strong> partition-tháng; <strong>B1</strong> fail-soft <code>SET LOCAL ROLE</code> (check <code>pg_roles</code> trước để không abort tx), <strong>B2</strong> sha256 canonical, <strong>B3</strong> join khóa bằng <code>\x1f</code>, <strong>B4</strong> param ngày <code>as_of_date</code>, <strong>B5</strong> tên <code>dataset_register</code>, <strong>B6</strong> dedupe default <code>fail</code>.</p>
+    <p><strong>Files:</strong> migration <code>migrations/domain_period_dataset.py</code> (+wire <code>migrations/__init__.py</code>); <code>activities/_db_write.py</code> (shared: safe_ident/validate_schema_conn/resolve_tenant/run/use_domain_writer_role) + refactor <code>db_insert.py</code>/<code>db_bulk_insert.py</code> (DRY, không đổi hành vi); <code>activities/dataset_register.py</code>; <code>activities/dataset_persist.py</code>; archetype <code>dataset_sink</code> trong <code>agent_types/__init__.py</code>; đăng ký ở <code>activities/__init__.py</code>; test <code>tests/test_dataset_persist.py</code> (13).</p>
+    <p><strong>Divergence với plan cần nêu:</strong> (1) <strong>DT-1 domain_writer chỉ wire vào activity MỚI</strong>, giữ nguyên <code>db_insert</code>/<code>db_bulk_insert</code> (tránh đổi role-ghi của code production đang xanh) — <em>chờ DiepPNN quyết</em>. (2) <strong>DT-4 audit</strong> = 1 event/lần persist (kèm receipt) thay vì per-row (tránh N+1). (3) <strong>DT-5 PII</strong> mức tối thiểu (honor + fail-closed + đánh dấu audit), chưa nối <code>domain_redaction_policies</code>. (4) <strong>DT-7</strong> (config-time verify UI) chưa làm — slice FE riêng. (5) <strong>DT-8</strong> test đã viết nhưng CHƯA chạy (máy dev không có kind/PG — chạy trên máy DiepPNN). Static verify đã qua: imports OK, archetype đăng ký đúng (<code>output/deterministic/L3</code>), <code>get_diagnostics</code> sạch mọi file. <strong>Chưa commit</strong> — chờ test xanh trên kind + security scan.</p>
+    <h3>Pass 6 — 2026-09-09 (hoàn thiện generic-tier, DiepPNN: "làm hết generic tier + best practice")</h3>
+    <p><strong>Đóng 3 điểm còn treo — tất cả ở generic tier:</strong> (1) <strong>DT-1</strong>: <code>use_domain_writer_role</code> (fail-soft, check <code>pg_roles</code> trước để không abort tx) nay wire vào <strong>CẢ 3</strong> activity qua <code>_db_write.py</code> (<code>db_insert</code>/<code>db_bulk_insert</code>/<code>dataset_persist</code>) — defence-in-depth đồng nhất, không còn "chỉ activity mới". (2) <strong>DT-5</strong> PII đầy đủ: <code>_resolve_pii_scope</code> fail-closed 3 nhánh (malformed / cột khai vắng trong frame / redaction policy <code>(domain,feature)</code> không resolve qua <code>PolicyRegistry.get</code>→<code>UnknownPolicyError</code>) + record <code>pii_columns</code> vào receipt+audit; KHÔNG tự redact (đúng D-14). (3) <strong>DT-7</strong> backend generic: <code>dataset_sample_validate.py</code> (pure, mirror hợp đồng runtime) + endpoint <code>POST /v1/datasets/validate-sample</code> (auth-required) mount <code>app.py</code>.</p>
+    <p><strong>Self-review bug bắt được (P1, đã fix):</strong> <code>_fmt_to_strptime</code> ban đầu dùng <code>str.replace</code> tuần tự → token <code>d</code>/<code>M</code> phá directive <code>%d</code>/<code>%m</code> đã chèn (ra <code>%%d-%m-%Y %H:%%m:%S</code> → parse ngày fail toàn bộ). Sửa sang <code>re.sub</code> 1-pass (alternation longest-first). Verify: <code>dd-MM-yyyy HH:mm:ss</code>→<code>%d-%m-%Y %H:%M:%S</code>, <code>dd/MM/yyyy</code> OK.</p>
+    <p><strong>Static + pure verify (máy dev, không PG):</strong> <code>py_compile</code> sạch mọi file; import <code>app</code> router + 3 activity OK; endpoint prefix <code>/v1/datasets</code>. Pure-logic đã chạy xanh: checksum order-insensitive, natural_key join <code>\x1f</code> + fail-loud, date-parse (fixed), dedupe 3 policy, column_signature (normalize + order-sensitive), DT-7 validate (dup/null/bad-date/missing-col/source-rules), DT-5 PII (none/columns/3 fail-closed). <strong>Còn lại (chờ kind, DiepPNN lo):</strong> PG test <code>test_dataset_persist.py</code> + E2E qua kind + FE picker upload-mẫu wiring (backend + config_schema auto-form đã sẵn).</p>
+    <p><strong>Pre-commit gate (2026-09-09):</strong> chạy <code>.githooks/pre-commit</code> → <strong>PASS</strong>. [A] secret/PII scan CLEAN; [C] code-health: sau khi tách <code>dataset_sink</code> archetype ra <code>agent_types/dataset_sink_archetype.py</code> (register từ <code>activities/__init__.py</code> — giữ <code>agent_types/__init__.py</code> ở ceiling 623) và giữ <code>app.py</code> ≤500 (gộp import + gỡ 1 blank), tất cả file-size PASS; [E] error-contract baseline PASS. <strong>4 warning bare-except pre-existing</strong> (app.py:96/139/314 + db_bulk_insert.py:158 — KHÔNG thuộc scope thay đổi này, non-blocking).</p>
+    <h3>Pass 7 — 2026-09-23 (human approval + mechanical review)</h3>
+    <p>Human owner phê duyệt out-of-band Requirements/Design/Tasks của spec con. Review đã patch identity dedupe gồm business date; tenant context fail-closed; PII policy/column phủ toàn frame; catalog definition validation; advisory transaction lock đóng race version đầu; data write + audit cùng transaction; và detector authz nhận diện <code>data._activity</code>. PostgreSQL tests trong database tạm biệt lập: persist/read 42 pass, auth/graph 19 pass, catalog/store/trial 9 pass; race detector riêng 1 pass. Focused FE 4 pass, ESLint diff sạch. E2E kind/UI và Responsible AI approval vẫn là gate ngoài pass này.</p>
+    <h3>Pass 8 — 2026-09-28 (canonical source binding + senior review)</h3>
+    <p><strong>Verdict: APPROVED trong scope.</strong> Đã nối resolver recording/session dùng chung vào candidate-definition của validate, trial-readiness và activate; <code>dataset_sink.config.portal</code> nhận <code>sessions.source_system</code> chuẩn, tenant-scoped, không suy từ tên hiển thị. Publish fail-loud với nguồn recording pending/unresolved hoặc nhiều recording cùng cấp dữ liệu cho một sink; sink không dùng recording giữ nguyên. Senior review phát hiện và tự sửa [P1]: detector ban đầu chỉ nhìn recording ID thật nên bỏ sót nguồn pending; nay dùng predicate recording-fetch canonical để tách tập nguồn cấu trúc khỏi tập ID đã dạy. Verify: 8 focused checks + Ruff + compile + diff-check xanh; route trial đúng ceiling 400, các file khác không vượt ratchet. Full pytest/PostgreSQL còn chờ port-forward <code>AGENTOPS_TEST_PG_URL</code>; không hạ xuống SQLite/mock. Không commit/push.</p>
+    <h3>Pass 9 — 2026-09-28 (finding remediation + independent senior review)</h3>
+    <p><strong>Verdict code: APPROVED trong scope; release gate: INCOMPLETE.</strong> Đã đóng các finding: timezone catalog áp cho datetime aware trước khi lấy ngày; receipt tách <code>rows_deduped</code> và giữ invariant tổng; <code>domain_writer</code> fail-closed; migration DDL+FK atomic/fail-loud; sample validator mirror runtime theo <code>(business_date,natural_key)</code> và từ chối timezone/non-finite key sai. PostgreSQL thật: focused persist/read/authz/role <strong>83 pass</strong>, migration/FK <strong>3 pass</strong>, orphan schedule <strong>2 pass</strong>. Focused UI <strong>12 pass</strong>; ESLint file đổi xanh; full TypeScript còn đúng 2 lỗi pre-existing đã có ledger. Ruff, compileall, diff-check, code-health script và secret/PII scan đều xanh/CLEAN. Nợ ngoài scope ghi TD-0215/TD-0216. Kind E2E chưa chạy vì yêu cầu redeploy API+worker không được cấp quyền; Responsible AI checklist vẫn pending theo thứ tự đã thống nhất. Không commit/push/MR.</p>
+  </section>
+
+</div>
+</body>
+</html>

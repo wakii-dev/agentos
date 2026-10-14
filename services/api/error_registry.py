@@ -1,0 +1,255 @@
+"""Domain-owner governed registry for canonical API errors."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import StrEnum
+
+from .error_models import ErrorCategory
+
+
+class ErrorDataClassification(StrEnum):
+    USER_SAFE = "user_safe"
+
+
+class SafeDetailPolicy(StrEnum):
+    CALLER_CLASSIFIED = "caller_classified"
+
+
+@dataclass(frozen=True)
+class ErrorDefinition:
+    code: str
+    slug: str
+    category: ErrorCategory
+    status: int
+    retryable: bool
+    title_vi: str
+    title_en: str
+    data_classification: ErrorDataClassification = ErrorDataClassification.USER_SAFE
+    safe_detail_policy: SafeDetailPolicy = SafeDetailPolicy.CALLER_CLASSIFIED
+
+    @property
+    def problem_type(self) -> str:
+        return f"/problems/{self.slug}"
+
+
+_DEFINITIONS = (
+    ErrorDefinition("VALIDATION_ERROR", "validation-error", ErrorCategory.VALIDATION, 422, False,
+                    "Thông tin chưa hợp lệ", "Invalid information"),
+    ErrorDefinition("INVALID_SCHEDULE", "invalid-schedule", ErrorCategory.VALIDATION, 422, False,
+                    "Lịch chạy chưa hợp lệ", "Invalid schedule"),
+    ErrorDefinition("INVALID_CRON_EXPRESSION", "invalid-cron-expression",
+                    ErrorCategory.VALIDATION, 422, False,
+                    "Biểu thức cron chưa hợp lệ", "Invalid cron expression"),
+    ErrorDefinition("WORKFLOW_CONTRACT_INVALID", "workflow-contract-invalid",
+                    ErrorCategory.WORKFLOW_CONTRACT, 422, False,
+                    "Quy trình chưa hoàn chỉnh", "Workflow is incomplete"),
+    # Team creation: analyze/upload validation codes
+    ErrorDefinition("UNSUPPORTED_FILE_FORMAT", "unsupported-file-format",
+                    ErrorCategory.VALIDATION, 400, False,
+                    "Định dạng file không được hỗ trợ", "Unsupported file format"),
+    ErrorDefinition("FILE_TOO_LARGE", "file-too-large", ErrorCategory.VALIDATION, 413, False,
+                    "File vượt quá kích thước tối đa", "File exceeds the maximum allowed size"),
+    ErrorDefinition("EMPTY_DOCUMENT", "empty-document", ErrorCategory.VALIDATION, 422, False,
+                    "Tài liệu không có nội dung đọc được", "Document has no readable content"),
+    ErrorDefinition("LLM_UNAVAILABLE", "llm-unavailable", ErrorCategory.DEPENDENCY, 503, True,
+                    "Dịch vụ AI tạm thời không phản hồi",
+                    "The AI service is temporarily unavailable"),
+    # TD-0044: async job-analyze failure modes. Surfaced via the ``analysis_failed`` SSE
+    # event as a canonical problem (persistent FE banner + trace id + resolution), NOT as an
+    # HTTP response — the analyze runs in the background after the request already returned.
+    # Both retryable: a timeout is transient, and an unclassified analyze crash is worth one
+    # more try before the user edits the input.
+    ErrorDefinition("ANALYSIS_TIMEOUT", "analysis-timeout", ErrorCategory.DEPENDENCY, 504, True,
+                    "Phân tích yêu cầu quá thời gian",
+                    "Requirement analysis timed out"),
+    ErrorDefinition("ANALYSIS_FAILED", "analysis-failed", ErrorCategory.DEPENDENCY, 503, True,
+                    "Không phân tích được yêu cầu",
+                    "Could not analyze the requirement"),
+    ErrorDefinition("PERMISSION_DENIED", "permission-denied", ErrorCategory.PERMISSION, 403, False,
+                    "Bạn không có quyền thực hiện thao tác này",
+                    "You do not have permission to perform this action"),
+    ErrorDefinition("CONFIGURATION_REQUIRED", "configuration-required",
+                    ErrorCategory.CONFIGURATION, 409, False,
+                    "Hệ thống chưa được cấu hình đầy đủ", "System configuration is incomplete"),
+    ErrorDefinition("DEPENDENCY_UNAVAILABLE", "dependency-unavailable", ErrorCategory.DEPENDENCY,
+                    503, True, "Dịch vụ phụ trợ tạm thời không phản hồi",
+                    "A dependency is temporarily unavailable"),
+    ErrorDefinition("RESOURCE_CONFLICT", "resource-conflict", ErrorCategory.CONFLICT, 409, False,
+                    "Dữ liệu đã thay đổi", "The resource has changed"),
+    ErrorDefinition("SOURCE_SYSTEM_MISMATCH", "source-system-mismatch", ErrorCategory.CONFLICT, 409, False,
+                    "Không thể kế thừa binding giữa hai cổng khác nhau",
+                    "Cannot inherit bindings across different portals"),
+    # Portal-catalog self-service (spec portal-catalog-self-service, R-4): add-new is
+    # insert-only. The login host already belongs to another catalogued portal → reject,
+    # never overwrite. The conflicting portal's display_name is baked into ``detail`` so
+    # the FE surfaces it directly (the canonical error parser reads ``detail``, not
+    # arbitrary RFC-9457 extensions).
+    ErrorDefinition("PORTAL_HOST_CONFLICT", "portal-host-conflict", ErrorCategory.CONFLICT, 409, False,
+                    "Cổng đăng nhập này đã tồn tại",
+                    "This login portal already exists"),
+    # Runtime operations: run start/cancel/session
+    ErrorDefinition("SESSION_EXPIRED", "session-expired", ErrorCategory.CONFLICT, 409, False,
+                    "Phiên đăng nhập đã hết hạn", "The login session has expired"),
+    # MR394 package 2B: the unknown-only sibling of SESSION_EXPIRED. Emitted when every
+    # blocking session outcome is ``unknown`` (pool/navigation/settle-cap/invalid policy /
+    # nothing captured) — the harness could not verify the login either way, so the run is
+    # refused rather than dispatched. ``retryable`` stays False because part of that set
+    # (invalid policy / unprobeable) needs configuration, not a retry; the authoritative
+    # per-session hint is ``session_outcomes[].recommended_action``.
+    ErrorDefinition("SESSION_NOT_READY", "session-not-ready", ErrorCategory.CONFLICT, 409, False,
+                    "Chưa xác minh được phiên đăng nhập",
+                    "The login session could not be verified"),
+    # MR394 follow-up (TD-0130): the trial state machine raises two faults that had NO
+    # HTTP identity, so if either ever escaped a route it became a bare 500 with no code a
+    # client could branch on. No production caller triggers them today (every writer of
+    # trial_status uses the clearing shape and is routed), which is exactly why they need a
+    # definition BEFORE one does.
+    ErrorDefinition("TRIAL_STATE_CONTRADICTORY", "trial-state-contradictory",
+                    ErrorCategory.CONFLICT, 409, False,
+                    "Yêu cầu ghi trạng thái chạy thử tự mâu thuẫn",
+                    "The trial state write is self-contradictory"),
+    ErrorDefinition("TRIAL_STATE_MALFORMED", "trial-state-malformed",
+                    ErrorCategory.CONFLICT, 409, False,
+                    "Trạng thái chạy thử đã lưu bị sai định dạng",
+                    "The stored trial state is malformed"),
+    ErrorDefinition("SESSION_REQUIRED", "session-required", ErrorCategory.CONFIGURATION, 409, False,
+                    "Thiếu phiên đăng nhập cần thiết", "A required login session is missing"),
+    ErrorDefinition("SESSION_NOT_FOUND", "session-not-found", ErrorCategory.VALIDATION, 404, False,
+                    "Không tìm thấy phiên đăng nhập", "Login session not found"),
+    # MR394 package 2B (operation 4): the session-remediation contract. A revoke captures
+    # a durable pre-unbind snapshot behind an opaque id; these are the frozen refusal
+    # codes of that lifecycle. All of them are fail-CLOSED: the harness never guesses an
+    # owner, an actor or a target set.
+    ErrorDefinition("SESSION_REVOKE_FAILED", "session-revoke-failed", ErrorCategory.SYSTEM,
+                    500, True, "Không thu hồi được phiên đăng nhập",
+                    "The login session could not be revoked"),
+    # Legacy row without a non-blank actor/source, or an expected-but-unresolvable target
+    # set: raised BEFORE any mutation, so nothing is revoked on a guess.
+    ErrorDefinition("REMEDIATION_CONTEXT_MISSING", "remediation-context-missing",
+                    ErrorCategory.CONFLICT, 409, False,
+                    "Thiếu thông tin chủ sở hữu để xử lý phiên đăng nhập này",
+                    "This login session is missing the ownership context needed to repair it"),
+    ErrorDefinition("REMEDIATION_NOT_FOUND", "remediation-not-found", ErrorCategory.VALIDATION,
+                    404, False, "Không tìm thấy yêu cầu khôi phục phiên",
+                    "Session repair request not found"),
+    ErrorDefinition("REMEDIATION_FORBIDDEN", "remediation-forbidden", ErrorCategory.PERMISSION,
+                    403, False, "Bạn không có quyền với yêu cầu khôi phục phiên này",
+                    "You do not have permission for this session repair request"),
+    ErrorDefinition("REMEDIATION_EXPIRED", "remediation-expired", ErrorCategory.CONFLICT,
+                    410, False, "Yêu cầu khôi phục cũ không còn hoạt động",
+                    "Legacy session repair request is inactive"),
+    ErrorDefinition("REMEDIATION_ALREADY_APPLIED", "remediation-already-applied",
+                    ErrorCategory.CONFLICT, 409, False,
+                    "Yêu cầu khôi phục phiên đã được áp dụng",
+                    "The session repair request has already been applied"),
+    ErrorDefinition("REMEDIATION_STALE", "remediation-stale", ErrorCategory.CONFLICT, 409, False,
+                    "Danh sách liên kết đã thay đổi kể từ khi tạo yêu cầu",
+                    "The binding set changed after this repair request was created"),
+    ErrorDefinition("REMEDIATION_APPLY_FAILED", "remediation-apply-failed", ErrorCategory.SYSTEM,
+                    500, True, "Không áp dụng được yêu cầu khôi phục phiên",
+                    "The session repair could not be applied"),
+    ErrorDefinition("RUN_NOT_RUNNABLE", "run-not-runnable", ErrorCategory.WORKFLOW_CONTRACT, 422, False,
+                    "Quy trình chưa có bước chạy được", "The workflow has no executable steps"),
+    ErrorDefinition("RUN_NOT_FOUND", "run-not-found", ErrorCategory.VALIDATION, 404, False,
+                    "Không tìm thấy lượt chạy", "Run not found"),
+    ErrorDefinition("INVALID_DATE_RANGE", "invalid-date-range", ErrorCategory.VALIDATION, 422, False,
+                    "Khoảng thời gian không hợp lệ", "The date range is invalid"),
+    ErrorDefinition("CANCEL_INVALID_STATE", "cancel-invalid-state", ErrorCategory.CONFLICT, 409, False,
+                    "Không thể hủy lượt chạy ở trạng thái này", "The run cannot be cancelled in its current state"),
+    ErrorDefinition("INVALID_TIMEZONE", "invalid-timezone", ErrorCategory.VALIDATION, 422, False,
+                    "Múi giờ không hợp lệ", "The timezone is invalid"),
+    ErrorDefinition("SCHEDULE_CONFLICT", "schedule-conflict", ErrorCategory.CONFLICT, 409, False,
+                    "Quy trình đã có lịch chạy đang hoạt động", "The workflow already has an active schedule"),
+    # Authoring/catalog codes
+    ErrorDefinition("AGENT_NOT_FOUND", "agent-not-found", ErrorCategory.VALIDATION, 404, False,
+                    "Không tìm thấy agent", "Agent not found"),
+    ErrorDefinition("SPEC_NOT_FOUND", "spec-not-found", ErrorCategory.VALIDATION, 404, False,
+                    "Không tìm thấy đặc tả tác nhân", "Agent specification not found"),
+    ErrorDefinition("AGENT_NAME_INVALID", "agent-name-invalid", ErrorCategory.VALIDATION, 400, False,
+                    "Tên agent không hợp lệ", "Agent name is invalid"),
+    ErrorDefinition("AGENT_ARCHETYPE_UNKNOWN", "agent-archetype-unknown", ErrorCategory.VALIDATION, 400, False,
+                    "Loại agent không tồn tại", "Unknown agent archetype"),
+    ErrorDefinition("AGENT_CONFIG_INVALID", "agent-config-invalid", ErrorCategory.VALIDATION, 400, False,
+                    "Cấu hình agent không hợp lệ", "Agent configuration is invalid"),
+    ErrorDefinition("AGENT_DUPLICATE", "agent-duplicate", ErrorCategory.CONFLICT, 409, False,
+                    "Agent với tên này đã tồn tại", "An agent with this name already exists"),
+    ErrorDefinition("DRAFT_NOT_FOUND", "draft-not-found", ErrorCategory.VALIDATION, 404, False,
+                    "Không tìm thấy bản thảo", "Draft not found"),
+    ErrorDefinition("DRAFT_ALREADY_PUBLISHED", "draft-already-published", ErrorCategory.CONFLICT, 409, False,
+                    "Bản thảo đã được xuất bản", "Draft has already been published"),
+    ErrorDefinition("DRAFT_DSL_INVALID", "draft-dsl-invalid", ErrorCategory.VALIDATION, 422, False,
+                    "Định nghĩa quy trình chưa hợp lệ", "The workflow definition is invalid"),
+    ErrorDefinition("PROPOSAL_NOT_FOUND", "proposal-not-found", ErrorCategory.VALIDATION, 404, False,
+                    "Không tìm thấy đề xuất", "Proposal not found"),
+    ErrorDefinition("PROPOSAL_INVALID", "proposal-invalid", ErrorCategory.CONFLICT, 409, False,
+                    "Đề xuất không hợp lệ hoặc trùng ID", "The proposal is invalid or the ID already exists"),
+    ErrorDefinition("PROPOSAL_NOT_PENDING", "proposal-not-pending", ErrorCategory.CONFLICT, 409, False,
+                    "Đề xuất không còn ở trạng thái chờ duyệt", "The proposal is no longer pending"),
+    ErrorDefinition("PROPOSAL_NOT_OWNER", "proposal-not-owner", ErrorCategory.PERMISSION, 403, False,
+                    "Bạn không phải chủ sở hữu đề xuất này", "You are not the owner of this proposal"),
+    ErrorDefinition("WORKFLOW_NOT_FOUND", "workflow-not-found", ErrorCategory.VALIDATION, 404, False,
+                    "Không tìm thấy quy trình", "Workflow not found"),
+    ErrorDefinition("WORKFLOW_DUPLICATE", "workflow-duplicate", ErrorCategory.CONFLICT, 409, False,
+                    "Quy trình với tên này đã tồn tại", "A workflow with this name already exists"),
+    # Organization structure codes
+    ErrorDefinition("DEPARTMENT_EXISTS", "department-exists", ErrorCategory.CONFLICT, 409, False,
+                    "Đơn vị đã tồn tại", "Department already exists"),
+    ErrorDefinition("DEPARTMENT_NOT_FOUND", "department-not-found", ErrorCategory.VALIDATION, 404, False,
+                    "Không tìm thấy đơn vị", "Department not found"),
+    # Administration and integrations codes
+    ErrorDefinition("KEYCLOAK_UNAVAILABLE", "keycloak-unavailable", ErrorCategory.DEPENDENCY, 503, True,
+                    "Dịch vụ quản lý người dùng tạm thời không phản hồi",
+                    "The identity service is temporarily unavailable"),
+    ErrorDefinition("USER_NOT_FOUND", "user-not-found", ErrorCategory.VALIDATION, 404, False,
+                    "Không tìm thấy người dùng", "User not found"),
+    ErrorDefinition("USER_EXISTS", "user-exists", ErrorCategory.CONFLICT, 409, False,
+                    "Tên đăng nhập đã tồn tại", "The username already exists"),
+    ErrorDefinition("INVALID_EMAIL", "invalid-email", ErrorCategory.VALIDATION, 422, False,
+                    "Địa chỉ email không hợp lệ", "The email address is invalid"),
+    ErrorDefinition("INVALID_USERNAME", "invalid-username", ErrorCategory.VALIDATION, 422, False,
+                    "Tên đăng nhập không hợp lệ", "The username is invalid"),
+    ErrorDefinition("INVALID_ROLE", "invalid-role", ErrorCategory.VALIDATION, 422, False,
+                    "Vai trò không hợp lệ hoặc không tồn tại", "The role is invalid or does not exist"),
+    ErrorDefinition("INVALID_CHAIN", "invalid-chain", ErrorCategory.VALIDATION, 422, False,
+                    "Tenant không hợp lệ", "The tenant is invalid"),
+    ErrorDefinition("SELF_LOCKOUT", "self-lockout", ErrorCategory.CONFLICT, 409, False,
+                    "Không thể tự khóa quyền admin của mình", "Cannot remove admin access from yourself"),
+    ErrorDefinition("SELF_DISABLE", "self-disable", ErrorCategory.CONFLICT, 409, False,
+                    "Không thể tự vô hiệu hóa tài khoản của mình", "Cannot disable your own account"),
+    ErrorDefinition("TENANT_EXISTS", "tenant-exists", ErrorCategory.CONFLICT, 409, False,
+                    "Tenant với slug này đã tồn tại", "A tenant with this slug already exists"),
+    ErrorDefinition("TENANT_NOT_FOUND", "tenant-not-found", ErrorCategory.VALIDATION, 404, False,
+                    "Không tìm thấy tenant", "Tenant not found"),
+    ErrorDefinition("DOMAIN_EXISTS", "domain-exists", ErrorCategory.CONFLICT, 409, False,
+                    "Domain với slug này đã tồn tại", "A domain with this slug already exists"),
+    ErrorDefinition("DOMAIN_NOT_FOUND", "domain-not-found", ErrorCategory.VALIDATION, 404, False,
+                    "Không tìm thấy domain", "Domain not found"),
+    ErrorDefinition("PERMISSION_NOT_FOUND", "permission-not-found", ErrorCategory.VALIDATION, 404, False,
+                    "Không tìm thấy permission", "Permission not found"),
+    ErrorDefinition("UNKNOWN_FLAG", "unknown-flag", ErrorCategory.VALIDATION, 400, False,
+                    "Feature flag không tồn tại", "The feature flag does not exist"),
+    ErrorDefinition("UNKNOWN_ANALYZER_MODE", "unknown-analyzer-mode", ErrorCategory.VALIDATION, 400, False,
+                    "Chế độ analyzer không hợp lệ", "The analyzer mode is not valid"),
+    ErrorDefinition("POLICY_INVALID", "policy-invalid", ErrorCategory.VALIDATION, 422, False,
+                    "Giá trị policy không hợp lệ", "The policy values are invalid"),
+    ErrorDefinition("INTERNAL_ERROR", "internal-error", ErrorCategory.SYSTEM, 500, True,
+                    "Hệ thống không hoàn tất được yêu cầu",
+                    "The system could not complete the request"),
+)
+
+def build_error_registry(definitions: tuple[ErrorDefinition, ...]) -> dict[str, ErrorDefinition]:
+    registry = {item.code: item for item in definitions}
+    if len(registry) != len(definitions):
+        raise RuntimeError("duplicate error code in ERROR_REGISTRY")
+    return registry
+
+
+ERROR_REGISTRY = build_error_registry(_DEFINITIONS)
+
+
+def get_error_definition(code: str) -> ErrorDefinition:
+    try:
+        return ERROR_REGISTRY[code]
+    except KeyError as exc:
+        raise ValueError(f"unregistered error code: {code}") from exc

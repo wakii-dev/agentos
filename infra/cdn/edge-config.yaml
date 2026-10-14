@@ -1,0 +1,106 @@
+# CDN / Edge Caching Configuration — Multi-Region
+# Provider: Cloudflare (or compatible edge provider)
+# [DEFERRED-INFRA] Actual DNS + CDN setup requires account provisioning.
+
+provider: cloudflare
+
+zones:
+  - region: vn
+    domain: agentops.vn
+    origin: api.agentops.vn
+    edgeLocations:
+      - SGN  # Ho Chi Minh City
+      - HAN  # Hanoi
+    cacheRules:
+      - path: "/api/v1/templates/*"
+        ttl: 3600
+        cacheLevel: aggressive
+      - path: "/api/v1/docs/*"
+        ttl: 86400
+        cacheLevel: aggressive
+      - path: "/static/*"
+        ttl: 604800
+        cacheLevel: aggressive
+      - path: "/api/v1/runs/*"
+        ttl: 0
+        cacheLevel: bypass
+      - path: "/api/v1/sse/*"
+        ttl: 0
+        cacheLevel: bypass
+
+  - region: jp
+    domain: agentops.jp
+    origin: api.agentops.jp
+    edgeLocations:
+      - NRT  # Tokyo
+      - KIX  # Osaka
+    cacheRules:
+      - path: "/api/v1/templates/*"
+        ttl: 3600
+        cacheLevel: aggressive
+      - path: "/static/*"
+        ttl: 604800
+        cacheLevel: aggressive
+      - path: "/api/v1/runs/*"
+        ttl: 0
+        cacheLevel: bypass
+
+  - region: eu
+    domain: agentops.eu
+    origin: api.agentops.eu
+    edgeLocations:
+      - FRA  # Frankfurt
+      - AMS  # Amsterdam
+      - LHR  # London
+    cacheRules:
+      - path: "/api/v1/templates/*"
+        ttl: 3600
+        cacheLevel: aggressive
+      - path: "/static/*"
+        ttl: 604800
+        cacheLevel: aggressive
+      - path: "/api/v1/runs/*"
+        ttl: 0
+        cacheLevel: bypass
+
+  - region: us
+    domain: agentops.us
+    origin: api.agentops.us
+    edgeLocations:
+      - IAD  # Virginia
+      - SFO  # San Francisco
+    cacheRules:
+      - path: "/api/v1/templates/*"
+        ttl: 3600
+        cacheLevel: aggressive
+      - path: "/static/*"
+        ttl: 604800
+        cacheLevel: aggressive
+      - path: "/api/v1/runs/*"
+        ttl: 0
+        cacheLevel: bypass
+
+geoRouting:
+  enabled: true
+  defaultRegion: vn
+  rules:
+    - countries: ["VN", "KH", "LA", "MM", "TH"]
+      region: vn
+    - countries: ["JP", "KR", "TW", "HK", "SG", "MY", "PH", "ID", "AU", "NZ"]
+      region: jp
+    - countries: ["DE", "FR", "GB", "NL", "IT", "ES", "PL", "SE", "NO", "DK", "FI", "BE", "AT", "CH", "IE", "PT"]
+      region: eu
+    - countries: ["US", "CA", "MX", "BR", "AR", "CL", "CO"]
+      region: us
+
+security:
+  waf:
+    enabled: true
+    rulesets:
+      - owasp-core
+      - bot-management
+  ddosProtection: true
+  rateLimiting:
+    enabled: true
+    requestsPerSecond: 100
+    burstSize: 200

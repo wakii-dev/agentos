@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pillar 01 — Platform Foundation · HO AgentOps</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f7; --paper: #ffffff; --paper-2: #fafafb;
+    --ink: #1d1d1f; --ink-2: #2c2c2e; --muted: #6e6e73;
+    --line: #d2d2d7; --line-soft: #e5e5ea;
+    --accent: #007a78; --accent-soft: #eaf6f5;
+    --ok: #166534; --ok-bg: #dcfce7;
+    --warn: #92400e; --warn-bg: #fef3c7;
+    --err: #991b1b; --err-bg: #fee2e2;
+    --info: #1e40af; --info-bg: #dbeafe;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111113; --paper: #1c1c1e; --paper-2: #2c2c2e;
+      --ink: #f5f5f7; --ink-2: #e5e5e7; --muted: #98989d;
+      --line: #3a3a3c; --line-soft: #2c2c2e;
+      --accent: #00b3b0; --accent-soft: #0d2e2d;
+      --ok: #4ade80; --ok-bg: #052e16;
+      --warn: #fbbf24; --warn-bg: #451a03;
+      --err: #f87171; --err-bg: #450a0a;
+      --info: #60a5fa; --info-bg: #172554;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--ink);
+    font-family: var(--font); font-size: 16px; line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 56px 32px 96px; }
+  header.doc-head { margin-bottom: 48px; }
+  .eyebrow {
+    text-transform: uppercase; letter-spacing: 0.08em;
+    font-size: 12px; font-weight: 600; color: var(--accent); margin-bottom: 8px;
+  }
+  h1 { font-size: 44px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 16px; line-height: 1.1; }
+  .lede { font-size: 18px; color: var(--ink-2); max-width: 720px; margin: 0; }
+  .meta {
+    display: flex; flex-wrap: wrap; gap: 24px;
+    margin-top: 28px; padding-top: 20px;
+    border-top: 1px solid var(--line-soft);
+    font-size: 14px; color: var(--muted);
+  }
+  .meta strong { color: var(--ink); font-weight: 600; margin-right: 6px; }
+  section { margin-top: 56px; }
+  h2 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 8px;
+       display: flex; align-items: baseline; gap: 12px; }
+  h2 .num { color: var(--muted); font-weight: 500; font-size: 20px; }
+  h3 { font-size: 18px; font-weight: 600; margin: 28px 0 10px; }
+  h4 { font-size: 14px; font-weight: 600; margin: 20px 0 8px; color: var(--ink-2);
+       text-transform: uppercase; letter-spacing: 0.04em; }
+  p { margin: 0 0 12px; color: var(--ink-2); }
+  ul, ol { padding-left: 22px; margin: 0 0 14px; }
+  li { margin: 5px 0; color: var(--ink-2); }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code {
+    font-family: var(--font-mono); font-size: 13px;
+    background: var(--paper-2); padding: 2px 6px;
+    border-radius: 5px; border: 1px solid var(--line-soft); color: var(--ink);
+  }
+  .card { background: var(--paper); border: 1px solid var(--line-soft);
+          border-radius: 14px; padding: 22px 26px; margin: 14px 0; }
+  .card.accent { border-left: 3px solid var(--accent); }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0;
+          font-size: 13px; background: var(--paper);
+          border: 1px solid var(--line-soft); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 14px;
+           border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  th { background: var(--paper-2); font-weight: 600; font-size: 12px;
+       color: var(--ink); text-transform: uppercase; letter-spacing: 0.04em; }
+  tr:last-child td { border-bottom: none; }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px;
+          font-size: 12px; font-weight: 600; line-height: 1.6; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.err { background: var(--err-bg); color: var(--err); }
+  .pill.info { background: var(--info-bg); color: var(--info); }
+  .pill.muted { background: var(--paper-2); color: var(--muted); border: 1px solid var(--line-soft); }
+  hr { border: none; height: 1px; background: var(--line-soft); margin: 40px 0; }
+  .callout { background: var(--accent-soft); border-left: 3px solid var(--accent);
+             padding: 14px 18px; border-radius: 8px; margin: 18px 0; font-size: 14px; }
+  .callout strong { color: var(--accent); }
+  .footer { margin-top: 64px; padding-top: 24px;
+            border-top: 1px solid var(--line-soft); color: var(--muted); font-size: 13px; }
+  @media (max-width: 720px) {
+    h1 { font-size: 32px; }
+    .wrap { padding: 32px 20px 64px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="doc-head">
+  <div class="eyebrow">Pillar · 01</div>
+  <h1>Platform Foundation</h1>
+  <p class="lede">
+    Nền tảng chung của HO AgentOps — runtime base, authentication core, session vault, Postgres state store và 4 convention docs (FE/BE/API/UX). Pillar này không sản xuất feature business; nó định nghĩa <em>cách</em> mọi pillar khác xây dựng.
+  </p>
+  <div class="meta">
+    <div><strong>Owner:</strong> PM (placeholder)</div>
+    <div><strong>Status:</strong> <span class="pill ok">DONE + hardened</span></div>
+    <div><strong>Last reviewed:</strong> 2026-05-20</div>
+    <div><strong>Master roadmap:</strong> <a href="../master-roadmap.html">../master-roadmap.html</a></div>
+  </div>
+</header>
+
+<section id="scope">
+  <h2><span class="num">01</span> Scope</h2>
+  <p>
+    Pillar 01 sở hữu các Sprint nền tảng (S0, S1) đã ship platform skeleton: runtime base (FastAPI + Temporal workers), authentication core (JWT + RBAC scaffold), session vault (encrypted), Postgres state store (D14 migration), agent registry primitives. Pillar này cũng là <strong>home</strong> của <code>docs/conventions/</code> — 4 convention docs (FE/BE/API/UX) sẽ được lock ở W2.1 và là rule layer cho mọi PR đi qua CONFORMANCE GATE từ W2.2 trở đi.
+  </p>
+  <p>
+    Mọi cross-cutting infra change (auth, session, base middleware, observability bootstrap) đều ngụ vào pillar này thay vì pillar feature-side.
+  </p>
+</section>
+
+<section id="status">
+  <h2><span class="num">02</span> Status</h2>
+  <table>
+    <thead><tr><th>Sub-area</th><th>Coverage</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>Sprint 0 — Platform foundation</td>
+        <td>100%</td>
+        <td><span class="pill ok">DONE</span></td>
+      </tr>
+      <tr>
+        <td>Sprint 1 — MVP runtime base</td>
+        <td>100%</td>
+        <td><span class="pill ok">DONE</span></td>
+      </tr>
+      <tr>
+        <td>Phase 4A — Postgres migration (D14)</td>
+        <td>SDD locked, awaiting impl</td>
+        <td><span class="pill info">SDD-ready</span></td>
+      </tr>
+      <tr>
+        <td>RBAC core + auth.py</td>
+        <td>5 roles in production, FE drift flagged (ADR-0006)</td>
+        <td><span class="pill warn">Gap: FE↔BE role names</span></td>
+      </tr>
+      <tr>
+        <td>Conventions hub (<code>docs/conventions/</code>)</td>
+        <td>FE convention drafted (316 lines, uncommitted); BE/API/UX pending</td>
+        <td><span class="pill warn">Planned · W2.1</span></td>
+      </tr>
+    </tbody>
+  </table>
+  <p style="margin-top:16px"><strong>Overall:</strong> ~85% (platform shipped + hardened; conventions hub still pending W2.1).</p>
+</section>
+
+<section id="children">
+  <h2><span class="num">03</span> Child references</h2>
+  <p>Canonical link layer post-W3.1. Sprint/phase plans đã được <code>git mv</code> sang <code>docs/plans/_archive/</code> để preserve history; design SDDs vẫn ở <code>docs/design/</code> (untouched).</p>
+
+  <h3>Archived plans (S0 / S1 / S2L / Phase-4A)</h3>
+  <ul>
+    <li><code>docs/plans/_archive/sprints/sprint-00-architecture-board-multi-agent-workflow.html</code> — S0 architecture board plan</li>
+    <li><code>docs/plans/_archive/sprints/sprint-00-system-sprint-coverage-plan.html</code> — S0 system coverage</li>
+    <li><code>docs/plans/_archive/sprints/sprint-01-mvp-implementation-plan.html</code> — S1 MVP runtime base</li>
+    <li><code>docs/plans/_archive/sprints/sprint-02l-vault-postgres-migration-plan.html</code> — D14 Postgres state migration (in scope: vault + Postgres)</li>
+    <li><code>docs/plans/_archive/phase4/phase-4a-postgres-migration-plan.html</code> — Phase 4A Postgres migration</li>
+  </ul>
+
+  <h3>Active SDDs (foundation tier)</h3>
+  <ul>
+    <li><code>docs/design/sprint-00-platform-foundation-sdd.html</code></li>
+    <li><code>docs/design/sprint-00-system-sprint-architecture-sdd.html</code></li>
+    <li><code>docs/design/sprint-01-mvp-sdd.html</code></li>
+    <li><code>docs/design/ma-0-platform-foundation-sdd.html</code> — MA-0 runtime contract + 9 tables + observability standard (overlaps Pillar 04)</li>
+    <li><code>docs/design/phase-4a-postgres-migration-sdd.html</code></li>
+    <li><code>docs/design/phase-4a-agent-registry-sdd.html</code></li>
+  </ul>
+
+  <h3>Conventions (canonical rule layer)</h3>
+  <ul>
+    <li><code>docs/conventions/README.md</code> — hub index + ADR mapping</li>
+    <li><code>docs/conventions/frontend-architecture.md</code> — FE canonical rule</li>
+    <li><code>docs/conventions/backend-architecture.md</code> — BE pattern (W2.1 audit-based)</li>
+    <li><code>docs/conventions/api-contract.md</code> — API envelope + SSE (W2.1, consumes ADR-0005)</li>
+    <li><code>docs/conventions/ux-design-system.md</code> — tokens + motion (W2.1, consumes ADR-0003)</li>
+  </ul>
+
+  <h3>Code surfaces (in-tree)</h3>
+  <ul>
+    <li><code>services/api/auth.py</code> — RBAC core / 5-role inventory (source of truth per ADR-0006)</li>
+    <li><code>services/runtime/session_vault.py</code> — encrypted session vault</li>
+    <li><code>services/api/config.py</code> — pydantic-settings <code>AGENTOPS_*</code> env contract</li>
+    <li><code>services/runtime/store.py</code> + <code>services/runtime/migrations.py</code> — SQLite ↔ Postgres dialect dispatch</li>
+  </ul>
+</section>
+
+<section id="blocked-by">
+  <h2><span class="num">04</span> Blocked by</h2>
+  <table>
+    <thead><tr><th>Dep</th><th>Source pillar</th><th>Why it blocks</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>ADR-0005 SSE contract (gap)</td>
+        <td><a href="04-agent-runtime-and-governance.html">04 · Runtime</a></td>
+        <td>API contract convention không thể finalize cho đến khi BE SSE handlers ship + envelope shape được test thật.</td>
+      </tr>
+      <tr>
+        <td>ADR-0006 RBAC FE↔BE reconcile</td>
+        <td><a href="04-agent-runtime-and-governance.html">04 · Runtime</a> · <a href="03-frontend-and-ux.html">03 · FE/UX</a></td>
+        <td>Auth.py + RoleGuard FE phải hết drift để BE convention codify role naming rule.</td>
+      </tr>
+      <tr>
+        <td>CI enforcement gates active</td>
+        <td><a href="06-quality-and-assurance.html">06 · QA</a></td>
+        <td>Conventions chỉ có giá trị khi PR template + ESLint + tokens check chặn deviation. Gate planned W2.2.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="adrs">
+  <h2><span class="num">05</span> ADRs consumed</h2>
+  <p>Pillar 01 chưa "consume" ADR nào trực tiếp — tất cả 5 ADR W1.2 đều thuộc về Pillar 03/04/05/06 specifically. Pillar 01 sẽ <em>codify</em> các ADRs này trong 4 convention docs ở W2.1, đặc biệt:</p>
+  <ul>
+    <li><a href="../decisions/0002-approval-reason-schema.md">ADR-0002 Approval reason schema</a> → API contract convention (response envelope examples).</li>
+    <li><a href="../decisions/0003-theming-contract.md">ADR-0003 Theming contract</a> → UX design system convention (tokens, dark mode).</li>
+    <li><a href="../decisions/0004-telemetry-infrastructure.md">ADR-0004 Telemetry</a> → BE architecture convention (OTel bootstrap pattern).</li>
+    <li><a href="../decisions/0005-sse-contract.md">ADR-0005 SSE contract</a> → API contract convention (envelope, reconnect, heartbeat).</li>
+    <li><a href="../decisions/0006-rbac-matrix.md">ADR-0006 RBAC matrix</a> → BE architecture convention (auth.py pattern, role naming).</li>
+  </ul>
+  <p><em>Placeholder: Pillar 01–specific ADRs (ví dụ: convention freeze policy, naming rule) sẽ thêm sau khi 4 conventions lock.</em></p>
+</section>
+
+<div class="footer">
+  <p>← Back to <a href="../master-roadmap.html">Master Roadmap</a> · Source plan <code>docs/plans/roadmap-reset-master-plan.html</code> · Last reviewed 2026-05-20.</p>
+</div>
+
+</div>
+</body>
+</html>

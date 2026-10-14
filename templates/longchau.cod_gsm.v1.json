@@ -1,0 +1,122 @@
+{
+  "$schema": "https://ho-agentops/dsl/v1.json",
+  "id": "longchau.cod_gsm.v1",
+  "name": "Long Châu — Đối soát COD Xanh SM",
+  "description": "Đối soát COD giữa báo cáo GSM (qua email) và Bravo TK 1131003001. Phát hiện chênh lệch và hóa đơn lủng.",
+  "version": "1.0.0",
+  "domain": "longchau",
+  "owner_role": "longchau.accounting_lead",
+  "approver_role": "longchau.approver",
+  "inputs": [
+    {
+      "name": "tu_ngay",
+      "type": "date",
+      "format": "dd/MM/yyyy",
+      "required": true
+    },
+    {
+      "name": "den_ngay",
+      "type": "date",
+      "format": "dd/MM/yyyy",
+      "required": true
+    },
+    {
+      "name": "gsm_file",
+      "type": "file",
+      "accept": [".xlsx", ".zip"],
+      "required": false,
+      "description": "GSM partner COD report (from email attachment ZIP)"
+    },
+    {
+      "name": "bravo_113_file",
+      "type": "file",
+      "accept": [".xlsx"],
+      "required": false,
+      "description": "Bravo báo cáo chi tiết tiền đang chuyển TK 1131003001"
+    },
+    {
+      "name": "live_mode",
+      "type": "boolean",
+      "required": false,
+      "default": false
+    }
+  ],
+  "steps": [
+    {
+      "id": "fetch_gsm_email",
+      "type": "action",
+      "title": "Lấy file GSM từ email/sharepoint",
+      "activity": "longchau.cod_gsm.fetch_gsm_email",
+      "description": "TBD wiring — trigger from email v.phuongttm33@greensm.com, extract ZIP",
+      "guard": "live_mode == true",
+      "inputs": {"tu_ngay": "${tu_ngay}", "den_ngay": "${den_ngay}"},
+      "outputs": ["gsm_file"]
+    },
+    {
+      "id": "fetch_bravo_113",
+      "depends_on": ["fetch_gsm_email"],
+      "type": "action",
+      "title": "Tải Bravo TK 1131003001",
+      "activity": "longchau.cod_gsm.fetch_bravo_113",
+      "description": "TBD wiring — fetch from Bravo, filter còn số dư",
+      "guard": "live_mode == true",
+      "inputs": {"tu_ngay": "${tu_ngay}", "den_ngay": "${den_ngay}"},
+      "outputs": ["bravo_113_file"]
+    },
+    {
+      "id": "transform_gsm",
+      "depends_on": ["fetch_bravo_113"],
+      "type": "transform",
+      "title": "Xử lý file GSM — sheet Long Châu",
+      "activity": "longchau.cod_gsm.transform_gsm_email",
+      "description": "TBD wiring — extract Số vận đơn, RSA, tiền COD, Tình trạng",
+      "inputs": {"file": "${gsm_file}"},
+      "outputs": ["df_gsm"]
+    },
+    {
+      "id": "transform_bravo",
+      "depends_on": ["transform_gsm"],
+      "type": "transform",
+      "title": "Xử lý Bravo TK 1131003 — tạo PS, C/L, GN columns",
+      "activity": "longchau.cod_gsm.transform_bravo_113",
+      "description": "TBD wiring — remove headers, create derived columns (PS, GSM THANH TOÁN, C/L, GN, Note)",
+      "inputs": {"file": "${bravo_113_file}"},
+      "outputs": ["df_bravo"]
+    },
+    {
+      "id": "reconcile",
+      "depends_on": ["transform_bravo"],
+      "type": "reconcile",
+      "title": "Đối soát GSM vs Bravo 113",
+      "activity": "longchau.cod_gsm.reconcile",
+      "description": "TBD wiring — VLOOKUP matching by RSA across payment rounds",
+      "inputs": {"df_gsm": "${df_gsm}", "df_bravo": "${df_bravo}"},
+      "outputs": ["reconcile_result"]
+    },
+    {
+      "id": "detect",
+      "depends_on": ["reconcile"],
+      "type": "rules",
+      "title": "Phát hiện hóa đơn lủng và chênh lệch",
+      "activity": "longchau.cod_gsm.detect_discrepancies",
+      "description": "TBD wiring — detect missing sequence numbers and amount mismatches",
+      "inputs": {"df_gsm": "${df_gsm}", "df_bravo": "${df_bravo}"},
+      "outputs": ["discrepancy_result"]
+    },
+    {
+      "id": "report",
+      "depends_on": ["detect"],
+      "type": "report",
+      "title": "Xuất báo cáo COD GSM",
+      "activity": "longchau.cod_gsm.write_reports",
+      "description": "TBD wiring — write 1131003_GSM_ddMM.xlsx and chenhlech_ddmmyyyy.xlsx",
+      "inputs": {"reconcile_result": "${reconcile_result}", "discrepancy_result": "${discrepancy_result}"},
+      "outputs": ["artifacts"]
+    }
+  ],
+  "permissions": {
+    "run": ["longchau.accounting_lead", "longchau.operator"],
+    "approve": ["longchau.approver"],
+    "view": ["longchau.accounting_lead", "longchau.operator", "longchau.approver", "longchau.auditor"]
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "slug": "ecommerce",
+  "name": "Thương mại điện tử / E-commerce",
+  "vertical": "ecommerce",
+  "keywords": [
+    "đơn hàng", "order", "sàn", "marketplace", "shopee", "lazada", "tiki",
+    "tiktok shop", "ecommerce", "e-commerce", "thương mại điện tử", "tmđt",
+    "giỏ hàng", "cart", "vận đơn", "tracking", "khuyến mãi", "voucher",
+    "flash sale", "listing", "tồn kho online", "online store", "campaign"
+  ],
+  "owner_role": "ecommerce.lead",
+  "default_approver_role": "ecommerce.approver",
+  "nist": {
+    "name": "NIST AI RMF — E-commerce",
+    "mandatory_controls": [
+      "human_approval_above_threshold",
+      "audit_trail_immutable",
+      "pii_redaction_enforced",
+      "human_escalation_available"
+    ],
+    "delegation_max": "L3",
+    "confidence_threshold": 0.90,
+    "amount_threshold_vnd": 50000000,
+    "extra": {"price_change_review_required": true}
+  },
+  "redaction": [
+    {
+      "feature": "order_analysis",
+      "mask_identity": true,
+      "mask_sample_values": false,
+      "preserve_deidentified_amounts": true,
+      "extra": {"mask_customer_contact": true, "mask_shipping_address": true}
+    },
+    {
+      "feature": "campaign_review",
+      "mask_identity": true,
+      "mask_sample_values": false,
+      "preserve_deidentified_amounts": true,
+      "extra": {}
+    }
+  ],
+  "department": {
+    "slug": "ecommerce",
+    "name": "Thương mại điện tử",
+    "domain": "ecommerce",
+    "display_order": 70,
+    "icon": ""
+  },
+  "tenants": ["fptshop", "long_chau"],
+  "roles": ["ecommerce.lead", "ecommerce.operator", "ecommerce.approver", "ecommerce.auditor"],
+  "permission_grants": {
+    "inbox.read": ["ecommerce.lead", "ecommerce.operator", "ecommerce.approver", "ecommerce.auditor"],
+    "inbox.write": ["ecommerce.lead", "ecommerce.operator", "ecommerce.approver"],
+    "sse.run": ["ecommerce.lead", "ecommerce.operator", "ecommerce.approver", "ecommerce.auditor"],
+    "policy.read": ["ecommerce.lead", "ecommerce.approver", "ecommerce.auditor"],
+    "builder.publish": ["ecommerce.lead"],
+    "agent_type.review": ["ecommerce.approver"],
+    "domain_pack.review": ["ecommerce.approver"],
+    "cross_domain.run": ["ecommerce.lead", "ecommerce.operator", "ecommerce.approver"]
+  }
+}

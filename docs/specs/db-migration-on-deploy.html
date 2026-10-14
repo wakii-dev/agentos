@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Spec — DB migration tự động khi deploy (gated)</title>
+<style>
+  :root{
+    --bg:#fbfbfd; --fg:#1d1d1f; --muted:#6e6e73; --line:#e3e3e8; --card:#fff;
+    --accent:#0071e3; --ok:#1a7f37; --warn:#9a6700; --bad:#b42318; --code:#f5f5f7;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{ --bg:#000; --fg:#f5f5f7; --muted:#98989d; --line:#2a2a2e; --card:#1c1c1e;
+           --accent:#2997ff; --ok:#30d158; --warn:#ffd60a; --bad:#ff453a; --code:#161618; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+       -webkit-font-smoothing:antialiased}
+  .wrap{max-width:920px;margin:0 auto;padding:56px 24px 120px}
+  h1{font-size:38px;letter-spacing:-.02em;margin:0 0 6px;font-weight:680}
+  h2{font-size:24px;letter-spacing:-.01em;margin:48px 0 12px;font-weight:640;padding-top:18px;border-top:1px solid var(--line)}
+  h3{font-size:18px;margin:26px 0 8px;font-weight:620}
+  p,li{color:var(--fg)} .muted{color:var(--muted)}
+  .sub{color:var(--muted);font-size:17px;margin:0 0 8px}
+  code{background:var(--code);padding:2px 6px;border-radius:6px;font:13px/1.5 "SF Mono",ui-monospace,Menlo,Consolas,monospace}
+  pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:16px 18px;overflow:auto;
+      font:12.5px/1.55 "SF Mono",ui-monospace,Menlo,Consolas,monospace}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px;margin:14px 0}
+  table{border-collapse:collapse;width:100%;margin:10px 0;font-size:14.5px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:600}
+  .pill{display:inline-block;font-size:12px;font-weight:640;padding:3px 10px;border-radius:999px;border:1px solid var(--line)}
+  .ok{color:var(--ok)} .warn{color:var(--warn)} .bad{color:var(--bad)} .acc{color:var(--accent)}
+  .tag{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 7px;margin-right:6px}
+  ul{padding-left:22px} li{margin:5px 0}
+  .kbd{font:12px "SF Mono",monospace;background:var(--code);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:1px 6px}
+  hr{border:0;border-top:1px solid var(--line);margin:28px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>DB migration tự động khi deploy</h1>
+  <p class="sub">Một bước migrate <strong>gated</strong>, chạy <strong>một lần</strong>, <strong>trước</strong> khi app roll — đồng nhất schema mọi môi trường (ci / uat / prod). Cơ chế: <strong>Helm pre-upgrade hook Job</strong>.</p>
+  <p><span class="tag">slug: db-migration-on-deploy</span><span class="tag">owner: platform</span><span class="tag">target: ci → uat → prod</span></p>
+
+  <h2>Changelog</h2>
+  <div class="card">
+    <table>
+      <tr><th>Ngày</th><th>Thay đổi</th></tr>
+      <tr><td>2026-06-16</td><td>Spec khởi tạo + implement. Trigger: prod CI lỗi <code>UndefinedColumn: column "archetype" does not exist</code> — schema CI drift sau nhiều đợt refactor; migration không được apply tự động + gated khi deploy.</td></tr>
+    </table>
+  </div>
+
+  <h2>Context</h2>
+  <div class="card">
+    <p>App có tự gọi <code>migrations.apply()</code> ở mỗi pod boot (<code>PgStore.__init__</code> → store.py:184), nhưng cơ chế boot-time này <strong>không đáng tin</strong> để giữ schema đồng nhất:</p>
+    <ul>
+      <li><strong>Per-pod</strong>: api + N worker cùng chạy DDL; serialize bằng advisory lock <code>0x41474F50</code> nhưng <strong>không có timeout</strong> → một pod chết giữa migration để lại lock mồ côi là cả cụm kẹt (đúng sự cố đã gặp).</li>
+      <li><strong>Không gated</strong>: pipeline / <code>helm upgrade</code> báo SUCCESS dù schema chưa lên → app roll lên schema lệch → <code>UndefinedColumn</code> lúc runtime.</li>
+      <li><strong>Không versioned</strong>: không biết env nào ở version nào → drift ẩn cho tới khi nổ.</li>
+      <li><strong>Phân mảnh</strong>: phase 4 chạy trong <code>PgStore.__init__</code>, phase 4c + phase 3 chạy trong <code>app.py</code> lifespan, seed chạy ở <code>seed_db.py</code> initContainer — nhiều đường, dễ lệch giữa các môi trường.</li>
+    </ul>
+    <p>Công ty deploy bằng <code>helm upgrade --install agentops-api frt/python-v3</code> (oneclick-v4), namespace <code>ho-agentops</code>, image <code>harbor.frt.vn/frt/agentops-api:ci-NNNN</code>.</p>
+  </div>
+
+  <h2>Requirements</h2>
+  <div class="card">
+    <table>
+      <tr><th>ID</th><th>Yêu cầu</th><th>Trạng thái</th></tr>
+      <tr><td>R-1</td><td>Migrate chạy <strong>tự động</strong> mỗi lần deploy, <strong>một lần</strong> (không per-pod đua nhau).</td><td><span class="pill ok">done</span></td></tr>
+      <tr><td>R-2</td><td><strong>Gated + fail-loud</strong>: migrate fail → deploy DỪNG, app cũ giữ nguyên (không serve schema lệch).</td><td><span class="pill ok">done</span></td></tr>
+      <tr><td>R-3</td><td>Chạy <strong>trước</strong> khi app pod mới roll.</td><td><span class="pill ok">done</span></td></tr>
+      <tr><td>R-4</td><td><strong>Anti-wedge</strong>: lock mồ côi không treo vô hạn — fail loud sau deadline.</td><td><span class="pill ok">done</span></td></tr>
+      <tr><td>R-5</td><td><strong>Version ledger</strong>: query được env nào đã migrate tới image/tag nào.</td><td><span class="pill ok">done</span></td></tr>
+      <tr><td>R-6</td><td><strong>Idempotent</strong>: chạy lại an toàn; không có secret trong log.</td><td><span class="pill ok">done</span></td></tr>
+      <tr><td>R-7</td><td>Cùng image, cùng bước cho <strong>mọi môi trường</strong> (ci/uat/prod).</td><td><span class="pill ok">done</span></td></tr>
+    </table>
+  </div>
+
+  <h2>Design</h2>
+
+  <h3>Kiến trúc — một entrypoint, một hook</h3>
+  <div class="card">
+    <p><strong>Không tạo cơ chế mới chồng lên</strong>: tái dùng <code>migrations.apply</code> / <code>migrations_phase4c.apply_up</code> / <code>migrations_phase3.apply_phase3</code> (đúng các hàm app chạy lúc boot), gói vào một entrypoint chạy theo <em>đúng thứ tự app đã chứng minh</em>:</p>
+    <pre>services/runtime/migrate.py   →  python -m services.runtime.migrate
+  1. migrations.apply(conn)            # phase 4: base tables, ALTERs, multi-tenant,
+                                       #          domains, rename kind→archetype
+                                       #          (advisory-locked + idempotent)
+  2. migrations_phase4c.apply_up(conn) # phase 4c: policy_decisions extension
+  3. migrations_phase3.apply_phase3()  # phase 3: workflows/runs core + agents alters
+  4. migrations.record_version(...)    # ledger: schema_migrations (version, time, by)
+  → exit 0 (OK)  /  exit 1 (FAIL → deploy gate dừng)</pre>
+    <p class="muted">Entrypoint chạy đúng các hàm app đã chạy lúc boot → không phân kỳ hành vi. Đúng cho DB <strong>đang tồn tại nhưng drift</strong> — chính là mọi môi trường thật.</p>
+  </div>
+
+  <h3>Hardening trong runner (<code>services/runtime/migrations/__init__.py</code>)</h3>
+  <div class="card">
+    <ul>
+      <li><strong>Bounded advisory lock</strong>: <code>apply(conn, *, lock_wait_seconds=120)</code> đổi từ <code>pg_advisory_lock</code> (block vô hạn) sang <code>pg_try_advisory_lock</code> poll tới deadline. Lock mồ côi → <code>RuntimeError</code> chỉ rõ <code>pg_locks</code> + <code>pg_terminate_backend</code>, thay vì treo boot mãi.</li>
+      <li><strong><code>SET lock_timeout = '60s'</code></strong> quanh DDL → một <code>ALTER</code> bị chặn fail nhanh thay vì giữ migration mở.</li>
+      <li><strong>Ledger</strong> <code>schema_migrations(version, applied_at, applied_by)</code> + <code>record_version()</code> (self-create, append một dòng mỗi lần migrate Job chạy — KHÔNG ghi từ boot-migration để tránh nhiễu mỗi restart).</li>
+    </ul>
+  </div>
+
+  <h3>Helm pre-upgrade hook Job</h3>
+  <div class="card">
+    <p>Trong chart repo: <code>infra/helm/agentops-api/templates/migrate-job.yaml</code> (hook <code>pre-install,pre-upgrade</code>, weight <code>-5</code>, delete-policy <code>before-hook-creation,hook-succeeded</code> — giữ Job khi FAIL để debug). <code>helm upgrade</code> chạy Job này, <strong>đợi Complete</strong> mới roll Deployment; Job exit ≠ 0 → <code>helm upgrade</code> fail → deploy dừng.</p>
+  </div>
+
+  <h3 class="acc">▶ Handoff DevOps — gắn vào deploy công ty (<code>frt/python-v3</code>)</h3>
+  <div class="card">
+    <p>Company CI dùng chart <code>frt/python-v3</code> (Bitnami <code>node</code> 19.x — hỗ trợ <code>extraDeploy</code>), KHÔNG dùng <code>infra/helm/agentops-api</code>. Thêm Job vào <strong><code>extraDeploy</code></strong> trong values <code>ho-agentops-api.yaml</code> (repo <code>devops-common/ci-configuration/bo/ho-agentops-api</code>). Helm nhận diện hook qua annotation, nên Job trong <code>extraDeploy</code> vẫn chạy như pre-upgrade hook + gate <code>helm upgrade</code>:</p>
+    <pre>extraDeploy:
+  - |
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: agentops-api-migrate
+      annotations:
+        "helm.sh/hook": pre-install,pre-upgrade
+        "helm.sh/hook-weight": "-5"
+        "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 600
+      ttlSecondsAfterFinished: 600
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext: { runAsNonRoot: true, runAsUser: 1000, fsGroup: 1000,
+                             seccompProfile: { type: RuntimeDefault } }
+          containers:
+            - name: migrate
+              image: "harbor.frt.vn/frt/agentops-api:{{ .Values.image.tag }}"   # KHỚP tag app
+              command: ["python","-B","-m","services.runtime.migrate"]
+              env:
+                - name: MIGRATE_VERSION
+                  value: "{{ .Values.image.tag }}"
+              envFrom:
+                - configMapRef: { name: agentops-api-config }   # nguồn AGENTOPS_DB_URL
+                - secretRef:    { name: agentops-api-secret }    # ← chỉnh đúng tên secret thật
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: ["ALL"] }
+              volumeMounts: [ { name: tmp, mountPath: /tmp } ]
+          volumes: [ { name: tmp, emptyDir: { sizeLimit: 128Mi } } ]</pre>
+    <p class="warn"><strong>2 chỗ DevOps phải chỉnh cho khớp cụm:</strong> (1) tên <code>secretRef</code> mang <code>AGENTOPS_DB_URL</code> (có thể là externalsecret khác tên); (2) image/tag dùng đúng biến chart đang set (pipeline sed <code>{TAG}</code>). Nếu chart không expose <code>.Values.image.tag</code> trong <code>extraDeploy</code>, hardcode <code>ci-NNNN</code> qua bước sed sẵn có.</p>
+    <p class="muted">Phương án thay thế nếu không dùng <code>extraDeploy</code>: thêm stage "Run Migrations" trong oneclick-v4 (apply Job + <code>kubectl wait --for=condition=complete</code> + fail nếu Job lỗi) — nhưng phải sửa pipeline dùng chung.</p>
+  </div>
+
+  <h2>Tasks</h2>
+  <div class="card">
+    <table>
+      <tr><th>#</th><th>Task</th><th>File</th><th></th></tr>
+      <tr><td>1</td><td>Entrypoint gated <code>python -m services.runtime.migrate</code></td><td>services/runtime/migrate.py</td><td><span class="pill ok">done</span></td></tr>
+      <tr><td>2</td><td>Bounded advisory lock + <code>lock_timeout</code></td><td>migrations/__init__.py <code>apply()</code></td><td><span class="pill ok">done</span></td></tr>
+      <tr><td>3</td><td>Ledger <code>schema_migrations</code> + <code>record_version()</code></td><td>migrations/__init__.py</td><td><span class="pill ok">done</span></td></tr>
+      <tr><td>4</td><td>Helm pre-upgrade hook Job (chart repo)</td><td>infra/helm/agentops-api/templates/migrate-job.yaml</td><td><span class="pill ok">done</span></td></tr>
+      <tr><td>5</td><td>Tests: ledger + anti-wedge lock + gate</td><td>services/tests/test_migrate_entrypoint.py</td><td><span class="pill ok">done</span></td></tr>
+      <tr><td>6</td><td>Handoff DevOps: <code>extraDeploy</code> Job cho <code>frt/python-v3</code></td><td>(spec §Design)</td><td><span class="pill warn">DevOps</span></td></tr>
+    </table>
+  </div>
+
+  <h2>Verification</h2>
+  <div class="card">
+    <ul>
+      <li><span class="ok">✓</span> <code>pytest test_migrate_entrypoint.py</code> (ledger append, anti-wedge lock fail-loud, bad-DSN gate) + <code>test_migration_advisory_lock.py</code> — 5 passed vs Postgres thật (throwaway DB Docker).</li>
+      <li><span class="ok">✓</span> <code>helm template</code> render Job hợp lệ + đủ annotation hook.</li>
+      <li><span class="ok">✓</span> <code>py_compile</code> / AST cả 2 file.</li>
+      <li><span class="warn">▶</span> Smoke trên môi trường thật: sau deploy, kiểm tra Job <code>Complete</code>, rồi:
+        <pre>kubectl -n ho-agentops get jobs | grep migrate          # Complete 1/1
+kubectl -n ho-agentops logs job/agentops-api-migrate    # "migrate: OK (version=ci-NNNN)"
+# ledger:
+SELECT version, applied_at FROM schema_migrations ORDER BY id DESC LIMIT 1;
+curl -s -o /dev/null -w '%{http_code}\n' https://ci-agent.frt.vn/api/org-chart -H 'authorization: Bearer ...'  # 200</pre>
+      </li>
+    </ul>
+  </div>
+
+  <h2>Open Questions</h2>
+  <div class="card">
+    <ul>
+      <li><strong>Cold-start (DB rỗng hoàn toàn)</strong>: <code>migrations.apply</code> (phase 4) ALTER <code>workflows</code>/<code>tasks</code> do phase 3/4b tạo, nên một DB <em>trống</em> không build được trong một lượt bằng code hiện tại (các môi trường thật được dựng tăng dần qua nhiều version cũ). Đây là nợ <em>có sẵn</em>, NGOÀI scope task này (vốn nhắm "đồng bộ DB đang drift"). Fix triệt để = tách "create tables" khỏi "alter tables" (một sprint riêng).</li>
+      <li><code>pgvector</code>: knowledge-layer migration tự skip nếu extension thiếu (managed PG có thể chặn <code>CREATE EXTENSION</code>) — chạy <code>infra/helm/postgres/enable-pgvector.sql</code> một lần bằng role quyền cao nếu cần KB vector search.</li>
+      <li>Sau khi hook Job là đường chính: cân nhắc gỡ boot-time <code>migrations.apply</code> khỏi <code>PgStore.__init__</code> (giữ làm fallback hiện tại) — quyết định sau khi hook chạy ổn định vài deploy.</li>
+    </ul>
+  </div>
+
+  <h2>References</h2>
+  <div class="card">
+    <ul>
+      <li>Trigger: prod CI <code>UndefinedColumn: agents.archetype</code> + Jenkins oneclick-v4 build (image <code>ci-4700</code> push OK, deploy ban đầu fail TLS rồi retry SUCCESS).</li>
+      <li>Rename: <code>services/runtime/migrations/agents_rename_kind_to_archetype.py</code> (kind→archetype).</li>
+      <li>Boot path: <code>services/runtime/store.py:184</code>, <code>services/api/app.py</code> (lifespan ensure_phase4c/phase3).</li>
+      <li>Chart công ty: <code>frt/python-v3</code> (Bitnami node 19.1.7), values <code>devops-common/ci-configuration/bo/ho-agentops-api</code>.</li>
+    </ul>
+  </div>
+
+  <h2>Reviewer Log</h2>
+  <div class="card">
+    <h3>Pass 1 — 2026-06-16</h3>
+    <p class="muted">Implement + self-verify (tests vs Postgres thật, helm render). §5 senior review + §6 scan trước commit — kết quả append ở dưới.</p>
+    <h3>Pass 2 — 2026-06-16 (Senior review, Opus)</h3>
+    <p class="muted">Scope R-1..R-7 = 7/7 ✅. Correctness của anti-wedge design được <strong>chứng minh empirically</strong>: session advisory lock SỐNG QUA <code>COMMIT</code> (giữ serialize suốt <code>_apply_all</code>) và được giải phóng khi connection <code>close()</code> (nên exception trong apply → psycopg3 <code>with</code> rollback+close → lock không mồ côi từ chính runner). Bounded-poll fail-loud đúng (sleep 2s, không busy-loop). Order phase4→4c→3 khớp boot (store.py:184 → app.py lifespan). <code>envFrom</code> Job mirror đúng deployment.yaml (<code>{release}-config</code> + <code>{release}-secret</code>, cùng image vars + securityContext). Không secret trong log. extraDeploy snippet = YAML hợp lệ + hook annotation đúng.</p>
+    <p class="muted"><strong>[P2]</strong> <code>pre-install</code> ordering: hook Job tham chiếu <code>{release}-secret</code> (mang AGENTOPS_DB_URL) nhưng Secret/ExternalSecret là manifest thường (apply SAU hooks) + ESO populate bất đồng bộ → first-ever install hook không có secret. KHÔNG ảnh hưởng case thật (mọi deploy là <code>pre-upgrade</code>, secret đã tồn tại từ release trước). Đã thêm comment caveat vào migrate-job.yaml thay vì đổi vòng đời secret (ngoài scope; cold-start đã ghi ở Open Questions). 0 finding [P0]/[P1]. Verdict: APPROVED. Tests: 5 passed vs Postgres thật.</p>
+  </div>
+
+</div>
+</body>
+</html>

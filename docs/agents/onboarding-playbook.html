@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agent Onboarding Playbook</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f5f5f7; --paper:#fff; --paper-2:#fafafb; --ink:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --accent:#007a78; --soft:#eaf6f5; --danger:#b42318; --danger-bg:#fee2e2; --shadow:rgba(0,0,0,.05); }
+    @media (prefers-color-scheme: dark) { :root { --bg:#111113; --paper:#1c1c1e; --paper-2:#18181a; --ink:#f5f5f7; --muted:#a1a1a6; --line:#3a3a3c; --soft:#0d2421; --danger-bg:#3a1414; --shadow:rgba(0,0,0,.45); } }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); line-height:1.58; font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Segoe UI",sans-serif; }
+    main { max-width:1080px; margin:0 auto; padding:48px 24px 80px; }
+    header, section { background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:30px 32px; margin-bottom:20px; box-shadow:0 18px 60px var(--shadow); }
+    header { padding:42px; }
+    h1 { margin:0 0 14px; font-size:clamp(34px,5vw,56px); line-height:1.08; }
+    h2 { margin:0 0 14px; font-size:25px; }
+    h3 { margin:22px 0 9px; font-size:17px; }
+    p { margin:0 0 12px; } ul, ol { margin:8px 0 0; padding-left:22px; } li { margin:6px 0; }
+    code { font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; background:rgba(127,127,127,.12); padding:1px 5px; border-radius:5px; font-size:.92em; }
+    pre { background:#0f172a; color:#e2e8f0; padding:14px 16px; border-radius:10px; font-size:12.5px; overflow-x:auto; line-height:1.5; }
+    pre code { background:none; padding:0; }
+    table { width:100%; border-collapse:collapse; font-size:13.5px; margin-top:12px; }
+    th, td { border:1px solid var(--line); padding:9px 11px; text-align:left; vertical-align:top; }
+    th { background:var(--paper-2); color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.04em; }
+    .eyebrow { color:var(--accent); font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
+    .muted { color:var(--muted); }
+    .pill { display:inline-block; border:1px solid var(--line); border-radius:999px; padding:5px 11px; margin:4px 4px 0 0; font-size:12px; color:var(--muted); }
+    .callout { border-left:4px solid var(--accent); background:var(--soft); border-radius:0 14px 14px 0; padding:14px 16px; margin:14px 0; }
+    .callout.danger { border-left-color:var(--danger); background:var(--danger-bg); }
+    @media (max-width:760px) { main { padding:28px 14px 56px; } header, section { padding:22px; border-radius:14px; } table { display:block; overflow-x:auto; white-space:nowrap; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow">Platform Playbook</p>
+    <h1>Agent Onboarding Playbook</h1>
+    <p class="muted">Source-of-truth để onboard agent mới vào HO AgentOps. Mọi thay đổi về agent architecture, handler adapter, audit contract, naming convention hoặc workflow-builder behavior phải update playbook này cùng ADR/SDD liên quan trước khi code thay đổi được merge.</p>
+    <div>
+      <span class="pill">Date: 2026-05-18</span>
+      <span class="pill">Owner: Platform Architect</span>
+      <span class="pill">Status: Active draft — extracted from FPTShop multi-agent plan</span>
+      <span class="pill">Round 4 names finalized: An Trung (governance) + An Long (resubmit) replace earlier An Tam / An Phuc</span>
+    </div>
+  </header>
+
+  <section>
+    <h2>1. Agent Implementation Types</h2>
+    <table>
+      <thead><tr><th>Type</th><th>Khi dùng</th><th>Handler contract</th><th>Ví dụ</th></tr></thead>
+      <tbody>
+        <tr><td>Config-only activity agent</td><td>Đã có deterministic activity/function sẵn.</td><td><code>handler.type="activity"</code>, <code>handler.ref</code> trỏ activity registry.</td><td>An Hoa wrap <code>reconcile_bi_cqt</code>.</td></tr>
+        <tr><td>Class-based agent</td><td>Agent có logic riêng, validation, state nhẹ, hoặc nhiều method.</td><td><code>handler.type="class"</code>, class implement <code>AgentHandler.execute(ctx, inputs)</code>.</td><td>An Trung policy/governance.</td></tr>
+        <tr><td>LangGraph/AI agent</td><td>Agent cần reasoning, tool-call, multi-step state, fallback hoặc human-in-loop.</td><td><code>handler.type="langgraph"</code>, adapter invoke compiled graph/subgraph.</td><td>An Linh column mapping assistant.</td></tr>
+        <tr><td>Human task agent</td><td>Công việc cần Human review/approve/correct data.</td><td><code>handler.type="human_task"</code>, creates Inbox item and waits for signal.</td><td>Human Approver / finance.tax_lead.</td></tr>
+        <tr><td>External service agent</td><td>Agent gọi API/service/browser worker ngoài process runtime.</td><td><code>handler.type="external_service"</code>, adapter handles auth, timeout, retry, response mapping.</td><td>An Long e-invoice resubmit.</td></tr>
+        <tr><td>Composite/subgraph agent</td><td>Agent đại diện cho một mini workflow có nhiều child tasks; dispatch via Temporal child workflow (KHÔNG gọi trực tiếp các matcher/sub-agent).</td><td><code>handler.type="composite_graph"</code>, adapter dispatches via <code>client.start_workflow(child_workflow_id, ...)</code>; parent <code>invocation</code> status mirrors child run terminal status; retry policy + timeout inheritance.</td><td>Future Bank Reconciliation orchestrator agent — dispatch 6 matchers (exact/fuzzy/reference/date_window/partial/manual) như child tasks qua workflow runtime, không gọi trực tiếp.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>2. Required Files</h2>
+    <pre><code>services/domain/&lt;domain&gt;/agents/&lt;agent_slug&gt;/
+  agent.yaml              // required manifest
+  handler.py              // optional, required for class/custom code
+  schemas.py              // optional typed input/output models
+  tests.py                // required for non-config-only agents
+  README.md               // optional human-facing notes for workflow builder</code></pre>
+    <p>Simple agents can be manifest-only if they wrap an existing activity. Complex agents get a folder. The workflow builder reads registry/manifest metadata, not Python files directly.</p>
+  </section>
+
+  <section>
+    <h2>3. Minimum Manifest</h2>
+    <pre><code>agent_id: reconcile_bi_cqt_v1
+display_name: An Hoa
+kind: data_transform
+family: system
+version: 1.0.0
+owner_role: finance.tax_lead
+risk_level: normal
+capabilities:
+  - name: reconcile.bi_cqt
+    description: Reconcile BI sales against CQT invoices
+handler:
+  type: activity
+  ref: reconcile_bi_cqt
+input_schema_ref: tax.reconcile_bi_cqt.input.v1
+output_schema_ref: tax.reconcile_bi_cqt.output.v1
+audit:
+  evidence_required: true
+  persist_input_hash: true
+  persist_output_hash: true</code></pre>
+    <p>Display name phải là tiếng Việt không dấu, có nghĩa rõ. Tránh tên ambiguous như <em>An Bao</em>, <em>An Dao</em>, <em>An Quan</em>; tránh tên cần dấu mới có nghĩa như <em>An Tue</em> (cần thành "An Tuệ"), <em>An Khanh</em> (cần thành "An Khánh"). Risk level mặc định là <code>normal</code>; <code>sensitive</code> cho fetch/governance; <code>risky_action</code> cho external side effect (resubmit, ERP update, payout).</p>
+  </section>
+
+  <section>
+    <h2>3.1 Manifest Examples by Implementation Type</h2>
+    <h3>Activity adapter (đơn giản nhất)</h3>
+    <pre><code>handler:
+  type: activity
+  ref: reconcile_bi_cqt        # tên trong services/runtime/activities/REGISTRY</code></pre>
+    <h3>Class adapter</h3>
+    <pre><code>handler:
+  type: class
+  ref: services.runtime.agents.governance_agent:GovernanceAgent
+  init_kwargs:
+    policy_dir: policies/finance/</code></pre>
+    <h3>LangGraph adapter</h3>
+    <pre><code>handler:
+  type: langgraph
+  ref: services.runtime.agents.mapping_agent:graph
+  config:
+    timeout_seconds: 30
+    fallback_capability: map.columns   # router resolves to An Tri (heuristic) on AI failure</code></pre>
+    <h3>Human task adapter</h3>
+    <pre><code>handler:
+  type: human_task
+  inbox_template: tax.resubmit_approval.v1
+  required_role: finance.tax_lead
+  timeout_hours: 48</code></pre>
+    <h3>External service adapter</h3>
+    <pre><code>handler:
+  type: external_service
+  protocol: websocket           # or http
+  endpoint_env: AGENTOPS_BROWSER_WORKER_URL
+  timeout_seconds: 180
+  callback_path: /api/internal/agent-invocations/{invocation_id}/finish</code></pre>
+    <h3>Composite graph adapter</h3>
+    <pre><code>handler:
+  type: composite_graph
+  child_workflow_id: bank.reconciliation.v1   # Temporal child workflow
+  retry_policy: inherit                        # or {maximum_attempts, initial_interval}
+  timeout: inherit
+# Parent invocation status mirrors child run terminal status.
+# Use case: future Bank Reconciliation orchestrator agent that
+# dispatches 6 matchers (exact/fuzzy/reference/date_window/partial/manual)
+# as child tasks via the same workflow runtime — not direct calls.</code></pre>
+  </section>
+
+  <section>
+    <h2>4. Onboarding Checklist</h2>
+    <ol>
+      <li>Choose canonical <code>agent_id</code>: stable, lowercase, domain/capability/version oriented. Never rename after first audit row exists. Format: <code>&lt;role&gt;_&lt;subject&gt;_v&lt;n&gt;</code> (e.g. <code>reconcile_bi_cqt_v1</code>) hoặc <code>&lt;kind&gt;_&lt;subject&gt;_&lt;variant&gt;</code> (e.g. <code>automation_cqt_browser</code>).</li>
+      <li>Choose <code>display_name</code> theo 3 rule cứng:
+        <ul>
+          <li>System Agent: <code>An &lt;Tên có nghĩa&gt;</code> — bắt đầu bằng <code>An </code>, capitalize first letter mỗi word.</li>
+          <li>Tiếng Việt <strong>không dấu</strong> (ASCII-safe), nhưng từ phải có nghĩa rõ KHI viết không dấu. Tránh: An Bao, An Dao, An Quan (ambiguous); An Tue, An Khanh (cần dấu mới có nghĩa).</li>
+          <li>Unique trong toàn registry. Human role không dùng prefix <code>An</code> — dùng tên Việt rõ vai trò (ví dụ "Người duyệt").</li>
+        </ul>
+      </li>
+      <li>Declare one or more capabilities using canonical dot namespace, format <code>&lt;verb&gt;.&lt;noun&gt;</code> hoặc <code>&lt;domain&gt;.&lt;noun&gt;</code> — e.g. <code>reconcile.bi_cqt</code>, <code>fetch.cqt</code>, <code>policy.evaluate</code>.</li>
+      <li>Select implementation type: activity, class, LangGraph, human task, external service, or composite graph (xem §3.1 examples).</li>
+      <li>Define input/output schemas trong <code>services/runtime/schemas/&lt;domain&gt;/&lt;name&gt;_v&lt;n&gt;.py</code> với <code>@schema(ref="...")</code> decorator. No free-form opaque payloads cho production agents.</li>
+      <li>Set <code>risk_level</code>: <code>normal</code> (transform/detect/report), <code>sensitive</code> (fetch/governance), <code>risky_action</code> (external side effect). Risky actions yêu cầu durable pre-action audit + policy decision + idempotency keys per business entity + Human approval.</li>
+      <li>Define idempotency strategy nếu agent có external side effect: per-business-entity keys (e.g. per invoice_id, per voucher_id) — không bao giờ chỉ per-step.</li>
+      <li>Register trong AgentRegistry bootstrap module (e.g. <code>services/runtime/agents/bootstrap_&lt;domain&gt;.py</code>) và expose to workflow builder catalog API.</li>
+      <li>Add tests: registry validation (display_name pattern + risk_level mapping), handler execution happy/failure, capability routing, audit emission, idempotency replay (retry with same key returns cached), schema validation pass/fail.</li>
+      <li>Add UX copy cho status: queued, ready, running, waiting, succeeded, failed, skipped, blocked. Handoff message format: "Em là &lt;display_name&gt;, em đã &lt;done what&gt;. Bàn giao &lt;next owner&gt; để &lt;next action&gt;."</li>
+      <li>Update playbook này nếu agent yêu cầu handler type mới, capability convention mới, audit field mới, hay workflow-builder behavior mới.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>5. Mandatory Audit Envelope</h2>
+    <p>Every agent invocation must go through AgentRuntime, not direct ad hoc calls. AgentRuntime owns audit, contribution and handoff recording so all implementation types produce the same trace.</p>
+    <pre><code>AgentInvocationAudit {
+  event_id: string
+  run_id: string
+  task_id: string
+  agent_id: string
+  display_name_at_decision: string
+  agent_version: string
+  capability: string
+  status: "queued" | "running" | "succeeded" | "failed" | "skipped"
+  started_at: datetime
+  finished_at?: datetime
+  input_hash: string
+  output_hash?: string
+  evidence_uri?: string
+  policy_decision_id?: string
+  approval_id?: string
+  triggered_by: string
+  accountable_role?: string
+  error_code?: string
+}</code></pre>
+    <div class="callout danger">
+      <strong>Traceability rule:</strong> for every business-impacting result, audit must answer: agent nào làm, capability nào, version nào, input nào, output nào, ai/policy nào cho phép, evidence ở đâu, và role nào accountable. Risky actions such as resubmit, portal submit, delete, ERP update, payout, or permission changes must fail closed if the pre-action audit event cannot be persisted.
+    </div>
+  </section>
+
+  <section>
+    <h2>6. Documentation Governance</h2>
+    <ul>
+      <li>New agent type → update this playbook + relevant SDD before implementation.</li>
+      <li>New capability namespace convention → update this playbook and registry validation tests.</li>
+      <li>New audit/accountability field → update Phase 4B/4D SDD and this playbook.</li>
+      <li>New workflow-builder behavior → update UX/Builder SDD and this playbook.</li>
+      <li>Breaking change to agent contract → requires ADR update or ADR addendum before merge.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>
