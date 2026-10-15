@@ -61,7 +61,7 @@ class TestRecordKeeping:
     def test_conforming_with_observability(self):
         result = evaluate_record_keeping("finance.tax_reconciliation.v2")
         assert result.status == "conforming"
-        assert any("agent_observability" in r for r in result.evidence_refs)
+        assert any("worker_observability" in r for r in result.evidence_refs)
 
 
 class TestTransparency:

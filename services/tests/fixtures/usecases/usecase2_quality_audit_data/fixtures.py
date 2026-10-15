@@ -49,7 +49,7 @@ from services.runtime.ai.builtin_usecase2_team import (
     QUALITY_THRESHOLD,
     REPORT_COLUMNS,
 )
-from services.runtime.specs.run_agent_spec_exec import records_to_frame
+from services.runtime.specs.run_skill_spec_exec import records_to_frame
 
 
 def raw_extract_df() -> pd.DataFrame:

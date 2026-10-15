@@ -6,8 +6,8 @@ thin app.py entrypoint:
 * ``init_otel`` — OpenTelemetry tracer provider setup (no-op without an endpoint).
 * ``bootstrap_store`` — the lazy phase-4B/4C/3 migrations + workflow-template +
   builtin-usecase-team + domain-pack seeds (run once right after the Store boots).
-* ``seed_registries`` — the post-router-include tool-catalog / archetype-metadata /
-  agent-roster seeds.
+* ``seed_registries`` — the post-router-include tool-catalog / skill_type-metadata /
+  worker-roster seeds.
 * ``signal_reconciler_loop`` — the MR-L / P1-7 background task that re-delivers
   swallowed approve signals. It references the app singletons (``_store``,
   ``_get_temporal_client``, ``_signal_workflow_approve``) lazily via the app module
@@ -31,7 +31,7 @@ from .config import (
     get_signal_reconciler_interval_seconds,
 )
 
-logger = logging.getLogger("agentops.api")
+logger = logging.getLogger("agentos.api")
 
 # Backstop reaper threshold: a run still non-terminal longer than this is treated as
 # orphaned (worker/Postgres crash mid-run) and failed. Set generously — well beyond any
@@ -108,7 +108,7 @@ def bootstrap_store(store) -> None:
     # retail price-intelligence usecase as a builtin, ACTIVATABLE team — a runnable
     # WorkflowDefinition persisted into workflows/workflow_versions/workflow_schedules
     # (manual schedule_mode → no Temporal schedule needed) so the golden-verified team
-    # is listed in /v1/workflows and triggerable via POST /v1/runs on the live system.
+    # is listed in /workflows and triggerable via POST /runs on the live system.
     # Idempotent upsert. FAIL-SAFE: a seed error is logged, never raised — boot MUST
     # survive (mirrors the domain-pack guard below; the demo team is non-critical).
     try:
@@ -134,12 +134,12 @@ def bootstrap_store(store) -> None:
 
 
 def seed_registries(store) -> None:
-    """Seed the MCP tool catalog, base-archetype metadata overlay, and agent roster.
+    """Seed the MCP tool catalog, base-skill_type metadata overlay, and worker roster.
 
     Runs AFTER the routers are included (mirrors app.py ordering). All three are
     FAIL-SAFE: a DB error logs + falls back to the code-registered defaults so the
     registries are never empty."""
-    # Authoring-loop R-A1: seed the MCP tool catalog at boot so /v1/mcp + /v1/tools
+    # Authoring-loop R-A1: seed the MCP tool catalog at boot so /mcp + /tools
     # are populated regardless of first-request timing. Idempotent (register is a
     # dict upsert keyed by name+version).
     try:
@@ -153,26 +153,26 @@ def seed_registries(store) -> None:
     except Exception as exc:
         logger.warning("builtin tool registration failed (non-fatal): %s", exc)
 
-    # sot-closeout A1 (§5): overlay the DB-backed base-archetype METADATA (label,
-    # delegation_level, default_tools) onto the code-registered agent types (the
+    # sot-closeout A1 (§5): overlay the DB-backed base-skill_type METADATA (label,
+    # delegation_level, default_tools) onto the code-registered worker types (the
     # config_schema / validation semantics stay code). Fail-safe: DB error → code stands.
     try:
-        from ..runtime.agent_types.archetype_store import seed_and_load_registry as _archetype_seed_load
-        _archetype_seed_load()
-    except Exception as exc:  # noqa: BLE001 — boot must not crash on archetype overlay
-        logger.warning("agent archetype metadata overlay failed (non-fatal): %s", exc)
+        from ..runtime.skill_types.skill_type_store import seed_and_load_registry as _skill_type_seed_load
+        _skill_type_seed_load()
+    except Exception as exc:  # noqa: BLE001 — boot must not crash on skill_type overlay
+        logger.warning("worker skill_type metadata overlay failed (non-fatal): %s", exc)
 
     # config-sot-migration P2 / bug B2: make Postgres the source of truth for the
-    # agent roster. Seed the agents/capabilities tables from the hardcoded rosters
+    # worker roster. Seed the workers/capabilities tables from the hardcoded rosters
     # IF empty (idempotent), then load the live registry FROM the DB. On any DB
     # error this falls back to in-memory hardcode registration so the registry is
-    # never empty (see services/runtime/agents/agent_seed.py).
+    # never empty (see services/runtime/workers/worker_seed.py).
     try:
-        from ..runtime.agents.registry import agent_registry as _agent_registry
-        from ..runtime.agents.agent_seed import seed_and_load_registry as _seed_and_load_registry
-        _seed_and_load_registry(store, _agent_registry)
+        from ..runtime.workers.registry import worker_registry as _worker_registry
+        from ..runtime.workers.worker_seed import seed_and_load_registry as _seed_and_load_registry
+        _seed_and_load_registry(store, _worker_registry)
     except Exception as exc:  # noqa: BLE001 — boot must not crash on registry seed
-        logger.warning("agent registry seed/load failed (non-fatal): %s", exc)
+        logger.warning("worker registry seed/load failed (non-fatal): %s", exc)
 
 
 async def signal_reconciler_loop() -> None:

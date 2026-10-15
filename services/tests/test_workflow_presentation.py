@@ -15,7 +15,7 @@ def _setup():
     }
 
 
-def test_presentation_uses_persisted_build_and_not_agent_names():
+def test_presentation_uses_persisted_build_and_not_worker_names():
     result = from_setup(_setup())
     assert result == {
         "schema_version": 1,

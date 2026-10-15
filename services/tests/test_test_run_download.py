@@ -91,7 +91,7 @@ def _expired_session_setup(vault_error: PermissionError):
     vault = MagicMock()
     vault.get.side_effect = vault_error
     principal = MagicMock(username="lead@example.com", roles=["finance.tax_lead"],
-                          kind="user", agent_id=None, is_admin=False)
+                          kind="user", worker_id=None, is_admin=False)
     return store, vault, principal
 
 
@@ -107,7 +107,7 @@ def test_test_run_expired_session_returns_failed_not_500():
          patch("services.api.routes_recording_library._get_vault", return_value=vault), \
          patch("services.api.routes_recording_library._vault_tenant", return_value="fptshop"):
         result = asyncio.run(
-            recording_test_run("agent_x", "rec_x", TestRunBody(), p=principal)
+            recording_test_run("worker_x", "rec_x", TestRunBody(), p=principal)
         )
     assert result["status"] == "failed"
     assert "hết hạn" in result["error"]
@@ -133,7 +133,7 @@ def test_test_run_starts_async_job_returns_running():
     store._fetchone.return_value = {"recorded_steps": "[]", "session_ref": None}
     store._json.side_effect = lambda v: v
     principal = MagicMock(username="lead@example.com", roles=["finance.tax_lead"],
-                          kind="user", agent_id=None, is_admin=False)
+                          kind="user", worker_id=None, is_admin=False)
 
     async def _noop(**kw):  # never launch a real browser in a unit test
         return None
@@ -142,7 +142,7 @@ def test_test_run_starts_async_job_returns_running():
          patch("services.api.routes_recording_library._vault_tenant", return_value="fptshop"), \
          patch("services.api.routes_recording_library._run_replay_job", _noop):
         result = asyncio.run(recording_test_run(
-            "agent_x", "rec_x",
+            "worker_x", "rec_x",
             TestRunBody(dynamic_params={"date_from": "27/05/2026", "date_to": "03/06/2026"}),
             p=principal,
         ))
@@ -152,7 +152,7 @@ def test_test_run_starts_async_job_returns_running():
     assert "test-run/status" in result["poll_url"]
     # a running placeholder was written to test_result (so the poll endpoint sees it)
     wrote_running = any(
-        "UPDATE agent_recordings SET test_result" in str(c.args[1])
+        "UPDATE skill_recordings SET test_result" in str(c.args[1])
         for c in store._exec.call_args_list
     )
     assert wrote_running, store._exec.call_args_list
@@ -171,7 +171,7 @@ def test_test_run_authz_denied_session_raises_403():
          patch("services.api.routes_recording_library._get_vault", return_value=vault), \
          patch("services.api.routes_recording_library._vault_tenant", return_value="fptshop"):
         try:
-            asyncio.run(recording_test_run("agent_x", "rec_x", TestRunBody(), p=principal))
+            asyncio.run(recording_test_run("worker_x", "rec_x", TestRunBody(), p=principal))
             assert False, "expected HTTPException(403)"
         except HTTPException as exc:
             assert exc.status_code == 403

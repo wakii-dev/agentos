@@ -1,7 +1,7 @@
 """Focused tests for the portal-v2 Full Validation BFF (spec §(k) / T-B10).
 
 Covers the async start+poll HTTP surface + the job shaping/persist glue in
-``services.api._v2_full_validate`` WITHOUT the engine (Agent-E owns
+``services.api._v2_full_validate`` WITHOUT the engine (Worker-E owns
 ``full_validate``; it is stubbed/absent here so the route is testable independently).
 """
 from __future__ import annotations
@@ -236,7 +236,7 @@ def test_full_rows_not_persisted_whole(monkeypatch):
     assert len(persisted["output_preview"]) <= 10
 
 
-# ── engine absent → fail-loud error (route testable without Agent-E) ──────────
+# ── engine absent → fail-loud error (route testable without Worker-E) ──────────
 
 def test_engine_absent_returns_error(monkeypatch):
     store = _FakeStore({"s1": _session()})
@@ -253,7 +253,7 @@ def test_engine_absent_returns_error(monkeypatch):
 
 
 def test_load_engine_resolves_shipped_engine():
-    # Agent-E's T-E11 engine has shipped: the BFF binds to the real callable.
+    # Worker-E's T-E11 engine has shipped: the BFF binds to the real callable.
     engine = fv._load_engine()
     assert callable(engine)
 
@@ -290,14 +290,14 @@ def test_real_engine_integration_smoke(monkeypatch):
 
 def _upload_definition() -> dict:
     """Fetch-less build (upload→transform→report): has a runnable op-chain, no fetch."""
-    return {"steps": [{"id": "f", "config": {"agent_spec": {
-        "agent_id": "f", "operations": [{"id": "op", "kind": "ingest", "params": {}}]}}}]}
+    return {"steps": [{"id": "f", "config": {"skill_spec": {
+        "skill_id": "f", "operations": [{"id": "op", "kind": "ingest", "params": {}}]}}}]}
 
 
 def _fetch_definition() -> dict:
-    """A build WITH a recording-fetch agent (a portal source)."""
-    return {"steps": [{"id": "p", "config": {"agent_spec": {
-        "agent_id": "p", "operations": [{"id": "op", "kind": "fetch", "params": {
+    """A build WITH a recording-fetch worker (a portal source)."""
+    return {"steps": [{"id": "p", "config": {"skill_spec": {
+        "skill_id": "p", "operations": [{"id": "op", "kind": "fetch", "params": {
             "source": "recording", "access_method": "browser_recording",
             "recording_id": "rec_p"}}]}}}]}
 
@@ -369,8 +369,8 @@ def test_old_job_cannot_overwrite_new_validation_job():
 def test_artifact_url_only_exposes_v2_bff_path():
     config = {"filename": "result.csv", "format": "csv"}
     assert fv._output_artifact(config, {"output_artifact": {"download_url": "/v2/file"}})["download_url"] == "/v2/file"
-    for unsafe in ("/v1/file", "https://example.com/file", "//example.com/v2/file",
-                   "/v2/../v1/file", "/v2/%2e%2e/v1/file"):
+    for unsafe in ("/file", "https://example.com/file", "//example.com/v2/file",
+                   "/v2/../file", "/v2/%2e%2e/file"):
         assert fv._output_artifact(config, {"output_artifact": {"download_url": unsafe}})["download_url"] is None
 
 

@@ -219,7 +219,7 @@ def test_endpoint_without_logprobs_fails_loud_when_the_tier_is_enabled(decision_
             feature="unit", labels=("YES", "NO"), system_prompt="s",
             user_prompt="u", transport=_transport(_body(None)))
     assert "no logprobs" in str(excinfo.value)
-    assert _metric("agentops_llm_decision_errors_total",
+    assert _metric("agentos_llm_decision_errors_total",
                    {"feature": "unit", "code": "no_logprobs"}) >= 1.0
 
 
@@ -348,4 +348,4 @@ def test_latency_and_outcome_are_measured_for_every_call(decision_env):
     assert _metric("agentops_llm_decision_total",
                    {"feature": "obs", "status": "ok"}) == before + 1
     assert REGISTRY.get_sample_value(
-        "agentops_llm_decision_seconds_count", {"feature": "obs"}) >= 1.0
+        "agentos_llm_decision_seconds_count", {"feature": "obs"}) >= 1.0

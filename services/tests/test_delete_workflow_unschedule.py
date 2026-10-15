@@ -34,7 +34,7 @@ def _seed_workflow(store, wf_id: str, tenant_id: str) -> None:
             c,
             "INSERT INTO workflows (id, name, version, status, created_by, tenant_id) "
             "VALUES (?, ?, ?, ?, ?, ?)",
-            (wf_id, "WF", "1.0.0", "active", "seed", tenant_id),
+            (wf_id, "WF", "1.0.0", "published", "seed", tenant_id),
         )
 
 
@@ -64,7 +64,7 @@ def test_delete_workflow_with_schedule_unschedules_and_removes_row(monkeypatch, 
     from services.api import routes_workflows as rw
 
     wf_id = "finance.del_with_sched"
-    tsid = "agentops-sched_del1"
+    tsid = "agentos-sched_del1"
     _seed_workflow(pg_store, wf_id, "fptshop")
     _seed_schedule(pg_store, sched_id="sched_del1", wf_id=wf_id, temporal_schedule_id=tsid)
 
@@ -123,7 +123,7 @@ def test_delete_workflow_keeps_schedule_row_when_temporal_delete_fails(monkeypat
     from services.api import routes_workflows as rw
 
     wf_id = "finance.del_temporal_fail"
-    tsid = "agentops-sched_fail1"
+    tsid = "agentos-sched_fail1"
     _seed_workflow(pg_store, wf_id, "fptshop")
     _seed_schedule(pg_store, sched_id="sched_fail1", wf_id=wf_id, temporal_schedule_id=tsid)
 
@@ -153,7 +153,7 @@ def test_delete_workflow_keeps_schedule_row_when_temporal_client_unavailable(mon
     wf_id = "finance.del_temporal_none"
     _seed_workflow(pg_store, wf_id, "fptshop")
     _seed_schedule(pg_store, sched_id="sched_none1", wf_id=wf_id,
-                   temporal_schedule_id="agentops-sched_none1")
+                   temporal_schedule_id="agentos-sched_none1")
 
     monkeypatch.setattr(rw, "_get_store", lambda: pg_store)
     monkeypatch.setattr(rw, "_get_temporal_client", AsyncMock(return_value=None))

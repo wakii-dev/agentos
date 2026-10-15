@@ -5,13 +5,13 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/deploy/deploy-prod.sh [--dry-run] [--skip-preflight] [--manifest-dir DIR]
 
-Deploys HO AgentOps in production order: API, UI, worker/browser worker.
+Deploys HO AgentOS in production order: API, UI, worker/browser worker.
 Runs rollout gates after each release. Requires render-helm.sh inputs.
 USAGE
 }
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-APP_NAMESPACE="${APP_NAMESPACE:-ho-agentops}"
+APP_NAMESPACE="${APP_NAMESPACE:-ho-agentos}"
 MANIFEST_DIR="${MANIFEST_DIR:-}"
 DRY_RUN="${DRY_RUN:-0}"
 SKIP_PREFLIGHT="${SKIP_PREFLIGHT:-0}"
@@ -37,15 +37,15 @@ yaml_quote() {
 }
 make_secret_values() {
   local file="$1"
-  : "${AGENTOPS_DB_URL:?set by secret manager or env}"
-  : "${AGENTOPS_S3_ACCESS_KEY:?set by secret manager or env}"
-  : "${AGENTOPS_S3_SECRET_KEY:?set by secret manager or env}"
+  : "${AGENTOS_DB_URL:?set by secret manager or env}"
+  : "${AGENTOS_S3_ACCESS_KEY:?set by secret manager or env}"
+  : "${AGENTOS_S3_SECRET_KEY:?set by secret manager or env}"
   umask 077
   {
     echo "secrets:"
-    printf "  AGENTOPS_DB_URL: %s\n" "$(yaml_quote "$AGENTOPS_DB_URL")"
-    printf "  AGENTOPS_S3_ACCESS_KEY: %s\n" "$(yaml_quote "$AGENTOPS_S3_ACCESS_KEY")"
-    printf "  AGENTOPS_S3_SECRET_KEY: %s\n" "$(yaml_quote "$AGENTOPS_S3_SECRET_KEY")"
+    printf "  AGENTOS_DB_URL: %s\n" "$(yaml_quote "$AGENTOS_DB_URL")"
+    printf "  AGENTOS_S3_ACCESS_KEY: %s\n" "$(yaml_quote "$AGENTOS_S3_ACCESS_KEY")"
+    printf "  AGENTOS_S3_SECRET_KEY: %s\n" "$(yaml_quote "$AGENTOS_S3_SECRET_KEY")"
     if [ -n "${AGENTOPS_VAULT_KEY:-}" ]; then
       printf "  AGENTOPS_VAULT_KEY: %s\n" "$(yaml_quote "$AGENTOPS_VAULT_KEY")"
     fi
@@ -83,21 +83,21 @@ if [ "$DRY_RUN" = "1" ]; then
 fi
 
 say "G5 deploy API"
-helm upgrade --install agentops-api "$ROOT/infra/helm/agentops-api" -n "$APP_NAMESPACE" \
+helm upgrade --install agentos-api "$ROOT/infra/helm/agentos-api" -n "$APP_NAMESPACE" \
   -f "$API_SECRET_VALUES" \
   --atomic --wait --timeout "${HELM_TIMEOUT:-10m}" \
   --set image.repository="${API_IMAGE%:*}" --set image.tag="${API_IMAGE##*:}" --set image.pullPolicy=IfNotPresent \
   --set replicaCount="${API_REPLICAS:-2}" \
   --set ingress.host="$PROD_HOST" --set ingress.className="${INGRESS_CLASS:-nginx}" \
-  --set env.AGENTOPS_DEV_AUTH="${AGENTOPS_DEV_AUTH:-0}" \
-  --set-string env.AGENTOPS_ENVIRONMENT="${AGENTOPS_ENVIRONMENT:?set to production — preflight G0 requires it}" \
-  --set-string env.AGENTOPS_DB_URL='__SET_BY_SECRET_MANAGER__' \
-  --set env.AGENTOPS_TEMPORAL_HOST="$AGENTOPS_TEMPORAL_HOST" \
-  --set env.AGENTOPS_KEYCLOAK_ISSUER="$AGENTOPS_KEYCLOAK_ISSUER" \
-  --set env.AGENTOPS_KEYCLOAK_JWKS_URL="$AGENTOPS_KEYCLOAK_JWKS_URL" \
-  --set env.AGENTOPS_S3_ENDPOINT="$AGENTOPS_S3_ENDPOINT" \
-  --set env.AGENTOPS_S3_BUCKET="$AGENTOPS_S3_BUCKET"
-rollout agentops-api
+  --set env.AGENTOS_DEV_AUTH="${AGENTOS_DEV_AUTH:-0}" \
+  --set-string env.AGENTOS_ENVIRONMENT="${AGENTOS_ENVIRONMENT:?set to production — preflight G0 requires it}" \
+  --set-string env.AGENTOS_DB_URL='__SET_BY_SECRET_MANAGER__' \
+  --set env.AGENTOS_TEMPORAL_HOST="$AGENTOS_TEMPORAL_HOST" \
+  --set env.AGENTOS_KEYCLOAK_ISSUER="$AGENTOS_KEYCLOAK_ISSUER" \
+  --set env.AGENTOS_KEYCLOAK_JWKS_URL="$AGENTOS_KEYCLOAK_JWKS_URL" \
+  --set env.AGENTOS_S3_ENDPOINT="$AGENTOS_S3_ENDPOINT" \
+  --set env.AGENTOS_S3_BUCKET="$AGENTOS_S3_BUCKET"
+rollout agentos-api
 
 # The UI ships IMMEDIATELY after the API, before the workers — 2026-07-27 audit finding.
 # API and UI are separate images/Deployments, and the session probe contract changed
@@ -107,15 +107,15 @@ rollout agentops-api
 # nothing. Open tabs still hold the old bundle (``index.html`` is no-store but a loaded page
 # is not reloaded): announce a refresh, or use /_reset, for sessions open across the deploy.
 say "G5 deploy UI"
-helm upgrade --install agentops-ui "$ROOT/infra/helm/agentops-ui" -n "$APP_NAMESPACE" \
+helm upgrade --install agentos-ui "$ROOT/infra/helm/agentos-ui" -n "$APP_NAMESPACE" \
   --atomic --wait --timeout "${HELM_TIMEOUT:-10m}" \
   --set image.repository="${UI_IMAGE%:*}" --set image.tag="${UI_IMAGE##*:}" --set image.pullPolicy=IfNotPresent \
   --set replicaCount="${UI_REPLICAS:-2}" \
   --set ingress.host="$PROD_HOST" --set ingress.className="${INGRESS_CLASS:-nginx}"
-rollout agentops-ui
+rollout agentos-ui
 
 say "G5 deploy worker and browser worker"
-helm upgrade --install agentops-worker "$ROOT/infra/helm/agentops-worker" -n "$APP_NAMESPACE" \
+helm upgrade --install agentos-worker "$ROOT/infra/helm/agentos-worker" -n "$APP_NAMESPACE" \
   -f "$WORKER_SECRET_VALUES" \
   --atomic --wait --timeout "${HELM_TIMEOUT:-10m}" \
   --set image.repository="${WORKER_IMAGE%:*}" --set image.tag="${WORKER_IMAGE##*:}" --set image.pullPolicy=IfNotPresent \
@@ -125,16 +125,16 @@ helm upgrade --install agentops-worker "$ROOT/infra/helm/agentops-worker" -n "$A
   --set browserWorker.image.repository="${BROWSER_WORKER_IMAGE%:*}" \
   --set browserWorker.image.tag="${BROWSER_WORKER_IMAGE##*:}" \
   --set browserWorker.image.pullPolicy=IfNotPresent \
-  --set env.AGENTOPS_DEV_AUTH="${AGENTOPS_DEV_AUTH:-0}" \
-  --set-string env.AGENTOPS_ENVIRONMENT="${AGENTOPS_ENVIRONMENT:?set to production — preflight G0 requires it}" \
-  --set-string env.AGENTOPS_DB_URL='__SET_BY_SECRET_MANAGER__' \
-  --set env.AGENTOPS_TEMPORAL_HOST="$AGENTOPS_TEMPORAL_HOST" \
-  --set env.AGENTOPS_KEYCLOAK_ISSUER="$AGENTOPS_KEYCLOAK_ISSUER" \
-  --set env.AGENTOPS_KEYCLOAK_JWKS_URL="$AGENTOPS_KEYCLOAK_JWKS_URL" \
-  --set env.AGENTOPS_S3_ENDPOINT="$AGENTOPS_S3_ENDPOINT" \
-  --set env.AGENTOPS_S3_BUCKET="$AGENTOPS_S3_BUCKET"
-rollout agentops-worker
-rollout agentops-worker-browser
+  --set env.AGENTOS_DEV_AUTH="${AGENTOS_DEV_AUTH:-0}" \
+  --set-string env.AGENTOS_ENVIRONMENT="${AGENTOS_ENVIRONMENT:?set to production — preflight G0 requires it}" \
+  --set-string env.AGENTOS_DB_URL='__SET_BY_SECRET_MANAGER__' \
+  --set env.AGENTOS_TEMPORAL_HOST="$AGENTOS_TEMPORAL_HOST" \
+  --set env.AGENTOS_KEYCLOAK_ISSUER="$AGENTOS_KEYCLOAK_ISSUER" \
+  --set env.AGENTOS_KEYCLOAK_JWKS_URL="$AGENTOS_KEYCLOAK_JWKS_URL" \
+  --set env.AGENTOS_S3_ENDPOINT="$AGENTOS_S3_ENDPOINT" \
+  --set env.AGENTOS_S3_BUCKET="$AGENTOS_S3_BUCKET"
+rollout agentos-worker
+rollout agentos-worker-browser
 
 say "G6 smoke"
 "$ROOT/scripts/deploy/smoke-prod.sh"

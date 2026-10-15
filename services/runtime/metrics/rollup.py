@@ -27,7 +27,7 @@ from zoneinfo import ZoneInfo
 
 from .catalog import MetricKey, metric_meta
 
-logger = logging.getLogger("agentops.runtime.metrics.rollup")
+logger = logging.getLogger("agentos.runtime.metrics.rollup")
 
 _TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 

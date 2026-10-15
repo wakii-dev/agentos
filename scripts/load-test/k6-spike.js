@@ -1,4 +1,4 @@
-// k6-spike.js — Profile B (spike) for AgentOps API HPA validation
+// k6-spike.js — Profile B (spike) for AgentOS API HPA validation
 //
 // Scope: ramp 0 → 300 RPS in 60 s, hold 5 min, ramp down. Expect HPA
 // scale-up triggered within 2 min, replicas reach 3–5, steady-state
@@ -10,14 +10,14 @@
 //
 // Usage:
 //   k6 run \
-//     --env BASE_URL=https://agentops.<env>.fpt.com.vn \
+//     --env BASE_URL=https://agentos.<env>.fpt.com.vn \
 //     --env AUTH_TOKEN=$KEYCLOAK_BEARER \
 //     scripts/load-test/k6-spike.js
 
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 
-const BASE_URL = __ENV.BASE_URL || 'https://agentops.staging.fpt.com.vn';
+const BASE_URL = __ENV.BASE_URL || 'https://agentos.staging.fpt.com.vn';
 const AUTH_TOKEN = __ENV.AUTH_TOKEN || '';
 
 export const options = {
@@ -74,7 +74,7 @@ export default function (data) {
   });
   check(healthz, { 'healthz 200': (r) => r.status === 200 });
 
-  const runs = http.get(`${BASE_URL}/api/v1/runs?limit=10`, {
+  const runs = http.get(`${BASE_URL}/api/runs?limit=10`, {
     headers,
     tags: { endpoint: 'runs', phase },
   });

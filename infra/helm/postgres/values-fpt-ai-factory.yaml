@@ -2,7 +2,7 @@
 # NOTE: this deploys standalone (chart default architecture). The "ha" in the
 # release/service name is a naming convention only — it does NOT enable Bitnami
 # replication. Do NOT add `architecture: replication` here without also fixing
-# the app's AGENTOPS_DB_URL: in replication mode the R/W service becomes
+# the app's AGENTOS_DB_URL: in replication mode the R/W service becomes
 # `<fullname>-primary` (postgres-ha-primary.agentops-infra…), which would no
 # longer match the current `postgres-ha.agentops-infra…` host.
 fullnameOverride: postgres-ha   # standalone → postgres-ha.agentops-infra.svc.cluster.local

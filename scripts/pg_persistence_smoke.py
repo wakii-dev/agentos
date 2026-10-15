@@ -1,9 +1,9 @@
 """Real-Postgres persistence smoke — runs INSIDE a pod (uses the pod's own
-AGENTOPS_DB_URL; no secret extraction) to catch the Postgres-specific bug class
+AGENTOS_DB_URL; no secret extraction) to catch the Postgres-specific bug class
 that SQLite TestStore masks: NaN/Infinity in a json column, numpy scalars, the
 int-into-BOOLEAN gap, and dict→jsonb binding.
 
-Run:  kubectl exec -n ho-agentops deploy/agentops-api -- python3 scripts/pg_persistence_smoke.py
+Run:  kubectl exec -n ho-agentos deploy/agentos-api -- python3 scripts/pg_persistence_smoke.py
 
 Self-cleaning: every row it writes uses a unique 'pgsmoke_' id and is deleted at
 the end (a failure leaves the row for forensics). Exit 0 = all checks pass.
@@ -24,9 +24,9 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 
 
 def main() -> int:
-    store = Store()  # uses AGENTOPS_DB_URL → real Postgres in-pod
+    store = Store()  # uses AGENTOS_DB_URL → real Postgres in-pod
     if not isinstance(store, PgStore):
-        print("REFUSING: not a PgStore — AGENTOPS_DB_URL is not postgresql. This smoke "
+        print("REFUSING: not a PgStore — AGENTOS_DB_URL is not postgresql. This smoke "
               "must run on REAL Postgres (the whole point). Aborting.")
         return 2
     print(f"Store dialect: {store.dialect} (real Postgres) — running persistence smoke\n")

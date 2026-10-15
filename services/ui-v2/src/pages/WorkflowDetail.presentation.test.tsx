@@ -13,7 +13,7 @@ describe("workflow presentation", () => {
       id: "wf_1", name: "Báo cáo doanh thu", description: "", domain: "", status: "active",
       scheduled: false, schedule: null, inputs: [], required_sessions: [], pending_recordings: [],
       updated_at: null,
-      steps: [{ id: "agent_1", name: "An Trâm", description: "" }],
+      steps: [{ id: "skill_1", name: "An Trâm", description: "" }],
       presentation: { schema_version: 1, overview: "Quy trình tạo báo cáo doanh thu.",
         steps: ["Đọc dữ liệu", "Xuất báo cáo"] },
     });

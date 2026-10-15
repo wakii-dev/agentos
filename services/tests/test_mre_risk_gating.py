@@ -1,4 +1,4 @@
-"""MR-E — per-agent RISK GATING wired + deny-by-default + cross-engine parity.
+"""MR-E — per-worker RISK GATING wired + deny-by-default + cross-engine parity.
 
 Spec: docs/specs/orchestration-core-prod-execution-fixes.html (MR-E, P1-1/P1-10/P1-6)
 
@@ -20,7 +20,7 @@ import os
 import pytest
 
 # PG-only harness: DB tests take the per-test-isolated ``pg_store`` fixture. No
-# module-level AGENTOPS_DB_URL pop (would unset the per-test PG clone at COLLECTION
+# module-level AGENTOS_DB_URL pop (would unset the per-test PG clone at COLLECTION
 # and break sibling app imports). ``import os`` is kept — used for _PG_URL below.
 
 
@@ -30,26 +30,25 @@ def _seed_workflow(store, wf_id="wf"):
                        "ON CONFLICT (id) DO NOTHING", (wf_id, wf_id))
 
 
-def _seed_invocation(store, inv_id, *, run_id, agent_id, task_id):
-    """Seed the agents + agent_invocations FK parents so the gate's policy_decisions
-    write (policy_decisions.invocation_id → agent_invocations FK, enforced on PG) is
+def _seed_invocation(store, inv_id, *, run_id, worker_id, task_id):
+    """Seed the workers + worker_invocations FK parents so the gate's policy_decisions
+    write (policy_decisions.invocation_id → worker_invocations FK, enforced on PG) is
     valid. In the full invoke flow the invocation row is created as part of the run;
     these gate/executor tests drive the gate directly, so seed the parent the flow
     would otherwise provide."""
     with store._conn() as c:
-        store._exec(c, "INSERT INTO agents (agent_id, archetype) VALUES (%s, %s) "
-                       "ON CONFLICT (agent_id) DO NOTHING", (agent_id, "action"))
-        store._exec(c, "INSERT INTO agent_invocations (invocation_id, agent_id, run_id, "
+        store._exec(c, "INSERT INTO workers (worker_id) VALUES (%s) ON CONFLICT (worker_id) DO NOTHING", (worker_id,))
+        store._exec(c, "INSERT INTO worker_invocations (invocation_id, worker_id, run_id, "
                        "task_id, attempt, status) VALUES (%s,%s,%s,%s,1,'running') "
                        "ON CONFLICT (invocation_id) DO NOTHING",
-                    (inv_id, agent_id, run_id, task_id))
+                    (inv_id, worker_id, run_id, task_id))
 
 
 def _registry():
-    from services.runtime.agents.registry import AgentRegistry
-    from services.runtime.agents.bootstrap_finance import register_finance_agents
-    r = AgentRegistry()
-    register_finance_agents(r)
+    from services.runtime.workers.registry import WorkerRegistry
+    from services.runtime.workers.bootstrap_finance import register_finance_workers
+    r = WorkerRegistry()
+    register_finance_workers(r)
     return r
 
 
@@ -65,11 +64,11 @@ def _create_run(store, *, version="1.0"):
 def test_capability_resolves_sensitive_spec():
     """A step's capability (``fetch.cqt``) resolves the sensitive
     ``automation_cqt_browser`` — NOT the workflow_runtime fallback (normal)."""
-    from services.runtime.agents.risk_gate import resolve_spec
+    from services.runtime.workers.risk_gate import resolve_spec
     r = _registry()
     spec = resolve_spec(r, capability="fetch.cqt", activity_name="fetch_cqt_sources")
     assert spec is not None
-    assert spec.agent_id == "automation_cqt_browser"
+    assert spec.worker_id == "automation_cqt_browser"
     assert spec.risk_level == "sensitive"
 
 
@@ -77,7 +76,7 @@ def test_activity_name_alone_does_not_resolve_capability_step():
     """WITHOUT the capability, the activity name ``fetch_cqt_sources`` does NOT
     match any registered capability — this is the exact fallback-to-normal hole
     P1-1 closes (the worker would degrade to workflow_runtime=normal)."""
-    from services.runtime.agents.risk_gate import resolve_spec
+    from services.runtime.workers.risk_gate import resolve_spec
     r = _registry()
     spec = resolve_spec(r, capability=None, activity_name="fetch_cqt_sources")
     assert spec is None  # → caller treats as ungated/normal (the dead-gating bug)
@@ -85,8 +84,8 @@ def test_activity_name_alone_does_not_resolve_capability_step():
 
 def test_worker_capability_resolution_matches_risk_gate():
     """Parity: the worker resolves the spec via ``find_by_capability`` first; the
-    shared risk_gate uses the SAME resolution — they bind the SAME agent."""
-    from services.runtime.agents.risk_gate import resolve_spec
+    shared risk_gate uses the SAME resolution — they bind the SAME worker."""
+    from services.runtime.workers.risk_gate import resolve_spec
     r = _registry()
     for cap in ("fetch.cqt", "policy.evaluate", "resubmit.einvoice", "transform.cqt"):
         worker_spec = r.find_by_capability(cap)[0]
@@ -99,14 +98,14 @@ def test_worker_capability_resolution_matches_risk_gate():
 def test_gate_evaluates_sensitive_no_blind_allow(pg_store):
     """A sensitive step with no prior decision is EVALUATED; with no matching deny
     policy → allowed (gate returns None) AND records the evaluated decision."""
-    from services.runtime.agents.risk_gate import resolve_spec_and_gate
-    from services.runtime.agents.runtime import AgentContext, _compute_invocation_id
+    from services.runtime.workers.risk_gate import resolve_spec_and_gate
+    from services.runtime.workers.runtime import WorkerContext, _compute_invocation_id
     store = pg_store
     r = _registry()
     run_id = _create_run(store)
-    ctx = AgentContext(run_id=run_id, task_id="fetch_cqt", attempt=1)
+    ctx = WorkerContext(run_id=run_id, task_id="fetch_cqt", attempt=1)
     _seed_invocation(store, _compute_invocation_id(run_id, "fetch_cqt", 1),
-                     run_id=run_id, agent_id="automation_cqt_browser", task_id="fetch_cqt")
+                     run_id=run_id, worker_id="automation_cqt_browser", task_id="fetch_cqt")
     block = resolve_spec_and_gate(
         r, store, capability="fetch.cqt", activity_name="fetch_cqt_sources",
         ctx=ctx, inputs={},
@@ -124,14 +123,14 @@ def test_gate_evaluates_sensitive_no_blind_allow(pg_store):
 def test_gate_blocks_high_value_sensitive(pg_store):
     """A sensitive step whose input trips ``high_value_approval_v1`` (amount>100M)
     is BLOCKED by the gate (deny)."""
-    from services.runtime.agents.risk_gate import resolve_spec_and_gate
-    from services.runtime.agents.runtime import AgentContext, _compute_invocation_id
+    from services.runtime.workers.risk_gate import resolve_spec_and_gate
+    from services.runtime.workers.runtime import WorkerContext, _compute_invocation_id
     store = pg_store
     r = _registry()
     run_id = _create_run(store)
-    ctx = AgentContext(run_id=run_id, task_id="fetch_cqt", attempt=1)
+    ctx = WorkerContext(run_id=run_id, task_id="fetch_cqt", attempt=1)
     _seed_invocation(store, _compute_invocation_id(run_id, "fetch_cqt", 1),
-                     run_id=run_id, agent_id="automation_cqt_browser", task_id="fetch_cqt")
+                     run_id=run_id, worker_id="automation_cqt_browser", task_id="fetch_cqt")
     block = resolve_spec_and_gate(
         r, store, capability="fetch.cqt", activity_name="fetch_cqt_sources",
         ctx=ctx, inputs={"amount": 200_000_000},
@@ -143,12 +142,12 @@ def test_gate_blocks_high_value_sensitive(pg_store):
 
 def test_gate_passes_normal_risk_untouched(pg_store):
     """A normal-risk step (``transform.cqt`` → transform_cqt_v1) is NOT gated."""
-    from services.runtime.agents.risk_gate import resolve_spec_and_gate
-    from services.runtime.agents.runtime import AgentContext, _compute_invocation_id
+    from services.runtime.workers.risk_gate import resolve_spec_and_gate
+    from services.runtime.workers.runtime import WorkerContext, _compute_invocation_id
     store = pg_store
     r = _registry()
     run_id = _create_run(store)
-    ctx = AgentContext(run_id=run_id, task_id="transform_cqt", attempt=1)
+    ctx = WorkerContext(run_id=run_id, task_id="transform_cqt", attempt=1)
     block = resolve_spec_and_gate(
         r, store, capability="transform.cqt", activity_name="transform_cqt",
         ctx=ctx, inputs={},
@@ -164,14 +163,14 @@ def test_gate_passes_normal_risk_untouched(pg_store):
 # ── P1-1-residual: declared-but-unresolved capability fails CLOSED ───────────
 
 def test_declared_unresolved_capability_is_blocked(pg_store):
-    """A step that DECLARES a capability resolving NO registered agent is BLOCKED
+    """A step that DECLARES a capability resolving NO registered worker is BLOCKED
     (deny-by-default) — it can never silently downgrade to ungated workflow_runtime."""
-    from services.runtime.agents.risk_gate import resolve_spec_and_gate
-    from services.runtime.agents.runtime import AgentContext
+    from services.runtime.workers.risk_gate import resolve_spec_and_gate
+    from services.runtime.workers.runtime import WorkerContext
     store = pg_store
     r = _registry()
     run_id = _create_run(store)
-    ctx = AgentContext(run_id=run_id, task_id="ghost", attempt=1)
+    ctx = WorkerContext(run_id=run_id, task_id="ghost", attempt=1)
     block = resolve_spec_and_gate(
         r, store, capability="totally.unregistered.capability",
         activity_name="ghost_activity", ctx=ctx, inputs={},
@@ -185,12 +184,12 @@ def test_no_declared_capability_does_not_overgate(pg_store):
     """A step with NO declared capability (pure orchestration / unregistered activity)
     still returns None — the fail-closed rule applies ONLY to a DECLARED capability,
     so normal orchestration steps are never over-gated."""
-    from services.runtime.agents.risk_gate import resolve_spec_and_gate
-    from services.runtime.agents.runtime import AgentContext
+    from services.runtime.workers.risk_gate import resolve_spec_and_gate
+    from services.runtime.workers.runtime import WorkerContext
     store = pg_store
     r = _registry()
     run_id = _create_run(store)
-    ctx = AgentContext(run_id=run_id, task_id="orch", attempt=1)
+    ctx = WorkerContext(run_id=run_id, task_id="orch", attempt=1)
     block = resolve_spec_and_gate(
         r, store, capability=None, activity_name="some_unregistered_activity",
         ctx=ctx, inputs={},
@@ -200,7 +199,7 @@ def test_no_declared_capability_does_not_overgate(pg_store):
 
 def test_activate_rejects_step_declaring_unresolved_capability():
     """Activate-time gate (PRIMARY): a built definition whose step declares a
-    capability that resolves no registered agent is GRAPH_INVALID — caught before it
+    capability that resolves no registered worker is GRAPH_INVALID — caught before it
     can reach a worker and fail closed."""
     from services.runtime.ai.activate_flow import _unresolved_capabilities
     # ai_generated steps carry no capability → no-op.
@@ -217,15 +216,15 @@ def test_activate_rejects_step_declaring_unresolved_capability():
 def test_dev_executor_blocks_high_value_sensitive_step(tmp_path, pg_store):
     """The in-process Executor runs the SAME gate: a sensitive step tripping a deny
     policy fails the step (fail-closed) — identical verdict to the Temporal worker
-    (which gates via AgentRuntime.invoke)."""
+    (which gates via WorkerRuntime.invoke)."""
     from services.runtime.executor import Executor, ExecutionContext, RunStatus
     from services.runtime.dsl import WorkflowStep, WorkflowDefinition
     from services.runtime.activities import REGISTRY
     from pathlib import Path
-    from services.runtime.agents.registry import agent_registry
-    from services.runtime.agents.bootstrap_finance import register_finance_agents
+    from services.runtime.workers.registry import worker_registry
+    from services.runtime.workers.bootstrap_finance import register_finance_workers
 
-    register_finance_agents(agent_registry)
+    register_finance_workers(worker_registry)
 
     ran = {"count": 0}
 
@@ -235,12 +234,12 @@ def test_dev_executor_blocks_high_value_sensitive_step(tmp_path, pg_store):
 
     REGISTRY["fetch_cqt_sources"] = _fetch
     try:
-        from services.runtime.agents.runtime import _compute_invocation_id
+        from services.runtime.workers.runtime import _compute_invocation_id
         store = pg_store
         ex = Executor(store=store, workspace_root=str(tmp_path / "ws"))
         run_id = _create_run(store)
         _seed_invocation(store, _compute_invocation_id(run_id, "fetch_cqt", 1),
-                         run_id=run_id, agent_id="automation_cqt_browser", task_id="fetch_cqt")
+                         run_id=run_id, worker_id="automation_cqt_browser", task_id="fetch_cqt")
         step = WorkflowStep(
             id="fetch_cqt", type="action", activity="fetch_cqt_sources",
             capability="fetch.cqt", inputs={"amount": 200_000_000},
@@ -263,10 +262,10 @@ def test_dev_executor_runs_normal_sensitive_step(tmp_path, pg_store):
     from services.runtime.dsl import WorkflowStep, WorkflowDefinition
     from services.runtime.activities import REGISTRY
     from pathlib import Path
-    from services.runtime.agents.registry import agent_registry
-    from services.runtime.agents.bootstrap_finance import register_finance_agents
+    from services.runtime.workers.registry import worker_registry
+    from services.runtime.workers.bootstrap_finance import register_finance_workers
 
-    register_finance_agents(agent_registry)
+    register_finance_workers(worker_registry)
 
     ran = {"count": 0}
 
@@ -276,12 +275,12 @@ def test_dev_executor_runs_normal_sensitive_step(tmp_path, pg_store):
 
     REGISTRY["fetch_cqt_sources"] = _fetch
     try:
-        from services.runtime.agents.runtime import _compute_invocation_id
+        from services.runtime.workers.runtime import _compute_invocation_id
         store = pg_store
         ex = Executor(store=store, workspace_root=str(tmp_path / "ws"))
         run_id = _create_run(store)
         _seed_invocation(store, _compute_invocation_id(run_id, "fetch_cqt", 1),
-                         run_id=run_id, agent_id="automation_cqt_browser", task_id="fetch_cqt")
+                         run_id=run_id, worker_id="automation_cqt_browser", task_id="fetch_cqt")
         step = WorkflowStep(
             id="fetch_cqt", type="action", activity="fetch_cqt_sources",
             capability="fetch.cqt", inputs={},
@@ -298,7 +297,7 @@ def test_dev_executor_runs_normal_sensitive_step(tmp_path, pg_store):
 # ── P0: the on_approve risky_action dispatch is GATED on the dev Executor ─────
 #
 # The approval step's on_approve branch dispatches the roster's ONLY risky_action
-# agent (api_einvoice_resubmit, capability resubmit.einvoice, activity
+# worker (api_einvoice_resubmit, capability resubmit.einvoice, activity
 # resubmit_invoices — the live CQT-portal POST). Before MR-E P0 this dispatch
 # bypassed the generic-branch gate entirely → the side effect ran un-governed.
 # These two tests pin: (a) a missing-precondition risky_action is BLOCKED (the
@@ -329,11 +328,11 @@ def test_on_approve_risky_action_blocked_without_preconditions(tmp_path, pg_stor
     from services.runtime.executor import Executor, ExecutionContext, RunStatus
     from services.runtime.activities import REGISTRY
     from services.runtime import executor_governance
-    from services.runtime.agents.registry import agent_registry
-    from services.runtime.agents.bootstrap_finance import register_finance_agents
+    from services.runtime.workers.registry import worker_registry
+    from services.runtime.workers.bootstrap_finance import register_finance_workers
     from pathlib import Path
 
-    register_finance_agents(agent_registry)
+    register_finance_workers(worker_registry)
     ran = {"count": 0}
 
     async def _resubmit(ctx, **kwargs):
@@ -342,12 +341,12 @@ def test_on_approve_risky_action_blocked_without_preconditions(tmp_path, pg_stor
 
     REGISTRY["resubmit_invoices"] = _resubmit
     try:
-        from services.runtime.agents.runtime import _compute_invocation_id
+        from services.runtime.workers.runtime import _compute_invocation_id
         store = pg_store
         ex = Executor(store=store, workspace_root=str(tmp_path / "ws"))
         run_id = _create_run(store, version="2.0")
         _seed_invocation(store, _compute_invocation_id(run_id, "resubmit_invoices", 1),
-                         run_id=run_id, agent_id="api_einvoice_resubmit",
+                         run_id=run_id, worker_id="api_einvoice_resubmit",
                          task_id="resubmit_invoices")
         step = _approval_step_with_risky_on_approve()
         ctx = ExecutionContext(run_id=run_id, workspace=Path(tmp_path / "ws"),
@@ -372,12 +371,12 @@ def test_on_approve_risky_action_runs_with_full_preconditions(tmp_path, pg_store
     from services.runtime.executor import Executor, ExecutionContext, RunStatus
     from services.runtime.activities import REGISTRY
     from services.runtime import executor_governance
-    from services.runtime.agents.registry import agent_registry
-    from services.runtime.agents.bootstrap_finance import register_finance_agents
-    from services.runtime.agents.runtime import _compute_invocation_id
+    from services.runtime.workers.registry import worker_registry
+    from services.runtime.workers.bootstrap_finance import register_finance_workers
+    from services.runtime.workers.runtime import _compute_invocation_id
     from pathlib import Path
 
-    register_finance_agents(agent_registry)
+    register_finance_workers(worker_registry)
     ran = {"count": 0}
 
     async def _resubmit(ctx, **kwargs):
@@ -392,13 +391,13 @@ def test_on_approve_risky_action_runs_with_full_preconditions(tmp_path, pg_store
         # The gate keys the resubmit invocation on task_id = the activity name
         # (parity with the worker, whose _task_id defaults to the activity name).
         resubmit_inv = _compute_invocation_id(run_id, "resubmit_invoices", 1)
-        # policy_decisions.invocation_id → agent_invocations FK: seed the parent
+        # policy_decisions.invocation_id → worker_invocations FK: seed the parent
         # (the full invoke flow would create it) before the decision row below.
         _seed_invocation(store, resubmit_inv, run_id=run_id,
-                         agent_id="api_einvoice_resubmit", task_id="resubmit_invoices")
+                         worker_id="api_einvoice_resubmit", task_id="resubmit_invoices")
         # Pre-action audit + a prior ALLOW decision + an approved approval satisfy
         # the full _enforce_risky_preconditions chain.
-        store.audit(run_id=run_id, event_type="agent.pre_action", payload={"step": "resubmit"})
+        store.audit(run_id=run_id, event_type="worker.pre_action", payload={"step": "resubmit"})
         with store._conn() as c:
             store._exec(
                 c,
@@ -461,9 +460,9 @@ def test_persist_decision_roundtrip_on_postgres(pg_store):
     decided_at auto-populated. Locks the exact dialect-correctness P1-6 fixed.
 
     PG-only (Stage 3): uses the fully-migrated ``pg_store`` clone (phase4c applied →
-    the '__governance__' sentinel agent that _persist_decision seeds + the decided_at
+    the '__governance__' sentinel worker that _persist_decision seeds + the decided_at
     column + the effect CHECK all exist), replacing the former hand-built boot-only
-    DB which lacked phase4c → no '__governance__' agent (FK) / no decided_at."""
+    DB which lacked phase4c → no '__governance__' worker (FK) / no decided_at."""
     from services.runtime.activities.governance import _persist_decision
 
     store = pg_store
@@ -472,7 +471,7 @@ def test_persist_decision_roundtrip_on_postgres(pg_store):
     run_id = store.create_run(workflow_id="wf", workflow_version="2.0",
                               inputs={}, workspace="/tmp", initiator="u")
     payload = {
-        "policy_name": "risky_agent_human_review_v1",
+        "policy_name": "risky_worker_human_review_v1",
         "policy_version": "1.0.0",
         "effect": "require_human",
         "reason": "risky_action requires human review",
@@ -492,7 +491,7 @@ def test_persist_decision_roundtrip_on_postgres(pg_store):
     assert row is not None
     d = dict(row)
     assert d["invocation_id"] == inv
-    assert d["policy_name"] == "risky_agent_human_review_v1"
+    assert d["policy_name"] == "risky_worker_human_review_v1"
     assert d["version"] == "1.0.0"
     assert d["effect"] == "require_human"
     assert d["accountable_role"] == "platform.governance"

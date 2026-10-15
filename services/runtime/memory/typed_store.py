@@ -1,14 +1,14 @@
-"""Typed agent memory — episodic / semantic / procedural (Wave B2, R-05/R-06/R-08).
+"""Typed worker memory — episodic / semantic / procedural (Wave B2, R-05/R-06/R-08).
 
 Complements the short/long-term KV :class:`~services.runtime.memory.store.MemoryStore`
 with the three net-new memory *types*, each with its own typed read/write API,
-per-type retention policy (TTL + per-agent row cap), PII redaction before write,
+per-type retention policy (TTL + per-worker row cap), PII redaction before write,
 and Prometheus instrumentation.
 
 Isolation: every query is scoped by ``tenant_id`` (fail-closed constructor) and
-``agent_id`` — the same tenant+agent isolation the KV store already guarantees.
+``worker_id`` — the same tenant+worker isolation the KV store already guarantees.
 
-Semantic recall is brute-force cosine over the per-agent capped row set (the
+Semantic recall is brute-force cosine over the per-worker capped row set (the
 embeddings are L2-normalized by the R-01 provider, so dot product == cosine).
 That stays cheap because the cap bounds the candidate set, and it runs on
 PostgreSQL without a pgvector dependency.
@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 # amounts are NOT PII once de-identified, so they are preserved (per PII policy).
 _MEMORY_REDACTION = RedactionPolicy(
     domain="memory",
-    feature="agent_memory",
+    feature="worker_memory",
     mask_identity=True,
     mask_sample_values=False,
     preserve_deidentified_amounts=True,
@@ -49,7 +49,7 @@ def _redact(payload: Any) -> Any:
 
 
 class TypedMemoryStore:
-    """Per-tenant, per-agent episodic/semantic/procedural memory with policy."""
+    """Per-tenant, per-worker episodic/semantic/procedural memory with policy."""
 
     def __init__(self, conn: Any, tenant_id: str, *, redact: bool = True):
         if not tenant_id:
@@ -85,8 +85,8 @@ class TypedMemoryStore:
             exp = expires_at if expires_at.tzinfo else expires_at.replace(tzinfo=timezone.utc)
         return now > exp
 
-    def _enforce_cap(self, table: str, agent_id: str, kind: str) -> int:
-        """Evict oldest rows for (tenant, agent) beyond the per-kind cap.
+    def _enforce_cap(self, table: str, worker_id: str, kind: str) -> int:
+        """Evict oldest rows for (tenant, worker) beyond the per-kind cap.
 
         Retention-order (oldest ``id`` first) eviction — bounds unbounded growth
         per the R-06 "don't store everything" policy. Returns rows evicted.
@@ -96,17 +96,17 @@ class TypedMemoryStore:
             return 0
         with self.conn.cursor() as cur:
             cur.execute(
-                f"SELECT id FROM {table} WHERE tenant_id=%s AND agent_id=%s "  # noqa: S608 - table is a fixed internal literal, never user input
+                f"SELECT id FROM {table} WHERE tenant_id=%s AND worker_id=%s "  # noqa: S608 - table is a fixed internal literal, never user input
                 "ORDER BY id DESC LIMIT 1 OFFSET %s",
-                (self.tenant_id, agent_id, cap),
+                (self.tenant_id, worker_id, cap),
             )
             row = cur.fetchone()
             if row is None:
                 return 0
             threshold_id = row["id"] if isinstance(row, dict) else row[0]
             cur.execute(
-                f"DELETE FROM {table} WHERE tenant_id=%s AND agent_id=%s AND id<=%s",  # noqa: S608 - fixed internal table literal
-                (self.tenant_id, agent_id, threshold_id),
+                f"DELETE FROM {table} WHERE tenant_id=%s AND worker_id=%s AND id<=%s",  # noqa: S608 - fixed internal table literal
+                (self.tenant_id, worker_id, threshold_id),
             )
             evicted = cur.rowcount
         self.conn.commit()
@@ -116,7 +116,7 @@ class TypedMemoryStore:
     # ── episodic memory ─────────────────────────────────────────────────────
 
     def remember_episode(
-        self, agent_id: str, event_type: str, payload: Any,
+        self, worker_id: str, event_type: str, payload: Any,
         run_id: str = "",
     ) -> dict:
         """Record a run-episode event (redacted). Returns ``{id, poison_score}``."""
@@ -127,25 +127,25 @@ class TypedMemoryStore:
             expires_at = self._expires_at("episodic")
             with self.conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO agent_episodic "
-                    "(tenant_id, agent_id, run_id, event_type, payload, poison_score, expires_at, created_at) "
+                    "INSERT INTO worker_episodic "
+                    "(tenant_id, worker_id, run_id, event_type, payload, poison_score, expires_at, created_at) "
                     "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
-                    (self.tenant_id, agent_id, run_id, event_type, payload_json,
+                    (self.tenant_id, worker_id, run_id, event_type, payload_json,
                      poison, expires_at, self._now()),
                 )
                 row = cur.fetchone()
             self.conn.commit()
-            self._enforce_cap("agent_episodic", agent_id, "episodic")
+            self._enforce_cap("worker_episodic", worker_id, "episodic")
             return {"id": row["id"] if isinstance(row, dict) else row[0], "poison_score": poison}
 
     def recall_episodes(
-        self, agent_id: str, run_id: str | None = None,
+        self, worker_id: str, run_id: str | None = None,
         event_type: str | None = None, limit: int = 20,
     ) -> list[dict]:
-        """Recall recent episodes for an agent (newest first), excluding expired."""
+        """Recall recent episodes for a worker (newest first), excluding expired."""
         with _m.measure_memory("recall_episodes", "episodic"):
-            conds = ["tenant_id=%s", "agent_id=%s"]
-            params: list[Any] = [self.tenant_id, agent_id]
+            conds = ["tenant_id=%s", "worker_id=%s"]
+            params: list[Any] = [self.tenant_id, worker_id]
             if run_id is not None:
                 conds.append("run_id=%s")
                 params.append(run_id)
@@ -153,7 +153,7 @@ class TypedMemoryStore:
                 conds.append("event_type=%s")
                 params.append(event_type)
             sql = (
-                "SELECT * FROM agent_episodic WHERE " + " AND ".join(conds)
+                "SELECT * FROM worker_episodic WHERE " + " AND ".join(conds)
                 + " ORDER BY id DESC LIMIT %s"
             )
             params.append(max(1, limit))
@@ -176,7 +176,7 @@ class TypedMemoryStore:
     # ── semantic memory ─────────────────────────────────────────────────────
 
     def remember_semantic(
-        self, agent_id: str, text: str, source_ref: str = "",
+        self, worker_id: str, text: str, source_ref: str = "",
         metadata: dict | None = None,
     ) -> dict:
         """Embed + store a semantic memory (text redacted before embed/store)."""
@@ -192,22 +192,22 @@ class TypedMemoryStore:
             expires_at = self._expires_at("semantic")
             with self.conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO agent_semantic "
-                    "(tenant_id, agent_id, source_ref, text, embedding, model_id, dim, metadata, poison_score, expires_at, created_at) "
+                    "INSERT INTO worker_semantic "
+                    "(tenant_id, worker_id, source_ref, text, embedding, model_id, dim, metadata, poison_score, expires_at, created_at) "
                     "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
-                    (self.tenant_id, agent_id, source_ref, safe_text,
+                    (self.tenant_id, worker_id, source_ref, safe_text,
                      json.dumps(embedding), provider.model_id, provider.dim,
                      json.dumps(metadata or {}), poison, expires_at, self._now()),
                 )
                 row = cur.fetchone()
             self.conn.commit()
-            self._enforce_cap("agent_semantic", agent_id, "semantic")
+            self._enforce_cap("worker_semantic", worker_id, "semantic")
             return {"id": row["id"] if isinstance(row, dict) else row[0], "poison_score": poison}
 
     def recall_semantic(
-        self, agent_id: str, query: str, k: int | None = None,
+        self, worker_id: str, query: str, k: int | None = None,
     ) -> list[dict]:
-        """Top-k semantic neighbours for ``query`` scoped to (tenant, agent).
+        """Top-k semantic neighbours for ``query`` scoped to (tenant, worker).
 
         Vector ranking is delegated to the serving-tier :class:`VectorBackend`
         (ADR-0031) — the former inline Python cosine scan now lives in the
@@ -227,7 +227,7 @@ class TypedMemoryStore:
                     tenant_id=self.tenant_id,
                     query_vector=q_vec,
                     top_k=max(1, top_k),
-                    filters={"agent_id": agent_id},
+                    filters={"worker_id": worker_id},
                 )
 
         out: list[dict] = []
@@ -262,7 +262,7 @@ class TypedMemoryStore:
     # ── procedural memory (curated/human-approved) ──────────────────────────
 
     def upsert_procedure(
-        self, agent_id: str, skill_key: str, steps: list,
+        self, worker_id: str, skill_key: str, steps: list,
         description: str = "", approved: bool = False,
     ) -> dict:
         """Insert or update a curated procedure (idempotent on skill_key)."""
@@ -271,14 +271,14 @@ class TypedMemoryStore:
             now = self._now()
             with self.conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO agent_procedural "
-                    "(tenant_id, agent_id, skill_key, steps, description, approved, created_at, updated_at) "
+                    "INSERT INTO worker_procedural "
+                    "(tenant_id, worker_id, skill_key, steps, description, approved, created_at, updated_at) "
                     "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) "
-                    "ON CONFLICT (tenant_id, agent_id, skill_key) DO UPDATE SET "
+                    "ON CONFLICT (tenant_id, worker_id, skill_key) DO UPDATE SET "
                     "steps=EXCLUDED.steps, description=EXCLUDED.description, "
                     "approved=EXCLUDED.approved, updated_at=EXCLUDED.updated_at "
                     "RETURNING id",
-                    (self.tenant_id, agent_id, skill_key, steps_json, description,
+                    (self.tenant_id, worker_id, skill_key, steps_json, description,
                      approved, now, now),
                 )
                 row = cur.fetchone()
@@ -286,12 +286,12 @@ class TypedMemoryStore:
             return {"id": row["id"] if isinstance(row, dict) else row[0]}
 
     def get_procedure(
-        self, agent_id: str, skill_key: str, approved_only: bool = True,
+        self, worker_id: str, skill_key: str, approved_only: bool = True,
     ) -> dict | None:
-        """Fetch a procedure by key. Agents read approved procedures only."""
+        """Fetch a procedure by key. Workers read approved procedures only."""
         with _m.measure_memory("get_procedure", "procedural"):
-            sql = "SELECT * FROM agent_procedural WHERE tenant_id=%s AND agent_id=%s AND skill_key=%s"
-            params: list[Any] = [self.tenant_id, agent_id, skill_key]
+            sql = "SELECT * FROM worker_procedural WHERE tenant_id=%s AND worker_id=%s AND skill_key=%s"
+            params: list[Any] = [self.tenant_id, worker_id, skill_key]
             if approved_only:
                 sql += " AND approved=%s"
                 params.append(True)
@@ -308,11 +308,11 @@ class TypedMemoryStore:
                     pass
             return r
 
-    def list_procedures(self, agent_id: str, approved_only: bool = True) -> list[dict]:
-        """List procedures for an agent (approved only by default)."""
+    def list_procedures(self, worker_id: str, approved_only: bool = True) -> list[dict]:
+        """List procedures for a worker (approved only by default)."""
         with _m.measure_memory("get_procedure", "procedural"):
-            sql = "SELECT * FROM agent_procedural WHERE tenant_id=%s AND agent_id=%s"
-            params: list[Any] = [self.tenant_id, agent_id]
+            sql = "SELECT * FROM worker_procedural WHERE tenant_id=%s AND worker_id=%s"
+            params: list[Any] = [self.tenant_id, worker_id]
             if approved_only:
                 sql += " AND approved=%s"
                 params.append(True)
@@ -328,13 +328,13 @@ class TypedMemoryStore:
                     pass
         return rows
 
-    def record_procedure_outcome(self, agent_id: str, skill_key: str, success: bool) -> None:
+    def record_procedure_outcome(self, worker_id: str, skill_key: str, success: bool) -> None:
         """Bump success/failure stats for a procedure (no-op if absent)."""
         col = "success_count" if success else "failure_count"
         with self.conn.cursor() as cur:
             cur.execute(
-                f"UPDATE agent_procedural SET {col}={col}+1, updated_at=%s "  # noqa: S608 - col is a fixed internal literal, not user input
-                "WHERE tenant_id=%s AND agent_id=%s AND skill_key=%s",
-                (self._now(), self.tenant_id, agent_id, skill_key),
+                f"UPDATE worker_procedural SET {col}={col}+1, updated_at=%s "  # noqa: S608 - col is a fixed internal literal, not user input
+                "WHERE tenant_id=%s AND worker_id=%s AND skill_key=%s",
+                (self._now(), self.tenant_id, worker_id, skill_key),
             )
         self.conn.commit()

@@ -22,7 +22,7 @@ spec:
       # TD-0278: the kubelet SIGTERMs the pod, waits this long, then SIGKILLs.
       # The default (30s) killed activities mid-flight on an HPA scale-down /
       # rollout. MUST stay ABOVE the worker's own graceful_shutdown_timeout
-      # (AGENTOPS_WORKER_GRACEFUL_SHUTDOWN_S, code default 300s) so the Temporal
+      # (AGENTOS_WORKER_GRACEFUL_SHUTDOWN_S, code default 300s) so the Temporal
       # drain is what finishes the work — the SIGKILL is only the backstop.
       terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds | default 30 }}
       # Multi-AZ spread + anti-colocation (spec enterprise-scale-25k R-15 / T-9).
@@ -68,7 +68,7 @@ spec:
             - -c
             - |
               import os, time, psycopg
-              dsn = os.environ["AGENTOPS_DB_URL"]
+              dsn = os.environ["AGENTOS_DB_URL"]
               for attempt in range(1, 61):
                   try:
                       psycopg.connect(dsn, connect_timeout=3).close()

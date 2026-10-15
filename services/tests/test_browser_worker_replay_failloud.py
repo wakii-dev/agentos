@@ -112,7 +112,7 @@ async def test_fetch_via_recording_fails_loud_on_failed_status(tmp_path, monkeyp
     _stub_playwright(monkeypatch)
 
     worker = BrowserWorker(_make_vault(tmp_path), store=_RecStore())
-    job = _make_job(tenant_id="fptshop", recording_id="rec1", agent_id="ag1")
+    job = _make_job(tenant_id="fptshop", recording_id="rec1", worker_id="ag1")
 
     with pytest.raises(RecordingReplayError) as ei:
         await worker._fetch_via_recording(job, {"cookies": []}, "corr_fail")
@@ -136,7 +136,7 @@ async def test_fetch_via_recording_success_control(tmp_path, monkeypatch):
     _stub_playwright(monkeypatch)
 
     worker = BrowserWorker(_make_vault(tmp_path), store=_RecStore())
-    job = _make_job(tenant_id="fptshop", recording_id="rec1", agent_id="ag1")
+    job = _make_job(tenant_id="fptshop", recording_id="rec1", worker_id="ag1")
 
     evidence = await worker._fetch_via_recording(job, {"cookies": []}, "corr_ok")
     assert evidence.action_log[0]["status"] == "success"
@@ -152,7 +152,7 @@ async def test_handle_maps_replay_failure_to_ok_false(tmp_path, monkeypatch):
 
     monkeypatch.setattr(
         rsc, "fetch_session",
-        lambda auth_key, agent_id, tenant_id: {"storage_state": {"cookies": []}},
+        lambda auth_key, worker_id, tenant_id: {"storage_state": {"cookies": []}},
         raising=False,
     )
 
@@ -165,7 +165,7 @@ async def test_handle_maps_replay_failure_to_ok_false(tmp_path, monkeypatch):
 
     job = _make_job(
         access_method="browser_recording", recording_id="rec1",
-        agent_id="ag1", tenant_id="fptshop",
+        worker_id="ag1", tenant_id="fptshop",
     )
     out = await worker._handle(job)
 
@@ -188,7 +188,7 @@ async def test_handle_success_still_returns_evidence(tmp_path, monkeypatch):
 
     monkeypatch.setattr(
         rsc, "fetch_session",
-        lambda auth_key, agent_id, tenant_id: {"storage_state": {"cookies": []}},
+        lambda auth_key, worker_id, tenant_id: {"storage_state": {"cookies": []}},
         raising=False,
     )
 
@@ -202,7 +202,7 @@ async def test_handle_success_still_returns_evidence(tmp_path, monkeypatch):
 
     job = _make_job(
         access_method="browser_recording", recording_id="rec1",
-        agent_id="ag1", tenant_id="fptshop",
+        worker_id="ag1", tenant_id="fptshop",
     )
     out = await worker._handle(job)
     assert out["ok"] is True

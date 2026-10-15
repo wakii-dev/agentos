@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Seed database with workflow templates and agent configs.
+"""Seed database with workflow templates and worker configs.
 
 Reads templates/*.json → inserts into workflows table.
-Updates agents with config_json from bootstrap_finance data.
+Updates workers with config_json from bootstrap_finance data.
 Idempotent (ON CONFLICT DO UPDATE).
 
 Usage:
-    AGENTOPS_DB_URL=postgresql://agentops:agentops@localhost:5432/agentops python scripts/seed_db.py
+    AGENTOS_DB_URL=postgresql://agentos:agentos@localhost:5432/agentos python scripts/seed_db.py
 """
 from __future__ import annotations
 
@@ -63,45 +63,46 @@ def seed_workflows(conn, dialect: str) -> int:
     return count
 
 
-def seed_agents(conn, dialect: str) -> int:
-    """Update agents with config_json. Returns count."""
-    from services.runtime.agents.bootstrap_finance import _FINANCE_AGENTS, _HUMAN_AGENT
+def seed_workers(conn, dialect: str) -> int:
+    """Update workers with config_json. Returns count."""
+    from services.runtime.workers.bootstrap_finance import _FINANCE_WORKERS, _HUMAN_WORKER
 
     count = 0
-    all_agents = _FINANCE_AGENTS + [_HUMAN_AGENT]
+    all_workers = _FINANCE_WORKERS + [_HUMAN_WORKER]
 
-    from services.runtime.agents.registry import archetype_for_agent
-
-    for defn in all_agents:
-        agent_id = defn["agent_id"]
+    for defn in all_workers:
+        worker_id = defn["worker_id"]
         display_name = defn["display_name"]
-        # AgentKind removed: the `archetype` column holds the archetype, derived from
-        # the agent's capabilities (roster dicts carry no "kind"/"archetype" key).
-        archetype = archetype_for_agent(defn.get("capabilities", []))
+        # No skill-type column on ``workers`` in v3 (OQ-22 / ADR-0058 §6): the skill
+        # type is derived from the capability links seeded below, so nothing to read
+        # off the roster dict here.
         owner_role = defn["owner_role"]
         risk_level = defn["risk_level"]
 
         if dialect == "postgres":
             with conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO agents (agent_id, display_name, archetype, owner_role, version, "
+                    # No skill-type column in v3 — same writer shape as
+                    # ``migrations_run._WORKER_UPSERT_PG``; the skill type is derived
+                    # from the capability links seeded below.
+                    "INSERT INTO workers (worker_id, display_name, owner_role, version, "
                     "status, risk_level) "
-                    "VALUES (%s, %s, %s, %s, '1.0.0', 'active', %s) "
-                    "ON CONFLICT (agent_id) DO UPDATE SET "
-                    "display_name=EXCLUDED.display_name, archetype=EXCLUDED.archetype, "
+                    "VALUES (%s, %s, %s, '1.0.0', 'active', %s) "
+                    "ON CONFLICT (worker_id) DO UPDATE SET "
+                    "display_name=EXCLUDED.display_name, "
                     "owner_role=EXCLUDED.owner_role, risk_level=EXCLUDED.risk_level, "
                     "updated_at=NOW()",
-                    (agent_id, display_name, archetype, owner_role, risk_level),
+                    (worker_id, display_name, owner_role, risk_level),
                 )
         else:
             conn.execute(
-                "INSERT INTO agents (agent_id, display_name, archetype, owner_role, version, "
+                "INSERT INTO workers (worker_id, display_name, owner_role, version, "
                 "status, risk_level) "
-                "VALUES (?, ?, ?, ?, '1.0.0', 'active', ?) "
-                "ON CONFLICT(agent_id) DO UPDATE SET "
-                "display_name=excluded.display_name, archetype=excluded.archetype, "
+                "VALUES (?, ?, ?, '1.0.0', 'active', ?) "
+                "ON CONFLICT(worker_id) DO UPDATE SET "
+                "display_name=excluded.display_name, "
                 "owner_role=excluded.owner_role, risk_level=excluded.risk_level",
-                (agent_id, display_name, archetype, owner_role, risk_level),
+                (worker_id, display_name, owner_role, risk_level),
             )
         count += 1
     conn.commit()
@@ -115,7 +116,7 @@ def main() -> int:
 
     url = get_db_url()
     if not url or not url.startswith(("postgresql://", "postgres://")):
-        print("[seed_db] ERROR: AGENTOPS_DB_URL must be a postgresql:// URL", file=sys.stderr)
+        print("[seed_db] ERROR: AGENTOS_DB_URL must be a postgresql:// URL", file=sys.stderr)
         return 1
     import psycopg
     from psycopg.rows import dict_row
@@ -126,26 +127,17 @@ def main() -> int:
         return 1
     dialect = "postgres"
 
-    # Schema hygiene BEFORE seeding: this seed runs as an initContainer, i.e. BEFORE
-    # the main api container applies migrations. On a live DB whose agents column is
-    # still the legacy ``kind``, seeding ``archetype`` would raise "column archetype
-    # does not exist" and crash-loop the pod. Apply the idempotent, data-preserving
-    # rename here first (no-op once renamed / on fresh DBs that already declare
-    # ``archetype``). Mirrors the lesson from the type_id init-crash.
-    try:
-        from services.runtime.migrations.agents_rename_kind_to_archetype import (
-            apply_postgres as _apply_archetype_rename,
-        )
-        _apply_archetype_rename(conn)
-    except Exception as exc:  # noqa: BLE001 — best-effort; a fresh DB has no agents table yet
-        print(f"[seed_db] NOTE: archetype rename pre-step skipped ({exc})", file=sys.stderr)
+    # No schema pre-step. The v2 seed applied a kind→archetype column rename here so an
+    # initContainer seeding a live v2 DB would not crash; AgentOS v3 is a NEW database
+    # created with the final names (``migrations/agentos_core``) and the rename module was
+    # deleted with the rest of the v2 history steps — there is nothing to rename.
 
     try:
         wf_count = seed_workflows(conn, dialect)
         print(f"[seed_db] Seeded {wf_count} workflows")
 
-        agent_count = seed_agents(conn, dialect)
-        print(f"[seed_db] Seeded {agent_count} agents")
+        worker_count = seed_workers(conn, dialect)
+        print(f"[seed_db] Seeded {worker_count} workers")
     except Exception as exc:
         print(f"[seed_db] ERROR: Seed failed: {exc}", file=sys.stderr)
         conn.close()

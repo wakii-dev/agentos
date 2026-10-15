@@ -7,7 +7,7 @@ Each check is ``{id, conditions[]+match | predicate, severity, reason}``; a row 
 ANY check is an exception (with every firing id + reason); a row that fires an ``error``
 check (the default here) is withheld from the deliverable, a ``warn``/``info`` check keeps it.
 
-``emit`` picks the output of ONE op (an agent declares three ops over the same input, one
+``emit`` picks the output of ONE op (a worker declares three ops over the same input, one
 output each): ``valid`` · ``exceptions`` · ``summary`` (``{total, valid, exceptions,
 by_check}`` — the reconciliation table AND the approval guard's scalar).
 """

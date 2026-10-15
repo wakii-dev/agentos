@@ -32,7 +32,7 @@ from typing import Any
 from services.runtime.operations._report_projection import projection_refs
 from ._intake_column_wildcard import is_wildcard_column
 
-logger = logging.getLogger("agentops.runtime.intake_column_check")
+logger = logging.getLogger("agentos.runtime.intake_column_check")
 
 # A pure A–Z column LETTER (Excel positional ref): 1–3 uppercase letters, nothing else.
 # Used by P0-C (excel_col_to_index) and to recognise a letter token as NOT a header name.

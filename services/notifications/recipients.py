@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 def _get_conn():
-    """Get a psycopg connection to AGENTOPS_DB_URL, or None if not set/not postgres."""
+    """Get a psycopg connection to AGENTOS_DB_URL, or None if not set/not postgres."""
     from services.api.config import get_db_url
     url = get_db_url()
     if not url or not url.startswith(("postgresql://", "postgres://")):

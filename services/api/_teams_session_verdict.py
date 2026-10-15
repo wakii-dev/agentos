@@ -26,7 +26,7 @@ def apply_trial_verdict_invariant(kwargs: dict[str, Any]) -> None:
     """Trial-verdict invariant (TD-0030 — enforced at the persistence boundary).
 
     ``trial_status`` (per-mode publish gate — R-11/R-13) and ``trial_results``
-    (per-agent FE resume banner — B1) are TWO HALVES of one runtime trial. They
+    (per-skill FE resume banner — B1) are TWO HALVES of one runtime trial. They
     MUST share a lifecycle: either both hold a real verdict (a trial ran) or
     both are empty (no verdict yet / prior verdict invalidated). Any state where
     one is empty while the other holds stale data lets the FE render a red
@@ -47,7 +47,7 @@ def apply_trial_verdict_invariant(kwargs: dict[str, Any]) -> None:
         an existing ``reanalyze_session_id``).
 
     An explicit value for BOTH keys is always respected: the save-trial path
-    writes real per-agent data + a per-mode verdict at once (see
+    writes real per-skill data + a per-mode verdict at once (see
     ``routes_teams_trial.trial_run``) — neither half is clobbered.
 
     Mutates ``kwargs`` in place. Pure logic, no I/O; never raises. Applied by

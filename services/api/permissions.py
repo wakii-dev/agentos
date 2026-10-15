@@ -47,12 +47,12 @@ _FINANCE_READ = (
 _FINANCE_OWNER_WRITE = ("finance.tax_lead", "platform.admin")
 # Authoring roles (workflow builders) + admin — builder publish / v3 assist.
 _BUILDER_GROUP = ("workflow.publish", "builder.finance", "builder.tax", "platform.admin")
-# MCP / agent-type propose authoring group (builders + tax lead + operator + admin).
+# MCP / worker-type propose authoring group (builders + tax lead + operator + admin).
 _AUTHORING_GROUP = (
     "builder.finance", "builder.tax", "finance.tax_lead",
     "finance.operator", "platform.admin",
 )
-# Reviewer group (approver + admin) — agent-type review / domain-pack review.
+# Reviewer group (approver + admin) — worker-type review / domain-pack review.
 _REVIEWER_GROUP = ("finance.approver", "platform.admin")
 # Inbox write (tax lead + operator + approver + admin — NOT auditor).
 _INBOX_WRITE = ("finance.tax_lead", "finance.operator", "finance.approver", "platform.admin")
@@ -64,13 +64,13 @@ _SSE_APPROVALS = ("finance.approver", "finance.tax_lead", "platform.admin")
 # The per-domain role union is still enforced inside the orchestrator (defence in
 # depth) — this gate only controls who may INITIATE a cross-domain run.
 _CROSS_DOMAIN_INITIATE = ("finance.tax_lead", "finance.operator", "finance.approver", "platform.admin")
-# Agent-type LIST = dedup(propose ∪ review), preserving discovery order. Computed
+# Worker-type LIST = dedup(propose ∪ review), preserving discovery order. Computed
 # the same way the router did (``dict.fromkeys``) so the seed is byte-identical.
-_AGENT_TYPE_LIST = tuple(dict.fromkeys((*_AUTHORING_GROUP, *_REVIEWER_GROUP)))
+_WORKER_TYPE_LIST = tuple(dict.fromkeys((*_AUTHORING_GROUP, *_REVIEWER_GROUP)))
 # Recording library (capture/replay portal flows) — OPEN to any authenticated user,
 # aligned with the team-creation workflow it is a STEP of. teams.list + the
 # analyze/propose/refine/activate flow are all open to any signed-in user, and
-# recording is the "Dạy agent (ghi lại thao tác)" step of that same self-service
+# recording is the "Dạy worker (ghi lại thao tác)" step of that same self-service
 # flow — gating it narrower than the workflow that contains it broke the flow for
 # every non-tax-lead team-builder (403 → silent "Đã dừng" in the studio). The old
 # ("finance.tax_lead", "platform.admin") tuple was a LEGACY finance-only default,
@@ -158,10 +158,10 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     Permission("builder.publish", _BUILDER_GROUP, "Publish / dry-run workflow draft"),
     # routes_builder_v3.py
     Permission("builder_v3.assist", _BUILDER_GROUP, "Trợ lý builder v3 (explain/validate/suggest)"),
-    # routes_agent_type_proposals.py
-    Permission("agent_type.propose", _AUTHORING_GROUP, "Đề xuất agent-type"),
-    Permission("agent_type.review", _REVIEWER_GROUP, "Duyệt/từ chối agent-type"),
-    Permission("agent_type.list", _AGENT_TYPE_LIST, "Liệt kê đề xuất agent-type"),
+    # routes_skill_type_proposals.py
+    Permission("skill_type.propose", _AUTHORING_GROUP, "Đề xuất worker-type"),
+    Permission("skill_type.review", _REVIEWER_GROUP, "Duyệt/từ chối worker-type"),
+    Permission("skill_type.list", _WORKER_TYPE_LIST, "Liệt kê đề xuất worker-type"),
     # routes_domain_pack_review.py
     Permission("domain_pack.review", _REVIEWER_GROUP, "Duyệt domain-pack"),
     # routes_runs_cross_domain.py
@@ -182,7 +182,7 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     # finance-only gate). read + test_run are OPEN to any authenticated role: recording
     # capture (recording.manage) and its test-run/review are ONE self-service workflow,
     # so the vault gate must not be narrower than the flow that contains it. The run-time
-    # actions stay finance-scoped: fetch_invoice (real fetch) is invoked by the agent
+    # actions stay finance-scoped: fetch_invoice (real fetch) is invoked by the worker
     # runtime via the service path (which skips this human gate) and resubmit is an
     # approval action.
     Permission("session_vault.read", _ALL_ROLES, "Đọc session đã lưu (owner-scoped)", open_to_all=True),
@@ -204,7 +204,7 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     # routes_sessions.py (5 endpoints — recording session lifecycle)
     Permission("sessions.manage", _FINANCE_OWNER_WRITE, "Quản lý phiên ghi (sessions)"),
     # routes_sessions.py service-authorize (POST+DELETE) — owner delegates a login
-    # session to a fetch agent for UNATTENDED scheduled/Autopilot reuse. High-trust,
+    # session to a fetch worker for UNATTENDED scheduled/Autopilot reuse. High-trust,
     # kept NARROW (tax_lead + admin = the prior inline require_role) but now matrix-
     # backed so it is DB-overridable + auditable like every other gate — completes the
     # role-parameterization P1 migration (the last 2 inline require_role sites). The
@@ -218,8 +218,8 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     Permission("runs.trigger", _RUNS_TRIGGER, "Khởi chạy run"),
     # routes_runs.py cancel/retry (2 endpoints)
     Permission("runs.manage", _FINANCE_OWNER_WRITE, "Huỷ/chạy lại run"),
-    # routes_runs_views.py contributions + agent-work reads
-    Permission("runs.read_details", _FINANCE_READ, "Đọc chi tiết run (contributions/agent-work)"),
+    # routes_runs_views.py contributions + worker-work reads
+    Permission("runs.read_details", _FINANCE_READ, "Đọc chi tiết run (contributions/worker-work)"),
     Permission("runs.resolve_unverified", _RUNS_RESOLVE_UNVERIFIED, "Xác minh và áp dụng correction cho run"),
     # routes_runs_views.py GET /runs/{id}/audit (AuditExport)
     Permission("runs.audit_export", _RUNS_AUDIT_EXPORT, "Xuất audit-trail của run"),
@@ -233,12 +233,12 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     Permission("admin_flags.manage", _ADMIN_ONLY, "Quản lý admin-flags", admin_floor=True),
     Permission("tenants.admin", _ADMIN_ONLY, "Quản trị tenant", admin_floor=True),
     Permission("domains.admin", _ADMIN_ONLY, "Quản trị domain / governance", admin_floor=True),
-    Permission("agents.admin", _ADMIN_ONLY, "Quản trị agent roster", admin_floor=True),
+    Permission("workers.admin", _ADMIN_ONLY, "Quản trị worker roster", admin_floor=True),
     Permission("rbac.admin", _ADMIN_ONLY, "Quản trị ma trận RBAC", admin_floor=True),
     # sot-closeout A1 (§3 Part A + §5): admin gates for the newly DB-backed catalogs.
     Permission("departments.admin", _ADMIN_ONLY, "Quản trị phòng ban", admin_floor=True),
     Permission("tools.admin", _ADMIN_ONLY, "Quản trị metadata công cụ", admin_floor=True),
-    Permission("archetypes.admin", _ADMIN_ONLY, "Quản trị metadata archetype", admin_floor=True),
+    Permission("skill_types.admin", _ADMIN_ONLY, "Quản trị metadata skill_type", admin_floor=True),
     Permission("capabilities.admin", _ADMIN_ONLY, "Quản trị catalog capability", admin_floor=True),
     # ── KB policy chatbot (spec kb-policy-chatbot D-10, T-6) ──────────────────
     # kb.read = every authenticated employee: asking "how many annual-leave days

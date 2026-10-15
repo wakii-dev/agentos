@@ -8,7 +8,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any
 
-logger = logging.getLogger("agentops.onboarding.eval_set_generator")
+logger = logging.getLogger("agentos.onboarding.eval_set_generator")
 
 
 @dataclass

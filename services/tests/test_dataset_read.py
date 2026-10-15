@@ -310,13 +310,13 @@ async def test_read_fails_closed_without_immutable_as_of():
         )
 
 
-def test_dataset_source_archetype_is_ingest_l3():
-    import services.runtime.activities  # noqa: F401 - registers activity archetypes
-    from services.runtime.agent_types import DelegationLevel, get_archetype
-    archetype = get_archetype("dataset_source")
-    assert archetype["category"] == "ingest"
-    assert archetype["delegation_level"] is DelegationLevel.L3
-    assert "year" not in archetype["config_schema"]["properties"]["period"]["enum"]
+def test_dataset_source_skill_type_is_ingest_l3():
+    import services.runtime.activities  # noqa: F401 - registers activity skill_types
+    from services.runtime.skill_types import DelegationLevel, get_skill_type
+    skill_type = get_skill_type("dataset_source")
+    assert skill_type["category"] == "ingest"
+    assert skill_type["delegation_level"] is DelegationLevel.L3
+    assert "year" not in skill_type["config_schema"]["properties"]["period"]["enum"]
 
 
 def test_lookback_setting_reads_exact_environment_name(monkeypatch):

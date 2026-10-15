@@ -1,13 +1,19 @@
 """Department catalog store (sot-closeout A1, §3 Part A).
 
 Dual backend — mirrors ``runtime/domain_registry_store``:
-  * Postgres-backed when ``AGENTOPS_DB_URL`` is a ``postgresql://`` URL
+  * Postgres-backed when ``AGENTOS_DB_URL`` is a ``postgresql://`` URL
     (source of truth, multi-replica safe).
   * In-memory fallback for tests / dev, pre-seeded with the SAME canonical
     departments the migration seeds.
 
-This store is the SoT for the ``departments`` catalog the FE reads (TeamCreation
-dropdown + Templates dept filter). Each row carries a ``domain`` (vertical) link
+This store is the SoT for the org-unit catalog the FE reads (TeamCreation dropdown +
+Templates dept filter). v3 renamed the table ``departments`` → **``org_units``**
+(naming-map ``tables``, SDD 2.3): it carries ``id`` ('ou_'+hex) as PK with
+``UNIQUE (tenant_id, slug)``, plus every column this store already used
+(``domain``/``domain_filters``/``icon``/``display_order``/``enabled``). This store is
+the PLATFORM-level catalog and has no tenant in its API, so it reads/writes the
+untagged platform tenant (``tenant_id = ''`` — the repo convention for "no tenant",
+see the ``workers``/``sessions`` DDL notes). The real organisation tree is T-1. Each row carries a ``domain`` (vertical) link
 column so the FE maps dept → domain from the DB instead of a hardcoded substring
 map, plus ``domain_filters`` (the curated substring grouping) + ``icon`` /
 ``display_order`` for the UX.
@@ -31,6 +37,18 @@ from ._store_base import now_iso, select_backend, PgConnMixin
 _lock = threading.RLock()
 
 _SLUG_RE = re.compile(r"^[a-z0-9_-]{2,40}$")
+
+#: ``org_units`` is tenant-scoped; this platform-level catalog has no tenant in its
+#: API, so it owns the untagged rows (the same '' convention the workers/sessions DDL
+#: uses for "no tenant"). T-1 owns the per-tenant organisation tree.
+_PLATFORM_TENANT = ""
+
+
+def _new_org_unit_id() -> str:
+    """``org_units.id`` is the PK ('ou_' + hex) — slug is only unique per tenant."""
+    from uuid import uuid4
+
+    return "ou_" + uuid4().hex[:12]
 
 # Fields an admin may patch via update_department (slug is the PK, never patched).
 _UPDATABLE = ("name", "domain", "domain_filters", "icon", "display_order", "enabled")
@@ -120,12 +138,48 @@ class _InMemoryDepartmentStore:
 
 
 class _PgDepartmentStore(PgConnMixin):
+    #: Pre-T-1 bridge, set once per process after the platform rows are ensured.
+    _seeded = False
+
+    def _ensure_seeded(self) -> None:
+        """Materialise the in-code platform catalog into ``org_units`` ONCE.
+
+        v2's migration seeded the ``departments`` table, so the admin edit surface
+        always had rows to edit. v3 deliberately does NOT seed ``org_units`` from a
+        migration ("a migration that invents organisation data would fight the real
+        seed" — ``migrations/agentos_core``); the real organisation tree is T-1. Without
+        this, a fresh database leaves the catalog EMPTY: reads degrade to the in-code
+        fail-safe but every admin write 404s, which is a silent half-working surface.
+        Idempotent (``ON CONFLICT (tenant_id, slug) DO NOTHING``) and removable the
+        moment T-1 seeds the tree.
+        """
+        if type(self)._seeded:
+            return
+        from psycopg.types.json import Json
+
+        with self._conn() as conn:
+            with conn.cursor() as cur:
+                for row in _seed_rows():
+                    cur.execute(
+                        "INSERT INTO org_units "
+                        "(id, tenant_id, slug, name, domain, domain_filters, icon, "
+                        " display_order, enabled) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                        "ON CONFLICT (tenant_id, slug) DO NOTHING",
+                        (_new_org_unit_id(), _PLATFORM_TENANT, row["slug"], row["name"],
+                         row["domain"], Json(row["domain_filters"]), row["icon"],
+                         row["display_order"], row["enabled"]),
+                    )
+            conn.commit()
+        type(self)._seeded = True
+
     def list_departments(self, *, enabled_only: bool) -> list[dict[str, Any]]:
-        sql = "SELECT * FROM departments"
-        params: tuple = ()
+        self._ensure_seeded()
+        sql = "SELECT * FROM org_units WHERE tenant_id = %s"
+        params: tuple = (_PLATFORM_TENANT,)
         if enabled_only:
-            sql += " WHERE enabled = %s"
-            params = (True,)
+            sql += " AND enabled = %s"
+            params = (_PLATFORM_TENANT, True)
         sql += " ORDER BY display_order, slug"
         with self._conn() as conn, conn.cursor() as cur:
             cur.execute(sql, params)
@@ -133,21 +187,26 @@ class _PgDepartmentStore(PgConnMixin):
         return [_serialize_pg_row(r) for r in rows]
 
     def get(self, slug: str) -> dict[str, Any] | None:
+        self._ensure_seeded()
         with self._conn() as conn, conn.cursor() as cur:
-            cur.execute("SELECT * FROM departments WHERE slug = %s", (slug,))
+            cur.execute("SELECT * FROM org_units WHERE tenant_id = %s AND slug = %s",
+                        (_PLATFORM_TENANT, slug))
             row = cur.fetchone()
         return _serialize_pg_row(row) if row else None
 
     def insert(self, row: dict[str, Any]) -> None:
+        self._ensure_seeded()
         from psycopg.types.json import Json
         with self._conn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO departments "
-                    "(slug, name, domain, domain_filters, icon, display_order, enabled) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s) "
-                    "ON CONFLICT (slug) DO NOTHING",
-                    (row["slug"], row["name"], row["domain"],
+                    "INSERT INTO org_units "
+                    "(id, tenant_id, slug, name, domain, domain_filters, icon, "
+                    " display_order, enabled) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                    "ON CONFLICT (tenant_id, slug) DO NOTHING",
+                    (_new_org_unit_id(), _PLATFORM_TENANT,
+                     row["slug"], row["name"], row["domain"],
                      Json(row["domain_filters"]), row["icon"],
                      row["display_order"], row["enabled"]),
                 )
@@ -158,19 +217,21 @@ class _PgDepartmentStore(PgConnMixin):
                 f"department {row['slug']!r} already exists")
 
     def update_fields(self, slug: str, fields: dict[str, Any]) -> dict[str, Any]:
+        self._ensure_seeded()
         from psycopg.types.json import Json
         cols: list[str] = []
         params: list[Any] = []
         for col, val in fields.items():
             cols.append(f"{col} = %s")
             params.append(Json(val) if col == "domain_filters" else val)
+        params.append(_PLATFORM_TENANT)
         params.append(slug)
         assignments = ", ".join(cols)
         with self._conn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    f"UPDATE departments SET {assignments}, updated_at = NOW() "
-                    "WHERE slug = %s RETURNING *",
+                    f"UPDATE org_units SET {assignments}, updated_at = NOW() "
+                    "WHERE tenant_id = %s AND slug = %s RETURNING *",
                     tuple(params),
                 )
                 row = cur.fetchone()
@@ -209,15 +270,22 @@ def reset_store() -> None:
     global _store
     with _lock:
         _store = None
+        _PgDepartmentStore._seeded = False
     _invalidate_caches()
 
 
 # ── Public API ───────────────────────────────────────────────────────────────
 
 def _load_departments(enabled_only: bool) -> list[dict[str, Any]]:
-    """Durable list of departments. FAIL-SAFE: on any DB error, fall back to the
+    """Durable list of org units. FAIL-SAFE: on any DB error, fall back to the
     in-code seed (DepartmentError still propagates — it is a programmer/validation
-    error, not a transient DB fault, and must not be cached)."""
+    error, not a transient DB fault, and must not be cached).
+
+    The platform rows themselves are materialised by
+    ``_PgDepartmentStore._ensure_seeded`` (the pre-T-1 bridge), so reads and admin
+    WRITES see the same catalog — a read-only fallback would have left every write
+    404ing against an empty table.
+    """
     try:
         return _get_store().list_departments(enabled_only=enabled_only)
     except DepartmentError:

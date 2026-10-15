@@ -74,9 +74,9 @@ def generate_tech_doc(workflow_id: str) -> str:
 
 ### 1.2 Persons Responsible
 
-- **Provider:** FPT Retail / AgentOps Platform
+- **Provider:** FPT Retail / AgentOS Platform
 - **Owner Role:** {owner}
-- **Contact:** agentops@frt.vn
+- **Contact:** agentos@frt.vn
 
 ---
 
@@ -84,7 +84,7 @@ def generate_tech_doc(workflow_id: str) -> str:
 
 ### 2.1 System Architecture
 
-The AI system operates within the AgentOps platform using a workflow-based architecture:
+The AI system operates within the AgentOS platform using a workflow-based architecture:
 - **Orchestration:** Temporal-based workflow executor
 - **AI Models:** Claude (Anthropic) via LLM service with model routing
 - **Data Layer:** PostgreSQL with JSONB for flexible schemas
@@ -128,7 +128,7 @@ Per Article 14, the following oversight modes are available:
 
 ### 3.3 Logging and Traceability
 
-- All AI invocations logged via OpenTelemetry (agent_observability.py)
+- All AI invocations logged via OpenTelemetry (worker_observability.py)
 - Approval decisions recorded with actor, timestamp, and rationale
 - Full audit trail maintained in PostgreSQL (ai_invocations table)
 
@@ -157,7 +157,7 @@ Key risks for this workflow:
 
 | Date | Version | Change | Author |
 |------|---------|--------|--------|
-| {now} | {version} | Initial Annex IV documentation generated | AgentOps Platform |
+| {now} | {version} | Initial Annex IV documentation generated | AgentOS Platform |
 
 ---
 

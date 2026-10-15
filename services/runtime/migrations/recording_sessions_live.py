@@ -16,7 +16,7 @@ externalizes the live-session registry so:
 
 Rows are EPHEMERAL — created on record/test-run start, deleted on stop/discard/GC.
 This is operational state, NOT an audit trail (the durable recording lands in
-``agent_recordings`` on stop, unchanged). Tenant-scoped on every read.
+``skill_recordings`` on stop, unchanged). Tenant-scoped on every read.
 
 Idempotent (``CREATE TABLE/INDEX IF NOT EXISTS``); wired into
 ``migrations/__init__._apply_all`` like the other per-feature migrations (the
@@ -29,7 +29,7 @@ POSTGRES_DDL = [
     CREATE TABLE IF NOT EXISTS recording_sessions_live (
         recording_id  TEXT PRIMARY KEY,
         session_id    TEXT NOT NULL,
-        agent_id      TEXT NOT NULL,
+        skill_id      TEXT NOT NULL,
         tenant_id     TEXT NOT NULL,
         owner         TEXT NOT NULL,
         kind          TEXT NOT NULL DEFAULT 'record'

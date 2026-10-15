@@ -1,7 +1,7 @@
-"""End-to-end interpreter tests (agent-fidelity spec, R-03).
+"""End-to-end interpreter tests (skill-fidelity spec, R-03).
 
 The headline test runs the REAL "An Khoa: merge 6 CQT files -> clean -> normalize"
-agent spec (the same fixture the validator test uses) over synthetic CQT data and
+skill spec (the same fixture the validator test uses) over synthetic CQT data and
 asserts the produced table is actually correct: 6 parts merged, duplicates removed,
 null/cancelled rows dropped, columns renamed + typed. This proves the execution
 path works — not just that the spec validates.
@@ -25,7 +25,7 @@ from services.runtime.specs.interpreter import (
     InterpreterError,
 )
 
-_FIXTURE = Path(__file__).parent / "fixtures" / "an_khoa_agent_spec.json"
+_FIXTURE = Path(__file__).parent / "fixtures" / "an_khoa_skill_spec.json"
 
 
 def _spec() -> dict:
@@ -33,7 +33,7 @@ def _spec() -> dict:
 
 
 def _run(spec, inputs, **kw):
-    return asyncio.run(Interpreter().run_agent_spec(spec, inputs, **kw))
+    return asyncio.run(Interpreter().run_skill_spec(spec, inputs, **kw))
 
 
 def _cqt_files() -> list[pd.DataFrame]:
@@ -146,9 +146,9 @@ class TestFailClosed:
 # --------------------------------------------------------------------------- #
 def _minimal(operations, outputs, inputs_decl):
     return {
-        "agent_id": "t",
+        "skill_id": "t",
         "name": "t",
-        "archetype": "transform",
+        "skill_type": "transform",
         "inputs": inputs_decl,
         "outputs": outputs,
         "operations": operations,

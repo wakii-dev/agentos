@@ -4,9 +4,9 @@ image:
   tag: dev
   pullPolicy: Never
 env:
-  AGENTOPS_DEV_AUTH: "0"
+  AGENTOS_DEV_AUTH: "0"
   # Dedicated internal Prometheus listener. Health remains on 9101.
-  AGENTOPS_WORKER_METRICS_PORT: "9100"
+  AGENTOS_WORKER_METRICS_PORT: "9100"
   # ── Provider-agnostic LLM tiers (config-only swap; services/api/config_infra.
   #    get_llm_tier_config). The worker imports the SAME config as the api, so the
   #    scoring pipeline / agents resolve their model purely from these keys — flip
@@ -40,11 +40,11 @@ env:
   # CREDENTIAL and lives in the Secret/ExternalSecret, never in this ConfigMap.
   # Structured extraction guardrails. Preflight must never exceed the selected
   # provider/model context allowance; deployments may lower it conservatively.
-  AGENTOPS_EXTRACT_MAX_INPUT_TOKENS: "50000"
-  AGENTOPS_EXTRACT_MAX_OUTPUT_TOKENS: "4096"
-  AGENTOPS_EXTRACT_MAX_FIELDS: "50"
-  AGENTOPS_EXTRACT_MAX_FIELD_NAME_CHARS: "128"
-  AGENTOPS_EXTRACT_MAX_INSTRUCTION_CHARS: "500"
+  AGENTOS_EXTRACT_MAX_INPUT_TOKENS: "50000"
+  AGENTOS_EXTRACT_MAX_OUTPUT_TOKENS: "4096"
+  AGENTOS_EXTRACT_MAX_FIELDS: "50"
+  AGENTOS_EXTRACT_MAX_FIELD_NAME_CHARS: "128"
+  AGENTOS_EXTRACT_MAX_INSTRUCTION_CHARS: "500"
   # Shared serving-tier cache (sot-closeout Part C / ADR-0031). MUST be the SAME
   # Redis the api uses so invalidate-on-write (admin edits) is seen cross-replica
   # by the worker. Fail-safe: unset/unreachable → degrade to a direct Postgres read.
@@ -53,31 +53,31 @@ env:
   # run/step lifecycle events (run.running/succeeded/failed, step.*); the LISTENER runs
   # on the api. mode=auto mirrors them to Redis pub/sub when reachable, else a
   # best-effort no-op (the worker NEVER blocks on the bus / never crash-loops on it).
-  AGENTOPS_SSE_BUS_MODE: "auto"
+  AGENTOS_SSE_BUS_MODE: "auto"
   # R-17 logical split: pub/sub off the cache DB. Base points at the shared single
   # redis; a kind/prod overlay overrides to the HA instance (values-local.yaml / env.ci).
-  AGENTOPS_REDIS_PUBSUB_URL: "redis://redis.ho-agentops-infra.svc.cluster.local:6379/0"
-  AGENTOPS_TEMPORAL_HOST: "temporal-frontend.ho-agentops-infra.svc.cluster.local:7233"
-  AGENTOPS_KEYCLOAK_ISSUER: "http://keycloak.ho-agentops-infra.svc.cluster.local/realms/ho-agentops"
-  AGENTOPS_KEYCLOAK_JWKS_URL: "http://keycloak.ho-agentops-infra.svc.cluster.local/realms/ho-agentops/protocol/openid-connect/certs"
-  AGENTOPS_S3_ENDPOINT: "http://minio.ho-agentops-infra.svc.cluster.local:9000"
-  AGENTOPS_S3_BUCKET: "agentops-artifacts"
-  AGENTOPS_BROWSER_WORKER_URL: "http://agentops-worker-browser:8001"
+  AGENTOS_REDIS_PUBSUB_URL: "redis://redis.ho-agentops-infra.svc.cluster.local:6379/0"
+  AGENTOS_TEMPORAL_HOST: "temporal-frontend.ho-agentops-infra.svc.cluster.local:7233"
+  AGENTOS_KEYCLOAK_ISSUER: "http://keycloak.ho-agentops-infra.svc.cluster.local/realms/ho-agentops"
+  AGENTOS_KEYCLOAK_JWKS_URL: "http://keycloak.ho-agentops-infra.svc.cluster.local/realms/ho-agentops/protocol/openid-connect/certs"
+  AGENTOS_S3_ENDPOINT: "http://minio.ho-agentops-infra.svc.cluster.local:9000"
+  AGENTOS_S3_BUCKET: "agentops-artifacts"
+  AGENTOS_BROWSER_WORKER_URL: "http://agentops-worker-browser:8001"
   # R-03/Stage 3I: the runtime reads bound sessions via the API (not the vault
   # directly), authenticating as the per-chain agentops-runtime-<chain> service
   # principal (client_id derived from the run's chain).
-  AGENTOPS_KEYCLOAK_INTERNAL_URL: "http://keycloak.ho-agentops-infra.svc.cluster.local/realms/ho-agentops"
-  AGENTOPS_API_INTERNAL_URL: "http://agentops-api.ho-agentops.svc.cluster.local:8000"
+  AGENTOS_KEYCLOAK_INTERNAL_URL: "http://keycloak.ho-agentops-infra.svc.cluster.local/realms/ho-agentops"
+  AGENTOS_API_INTERNAL_URL: "http://agentops-api.ho-agentops.svc.cluster.local:8000"
   # Base URL the browser worker POSTs progress/finish callbacks to
-  # (services/api/config.get_api_base → AGENTOPS_API_BASE; default localhost
+  # (services/api/config.get_api_base → AGENTOS_API_BASE; default localhost
   # would be wrong inside the pod). Same cluster-internal API service as above.
-  AGENTOPS_API_BASE: "http://agentops-api.ho-agentops.svc.cluster.local:8000"
+  AGENTOS_API_BASE: "http://agentops-api.ho-agentops.svc.cluster.local:8000"
   # Cap concurrent activities per worker (services/api/config.get_worker_max_
   # concurrent_activities). A browser-recording fetch launches Chromium (~1.3GB) +
   # parses a real-volume export, so the default 20 let several heavy activities pile
   # onto one pod and OOM-kill it (→ activity heartbeat-timeout churn). 4 keeps a pod's
   # peak memory bounded; raise once the data lane is benchmarked.
-  AGENTOPS_WORKER_MAX_CONCURRENT_ACTIVITIES: "4"
+  AGENTOS_WORKER_MAX_CONCURRENT_ACTIVITIES: "4"
 # ESO master switch — mirrors the agentops-api chart (secrets-architecture.md §4.2):
 #   false (LOCAL, default) — templates/secret.yaml renders {release}-secret from
 #     the `secrets:` block (real values via the gitignored secret.yaml). NO
@@ -100,10 +100,10 @@ secrets:
   # DB connection string (postgresql://user:pass@host:5432/db). A credential, so
   # it lives in the Secret, NOT the ConfigMap (secrets-architecture.md §10).
   # PROD: built by templates/externalsecret.yaml from kv/agentops/db.
-  AGENTOPS_DB_URL: "REPLACE-ME-DB-URL"
+  AGENTOS_DB_URL: "REPLACE-ME-DB-URL"
   # MinIO / S3 credentials. PROD: Vault kv/agentops/s3 (access_key/secret_key).
-  AGENTOPS_S3_ACCESS_KEY: "REPLACE-ME-S3-ACCESS-KEY"
-  AGENTOPS_S3_SECRET_KEY: "REPLACE-ME-S3-SECRET-KEY"
+  AGENTOS_S3_ACCESS_KEY: "REPLACE-ME-S3-ACCESS-KEY"
+  AGENTOS_S3_SECRET_KEY: "REPLACE-ME-S3-SECRET-KEY"
   # The browser worker instantiates SessionVault (browser_worker.main) for the
   # legacy real-mode fetch path, so it needs the Fernet vault key — and it MUST
   # be the SAME value as agentops-api (all pods share one encryption key).
@@ -114,9 +114,9 @@ secrets:
   # verifiable `chain` claim (API enforces tenant on the service read). PROD:
   # Vault kv/agentops/keycloak (properties client_secret / client_secret_fptshop
   # / client_secret_long_chau).
-  AGENTOPS_KEYCLOAK_CLIENT_SECRET: "REPLACE-ME-RUNTIME-CLIENT-SECRET"
-  AGENTOPS_KEYCLOAK_CLIENT_SECRET_FPTSHOP: "REPLACE-ME-RUNTIME-FPTSHOP-SECRET"
-  AGENTOPS_KEYCLOAK_CLIENT_SECRET_LONG_CHAU: "REPLACE-ME-RUNTIME-LONG-CHAU-SECRET"
+  AGENTOS_KEYCLOAK_CLIENT_SECRET: "REPLACE-ME-RUNTIME-CLIENT-SECRET"
+  AGENTOS_KEYCLOAK_CLIENT_SECRET_FPTSHOP: "REPLACE-ME-RUNTIME-FPTSHOP-SECRET"
+  AGENTOS_KEYCLOAK_CLIENT_SECRET_LONG_CHAU: "REPLACE-ME-RUNTIME-LONG-CHAU-SECRET"
   # Shared bearer the browser worker sends on its internal progress/finish
   # callbacks (Authorization: Bearer). The API verifies it via
   # services/api/auth.verify_internal_token (BROWSER_WORKER_INTERNAL_TOKEN), so
@@ -190,7 +190,7 @@ hpa:
 
 # TD-0278 — pod shutdown budget, in seconds (templates/deployment.yaml).
 # 330 = the worker's graceful_shutdown_timeout (code default 300s, env
-# AGENTOPS_WORKER_GRACEFUL_SHUTDOWN_S) + 30s of slack for the Temporal drain to
+# AGENTOS_WORKER_GRACEFUL_SHUTDOWN_S) + 30s of slack for the Temporal drain to
 # finish and the process to exit. Raise BOTH together if the longest activity
 # grows; lowering this below the worker's own timeout re-introduces the
 # SIGKILL-mid-activity bug.

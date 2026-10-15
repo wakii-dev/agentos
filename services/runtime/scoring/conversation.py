@@ -24,8 +24,15 @@ from dataclasses import dataclass, field
 _ROLE_MAP = {
     "customer": "customer", "khach": "customer", "khách": "customer", "kh": "customer",
     "user": "customer", "buyer": "customer", "guest": "customer", "khachhang": "customer",
-    "agent": "agent", "nhanvien": "agent", "nhânviên": "agent", "nv": "agent",
-    "sale": "agent", "cskh": "agent", "tuvanvien": "agent", "employee": "agent", "staff": "agent",
+    # naming-ignore: "agent" ở đây là NHÂN VIÊN CSKH (người) trong bản ghi hội thoại khách
+# naming-ignore: hàng — miền khác hẳn "agent" của nền tảng. Đổi khoá sẽ làm dòng ghi
+# naming-ignore: "agent:" không còn được nhận ⇒ lượt bị bỏ ⇒ điểm QA đổi âm thầm.
+# naming-ignore: Khoá của map là TOKEN NGƯỜI DÙNG GHI (vd "agent:",
+    # "nv:", "cskh:"), KHÔNG phải tên nội bộ ⇒ "agent" phải tiếp tục được nhận  naming-ignore
+    # (đổi tên vocab không được làm mất một nhãn hội thoại đã có). Giá trị là
+    # tên canonical mới.
+    "worker": "worker", "agent": "worker", "nhanvien": "worker", "nhânviên": "worker", "nv": "worker",  # naming-ignore: alias đầu vào của người dùng
+    "sale": "worker", "cskh": "worker", "tuvanvien": "worker", "employee": "worker", "staff": "worker",
     "bot": "bot", "chatbot": "bot", "auto": "bot", "system": "system", "hethong": "system", "note": "system",
 }
 # Optional "[HH:MM:SS]" (or any bracketed) prefix, then a short role token, then ":".
@@ -53,11 +60,11 @@ def _norm_role(tok: str) -> str | None:
 
 @dataclass(frozen=True)
 class ConversationFacts:
-    last_speaker: str            # customer | agent | bot | system | unknown
-    customer_no_reply_at_end: bool  # last substantive msg was agent/bot (customer didn't reply)
+    last_speaker: str            # customer | worker | bot | system | unknown
+    customer_no_reply_at_end: bool  # last substantive msg was worker/bot (customer didn't reply)
     reached_checkout: bool       # customer expressed a clear purchase confirmation
     n_customer: int
-    n_agent: int
+    n_worker: int
     total_turns: int
     customer_text: str = ""      # lowercased concat of customer messages (keyword match)
     customer_signals: frozenset[str] = field(default_factory=frozenset)  # structural tokens e.g. __phone__
@@ -81,10 +88,10 @@ def analyze(text: str) -> ConversationFacts:
     if cur_role is not None:
         turns.append((cur_role, " ".join(cur).strip()))
 
-    subst = [t for t in turns if t[0] in ("customer", "agent", "bot")]
+    subst = [t for t in turns if t[0] in ("customer", "worker", "bot")]
     last_speaker = subst[-1][0] if subst else "unknown"
     n_customer = sum(1 for r, _ in turns if r == "customer")
-    n_agent = sum(1 for r, _ in turns if r in ("agent", "bot"))
+    n_worker = sum(1 for r, _ in turns if r in ("worker", "bot"))
     customer_text = " ".join(t for r, t in turns if r == "customer").lower()
 
     signals: set[str] = set()
@@ -95,10 +102,10 @@ def analyze(text: str) -> ConversationFacts:
 
     return ConversationFacts(
         last_speaker=last_speaker,
-        customer_no_reply_at_end=last_speaker in ("agent", "bot"),
+        customer_no_reply_at_end=last_speaker in ("worker", "bot"),
         reached_checkout=reached,
         n_customer=n_customer,
-        n_agent=n_agent,
+        n_worker=n_worker,
         total_turns=len(turns),
         customer_text=customer_text,
         customer_signals=frozenset(signals),
@@ -111,7 +118,7 @@ def should_autopass(step, facts: ConversationFacts) -> tuple[bool, str]:
 
     Rules (in order):
       1. Customer already volunteered this info (``auto_pass_keywords`` matched in the
-         customer's own messages / structural signals) → agent needn't re-ask.
+         customer's own messages / structural signals) → worker needn't re-ask.
       2. Step is ``stage_gated`` AND the customer stopped replying AND the flow never
          reached a clear checkout → the conversation didn't get to this step.
     Otherwise no auto-pass (a genuine omission on a real order still counts).

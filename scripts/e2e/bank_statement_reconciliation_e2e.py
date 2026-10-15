@@ -9,7 +9,7 @@ Quy trình (theo tài liệu yêu cầu trong ``sample_data/``):
   → đối soát theo bút toán, xuất CHỈ các dòng chênh lệch (bỏ chênh lệch = 0),
     gồm cả hai chiều "có ở A không có ở B".
 
-Đội không có agent fetch (toàn upload + transform + reconcile + report), nên
+Đội không có skill fetch (toàn upload + transform + reconcile + report), nên
 intake dry-run trên chính 2 file thật LÀ bước xác thực trước publish
 (xem routes_intake.intake_dry_run → publish_gate_satisfied_via).
 
@@ -97,7 +97,7 @@ def run_offline(ph: Phases) -> None:
     sys.path.insert(0, str(REPO))
     from services.api._intake_sampling import detect_columns_from_bytes
     from services.runtime.specs.interpreter import Interpreter
-    from services.runtime.specs.validator import validate_agent_spec
+    from services.runtime.specs.validator import validate_skill_spec
 
     print("\n── OFFLINE: dò cột + engine đối soát ──")
 
@@ -135,7 +135,7 @@ def run_offline(ph: Phases) -> None:
              f"bank={len(bank)} bravo={len(bravo)}")
 
     spec = {
-        "agent_id": "doi_soat", "name": "Đối soát sổ phụ", "archetype": "reconcile",
+        "skill_id": "doi_soat", "name": "Đối soát sổ phụ", "skill_type": "reconcile",
         "version": 1,
         "inputs": [{"name": "bank", "type": "table"}, {"name": "bravo", "type": "table"}],
         "outputs": [{"name": "kq", "type": "table"}],
@@ -146,8 +146,8 @@ def run_offline(ph: Phases) -> None:
         "acceptance_criteria": [{"id": "AC-schema", "kind": "output_schema", "expect": "ok"}],
         "provenance": {"source_br": []},
     }
-    ph.check("spec reconcile hợp lệ", validate_agent_spec(spec).ok)
-    out = asyncio.run(Interpreter().run_agent_spec(
+    ph.check("spec reconcile hợp lệ", validate_skill_spec(spec).ok)
+    out = asyncio.run(Interpreter().run_skill_spec(
         spec, {"bank": bank, "bravo": bravo})).outputs["kq"]
     counts = out["_match"].value_counts().to_dict()
     ph.check("đối soát hai chiều ra kết quả", counts.get("match", 0) > 0, json.dumps(counts))
@@ -195,7 +195,7 @@ def run_live(ph: Phases, args) -> None:
     # 2. upload tài liệu yêu cầu → phân tích
     team_name = f"Đối soát sổ phụ ngân hàng MB {int(time.time())}"
     with open(REQ_DOC, "rb") as f:
-        r = api("POST", "/api/v1/teams/from-requirement",
+        r = api("POST", "/api/teams/from-requirement",
                 files={"file": (REQ_DOC.name, f, DOCX_MIME)},
                 data={"name": team_name})
     d = body(r).get("data", {}) if r.ok else {}
@@ -213,7 +213,7 @@ def run_live(ph: Phases, args) -> None:
           f"{[x.get('name') for x in analysis.get('data_sources', [])]}")
 
     # 3. intake có cấu trúc — trích IntakeSchema rồi map thành op-chain
-    r = api("POST", f"/api/v1/teams/{sid}/intake", json={"locale": "vi"})
+    r = api("POST", f"/api/teams/{sid}/intake", json={"locale": "vi"})
     idata = body(r).get("data", {}) if r.ok else {}
     intake = idata.get("intake", {}) or {}
     sources = [x for x in (intake.get("sources") or []) if isinstance(x, dict)]
@@ -245,7 +245,7 @@ def run_live(ph: Phases, args) -> None:
     for path, upload_name, want_cols in uploads:
         slot = match_source(upload_name)
         with open(path, "rb") as f:
-            r = api("POST", f"/api/v1/teams/{sid}/intake/sample-columns",
+            r = api("POST", f"/api/teams/{sid}/intake/sample-columns",
                     files={"file": (upload_name, f, XLSX_MIME)},
                     data={"input_name": slot, "slot_id": slot})
         sd = body(r).get("data", {}) if r.ok else {}
@@ -255,7 +255,7 @@ def run_live(ph: Phases, args) -> None:
                  f"sheet={sd.get('sheet_used')}")
 
     # 5. confirm → dựng definition
-    r = api("POST", f"/api/v1/teams/{sid}/intake/confirm", json={"name": team_name})
+    r = api("POST", f"/api/teams/{sid}/intake/confirm", json={"name": team_name})
     cdata = body(r).get("data", {}) if r.ok else {}
     creadiness = cdata.get("readiness", {}) or {}
     unresolved = cdata.get("unresolved") or []
@@ -265,18 +265,18 @@ def run_live(ph: Phases, args) -> None:
     if unresolved:
         print("     unresolved:", json.dumps(unresolved, ensure_ascii=False)[:400])
 
-    # 6. propose → đội agent
-    r = api("POST", f"/api/v1/teams/{sid}/propose")
+    # 6. propose → đội skill
+    r = api("POST", f"/api/teams/{sid}/propose")
     pdata = body(r).get("data", {}) if r.ok else {}
-    agents = pdata.get("agents") or []
-    if not ph.check("đề xuất đội", bool(agents), f"status={r.status_code} {len(agents)} agent"):
+    skills = pdata.get("skills") or []
+    if not ph.check("đề xuất đội", bool(skills), f"status={r.status_code} {len(skills)} skill"):
         print("   ", json.dumps(body(r), ensure_ascii=False)[:800])
         return
-    for a in agents:
-        print(f"     - {a.get('id')}  [{a.get('archetype')}]  {a.get('name')}")
+    for a in skills:
+        print(f"     - {a.get('id')}  [{a.get('skill_type')}]  {a.get('name')}")
 
     # Đội phải có bước đối soát, và nó phải nối HAI nguồn khác nhau.
-    specs = [(a, a.get("agent_spec")) for a in agents if a.get("agent_spec")]
+    specs = [(a, a.get("skill_spec")) for a in skills if a.get("skill_spec")]
     recons = [(a, o) for a, sp in specs for o in (sp.get("operations") or [])
               if o.get("kind") == "reconcile"]
     ph.check("đội có bước đối soát", bool(recons), f"{len(recons)} op reconcile")
@@ -288,7 +288,7 @@ def run_live(ph: Phases, args) -> None:
     # 7. dry-run trên CHÍNH 2 file thật — với đội không-fetch, đây là bước xác thực
     #    trước publish (publish_gate_satisfied_via=intake_dry_run).
     with open(BANK_FILE, "rb") as f1, open(BRAVO_FILE, "rb") as f2:
-        r = api("POST", f"/api/v1/teams/{sid}/intake/dry-run",
+        r = api("POST", f"/api/teams/{sid}/intake/dry-run",
                 files=[("files", (BANK_FILE.name, f1, XLSX_MIME)),
                        ("files", (BRAVO_UPLOAD_NAME, f2, XLSX_MIME))])
     ddata = body(r).get("data", {}) if r.ok else body(r)
@@ -302,26 +302,26 @@ def run_live(ph: Phases, args) -> None:
     rows = preview.get("rows") or preview.get("row_sample") or []
     ph.check("dry-run ra được bảng kết quả đối soát", bool(rows),
              f"{len(rows)} dòng mẫu; cột={list((rows or [{}])[0].keys())[:8]}")
-    per_agent = ddata.get("per_agent") or []
-    bad = [x.get("agent_id") for x in per_agent if x.get("status") not in ("pass", "warning", "ok")]
-    ph.check("không agent nào lỗi trong dry-run", not bad, str(bad[:3]))
+    per_skill = ddata.get("per_skill") or []
+    bad = [x.get("skill_id") for x in per_skill if x.get("status") not in ("pass", "warning", "ok")]
+    ph.check("không skill nào lỗi trong dry-run", not bad, str(bad[:3]))
     ph.check("cổng publish được thoả qua dry-run",
              ddata.get("publish_gate_satisfied_via") == "intake_dry_run",
              str(ddata.get("publish_gate_satisfied_via")))
 
     # 8. trial Mode A (kiểm tra logic trên mẫu) — không gate, phải chạy được
-    r = api("POST", f"/api/v1/teams/{sid}/trial", json={"mode": "sample"})
+    r = api("POST", f"/api/teams/{sid}/trial", json={"mode": "sample"})
     tdata = body(r).get("data", {}) if r.ok else {}
-    ph.check("chạy thử (Mode A) trên mẫu", bool(tdata.get("results") or tdata.get("agents")),
+    ph.check("chạy thử (Mode A) trên mẫu", bool(tdata.get("results") or tdata.get("skills")),
              f"status={r.status_code} overall={tdata.get('overall_status')}")
 
     # 9. validate + activate → quy trình thực thi được trên CI
-    r = api("POST", f"/api/v1/teams/{sid}/validate")
+    r = api("POST", f"/api/teams/{sid}/validate")
     vdata = body(r).get("data", {}) if r.ok else body(r)
     ph.check("validate hợp đồng quy trình", r.ok and not vdata.get("errors"),
              f"status={r.status_code} {json.dumps(vdata, ensure_ascii=False)[:250]}")
 
-    r = api("POST", f"/api/v1/teams/{sid}/activate", json={})
+    r = api("POST", f"/api/teams/{sid}/activate", json={})
     adata = body(r).get("data", {}) if r.ok else body(r)
     ph.check("kích hoạt đội (publish)", r.ok and bool(adata.get("workflow_id") or adata.get("activated")),
              f"status={r.status_code} {json.dumps(adata, ensure_ascii=False)[:300]}")

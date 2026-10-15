@@ -37,14 +37,14 @@ def test_build_run_inputs_keeps_projection_option_in_runtime_and_record_snapshot
     run_inputs, record_inputs = build_run_inputs(
         {},
         "tenant-a",
-        {"session": "agent"},
+        {"session": "worker"},
         execution_options={"reconciliation_projection": True},
     )
 
     assert run_inputs["_execution_options"]["reconciliation_projection"] is True
     assert record_inputs["_execution_options"]["reconciliation_projection"] is True
-    assert "_session_agent_map" in run_inputs
-    assert "_session_agent_map" not in record_inputs
+    assert "_session_worker_map" in run_inputs
+    assert "_session_worker_map" not in record_inputs
 
 
 @pytest.mark.asyncio

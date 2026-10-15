@@ -1,0 +1,3969 @@
+// GENERATED FILE — DO NOT EDIT.
+//
+// Source of truth: contracts/openapi/*.yaml + contracts/schemas/*.schema.json
+// Regenerate:      make contracts-gen
+// Drift gate:      make contracts-check   (regenerates, then fails on any diff)
+//
+// Hand-editing this file breaks the one guarantee it exists for: that
+// TypeScript, Python and Rust describe the same bytes on the wire. Change the
+// contract instead, regenerate, and commit both halves together.
+
+#![allow(clippy::redundant_closure_call)]
+#![allow(clippy::needless_lifetimes)]
+#![allow(clippy::match_single_binding)]
+#![allow(clippy::clone_on_copy)]
+
+#[doc = "Generated index of the AgentOS contract set — one entry per file in contracts/schemas/. Do not edit: it is rebuilt by scripts/contracts/bundle.mjs on every generation run. Its only job is to give the TypeScript, Python and Rust generators one identical, self-contained input so the three languages cannot drift apart at a boundary."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct AgentosContracts {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub bff_frame: ::std::option::Option<BffFrame>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub edge_frame: ::std::option::Option<EdgeFrame>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub edge_job: ::std::option::Option<EdgeJob>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub policy_pack: ::std::option::Option<PolicyPack>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub skill_spec: ::std::option::Option<SkillSpec>,
+}
+#[doc = "One server-sent event as it reaches the browser through the BFF. The BFF relays what the core emitted UNCHANGED — same event name, same payload, same timestamp, same trace id — and only re-establishes the stream when it drops, resuming from the last event id. It must not re-wrap, rename, summarise or soften a frame: the browser and the core agree on this one shape, and the BFF is a pipe between them, which is what keeps a failure looking the same to the user as it does in the logs. `event` must equal the SSE `event:` line, because a client filtering on that line would otherwise silently miss payloads it was told it would get. This schema is the single owner of that envelope; the transport rules around it (an `id:` line the client echoes as Last-Event-ID, and a heartbeat sent as an SSE COMMENT rather than a data frame, so it never reaches onmessage and never invalidates a cache) live in the SSE convention and are deliberately not modelled as frames here. The BFF's own HTTP surface — login, callback, logout, session, the CSRF header — is an HTTP contract, not a frame, and is described by the BFF service's own OpenAPI document when that service is built."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct BffFrame {
+    #[doc = "Event-specific payload. Always a JSON object, never a bare string or array, so a consumer can add a field without the shape changing category. Never carries a token, a credential or an unredacted document body."]
+    pub data: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub event: BffFrameEventName,
+    #[doc = "Present on every shift-scoped envelope."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub run_id: ::std::option::Option<BffFrameRunId>,
+    #[doc = "W3C trace id, the same value as in the portal request, the core span, the Temporal worker and the edge job — so one incident is one trace across all three languages."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub trace_id: ::std::option::Option<::std::string::String>,
+    #[doc = "When the core emitted the event: ISO 8601 UTC with a trailing Z. Not when the BFF forwarded it — the browser needs the origin time to order events across a reconnect."]
+    pub ts: ::chrono::DateTime<::chrono::offset::Utc>,
+}
+#[doc = "Dotted lower-case family and action, for example `run.succeeded`, `step.degraded`, `approval.created`, `artifact.ready`. Left open rather than frozen as an enum because each feature adds its own events, but the shape is enforced so an ad-hoc name like `RunDone` cannot slip onto the wire."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct BffFrameEventName(::std::string::String);
+impl ::std::ops::Deref for BffFrameEventName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<BffFrameEventName> for ::std::string::String {
+    fn from(value: BffFrameEventName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for BffFrameEventName {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        if value.chars().count() < 3usize {
+            return Err("shorter than 3 characters".into());
+        }
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| {
+                ::regress::Regex::new("^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$").unwrap()
+            });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for BffFrameEventName {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for BffFrameEventName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for BffFrameEventName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Present on every shift-scoped envelope."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct BffFrameRunId(::std::string::String);
+impl ::std::ops::Deref for BffFrameRunId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<BffFrameRunId> for ::std::string::String {
+    fn from(value: BffFrameRunId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for BffFrameRunId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for BffFrameRunId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for BffFrameRunId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for BffFrameRunId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Every message on the device channel — the outbound WebSocket and its long-poll fallback — between the Edge Gateway (Rust) and the Cowork host (Rust). One schema for all ten frame types (B-P1-03), and the job and policy-pack bodies are referenced from their own files rather than copied, so there is exactly one shape per concept. Unknown members are rejected on purpose: a frame the other side does not understand fails loudly instead of being silently half-applied. The machine always dials out; the server never opens a port into a user's machine."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum EdgeFrame {
+    Challenge(EdgeFrameChallenge),
+    Auth(EdgeFrameAuth),
+    Hello(EdgeFrameHello),
+    Job(EdgeFrameJob),
+    Ack(EdgeFrameAck),
+    Heartbeat(EdgeFrameHeartbeat),
+    PolicyPack(EdgeFramePolicyPack),
+    ApprovalRequest(EdgeFrameApprovalRequest),
+    ApprovalResult(EdgeFrameApprovalResult),
+    Revoke(EdgeFrameRevoke),
+}
+impl ::std::convert::From<EdgeFrameChallenge> for EdgeFrame {
+    fn from(value: EdgeFrameChallenge) -> Self {
+        Self::Challenge(value)
+    }
+}
+impl ::std::convert::From<EdgeFrameAuth> for EdgeFrame {
+    fn from(value: EdgeFrameAuth) -> Self {
+        Self::Auth(value)
+    }
+}
+impl ::std::convert::From<EdgeFrameHello> for EdgeFrame {
+    fn from(value: EdgeFrameHello) -> Self {
+        Self::Hello(value)
+    }
+}
+impl ::std::convert::From<EdgeFrameJob> for EdgeFrame {
+    fn from(value: EdgeFrameJob) -> Self {
+        Self::Job(value)
+    }
+}
+impl ::std::convert::From<EdgeFrameAck> for EdgeFrame {
+    fn from(value: EdgeFrameAck) -> Self {
+        Self::Ack(value)
+    }
+}
+impl ::std::convert::From<EdgeFrameHeartbeat> for EdgeFrame {
+    fn from(value: EdgeFrameHeartbeat) -> Self {
+        Self::Heartbeat(value)
+    }
+}
+impl ::std::convert::From<EdgeFramePolicyPack> for EdgeFrame {
+    fn from(value: EdgeFramePolicyPack) -> Self {
+        Self::PolicyPack(value)
+    }
+}
+impl ::std::convert::From<EdgeFrameApprovalRequest> for EdgeFrame {
+    fn from(value: EdgeFrameApprovalRequest) -> Self {
+        Self::ApprovalRequest(value)
+    }
+}
+impl ::std::convert::From<EdgeFrameApprovalResult> for EdgeFrame {
+    fn from(value: EdgeFrameApprovalResult) -> Self {
+        Self::ApprovalResult(value)
+    }
+}
+impl ::std::convert::From<EdgeFrameRevoke> for EdgeFrame {
+    fn from(value: EdgeFrameRevoke) -> Self {
+        Self::Revoke(value)
+    }
+}
+#[doc = "Either side confirming it durably took a sequence. Unacknowledged frames stay in the per-device outbox, so pulling the network cable loses nothing."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeFrameAck {
+    #[doc = "Set when the acknowledgement is about one job's frame."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub job_id: ::std::option::Option<EdgeFrameAckJobId>,
+    pub seq: EdgeFrameSeq,
+    pub t: EdgeFrameAckT,
+    pub v: EdgeFrameVersion,
+}
+#[doc = "Set when the acknowledgement is about one job's frame."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EdgeFrameAckJobId(::std::string::String);
+impl ::std::ops::Deref for EdgeFrameAckJobId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeFrameAckJobId> for ::std::string::String {
+    fn from(value: EdgeFrameAckJobId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EdgeFrameAckJobId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^ej_[0-9a-f]{8,32}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^ej_[0-9a-f]{8,32}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFrameAckJobId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeFrameAckJobId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeFrameAckJobId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`EdgeFrameAckT`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum EdgeFrameAckT {
+    #[serde(rename = "ack")]
+    Ack,
+}
+impl ::std::fmt::Display for EdgeFrameAckT {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Ack => f.write_str("ack"),
+        }
+    }
+}
+impl ::std::str::FromStr for EdgeFrameAckT {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "ack" => Ok(Self::Ack),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFrameAckT {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeFrameAckT {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Device to server when the local enforcer decides a job needs a person: the server mirrors it as a human task so the same approval is visible in the portal and in the machine's native window. Approving on either surface resolves both. `level` is the job's delegation level and `effect` is what the job would do if approved — together they are why approval is being asked for."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeFrameApprovalRequest {
+    #[doc = "Target application for a desktop job."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub app_id: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub decision_hash: ::std::option::Option<EdgeJobSha256Hex>,
+    pub effect: EdgeFrameEffect,
+    #[doc = "When the request lapses. On expiry the job degrades to a resolvable state; it never proceeds unapproved."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub expires_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+    pub job_id: EdgeFrameApprovalRequestJobId,
+    pub kind: EdgeJobKind,
+    pub level: PolicyPackDelegationLevel,
+    #[doc = "Web origin for a browser job."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub origin: ::std::option::Option<::std::string::String>,
+    #[doc = "Files or folders the job would touch, already checked against the grants."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub paths: ::std::vec::Vec<::std::string::String>,
+    pub seq: EdgeFrameSeq,
+    #[doc = "Plain-language description of the action shown to the person. Redacted; never raw page content."]
+    pub summary: EdgeFrameApprovalRequestSummary,
+    pub t: EdgeFrameApprovalRequestT,
+    pub v: EdgeFrameVersion,
+}
+#[doc = "`EdgeFrameApprovalRequestJobId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EdgeFrameApprovalRequestJobId(::std::string::String);
+impl ::std::ops::Deref for EdgeFrameApprovalRequestJobId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeFrameApprovalRequestJobId> for ::std::string::String {
+    fn from(value: EdgeFrameApprovalRequestJobId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EdgeFrameApprovalRequestJobId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^ej_[0-9a-f]{8,32}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^ej_[0-9a-f]{8,32}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFrameApprovalRequestJobId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeFrameApprovalRequestJobId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeFrameApprovalRequestJobId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Plain-language description of the action shown to the person. Redacted; never raw page content."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EdgeFrameApprovalRequestSummary(::std::string::String);
+impl ::std::ops::Deref for EdgeFrameApprovalRequestSummary {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeFrameApprovalRequestSummary> for ::std::string::String {
+    fn from(value: EdgeFrameApprovalRequestSummary) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EdgeFrameApprovalRequestSummary {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 1024usize {
+            return Err("longer than 1024 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFrameApprovalRequestSummary {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeFrameApprovalRequestSummary {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeFrameApprovalRequestSummary {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`EdgeFrameApprovalRequestT`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum EdgeFrameApprovalRequestT {
+    #[serde(rename = "approval_request")]
+    ApprovalRequest,
+}
+impl ::std::fmt::Display for EdgeFrameApprovalRequestT {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::ApprovalRequest => f.write_str("approval_request"),
+        }
+    }
+}
+impl ::std::str::FromStr for EdgeFrameApprovalRequestT {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "approval_request" => Ok(Self::ApprovalRequest),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFrameApprovalRequestT {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeFrameApprovalRequestT {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Server to device: a person decided. The machine continues or cancels — it does not re-evaluate the decision, and it will not accept a result whose arguments differ from the request it raised."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeFrameApprovalResult {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub decided_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+    #[doc = "Keycloak `sub` of the approver."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub decided_by: ::std::option::Option<::std::string::String>,
+    pub decision: EdgeFrameApprovalResultDecision,
+    #[doc = "Echo of the hash from the request. A mismatch means the arguments changed after the person approved, so the machine must refuse."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub decision_hash: ::std::option::Option<EdgeJobSha256Hex>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub human_task_id: ::std::option::Option<::std::string::String>,
+    pub job_id: EdgeFrameApprovalResultJobId,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub reason: ::std::option::Option<::std::string::String>,
+    pub seq: EdgeFrameSeq,
+    pub t: EdgeFrameApprovalResultT,
+    pub v: EdgeFrameVersion,
+}
+#[doc = "`EdgeFrameApprovalResultDecision`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum EdgeFrameApprovalResultDecision {
+    #[serde(rename = "approved")]
+    Approved,
+    #[serde(rename = "rejected")]
+    Rejected,
+    #[serde(rename = "expired")]
+    Expired,
+}
+impl ::std::fmt::Display for EdgeFrameApprovalResultDecision {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Approved => f.write_str("approved"),
+            Self::Rejected => f.write_str("rejected"),
+            Self::Expired => f.write_str("expired"),
+        }
+    }
+}
+impl ::std::str::FromStr for EdgeFrameApprovalResultDecision {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "approved" => Ok(Self::Approved),
+            "rejected" => Ok(Self::Rejected),
+            "expired" => Ok(Self::Expired),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFrameApprovalResultDecision {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeFrameApprovalResultDecision {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`EdgeFrameApprovalResultJobId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EdgeFrameApprovalResultJobId(::std::string::String);
+impl ::std::ops::Deref for EdgeFrameApprovalResultJobId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeFrameApprovalResultJobId> for ::std::string::String {
+    fn from(value: EdgeFrameApprovalResultJobId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EdgeFrameApprovalResultJobId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^ej_[0-9a-f]{8,32}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^ej_[0-9a-f]{8,32}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFrameApprovalResultJobId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeFrameApprovalResultJobId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeFrameApprovalResultJobId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`EdgeFrameApprovalResultT`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum EdgeFrameApprovalResultT {
+    #[serde(rename = "approval_result")]
+    ApprovalResult,
+}
+impl ::std::fmt::Display for EdgeFrameApprovalResultT {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::ApprovalResult => f.write_str("approval_result"),
+        }
+    }
+}
+impl ::std::str::FromStr for EdgeFrameApprovalResultT {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "approval_result" => Ok(Self::ApprovalResult),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFrameApprovalResultT {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeFrameApprovalResultT {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Device to server: the Ed25519 signature over the challenge, plus where the device left off in each direction. A bad signature closes the socket with 4001; a device that is not active closes with 4003. `last_seq_in` is the highest sequence the device received, so the server can replay its outbox from there; `last_seq_out` is the highest it sent, so the server can say what to resend."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeFrameAuth {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_seq_in: ::std::option::Option<EdgeFrameSeq>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_seq_out: ::std::option::Option<EdgeFrameSeq>,
+    #[doc = "base64url Ed25519 signature over `nonce || lease_hint`. Possession of the key — not possession of the credential — is what authenticates the machine."]
+    pub sig: EdgeFrameAuthSig,
+    pub t: EdgeFrameAuthT,
+    pub v: EdgeFrameVersion,
+}
+#[doc = "base64url Ed25519 signature over `nonce || lease_hint`. Possession of the key — not possession of the credential — is what authenticates the machine."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EdgeFrameAuthSig(::std::string::String);
+impl ::std::ops::Deref for EdgeFrameAuthSig {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeFrameAuthSig> for ::std::string::String {
+    fn from(value: EdgeFrameAuthSig) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EdgeFrameAuthSig {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFrameAuthSig {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeFrameAuthSig {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeFrameAuthSig {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`EdgeFrameAuthT`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum EdgeFrameAuthT {
+    #[serde(rename = "auth")]
+    Auth,
+}
+impl ::std::fmt::Display for EdgeFrameAuthT {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Auth => f.write_str("auth"),
+        }
+    }
+}
+impl ::std::str::FromStr for EdgeFrameAuthT {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "auth" => Ok(Self::Auth),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFrameAuthT {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeFrameAuthT {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Server to device, first frame after the credential checks out: prove you hold the private key. Authentication finishes before the connection is accepted, not after."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeFrameChallenge {
+    #[doc = "Opaque hint the device signs together with the nonce, binding the proof to this connection attempt."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub lease_hint: ::std::option::Option<::std::string::String>,
+    #[doc = "Single-use random value, base64url. Replaying an old nonce is rejected."]
+    pub nonce: EdgeFrameChallengeNonce,
+    pub t: EdgeFrameChallengeT,
+    pub v: EdgeFrameVersion,
+}
+#[doc = "Single-use random value, base64url. Replaying an old nonce is rejected."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EdgeFrameChallengeNonce(::std::string::String);
+impl ::std::ops::Deref for EdgeFrameChallengeNonce {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeFrameChallengeNonce> for ::std::string::String {
+    fn from(value: EdgeFrameChallengeNonce) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EdgeFrameChallengeNonce {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 16usize {
+            return Err("shorter than 16 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFrameChallengeNonce {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeFrameChallengeNonce {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeFrameChallengeNonce {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`EdgeFrameChallengeT`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum EdgeFrameChallengeT {
+    #[serde(rename = "challenge")]
+    Challenge,
+}
+impl ::std::fmt::Display for EdgeFrameChallengeT {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Challenge => f.write_str("challenge"),
+        }
+    }
+}
+impl ::std::str::FromStr for EdgeFrameChallengeT {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "challenge" => Ok(Self::Challenge),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFrameChallengeT {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeFrameChallengeT {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Effect class of a job, used by the enforcer and shown in the approval window. Anything other than `read` is an approval trigger under the default policy."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum EdgeFrameEffect {
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "write")]
+    Write,
+    #[serde(rename = "delete")]
+    Delete,
+    #[serde(rename = "send_external")]
+    SendExternal,
+}
+impl ::std::fmt::Display for EdgeFrameEffect {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Read => f.write_str("read"),
+            Self::Write => f.write_str("write"),
+            Self::Delete => f.write_str("delete"),
+            Self::SendExternal => f.write_str("send_external"),
+        }
+    }
+}
+impl ::std::str::FromStr for EdgeFrameEffect {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "read" => Ok(Self::Read),
+            "write" => Ok(Self::Write),
+            "delete" => Ok(Self::Delete),
+            "send_external" => Ok(Self::SendExternal),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFrameEffect {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeFrameEffect {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Device to server on a short timer: renews the lease and keeps the connection alive through proxies. Missing heartbeats expire the lease, and the machine reconnects to whichever pod is available. Any further members belong in THIS schema, not in an ad-hoc extension."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeFrameHeartbeat {
+    #[doc = "How many jobs the machine currently holds — lets the gateway notice a stuck host without asking."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub jobs_in_flight: ::std::option::Option<u64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sent_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+    pub t: EdgeFrameHeartbeatT,
+    pub v: EdgeFrameVersion,
+}
+#[doc = "`EdgeFrameHeartbeatT`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum EdgeFrameHeartbeatT {
+    #[serde(rename = "heartbeat")]
+    Heartbeat,
+}
+impl ::std::fmt::Display for EdgeFrameHeartbeatT {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Heartbeat => f.write_str("heartbeat"),
+        }
+    }
+}
+impl ::std::str::FromStr for EdgeFrameHeartbeatT {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "heartbeat" => Ok(Self::Heartbeat),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFrameHeartbeatT {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeFrameHeartbeatT {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Server to device, connection accepted: here is your lease, your current policy and the point to resume from."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeFrameHello {
+    #[doc = "Identifies this connection's hold on the device. Only the pod holding the lease reads that device's outbox, so a job can never be delivered to a pod that is not attached to the machine."]
+    pub lease_id: EdgeFrameHelloLeaseId,
+    #[doc = "Current signed pack. Null means the device has no valid policy yet, which denies every job — fail closed, not open."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub policy_pack: ::std::option::Option<PolicyPack>,
+    #[doc = "The sequence the device should resend from after a reconnect."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub resume_from: ::std::option::Option<EdgeFrameSeq>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub server_time: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+    pub t: EdgeFrameHelloT,
+    pub v: EdgeFrameVersion,
+}
+#[doc = "Identifies this connection's hold on the device. Only the pod holding the lease reads that device's outbox, so a job can never be delivered to a pod that is not attached to the machine."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EdgeFrameHelloLeaseId(::std::string::String);
+impl ::std::ops::Deref for EdgeFrameHelloLeaseId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeFrameHelloLeaseId> for ::std::string::String {
+    fn from(value: EdgeFrameHelloLeaseId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EdgeFrameHelloLeaseId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFrameHelloLeaseId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeFrameHelloLeaseId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeFrameHelloLeaseId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`EdgeFrameHelloT`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum EdgeFrameHelloT {
+    #[serde(rename = "hello")]
+    Hello,
+}
+impl ::std::fmt::Display for EdgeFrameHelloT {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Hello => f.write_str("hello"),
+        }
+    }
+}
+impl ::std::str::FromStr for EdgeFrameHelloT {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "hello" => Ok(Self::Hello),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFrameHelloT {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeFrameHelloT {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Dispatch and report, same body both ways. Server to device carries a queued job; device to server carries the same job with progress or its terminal state, which is what the gateway turns into the single workflow signal. Using one body in both directions is deliberate: there is no second 'job result' shape that could drift from the job itself."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeFrameJob {
+    #[doc = "Artifacts the machine produced, sent with the terminal report: names, hashes, sizes and object keys — never file bytes. Its own schema (evidence-manifest) is added to contracts/schemas/ by the task that implements the Cowork host; it is referenced loosely here so this stage does not invent a shape the host has not been written against yet."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub evidence_manifest:
+        ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    pub job: EdgeJob,
+    pub seq: EdgeFrameSeq,
+    pub t: EdgeFrameJobT,
+    pub v: EdgeFrameVersion,
+}
+#[doc = "`EdgeFrameJobT`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum EdgeFrameJobT {
+    #[serde(rename = "job")]
+    Job,
+}
+impl ::std::fmt::Display for EdgeFrameJobT {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Job => f.write_str("job"),
+        }
+    }
+}
+impl ::std::str::FromStr for EdgeFrameJobT {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "job" => Ok(Self::Job),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFrameJobT {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeFrameJobT {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Server to device: policy changed, apply this pack now. Pushing it instead of waiting for the next poll is what makes a tightened rule take effect in seconds."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeFramePolicyPack {
+    pub policy_pack: PolicyPack,
+    pub seq: EdgeFrameSeq,
+    pub t: EdgeFramePolicyPackT,
+    pub v: EdgeFrameVersion,
+}
+#[doc = "`EdgeFramePolicyPackT`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum EdgeFramePolicyPackT {
+    #[serde(rename = "policy_pack")]
+    PolicyPack,
+}
+impl ::std::fmt::Display for EdgeFramePolicyPackT {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::PolicyPack => f.write_str("policy_pack"),
+        }
+    }
+}
+impl ::std::str::FromStr for EdgeFramePolicyPackT {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "policy_pack" => Ok(Self::PolicyPack),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFramePolicyPackT {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeFramePolicyPackT {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Server to device: this credential is dead. The socket closes, running jobs degrade, and the host wipes the sealed secrets it held. Revocation also drops the identity-provider session, otherwise a lost laptop keeps calling the API as its user."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeFrameRevoke {
+    pub device_id: EdgeFrameRevokeDeviceId,
+    #[doc = "Key id of the revoked device credential."]
+    pub kid: EdgeFrameRevokeKid,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub reason: ::std::option::Option<::std::string::String>,
+    pub t: EdgeFrameRevokeT,
+    pub v: EdgeFrameVersion,
+}
+#[doc = "`EdgeFrameRevokeDeviceId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EdgeFrameRevokeDeviceId(::std::string::String);
+impl ::std::ops::Deref for EdgeFrameRevokeDeviceId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeFrameRevokeDeviceId> for ::std::string::String {
+    fn from(value: EdgeFrameRevokeDeviceId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EdgeFrameRevokeDeviceId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^dev_[0-9a-f]{8,32}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^dev_[0-9a-f]{8,32}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFrameRevokeDeviceId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeFrameRevokeDeviceId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeFrameRevokeDeviceId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Key id of the revoked device credential."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EdgeFrameRevokeKid(::std::string::String);
+impl ::std::ops::Deref for EdgeFrameRevokeKid {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeFrameRevokeKid> for ::std::string::String {
+    fn from(value: EdgeFrameRevokeKid) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EdgeFrameRevokeKid {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFrameRevokeKid {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeFrameRevokeKid {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeFrameRevokeKid {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`EdgeFrameRevokeT`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum EdgeFrameRevokeT {
+    #[serde(rename = "revoke")]
+    Revoke,
+}
+impl ::std::fmt::Display for EdgeFrameRevokeT {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Revoke => f.write_str("revoke"),
+        }
+    }
+}
+impl ::std::str::FromStr for EdgeFrameRevokeT {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "revoke" => Ok(Self::Revoke),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFrameRevokeT {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeFrameRevokeT {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Per-direction, per-device counter, 64-bit so it never wraps. A frame at or below the peer's high-water mark is a duplicate: drop it, count it, do not error."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct EdgeFrameSeq(pub u64);
+impl ::std::ops::Deref for EdgeFrameSeq {
+    type Target = u64;
+    fn deref(&self) -> &u64 {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeFrameSeq> for u64 {
+    fn from(value: EdgeFrameSeq) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<u64> for EdgeFrameSeq {
+    fn from(value: u64) -> Self {
+        Self(value)
+    }
+}
+impl ::std::fmt::Display for EdgeFrameSeq {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for EdgeFrameSeq {
+    type Err = <u64 as ::std::str::FromStr>::Err;
+    fn from_str(value: &str) -> ::std::result::Result<Self, Self::Err> {
+        Ok(Self(value.parse()?))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFrameSeq {
+    type Error = <u64 as ::std::str::FromStr>::Err;
+    fn try_from(value: &str) -> ::std::result::Result<Self, Self::Error> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<String> for EdgeFrameSeq {
+    type Error = <u64 as ::std::str::FromStr>::Err;
+    fn try_from(value: String) -> ::std::result::Result<Self, Self::Error> {
+        value.parse()
+    }
+}
+#[doc = "The closed set of frame types. A new kind of work does NOT get a new frame type — the personal notebook, for instance, rides on file_read / file_write jobs with a purpose marker in the payload."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum EdgeFrameType {
+    #[serde(rename = "challenge")]
+    Challenge,
+    #[serde(rename = "auth")]
+    Auth,
+    #[serde(rename = "hello")]
+    Hello,
+    #[serde(rename = "job")]
+    Job,
+    #[serde(rename = "ack")]
+    Ack,
+    #[serde(rename = "heartbeat")]
+    Heartbeat,
+    #[serde(rename = "policy_pack")]
+    PolicyPack,
+    #[serde(rename = "approval_request")]
+    ApprovalRequest,
+    #[serde(rename = "approval_result")]
+    ApprovalResult,
+    #[serde(rename = "revoke")]
+    Revoke,
+}
+impl ::std::fmt::Display for EdgeFrameType {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Challenge => f.write_str("challenge"),
+            Self::Auth => f.write_str("auth"),
+            Self::Hello => f.write_str("hello"),
+            Self::Job => f.write_str("job"),
+            Self::Ack => f.write_str("ack"),
+            Self::Heartbeat => f.write_str("heartbeat"),
+            Self::PolicyPack => f.write_str("policy_pack"),
+            Self::ApprovalRequest => f.write_str("approval_request"),
+            Self::ApprovalResult => f.write_str("approval_result"),
+            Self::Revoke => f.write_str("revoke"),
+        }
+    }
+}
+impl ::std::str::FromStr for EdgeFrameType {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "challenge" => Ok(Self::Challenge),
+            "auth" => Ok(Self::Auth),
+            "hello" => Ok(Self::Hello),
+            "job" => Ok(Self::Job),
+            "ack" => Ok(Self::Ack),
+            "heartbeat" => Ok(Self::Heartbeat),
+            "policy_pack" => Ok(Self::PolicyPack),
+            "approval_request" => Ok(Self::ApprovalRequest),
+            "approval_result" => Ok(Self::ApprovalResult),
+            "revoke" => Ok(Self::Revoke),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeFrameType {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeFrameType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Protocol version. Present on every frame so an old client is rejected at the handshake instead of misreading a newer frame."]
+#[derive(:: serde :: Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct EdgeFrameVersion(i64);
+impl ::std::ops::Deref for EdgeFrameVersion {
+    type Target = i64;
+    fn deref(&self) -> &i64 {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeFrameVersion> for i64 {
+    fn from(value: EdgeFrameVersion) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::TryFrom<i64> for EdgeFrameVersion {
+    type Error = self::error::ConversionError;
+    fn try_from(value: i64) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if ![1_i64].contains(&value) {
+            Err("invalid value".into())
+        } else {
+            Ok(Self(value))
+        }
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeFrameVersion {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        Self::try_from(<i64>::deserialize(deserializer)?)
+            .map_err(|e| <D::Error as ::serde::de::Error>::custom(e.to_string()))
+    }
+}
+#[doc = "ONE unit of work handed to a paired user workstation. This file is the single owner of the job shape (B-P1-03): the Edge Gateway (Rust), the Cowork host (Rust), the Temporal worker (Python) and the portal (TypeScript) all use types generated from here, so no side hand-writes a second copy. Field names and value sets mirror the edge_jobs table exactly (SDD ch.5 §5.3) — if one changes, both change in the same merge request. Server->device frames carry a freshly dispatched job; device->server frames carry the same job with its progress or terminal state filled in."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeJob {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+    #[doc = "Hash of the enforcer's allow/ask decision input, written into evidence (ch.4 §4.7 step 7)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub decision_hash: ::std::option::Option<EdgeJobSha256Hex>,
+    #[doc = "Why the job degraded instead of failing outright — for example `login_required`, `grant_miss`, `approval_timeout`. A degraded job is resolvable by a person, not a dead end."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub degrade_reason: ::std::option::Option<::std::string::String>,
+    #[doc = "Null until the gateway picks a machine. Set means the job is pinned to that machine."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub device_id: ::std::option::Option<EdgeJobDeviceId>,
+    #[doc = "Terminal failure reason. Redacted before it is stored."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub error: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+    pub job_id: EdgeJobId,
+    pub kind: EdgeJobKind,
+    #[doc = "Inputs already resolved by the server. Never carries a plaintext secret: a secret destined for the machine is sealed to the device public key before it enters the payload. The per-kind payload shape is owned by the task that implements that kind (ch.4 / ch.5) and is added HERE, in $defs, rather than in a second schema."]
+    pub payload: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    #[doc = "Version of the policy pack the machine enforced for this job. Pinned into evidence so a decision can be replayed against the rules that were actually in force."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub policy_version: ::std::option::Option<::std::num::NonZeroU64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub result_ref: ::std::option::Option<EdgeJobResultRef>,
+    #[doc = "The shift ('Ca làm') this job belongs to."]
+    pub run_id: EdgeJobRunId,
+    #[doc = "Highest device->server frame sequence accepted for this job. 64-bit, so it never wraps; a frame at or below it is a duplicate and is dropped, not an error."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub seq_last: ::std::option::Option<u64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub started_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
+    pub status: EdgeJobStatus,
+    #[doc = "Step within the workflow definition. (run_id, step_id) is unique, so a retry never forks into two jobs."]
+    pub step_id: EdgeJobStepId,
+    #[doc = "Hard deadline. Past it the gateway degrades the job rather than waiting forever."]
+    pub timeout_at: ::chrono::DateTime<::chrono::offset::Utc>,
+    #[doc = "Keycloak `sub` the job may run for when no device is pinned — any active device of that person can lease it."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub user_scope: ::std::option::Option<::std::string::String>,
+}
+#[doc = "Null until the gateway picks a machine. Set means the job is pinned to that machine."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EdgeJobDeviceId(::std::string::String);
+impl ::std::ops::Deref for EdgeJobDeviceId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeJobDeviceId> for ::std::string::String {
+    fn from(value: EdgeJobDeviceId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EdgeJobDeviceId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^dev_[0-9a-f]{8,32}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^dev_[0-9a-f]{8,32}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeJobDeviceId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeJobDeviceId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeJobDeviceId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`EdgeJobId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EdgeJobId(::std::string::String);
+impl ::std::ops::Deref for EdgeJobId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeJobId> for ::std::string::String {
+    fn from(value: EdgeJobId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EdgeJobId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^ej_[0-9a-f]{8,32}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^ej_[0-9a-f]{8,32}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeJobId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeJobId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeJobId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "What the machine is asked to do. There is deliberately NO `op` kind: no interpreter is installed on a user machine, so deterministic operations run on the cluster and the machine only does the things that need to be there — the browser, the filesystem and the desktop (decisions 2026-10-14 §3). Adding `op` back would require reversing that decision in an ADR. Note this is a different vocabulary from a device *capability* (`file.read`, `screen`, …), which the user approves on their own machine."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum EdgeJobKind {
+    #[serde(rename = "replay_web")]
+    ReplayWeb,
+    #[serde(rename = "record_web")]
+    RecordWeb,
+    #[serde(rename = "file_read")]
+    FileRead,
+    #[serde(rename = "file_write")]
+    FileWrite,
+    #[serde(rename = "desktop_action")]
+    DesktopAction,
+}
+impl ::std::fmt::Display for EdgeJobKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::ReplayWeb => f.write_str("replay_web"),
+            Self::RecordWeb => f.write_str("record_web"),
+            Self::FileRead => f.write_str("file_read"),
+            Self::FileWrite => f.write_str("file_write"),
+            Self::DesktopAction => f.write_str("desktop_action"),
+        }
+    }
+}
+impl ::std::str::FromStr for EdgeJobKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "replay_web" => Ok(Self::ReplayWeb),
+            "record_web" => Ok(Self::RecordWeb),
+            "file_read" => Ok(Self::FileRead),
+            "file_write" => Ok(Self::FileWrite),
+            "desktop_action" => Ok(Self::DesktopAction),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeJobKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeJobKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Where the job's output landed in the object store. The bytes never travel through the control channel."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeJobResultRef {
+    pub bytes: u64,
+    pub object_key: EdgeJobResultRefObjectKey,
+    pub sha256: EdgeJobSha256Hex,
+}
+#[doc = "`EdgeJobResultRefObjectKey`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EdgeJobResultRefObjectKey(::std::string::String);
+impl ::std::ops::Deref for EdgeJobResultRefObjectKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeJobResultRefObjectKey> for ::std::string::String {
+    fn from(value: EdgeJobResultRefObjectKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EdgeJobResultRefObjectKey {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeJobResultRefObjectKey {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeJobResultRefObjectKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeJobResultRefObjectKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "The shift ('Ca làm') this job belongs to."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EdgeJobRunId(::std::string::String);
+impl ::std::ops::Deref for EdgeJobRunId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeJobRunId> for ::std::string::String {
+    fn from(value: EdgeJobRunId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EdgeJobRunId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeJobRunId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeJobRunId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeJobRunId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Lower-case hex SHA-256."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EdgeJobSha256Hex(::std::string::String);
+impl ::std::ops::Deref for EdgeJobSha256Hex {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeJobSha256Hex> for ::std::string::String {
+    fn from(value: EdgeJobSha256Hex) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EdgeJobSha256Hex {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^[0-9a-f]{64}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[0-9a-f]{64}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeJobSha256Hex {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeJobSha256Hex {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeJobSha256Hex {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Full lifecycle, matching the edge_jobs CHECK constraint. `degraded` and `resolved` exist so a job that needs a person (a login, a missing grant) is visibly waiting on a human instead of being reported as a failure."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum EdgeJobStatus {
+    #[serde(rename = "queued")]
+    Queued,
+    #[serde(rename = "leased")]
+    Leased,
+    #[serde(rename = "running")]
+    Running,
+    #[serde(rename = "succeeded")]
+    Succeeded,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "degraded")]
+    Degraded,
+    #[serde(rename = "resolved")]
+    Resolved,
+    #[serde(rename = "cancelled")]
+    Cancelled,
+}
+impl ::std::fmt::Display for EdgeJobStatus {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Queued => f.write_str("queued"),
+            Self::Leased => f.write_str("leased"),
+            Self::Running => f.write_str("running"),
+            Self::Succeeded => f.write_str("succeeded"),
+            Self::Failed => f.write_str("failed"),
+            Self::Degraded => f.write_str("degraded"),
+            Self::Resolved => f.write_str("resolved"),
+            Self::Cancelled => f.write_str("cancelled"),
+        }
+    }
+}
+impl ::std::str::FromStr for EdgeJobStatus {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "queued" => Ok(Self::Queued),
+            "leased" => Ok(Self::Leased),
+            "running" => Ok(Self::Running),
+            "succeeded" => Ok(Self::Succeeded),
+            "failed" => Ok(Self::Failed),
+            "degraded" => Ok(Self::Degraded),
+            "resolved" => Ok(Self::Resolved),
+            "cancelled" => Ok(Self::Cancelled),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeJobStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeJobStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Step within the workflow definition. (run_id, step_id) is unique, so a retry never forks into two jobs."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EdgeJobStepId(::std::string::String);
+impl ::std::ops::Deref for EdgeJobStepId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeJobStepId> for ::std::string::String {
+    fn from(value: EdgeJobStepId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EdgeJobStepId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 128usize {
+            return Err("longer than 128 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeJobStepId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EdgeJobStepId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EdgeJobStepId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "The signed rule set a workstation enforces locally. The server owns and signs it (services/runtime/edge/policy_pack.py); the Cowork host in Rust verifies the signature against the key pinned at pairing and then applies it. This file is the single owner of the shape (B-P1-04): the edge_policy_packs.policy column is documented as 'validated against this schema', and no chapter defines a second policy shape. The host fails closed — a bad signature, an expired pack, a policy_version that moved backwards or a scope that does not match the device denies every job with reason `policy_invalid`. Where tenant, user and device packs overlap, the stricter rule wins."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PolicyPack {
+    pub allowlist: PolicyPackAllowlist,
+    pub approval: PolicyPackApproval,
+    #[doc = "After this instant the pack is invalid and every job is denied. There is no grace period: a machine that cannot refresh its policy stops acting, it does not keep acting on stale rules."]
+    pub expires_at: ::chrono::DateTime<::chrono::offset::Utc>,
+    #[doc = "The only directories the machine may touch. A path outside every grant is denied with `grant_miss` and audited; the user can widen scope through a native folder dialog, never through web content."]
+    pub grants: ::std::vec::Vec<PolicyPackGrant>,
+    pub issued_at: ::chrono::DateTime<::chrono::offset::Utc>,
+    pub max_level: PolicyPackDelegationLevel,
+    #[doc = "Monotonic per scope. The host refuses a pack whose version is lower than the one it already holds, so an attacker cannot roll policy back to a looser state."]
+    pub policy_version: ::std::num::NonZeroU64,
+    #[doc = "Policy-DSL rules, evaluated with the same semantics on the server and in the host enforcer. Each item follows the canonical DSL schema at templates/_schema/policy-dsl.v1.json (compiled by services/runtime/policy_dsl.py::compile_policy) — kept as an opaque object here on purpose, so the DSL keeps exactly one schema instead of a drifting copy. Evaluation context is {kind, level, paths, origin, app_id, effect}; `deny` denies, `requires_review` escalates to ask."]
+    pub rules: ::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    pub scope: PolicyPackScope,
+    pub signature: PolicyPackSignature,
+    pub tenant_id: PolicyPackTenantId,
+}
+#[doc = "Where the machine may act. An origin or app outside the lists is denied with `allowlist_miss`. The browser extension holds no permanent host permission: it receives the origins of one job and may attach only to tabs on those origins."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PolicyPackAllowlist {
+    #[doc = "Desktop application identifiers allowed for `desktop_action` — bundle id on macOS, executable or AUMID on Windows."]
+    pub apps: ::std::vec::Vec<PolicyPackAllowlistAppsItem>,
+    #[doc = "Exact web origins, scheme included, e.g. `https://example.gov.vn`. No wildcard host."]
+    pub origins: ::std::vec::Vec<PolicyPackAllowlistOriginsItem>,
+}
+#[doc = "`PolicyPackAllowlistAppsItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PolicyPackAllowlistAppsItem(::std::string::String);
+impl ::std::ops::Deref for PolicyPackAllowlistAppsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PolicyPackAllowlistAppsItem> for ::std::string::String {
+    fn from(value: PolicyPackAllowlistAppsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PolicyPackAllowlistAppsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PolicyPackAllowlistAppsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PolicyPackAllowlistAppsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PolicyPackAllowlistAppsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`PolicyPackAllowlistOriginsItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PolicyPackAllowlistOriginsItem(::std::string::String);
+impl ::std::ops::Deref for PolicyPackAllowlistOriginsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PolicyPackAllowlistOriginsItem> for ::std::string::String {
+    fn from(value: PolicyPackAllowlistOriginsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PolicyPackAllowlistOriginsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^https?://[^/\\s]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^https?://[^/\\s]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PolicyPackAllowlistOriginsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PolicyPackAllowlistOriginsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PolicyPackAllowlistOriginsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`PolicyPackApproval`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PolicyPackApproval {
+    #[doc = "Whether the machine may fall back to reading the screen when the accessibility tree does not expose a control. Off by default."]
+    #[serde(default)]
+    pub allow_vision_fallback: bool,
+    #[doc = "How long the native approval window waits. On expiry the job degrades to a resolvable state instead of proceeding unapproved."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub overlay_timeout_s: ::std::option::Option<::std::num::NonZeroU64>,
+    #[doc = "What to do when a job writes, deletes or sends something outward. There is no 'auto-approve' value: either a person approves in the native overlay, or the job is denied."]
+    pub write_effects: PolicyPackApprovalWriteEffects,
+}
+#[doc = "What to do when a job writes, deletes or sends something outward. There is no 'auto-approve' value: either a person approves in the native overlay, or the job is denied."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum PolicyPackApprovalWriteEffects {
+    #[serde(rename = "ask")]
+    Ask,
+    #[serde(rename = "deny")]
+    Deny,
+}
+impl ::std::fmt::Display for PolicyPackApprovalWriteEffects {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Ask => f.write_str("ask"),
+            Self::Deny => f.write_str("deny"),
+        }
+    }
+}
+impl ::std::str::FromStr for PolicyPackApprovalWriteEffects {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "ask" => Ok(Self::Ask),
+            "deny" => Ok(Self::Deny),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PolicyPackApprovalWriteEffects {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PolicyPackApprovalWriteEffects {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "L0–L5. L3 and above is never auto-approved on the machine."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct PolicyPackDelegationLevel(pub i64);
+impl ::std::ops::Deref for PolicyPackDelegationLevel {
+    type Target = i64;
+    fn deref(&self) -> &i64 {
+        &self.0
+    }
+}
+impl ::std::convert::From<PolicyPackDelegationLevel> for i64 {
+    fn from(value: PolicyPackDelegationLevel) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<i64> for PolicyPackDelegationLevel {
+    fn from(value: i64) -> Self {
+        Self(value)
+    }
+}
+impl ::std::fmt::Display for PolicyPackDelegationLevel {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for PolicyPackDelegationLevel {
+    type Err = <i64 as ::std::str::FromStr>::Err;
+    fn from_str(value: &str) -> ::std::result::Result<Self, Self::Err> {
+        Ok(Self(value.parse()?))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PolicyPackDelegationLevel {
+    type Error = <i64 as ::std::str::FromStr>::Err;
+    fn try_from(value: &str) -> ::std::result::Result<Self, Self::Error> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<String> for PolicyPackDelegationLevel {
+    type Error = <i64 as ::std::str::FromStr>::Err;
+    fn try_from(value: String) -> ::std::result::Result<Self, Self::Error> {
+        value.parse()
+    }
+}
+#[doc = "One folder the user handed to the client through a native dialog. The host resolves every path to its real location before comparing it against `root`, rejecting `..`, empty and dot-prefixed names, symlinks that escape the root, and Windows reparse points; comparison is case-insensitive on Windows and macOS."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PolicyPackGrant {
+    pub id: PolicyPackGrantId,
+    #[doc = "Per-file size cap. Enforced while streaming the hash, not from a declared size, so a crafted file cannot exhaust memory."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_bytes: ::std::option::Option<::std::num::NonZeroU64>,
+    pub mode: PolicyPackGrantMode,
+    #[doc = "Optional glob narrowing inside the root, e.g. `*.xlsx`. Empty or absent means every file under the root, subject to `mode`."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub patterns: ::std::vec::Vec<PolicyPackGrantPatternsItem>,
+    #[doc = "Absolute directory on the user's machine."]
+    pub root: PolicyPackGrantRoot,
+}
+#[doc = "`PolicyPackGrantId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PolicyPackGrantId(::std::string::String);
+impl ::std::ops::Deref for PolicyPackGrantId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PolicyPackGrantId> for ::std::string::String {
+    fn from(value: PolicyPackGrantId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PolicyPackGrantId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PolicyPackGrantId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PolicyPackGrantId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PolicyPackGrantId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Read-only by default; write access is granted explicitly per folder."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum PolicyPackGrantMode {
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "read_write")]
+    ReadWrite,
+}
+impl ::std::fmt::Display for PolicyPackGrantMode {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Read => f.write_str("read"),
+            Self::ReadWrite => f.write_str("read_write"),
+        }
+    }
+}
+impl ::std::str::FromStr for PolicyPackGrantMode {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "read" => Ok(Self::Read),
+            "read_write" => Ok(Self::ReadWrite),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PolicyPackGrantMode {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PolicyPackGrantMode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`PolicyPackGrantPatternsItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PolicyPackGrantPatternsItem(::std::string::String);
+impl ::std::ops::Deref for PolicyPackGrantPatternsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PolicyPackGrantPatternsItem> for ::std::string::String {
+    fn from(value: PolicyPackGrantPatternsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PolicyPackGrantPatternsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PolicyPackGrantPatternsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PolicyPackGrantPatternsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PolicyPackGrantPatternsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Absolute directory on the user's machine."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PolicyPackGrantRoot(::std::string::String);
+impl ::std::ops::Deref for PolicyPackGrantRoot {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PolicyPackGrantRoot> for ::std::string::String {
+    fn from(value: PolicyPackGrantRoot) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PolicyPackGrantRoot {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PolicyPackGrantRoot {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PolicyPackGrantRoot {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PolicyPackGrantRoot {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Who the pack applies to. Both members null means a tenant-wide pack."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PolicyPackScope {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub device_id: ::std::option::Option<PolicyPackScopeDeviceId>,
+    #[doc = "Keycloak `sub`, never a username."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub user_sub: ::std::option::Option<::std::string::String>,
+}
+#[doc = "`PolicyPackScopeDeviceId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PolicyPackScopeDeviceId(::std::string::String);
+impl ::std::ops::Deref for PolicyPackScopeDeviceId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PolicyPackScopeDeviceId> for ::std::string::String {
+    fn from(value: PolicyPackScopeDeviceId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PolicyPackScopeDeviceId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^dev_[0-9a-f]{8,32}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^dev_[0-9a-f]{8,32}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PolicyPackScopeDeviceId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PolicyPackScopeDeviceId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PolicyPackScopeDeviceId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Detached signature over the canonical JSON form of this pack with `signature` removed. Both sides must serialise canonically or verification fails for the wrong reason."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PolicyPackSignature {
+    #[doc = "EdDSA only. The edge layer has its own signing key; it deliberately does not reuse the shared vault key, so one compromised pod cannot mint policy for every machine."]
+    pub alg: PolicyPackSignatureAlg,
+    pub kid: PolicyPackSignatureKid,
+    #[doc = "base64url, unpadded."]
+    pub sig: PolicyPackSignatureSig,
+}
+#[doc = "EdDSA only. The edge layer has its own signing key; it deliberately does not reuse the shared vault key, so one compromised pod cannot mint policy for every machine."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum PolicyPackSignatureAlg {
+    Ed25519,
+}
+impl ::std::fmt::Display for PolicyPackSignatureAlg {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Ed25519 => f.write_str("Ed25519"),
+        }
+    }
+}
+impl ::std::str::FromStr for PolicyPackSignatureAlg {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "Ed25519" => Ok(Self::Ed25519),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PolicyPackSignatureAlg {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PolicyPackSignatureAlg {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`PolicyPackSignatureKid`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PolicyPackSignatureKid(::std::string::String);
+impl ::std::ops::Deref for PolicyPackSignatureKid {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PolicyPackSignatureKid> for ::std::string::String {
+    fn from(value: PolicyPackSignatureKid) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PolicyPackSignatureKid {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PolicyPackSignatureKid {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PolicyPackSignatureKid {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PolicyPackSignatureKid {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "base64url, unpadded."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PolicyPackSignatureSig(::std::string::String);
+impl ::std::ops::Deref for PolicyPackSignatureSig {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PolicyPackSignatureSig> for ::std::string::String {
+    fn from(value: PolicyPackSignatureSig) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PolicyPackSignatureSig {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PolicyPackSignatureSig {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PolicyPackSignatureSig {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PolicyPackSignatureSig {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`PolicyPackTenantId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PolicyPackTenantId(::std::string::String);
+impl ::std::ops::Deref for PolicyPackTenantId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PolicyPackTenantId> for ::std::string::String {
+    fn from(value: PolicyPackTenantId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PolicyPackTenantId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PolicyPackTenantId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PolicyPackTenantId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PolicyPackTenantId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Versioned, schema-validated description of ONE skill's detailed work. It captures requirement logic as PARAMETERS (merging six files becomes expected_parts: 6 plus on_missing_part: 'fail') rather than as prose labels, so the runtime can execute it faithfully and the trial can assert the acceptance criteria instead of a human eyeballing the output. This is the AgentOS successor of the v2 `agent_spec`: a node is a SKILL, not a persona — personas live only on workers.display_name (spec D-4b). Stored in skill_versions.spec_json; a published version is immutable, so a change always produces a new version."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SkillSpec {
+    #[doc = "Deterministic checks the trial asserts. This is how a skill is proven, instead of trusting that it looked right once."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub acceptance_criteria: ::std::vec::Vec<SkillSpecAcceptanceCriterion>,
+    #[doc = "Explicit tool allow-list. When omitted the skill inherits its skill type's default tools. Deny-by-default: a tool outside the resolved list is rejected both when the spec is captured and again at runtime, so an edit cannot quietly widen reach."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub allowed_tools: ::std::option::Option<::std::vec::Vec<SkillSpecAllowedToolsItem>>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub code_gen: ::std::option::Option<SkillSpecCodeGen>,
+    #[doc = "Hash of the generated implementation, used to tell a real change from a re-save."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub code_hash: ::std::option::Option<::std::string::String>,
+    #[doc = "Everything the skill needs before it can run. An input that cannot be resolved produces a resolvable error for a person, not a guess."]
+    pub inputs: ::std::vec::Vec<SkillSpecInput>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub iteration: ::std::option::Option<SkillSpecIteration>,
+    #[doc = "One sentence on why this skill exists, shown to the person reviewing it."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub mission: ::std::option::Option<::std::string::String>,
+    #[doc = "Human-readable name of the work. A skill never carries a person's name."]
+    pub name: SkillSpecName,
+    #[doc = "The ordered deterministic steps this skill performs. Each item is validated server-side against the operation-kind catalog (today services/runtime/specs/schemas/operation_kinds.schema.json), which stays the single owner of the operation vocabulary and moves into contracts/schemas/ as one unit in its own task. It is referenced loosely here rather than copied, because a second copy of that catalogue is exactly the drift this directory exists to prevent."]
+    pub operations: ::std::vec::Vec<SkillSpecOperation>,
+    #[doc = "What the skill produces. At least one, otherwise the step cannot be verified or chained."]
+    pub outputs: ::std::vec::Vec<SkillSpecOutput>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub provenance: ::std::option::Option<SkillSpecProvenance>,
+    #[doc = "Identifier of this skill WITHIN a workflow definition — the key other steps bind to. This is not the skills table row id used on the /skills paths; that one is server-generated and opaque. Keeping them distinct is deliberate: the definition-local name has to stay stable and readable inside a definition, while the row id has to stay globally unique."]
+    pub skill_id: SkillSpecSkillId,
+    #[doc = "Authoring vocabulary for what kind of work this is — what v2 called an archetype. Validated DYNAMICALLY in the semantic layer against the persisted skill-type registry, deliberately NOT a static enum here, so a newly approved skill type works without a contract bump."]
+    pub skill_type: SkillSpecSkillType,
+    #[doc = "Spec revision counter. The published semantic version of the skill lives on the skill_versions row."]
+    pub version: ::std::num::NonZeroU64,
+}
+#[doc = "`SkillSpecAcceptanceCriterion`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SkillSpecAcceptanceCriterion {
+    pub expect: SkillSpecAcceptanceCriterionExpect,
+    pub id: SkillSpecAcceptanceCriterionId,
+    pub kind: SkillSpecAcceptanceKind,
+    #[doc = "Business rules this criterion came from, so a check can be traced back to the requirement that asked for it."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub source_br: ::std::vec::Vec<::std::string::String>,
+}
+#[doc = "`SkillSpecAcceptanceCriterionExpect`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct SkillSpecAcceptanceCriterionExpect(::std::string::String);
+impl ::std::ops::Deref for SkillSpecAcceptanceCriterionExpect {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<SkillSpecAcceptanceCriterionExpect> for ::std::string::String {
+    fn from(value: SkillSpecAcceptanceCriterionExpect) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for SkillSpecAcceptanceCriterionExpect {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for SkillSpecAcceptanceCriterionExpect {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SkillSpecAcceptanceCriterionExpect {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for SkillSpecAcceptanceCriterionExpect {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`SkillSpecAcceptanceCriterionId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct SkillSpecAcceptanceCriterionId(::std::string::String);
+impl ::std::ops::Deref for SkillSpecAcceptanceCriterionId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<SkillSpecAcceptanceCriterionId> for ::std::string::String {
+    fn from(value: SkillSpecAcceptanceCriterionId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for SkillSpecAcceptanceCriterionId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for SkillSpecAcceptanceCriterionId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SkillSpecAcceptanceCriterionId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for SkillSpecAcceptanceCriterionId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`SkillSpecAcceptanceKind`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum SkillSpecAcceptanceKind {
+    #[serde(rename = "output_schema")]
+    OutputSchema,
+    #[serde(rename = "no_nulls")]
+    NoNulls,
+    #[serde(rename = "invariant")]
+    Invariant,
+    #[serde(rename = "row_count")]
+    RowCount,
+    #[serde(rename = "value_range")]
+    ValueRange,
+    #[serde(rename = "custom")]
+    Custom,
+}
+impl ::std::fmt::Display for SkillSpecAcceptanceKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::OutputSchema => f.write_str("output_schema"),
+            Self::NoNulls => f.write_str("no_nulls"),
+            Self::Invariant => f.write_str("invariant"),
+            Self::RowCount => f.write_str("row_count"),
+            Self::ValueRange => f.write_str("value_range"),
+            Self::Custom => f.write_str("custom"),
+        }
+    }
+}
+impl ::std::str::FromStr for SkillSpecAcceptanceKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "output_schema" => Ok(Self::OutputSchema),
+            "no_nulls" => Ok(Self::NoNulls),
+            "invariant" => Ok(Self::Invariant),
+            "row_count" => Ok(Self::RowCount),
+            "value_range" => Ok(Self::ValueRange),
+            "custom" => Ok(Self::Custom),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SkillSpecAcceptanceKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SkillSpecAcceptanceKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`SkillSpecAllowedToolsItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct SkillSpecAllowedToolsItem(::std::string::String);
+impl ::std::ops::Deref for SkillSpecAllowedToolsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<SkillSpecAllowedToolsItem> for ::std::string::String {
+    fn from(value: SkillSpecAllowedToolsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for SkillSpecAllowedToolsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for SkillSpecAllowedToolsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SkillSpecAllowedToolsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for SkillSpecAllowedToolsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Escape hatch for work the operation catalog cannot express. Off by default and visible in review, because custom code is the part no catalog check can verify."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct SkillSpecCodeGen {
+    #[doc = "Runs on the cluster only. No interpreter is shipped to a user machine."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub custom_python: ::std::option::Option<::std::string::String>,
+    #[serde(default)]
+    pub escape_hatch: bool,
+}
+#[doc = "`SkillSpecInput`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SkillSpecInput {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub accept: ::std::option::Option<SkillSpecInputAccept>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub constraint: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub default: ::std::option::Option<::serde_json::Value>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub format: ::std::option::Option<::std::string::String>,
+    pub name: SkillSpecInputName,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub required: ::std::option::Option<bool>,
+    #[serde(default, skip_serializing_if = "::serde_json::Map::is_empty")]
+    pub schema: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    #[doc = "Workbook upload: the exact sheet to read."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sheet: ::std::option::Option<SkillSpecInputSheet>,
+    #[doc = "Workbook upload: confirmed period pattern for a sheet that gets renamed every month ('*' matches one run of digits)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sheet_pattern: ::std::option::Option<SkillSpecInputSheetPattern>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub source: ::std::option::Option<SkillSpecInputSource>,
+    #[serde(rename = "type")]
+    pub type_: SkillSpecInputType,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub values: ::std::vec::Vec<::serde_json::Value>,
+}
+#[doc = "`SkillSpecInputAccept`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum SkillSpecInputAccept {
+    String(::std::string::String),
+    Array(::std::vec::Vec<::serde_json::Value>),
+}
+impl ::std::convert::From<::std::vec::Vec<::serde_json::Value>> for SkillSpecInputAccept {
+    fn from(value: ::std::vec::Vec<::serde_json::Value>) -> Self {
+        Self::Array(value)
+    }
+}
+#[doc = "`SkillSpecInputName`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct SkillSpecInputName(::std::string::String);
+impl ::std::ops::Deref for SkillSpecInputName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<SkillSpecInputName> for ::std::string::String {
+    fn from(value: SkillSpecInputName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for SkillSpecInputName {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for SkillSpecInputName {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SkillSpecInputName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for SkillSpecInputName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Workbook upload: the exact sheet to read."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct SkillSpecInputSheet(::std::string::String);
+impl ::std::ops::Deref for SkillSpecInputSheet {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<SkillSpecInputSheet> for ::std::string::String {
+    fn from(value: SkillSpecInputSheet) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for SkillSpecInputSheet {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for SkillSpecInputSheet {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SkillSpecInputSheet {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for SkillSpecInputSheet {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Workbook upload: confirmed period pattern for a sheet that gets renamed every month ('*' matches one run of digits)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct SkillSpecInputSheetPattern(::std::string::String);
+impl ::std::ops::Deref for SkillSpecInputSheetPattern {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<SkillSpecInputSheetPattern> for ::std::string::String {
+    fn from(value: SkillSpecInputSheetPattern) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for SkillSpecInputSheetPattern {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for SkillSpecInputSheetPattern {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SkillSpecInputSheetPattern {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for SkillSpecInputSheetPattern {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Where the value comes from. `skill` means another skill's output in the same workflow — this replaces the v2 value `agent`, since a node is a skill now."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum SkillSpecInputSource {
+    #[serde(rename = "user")]
+    User,
+    #[serde(rename = "skill")]
+    Skill,
+    #[serde(rename = "fetch")]
+    Fetch,
+    #[serde(rename = "upload")]
+    Upload,
+    #[serde(rename = "const")]
+    Const,
+}
+impl ::std::fmt::Display for SkillSpecInputSource {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::User => f.write_str("user"),
+            Self::Skill => f.write_str("skill"),
+            Self::Fetch => f.write_str("fetch"),
+            Self::Upload => f.write_str("upload"),
+            Self::Const => f.write_str("const"),
+        }
+    }
+}
+impl ::std::str::FromStr for SkillSpecInputSource {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "user" => Ok(Self::User),
+            "skill" => Ok(Self::Skill),
+            "fetch" => Ok(Self::Fetch),
+            "upload" => Ok(Self::Upload),
+            "const" => Ok(Self::Const),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SkillSpecInputSource {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SkillSpecInputSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`SkillSpecInputType`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct SkillSpecInputType(::std::string::String);
+impl ::std::ops::Deref for SkillSpecInputType {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<SkillSpecInputType> for ::std::string::String {
+    fn from(value: SkillSpecInputType) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for SkillSpecInputType {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for SkillSpecInputType {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SkillSpecInputType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for SkillSpecInputType {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Run this skill's operations once per item in a list. Each pass's outputs are fanned out under a per-item suffix, and a failure on one item is reported rather than fatal, so one bad branch does not discard the work that succeeded."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SkillSpecIteration {
+    #[doc = "Loop variable injected into each pass's inputs and context."]
+    #[serde(rename = "as")]
+    pub as_: SkillSpecIterationAs,
+    #[doc = "Resolve a captured browser session per pass by matching this dimension."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub bind_session_by: ::std::option::Option<SkillSpecIterationBindSessionBy>,
+    #[doc = "Template for the per-item output suffix; defaults to `__<item>`."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub output_suffix: ::std::option::Option<::std::string::String>,
+    #[doc = "An explicit list of items, or the name of a list-typed input to iterate."]
+    pub over: SkillSpecIterationOver,
+}
+#[doc = "Loop variable injected into each pass's inputs and context."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct SkillSpecIterationAs(::std::string::String);
+impl ::std::ops::Deref for SkillSpecIterationAs {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<SkillSpecIterationAs> for ::std::string::String {
+    fn from(value: SkillSpecIterationAs) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for SkillSpecIterationAs {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^[a-z][a-z0-9_]*$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z][a-z0-9_]*$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for SkillSpecIterationAs {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SkillSpecIterationAs {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for SkillSpecIterationAs {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Resolve a captured browser session per pass by matching this dimension."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum SkillSpecIterationBindSessionBy {
+    #[serde(rename = "entity")]
+    Entity,
+}
+impl ::std::fmt::Display for SkillSpecIterationBindSessionBy {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Entity => f.write_str("entity"),
+        }
+    }
+}
+impl ::std::str::FromStr for SkillSpecIterationBindSessionBy {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "entity" => Ok(Self::Entity),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SkillSpecIterationBindSessionBy {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SkillSpecIterationBindSessionBy {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "An explicit list of items, or the name of a list-typed input to iterate."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum SkillSpecIterationOver {
+    Array(::std::vec::Vec<SkillSpecIterationOverArrayItem>),
+    String(SkillSpecIterationOverString),
+}
+impl ::std::convert::From<::std::vec::Vec<SkillSpecIterationOverArrayItem>>
+    for SkillSpecIterationOver
+{
+    fn from(value: ::std::vec::Vec<SkillSpecIterationOverArrayItem>) -> Self {
+        Self::Array(value)
+    }
+}
+impl ::std::convert::From<SkillSpecIterationOverString> for SkillSpecIterationOver {
+    fn from(value: SkillSpecIterationOverString) -> Self {
+        Self::String(value)
+    }
+}
+#[doc = "`SkillSpecIterationOverArrayItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct SkillSpecIterationOverArrayItem(::std::string::String);
+impl ::std::ops::Deref for SkillSpecIterationOverArrayItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<SkillSpecIterationOverArrayItem> for ::std::string::String {
+    fn from(value: SkillSpecIterationOverArrayItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for SkillSpecIterationOverArrayItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for SkillSpecIterationOverArrayItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SkillSpecIterationOverArrayItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for SkillSpecIterationOverArrayItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`SkillSpecIterationOverString`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct SkillSpecIterationOverString(::std::string::String);
+impl ::std::ops::Deref for SkillSpecIterationOverString {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<SkillSpecIterationOverString> for ::std::string::String {
+    fn from(value: SkillSpecIterationOverString) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for SkillSpecIterationOverString {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for SkillSpecIterationOverString {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SkillSpecIterationOverString {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for SkillSpecIterationOverString {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Human-readable name of the work. A skill never carries a person's name."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct SkillSpecName(::std::string::String);
+impl ::std::ops::Deref for SkillSpecName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<SkillSpecName> for ::std::string::String {
+    fn from(value: SkillSpecName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for SkillSpecName {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for SkillSpecName {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SkillSpecName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for SkillSpecName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "One deterministic operation. `kind` selects the entry in the operation-kind catalog, and the remaining members are that kind's parameters, validated against the catalog server-side."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+pub struct SkillSpecOperation {
+    pub kind: SkillSpecOperationKind,
+}
+#[doc = "`SkillSpecOperationKind`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct SkillSpecOperationKind(::std::string::String);
+impl ::std::ops::Deref for SkillSpecOperationKind {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<SkillSpecOperationKind> for ::std::string::String {
+    fn from(value: SkillSpecOperationKind) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for SkillSpecOperationKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for SkillSpecOperationKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SkillSpecOperationKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for SkillSpecOperationKind {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`SkillSpecOutput`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SkillSpecOutput {
+    pub name: SkillSpecOutputName,
+    #[serde(default, skip_serializing_if = "::serde_json::Map::is_empty")]
+    pub schema: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    #[serde(rename = "type")]
+    pub type_: SkillSpecOutputType,
+}
+#[doc = "`SkillSpecOutputName`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct SkillSpecOutputName(::std::string::String);
+impl ::std::ops::Deref for SkillSpecOutputName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<SkillSpecOutputName> for ::std::string::String {
+    fn from(value: SkillSpecOutputName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for SkillSpecOutputName {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for SkillSpecOutputName {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SkillSpecOutputName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for SkillSpecOutputName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`SkillSpecOutputType`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct SkillSpecOutputType(::std::string::String);
+impl ::std::ops::Deref for SkillSpecOutputType {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<SkillSpecOutputType> for ::std::string::String {
+    fn from(value: SkillSpecOutputType) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for SkillSpecOutputType {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for SkillSpecOutputType {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SkillSpecOutputType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for SkillSpecOutputType {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Where this spec came from — which business rules, which generator, how confident. Kept so a wrong result can be traced to the decision that produced the spec."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+pub struct SkillSpecProvenance {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub confidence: ::std::option::Option<f64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub generated_by: ::std::option::Option<::std::string::String>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub source_br: ::std::vec::Vec<::std::string::String>,
+}
+#[doc = "Identifier of this skill WITHIN a workflow definition — the key other steps bind to. This is not the skills table row id used on the /skills paths; that one is server-generated and opaque. Keeping them distinct is deliberate: the definition-local name has to stay stable and readable inside a definition, while the row id has to stay globally unique."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct SkillSpecSkillId(::std::string::String);
+impl ::std::ops::Deref for SkillSpecSkillId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<SkillSpecSkillId> for ::std::string::String {
+    fn from(value: SkillSpecSkillId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for SkillSpecSkillId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^[a-z][a-z0-9_]*$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z][a-z0-9_]*$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for SkillSpecSkillId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SkillSpecSkillId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for SkillSpecSkillId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Authoring vocabulary for what kind of work this is — what v2 called an archetype. Validated DYNAMICALLY in the semantic layer against the persisted skill-type registry, deliberately NOT a static enum here, so a newly approved skill type works without a contract bump."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct SkillSpecSkillType(::std::string::String);
+impl ::std::ops::Deref for SkillSpecSkillType {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<SkillSpecSkillType> for ::std::string::String {
+    fn from(value: SkillSpecSkillType) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for SkillSpecSkillType {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for SkillSpecSkillType {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SkillSpecSkillType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for SkillSpecSkillType {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = " Error types."]
+pub mod error {
+    #[doc = r" Error from a `TryFrom` or `FromStr` implementation."]
+    pub struct ConversionError(::std::borrow::Cow<'static, str>);
+    impl ::std::error::Error for ConversionError {}
+    impl ::std::fmt::Display for ConversionError {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> Result<(), ::std::fmt::Error> {
+            ::std::fmt::Display::fmt(&self.0, f)
+        }
+    }
+    impl ::std::fmt::Debug for ConversionError {
+        fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> Result<(), ::std::fmt::Error> {
+            ::std::fmt::Debug::fmt(&self.0, f)
+        }
+    }
+    impl From<&'static str> for ConversionError {
+        fn from(value: &'static str) -> Self {
+            Self(value.into())
+        }
+    }
+    impl From<String> for ConversionError {
+        fn from(value: String) -> Self {
+            Self(value.into())
+        }
+    }
+}

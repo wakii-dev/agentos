@@ -29,16 +29,15 @@ def store(pg_store):
     old SQLite TestStore had no FK, so this precondition was invisible there."""
     with pg_store._conn() as c:
         pg_store._exec(c, "INSERT INTO workflows (id, name, status) VALUES (?, ?, ?) "
-                          "ON CONFLICT (id) DO NOTHING", ("wf1", "n", "active"))
+                          "ON CONFLICT (id) DO NOTHING", ("wf1", "n", "published"))
     return pg_store
 
 
-def _seed_agent(store, agent_id: str, archetype: str = "tax_calc") -> None:
-    """Seed an ``agents`` row so an invocation's ``agent_id`` FK is satisfied (PG
-    enforces ``agent_invocations.agent_id → agents.agent_id``, RESTRICT)."""
+def _seed_worker(store, worker_id: str, skill_type: str = "tax_calc") -> None:
+    """Seed an ``workers`` row so an invocation's ``worker_id`` FK is satisfied (PG
+    enforces ``worker_invocations.worker_id → workers.worker_id``, RESTRICT)."""
     with store._conn() as c:
-        store._exec(c, "INSERT INTO agents (agent_id, archetype) VALUES (?, ?) "
-                       "ON CONFLICT (agent_id) DO NOTHING", (agent_id, archetype))
+        store._exec(c, "INSERT INTO workers (worker_id) VALUES (?) ON CONFLICT (worker_id) DO NOTHING", (worker_id,))
 
 
 # ── Deliverable 1: runs.tenant_id stamped + list_runs SQL scope ──────────────
@@ -113,8 +112,8 @@ def test_list_runs_admin_none_sees_all(store):
 class TestRequireRunAccessDependency:
     def test_cross_tenant_403_via_dependency(self, pg_store):
         with MonkeyPatch.context() as mp:
-            mp.setenv("AGENTOPS_DB_URL", pg_store.dsn)
-            mp.setenv("AGENTOPS_DEV_AUTH", "1")
+            mp.setenv("AGENTOS_DB_URL", pg_store.dsn)
+            mp.setenv("AGENTOS_DEV_AUTH", "1")
             import services.api.app as app_mod
             importlib.reload(app_mod)
             try:
@@ -123,7 +122,7 @@ class TestRequireRunAccessDependency:
                 with store._conn() as c:
                     store._exec(c, "INSERT INTO workflows (id, name, status) "
                                    "VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING",
-                                ("wf1", "n", "active"))
+                                ("wf1", "n", "published"))
                 rid = store.create_run("wf1", "1.0", {"chain": "long_chau"}, "ws", "u")
                 client = TestClient(app_mod.app)
                 tok = client.post("/auth/login",
@@ -132,7 +131,7 @@ class TestRequireRunAccessDependency:
                 h = {"Authorization": f"Bearer {tok}"}
                 # Dependency-gated endpoints → 403 for the cross-tenant reader.
                 assert client.get(f"/runs/{rid}/contributions", headers=h).status_code == 403
-                assert client.get(f"/runs/{rid}/agent-work", headers=h).status_code == 403
+                assert client.get(f"/runs/{rid}/skill-work", headers=h).status_code == 403
                 assert client.get(f"/runs/{rid}/audit", headers=h).status_code == 403
                 # Admin bypass still works through the dependency.
                 atok = client.post("/auth/login",
@@ -150,15 +149,15 @@ class TestPolicyDecisionsTenantScope:
     def test_tenant_isolation_list_and_get(self, store):
         from services.api.repos import policy_decisions as repo
         s = store
-        # PG enforces agent_invocations.agent_id → agents (RESTRICT); seed "ag".
-        _seed_agent(s, "ag")
+        # PG enforces worker_invocations.worker_id → workers (RESTRICT); seed "ag".
+        _seed_worker(s, "ag")
         # Two runs in two tenants, each with an invocation + a decision.
         rid_a = s.create_run("wf1", "1.0", {"chain": "fptshop"}, "ws", "u")
         rid_b = s.create_run("wf1", "1.0", {"chain": "long_chau"}, "ws", "u")
         with s._conn() as c:
-            s._exec(c, "INSERT INTO agent_invocations (invocation_id, agent_id, run_id, "
+            s._exec(c, "INSERT INTO worker_invocations (invocation_id, worker_id, run_id, "
                        "status) VALUES (?,?,?,?)", ("inv_a", "ag", rid_a, "succeeded"))
-            s._exec(c, "INSERT INTO agent_invocations (invocation_id, agent_id, run_id, "
+            s._exec(c, "INSERT INTO worker_invocations (invocation_id, worker_id, run_id, "
                        "status) VALUES (?,?,?,?)", ("inv_b", "ag", rid_b, "succeeded"))
         id_a = repo.insert_decision(s, {"invocation_id": "inv_a", "policy_name": "p",
                                         "policy_version": "1.0", "effect": "allow"})
@@ -188,14 +187,14 @@ class TestPolicyDecisionsTenantScope:
     def test_unlinked_decision_hidden_from_nonadmin_visible_to_admin(self, store):
         from services.api.repos import policy_decisions as repo
         s = store
-        # PG enforces policy_decisions.invocation_id → agent_invocations (which in
-        # turn → agents). Model an "unlinked" decision PG-correctly: a REAL
+        # PG enforces policy_decisions.invocation_id → worker_invocations (which in
+        # turn → workers). Model an "unlinked" decision PG-correctly: a REAL
         # invocation with NO run (run_id NULL) resolves to no tenant — the same
         # observable behaviour the SQLite shim got from a dangling "orphan" ref it
         # never enforced. The decision is hidden from non-admin, visible to admin.
-        _seed_agent(s, "ag")
+        _seed_worker(s, "ag")
         with s._conn() as c:
-            s._exec(c, "INSERT INTO agent_invocations (invocation_id, agent_id, status) "
+            s._exec(c, "INSERT INTO worker_invocations (invocation_id, worker_id, status) "
                        "VALUES (?, ?, ?)", ("orphan_inv", "ag", "succeeded"))
         did = repo.insert_decision(s, {"invocation_id": "orphan_inv", "policy_name": "p",
                                        "policy_version": "1.0", "effect": "allow"})
@@ -234,15 +233,17 @@ def test_bottleneck_snapshot_writer_stamps_tenant_id(store):
     assert row["tenant_id"] == "long_chau" == row["workspace"]
 
 
-# ── Deliverable 5: runs.workflow_id FK migration (module-level) ──────────────
+# ── Deliverable 5: runs.workflow_id FK — now INLINE, not a conditional step ───
 
-def test_runs_workflow_fk_migration_importable_and_idempotent_contract():
-    """The FK migration must be importable and expose the conditional apply. The
-    live FK is Postgres-only; here we assert the orphan-check SQL + guards exist
-    and that calling apply twice on a connection that lacks the tables is a no-op
-    (never raises) — i.e. it never breaks boot on a dirty/legacy DB."""
-    from services.runtime.migrations import runs_workflow_fk as m
-    assert callable(m.apply_postgres)
-    assert "LEFT JOIN workflows" in m._ORPHAN_COUNT_SQL
-    assert "ON DELETE RESTRICT" in m._ADD_FK_SQL
-    assert "runs_workflow_id_fkey" in m._CONSTRAINT_EXISTS_SQL
+def test_runs_declares_its_workflow_fk_inline():
+    """v2 added this FK with a conditional migration that counted orphans first and
+    skipped when a dirty database had any. v3 creates the table with the FK already
+    on it (``migrations/agentos_core`` → ``_core_ddl_lifecycle.RUNS``), so there is
+    nothing to detect and nothing to skip — assert the declaration instead of the
+    deleted repair step."""
+    from services.runtime.migrations._core_ddl_lifecycle import RUNS
+
+    ddl = " ".join(" ".join(stmt.split()) for stmt in RUNS)
+    assert "CREATE TABLE IF NOT EXISTS runs" in ddl
+    assert "REFERENCES workflows(id)" in ddl
+    assert "REFERENCES workflow_versions(id)" in ddl

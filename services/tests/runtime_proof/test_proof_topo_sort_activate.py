@@ -42,22 +42,22 @@ from __future__ import annotations
 
 import pytest
 
-from .conftest import run_proof_worker, seed_agents, seed_workflow
+from .conftest import run_proof_worker, seed_workers, seed_workflow
 
 pytestmark = pytest.mark.integration
 
 
-# ── A minimal VALID ai_generated agent_spec (mirrors test_proof_ai_generated) ──
-def _agent_spec(agent_id: str) -> dict:
+# ── A minimal VALID ai_generated skill_spec (mirrors test_proof_ai_generated) ──
+def _skill_spec(skill_id: str) -> dict:
     """A transform that derives a boolean ``flag`` column from its ``rows`` table
     input (pure, deterministic — no LLM/network) and emits it as ``clean``.
     Identical shape to the proven ``test_proof_ai_generated`` fixture so the proof
     rests on a known-good executable, isolating the ORDERING as the variable."""
     return {
-        "agent_id": agent_id,
-        "name": f"Agent {agent_id}",
+        "skill_id": skill_id,
+        "name": f"Worker {skill_id}",
         "version": 1,
-        "archetype": "transform",
+        "skill_type": "transform",
         "inputs": [{"name": "rows", "type": "table", "source": "const"}],
         "outputs": [{"name": "clean", "type": "table"}],
         "operations": [{
@@ -89,7 +89,7 @@ def _out_of_order_graph() -> dict:
 
 
 def _specs() -> list[dict]:
-    return [_agent_spec("producer"), _agent_spec("consumer")]
+    return [_skill_spec("producer"), _skill_spec("consumer")]
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -107,7 +107,7 @@ async def test_proof_activate_topo_sort_fixes_out_of_order_on_legacy_linear_engi
     consumer."""
     from temporalio import activity
     from services.runtime import workflow as wf_mod
-    from services.runtime.workflow import RunWorkflow, run_agent_spec
+    from services.runtime.workflow import RunWorkflow, run_skill_spec
     from services.runtime.ai.spec_workflow import build_workflow_definition
     from services.runtime.dsl import parse_workflow
 
@@ -135,7 +135,7 @@ async def test_proof_activate_topo_sort_fixes_out_of_order_on_legacy_linear_engi
     assert consumer_step["inputs"]["rows"] == "${clean}", consumer_step["inputs"]
 
     seed_workflow(proof_store, "wf-topo")  # runs.workflow_id FK parent (PG-enforced)
-    seed_agents(proof_store, ["producer", "consumer"])  # agent_invocations FK parents
+    seed_workers(proof_store, ["producer", "consumer"])  # worker_invocations FK parents
     run_id = proof_store.create_run(
         workflow_id="wf-topo", workflow_version="1.0.0",
         inputs={}, workspace="/tmp/proof-topo", initiator="tester")
@@ -155,7 +155,7 @@ async def test_proof_activate_topo_sort_fixes_out_of_order_on_legacy_linear_engi
     async with run_proof_worker(
         temporal_env, task_queue="tq-topo",
         workflows=[RunWorkflow],
-        activities=[_load, run_agent_spec, _srs],
+        activities=[_load, run_skill_spec, _srs],
     ):
         result = await temporal_env.client.execute_workflow(
             RunWorkflow.run,
@@ -176,10 +176,10 @@ async def test_proof_activate_topo_sort_fixes_out_of_order_on_legacy_linear_engi
     assert flags == {50: False, 150: True}, (
         f"consumer did not see the producer's REAL upstream rows: {flags}")
 
-    # (c) Two real agent_invocations rows — one per node — on the REAL engine.
+    # (c) Two real worker_invocations rows — one per node — on the REAL engine.
     with proof_store._conn() as c:
         inv = proof_store._fetchall(
-            c, "SELECT task_id, status FROM agent_invocations WHERE run_id=? "
+            c, "SELECT task_id, status FROM worker_invocations WHERE run_id=? "
             "ORDER BY task_id", (run_id,))
     node_ids = sorted(dict(r)["task_id"] for r in inv)
     assert node_ids == ["consumer", "producer"], node_ids
@@ -202,7 +202,7 @@ async def test_proof_unsorted_order_diverges_on_legacy_linear_engine(
     topo-sort fixes."""
     from temporalio import activity
     from services.runtime import workflow as wf_mod
-    from services.runtime.workflow import RunWorkflow, run_agent_spec
+    from services.runtime.workflow import RunWorkflow, run_skill_spec
     from services.runtime.ai.spec_workflow import build_workflow_definition
 
     monkeypatch.setattr(wf_mod.workflow, "patched", lambda name: False)
@@ -218,7 +218,7 @@ async def test_proof_unsorted_order_diverges_on_legacy_linear_engine(
     definition["steps"] = [by_id["consumer"], by_id["producer"]]
 
     seed_workflow(proof_store, "wf-raw")  # runs.workflow_id FK parent (PG-enforced)
-    seed_agents(proof_store, ["producer", "consumer"])  # agent_invocations FK parents
+    seed_workers(proof_store, ["producer", "consumer"])  # worker_invocations FK parents
     run_id = proof_store.create_run(
         workflow_id="wf-raw", workflow_version="1.0.0",
         inputs={}, workspace="/tmp/proof-raw", initiator="tester")
@@ -240,7 +240,7 @@ async def test_proof_unsorted_order_diverges_on_legacy_linear_engine(
         async with run_proof_worker(
             temporal_env, task_queue="tq-raw",
             workflows=[RunWorkflow],
-            activities=[_load, run_agent_spec, _srs],
+            activities=[_load, run_skill_spec, _srs],
         ):
             await temporal_env.client.execute_workflow(
                 RunWorkflow.run,
@@ -273,6 +273,6 @@ def test_proof_cyclic_graph_rejected_before_engine():
             {"source": "b", "target": "a"},
         ],
     }
-    specs = [_agent_spec("a"), _agent_spec("b")]
+    specs = [_skill_spec("a"), _skill_spec("b")]
     with pytest.raises(ValueError, match="cycle"):
         build_workflow_definition(graph, specs, workflow_id="wf-cycle", name="Cyclic")

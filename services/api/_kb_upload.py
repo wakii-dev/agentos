@@ -28,10 +28,10 @@ from fastapi import HTTPException
 
 from .config import settings
 
-logger = logging.getLogger("agentops.api.kb")
+logger = logging.getLogger("agentos.api.kb")
 
 #: Task queue the default worker serves (same constant the run dispatch uses).
-TASK_QUEUE = "agentops-default"
+TASK_QUEUE = "agentos-default"
 
 #: Presigned source URL lifetime. Short on purpose: the link is handed to a
 #: browser for an immediate citation click, not stored.

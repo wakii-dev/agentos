@@ -17,9 +17,9 @@ from services.api.discrepancy_clusters import classify_discrepancies
 @pytest.fixture(autouse=True)
 def _http_env(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_MOCK", "1")
-    monkeypatch.setenv("AGENTOPS_DEV_AUTH", "1")
+    monkeypatch.setenv("AGENTOS_DEV_AUTH", "1")
     monkeypatch.setenv("TEAMS_UPLOAD_DIR", str(tmp_path / "uploads"))
-    monkeypatch.setenv("AGENT_TYPE_PROPOSALS_PATH", str(tmp_path / "proposals.json"))
+    monkeypatch.setenv("SKILL_TYPE_PROPOSALS_PATH", str(tmp_path / "proposals.json"))
 
 
 @pytest.fixture
@@ -246,14 +246,14 @@ def test_http_opt_in_adds_clusters_without_changing_default_contract(
         "key": ["k1", "k2", "k3"], "amt": [100, 200, 300], "qty": [1, 2, 3],
     })
     without_flag = client.post(
-        f"/v1/teams/{session_id}/intake/dry-run",
+        f"/teams/{session_id}/intake/dry-run",
         files=base_files + [expected], headers=auth_headers,
     )
     assert without_flag.status_code == 200, without_flag.text
     assert "clusters" not in without_flag.json()["data"]["preview"]["golden"]
 
     with_flag = client.post(
-        f"/v1/teams/{session_id}/intake/dry-run",
+        f"/teams/{session_id}/intake/dry-run",
         files=base_files + [expected], data={"include_clusters": "true"}, headers=auth_headers,
     )
     assert with_flag.status_code == 200, with_flag.text

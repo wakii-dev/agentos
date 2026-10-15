@@ -1,5 +1,5 @@
 """Friendly Vietnamese lines for a refused intake build (Issue-1) — no op params, ``${refs}``,
-``<op>.output`` or agent ids ever reach an accountant. Split out of ``intake_builder``
+``<op>.output`` or skill ids ever reach an accountant. Split out of ``intake_builder``
 (size budget); ``intake_builder`` re-exports both helpers for existing callers.
 """
 
@@ -17,7 +17,7 @@ from .contract_validator import (
 )
 
 
-# ── Issue-1 friendly humanizers (no op-params / ${refs} / <op>.output / agent ids) ──
+# ── Issue-1 friendly humanizers (no op-params / ${refs} / <op>.output / skill ids) ──
 
 # The structural params named in a build-hard ValueError. The build gate
 # (spec_workflow._validate_contract) embeds each hard issue as ``CODE at where: <message>``
@@ -37,7 +37,7 @@ def _humanize_build_failure(raw: str) -> list[str]:
     (matched by its friendly SoT line, since the gate already embeds the friendly message),
     then emit the friendly line per :func:`humanize_issue` — deduped, deterministic. A text
     with NO recognizable code degrades to a single generic friendly line (never the raw
-    exception, which would leak op params / ${refs} / agent ids)."""
+    exception, which would leak op params / ${refs} / skill ids)."""
     lines: list[str] = []
     seen: set[str] = set()
 
@@ -68,8 +68,8 @@ def _humanize_build_failure(raw: str) -> list[str]:
 
 
 def _friendly_spec_issue(spec: dict[str, Any]) -> str:
-    """A friendly VI line for a schema-invalid built agent_spec — names the STEP by its
-    human label (never the agent_id / the SpecError path) so an accountant can locate it."""
+    """A friendly VI line for a schema-invalid built skill_spec — names the STEP by its
+    human label (never the skill_id / the SpecError path) so an accountant can locate it."""
     label = str(spec.get("name") or "").strip()
     where = f' "{label}"' if label else ""
     return (

@@ -2,7 +2,7 @@
 (explicit claim OR /chains/<x> group), FAIL-CLOSED. Pure logic (no DB/LLM) — also
 runnable standalone:
 
-    PYTHONPATH=. AGENTOPS_KEYCLOAK_AUDIENCE=agentops-api \
+    PYTHONPATH=. AGENTOS_KEYCLOAK_AUDIENCE=agentos-api \
       .venv/bin/python -m pytest services/tests/test_auth_chain_roles.py -q
 """
 from __future__ import annotations
@@ -21,14 +21,14 @@ def test_roles_legacy_realm_access():
 
 
 def test_roles_shared_realm_client_roles():
-    claims = {"resource_access": {"agentops-api": {"roles": ["builder.finance", "workflow.publish"]}}}
+    claims = {"resource_access": {"agentos-api": {"roles": ["builder.finance", "workflow.publish"]}}}
     assert set(_extract_roles(claims)) == {"builder.finance", "workflow.publish"}
 
 
 def test_roles_union_dedup():
     claims = {
         "realm_access": {"roles": ["platform.admin"]},
-        "resource_access": {"agentops-api": {"roles": ["platform.admin", "hr.lead"]}},
+        "resource_access": {"agentos-api": {"roles": ["platform.admin", "hr.lead"]}},
     }
     assert _extract_roles(claims) == ["platform.admin", "hr.lead"]  # order-preserving dedup
 

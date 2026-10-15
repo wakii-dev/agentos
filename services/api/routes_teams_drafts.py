@@ -1,4 +1,4 @@
-"""Team draft lifecycle — list / detail / meta / delete (/v1/teams[/{session_id}]).
+"""Team draft lifecycle — list / detail / meta / delete (/teams[/{session_id}]).
 
 Split out of routes_teams.py (code-health 400-LOC guardrail). The draft CRUD
 surface + its read-time helpers (``_draft_summary`` list projection,
@@ -22,11 +22,11 @@ from ._teams_helpers import (
     _get_store,
     _require_session,
 )
-from .teams_draft_read_helpers import compute_agent_input_columns
+from .teams_draft_read_helpers import compute_skill_input_columns
 from .routes_teams_draft_delete import delete_router
 
-logger = logging.getLogger("agentops.api.routes_teams")
-router = APIRouter(prefix="/v1/teams", tags=["teams"])
+logger = logging.getLogger("agentos.api.routes_teams")
+router = APIRouter(prefix="/teams", tags=["teams"])
 
 
 # ── 1b. Drafts: list / detail / meta / delete ───────────────────────────────
@@ -34,13 +34,13 @@ router = APIRouter(prefix="/v1/teams", tags=["teams"])
 def _draft_summary(sess: dict) -> dict:
     """Lightweight list item — never leaks the full analysis/graph payload."""
     proposal = sess.get("team_proposal") or {}
-    agents = proposal.get("agents") or []
+    skills = proposal.get("skills") or []
     return {
         "session_id": sess.get("session_id"),
         "name": sess.get("name"),
         "phase": sess.get("phase") or "recruit",
         "status": sess.get("status") or "draft",
-        "agent_count": len(agents),
+        "skill_count": len(skills),
         "updated_at": sess.get("updated_at"),
     }
 
@@ -90,34 +90,34 @@ async def list_drafts(
 
 def _hydrate_recording_bindings(team_proposal: dict | None, *, team_session_id: str | None = None,
                                 tenant_id: str | None = None) -> None:
-    """Read-time: stamp each proposal agent's ``config_draft.recording_id`` (+ ``access_method``)
+    """Read-time: stamp each proposal skill's ``config_draft.recording_id`` (+ ``access_method``)
     from the authoritative source.
 
     D4 recording-first: when ``team_session_id`` is provided, resolve from
     ``workflow_session_bindings`` (draft scope) FIRST — this is per-team-session and
-    avoids cross-team leak. Falls back to ``agents.config_json`` (global) when no
+    avoids cross-team leak. Falls back to ``skills.config_json`` (global) when no
     draft-scoped binding exists (backward compat for old sessions without D4 bindings).
 
     The team_proposal is a snapshot frozen at propose time. A recording taught afterwards is
-    written to ``agents.config_json`` (PUT /agents/{id}/config) and never back into that
-    snapshot — so resume/reload would show a just-taught agent as "needs teaching" (the upload
+    written to ``workers.config_json`` (PUT /workers/{id}/config) and never back into that
+    snapshot — so resume/reload would show a just-taught skill as "needs teaching" (the upload
     form) even though the binding exists. We reconcile here so the proposal the wizard reads
     reflects the one source of truth. Mutates ``team_proposal`` in place; the change is NOT
     persisted (pure read-time hydration). Best-effort: a query failure must never break resume."""
     if not team_proposal:
         return
-    agents = team_proposal.get("agents")
-    if not isinstance(agents, list) or not agents:
+    skills = team_proposal.get("skills")
+    if not isinstance(skills, list) or not skills:
         return
-    ids = [a.get("id") for a in agents if isinstance(a, dict) and a.get("id")]
+    ids = [a.get("id") for a in skills if isinstance(a, dict) and a.get("id")]
     if not ids:
         return
-    from .app import get_store as _get_agents_store
+    from .app import get_store as _get_skills_store
     try:
-        st = _get_agents_store()
+        st = _get_skills_store()
 
         # D4: try draft-scoped bindings first (per-team-session, no cross-team leak).
-        scoped_recs: dict[str, str] = {}  # {agent_id: recording_id}
+        scoped_recs: dict[str, str] = {}  # {skill_id: recording_id}
         if team_session_id:
             with st._conn() as c:
                 for aid in ids:
@@ -125,7 +125,7 @@ def _hydrate_recording_bindings(team_proposal: dict | None, *, team_session_id: 
                         row = st._fetchone(
                             c,
                             "SELECT recording_id FROM workflow_session_bindings "
-                            "WHERE tenant_id = ? AND team_session_id = ? AND agent_id = ? "
+                            "WHERE tenant_id = ? AND team_session_id = ? AND worker_id = ? "
                             "AND scope = 'draft' ORDER BY bound_at DESC LIMIT 1",
                             (tenant_id, team_session_id, aid),
                         )
@@ -133,21 +133,21 @@ def _hydrate_recording_bindings(team_proposal: dict | None, *, team_session_id: 
                         row = st._fetchone(
                             c,
                             "SELECT recording_id FROM workflow_session_bindings "
-                            "WHERE team_session_id = ? AND agent_id = ? AND scope = 'draft' "
+                            "WHERE team_session_id = ? AND worker_id = ? AND scope = 'draft' "
                             "ORDER BY bound_at DESC LIMIT 1",
                             (team_session_id, aid),
                         )
                     if row and row.get("recording_id"):
                         scoped_recs[aid] = row["recording_id"]
 
-        # Fallback: global agents.config_json for agents not resolved via scope.
+        # Fallback: global workers.config_json for skills not resolved via scope.
         unresolved_ids = [aid for aid in ids if aid not in scoped_recs]
         cfg_by_id: dict[str, dict] = {}
         if unresolved_ids:
             placeholders = ",".join(["%s"] * len(unresolved_ids))
             with st._conn() as c:
                 rows = st._fetchall(
-                    c, f"SELECT agent_id, config_json FROM agents WHERE agent_id IN ({placeholders})",
+                    c, f"SELECT worker_id, config_json FROM workers WHERE worker_id IN ({placeholders})",
                     tuple(unresolved_ids),
                 )
             for r in rows:
@@ -158,12 +158,16 @@ def _hydrate_recording_bindings(team_proposal: dict | None, *, team_session_id: 
                         cj = json.loads(cj)
                     except (ValueError, TypeError):
                         cj = {}
-                cfg_by_id[r.get("agent_id")] = cj if isinstance(cj, dict) else {}
+                # Keyed by the ROSTER id the SELECT above returns (``workers.worker_id``);
+                # reading ``skill_id`` here silently yielded None for every row, so the
+                # global fallback never resolved a recording (silent-wrong at the
+                # node↔roster boundary).
+                cfg_by_id[r.get("worker_id")] = cj if isinstance(cj, dict) else {}
     except Exception:  # noqa: BLE001 — hydration is best-effort; never break resume
         logger.warning("recording-binding hydration failed for session proposal", exc_info=True)
         return
 
-    for a in agents:
+    for a in skills:
         if not isinstance(a, dict):
             continue
         aid = a.get("id")
@@ -178,7 +182,7 @@ def _hydrate_recording_bindings(team_proposal: dict | None, *, team_session_id: 
             cd["access_method"] = "browser_recording"
             continue
 
-        # Fallback: global agents.config_json.
+        # Fallback: global skills.config_json.
         cj = cfg_by_id.get(aid)
         rid = cj.get("recording_id") if cj else None
         if not rid:
@@ -230,7 +234,7 @@ async def get_draft(session_id: str, p: Principal = Depends(current_principal)) 
     from ._teams_contract import _build_definition_for_validation
     current_definition, _ = _build_definition_for_validation(sess, tenant_id)
     rule_coverage = evaluate_rule_coverage(
-        analysis, sess.get("agent_specs"), current_definition,
+        analysis, sess.get("skill_specs"), current_definition,
     )
     # T-1.3b (AC-2.1): the persisted chat transcript hydrates the chat dock on
     # resume/F5 — the 50 most recent rows in the contract projection. Best-effort:
@@ -277,11 +281,11 @@ async def get_draft(session_id: str, p: Principal = Depends(current_principal)) 
         "form_draft": sess.get("form_draft") or {},
         # T-1.3b (AC-2.1): durable transcript — {role, content, ts, phase, turn_id}.
         "chat_history": chat_history,
-        # spec intake-column-provenance-picker R-1/R-2: per-agent input columns with
-        # provenance (producing agent id/name/op kind) so the picker edit surface can
+        # spec intake-column-provenance-picker R-1/R-2: per-skill input columns with
+        # provenance (producing skill id/name/op kind) so the picker edit surface can
         # show "sum_DueDebitAmount — from An Khánh (Gộp)" instead of an empty dropdown.
-        # Computed deterministically from current_graph + agent_specs; no I/O.
-        "agent_input_columns": compute_agent_input_columns(sess),
+        # Computed deterministically from current_graph + skill_specs; no I/O.
+        "skill_input_columns": compute_skill_input_columns(sess),
     }}
 
 

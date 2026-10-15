@@ -42,7 +42,7 @@ class ValueOnly:
 
 LineageValue = FormulaSpec | ValueOnly
 LINEAGE_KEY = "_column_lineage"
-FRAME_ATTR = "agentops_column_lineage"
+FRAME_ATTR = "agentos_column_lineage"
 
 
 @dataclass(frozen=True)

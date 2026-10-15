@@ -1,8 +1,8 @@
-"""Synthetic golden dataset + hand-authored agent_spec for the tax reconciliation
+"""Synthetic golden dataset + hand-authored skill_spec for the tax reconciliation
 correctness proof (spec Open-Q7).
 
-This fixture proves that the GENERIC agent-fidelity path (a hand-authored
-``agent_spec`` run through ``Interpreter.run_agent_spec`` over the generic
+This fixture proves that the GENERIC skill-fidelity path (a hand-authored
+``skill_spec`` run through ``Interpreter.run_skill_spec`` over the generic
 operation registry) reproduces the OLD tax-MVP reconciliation classification
 produced by ``services.domain.tax_reconciliation.reconciler.TaxReconciler``.
 
@@ -145,7 +145,7 @@ def expected_output_maps() -> set[str]:
     return {m for m, pl in EXPECTED_CLASSIFICATION.items() if pl is not None}
 
 
-# ── Generic agent_spec (uses ONLY the generic vocabulary) ─────────────────────
+# ── Generic skill_spec (uses ONLY the generic vocabulary) ─────────────────────
 #
 # Inputs: bi_table, cqt_table (the two transformed frames, columns already
 # renamed to the BI_*/CQT_* schema the reconcile op compares). The spec:
@@ -173,17 +173,17 @@ COL_TT = "TT"          # Thành Tiền / Tổng tiền thanh toán (payment tota
 COL_DATE = "NgayHD"    # Ngày HD (invoice date, compared as string -> day equality)
 
 
-GOLDEN_TAX_AGENT_SPEC: dict = {
-    "agent_id": "an_tin_tax_recon_001",
+GOLDEN_TAX_SKILL_SPEC: dict = {
+    "skill_id": "an_tin_tax_recon_001",
     "name": "An Tín",
-    "archetype": "reconcile",
+    "skill_type": "reconcile",
     "mission": (
         "Đối soát hoá đơn BI vs CQT trên khoá MAP, gắn nhãn lệch tiền/ngày/"
         "thiếu một phía, chỉ giữ lại dòng có chênh lệch."
     ),
     "inputs": [
-        {"name": "bi_table", "type": "table", "source": "agent"},
-        {"name": "cqt_table", "type": "table", "source": "agent"},
+        {"name": "bi_table", "type": "table", "source": "skill"},
+        {"name": "cqt_table", "type": "table", "source": "skill"},
     ],
     "outputs": [
         {
@@ -333,15 +333,15 @@ def reference_duplicate_map_total() -> float:
     return float(bi.loc[bi["MAP"] == "E", "Thành Tiền"].sum())  # 1100 + 550 = 1650
 
 
-# A one-operation agent_spec that reproduces the reference's pre-merge
+# A one-operation skill_spec that reproduces the reference's pre-merge
 # duplicate-MAP SUM using ONLY the generic ``aggregate`` vocabulary.
 DUPLICATE_MAP_AGGREGATE_SPEC: dict = {
-    "agent_id": "an_tong_dup_map_001",
+    "skill_id": "an_tong_dup_map_001",
     "name": "An Tổng",
-    "archetype": "transform",
+    "skill_type": "transform",
     "mission": "Gộp các dòng trùng MAP bằng cách cộng tổng tiền trước khi đối soát.",
     "inputs": [
-        {"name": "bi_table", "type": "table", "source": "agent"},
+        {"name": "bi_table", "type": "table", "source": "skill"},
     ],
     "outputs": [
         {"name": "aggregated", "type": "table"},

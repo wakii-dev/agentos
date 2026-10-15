@@ -1,4 +1,4 @@
-"""Content-aware input helpers for the shared AgentSpec interpreter boundary."""
+"""Content-aware input helpers for the shared Worker interpreter boundary."""
 from __future__ import annotations
 
 from typing import Any

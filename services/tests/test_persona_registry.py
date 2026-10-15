@@ -1,17 +1,17 @@
-"""Unified persona registry (spec persona-inherits-archetype T-1 / R-3).
+"""Unified persona registry (spec persona-inherits-skill_type T-1 / R-3).
 
 ONE resolver, so the same job surfaces the same teammate on every build path. These
-tests pin the resolution priority (capability → op → archetype → default), the
+tests pin the resolution priority (capability → op → skill_type → default), the
 back-compat ``persona_name`` the intake builder uses, and the convergence guarantee:
-a domain agent's specific persona (An Hoa) and the generic role persona (An Đối Soát)
+a domain worker's specific persona (An Hoa) and the generic role persona (An Đối Soát)
 both come from the ONE resolver — no two uncoordinated tables.
 """
 from __future__ import annotations
 
 import pytest
 
-from services.runtime.agents.registry import AgentRegistry
-from services.runtime.ai import persona_registry as pr
+from services.runtime.workers.registry import WorkerRegistry
+from services.runtime.ai import skill_labels as pr
 from services.runtime.ai._intake_personas import persona_name
 
 
@@ -33,15 +33,15 @@ def isolated_registry():
 
 def test_resolution_priority():
     pr.register_persona("reconcile.demo_cap", "An Demo")
-    # capability wins over op + archetype.
+    # capability wins over op + skill_type.
     assert pr.resolve_persona("transform", op_kind="reconcile",
                               capability_id="reconcile.demo_cap") == "An Demo"
-    # op wins over archetype when no capability.
+    # op wins over skill_type when no capability.
     assert pr.resolve_persona("fetch", op_kind="reconcile") == "An Đối Soát"
-    # archetype when no op.
+    # skill_type when no op.
     assert pr.resolve_persona("fetch") == "An Tải Xuất"
     # default when nothing matches.
-    assert pr.resolve_persona("nonsense_archetype") == pr.DEFAULT_PERSONA
+    assert pr.resolve_persona("nonsense_skill_type") == pr.DEFAULT_PERSONA
 
 
 def test_context_suffix():
@@ -53,7 +53,7 @@ def test_context_suffix():
 
 
 def test_intake_persona_name_backcompat():
-    # The intake builder's entry point resolves by op → archetype exactly as before
+    # The intake builder's entry point resolves by op → skill_type exactly as before
     # (it carries no capability_id), so intake naming is unchanged by the unification.
     assert persona_name("fetch") == "An Tải Xuất"
     assert persona_name("transform", op_kind="reconcile") == "An Đối Soát"
@@ -64,8 +64,8 @@ def test_convergence_bootstrap_publishes_specific_persona():
     """After finance bootstrap runs, the ONE resolver returns the SPECIFIC persona for
     a capability AND the GENERIC one for the bare op — proving they converge in a single
     resolver rather than living in two uncoordinated tables (An Hoa vs An Đối Soát)."""
-    from services.runtime.agents.bootstrap_finance import register_finance_agents
-    register_finance_agents(AgentRegistry())
+    from services.runtime.workers.bootstrap_finance import register_finance_workers
+    register_finance_workers(WorkerRegistry())
     # the finance reconcile specialist is now published for its capability...
     assert pr.persona_for_capability("reconcile.bi_cqt") == "An Hoa"
     assert pr.resolve_persona("transform", capability_id="reconcile.bi_cqt") == "An Hoa"
@@ -75,14 +75,14 @@ def test_convergence_bootstrap_publishes_specific_persona():
     assert pr.resolve_persona("transform", op_kind="reconcile") == "An Đối Soát"
 
 
-# ── R-6: persona display_names are unique (one name ⇒ one identity + archetype) ──
+# ── R-6: persona display_names are unique (one name ⇒ one identity + skill_type) ──
 
 
 def test_canonical_op_persona_map_has_unique_names():
     """(a) The canonical op→persona map maps each display_name to exactly ONE role
     identity — no name is shared by two UNRELATED roles. (join/merge share "An Gộp
     Nguồn" and derive/derive_column share "An Tính Toán" as ALIASES of one job, which
-    is identity reuse, NOT a duplicate; "An Báo Cáo" on op-``report`` + archetype-
+    is identity reuse, NOT a duplicate; "An Báo Cáo" on op-``report`` + skill_type-
     ``report`` is the SAME teammate.)"""
     assert pr.canonical_persona_conflicts() == {}, (
         "canonical persona maps reuse a name across unrelated roles: "
@@ -93,35 +93,35 @@ def test_canonical_op_persona_map_has_unique_names():
         assert name.startswith("An "), f"{op_kind} → {name!r} is not an An-persona"
 
 
-def test_every_op_bearing_archetype_has_a_persona():
-    """(coverage R-3) Every archetype in ``ARCHETYPE_OP_FAMILY`` with ≥1 op has a
-    PERSONA_BY_ARCHETYPE entry, so the archetype tier of resolve_persona() never falls
-    through to DEFAULT_PERSONA for an op agent that carries no op_kind. (Was a gap:
+def test_every_op_bearing_skill_type_has_a_persona():
+    """(coverage R-3) Every skill_type in ``SKILL_TYPE_OP_FAMILY`` with ≥1 op has a
+    PERSONA_BY_SKILL_TYPE entry, so the skill_type tier of resolve_persona() never falls
+    through to DEFAULT_PERSONA for an op worker that carries no op_kind. (Was a gap:
     transform/detect/narrative/reconcile resolved to "An Xử Lý".)"""
-    from services.runtime.agent_types import ARCHETYPE_OP_FAMILY
+    from services.runtime.skill_types import SKILL_TYPE_OP_FAMILY
 
-    gaps = pr.archetype_persona_coverage_gaps()
+    gaps = pr.skill_type_persona_coverage_gaps()
     assert gaps == [], (
-        f"op-bearing archetype(s) lack a PERSONA_BY_ARCHETYPE entry: {gaps}"
+        f"op-bearing skill_type(s) lack a PERSONA_BY_SKILL_TYPE entry: {gaps}"
     )
-    # and each op-bearing archetype now resolves to a real "An …" persona, not the default.
-    for archetype, family in ARCHETYPE_OP_FAMILY.items():
+    # and each op-bearing skill_type now resolves to a real "An …" persona, not the default.
+    for skill_type, family in SKILL_TYPE_OP_FAMILY.items():
         if not family:
             continue
-        name = pr.resolve_persona(archetype)
-        assert name != pr.DEFAULT_PERSONA, f"{archetype} fell through to default"
-        assert name.startswith("An "), f"{archetype} → {name!r} is not an An-persona"
+        name = pr.resolve_persona(skill_type)
+        assert name != pr.DEFAULT_PERSONA, f"{skill_type} fell through to default"
+        assert name.startswith("An "), f"{skill_type} → {name!r} is not an An-persona"
 
 
-def test_archetype_personas_keep_canonical_names_unique():
-    """The four new archetype entries do not introduce a duplicate name for a different
+def test_skill_type_personas_keep_canonical_names_unique():
+    """The four new skill_type entries do not introduce a duplicate name for a different
     role: reconcile reuses the SAME 'An Đối Soát' as the reconcile op (one identity),
     transform/detect/narrative each get a distinct role persona."""
     assert pr.canonical_persona_conflicts() == {}, pr.canonical_persona_conflicts()
     assert pr.resolve_persona("transform") == "An Chuẩn Hoá"
     assert pr.resolve_persona("detect") == "An Phát Hiện"
     assert pr.resolve_persona("narrative") == "An Tường Thuật"
-    # reconcile archetype and reconcile op converge on the one teammate.
+    # reconcile skill_type and reconcile op converge on the one teammate.
     assert pr.resolve_persona("reconcile") == "An Đối Soát"
     assert pr.resolve_persona("transform", op_kind="reconcile") == "An Đối Soát"
 
@@ -160,48 +160,48 @@ def test_renaming_same_identity_frees_old_name(isolated_registry):
 def test_all_bootstrap_rosters_register_without_name_conflict(isolated_registry):
     """End-to-end: running every domain bootstrap roster in sequence registers all
     personas with NO name conflict — proving the live rosters already satisfy R-6."""
-    from services.runtime.agents.bootstrap_enterprise import register_enterprise_agents
-    from services.runtime.agents.bootstrap_finance import register_finance_agents
-    from services.runtime.agents.bootstrap_marketing import register_marketing_agents
-    from services.runtime.agents.bootstrap_price_intel import register_price_intel_agents
-    from services.runtime.agents.bootstrap_pure_llm import register_pure_llm_agents
+    from services.runtime.workers.bootstrap_enterprise import register_enterprise_workers
+    from services.runtime.workers.bootstrap_finance import register_finance_workers
+    from services.runtime.workers.bootstrap_marketing import register_marketing_workers
+    from services.runtime.workers.bootstrap_price_intel import register_price_intel_workers
+    from services.runtime.workers.bootstrap_pure_llm import register_pure_llm_workers
 
     # no PersonaNameConflict raised ⇒ the rosters are R-6 clean.
     for register in (
-        register_finance_agents,
-        register_enterprise_agents,
-        register_price_intel_agents,
-        register_marketing_agents,
-        register_pure_llm_agents,
+        register_finance_workers,
+        register_enterprise_workers,
+        register_price_intel_workers,
+        register_marketing_workers,
+        register_pure_llm_workers,
     ):
-        register(AgentRegistry())
+        register(WorkerRegistry())
 
 
-def _valid_agent_spec() -> dict:
-    """A structurally-valid agent_spec (the An Khoa fixture used by the validator
+def _valid_skill_spec() -> dict:
+    """A structurally-valid skill_spec (the An Khoa fixture used by the validator
     tests) so the semantic I-persona layer is actually reached — structural errors
     short-circuit semantics."""
     import json
     from pathlib import Path
 
-    fixture = Path(__file__).parent / "fixtures" / "an_khoa_agent_spec.json"
+    fixture = Path(__file__).parent / "fixtures" / "an_khoa_skill_spec.json"
     return json.loads(fixture.read_text(encoding="utf-8"))
 
 
 def test_validator_i_persona_passes_on_clean_registry():
-    """I-persona at validate_agent_spec: with the canonical registry clean, a
+    """I-persona at validate_skill_spec: with the canonical registry clean, a
     well-formed spec is NOT rejected for a persona conflict."""
-    from services.runtime.specs.validator import validate_agent_spec
+    from services.runtime.specs.validator import validate_skill_spec
 
-    result = validate_agent_spec(_valid_agent_spec())
+    result = validate_skill_spec(_valid_skill_spec())
     assert not any(e.code == "persona_dup" for e in result.errors), result.errors
 
 
 def test_validator_i_persona_flags_canonical_conflict(monkeypatch):
     """If the canonical maps are corrupted so a name denotes two unrelated roles,
-    validate_agent_spec surfaces a fail-closed ``persona_dup`` error (the conflict is
+    validate_skill_spec surfaces a fail-closed ``persona_dup`` error (the conflict is
     registry-wide, surfaced on any spec validated against the corrupt registry)."""
-    from services.runtime.specs.validator import validate_agent_spec
+    from services.runtime.specs.validator import validate_skill_spec
 
     # inject a corrupt op map: "An Lọc" (the filter role) now also claims the unrelated
     # 'aggregate' role — two unrelated roles share one name.
@@ -209,5 +209,5 @@ def test_validator_i_persona_flags_canonical_conflict(monkeypatch):
     bad_map["aggregate"] = "An Lọc"
     monkeypatch.setattr(pr, "PERSONA_BY_OP", bad_map)
 
-    result = validate_agent_spec(_valid_agent_spec())
+    result = validate_skill_spec(_valid_skill_spec())
     assert any(e.code == "persona_dup" for e in result.errors), result.errors

@@ -32,7 +32,7 @@ import logging
 import re
 from typing import Any
 
-logger = logging.getLogger("agentops.runtime.guard")
+logger = logging.getLogger("agentos.runtime.guard")
 
 # Bind the expr evaluator at MODULE LOAD (not lazily at call time). ``guard`` is
 # imported by ``workflow.py`` under ``workflow.unsafe.imports_passed_through()``, so

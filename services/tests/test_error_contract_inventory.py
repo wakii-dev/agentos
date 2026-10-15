@@ -31,7 +31,7 @@ def test_backend_inventory_extracts_route_shape_code_and_owner(tmp_path: Path) -
 from fastapi import APIRouter, HTTPException
 router = APIRouter()
 
-@router.post('/v1/teams/{team_id}/trial')
+@router.post('/teams/{team_id}/trial')
 def trial(team_id: str):
     raise HTTPException(status_code=422, detail={
         'error': 'TRIAL_NOT_READY',
@@ -55,7 +55,7 @@ def trial(team_id: str):
     assert len(findings) == 1
     finding = findings[0]
     assert finding.route_method == "POST"
-    assert finding.route_path == "/v1/teams/{team_id}/trial"
+    assert finding.route_path == "/teams/{team_id}/trial"
     assert finding.status == "422"
     assert finding.body_shape == "object"
     assert finding.code == "TRIAL_NOT_READY"
@@ -95,7 +95,7 @@ def test_backend_inventory_classifies_protocol_level_error_returns(tmp_path: Pat
 from fastapi import APIRouter
 router = APIRouter()
 def _jsonrpc_error(): return {'error': {'code': -32600}}
-@router.post('/v1/mcp')
+@router.post('/mcp')
 def invoke():
     return _jsonrpc_error()
 """,
@@ -105,7 +105,7 @@ def invoke():
     _, _, protocol, _ = inventory.scan_backend(api, tmp_path)
 
     assert len(protocol) == 1
-    assert protocol[0].route_path == "/v1/mcp"
+    assert protocol[0].route_path == "/mcp"
     assert protocol[0].shape == "error_factory:_jsonrpc_error"
 
 
@@ -177,7 +177,10 @@ def test_team_creation_matrix_covers_reference_flow_and_message_contract() -> No
 
     assert {
         "missing_source_or_column",
-        "invalid_agent_spec",
+        # naming-ignore: the scenario key lives in docs/specs/structured-error-contract-v1.json,
+        # and docs/** is in the map's exclude_paths (the contract doc keeps its v2 keys so
+        # an older report stays readable). The test must read what the contract declares.
+        "invalid_agent_spec",  # naming-ignore: key declared by the contract doc
         "invalid_graph",
         "ai_unavailable",
         "trial_not_ready",

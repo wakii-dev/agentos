@@ -44,7 +44,7 @@ runs ``WorkflowHandle.terminate(reason=...)`` and best-effort deletes any matchi
 
 Run IN-POD (the worker pod has temporalio + cluster DNS + the config SoT)::
 
-    kubectl exec -n ho-agentops deploy/agentops-worker -- \\
+    kubectl exec -n ho-agentos deploy/agentos-worker -- \\
         env PYTHONPATH=/app python /tmp/purge_legacy_orphan_runs.py --dry-run
 
 Connection comes from the config SoT (``get_temporal_host`` / ``get_temporal_namespace``)
@@ -172,8 +172,8 @@ def _connect_host() -> tuple[str, str]:
     host = get_temporal_host()
     if not host:
         raise SystemExit(
-            "FATAL: AGENTOPS_TEMPORAL_HOST is unset — run this IN the worker pod "
-            "(kubectl exec -n ho-agentops deploy/agentops-worker -- python ...).")
+            "FATAL: AGENTOS_TEMPORAL_HOST is unset — run this IN the worker pod "
+            "(kubectl exec -n ho-agentos deploy/agentos-worker -- python ...).")
     return host, get_temporal_namespace()
 
 

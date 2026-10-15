@@ -45,7 +45,7 @@ def _grant(*, actor: str = "auditor", role: str = "finance.auditor", tenant: str
     {"steps": [{"activity": "dataset_read"}]},
     {"nodes": [{"type": "activity", "data": {"_activity": "dataset_read"}}]},
     {"nodes": [{"step_type": "dataset_source"}]},
-    {"team": {"agents": [{"archetype": "dataset_source"}]}},
+    {"team": {"workers": [{"skill_type": "dataset_source"}]}},
 ])
 def test_detector_handles_supported_workflow_dialects(definition):
     assert requires_raw_dataset_read(definition)
@@ -194,7 +194,7 @@ def test_create_and_draft_update_routes_never_persist_client_grants(monkeypatch)
 
 
 @pytest.mark.parametrize("status,has_schedule", [
-    ("active", False),
+    ("published", False),  # enum_values.workflows.status: v2 'active'
     ("draft", True),
 ])
 def test_definition_mutation_is_rejected_for_active_or_scheduled_workflow(
@@ -271,7 +271,7 @@ def test_schedule_authorization_requires_active_status_and_replaces_forged_grant
     assert exc.value.definition.code == "SCHEDULE_CONFLICT"
     assert draft.writes == []
 
-    active = _WorkflowStore(status="active", definition=forged)
+    active = _WorkflowStore(status="published", definition=forged)
     stamped = authorize_stored_workflow_schedule(active, "wf", principal)
     assert stamped["_authorization_grants"]["datasets.raw_read"]["actor"] == "schedule-owner"
     assert active.writes[-1][1][0] == stamped

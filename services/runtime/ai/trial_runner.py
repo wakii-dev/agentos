@@ -1,10 +1,10 @@
 """G7 / R-11 / R-13 — Trial Runner: execute a team proposal for REAL.
 
-Walks the orchestration graph in topological order and runs each agent's
-``agent_spec`` through the SAME interpreter production uses (``contract_trial_runner``
-→ ``Interpreter.run_agent_spec``). The result is HONEST — pass / fail / error /
-simulated — never a false green (R-11). ``_simulate_agent_mock`` is kept ONLY for
-genuinely un-spec'd agents (a node the user has not yet turned into operations).
+Walks the orchestration graph in topological order and runs each skill's
+``skill_spec`` through the SAME interpreter production uses (``contract_trial_runner``
+→ ``Interpreter.run_skill_spec``). The result is HONEST — pass / fail / error /
+simulated — never a false green (R-11). ``_simulate_skill_mock`` is kept ONLY for
+genuinely un-spec'd skills (a node the user has not yet turned into operations).
 
 Two modes (R-13):
   * Mode A — run the op-chain on the user's UPLOADED SAMPLE data (or, absent a
@@ -13,16 +13,16 @@ Two modes (R-13):
   * Mode B — run the REAL flow: consume Fetch data resolved by the production
     upload/URL/API/live boundaries and replay taught browser recordings, then run
     real transforms. The definitive check the publish gate needs.
-    HONEST LIMIT (senior review): each agent still runs on its OWN inputs — the real
-    downloaded frame feeds the fetch agent's op-chain, but a DOWNSTREAM agent whose
-    input is produced by an upstream agent runs on a synthesized stand-in frame
-    (``generate_spec_fixtures``), NOT the upstream's actual output. Cross-agent data
-    chaining is a known follow-up; until then a Mode B green certifies real per-agent
+    HONEST LIMIT (senior review): each skill still runs on its OWN inputs — the real
+    downloaded frame feeds the fetch skill's op-chain, but a DOWNSTREAM skill whose
+    input is produced by an upstream skill runs on a synthesized stand-in frame
+    (``generate_spec_fixtures``), NOT the upstream's actual output. Cross-skill data
+    chaining is a known follow-up; until then a Mode B green certifies real per-skill
     execution + a real fetch, not a fully chained pipeline replay.
 
-PUBLISH GATE (enforced by the routes/gate lane, NOT here): a ``"simulated"`` agent /
+PUBLISH GATE (enforced by the routes/gate lane, NOT here): a ``"simulated"`` skill /
 overall result NEVER satisfies the activation gate. ``run_real_trial`` therefore sets
-``overall_status="simulated"`` whenever ANY agent ran simulated, so the gate has one
+``overall_status="simulated"`` whenever ANY skill ran simulated, so the gate has one
 clean boolean to read (``data.real_pass``). This module only REPORTS honest status; it
 never decides publish.
 """
@@ -48,7 +48,7 @@ from .trial_inputs import (  # noqa: F401
     _skipped_result,
 )
 
-logger = logging.getLogger("agentops.ai.trial_runner")
+logger = logging.getLogger("agentos.ai.trial_runner")
 
 # Verdict roll-ups + the ``_SIMULATED`` constant they interpret live in ``trial_verdict``
 # (file-size health). Re-exported so callers/tests importing them here keep resolving.
@@ -123,13 +123,13 @@ def _run_contract_trial(
                 "output_summary": f"trial crashed: {exc}", "error": "TRIAL_CRASH"}
 
 
-def _simulate_agent_mock(agent: dict, fixture: dict | None) -> dict:
+def _simulate_skill_mock(skill: dict, fixture: dict | None) -> dict:
     """Mock simulation: pass unless config_draft is missing required keys."""
-    config = agent.get("config_draft", {})
-    archetype = agent.get("archetype", "transform")
+    config = skill.get("config_draft", {})
+    skill_type = skill.get("skill_type", "transform")
 
-    # Heuristic: fetch agents need a url or source
-    if archetype == "fetch" and not config.get("url") and not config.get("source"):
+    # Heuristic: fetch skills need a url or source
+    if skill_type == "fetch" and not config.get("url") and not config.get("source"):
         return {
             "status": "warning",
             "output_summary": "Missing 'url' or 'source' in config_draft",
@@ -148,65 +148,65 @@ def _simulate_agent_mock(agent: dict, fixture: dict | None) -> dict:
         else:
             output = "Completed successfully"
     else:
-        output = f"Agent '{agent.get('name', 'unknown')}' executed"
+        output = f"Skill '{skill.get('name', 'unknown')}' executed"
 
     return {"status": "pass", "output_summary": output}
 
 
-def _execute_agent(
-    agent: dict, agent_id: str, fixture: dict | None, *, fetch_data: dict | None = None,
+def _execute_skill(
+    skill: dict, skill_id: str, fixture: dict | None, *, fetch_data: dict | None = None,
     template_files: dict[str, bytes] | None = None,
 ) -> tuple[dict, str]:
-    """Run ONE agent and return ``(result_payload, agent_mode)``.
+    """Run ONE skill and return ``(result_payload, skill_mode)``.
 
-    Spec'd agent → real interpreter (``_run_contract_trial``, honest pass/fail/error/
-    simulated). Un-spec'd agent → honest mock (``_simulate_agent_mock``, ``simulated``).
+    Spec'd skill → real interpreter (``_run_contract_trial``, honest pass/fail/error/
+    simulated). Un-spec'd skill → honest mock (``_simulate_skill_mock``, ``simulated``).
     ``fetch_data`` (Mode B) threads the recording-replay download into the fetch op."""
-    spec = agent.get("agent_spec")
+    spec = skill.get("skill_spec")
     try:
-        fx_inputs = _fixture_inputs_for(agent, fixture)
+        fx_inputs = _fixture_inputs_for(skill, fixture)
     except TrialInputUnavailable as exc:
         # spec trial-sample-grounding: no real data for an input ⇒ no real verdict for this
-        # agent. Same honest lane a fetch-without-data takes (FetchNotAvailable → simulated),
+        # skill. Same honest lane a fetch-without-data takes (FetchNotAvailable → simulated),
         # so the trial gains no new status and the publish gate — which refuses ANY simulated
         # row — stays closed. NEVER a fabricated frame, never the mock's "pass".
         return {
-            "agent_id": agent_id,
-            "agent_name": agent.get("name", agent_id),
+            "skill_id": skill_id,
+            "skill_name": skill.get("name", skill_id),
             "status": _SIMULATED,
             "output_summary": exc.summary(),
             "mode": _SIMULATED,
             "error_meta": exc.meta(),
         }, _SIMULATED, None
-    if isinstance(spec, dict) and spec.get("agent_id") and fx_inputs is not None:
+    if isinstance(spec, dict) and spec.get("skill_id") and fx_inputs is not None:
         sim = _run_contract_trial(
             spec, fx_inputs, fetch_data=fetch_data, template_files=template_files,
         )
         # The contract trial reports its OWN honest mode — "executed" for a real
         # run, "simulated" for a fail-closed fetch/LLM. Never override it.
-        agent_mode = sim.get("mode", "executed")
+        skill_mode = sim.get("mode", "executed")
     else:
         # Genuinely un-spec'd node — the only place the legacy mock is allowed, and
         # it is always marked "simulated" so the gate never treats it as a real pass.
-        sim = _simulate_agent_mock(agent, fixture)
-        agent_mode = _SIMULATED
+        sim = _simulate_skill_mock(skill, fixture)
+        skill_mode = _SIMULATED
     # The raw produced frames ({output_name: DataFrame}) — pulled OUT of the persisted
     # result (DataFrames are not JSON-safe) and returned separately so ``run_real_trial``
-    # can chain them into downstream agents (the production ${ref} behaviour).
+    # can chain them into downstream skills (the production ${ref} behaviour).
     outputs = sim.get("outputs") if isinstance(sim, dict) else None
     result: dict[str, Any] = {
-        "agent_id": agent_id,
-        "agent_name": agent.get("name", agent_id),
+        "skill_id": skill_id,
+        "skill_name": skill.get("name", skill_id),
         "status": sim["status"],
         "output_summary": sim.get("output_summary", ""),
-        "mode": agent_mode,
+        "mode": skill_mode,
     }
     if sim.get("error"):
         result["error"] = sim["error"]
     if sim.get("error_meta"):
         # Display-only friendly-error envelope (error_code/op_id/available_columns/
         # did_you_mean/detail) from contract_trial_runner. Propagated so the trial UI
-        # renders a clear Vietnamese message + a concrete CTA (open the failing agent's
+        # renders a clear Vietnamese message + a concrete CTA (open the failing skill's
         # Đặc tả) instead of the raw technical OperationError line. WITHOUT this the
         # envelope is dropped and the result column shows the bare English exception.
         result["error_meta"] = sim["error_meta"]
@@ -214,7 +214,7 @@ def _execute_agent(
         result["acceptance"] = sim["acceptance"]
     if sim.get("warnings"):
         result["warnings"] = sim["warnings"]
-    return result, agent_mode, (outputs if isinstance(outputs, dict) else None)
+    return result, skill_mode, (outputs if isinstance(outputs, dict) else None)
 
 
 def run_trial(
@@ -227,10 +227,10 @@ def run_trial(
 ) -> dict:
     """Execute a trial run against sample data (the proposal-preview entry).
 
-    D1 FIXED: a spec'd agent now runs through the REAL interpreter even when the
+    D1 FIXED: a spec'd skill now runs through the REAL interpreter even when the
     preview fixture only carries a ``"input"`` JSON sketch — ``_fixture_inputs_for``
     falls back to ``generate_spec_fixtures`` to synthesize real DataFrame inputs, so
-    the dead ``fixture.get("inputs")`` branch is gone and every spec'd agent earns an
+    the dead ``fixture.get("inputs")`` branch is gone and every spec'd skill earns an
     honest pass/fail/error/simulated (no more blanket mock "pass").
 
     This is the SAMPLE-logic path (Mode A flavour) and does NOT replay recordings —
@@ -240,33 +240,33 @@ def run_trial(
 
     Returns: {ok, data: {overall_status, duration_ms, results: [...], mode}}
     """
-    if not team_proposal or not team_proposal.get("agents"):
+    if not team_proposal or not team_proposal.get("skills"):
         return {"ok": False, "error": "EMPTY_TEAM", "data": None}
 
-    agents = team_proposal["agents"]
-    agent_map = {a.get("id", a.get("name", "")): a for a in agents}
-    order = _topological_order(current_graph) if current_graph else [a.get("id", "") for a in agents]
+    skills = team_proposal["skills"]
+    skill_map = {a.get("id", a.get("name", "")): a for a in skills}
+    order = _topological_order(current_graph) if current_graph else [a.get("id", "") for a in skills]
 
     results: list[dict] = []
     total_ms = 0
     any_simulated = False
 
-    for agent_id in order:
-        agent = agent_map.get(agent_id)
-        if not agent:
+    for skill_id in order:
+        skill = skill_map.get(skill_id)
+        if not skill:
             continue
         start = time.perf_counter()
-        fixture = sample_fixtures.get(agent_id)
-        result, agent_mode, _outputs = _execute_agent(agent, agent_id, fixture)
+        fixture = sample_fixtures.get(skill_id)
+        result, skill_mode, _outputs = _execute_skill(skill, skill_id, fixture)
         elapsed_ms = max(1, int((time.perf_counter() - start) * 1000))
         result["duration_ms"] = elapsed_ms
-        if agent_mode == _SIMULATED or result.get("status") == _SIMULATED:
+        if skill_mode == _SIMULATED or result.get("status") == _SIMULATED:
             any_simulated = True
         results.append(result)
         total_ms += elapsed_ms
         if progress_callback:
             try:
-                progress_callback(agent_id, result)
+                progress_callback(skill_id, result)
             except Exception:  # noqa: BLE001 - a UI callback hiccup must not fail the trial
                 pass
 
@@ -277,7 +277,7 @@ def run_trial(
             "duration_ms": total_ms,
             "results": results,
             # The trial as a whole is a pre-activate SAMPLE run (no real fetch), so any
-            # recording-backed agent is simulated → the team is not publish-ready on
+            # recording-backed skill is simulated → the team is not publish-ready on
             # this path alone. "real_pass" is the gate's clean boolean.
             "mode": "sample",
             "real_pass": False,
@@ -292,11 +292,11 @@ def run_real_trial(
     *,
     mode: str = "A",
     sample_fixtures: dict | None = None,
-    real_inputs_by_agent: dict[str, dict] | None = None,
-    fetch_data_by_agent: dict[str, dict] | None = None,
+    real_inputs_by_skill: dict[str, dict] | None = None,
+    fetch_data_by_skill: dict[str, dict] | None = None,
     run_id: str | None = None,
     tenant_id: str | None = None,
-    session_agent_map: dict | None = None,
+    session_worker_map: dict | None = None,
     store: Any | None = None,
     activity_uow: Any | None = None,
     activity_now: Any | None = None,
@@ -313,58 +313,58 @@ def run_real_trial(
         "simulated"); ``"B"`` = real end-to-end (replay the taught recording +
         bind the real session → the downloaded frame feeds the interpreter).
     sample_fixtures
-        ``{agent_id: {"inputs": {name: DataFrame}}}`` — the user's UPLOADED sample
+        ``{skill_id: {"inputs": {name: DataFrame}}}`` — the user's UPLOADED sample
         (Mode A's fast logic check). Absent → ``generate_spec_fixtures`` synthesizes.
-    real_inputs_by_agent
-        Explicit Mode-B inputs, taking precedence over sample fixtures per agent.
-    run_id, tenant_id, session_agent_map, store
+    real_inputs_by_skill
+        Explicit Mode-B inputs, taking precedence over sample fixtures per skill.
+    run_id, tenant_id, session_worker_map, store
         The run context Mode B's recording replay needs — ``store`` (recording load +
         artifact register), ``tenant_id`` (tenant-scope the replay), and
-        ``session_agent_map`` (``{session_key: agent_id}`` bound at run-start; the
+        ``session_worker_map`` (``{session_key: worker_id}`` bound at run-start; the
         replay reads the right login session through it). Missing any of these for a
-        recording-backed agent → that agent's fetch is HONESTLY "simulated"
+        recording-backed skill → that skill's fetch is HONESTLY "simulated"
         (FetchNotAvailable), never a false green.
     template_files
         ``{input_name: workbook bytes}`` of the uploaded samples, so a report deliverable
         with ``template.input`` fills that workbook instead of failing "không tìm thấy
         workbook mẫu" (a trial has no run-form inputs to read it from).
 
-    Returns the trial result envelope. ``real_pass`` is True ONLY when Mode B AND every agent
+    Returns the trial result envelope. ``real_pass`` is True ONLY when Mode B AND every skill
     ran for real (no simulated) AND none failed — the single boolean the publish gate
     reads. (A simulated result NEVER yields ``real_pass``.)
     """
-    if not team_proposal or not team_proposal.get("agents"):
+    if not team_proposal or not team_proposal.get("skills"):
         return {"ok": False, "error": "EMPTY_TEAM", "data": None}
     if mode not in ("A", "B"):
         return {"ok": False, "error": "INVALID_MODE", "data": None}
 
-    agents = team_proposal["agents"]
-    agent_map = {a.get("id", a.get("name", "")): a for a in agents}
+    skills = team_proposal["skills"]
+    skill_map = {a.get("id", a.get("name", "")): a for a in skills}
     node_map = {
         n.get("id"): n for n in (current_graph.get("nodes") or [])
         if isinstance(n, dict) and n.get("id")
     }
-    order = _topological_order(current_graph) if current_graph else [a.get("id", "") for a in agents]
+    order = _topological_order(current_graph) if current_graph else [a.get("id", "") for a in skills]
     sample_fixtures = sample_fixtures or {}
-    real_inputs_by_agent = real_inputs_by_agent or {}
-    fetch_data_by_agent = fetch_data_by_agent or {}
-    session_agent_map = session_agent_map or {}
+    real_inputs_by_skill = real_inputs_by_skill or {}
+    fetch_data_by_skill = fetch_data_by_skill or {}
+    session_worker_map = session_worker_map or {}
 
     results: list[dict] = []
     total_ms = 0
     any_simulated = False
     # Chain real outputs across topo order, mirroring production ${ref} blackboard.
-    # downstream agent whose declared input names a produced output consumes the REAL
-    # This prevents downstream agents from silently using independent synth fixtures.
+    # downstream skill whose declared input names a produced output consumes the REAL
+    # This prevents downstream skills from silently using independent synth fixtures.
     produced_outputs: dict[str, Any] = {}
-    # R-4 (spec trial-sample-grounding): outputs an upstream agent DECLARED but never produced
+    # R-4 (spec trial-sample-grounding): outputs an upstream skill DECLARED but never produced
     # (errored / simulated / skipped). See ``trial_inputs._skipped_result`` for why substituting
     # a synthesized frame here produced a green step sitting under a failed one.
     blocked_outputs: set[str] = set()
 
-    for agent_id in order:
-        agent = agent_map.get(agent_id)
-        if not agent:
+    for skill_id in order:
+        skill = skill_map.get(skill_id)
+        if not skill:
             continue
         start = time.perf_counter()
 
@@ -372,24 +372,24 @@ def run_real_trial(
         # Applies BEFORE the activity-step branch too — a dataset activity node's declared
         # inputs are the same blackboard names, so it must honour the same fail-closed rule
         # instead of silently running on a blocked input.
-        result = _skip_if_blocked(agent, agent_id, blocked_outputs)
+        result = _skip_if_blocked(skill, skill_id, blocked_outputs)
         if result is not None:
             result["duration_ms"] = max(1, int((time.perf_counter() - start) * 1000))
-            blocked_outputs.update(_declared_outputs(agent.get("agent_spec")))
+            blocked_outputs.update(_declared_outputs(skill.get("skill_spec")))
             results.append(result)
-            _notify(progress_callback, agent_id, result)
+            _notify(progress_callback, skill_id, result)
             continue
 
-        # Deterministic I/O archetypes (dataset period-read / dataset-sink / trial sandbox)
+        # Deterministic I/O skill_types (dataset period-read / dataset-sink / trial sandbox)
         # have no interpreter operation — they declare ``_activity``/``_inputs`` on the graph
-        # node instead of an ``agent_spec``. Run them through the shared activity registry.
+        # node instead of an ``skill_spec``. Run them through the shared activity registry.
         from .trial_activity import activity_step_for, execute_activity_for_mode
-        activity_step = activity_step_for(agent, node_map.get(agent_id))
+        activity_step = activity_step_for(skill, node_map.get(skill_id))
         if activity_step is not None:
             successors = [e.get("target") for e in (current_graph.get("edges") or [])
-                          if e.get("source") == agent_id]
+                          if e.get("source") == skill_id]
             result, succeeded = execute_activity_for_mode(
-                mode, agent, agent_id, activity_step,
+                mode, skill, skill_id, activity_step,
                 candidate_fixtures=[sample_fixtures.get(s) or {} for s in successors],
                 blackboard=produced_outputs, run_id=run_id or "trial", tenant_id=tenant_id,
                 store=store,
@@ -400,26 +400,26 @@ def run_real_trial(
             total_ms += elapsed_ms
             if progress_callback:
                 try:
-                    progress_callback(agent_id, result)
+                    progress_callback(skill_id, result)
                 except Exception:  # noqa: BLE001
                     pass
             if not succeeded:
                 # R-4: this activity's declared outputs never materialized ⇒ block its
                 # dependents, same rule the interpreter branch enforces below.
-                blocked_outputs.update(_declared_outputs(agent.get("agent_spec")))
+                blocked_outputs.update(_declared_outputs(skill.get("skill_spec")))
                 break
             continue
 
-        # Per-agent fixture: an explicit real-inputs mapping (Mode B caller-resolved)
+        # Per-skill fixture: an explicit real-inputs mapping (Mode B caller-resolved)
         # wins; else the uploaded/synthesized sample fixture.
-        fixture = sample_fixtures.get(agent_id)
-        if agent_id in real_inputs_by_agent:
-            fixture = {"inputs": real_inputs_by_agent[agent_id]}
+        fixture = sample_fixtures.get(skill_id)
+        if skill_id in real_inputs_by_skill:
+            fixture = {"inputs": real_inputs_by_skill[skill_id]}
 
         # Chain: override the fixture's inputs with REAL upstream outputs for any declared
         # input whose name matches a produced output. A produced frame always wins over a
         # synthetic one (it is the actual upstream result the production run would pass).
-        spec = agent.get("agent_spec")
+        spec = skill.get("skill_spec")
         if isinstance(spec, dict):
             chained = {
                 inp.get("name"): produced_outputs[inp["name"]]
@@ -432,46 +432,46 @@ def run_real_trial(
                 fixture = {**(fixture or {}), "inputs": base}
 
         # Mode B replays the taught recording through the production resolver.
-        fetch_data = dict(fetch_data_by_agent.get(agent_id) or {})
+        fetch_data = dict(fetch_data_by_skill.get(skill_id) or {})
         fetch_receipts: dict = {}
         replay_failure = None
         if mode == "B":
             replay_data, replay_failure = _replay_recording_fetch(
-                agent, run_id=run_id, tenant_id=tenant_id,
-                session_agent_map=session_agent_map, store=store,
+                skill, run_id=run_id, tenant_id=tenant_id,
+                session_worker_map=session_worker_map, store=store,
                 reference_time=activity_now, runtime_inputs=(fixture or {}).get("inputs") or {},
             )
             if replay_data:
                 replay_data, fetch_receipts = _split_replay_payload(replay_data)
                 fetch_data.update(replay_data)
 
-        result, agent_mode, outputs = _execute_agent(
-            agent, agent_id, fixture, fetch_data=fetch_data or None,
+        result, skill_mode, outputs = _execute_skill(
+            skill, skill_id, fixture, fetch_data=fetch_data or None,
             template_files=template_files,
         )
-        _attach_fetch_receipt(outputs, fetch_receipts, current_graph, agent_id, produced_outputs)
+        _attach_fetch_receipt(outputs, fetch_receipts, current_graph, skill_id, produced_outputs)
         # Display-only replay diagnosis; never changes the honest status.
         if replay_failure and result.get("status") == _SIMULATED:
             _apply_replay_failure(result, replay_failure)
-        # Feed this agent's REAL produced frames forward to its dependents.
+        # Feed this skill's REAL produced frames forward to its dependents.
         if outputs:
-            produced_outputs[agent_id] = outputs
+            produced_outputs[skill_id] = outputs
             for out_name, frame in outputs.items():
                 if out_name:
                     produced_outputs[out_name] = frame
-        # R-4: whatever this agent declared but did NOT produce blocks its dependents.
+        # R-4: whatever this skill declared but did NOT produce blocks its dependents.
         if result.get("status") in ("error", "fail", _SIMULATED):
             blocked_outputs.update(
-                name for name in _declared_outputs(agent.get("agent_spec"))
+                name for name in _declared_outputs(skill.get("skill_spec"))
                 if name not in produced_outputs
             )
         elapsed_ms = max(1, int((time.perf_counter() - start) * 1000))
         result["duration_ms"] = elapsed_ms
-        if agent_mode == _SIMULATED or result.get("status") == _SIMULATED:
+        if skill_mode == _SIMULATED or result.get("status") == _SIMULATED:
             any_simulated = True
         results.append(result)
         total_ms += elapsed_ms
-        _notify(progress_callback, agent_id, result)
+        _notify(progress_callback, skill_id, result)
 
     overall = _gate_status(results)
     # The publish gate's clean boolean: a REAL green from Mode B with nothing simulated.

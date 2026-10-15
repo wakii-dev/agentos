@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Set CORS on agentops-artifacts bucket for browser access.
+"""Set CORS on agentos-artifacts bucket for browser access.
 
 NOTE: Some MinIO versions return `NotImplemented` for PutBucketCors. The
 authoritative CORS config for our cluster is on the **ingress nginx**
-(see infra/helm/agentops-api/templates/minio-ingress.yaml — annotations
+(see infra/helm/agentos-api/templates/minio-ingress.yaml — annotations
 nginx.ingress.kubernetes.io/cors-*). This script is a best-effort
 secondary that adds bucket-level CORS where the MinIO server supports it.
 Failure here is not fatal.
@@ -23,7 +23,7 @@ s3 = boto3.client(
 
 try:
     s3.put_bucket_cors(
-        Bucket="agentops-artifacts",
+        Bucket="agentos-artifacts",
         CORSConfiguration={
             "CORSRules": [
                 {
@@ -36,7 +36,7 @@ try:
             ]
         },
     )
-    print("CORS set on agentops-artifacts bucket (MinIO bucket-level).")
+    print("CORS set on agentos-artifacts bucket (MinIO bucket-level).")
 except ClientError as exc:
     code = exc.response.get("Error", {}).get("Code", "")
     if code == "NotImplemented":

@@ -12,10 +12,10 @@ from services.runtime.ai.injection_defense import defended_prompt
 from services.runtime.ai.llm_service import LLMService
 from services.runtime.builder_dsl import STEP_KINDS, validate_dsl
 
-logger = logging.getLogger("agentops.ai.orchestration_designer")
+logger = logging.getLogger("agentos.ai.orchestration_designer")
 
-# Archetype → DSL step kind mapping
-_ARCHETYPE_TO_STEP: dict[str, str] = {
+# SkillType → DSL step kind mapping
+_SKILL_TYPE_TO_STEP: dict[str, str] = {
     "fetch": "fetch",
     "transform": "transform",
     "reconcile": "reconcile",
@@ -70,16 +70,16 @@ _SUBMIT_ORCHESTRATION_TOOL = {
 }
 
 
-def _resolve_step_kind(archetype: str) -> tuple[str, str | None]:
-    """Map archetype to STEP_KINDS. Returns (kind, warning_or_None)."""
-    kind = _ARCHETYPE_TO_STEP.get(archetype)
+def _resolve_step_kind(skill_type: str) -> tuple[str, str | None]:
+    """Map skill_type to STEP_KINDS. Returns (kind, warning_or_None)."""
+    kind = _SKILL_TYPE_TO_STEP.get(skill_type)
     if kind and kind in STEP_KINDS:
         return kind, None
     # Direct match in STEP_KINDS
-    if archetype in STEP_KINDS:
-        return archetype, None
+    if skill_type in STEP_KINDS:
+        return skill_type, None
     # Fallback
-    return "transform", f"Archetype '{archetype}' has no exact STEP_KIND match; fell back to 'transform'"
+    return "transform", f"SkillType '{skill_type}' has no exact STEP_KIND match; fell back to 'transform'"
 
 
 # ── Cycle detection + topo sort ─────────────────────────────────────────────
@@ -123,8 +123,8 @@ def _find_parallel_groups(node_ids: list[str], edges: list[dict[str, str]]) -> l
     return [g for g in groups_map.values() if len(g) > 1]
 
 
-def relabel_nodes_with_personas(graph: dict[str, Any] | None, agents: list[dict[str, Any]]) -> bool:
-    """Relabel graph nodes IN PLACE with the matching agent PERSONA name ("An …").
+def relabel_nodes_with_personas(graph: dict[str, Any] | None, skills: list[dict[str, Any]]) -> bool:
+    """Relabel graph nodes IN PLACE with the matching skill PERSONA name ("An …").
 
     The designer labels nodes by task description, dropping the display name —
     but the UI must surface persona names (recurring defect class). The prior
@@ -132,9 +132,9 @@ def relabel_nodes_with_personas(graph: dict[str, Any] | None, agents: list[dict[
     POST /propose route AND the chat ``build_team`` executor (one relabel rule,
     no drift). Returns True when at least one node changed (caller persists).
     """
-    if not graph or not graph.get("nodes") or not agents:
+    if not graph or not graph.get("nodes") or not skills:
         return False
-    name_by_id = {a.get("id"): a.get("name") for a in agents}
+    name_by_id = {a.get("id"): a.get("name") for a in skills}
     relabeled = False
     for n in graph["nodes"]:
         nm = name_by_id.get(n.get("id"))
@@ -155,27 +155,27 @@ def relabel_nodes_with_personas(graph: dict[str, Any] | None, agents: list[dict[
 
 
 def _mock_design(team_proposal: dict[str, Any]) -> dict[str, Any]:
-    """Deterministic heuristic: topo-sort agents from proposal edges, map to DSL."""
-    agents = team_proposal.get("agents", [])
+    """Deterministic heuristic: topo-sort skills from proposal edges, map to DSL."""
+    skills = team_proposal.get("skills", [])
     orchestration = team_proposal.get("orchestration", {})
     edges_raw = orchestration.get("edges", [])
 
-    if not agents:
+    if not skills:
         return {"ok": False, "error": "EMPTY_TEAM"}
 
-    # Build agent lookup
-    agent_map: dict[str, dict[str, Any]] = {}
-    for a in agents:
+    # Build skill lookup
+    skill_map: dict[str, dict[str, Any]] = {}
+    for a in skills:
         aid = a.get("id") or a.get("name", "")
-        agent_map[aid] = a
+        skill_map[aid] = a
 
     # Normalize edges
     edges: list[dict[str, str]] = []
-    node_ids: list[str] = list(agent_map.keys())
+    node_ids: list[str] = list(skill_map.keys())
     for e in edges_raw:
         src = e.get("from") or e.get("source", "")
         tgt = e.get("to") or e.get("target", "")
-        if src in agent_map and tgt in agent_map:
+        if src in skill_map and tgt in skill_map:
             edges.append({"source": src, "target": tgt})
 
     # Cycle detection
@@ -187,9 +187,9 @@ def _mock_design(team_proposal: dict[str, Any]) -> dict[str, Any]:
     warnings: list[str] = []
     dsl_nodes: list[dict[str, Any]] = []
     for i, aid in enumerate(order):
-        agent = agent_map[aid]
-        archetype = agent.get("archetype", agent.get("type", "transform"))
-        kind, warn = _resolve_step_kind(archetype)
+        skill = skill_map[aid]
+        skill_type = skill.get("skill_type", skill.get("type", "transform"))
+        kind, warn = _resolve_step_kind(skill_type)
         if warn:
             warnings.append(warn)
         dsl_nodes.append({
@@ -197,9 +197,9 @@ def _mock_design(team_proposal: dict[str, Any]) -> dict[str, Any]:
             "type": kind,
             "position": {"x": 100, "y": 100 + i * 120},
             "data": {
-                "label": agent.get("name", aid),
+                "label": skill.get("name", aid),
                 "stepType": kind,
-                "title": agent.get("name", aid),
+                "title": skill.get("name", aid),
                 "config": {},
             },
         })
@@ -245,13 +245,13 @@ def _build_llm_prompt(team_proposal: dict[str, Any], analysis: dict[str, Any] | 
     """Build system + user prompts for orchestration design."""
     valid_kinds = ", ".join(STEP_KINDS)
     system = (
-        "You are an orchestration designer. Given a team of AI agents, produce a DAG workflow "
+        "You are an orchestration designer. Given a team of AI skills, produce a DAG workflow "
         "using the submit_orchestration tool. Each step must have a type from the allowed set: "
         f"[{valid_kinds}]. The graph MUST be acyclic (DAG). "
-        "Map agent archetypes to step types. If unsure, use 'transform'. "
-        "CRITICAL: each step's `id` MUST be exactly the `id` of the corresponding agent in the "
-        "team proposal (one step per agent) — never invent new ids — otherwise the step cannot "
-        "bind to that agent's executable spec and would run as a no-op."
+        "Map skill_types to step types. If unsure, use 'transform'. "
+        "CRITICAL: each step's `id` MUST be exactly the `id` of the corresponding skill in the "
+        "team proposal (one step per skill) — never invent new ids — otherwise the step cannot "
+        "bind to that skill's executable spec and would run as a no-op."
     )
     import json
     user_parts = [f"Team proposal:\n{json.dumps(team_proposal, ensure_ascii=False, indent=2)}"]
@@ -384,14 +384,14 @@ def design_orchestration(
     use_mock = llm_mock_enabled(mock)
 
     # Validate input
-    agents = team_proposal.get("agents", [])
-    if not agents:
+    skills = team_proposal.get("skills", [])
+    if not skills:
         return {"ok": False, "error": "EMPTY_TEAM"}
 
     # Check for cycles early
     orchestration = team_proposal.get("orchestration", {})
     edges_raw = orchestration.get("edges", [])
-    agent_ids = [a.get("id") or a.get("name", "") for a in agents]
+    skill_ids = [a.get("id") or a.get("name", "") for a in skills]
     edges_norm: list[dict[str, str]] = []
     for e in edges_raw:
         src = e.get("from") or e.get("source", "")
@@ -399,7 +399,7 @@ def design_orchestration(
         if src and tgt:
             edges_norm.append({"source": src, "target": tgt})
 
-    order = _topo_sort(agent_ids, edges_norm)
+    order = _topo_sort(skill_ids, edges_norm)
     if order is None:
         return {"ok": False, "error": "CYCLE_DETECTED"}
 

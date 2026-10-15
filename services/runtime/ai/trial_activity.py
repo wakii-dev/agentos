@@ -1,7 +1,7 @@
 """Generic activity-step execution for the in-process trial harness.
 
-The normal trial lane executes ``agent_spec`` operations through the interpreter.
-Deterministic I/O archetypes have no interpreter operation; their graph node instead
+The normal trial lane executes ``skill_spec`` operations through the interpreter.
+Deterministic I/O skill_types have no interpreter operation; their graph node instead
 declares ``_activity`` and ``_inputs`` (the same metadata preserved by ``dsl_bridge``).
 This module gives those nodes an honest execution path through the shared activity
 registry while retaining the trial runner's in-memory blackboard.
@@ -28,18 +28,18 @@ class TrialActivityStep:
     config: dict[str, Any]
 
 
-def activity_step_for(agent: dict, node: dict | None) -> TrialActivityStep | None:
-    """Return a generic activity declaration, or ``None`` for interpreter agents.
+def activity_step_for(skill: dict, node: dict | None) -> TrialActivityStep | None:
+    """Return a generic activity declaration, or ``None`` for interpreter skills.
 
     Runtime-to-graph uses private ``_activity``/``_inputs`` keys.  Accepting the
     public spelling too keeps this helper useful for a runtime-shaped graph supplied
-    directly by tests/CLI without introducing an archetype-specific branch.
+    directly by tests/CLI without introducing a skill_type-specific branch.
     """
     from .activity_graph import activity_binding, bind_activity_node
     node = bind_activity_node(node or {})
-    draft = agent.get("config_draft") if isinstance(agent.get("config_draft"), dict) else {}
+    draft = skill.get("config_draft") if isinstance(skill.get("config_draft"), dict) else {}
     canonical = activity_binding(node)
-    name = ((canonical or (None, {}, {}))[0] or agent.get("activity")
+    name = ((canonical or (None, {}, {}))[0] or skill.get("activity")
             or draft.get("_activity"))
     if not isinstance(name, str) or not name.strip():
         return None
@@ -127,13 +127,13 @@ def run_trial_with_optional_sandbox(
     from datetime import datetime, timezone
 
     # One immutable clock input for every activity in this trial. Creating it here,
-    # outside the per-agent loop, prevents a long run crossing midnight from changing
+    # outside the per-skill loop, prevents a long run crossing midnight from changing
     # the meaning of a relative reporting period between steps.
     kwargs.setdefault("activity_now", datetime.now(timezone.utc))
     nodes = graph.get("nodes") or []
-    agents = {a.get("id"): a for a in (team.get("agents") or []) if isinstance(a, dict)}
+    skills = {a.get("id"): a for a in (team.get("skills") or []) if isinstance(a, dict)}
     has_activities = any(
-        activity_step_for(agents.get(node.get("id"), {}), node) is not None
+        activity_step_for(skills.get(node.get("id"), {}), node) is not None
         for node in nodes if isinstance(node, dict)
     )
     if mode == "B" and has_activities:
@@ -143,35 +143,35 @@ def run_trial_with_optional_sandbox(
     return runner(team, graph, mode=mode, store=store, **kwargs)
 
 
-def execute_activity_agent(
-    agent: dict, agent_id: str, step: TrialActivityStep, *, run_id: str,
+def execute_activity_skill(
+    skill: dict, skill_id: str, step: TrialActivityStep, *, run_id: str,
     tenant_id: str | None, store: Any, blackboard: dict[str, Any], activity_uow: Any,
     activity_now: Any | None = None,
 ) -> tuple[dict[str, Any], bool]:
-    """Execute one activity agent and convert its outcome to the trial envelope."""
+    """Execute one activity skill and convert its outcome to the trial envelope."""
     import logging
 
     try:
         outputs = run_trial_activity(
             step, run_id=run_id, tenant_id=tenant_id, store=store,
             blackboard=blackboard, activity_uow=activity_uow,
-            activity_now=activity_now, task_id=agent_id,
+            activity_now=activity_now, task_id=skill_id,
         )
-        publish_activity_outputs(blackboard, agent_id, outputs)
+        publish_activity_outputs(blackboard, skill_id, outputs)
         return ({
-            "agent_id": agent_id,
-            "agent_name": agent.get("name", agent_id),
+            "skill_id": skill_id,
+            "skill_name": skill.get("name", skill_id),
             "status": "pass",
             "output_summary": "Activity executed successfully",
             "mode": "executed",
         }, True)
     except Exception as exc:  # activity failure is an honest red trial
-        logging.getLogger("agentops.ai.trial_runner").exception(
+        logging.getLogger("agentos.ai.trial_runner").exception(
             "trial activity %s failed", step.name
         )
         return ({
-            "agent_id": agent_id,
-            "agent_name": agent.get("name", agent_id),
+            "skill_id": skill_id,
+            "skill_name": skill.get("name", skill_id),
             "status": "error",
             "output_summary": str(exc),
             "error": type(exc).__name__,
@@ -179,8 +179,8 @@ def execute_activity_agent(
         }, False)
 
 
-def execute_sample_activity_agent(
-    agent: dict, agent_id: str, step: TrialActivityStep, *,
+def execute_sample_activity_skill(
+    skill: dict, skill_id: str, step: TrialActivityStep, *,
     candidate_fixtures: list[dict], blackboard: dict[str, Any], run_id: str,
     tenant_id: str | None, activity_now: Any,
 ) -> tuple[dict[str, Any], bool] | None:
@@ -191,7 +191,7 @@ def execute_sample_activity_agent(
         )
         resolved = _resolve(step.inputs, blackboard)
         rows = resolved.get("rows") or []
-        dataset_id = f"trial-synthetic:{agent_id}"
+        dataset_id = f"trial-synthetic:{skill_id}"
         try:
             from services.runtime.activities.source_coverage import (
                 COVERAGE_MODE_RUN_INPUT, build_recording_receipt, normalize_coverage_config,
@@ -205,12 +205,12 @@ def execute_sample_activity_agent(
                 requested_params=params, reference_at=activity_now,
             )
             envelope = build_fetch_envelope(
-                {"run_id": run_id, "task_id": agent_id,
+                {"run_id": run_id, "task_id": skill_id,
                  "inputs": {"_inputs": blackboard}, "vars": {"chain": tenant_id}},
                 step.config, dataset_id=dataset_id, portal="trial", fetch_receipt=receipt,
             )
         except ValueError as exc:
-            return ({"agent_id": agent_id, "agent_name": agent.get("name", agent_id),
+            return ({"skill_id": skill_id, "skill_name": skill.get("name", skill_id),
                      "status": "error", "output_summary": str(exc),
                      "error": type(exc).__name__, "mode": "simulated"}, False)
         dates = expected_dates(envelope["requested_start"], envelope["requested_end"])
@@ -228,8 +228,8 @@ def execute_sample_activity_agent(
             "expected_dates_count": len(dates), "covered_dates_count": len(dates),
             "daily_coverage": daily, "source": "portal", "run_id": run_id,
         }
-        publish_activity_outputs(blackboard, agent_id, outputs)
-        return ({"agent_id": agent_id, "agent_name": agent.get("name", agent_id),
+        publish_activity_outputs(blackboard, skill_id, outputs)
+        return ({"skill_id": skill_id, "skill_name": skill.get("name", skill_id),
                  "status": "simulated", "output_summary": "Synthetic coverage recorded",
                  "mode": "simulated"}, True)
     if step.name != "dataset_read":
@@ -254,7 +254,7 @@ def execute_sample_activity_agent(
                    if isinstance(item, dict)}
         missing = [value.isoformat() for value in required if value.isoformat() not in covered]
         if missing:
-            return ({"agent_id": agent_id, "agent_name": agent.get("name", agent_id),
+            return ({"skill_id": skill_id, "skill_name": skill.get("name", skill_id),
                      "status": "error", "mode": "simulated",
                      "output_summary": "DATASET_PERIOD_INCOMPLETE: " + ", ".join(missing),
                      "error": "ValueError"}, False)
@@ -270,27 +270,27 @@ def execute_sample_activity_agent(
                "version_policy": "latest_then_active", "tenant_id": tenant_id,
                "run_id": run_id, "redaction_applied": False, "pii_columns": [],
                "pii_policy_verified": False}
-    publish_activity_outputs(blackboard, agent_id, outputs)
-    return ({"agent_id": agent_id, "agent_name": agent.get("name", agent_id),
+    publish_activity_outputs(blackboard, skill_id, outputs)
+    return ({"skill_id": skill_id, "skill_name": skill.get("name", skill_id),
              "status": "simulated",
              "output_summary": "Synthetic contract executed; PII policy was not verified",
              "mode": "simulated", "warnings": ["PII_POLICY_UNVERIFIED"]}, True)
 
 
 def execute_activity_for_mode(
-    mode: str, agent: dict, agent_id: str, step: TrialActivityStep, *,
+    mode: str, skill: dict, skill_id: str, step: TrialActivityStep, *,
     candidate_fixtures: list[dict], blackboard: dict[str, Any], run_id: str,
     tenant_id: str | None, store: Any, activity_uow: Any, activity_now: Any,
 ) -> tuple[dict[str, Any], bool]:
     if mode == "B":
-        return execute_activity_agent(
-            agent, agent_id, step, run_id=run_id, tenant_id=tenant_id, store=store,
+        return execute_activity_skill(
+            skill, skill_id, step, run_id=run_id, tenant_id=tenant_id, store=store,
             blackboard=blackboard, activity_uow=activity_uow, activity_now=activity_now)
-    outcome = execute_sample_activity_agent(
-        agent, agent_id, step, candidate_fixtures=candidate_fixtures,
+    outcome = execute_sample_activity_skill(
+        skill, skill_id, step, candidate_fixtures=candidate_fixtures,
         blackboard=blackboard, run_id=run_id, tenant_id=tenant_id,
         activity_now=activity_now)
-    return outcome or ({"agent_id": agent_id, "agent_name": agent.get("name", agent_id),
+    return outcome or ({"skill_id": skill_id, "skill_name": skill.get("name", skill_id),
                         "status": "simulated", "mode": "simulated",
                         "output_summary": "Activity is not executed in sample mode"}, True)
 
@@ -306,8 +306,8 @@ def publish_activity_outputs(
 
 __all__ = [
     "TrialActivityStep", "activity_step_for", "execute_trial_activity", "run_trial_activity",
-    "run_in_transaction_sandbox", "run_trial_with_optional_sandbox", "execute_activity_agent",
-    "execute_sample_activity_agent",
+    "run_in_transaction_sandbox", "run_trial_with_optional_sandbox", "execute_activity_skill",
+    "execute_sample_activity_skill",
     "execute_activity_for_mode",
     "publish_activity_outputs",
 ]

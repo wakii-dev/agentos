@@ -5,8 +5,8 @@ under the 400-LOC guardrail. This carries the two NON-build handlers (the cohesi
 "restore + column-detect" cluster); ``routes_intake`` mounts it with
 ``router.include_router(read_router)`` so the public paths are UNCHANGED:
 
-  * ``GET  /v1/teams/{session_id}/intake`` — restore the persisted IntakeSpec;
-  * ``POST /v1/teams/{session_id}/intake/sample-columns`` — detect columns from an upload.
+  * ``GET  /teams/{session_id}/intake`` — restore the persisted IntakeSpec;
+  * ``POST /teams/{session_id}/intake/sample-columns`` — detect columns from an upload.
 
 Same prefix/tags + same flag-gate + tenant/owner enforcement as the main router.
 """
@@ -39,9 +39,9 @@ from ._source_sample_writer import (
     choose_source_sample_sheet, persist_uploaded_sample, remove_source_sample,
 )
 
-# NO prefix: the parent ``routes_intake.router`` already supplies ``/v1/teams`` and
+# NO prefix: the parent ``routes_intake.router`` already supplies ``/teams`` and
 # mounts this via ``include_router(read_router)``, which CONCATENATES prefixes — so a
-# prefix here would double the path (``/v1/teams/v1/teams/…``). Paths below carry the
+# prefix here would double the path (``/teams/teams/…``). Paths below carry the
 # full sub-path so the public URLs are IDENTICAL to before the split.
 read_router = APIRouter(tags=["teams-intake"])
 
@@ -108,7 +108,7 @@ async def sample_columns(
     filename (``Path(name).name`` + reject traversal → ext + size gate), runs
     ``preview.detect_columns`` on a SAFE temp file (always cleaned up), and persists the
     detected columns under ``intake_spec.sample_columns`` keyed by ``slot_id`` (stable
-    per agent/op) or fallback ``input_name`` (intake lane back-compat) for re-open.
+    per skill/op) or fallback ``input_name`` (intake lane back-compat) for re-open.
     Behind the ``intake.structured`` flag (404 when OFF).
 
     CHANGED: accept optional ``slot_id`` to prevent stale-column accumulation when
@@ -159,7 +159,7 @@ async def sample_columns(
     if column_formulas:
         payload["column_formulas"] = column_formulas
 
-    # CHANGED: use slot_id if provided (stable per agent/op), fallback to input_name
+    # CHANGED: use slot_id if provided (stable per skill/op), fallback to input_name
     # (intake lane) or filename (legacy). The slot becomes the stable key so re-upload
     # doesn't accumulate orphan entries.
     key = (slot_id or input_name or "").strip() or filename

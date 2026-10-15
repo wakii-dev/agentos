@@ -1,6 +1,6 @@
 """Human-in-the-loop task inbox — OTP, captcha, manual data entry, confirmation.
 
-Stage 3 deliverable D7 — Agent Browser Recording (Phase B+C).
+Stage 3 deliverable D7 — Worker Browser Recording (Phase B+C).
 Uses bus.py signal/wait pattern with key namespace 'task:{task_id}'.
 """
 from __future__ import annotations
@@ -25,7 +25,7 @@ async def create_task(
     input_fields: list[dict] | None = None,
     timeout_seconds: int = 300,
     tenant_id: str,
-    agent_id: str,
+    worker_id: str,
     recording_id: str | None = None,
     step_seq: int | None = None,
     store=None,
@@ -41,10 +41,10 @@ async def create_task(
             store._exec(
                 c,
                 "INSERT INTO human_tasks (id, task_type, title, description, input_fields, "
-                "status, tenant_id, agent_id, recording_id, step_seq, created_at, expires_at) "
+                "status, tenant_id, worker_id, recording_id, step_seq, created_at, expires_at) "
                 "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (task_id, task_type, title, description, Json(input_fields or []),
-                 "pending", tenant_id, agent_id, recording_id, step_seq, now, expires_at),
+                 "pending", tenant_id, worker_id, recording_id, step_seq, now, expires_at),
             )
     return task_id
 

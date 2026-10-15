@@ -1,7 +1,7 @@
-"""An unreplaced AGENTOPS_DB_URL placeholder must fail the render (TD-0133).
+"""An unreplaced AGENTOS_DB_URL placeholder must fail the render (TD-0133).
 
 Before the team-session store dropped its in-memory fallback, rendering a chart with
-``AGENTOPS_DB_URL`` still set to ``REPLACE-ME-DB-URL`` merely degraded: drafts lived in
+``AGENTOS_DB_URL`` still set to ``REPLACE-ME-DB-URL`` merely degraded: drafts lived in
 process memory. The store now REFUSES a non-PostgreSQL DSN at construction, and because the
 store is a lazy singleton the pods still report Ready — so the same mistake produces a
 cluster that looks healthy while every ``/teams/*`` request returns 500. A deploy gate must
@@ -20,7 +20,10 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-CHARTS = ("agentops-api", "agentops-worker")
+# naming-ignore: chart DIRECTORY names are deployment coordinates (release/service/
+# namespace/host move together) and T-35 owns that rename — ``infra/helm`` still
+# ships v2-named chart dirs, while the KEYS inside them are already AGENTOS_*.
+CHARTS = ("agentops-api", "agentops-worker")  # naming-ignore: chart dir names (T-35)
 
 pytestmark = pytest.mark.skipif(
     shutil.which("helm") is None, reason="helm is not installed in this environment"
@@ -39,14 +42,14 @@ def _render(chart: str, *extra: str) -> subprocess.CompletedProcess[str]:
 def test_the_default_placeholder_fails_the_render(chart: str) -> None:
     result = _render(chart)
     assert result.returncode != 0, "a placeholder DSN must not render"
-    assert "AGENTOPS_DB_URL is still the placeholder" in result.stderr
+    assert "AGENTOS_DB_URL is still the placeholder" in result.stderr
 
 
 @pytest.mark.parametrize("chart", CHARTS)
 def test_a_real_dsn_renders_even_with_other_placeholders_left(chart: str) -> None:
     """The guard must not block the real deploy, which leaves other placeholders in place."""
     result = _render(
-        chart, "--set-string", "secrets.AGENTOPS_DB_URL=postgresql://u:p@h:5432/agentops"
+        chart, "--set-string", "secrets.AGENTOS_DB_URL=postgresql://u:p@h:5432/agentos"
     )
     assert result.returncode == 0, result.stderr
 
@@ -69,7 +72,7 @@ def test_every_documented_overlay_still_renders(chart: str) -> None:
 
     Added 2026-07-27 in review: all nine overlays (the ones
     ``docs/devops-deployment/DEVOPS-HANDOFF.md`` tells DevOps to pick from) set only
-    ``env.AGENTOPS_DB_URL`` and left ``secrets.AGENTOPS_DB_URL`` at the placeholder, so the
+    ``env.AGENTOS_DB_URL`` and left ``secrets.AGENTOS_DB_URL`` at the placeholder, so the
     guard failed every documented render. They now declare the secret-manager sentinel.
     """
     assert OVERLAYS, "no overlays found — the glob is wrong"
@@ -85,7 +88,7 @@ def test_the_local_bootstrap_supplies_a_dsn() -> None:
     (``bash infra/helm/bootstrap/install-all.sh``) aborted at the app install step.
     """
     script = (ROOT / "infra" / "helm" / "bootstrap" / "install-all.sh").read_text(encoding="utf-8")
-    assert "secrets.AGENTOPS_DB_URL=" in script
+    assert "secrets.AGENTOS_DB_URL=" in script
     # …and a chart-local (gitignored) secret.yaml must still win over that fallback.
     assert 'infra/helm/$1/secret.yaml' in script
     assert '-f "$secret_file"' in script

@@ -5,7 +5,7 @@ Locks the invariant that ``VALID_ROLES`` is the authoritative superset:
   1. Every realm role in ``infra/keycloak/realm-export.json`` (the prod RBAC
      source of truth) is present in ``VALID_ROLES`` — otherwise a
      ``require_role(<realm-role>)`` would crash the API at import.
-  2. Every role literal used as an agent ``owner_role`` / ``approver_role`` that
+  2. Every role literal used as a worker ``owner_role`` / ``approver_role`` that
      denotes an RBAC role is present in ``VALID_ROLES``.
   3. ``require_role(...)`` rejects unknown roles (closed-set enforcement still
      fires).
@@ -24,7 +24,7 @@ from services.api.auth import VALID_ROLES, require_role
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 _REALM_EXPORT = _REPO_ROOT / "infra" / "keycloak" / "realm-export.json"
-_PROD_TEMPLATE = _REPO_ROOT / "infra" / "keycloak" / "agentops-realm.template.json"
+_PROD_TEMPLATE = _REPO_ROOT / "infra" / "keycloak" / "agentos-realm.template.json"
 
 
 def _realm_roles() -> set[str]:
@@ -92,17 +92,17 @@ def test_hr_roles_present():
 
 
 def test_bank_ops_owner_role_present():
-    """B1 regression: finance.bank_ops (an agent owner_role) must be present."""
+    """B1 regression: finance.bank_ops (a worker owner_role) must be present."""
     assert "finance.bank_ops" in VALID_ROLES
 
 
 def test_bootstrap_owner_roles_subset():
     """Owner-role *RBAC* literals referenced in the enterprise bootstrap that map
     onto the finance/hr/platform/workflow/builder role namespaces must all be in
-    VALID_ROLES. (Agent-org owner_role values outside those namespaces — e.g.
-    ``platform.runtime`` placeholders — are agent metadata, not RBAC gates, and
+    VALID_ROLES. (Worker-org owner_role values outside those namespaces — e.g.
+    ``platform.runtime`` placeholders — are worker metadata, not RBAC gates, and
     are intentionally not asserted here.)"""
-    bootstrap = (_REPO_ROOT / "services" / "runtime" / "agents"
+    bootstrap = (_REPO_ROOT / "services" / "runtime" / "workers"
                  / "bootstrap_enterprise.py")
     text = bootstrap.read_text(encoding="utf-8")
     # Extract owner_role string literals.
@@ -142,35 +142,35 @@ def test_prod_template_carries_no_users():
 
 
 def test_prod_template_web_client_has_chain_and_audience_mappers():
-    """agentops-web in the prod template MUST carry the `chain` attribute mapper
-    and the `agentops-api` audience mapper."""
+    """agentos-web in the prod template MUST carry the `chain` attribute mapper
+    and the `agentos-api` audience mapper."""
     data = _load_prod_template()
     clients = {c["clientId"]: c for c in data.get("clients", [])}
-    assert "agentops-web" in clients, "prod template missing agentops-web client"
-    assert "agentops-api" in clients, "prod template missing agentops-api client"
-    mappers = clients["agentops-web"].get("protocolMappers", [])
+    assert "agentos-web" in clients, "prod template missing agentos-web client"
+    assert "agentos-api" in clients, "prod template missing agentos-api client"
+    mappers = clients["agentos-web"].get("protocolMappers", [])
     chain = any(m.get("config", {}).get("user.attribute") == "chain" for m in mappers)
     audience = any(
-        m.get("config", {}).get("included.client.audience") == "agentops-api"
+        m.get("config", {}).get("included.client.audience") == "agentos-api"
         for m in mappers
     )
-    assert chain, "agentops-web missing a `chain` attribute mapper"
-    assert audience, "agentops-web missing the `agentops-api` audience mapper"
+    assert chain, "agentos-web missing a `chain` attribute mapper"
+    assert audience, "agentos-web missing the `agentos-api` audience mapper"
 
 
 def test_prod_template_web_client_matches_app_login_flow():
     """The prod web client's grant config MUST match what the app's ``/auth/login``
     actually uses. ``services/api/auth.login()`` (active when DEV_AUTH=false, i.e.
     prod) issues tokens via a Resource-Owner-Password-Credentials (ROPC / direct
-    access) grant against ``agentops-web`` — there is NO authorization-code/PKCE
+    access) grant against ``agentos-web`` — there is NO authorization-code/PKCE
     redirect flow in the SPA. So ``directAccessGrantsEnabled`` MUST be true, or
     every prod human login returns 401. This mirrors the working local realm
     export, keeping prod and local in lock-step."""
     data = _load_prod_template()
     clients = {c["clientId"]: c for c in data.get("clients", [])}
-    web = clients["agentops-web"]
+    web = clients["agentos-web"]
     assert web.get("directAccessGrantsEnabled") is True, (
-        "prod agentops-web must have directAccessGrantsEnabled=true — the app's "
+        "prod agentos-web must have directAccessGrantsEnabled=true — the app's "
         "/auth/login uses the password (ROPC) grant against this client; "
         "disabling it breaks all prod logins (no PKCE redirect flow exists)"
     )

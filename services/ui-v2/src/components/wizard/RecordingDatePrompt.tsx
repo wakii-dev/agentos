@@ -12,7 +12,7 @@ type Choice = { mode: "runtime" | "relative" | "keep"; relative?: string };
 /**
  * Sau khi ghi xong (hoặc dạy lại): chạy smart-detection; nếu bản ghi có ô NGÀY thì hỏi
  * user muốn truyền ngày động không — "Lịch sẵn" (tương đối d-1/mtd…) hay "User nhập mỗi
- * lần chạy" (runtime), hay giữ cố định. Áp dụng = templatize step (literal → {{runtime.X}})
+ * ca làm" (runtime), hay giữ cố định. Áp dụng = templatize step (literal → {{runtime.X}})
  * qua PUT recorded_steps + lưu mode qua setRecordingParams (C7). Không có ngày → tự đóng.
  */
 export function RecordingDatePrompt({
@@ -93,7 +93,7 @@ export function RecordingDatePrompt({
       }
     >
       <p className="mb-4 text-sm text-muted">
-        Trợ lý thấy bạn nhập ngày khi thao tác. Bạn muốn <b>truyền ngày động</b> để mỗi lần chạy
+        Nhân viên số thấy bạn nhập ngày khi thao tác. Bạn muốn <b>truyền ngày động</b> để mỗi ca làm
         tự đúng kỳ, hay giữ đúng ngày đã ghi?
       </p>
       <div className="flex flex-col gap-3">
@@ -112,7 +112,7 @@ export function RecordingDatePrompt({
                   onChange={(e) => setChoices((m) => ({ ...m, [s.param]: { ...c, mode: e.target.value as Choice["mode"] } }))}
                   className="rounded-lg border border-line bg-card px-2 py-1.5 text-sm text-ink"
                 >
-                  <option value="runtime">User nhập mỗi lần chạy</option>
+                  <option value="runtime">User nhập mỗi ca làm</option>
                   <option value="relative">Lịch sẵn (tự động theo kỳ)</option>
                   <option value="keep">Giữ cố định ({s.current || "ngày đã ghi"})</option>
                 </select>

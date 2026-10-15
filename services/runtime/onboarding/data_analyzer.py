@@ -32,7 +32,7 @@ from typing import Any
 
 from . import data_analyzer_mock as _mock
 
-logger = logging.getLogger("agentops.onboarding.data_analyzer")
+logger = logging.getLogger("agentos.onboarding.data_analyzer")
 
 # Heuristic detectors live in data_analyzer_mock (the fallback/mock path). Re-export
 # under the historical private names so existing imports/tests keep working.

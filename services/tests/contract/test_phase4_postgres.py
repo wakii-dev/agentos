@@ -1,6 +1,6 @@
 """Phase 4A Postgres contract tests — ACR1–ACR8.
 
-Requires: AGENTOPS_TEST_DB_URL=postgresql://... pointing to a test database.
+Requires: AGENTOS_TEST_DB_URL=postgresql://... pointing to a test database.
 The test database schema is bootstrapped fresh per session (tables dropped+recreated).
 """
 from __future__ import annotations
@@ -15,12 +15,12 @@ import pytest
 from psycopg import sql
 from psycopg.rows import dict_row
 
-DB_URL = os.environ.get("AGENTOPS_TEST_DB_URL", "")
+DB_URL = os.environ.get("AGENTOS_TEST_DB_URL", "")
 WORKER_ID = os.environ.get("PYTEST_XDIST_WORKER", "master")
 TEST_SCHEMA = f"phase4_contract_{WORKER_ID}"
 
 if not DB_URL:
-    pytest.skip("AGENTOPS_TEST_DB_URL not set", allow_module_level=True)
+    pytest.skip("AGENTOS_TEST_DB_URL not set", allow_module_level=True)
 
 
 def _worker_conn():
@@ -79,8 +79,8 @@ class TestACR1SchemaBootstrap:
     def test_tables_exist(self, conn):
         cur = conn.execute(
             "SELECT tablename FROM pg_tables WHERE schemaname=current_schema() "
-            "AND tablename IN ('agents','capabilities','agent_capabilities',"
-            "'agent_invocations','policy_decisions','idempotency_keys',"
+            "AND tablename IN ('workers','capabilities','worker_capabilities',"
+            "'worker_invocations','policy_decisions','idempotency_keys',"
             "'handoff_events','evidence_refs','contributions')"
         )
         tables = {r["tablename"] for r in cur.fetchall()}
@@ -92,23 +92,23 @@ class TestACR1SchemaBootstrap:
             "AND indexname LIKE 'idx_%'"
         )
         indexes = {r["indexname"] for r in cur.fetchall()}
-        assert "idx_agents_archetype" in indexes
-        assert "idx_agents_status" in indexes
-        assert "idx_contributions_agent_id" in indexes
+        assert "idx_workers_skill_type" in indexes
+        assert "idx_workers_status" in indexes
+        assert "idx_contributions_worker_id" in indexes
         assert "idx_contributions_run_id" in indexes
         assert "idx_idempotency_keys_expires" in indexes
 
     def test_check_constraint(self, conn):
         with pytest.raises(psycopg.errors.CheckViolation):
             conn.execute(
-                "INSERT INTO agents (agent_id, archetype, status) VALUES (%s, %s, %s)",
-                ("_chk_test", "test", "invalid_status"),
+                "INSERT INTO workers (worker_id, status) VALUES (%s, %s)",
+                ("_chk_test", "invalid_status"),
             )
         conn.rollback()
 
     def test_updated_at_trigger_exists(self, conn):
         cur = conn.execute(
-            "SELECT tgname FROM pg_trigger WHERE tgname='trg_agents_updated_at'"
+            "SELECT tgname FROM pg_trigger WHERE tgname='trg_workers_updated_at'"
         )
         assert cur.fetchone() is not None
 
@@ -123,22 +123,21 @@ class TestACR1SchemaBootstrap:
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# ACR2: Agent registry persistence
+# ACR2: Worker registry persistence
 # ═══════════════════════════════════════════════════════════════════════════
 
-class TestACR2AgentPersistence:
+class TestACR2WorkerPersistence:
     def test_insert_read_update_softdelete(self, conn):
         aid = f"test_{uuid.uuid4().hex[:8]}"
         # Insert
         conn.execute(
-            "INSERT INTO agents (agent_id, display_name, archetype, status) "
-            "VALUES (%s, %s, %s, %s)",
-            (aid, f"An Test{uuid.uuid4().hex[:4].title()}", "ai_reasoning", "active"),
+            "INSERT INTO workers (worker_id, display_name, status) VALUES (%s, %s, %s)",
+            (aid, f"An Test{uuid.uuid4().hex[:4].title()}", "active"),
         )
         conn.commit()
 
         # Read
-        row = conn.execute("SELECT * FROM agents WHERE agent_id=%s", (aid,)).fetchone()
+        row = conn.execute("SELECT * FROM workers WHERE worker_id=%s", (aid,)).fetchone()
         assert row["status"] == "active"
         assert row["created_at"] is not None
         original_updated = row["updated_at"]
@@ -147,21 +146,21 @@ class TestACR2AgentPersistence:
         time.sleep(0.05)
 
         # Update
-        conn.execute("UPDATE agents SET status='disabled' WHERE agent_id=%s", (aid,))
+        conn.execute("UPDATE workers SET status='disabled' WHERE worker_id=%s", (aid,))
         conn.commit()
-        row = conn.execute("SELECT * FROM agents WHERE agent_id=%s", (aid,)).fetchone()
+        row = conn.execute("SELECT * FROM workers WHERE worker_id=%s", (aid,)).fetchone()
         assert row["status"] == "disabled"
         assert row["updated_at"] > original_updated  # trigger fired
 
         # Soft-delete (set deprecated)
-        conn.execute("UPDATE agents SET status='deprecated' WHERE agent_id=%s", (aid,))
+        conn.execute("UPDATE workers SET status='deprecated' WHERE worker_id=%s", (aid,))
         conn.commit()
-        row = conn.execute("SELECT * FROM agents WHERE agent_id=%s", (aid,)).fetchone()
+        row = conn.execute("SELECT * FROM workers WHERE worker_id=%s", (aid,)).fetchone()
         assert row["status"] == "deprecated"
 
         # created_at immutable (application-level; DB doesn't enforce but we verify)
         assert row["created_at"] == conn.execute(
-            "SELECT created_at FROM agents WHERE agent_id=%s", (aid,)
+            "SELECT created_at FROM workers WHERE worker_id=%s", (aid,)
         ).fetchone()["created_at"]
 
 
@@ -173,22 +172,22 @@ class TestACR3DisplayNameUniqueness:
     def test_duplicate_display_name_fails(self, conn):
         name = f"An Unique{uuid.uuid4().hex[:4].title()}"
         conn.execute(
-            "INSERT INTO agents (agent_id, display_name, archetype) VALUES (%s, %s, %s)",
-            (f"a1_{uuid.uuid4().hex[:6]}", name, "human"),
+            "INSERT INTO workers (worker_id, display_name) VALUES (%s, %s)",
+            (f"a1_{uuid.uuid4().hex[:6]}", name),
         )
         conn.commit()
         with pytest.raises(psycopg.errors.UniqueViolation):
             conn.execute(
-                "INSERT INTO agents (agent_id, display_name, archetype) VALUES (%s, %s, %s)",
-                (f"a2_{uuid.uuid4().hex[:6]}", name.lower(), "human"),
+                "INSERT INTO workers (worker_id, display_name) VALUES (%s, %s)",
+                (f"a2_{uuid.uuid4().hex[:6]}", name.lower()),
             )
         conn.rollback()
 
     def test_empty_display_name_allowed_multiple(self, conn):
         for i in range(3):
             conn.execute(
-                "INSERT INTO agents (agent_id, display_name, archetype) VALUES (%s, %s, %s)",
-                (f"empty_{uuid.uuid4().hex[:6]}", "", "human"),
+                "INSERT INTO workers (worker_id, display_name) VALUES (%s, %s)",
+                (f"empty_{uuid.uuid4().hex[:6]}", ""),
             )
         conn.commit()  # Should not raise
 
@@ -200,11 +199,11 @@ class TestACR3DisplayNameUniqueness:
 @pytest.mark.flaky(reruns=2)
 class TestACR4ContributionsOrdering:
     def test_concurrent_inserts_preserve_order(self, conn):
-        # Setup: create an agent for FK-free contributions
+        # Setup: create a worker for FK-free contributions
         aid = f"acr4_{uuid.uuid4().hex[:6]}"
         run_id = f"run_{uuid.uuid4().hex[:8]}"
         conn.execute(
-            "INSERT INTO agents (agent_id, archetype) VALUES (%s, %s)", (aid, "human")
+            "INSERT INTO workers (worker_id) VALUES (%s)", (aid,)
         )
         conn.commit()
 
@@ -217,7 +216,7 @@ class TestACR4ContributionsOrdering:
                 c = _worker_conn()
                 for i in range(total_per_thread):
                     c.execute(
-                        "INSERT INTO contributions (run_id, agent_id, role, action) "
+                        "INSERT INTO contributions (run_id, worker_id, role, action) "
                         "VALUES (%s, %s, %s, %s)",
                         (run_id, aid, "contributor", f"t{thread_idx}_i{i}"),
                     )
@@ -267,8 +266,8 @@ class TestACR5PolicyDecision:
         assert row["effect"] == "allow"
         assert row["policy_name"] == "finance_gate"
 
-    def test_nullable_agent_id_in_invocations(self, conn):
-        """policy_decisions.invocation_id is NOT FK-bound to agent_invocations."""
+    def test_nullable_worker_id_in_invocations(self, conn):
+        """policy_decisions.invocation_id is NOT FK-bound to worker_invocations."""
         # Insert policy decision with non-existent invocation_id — should succeed
         conn.execute(
             "INSERT INTO policy_decisions (invocation_id, policy_name, effect) "
@@ -387,8 +386,8 @@ class TestACR7RetryCacheIdempotence:
 # ═══════════════════════════════════════════════════════════════════════════
 
 class TestACR8FKIntegrity:
-    def test_agent_capabilities_fk_violation(self, conn):
-        """Inserting agent_capabilities with non-existent agent_id fails."""
+    def test_worker_capabilities_fk_violation(self, conn):
+        """Inserting worker_capabilities with non-existent worker_id fails."""
         # First ensure capability exists
         conn.execute(
             "INSERT INTO capabilities (name) VALUES (%s) ON CONFLICT DO NOTHING",
@@ -397,28 +396,28 @@ class TestACR8FKIntegrity:
         conn.commit()
         with pytest.raises(psycopg.errors.ForeignKeyViolation):
             conn.execute(
-                "INSERT INTO agent_capabilities (agent_id, capability_name, priority) "
+                "INSERT INTO worker_capabilities (worker_id, capability, priority) "
                 "VALUES (%s, %s, %s)",
-                ("nonexistent_agent", "test_cap", 0),
+                ("nonexistent_worker", "test_cap", 0),
             )
         conn.rollback()
 
-    def test_delete_agent_with_capabilities_blocked(self, conn):
-        """Deleting an agent that has capabilities is blocked by FK."""
+    def test_delete_worker_with_capabilities_blocked(self, conn):
+        """Deleting a worker that has capabilities is blocked by FK."""
         aid = f"fk_{uuid.uuid4().hex[:6]}"
         conn.execute(
-            "INSERT INTO agents (agent_id, archetype) VALUES (%s, %s)", (aid, "human")
+            "INSERT INTO workers (worker_id) VALUES (%s)", (aid,)
         )
         conn.execute(
             "INSERT INTO capabilities (name) VALUES (%s) ON CONFLICT DO NOTHING",
             ("cap_fk_test",),
         )
         conn.execute(
-            "INSERT INTO agent_capabilities (agent_id, capability_name, priority) "
+            "INSERT INTO worker_capabilities (worker_id, capability_name, priority) "
             "VALUES (%s, %s, %s)",
             (aid, "cap_fk_test", 0),
         )
         conn.commit()
         with pytest.raises(psycopg.errors.ForeignKeyViolation):
-            conn.execute("DELETE FROM agents WHERE agent_id=%s", (aid,))
+            conn.execute("DELETE FROM workers WHERE worker_id=%s", (aid,))
         conn.rollback()

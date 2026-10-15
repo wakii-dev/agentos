@@ -19,12 +19,12 @@ from services.runtime.ai.job_analyzer import analyze_requirement
 def _mock_env(monkeypatch):
     monkeypatch.setenv("LLM_MOCK", "1")
     # Default redaction env clean — let Settings defaults drive each test.
-    monkeypatch.delenv("AGENTOPS_REDACTION_ENABLED", raising=False)
-    monkeypatch.delenv("AGENTOPS_REDACTION_STRICT", raising=False)
+    monkeypatch.delenv("AGENTOS_REDACTION_ENABLED", raising=False)
+    monkeypatch.delenv("AGENTOS_REDACTION_STRICT", raising=False)
     # Pin the Settings singleton to its defaults so the env-unset accessor
     # fallback is deterministic regardless of test ordering (another test under
     # xdist may have mutated the shared singleton). Strict-mode tests set
-    # AGENTOPS_REDACTION_STRICT=true, which the accessor reads BEFORE this
+    # AGENTOS_REDACTION_STRICT=true, which the accessor reads BEFORE this
     # fallback, so they are unaffected.
     from services.api import config as _cfg
     monkeypatch.setattr(_cfg.settings, "redaction_enabled", True, raising=False)
@@ -52,7 +52,7 @@ class TestDefaultSkipRecordsReason:
 
 class TestStrictModeRedacts:
     def test_strict_applies_identity_redaction(self, monkeypatch):
-        monkeypatch.setenv("AGENTOPS_REDACTION_STRICT", "true")
+        monkeypatch.setenv("AGENTOS_REDACTION_STRICT", "true")
         result = analyze_requirement(_REQ, mock=True)
         rr = result["redaction_report"]
         assert rr["skipped"] is False
@@ -73,7 +73,7 @@ class TestStrictModeRedacts:
 
     def test_strict_llm_text_has_no_raw_identity(self, monkeypatch):
         """The text that reaches injection-defense (and thus the LLM) is masked."""
-        monkeypatch.setenv("AGENTOPS_REDACTION_STRICT", "true")
+        monkeypatch.setenv("AGENTOS_REDACTION_STRICT", "true")
         from services.runtime.ai import job_analyzer as ja
 
         captured: dict = {}
@@ -96,7 +96,7 @@ class TestStrictFailClosed:
     def test_non_string_redaction_refuses(self, monkeypatch):
         """If the redactor returns a non-string in strict mode → REDACTION_FAILED,
         never a raw-text fallback."""
-        monkeypatch.setenv("AGENTOPS_REDACTION_STRICT", "true")
+        monkeypatch.setenv("AGENTOS_REDACTION_STRICT", "true")
         from services.runtime.ai import job_analyzer as ja
 
         class _BadRedactor:
@@ -112,7 +112,7 @@ class TestStrictFailClosed:
 
     def test_leak_through_redaction_refuses(self, monkeypatch):
         """If masked identity still appears in the redacted output → refuse."""
-        monkeypatch.setenv("AGENTOPS_REDACTION_STRICT", "true")
+        monkeypatch.setenv("AGENTOS_REDACTION_STRICT", "true")
         from services.runtime.ai import job_analyzer as ja
 
         from services.runtime.ai.redactor import Redactor as _RealRedactor
@@ -133,7 +133,7 @@ class TestStrictFailClosed:
 
 class TestDisabledGlobally:
     def test_disabled_skips_with_reason(self, monkeypatch):
-        monkeypatch.setenv("AGENTOPS_REDACTION_ENABLED", "false")
+        monkeypatch.setenv("AGENTOS_REDACTION_ENABLED", "false")
         result = analyze_requirement(_REQ, mock=True)
         rr = result["redaction_report"]
         assert rr["skipped"] is True
@@ -141,8 +141,8 @@ class TestDisabledGlobally:
 
     def test_disabled_overrides_strict(self, monkeypatch):
         """Master off wins even if strict is set."""
-        monkeypatch.setenv("AGENTOPS_REDACTION_ENABLED", "false")
-        monkeypatch.setenv("AGENTOPS_REDACTION_STRICT", "true")
+        monkeypatch.setenv("AGENTOS_REDACTION_ENABLED", "false")
+        monkeypatch.setenv("AGENTOS_REDACTION_STRICT", "true")
         result = analyze_requirement(_REQ, mock=True)
         assert result["redaction_report"]["reason"] == "redaction_disabled_globally"
 
@@ -151,15 +151,15 @@ class TestFlagAccessors:
     def test_defaults(self, monkeypatch):
         from services.api.config import redaction_enabled, redaction_strict
 
-        monkeypatch.delenv("AGENTOPS_REDACTION_ENABLED", raising=False)
-        monkeypatch.delenv("AGENTOPS_REDACTION_STRICT", raising=False)
+        monkeypatch.delenv("AGENTOS_REDACTION_ENABLED", raising=False)
+        monkeypatch.delenv("AGENTOS_REDACTION_STRICT", raising=False)
         assert redaction_enabled() is True
         assert redaction_strict() is False
 
     def test_env_overrides(self, monkeypatch):
         from services.api.config import redaction_enabled, redaction_strict
 
-        monkeypatch.setenv("AGENTOPS_REDACTION_ENABLED", "false")
-        monkeypatch.setenv("AGENTOPS_REDACTION_STRICT", "true")
+        monkeypatch.setenv("AGENTOS_REDACTION_ENABLED", "false")
+        monkeypatch.setenv("AGENTOS_REDACTION_STRICT", "true")
         assert redaction_enabled() is False
         assert redaction_strict() is True

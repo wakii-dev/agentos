@@ -5,7 +5,7 @@ Provides ``auto_approve_governance`` to short-circuit the
 ``finance.tax_reconciliation.v2.json`` but do NOT exercise the real
 governance/approval flow.
 
-Sets AGENTOPS_DB_URL to the per-worker PostgreSQL test database (PG-only
+Sets AGENTOS_DB_URL to the per-worker PostgreSQL test database (PG-only
 harness — SQLite is no longer a test backend). ``_ensure_test_db_url`` binds
 it at import and raises if ``AGENTOPS_TEST_PG_URL`` is not a postgresql:// DSN.
 """
@@ -59,10 +59,10 @@ class TestSessionVault:
         # Backend-internal successor lineage; deliberately separate from metadata so
         # TestSessionVault.read_meta has the same public shape as production.
         self._supersedes: dict[str, str] = {}
-        # session_key -> set[agent_id]  (mirrors session_agent_binding table)
+        # session_key -> set[worker_id]  (mirrors session_worker_binding table)
         self._bindings: dict[str, set[str]] = {}
-        # (session_key, agent_id) -> {"service_eligible": bool, "authorized_by": str}
-        # mirrors the MR-O service-session columns on session_agent_binding.
+        # (session_key, worker_id) -> {"service_eligible": bool, "authorized_by": str}
+        # mirrors the MR-O service-session columns on session_worker_binding.
         self._binding_meta: dict[tuple[str, str], dict] = {}
         # (tenant_id, source_system) -> portal row, mirroring the portal_catalog
         # PRIMARY KEY after TD-0140. Seeded the way the production migration fans out:
@@ -92,7 +92,7 @@ class TestSessionVault:
             for tenant in _seed_tenants
             for ss, name, url, pattern, ents in _seed_portals
         }
-        # Newest-wins binding order (mirrors session_agent_binding.bound_at, which the
+        # Newest-wins binding order (mirrors session_worker_binding.bound_at, which the
         # production resolvers read ORDER BY bound_at DESC). A monotonic seq stands in
         # for the timestamp; re-binding REFRESHES it (production: ON CONFLICT DO UPDATE
         # bound_at = NOW()), so the most recently assigned session wins. Without this the
@@ -140,12 +140,12 @@ class TestSessionVault:
     def get(self, key: str, *, actor: str | None = None, roles: list[str] | None = None,
             task_id: str | None = None, action: str = "read",
             tenant_id: str | None = None,
-            caller_kind: str = "human", caller_agent_id: str | None = None,
+            caller_kind: str = "human", caller_worker_id: str | None = None,
             is_admin: bool = False) -> bytes | None:
         # Mirror production SessionVault.get access control (R-01/R-03) so the
         # in-memory test double exercises the SAME ownership/binding rules.
         # The human role/action gate is SKIPPED for service callers — their
-        # authority is the agent↔session binding, not a finance role (production
+        # authority is the worker↔session binding, not a finance role (production
         # session_vault.py does the same).
         if caller_kind != "service":
             from services.runtime.policy import SessionVaultPolicy
@@ -157,8 +157,8 @@ class TestSessionVault:
         row = self._store.get(key)
         if not row:
             return None
-        # Stage 3I: a service (runtime) read MUST be tenant-scoped — fetch agents
-        # are global, so the agent↔session binding alone is not enough. Mirror
+        # Stage 3I: a service (runtime) read MUST be tenant-scoped — fetch workers
+        # are global, so the worker↔session binding alone is not enough. Mirror
         # production session_vault.py: fail closed when a service caller carries
         # no tenant, then enforce the tenant match.
         if caller_kind == "service" and not tenant_id:
@@ -169,8 +169,8 @@ class TestSessionVault:
         owner = row.get("actor")
         if caller_kind == "service":
             bound = self._bindings.get(key, set())
-            if not caller_agent_id or caller_agent_id not in bound:
-                raise PermissionError("session not bound to this agent")
+            if not caller_worker_id or caller_worker_id not in bound:
+                raise PermissionError("session not bound to this worker")
         elif not is_admin:
             if not actor or actor != owner:
                 raise PermissionError("not session owner")
@@ -180,69 +180,69 @@ class TestSessionVault:
             raise PermissionError("session expired")
         return self._dec(row["encrypted"])
 
-    def bind_agent(self, key: str, agent_id: str, *, bound_by: str | None = None) -> None:
-        self._bindings.setdefault(key, set()).add(agent_id)
+    def bind_worker(self, key: str, worker_id: str, *, bound_by: str | None = None) -> None:
+        self._bindings.setdefault(key, set()).add(worker_id)
         # Newest-wins: a (re)bind refreshes the order + bound_by (production:
         # ON CONFLICT DO UPDATE bound_at=NOW(), bound_by=EXCLUDED.bound_by).
         self._bind_seq += 1
-        self._binding_at[(key, agent_id)] = self._bind_seq
-        self._bound_by[(key, agent_id)] = bound_by
+        self._binding_at[(key, worker_id)] = self._bind_seq
+        self._bound_by[(key, worker_id)] = bound_by
 
-    def newest_session_for(self, agent_id: str) -> str | None:
+    def newest_session_for(self, worker_id: str) -> str | None:
         """The session the newest-wins resolver (ORDER BY bound_at DESC) would pick
-        for ``agent_id`` — mirrors session_preflight.browser_recording_bindings."""
-        cands = [(seq, k) for (k, a), seq in self._binding_at.items() if a == agent_id]
+        for ``worker_id`` — mirrors session_preflight.browser_recording_bindings."""
+        cands = [(seq, k) for (k, a), seq in self._binding_at.items() if a == worker_id]
         return max(cands)[1] if cands else None
 
-    def unbind_agent(self, key: str, agent_id: str) -> None:
-        self._bindings.get(key, set()).discard(agent_id)
-        self._binding_meta.pop((key, agent_id), None)
+    def unbind_worker(self, key: str, worker_id: str) -> None:
+        self._bindings.get(key, set()).discard(worker_id)
+        self._binding_meta.pop((key, worker_id), None)
 
-    def bound_agents(self, key: str) -> list[str]:
+    def bound_workers(self, key: str) -> list[str]:
         return sorted(self._bindings.get(key, set()))
 
     # ── tenant-level SERVICE SESSION (MR-O / board F-1) — mirror production ──
-    def mark_service_eligible(self, key: str, agent_id: str, *, by: str,
+    def mark_service_eligible(self, key: str, worker_id: str, *, by: str,
                               eligible: bool = True) -> bool:
-        if agent_id not in self._bindings.get(key, set()):
+        if worker_id not in self._bindings.get(key, set()):
             return False
-        self._binding_meta[(key, agent_id)] = {
+        self._binding_meta[(key, worker_id)] = {
             "service_eligible": bool(eligible), "authorized_by": by}
         return True
 
     def service_eligible_bindings(self, *, tenant_id: str,
-                                  agent_ids: set[str] | None = None) -> list[dict]:
+                                  worker_ids: set[str] | None = None) -> list[dict]:
         out: list[dict] = []
-        for (key, agent_id), meta in self._binding_meta.items():
+        for (key, worker_id), meta in self._binding_meta.items():
             if not meta.get("service_eligible"):
                 continue
             row = self._store.get(key)
             if not row or row.get("revoked") or row.get("tenant_id") != tenant_id:
                 continue
-            if agent_ids is not None and agent_id not in agent_ids:
+            if worker_ids is not None and worker_id not in worker_ids:
                 continue
-            out.append({"session_key": key, "agent_id": agent_id})
+            out.append({"session_key": key, "worker_id": worker_id})
         return out
 
     def inherit_bindings(self, old_key: str, new_key: str, *,
                          tenant_id: str | None = None) -> dict:
-        """Mirror production inherit_bindings for the in-memory agent-binding surface
+        """Mirror production inherit_bindings for the in-memory worker-binding surface
         (re-login moves the old session's bindings onto the fresh capture). The double
-        does not model agent_recordings / workflow_session_bindings (those live in the
+        does not model skill_recordings / workflow_session_bindings (those live in the
         pg_store DB), so those counts are 0 here — the real SQL sweep is covered by the
         PG test (test_session_relogin_inherit.py)."""
         moved = 0
-        agents = list(self._bindings.get(old_key, set()))
-        for agent_id in agents:
-            self.bind_agent(new_key, agent_id, bound_by=self._bound_by.get((old_key, agent_id)))
-            meta = self._binding_meta.pop((old_key, agent_id), None)
+        workers = list(self._bindings.get(old_key, set()))
+        for worker_id in workers:
+            self.bind_worker(new_key, worker_id, bound_by=self._bound_by.get((old_key, worker_id)))
+            meta = self._binding_meta.pop((old_key, worker_id), None)
             if meta is not None:
-                self._binding_meta[(new_key, agent_id)] = meta
-            self._binding_at.pop((old_key, agent_id), None)
-            self._bound_by.pop((old_key, agent_id), None)
+                self._binding_meta[(new_key, worker_id)] = meta
+            self._binding_at.pop((old_key, worker_id), None)
+            self._bound_by.pop((old_key, worker_id), None)
             moved += 1
         self._bindings.pop(old_key, None)
-        return {"recordings": 0, "workflow_bindings": 0, "agent_bindings": moved}
+        return {"recordings": 0, "workflow_bindings": 0, "worker_bindings": moved}
 
     def supersede(self, old_key: str, new_key: str, *, tenant_id: str,
                   actor: str, is_admin: bool = False) -> SupersedeOutcome:
@@ -323,7 +323,7 @@ class TestSessionVault:
 
     def transfer_owner(self, key: str, new_owner: str, *, tenant_id: str | None = None) -> bool:
         # Mirror production transfer_owner (R-10): reassign owner within tenant,
-        # keep agent bindings. Returns False if session not found (within tenant).
+        # keep worker bindings. Returns False if session not found (within tenant).
         row = self._store.get(key)
         if not row:
             return False
@@ -518,7 +518,7 @@ _sv_mod.SessionVault = TestSessionVault  # type: ignore[misc]
 # ── Stage 3 conftest default DB — PG-only ────────────────────────────────────
 # The DEFAULT test DB is a per-worker PostgreSQL database cloned from a migrate-once
 # template, so the ENTIRE suite runs on real Postgres. (Historical: this was once an
-# opt-in AGENTOPS_TEST_PG_FLIP flag layered over a per-worker SQLite file; that flag is
+# opt-in AGENTOS_TEST_PG_FLIP flag layered over a per-worker SQLite file; that flag is
 # now retired and PG is unconditional — see the note below. Design notes:
 # docs/_handoff/stage-2-done.md.)
 import re as _re_flip
@@ -526,9 +526,9 @@ import re as _re_flip
 _PG_FLIP_URL = os.environ.get("AGENTOPS_TEST_PG_URL", "")
 # PG-ONLY harness (Stage 3): PostgreSQL is the ONLY test backend — no SQLite, ever.
 # AGENTOPS_TEST_PG_URL (a postgresql:// DSN — the kind cluster PG) is REQUIRED. The
-# legacy AGENTOPS_TEST_PG_FLIP opt-in flag is retired (PG is now unconditional).
+# legacy AGENTOS_TEST_PG_FLIP opt-in flag is retired (PG is now unconditional).
 _PG_FLIP_ON = _PG_FLIP_URL.startswith(("postgresql://", "postgres://"))
-_PG_FLIP_TEMPLATE = "agentops_flip_tmpl"
+_PG_FLIP_TEMPLATE = "agentos_flip_tmpl"
 _flip_ready_workers: set[str] = set()
 
 
@@ -537,7 +537,7 @@ def _flip_swap(dsn: str, db: str) -> str:
 
 
 def _flip_worker_db(worker: str) -> str:
-    return "agentops_flip_" + worker.replace("-", "_").lower()
+    return "agentos_flip_" + worker.replace("-", "_").lower()
 
 
 def _flip_ensure_template() -> None:
@@ -587,7 +587,7 @@ def _flip_worker_url(worker: str) -> str:
 
 
 def _ensure_test_db_url() -> None:
-    """Bind AGENTOPS_DB_URL to the per-worker PostgreSQL test database (PG-only).
+    """Bind AGENTOS_DB_URL to the per-worker PostgreSQL test database (PG-only).
 
     Each xdist worker gets its OWN PG database cloned from a migrate-once template;
     per-test isolation is the autouse clone fixture below. There is no SQLite path —
@@ -599,7 +599,7 @@ def _ensure_test_db_url() -> None:
         # per-worker rebind is finalised in pytest_configure); per-test isolation is the
         # autouse clone fixture below. NO SQLite is ever created.
         worker = os.environ.get("PYTEST_XDIST_WORKER", "master")
-        os.environ["AGENTOPS_DB_URL"] = _flip_worker_url(worker)
+        os.environ["AGENTOS_DB_URL"] = _flip_worker_url(worker)
     else:
         raise RuntimeError(
             "PG-only test harness: AGENTOPS_TEST_PG_URL must be a postgresql:// DSN "
@@ -619,15 +619,15 @@ def _ensure_test_db_url() -> None:
     # own value per-case, which overrides this session default and is restored after.
     # `setdefault` so an explicit external override (e.g. a deliberate pool soak
     # test invoked with the env var set) still wins.
-    os.environ.setdefault("AGENTOPS_DB_POOL_ENABLED", "false")
+    os.environ.setdefault("AGENTOS_DB_POOL_ENABLED", "false")
     # Disable M1 synthetic-only gate for tests (unless explicitly testing it)
-    os.environ.setdefault("AGENTOPS_AI_SYNTHETIC_ONLY", "false")
+    os.environ.setdefault("AGENTOS_AI_SYNTHETIC_ONLY", "false")
     # Wave B1: CI has no sentence-transformers, so the knowledge-layer embedding
     # provider defaults to the deterministic mock here. Production leaves this
     # unset → 'local' (real multilingual model). A test that needs a specific
     # dim/backend can monkeypatch these env vars.
-    os.environ.setdefault("AGENTOPS_EMBEDDING_BACKEND", "mock")
-    os.environ.setdefault("AGENTOPS_EMBEDDING_DIM", "768")
+    os.environ.setdefault("AGENTOS_EMBEDDING_BACKEND", "mock")
+    os.environ.setdefault("AGENTOS_EMBEDDING_DIM", "768")
 
 
 _ensure_test_db_url()
@@ -638,7 +638,7 @@ def _rebind_store_to_worker_db(config) -> None:
     API app store to match.
 
     Why this is needed: ``conftest`` runs ``_ensure_test_db_url`` at import on the
-    CONTROLLER, which sets ``AGENTOPS_DB_URL`` to the ``-master`` file. xdist forks
+    CONTROLLER, which sets ``AGENTOS_DB_URL`` to the ``-master`` file. xdist forks
     workers that INHERIT that env var, so every worker's ``_ensure_test_db_url``
     sees it already set and skips the per-worker branch → all workers (and the
     controller) share one file → cross-process row stomping (the real isolation
@@ -655,7 +655,7 @@ def _rebind_store_to_worker_db(config) -> None:
         # app store singleton (built on the inherited master DB at import time).
         worker = workerinput.get("workerid") or os.environ.get("PYTEST_XDIST_WORKER", "master")
         pg_url = _flip_worker_url(worker)
-        os.environ["AGENTOPS_DB_URL"] = pg_url
+        os.environ["AGENTOS_DB_URL"] = pg_url
         try:
             import services.api.app as _app_mod
             from services.runtime.store import Store
@@ -676,13 +676,13 @@ def pytest_configure(config):
 
 
 def pytest_collection_modifyitems(config, items):
-    """Re-assert AGENTOPS_DB_URL AFTER all test modules have been imported."""
+    """Re-assert AGENTOS_DB_URL AFTER all test modules have been imported."""
     _ensure_test_db_url()
 
 
 @pytest.fixture(autouse=True)
 def _restore_db_url_env():
-    """Re-assert AGENTOPS_DB_URL before every test."""
+    """Re-assert AGENTOS_DB_URL before every test."""
     _ensure_test_db_url()
     yield
 
@@ -723,8 +723,8 @@ _SOT_STORE_MODULES = (
     "services.api.marketplace_store",
     "services.api.teams_chat_store",
     "services.api.teams_session_store",
-    "services.runtime.agent_types.archetype_store",
-    "services.runtime.agent_types.proposals",
+    "services.runtime.skill_types.skill_type_store",
+    "services.runtime.skill_types.proposals",
     "services.runtime.departments_store",
     "services.runtime.domain_pack_review_store",
     "services.runtime.domain_redaction_store",
@@ -756,42 +756,42 @@ def _reset_sot_stores() -> None:
             continue
 
 
-def _reset_agent_registry() -> None:
-    """Reset the in-process agent registry to its clean CANONICAL state.
+def _reset_worker_registry() -> None:
+    """Reset the in-process worker registry to its clean CANONICAL state.
 
-    ``AgentRegistry`` has no ``reset()`` of its own — it is seeded at import from
+    ``WorkerRegistry`` has no ``reset()`` of its own — it is seeded at import from
     ``_BOOTSTRAP`` and then mutated in place (route admin handlers call
-    ``load_from_db()`` which REPLACES ``_agents`` with whatever the test DB holds,
-    and several tests ``register()`` extra agents). Left unreset, a test that wrote
-    agents leaves the registry holding foreign agents for the next test.
+    ``load_from_db()`` which REPLACES ``_workers`` with whatever the test DB holds,
+    and several tests ``register()`` extra workers). Left unreset, a test that wrote
+    workers leaves the registry holding foreign workers for the next test.
 
     The clean state is the FULL canonical roster (``register_all_rosters`` — the 27
     bootstrap + finance + enterprise + pure-LLM personas the app boot itself loads),
     NOT the
-    7-agent ``_BOOTSTRAP`` subset: route/run tests (and import-time registrations
-    like ``test_run_start_binding``'s ``register_finance_agents``) depend on the
+    7-worker ``_BOOTSTRAP`` subset: route/run tests (and import-time registrations
+    like ``test_run_start_binding``'s ``register_finance_workers``) depend on the
     finance fetch personas (``automation_cqt_browser`` …) being present. We rebuild
     from the canonical roster so the registry is both LEAK-FREE and COMPLETE, and
     detach the store so the next test re-attaches its own. ``register_all_rosters``
-    is idempotent (upsert by agent_id) and in-memory only — cheap, no DB writes."""
+    is idempotent (upsert by worker_id) and in-memory only — cheap, no DB writes."""
     try:
-        from services.runtime.agents import registry as _reg
-        from services.runtime.agents.agent_seed import register_all_rosters
+        from services.runtime.workers import registry as _reg
+        from services.runtime.workers.worker_seed import register_all_rosters
     except Exception:  # noqa: BLE001 — registry absent must not break isolation
         return
-    agent_registry = getattr(_reg, "agent_registry", None)
-    if agent_registry is None:
+    worker_registry = getattr(_reg, "worker_registry", None)
+    if worker_registry is None:
         return
     try:
-        agent_registry._agents = {}
-        agent_registry._store = None
-        register_all_rosters(agent_registry)
+        worker_registry._workers = {}
+        worker_registry._store = None
+        register_all_rosters(worker_registry)
     except Exception:  # noqa: BLE001 — best-effort; fall back to bootstrap subset
         try:
-            agent_registry._agents = {}
-            agent_registry._store = None
+            worker_registry._workers = {}
+            worker_registry._store = None
             for spec in getattr(_reg, "_BOOTSTRAP", None) or ():
-                agent_registry.register(spec)
+                worker_registry.register(spec)
         except Exception:  # noqa: BLE001
             pass
 
@@ -813,7 +813,7 @@ def _reset_tool_registry() -> None:
 
 @pytest.fixture(autouse=True)
 def _reset_sot_singletons():
-    """Reset ALL SoT store singletons + the agent/tool registries around every
+    """Reset ALL SoT store singletons + the worker/tool registries around every
     test so no in-memory rows / cached registry data leak across tests sharing a
     worker process (the actual fix for the ``--dist loadgroup`` order-dependence).
 
@@ -822,11 +822,11 @@ def _reset_sot_singletons():
     also re-busts its own cache namespaces, so doing the store reset here (cache
     already cleared by the outer fixture) leaves everything cold."""
     _reset_sot_stores()
-    _reset_agent_registry()
+    _reset_worker_registry()
     _reset_tool_registry()
     yield
     _reset_sot_stores()
-    _reset_agent_registry()
+    _reset_worker_registry()
     _reset_tool_registry()
 
 
@@ -869,7 +869,7 @@ def _guard_default_allow(monkeypatch):
 
     The guard tier (``gemma4:e4b``) is a REAL model endpoint the test harness does
     not run. Now that KB chat (``kb_answer``) and the team-building assistant
-    (``chat_agent``) call ``guard.check_input`` / ``check_output`` on every real
+    (``chat_worker``) call ``guard.check_input`` / ``check_output`` on every real
     (non-mock) turn, an un-doubled guard would hit a missing endpoint and fail
     CLOSED — blocking every conversational test. This autouse fixture doubles the
     guard's LLM seam with a canned ``allow`` verdict and turns the Redis
@@ -901,24 +901,24 @@ def _guard_default_allow(monkeypatch):
     yield
 
 
-# ── Code-canonical archetype baseline (captured ONCE, BEFORE any app-boot overlay) ──
+# ── Code-canonical skill_type baseline (captured ONCE, BEFORE any app-boot overlay) ──
 #
-# ``services.runtime.agent_types._AGENT_TYPES`` is populated at *module import* by the
-# ``register_archetype(...)`` calls (the CODE source of truth: e.g. fetch →
+# ``services.runtime.skill_types._SKILL_TYPES`` is populated at *module import* by the
+# ``register_skill_type(...)`` calls (the CODE source of truth: e.g. fetch →
 # ``default_tools=["http_fetch"]``, delegation_level=L0). At APP boot,
-# ``archetype_store.seed_and_load_registry()`` OVERLAYS DB-backed metadata
+# ``skill_type_store.seed_and_load_registry()`` OVERLAYS DB-backed metadata
 # (``default_tools`` / ``delegation_level`` / labels) onto that same dict so an admin
 # edit is live without a redeploy — and the admin-edit ROUTE re-runs that overlay too.
 #
 # THE BUG this guards (pollution_hunter): under xdist a test (``test_sot_closeout_a1``'s
-# ``PUT /admin/archetypes/fetch`` → ``default_tools=["http_fetch","db_query"]``) can leak
+# ``PUT /admin/skill-types/fetch`` → ``default_tools=["http_fetch","db_query"]``) can leak
 # its edit into the PER-WORKER DB. The app-boot overlay then re-poisons the process-global
-# ``_AGENT_TYPES["fetch"]["default_tools"]`` with ``db_query`` for the WHOLE worker. The
+# ``_SKILL_TYPES["fetch"]["default_tools"]`` with ``db_query`` for the WHOLE worker. The
 # previous per-test SNAPSHOT (taken at setup) captured that ALREADY-POLLUTED state — app is
 # imported at COLLECTION, before the first test runs — so it "restored" to the polluted
-# value forever. ``validate_agent_spec`` → ``resolve_allowed_tools("fetch")`` then saw
-# ``db_query`` (an L1 tool on an L0 archetype) and rejected EVERY fetch/upload agent
-# ("[tool_delegation] … tool 'db_query' requires L1 but archetype 'fetch' is only L0"),
+# value forever. ``validate_skill_spec`` → ``resolve_allowed_tools("fetch")`` then saw
+# ``db_query`` (an L1 tool on an L0 skill_type) and rejected EVERY fetch/upload worker
+# ("[tool_delegation] … tool 'db_query' requires L1 but skill_type 'fetch' is only L0"),
 # cascading into the golden / intake / spec_generator / api_fetch failures.
 #
 # FIX: snapshot the CODE-CANONICAL baseline HERE (conftest import runs BEFORE any test
@@ -928,24 +928,24 @@ def _guard_default_allow(monkeypatch):
 # LIST itself is restored (a shallow ``dict(v)`` shared the list — an in-place mutation
 # survived the old reset). Production is untouched (test-only conftest).
 try:  # noqa: SIM105 — best-effort capture; absence must never break collection
-    import copy as _copy_agent_types
-    import services.runtime.agent_types as _agent_types_mod
+    import copy as _copy_skill_types
+    import services.runtime.skill_types as _skill_types_mod
 
-    _AGENT_TYPES_CODE_BASELINE: "dict | None" = {
-        k: _copy_agent_types.deepcopy(v) for k, v in _agent_types_mod._AGENT_TYPES.items()
+    _SKILL_TYPES_CODE_BASELINE: "dict | None" = {
+        k: _copy_skill_types.deepcopy(v) for k, v in _skill_types_mod._SKILL_TYPES.items()
     }
 except Exception:  # noqa: BLE001 — module absent / import-order edge: fall back to per-test snapshot
-    _AGENT_TYPES_CODE_BASELINE = None
+    _SKILL_TYPES_CODE_BASELINE = None
 
 
 @pytest.fixture(autouse=True)
-def _restore_agent_types_registry():
-    """Reset the in-code archetype dict (``services.runtime.agent_types._AGENT_TYPES``)
+def _restore_skill_types_registry():
+    """Reset the in-code skill_type dict (``services.runtime.skill_types._SKILL_TYPES``)
     to the CODE-CANONICAL baseline around every test (setup AND teardown).
 
-    ``list_archetypes()`` / ``get_default_tools()`` / ``get_delegation_level()`` read this
-    module-level dict directly. ``register_archetype`` (proposal-approval / locale-backfill)
-    and — critically — the DB-metadata OVERLAY (``archetype_store.seed_and_load_registry``,
+    ``list_skill_types()`` / ``get_default_tools()`` / ``get_delegation_level()`` read this
+    module-level dict directly. ``register_skill_type`` (proposal-approval / locale-backfill)
+    and — critically — the DB-metadata OVERLAY (``skill_type_store.seed_and_load_registry``,
     run at app boot and after an admin edit) mutate it IN PLACE. Resetting to the baseline
     captured at conftest import (BEFORE the overlay can run) makes the catalog leak-free AND
     immune to a polluted per-worker DB that the overlay would otherwise re-apply: the dict
@@ -953,17 +953,17 @@ def _restore_agent_types_registry():
     Deep copy so the ``default_tools`` list is restored too. Falls back to the legacy per-test
     snapshot if the baseline could not be captured."""
     try:
-        from services.runtime import agent_types as _at
+        from services.runtime import skill_types as _at
     except Exception:  # noqa: BLE001 — module absent must not break isolation
         yield
         return
     import copy as _copy
 
-    if _AGENT_TYPES_CODE_BASELINE is not None:
+    if _SKILL_TYPES_CODE_BASELINE is not None:
         def _reset_to_baseline() -> None:
-            _at._AGENT_TYPES.clear()
-            _at._AGENT_TYPES.update(
-                {k: _copy.deepcopy(v) for k, v in _AGENT_TYPES_CODE_BASELINE.items()}
+            _at._SKILL_TYPES.clear()
+            _at._SKILL_TYPES.update(
+                {k: _copy.deepcopy(v) for k, v in _SKILL_TYPES_CODE_BASELINE.items()}
             )
 
         _reset_to_baseline()  # SETUP: immune to a per-worker DB / overlay already polluting it
@@ -974,12 +974,12 @@ def _restore_agent_types_registry():
         return
 
     # Fallback (baseline unavailable): legacy deep per-test snapshot/restore.
-    snapshot = {k: _copy.deepcopy(v) for k, v in _at._AGENT_TYPES.items()}
+    snapshot = {k: _copy.deepcopy(v) for k, v in _at._SKILL_TYPES.items()}
     try:
         yield
     finally:
-        _at._AGENT_TYPES.clear()
-        _at._AGENT_TYPES.update(snapshot)
+        _at._SKILL_TYPES.clear()
+        _at._SKILL_TYPES.update(snapshot)
 
 
 @pytest.fixture
@@ -1002,7 +1002,7 @@ async def temporal_env():
     Tiered acquisition so the cancel proof is RUNNABLE (not silently skipped by
     the offline time-skipping server):
 
-      1. ``AGENTOPS_TEMPORAL_HOST`` set → connect to that live Temporal service via
+      1. ``AGENTOS_TEMPORAL_HOST`` set → connect to that live Temporal service via
          ``WorkflowEnvironment.from_client`` on the configured namespace. This is
          the CI path (``temporal-cancel-e2e`` stands up a Temporal service) — a
          cancelled run that ends ``failed`` instead of ``cancelled`` turns the
@@ -1018,7 +1018,7 @@ async def temporal_env():
     except Exception as exc:  # pragma: no cover — SDK guaranteed present in CI
         pytest.skip(f"temporalio testing unavailable: {exc}")
 
-    host = os.environ.get("AGENTOPS_TEMPORAL_HOST")
+    host = os.environ.get("AGENTOS_TEMPORAL_HOST")
     env = None
     if host:
         from temporalio.client import Client
@@ -1028,7 +1028,7 @@ async def temporal_env():
             client = await Client.connect(host, namespace=get_temporal_namespace())
             env = await WorkflowEnvironment.from_client(client)
         except Exception as exc:
-            pytest.skip(f"AGENTOPS_TEMPORAL_HOST set but connect failed: {exc}")
+            pytest.skip(f"AGENTOS_TEMPORAL_HOST set but connect failed: {exc}")
     else:
         try:
             env = await WorkflowEnvironment.start_local()
@@ -1127,7 +1127,7 @@ def _pg_template():
     import psycopg
 
     admin = _pg_swap_db(_AGENTOPS_TEST_PG_URL, "postgres")
-    template = f"agentops_tmpl_{os.getpid()}"
+    template = f"agentos_tmpl_{os.getpid()}"
     with psycopg.connect(admin, autocommit=True) as c:
         c.execute(f'DROP DATABASE IF EXISTS "{template}"')
         c.execute(f'CREATE DATABASE "{template}"')
@@ -1150,7 +1150,7 @@ def pg_store(_pg_template):
     from services.runtime.store import Store
 
     admin, template = _pg_template
-    name = f"agentops_t_{_uuid_pg.uuid4().hex[:12]}"
+    name = f"agentos_t_{_uuid_pg.uuid4().hex[:12]}"
     with psycopg.connect(admin, autocommit=True) as c:
         c.execute(f'CREATE DATABASE "{name}" TEMPLATE "{template}"')
     store = Store(_pg_swap_db(_AGENTOPS_TEST_PG_URL, name))
@@ -1202,14 +1202,14 @@ def _pg_flip_per_test_isolation(request, _restore_db_url_env):
     worker cannot contaminate this test's count/list assertions (the per-worker shared
     flip DB was the root of the AssertionError isolation cluster).
 
-    No-op off the flip lane (``AGENTOPS_TEST_PG_FLIP`` unset). Skipped when the test
+    No-op off the flip lane (``AGENTOS_TEST_PG_FLIP`` unset). Skipped when the test
     already takes the per-test ``pg_store``/``_pg_template`` clone (avoids a redundant
-    second clone). Restores ``AGENTOPS_DB_URL`` + ``app._store`` and drops the clone
+    second clone). Restores ``AGENTOS_DB_URL`` + ``app._store`` and drops the clone
     after the test.
 
     DEPENDS ON ``_restore_db_url_env`` (explicit fixture arg) so this fixture's SETUP
     runs AFTER it. ``_restore_db_url_env`` calls ``_ensure_test_db_url()`` which pins
-    ``AGENTOPS_DB_URL`` to the per-WORKER default DB (``agentops_flip_<worker>``);
+    ``AGENTOS_DB_URL`` to the per-WORKER default DB (``agentos_flip_<worker>``);
     without the ordering dependency that re-assert ran AFTER this fixture and CLOBBERED
     the per-test clone URL, so every test silently hit the shared (accumulating-
     pollution) per-worker DB and the clone built here was created+dropped UNUSED —
@@ -1227,12 +1227,12 @@ def _pg_flip_per_test_isolation(request, _restore_db_url_env):
     worker = os.environ.get("PYTEST_XDIST_WORKER", "master")
     _flip_ensure_template()
     admin = _flip_swap(_PG_FLIP_URL, "postgres")
-    name = f"agentops_flip_{worker}_{_uuid_pg.uuid4().hex[:10]}"
+    name = f"agentos_flip_{worker}_{_uuid_pg.uuid4().hex[:10]}"
     with psycopg.connect(admin, autocommit=True) as c:
         c.execute(f'CREATE DATABASE "{name}" TEMPLATE "{_PG_FLIP_TEMPLATE}"')
     url = _flip_swap(_PG_FLIP_URL, name)
-    prev_url = os.environ.get("AGENTOPS_DB_URL")
-    os.environ["AGENTOPS_DB_URL"] = url
+    prev_url = os.environ.get("AGENTOS_DB_URL")
+    os.environ["AGENTOS_DB_URL"] = url
     prev_store = None
     prev_executor = None
     _executor_rebound = False
@@ -1259,7 +1259,7 @@ def _pg_flip_per_test_isolation(request, _restore_db_url_env):
         yield
     finally:
         if prev_url is not None:
-            os.environ["AGENTOPS_DB_URL"] = prev_url
+            os.environ["AGENTOS_DB_URL"] = prev_url
         try:
             import services.api.app as _app_mod
             _app_mod._store = prev_store

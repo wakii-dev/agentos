@@ -17,7 +17,7 @@ const TAB_LABEL: Record<TabKey, string> = {
 };
 
 /**
- * Lịch sử thao tác — port logic v1 (tab mine/team/pending/errors · lọc quy trình ·
+ * Ca làm — port logic v1 (tab mine/team/pending/errors · lọc quy trình ·
  * khoảng thời gian · tìm kiếm · export CSV · phân trang). Live-update bằng polling
  * (thay SSE để khỏi thêm dep; /v2/runs/stream vẫn có nếu sau muốn nâng).
  */
@@ -85,7 +85,7 @@ export function RunsPage() {
 
   return (
     <div>
-      <PageHeader title="Lịch sử thao tác" desc="Các lần chạy gần đây. Mở một lần chạy để xem kết quả và đối soát." />
+      <PageHeader title="Ca làm" desc="Các ca làm gần đây. Mở một ca làm để xem kết quả và đối soát." />
 
       {/* Tabs */}
       <div className="mb-4 flex gap-1 border-b border-line-soft">
@@ -137,7 +137,7 @@ export function RunsPage() {
 
       {error && <ErrorNote message="Không tải được lịch sử." />}
       {isLoading && <Spinner />}
-      {!isLoading && filtered.length === 0 && <EmptyState title="Không có lần chạy nào khớp" />}
+      {!isLoading && filtered.length === 0 && <EmptyState title="Không có ca làm nào khớp" />}
 
       {filtered.length > 0 && (
         <div className="overflow-x-auto rounded-2xl border border-line">

@@ -73,7 +73,7 @@ async def heartbeating(
     """Heartbeat in the background for the duration of the block.
 
     ``interval_s`` defaults to ``config_flags_extra.get_activity_heartbeat_interval_s``
-    (``AGENTOPS_ACTIVITY_HEARTBEAT_INTERVAL_S``, 20s). One heartbeat is sent
+    (``AGENTOS_ACTIVITY_HEARTBEAT_INTERVAL_S``, 20s). One heartbeat is sent
     immediately so the server records progress even for a short run.
     """
     from services.api.config_flags_extra import get_activity_heartbeat_interval_s

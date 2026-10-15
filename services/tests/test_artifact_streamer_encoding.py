@@ -66,8 +66,8 @@ class _FakeS3:
 def fake_s3(monkeypatch):
     """Configure S3 env (so the streamer's endpoint+bucket gate passes) and route
     ``get_s3_client`` to the in-memory fake."""
-    monkeypatch.setenv("AGENTOPS_S3_ENDPOINT", "http://fake-minio:9000")
-    monkeypatch.setenv("AGENTOPS_S3_BUCKET", "agentops-artifacts")
+    monkeypatch.setenv("AGENTOS_S3_ENDPOINT", "http://fake-minio:9000")
+    monkeypatch.setenv("AGENTOS_S3_BUCKET", "agentos-artifacts")
     fake = _FakeS3()
     monkeypatch.setattr("services.infra.s3_client.get_s3_client", lambda: fake)
     return fake
@@ -131,8 +131,8 @@ def test_stream_frame_to_csv_has_utf8_bom_and_decodes_vietnamese(fake_s3):
 def test_writers_return_none_when_no_s3(monkeypatch):
     """With no object store configured both writers skip and return None (the prior
     behaviour), and never touch the S3 client."""
-    monkeypatch.delenv("AGENTOPS_S3_ENDPOINT", raising=False)
-    monkeypatch.delenv("AGENTOPS_S3_BUCKET", raising=False)
+    monkeypatch.delenv("AGENTOS_S3_ENDPOINT", raising=False)
+    monkeypatch.delenv("AGENTOS_S3_BUCKET", raising=False)
 
     def _boom():  # pragma: no cover - must never be called
         raise AssertionError("get_s3_client must not be called when S3 is unset")
@@ -186,7 +186,7 @@ def _report_artifact(filename: str):
 def test_dispatch_xlsx_filename_routes_to_xlsx_writer(fake_s3):
     """A ``.xlsx`` output routes to the xlsx writer (real zip bytes) and records the
     xlsx content_type on the artifact."""
-    from services.runtime.specs.run_agent_spec_exec import _materialize_report_artifacts
+    from services.runtime.specs.run_skill_spec_exec import _materialize_report_artifacts
 
     store = _RecordingStore()
     outputs = {"out": _report_artifact("bao_cao_loi_nhuan.xlsx")}
@@ -216,7 +216,7 @@ def test_dispatch_xlsx_filename_routes_to_xlsx_writer(fake_s3):
 def test_dispatch_csv_filename_routes_to_csv_writer(fake_s3):
     """A ``.csv`` output routes to the csv writer (utf-8-sig BOM) and records
     'text/csv; charset=utf-8'."""
-    from services.runtime.specs.run_agent_spec_exec import _materialize_report_artifacts
+    from services.runtime.specs.run_skill_spec_exec import _materialize_report_artifacts
 
     store = _RecordingStore()
     outputs = {"out": _report_artifact("bao_cao.csv")}
@@ -240,7 +240,7 @@ def test_dispatch_default_filename_is_csv(fake_s3):
     """A ReportArtifact with NO filename defaults to ``{name}.csv`` → csv writer +
     csv content_type (the legacy default stays CSV, now with a BOM)."""
     from services.runtime.operations.base import ReportArtifact
-    from services.runtime.specs.run_agent_spec_exec import _materialize_report_artifacts
+    from services.runtime.specs.run_skill_spec_exec import _materialize_report_artifacts
 
     frame = _vn_frame()
     art = ReportArtifact(

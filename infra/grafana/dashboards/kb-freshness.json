@@ -47,7 +47,7 @@
     }
   ],
   "schemaVersion": 39,
-  "tags": ["knowledge-base", "freshness", "agentops"],
+  "tags": ["knowledge-base", "freshness", "agentos"],
   "templating": {"list": []},
   "time": {"from": "now-24h", "to": "now"},
   "timepicker": {},

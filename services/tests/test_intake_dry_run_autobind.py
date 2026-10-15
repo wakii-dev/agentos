@@ -59,7 +59,7 @@ def _mode_b_definition() -> dict:
 def test_fetch_producer_outputs_finds_the_portal_output():
     definition = _mode_b_definition()
     outputs = _fetch_producer_outputs(definition)
-    # Exactly one fetch-producer output (the portal agent's table).
+    # Exactly one fetch-producer output (the portal skill's table).
     assert len(outputs) == 1
     assert outputs[0].endswith("_data")
 

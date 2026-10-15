@@ -7,10 +7,10 @@ from typing import Any
 class TrialFetchInputMissing(ValueError):
     """A real trial cannot resolve a required Fetch-owned user input."""
 
-    def __init__(self, *, agent_id: str, agent_name: str, op_id: str, input_name: str):
+    def __init__(self, *, skill_id: str, skill_name: str, op_id: str, input_name: str):
         super().__init__(input_name)
-        self.agent_id = agent_id
-        self.agent_name = agent_name
+        self.skill_id = skill_id
+        self.skill_name = skill_name
         self.op_id = op_id
         self.input_name = input_name
 
@@ -28,8 +28,8 @@ def _missing_url_input(spec: dict, inputs: dict[str, Any]) -> TrialFetchInputMis
             if inputs.get(input_name):
                 continue
             return TrialFetchInputMissing(
-                agent_id=str(spec.get("agent_id") or ""),
-                agent_name=str(spec.get("name") or spec.get("agent_id") or "agent"),
+                skill_id=str(spec.get("skill_id") or ""),
+                skill_name=str(spec.get("name") or spec.get("skill_id") or "skill"),
                 op_id=str(op.get("id") or "fetch"), input_name=input_name,
             )
     return None
@@ -81,11 +81,11 @@ def _scalar_test_inputs(spec: dict, bindings: dict[str, Any]) -> dict[str, str]:
 
 
 async def resolve_trial_fetch_inputs(
-    agent_specs: list[dict], *, upload_bindings: dict[str, Any] | None,
+    skill_specs: list[dict], *, upload_bindings: dict[str, Any] | None,
     run_id: str, tenant_id: str, store: Any,
     test_input_bindings: dict[str, Any] | None = None,
 ) -> tuple[dict[str, dict], dict[str, dict]]:
-    """Return ``(real_inputs_by_agent, fetch_data_by_agent)`` for Mode B.
+    """Return ``(real_inputs_by_skill, fetch_data_by_skill)`` for Mode B.
 
     Uploads use the same object-store materializer as production. URL, API and
     generic live Fetch ops use their production resolvers. Browser recordings
@@ -102,17 +102,17 @@ async def resolve_trial_fetch_inputs(
     scalar_bindings = test_input_bindings if isinstance(test_input_bindings, dict) else {}
     upload_declaration_count = sum(
         1
-        for spec in agent_specs if isinstance(spec, dict)
+        for spec in skill_specs if isinstance(spec, dict)
         for item in (spec.get("inputs") or [])
         if isinstance(item, dict) and item.get("source") == "upload" and item.get("name")
     )
     real_inputs: dict[str, dict] = {}
-    fetch_by_agent: dict[str, dict] = {}
-    for spec in agent_specs:
+    fetch_by_skill: dict[str, dict] = {}
+    for spec in skill_specs:
         if not isinstance(spec, dict):
             continue
-        agent_id = str(spec.get("agent_id") or "")
-        if not agent_id:
+        skill_id = str(spec.get("skill_id") or "")
+        if not skill_id:
             continue
         scalar_inputs = _scalar_test_inputs(spec, scalar_bindings)
         missing = _missing_url_input(spec, scalar_inputs)
@@ -125,16 +125,16 @@ async def resolve_trial_fetch_inputs(
         inputs.update(scalar_inputs)
         if inputs:
             inputs = materialize_upload_inputs(
-                spec, inputs, store=store, run_id=run_id, step_id=agent_id,
+                spec, inputs, store=store, run_id=run_id, step_id=skill_id,
             )
-            real_inputs[agent_id] = inputs
+            real_inputs[skill_id] = inputs
         resolved: dict = {}
         resolver_kwargs = {
-            "run_id": run_id, "task_id": agent_id, "inputs": inputs,
+            "run_id": run_id, "task_id": skill_id, "inputs": inputs,
             "store": store, "tenant_id": tenant_id,
         }
         resolved = await resolve_price_fetch_data(
-            spec, resolved, run_id=run_id, task_id=agent_id,
+            spec, resolved, run_id=run_id, task_id=skill_id,
             inputs=inputs, store=store,
         )
         resolved = await resolve_api_fetch_data(spec, resolved, **resolver_kwargs)
@@ -142,8 +142,8 @@ async def resolve_trial_fetch_inputs(
         resolved = await resolve_live_fetch_data(spec, resolved, **resolver_kwargs)
         fetch_data = resolved.get("fetch_data") or {}
         if fetch_data:
-            fetch_by_agent[agent_id] = dict(fetch_data)
-    return real_inputs, fetch_by_agent
+            fetch_by_skill[skill_id] = dict(fetch_data)
+    return real_inputs, fetch_by_skill
 
 
 __all__ = ["TrialFetchInputMissing", "resolve_trial_fetch_inputs"]

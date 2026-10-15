@@ -5,7 +5,7 @@ import type { ScheduleFreq } from "@/components/wizard/schedule";
 import type { WorkflowPresentation } from "@/lib/types";
 
 /**
- * Bước 4 — Xem lại & lịch chạy. Đặt tên + chọn thủ công/tự động + tần suất/giờ. "2 lần chạy
+ * Bước 4 — Xem lại & lịch chạy. Đặt tên + chọn thủ công/tự động + tần suất/giờ. "2 ca làm
  * kế tiếp" là DỰ KIẾN tính client-side (workflow chưa tồn tại trước activate). State do
  * WizardFlow sở hữu → truyền qua props; activate (bước 5) gửi schedule (chuỗi) + mode.
  */
@@ -33,7 +33,7 @@ export function Step4ReviewSchedule({
 }) {
   return (
     <div>
-      <p className="mb-4 text-sm text-muted">Đặt tên, chọn cách chạy rồi kích hoạt trợ lý.</p>
+      <p className="mb-4 text-sm text-muted">Đặt tên, chọn cách chạy rồi kích hoạt nhân viên số.</p>
 
       <Card className="mb-4">
         <Field id="job-name" label="🏷️ Tên gọi nhớ cho quy trình" hint="Giúp bạn tìm lại trong danh sách.">
@@ -66,7 +66,7 @@ export function Step4ReviewSchedule({
         <p className="text-sm text-ink">{scheduleLabel}</p>
       </Card>
 
-      <WizardNav onBack={onBack} onNext={onNext} nextLabel="✓ Kích hoạt trợ lý →" nextDisabled={!name.trim() || !summary} />
+      <WizardNav onBack={onBack} onNext={onNext} nextLabel="✓ Kích hoạt nhân viên số →" nextDisabled={!name.trim() || !summary} />
     </div>
   );
 }

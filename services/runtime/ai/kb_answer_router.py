@@ -23,7 +23,7 @@ import re
 from dataclasses import dataclass, replace
 from typing import Any, Sequence
 
-logger = logging.getLogger("agentops.runtime.ai.kb_answer_router")
+logger = logging.getLogger("agentos.runtime.ai.kb_answer_router")
 
 INTENT_POLICY = "policy_question"
 INTENT_FAQ = "faq"

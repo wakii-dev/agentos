@@ -76,7 +76,7 @@
   ],
   "clients": [
     {
-      "clientId": "agentops-web",
+      "clientId": "agentos-web",
       "enabled": true,
       "publicClient": true,
       "standardFlowEnabled": true,
@@ -94,11 +94,11 @@
       "attributes": {"pkce.code.challenge.method": "S256"},
       "protocolMappers": [
         {
-          "name": "agentops-api-audience",
+          "name": "agentos-api-audience",
           "protocol": "openid-connect",
           "protocolMapper": "oidc-audience-mapper",
           "config": {
-            "included.client.audience": "agentops-api",
+            "included.client.audience": "agentos-api",
             "access.token.claim": "true",
             "id.token.claim": "false"
           }
@@ -133,13 +133,13 @@
       ]
     },
     {
-      "clientId": "agentops-api",
+      "clientId": "agentos-api",
       "enabled": true,
       "bearerOnly": true
     },
     {
-      "clientId": "agentops-runtime",
-      "name": "AgentOps Runtime (service account)",
+      "clientId": "agentos-runtime",
+      "name": "AgentOS Runtime (service account)",
       "enabled": true,
       "publicClient": false,
       "standardFlowEnabled": false,
@@ -148,11 +148,11 @@
       "secret": "CHANGEME-set-via-RUNTIME_SECRET-env-at-provision",
       "protocolMappers": [
         {
-          "name": "agentops-api-audience",
+          "name": "agentos-api-audience",
           "protocol": "openid-connect",
           "protocolMapper": "oidc-audience-mapper",
           "config": {
-            "included.client.audience": "agentops-api",
+            "included.client.audience": "agentos-api",
             "access.token.claim": "true",
             "id.token.claim": "false"
           }
@@ -160,8 +160,8 @@
       ]
     },
     {
-      "clientId": "agentops-runtime-fptshop",
-      "name": "AgentOps Runtime (FPTShop)",
+      "clientId": "agentos-runtime-fptshop",
+      "name": "AgentOS Runtime (FPTShop)",
       "enabled": true,
       "publicClient": false,
       "standardFlowEnabled": false,
@@ -170,10 +170,10 @@
       "secret": "CHANGEME-set-via-RUNTIME_FPTSHOP_SECRET-env-at-provision",
       "protocolMappers": [
         {
-          "name": "agentops-api-audience",
+          "name": "agentos-api-audience",
           "protocol": "openid-connect",
           "protocolMapper": "oidc-audience-mapper",
-          "config": {"included.client.audience": "agentops-api", "access.token.claim": "true", "id.token.claim": "false"}
+          "config": {"included.client.audience": "agentos-api", "access.token.claim": "true", "id.token.claim": "false"}
         },
         {
           "name": "chain-claim",
@@ -184,8 +184,8 @@
       ]
     },
     {
-      "clientId": "agentops-runtime-long_chau",
-      "name": "AgentOps Runtime (Long Chau)",
+      "clientId": "agentos-runtime-long_chau",
+      "name": "AgentOS Runtime (Long Chau)",
       "enabled": true,
       "publicClient": false,
       "standardFlowEnabled": false,
@@ -194,10 +194,10 @@
       "secret": "CHANGEME-set-via-RUNTIME_LONGCHAU_SECRET-env-at-provision",
       "protocolMappers": [
         {
-          "name": "agentops-api-audience",
+          "name": "agentos-api-audience",
           "protocol": "openid-connect",
           "protocolMapper": "oidc-audience-mapper",
-          "config": {"included.client.audience": "agentops-api", "access.token.claim": "true", "id.token.claim": "false"}
+          "config": {"included.client.audience": "agentos-api", "access.token.claim": "true", "id.token.claim": "false"}
         },
         {
           "name": "chain-claim",
@@ -208,31 +208,31 @@
       ]
     },
     {
-      "clientId": "agentops-admin",
-      "name": "AgentOps Admin (Keycloak Admin REST service account)",
-      "description": "Service-account client for API /admin/users. SA gets realm-management view-users/manage-users/query-users/view-realm (local: service-account-agentops-admin user below; live: provision-keycloak.sh). LOCAL DEV secret only.",
+      "clientId": "agentos-admin",
+      "name": "AgentOS Admin (Keycloak Admin REST service account)",
+      "description": "Service-account client for API /admin/users. SA gets realm-management view-users/manage-users/query-users/view-realm (local: service-account-agentos-admin user below; live: provision-keycloak.sh). LOCAL DEV secret only.",
       "enabled": true,
       "publicClient": false,
       "clientAuthenticatorType": "client-secret",
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true,
-      "secret": "dev-agentops-admin-secret-CHANGEME-IN-PROD"
+      "secret": "dev-agentos-admin-secret-CHANGEME-IN-PROD"
     }
   ],
   "clientScopeMappings": {
     "realm-management": [
       {
-        "client": "agentops-admin",
+        "client": "agentos-admin",
         "roles": ["view-users", "manage-users", "query-users", "view-realm"]
       }
     ]
   },
   "users": [
     {
-      "username": "service-account-agentops-admin",
+      "username": "service-account-agentos-admin",
       "enabled": true,
-      "serviceAccountClientId": "agentops-admin",
+      "serviceAccountClientId": "agentos-admin",
       "clientRoles": {
         "realm-management": ["view-users", "manage-users", "query-users", "view-realm"]
       }

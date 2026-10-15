@@ -94,7 +94,7 @@ def _owner_for(path: Path) -> str:
         return "team_creation"
     if any(token in name for token in ("run", "session", "schedule")):
         return "runtime_operations"
-    if any(token in name for token in ("builder", "template", "agent", "proposal")):
+    if any(token in name for token in ("builder", "template", "worker", "proposal")):
         return "authoring_catalog"
     if any(token in name for token in ("auth", "login", "tenant", "rbac")):
         return "identity_access"

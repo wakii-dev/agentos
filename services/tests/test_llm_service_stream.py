@@ -168,7 +168,7 @@ def test_stream_tool_use_yields_input_json_deltas(monkeypatch):
     events_in = [
         SimpleNamespace(
             type="content_block_start",
-            content_block=SimpleNamespace(type="tool_use", name="list_agents", id="tu_1"),
+            content_block=SimpleNamespace(type="tool_use", name="list_workers", id="tu_1"),
         ),
         SimpleNamespace(type="input_json", partial_json='{"query"', snapshot=None),
         SimpleNamespace(type="input_json", partial_json=': "x"}', snapshot={"query": "x"}),
@@ -178,12 +178,12 @@ def test_stream_tool_use_yields_input_json_deltas(monkeypatch):
 
     out = list(svc.complete_stream(
         feature="chat", system_prompt="s", user_prompt="u",
-        tools=[{"name": "list_agents", "input_schema": {"type": "object"}}], mock=False,
+        tools=[{"name": "list_workers", "input_schema": {"type": "object"}}], mock=False,
     ))
 
-    assert out[0] == {"type": "tool_use", "name": "list_agents", "partial_json": "", "started": True}
-    assert out[1] == {"type": "tool_use", "name": "list_agents", "partial_json": '{"query"', "started": False}
-    assert out[2] == {"type": "tool_use", "name": "list_agents", "partial_json": ': "x"}', "started": False}
+    assert out[0] == {"type": "tool_use", "name": "list_workers", "partial_json": "", "started": True}
+    assert out[1] == {"type": "tool_use", "name": "list_workers", "partial_json": '{"query"', "started": False}
+    assert out[2] == {"type": "tool_use", "name": "list_workers", "partial_json": ': "x"}', "started": False}
     assert out[3] == {"type": "text", "text": "done"}
     assert out[-1]["type"] == "final"
 

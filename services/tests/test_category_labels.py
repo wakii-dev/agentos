@@ -1,18 +1,18 @@
 """Tests for editable category (Phòng/Department) display labels + bilingual
-archetype (Tổ/Team) labels — spec ``intake-opchain-ux`` R-7.
+skill_type (Tổ/Team) labels — spec ``intake-opchain-ux`` R-7.
 
-The archetype CATEGORY now carries editable VN/EN display labels (a label SoT,
-mirroring the archetype label), and every archetype carries an EN label
+The skill_type CATEGORY now carries editable VN/EN display labels (a label SoT,
+mirroring the skill_type label), and every skill_type carries an EN label
 (``display_name_en``) in addition to its VN ``display_name``. These pin:
   * every code-declared category has a non-empty VN + EN label (fail-closed);
   * the getter is fail-safe (unknown id → id, unknown locale → EN);
-  * the seed/store/registry project ``label_en`` for every archetype.
+  * the seed/store/registry project ``label_en`` for every skill_type.
 """
 from __future__ import annotations
 
-import services.runtime.agent_types as at
-from services.runtime.agent_types import category_labels as cl
-from services.runtime.agent_types.archetype_seed import archetype_seed_rows
+import services.runtime.skill_types as at
+from services.runtime.skill_types import category_labels as cl
+from services.runtime.skill_types.skill_type_seed import skill_type_seed_rows
 
 
 class TestCategoryLabelCompleteness:
@@ -59,24 +59,24 @@ class TestGetCategoryLabel:
         assert cl.get_category_meta("nope") is None
 
 
-class TestArchetypeEnLabel:
-    def test_every_archetype_has_en_label_in_registry(self):
+class TestSkillTypeEnLabel:
+    def test_every_skill_type_has_en_label_in_registry(self):
         """R-7: ``display_name_en`` is present + non-empty on every registered type."""
-        for t in at.list_archetypes():
+        for t in at.list_skill_types():
             assert t.get("display_name_en"), f"{t['type_id']} missing display_name_en"
 
-    def test_archetype_label_getter_vi_en(self):
+    def test_skill_type_label_getter_vi_en(self):
         # vi = the VN display_name; en = the English counterpart, and they differ
-        # for a VN-named archetype.
-        assert at.get_archetype_label("reconcile", "vi") == "Đối soát"
-        assert at.get_archetype_label("reconcile", "en") == "Reconcile"
+        # for a VN-named skill_type.
+        assert at.get_skill_type_label("reconcile", "vi") == "Đối soát"
+        assert at.get_skill_type_label("reconcile", "en") == "Reconcile"
 
-    def test_archetype_label_unknown_locale_falls_back_to_vi(self):
-        assert at.get_archetype_label("transform", "ja") == at.get_archetype_label("transform", "vi")
+    def test_skill_type_label_unknown_locale_falls_back_to_vi(self):
+        assert at.get_skill_type_label("transform", "ja") == at.get_skill_type_label("transform", "vi")
 
     def test_seed_rows_carry_label_en(self):
         """The seed (and thus the store + migration) projects label_en per row."""
-        rows = {r["type_id"]: r for r in archetype_seed_rows()}
+        rows = {r["type_id"]: r for r in skill_type_seed_rows()}
         assert rows  # non-empty
         for type_id, row in rows.items():
             assert row.get("label_en"), f"seed row {type_id} missing label_en"

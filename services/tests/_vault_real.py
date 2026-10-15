@@ -47,6 +47,6 @@ def real_vault(*, dsn: str, key: str, monkeypatch: Any) -> Any:
     Goes through the production ``__init__`` (DSN guard + key load + Fernet cipher),
     so the returned object encrypts/decrypts exactly as it does in a pod.
     """
-    monkeypatch.setenv("AGENTOPS_DB_URL", dsn)
+    monkeypatch.setenv("AGENTOS_DB_URL", dsn)
     monkeypatch.setenv("AGENTOPS_VAULT_KEY", key)
     return load_real_vault_class()()

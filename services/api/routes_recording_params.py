@@ -11,7 +11,7 @@ from services.runtime.recording_params import RecordingParamError, validate_para
 from .auth import Principal, require_permission
 from .routes_recording import _get_store, _vault_tenant
 
-router = APIRouter(prefix="/v1/setup/teams", tags=["recording-params"])
+router = APIRouter(prefix="/setup/teams", tags=["recording-params"])
 
 
 class RecordingParamsBody(BaseModel):
@@ -22,7 +22,7 @@ def _load_scoped_recording(store, sid: str, rid: str, tenant_id: str):
     with store._conn() as conn:
         return store._fetchone(
             conn,
-            "SELECT ar.dynamic_param_config, ar.recorded_steps FROM agent_recordings ar "
+            "SELECT ar.dynamic_param_config, ar.recorded_steps FROM skill_recordings ar "
             "WHERE ar.id=%s AND ar.tenant_id=%s AND (ar.team_session_id=%s OR EXISTS ("
             "SELECT 1 FROM workflow_session_bindings wsb WHERE wsb.tenant_id=ar.tenant_id "
             "AND wsb.team_session_id=%s AND wsb.recording_id=ar.id AND wsb.scope='draft'))",
@@ -84,7 +84,7 @@ async def set_recording_params(
     with store._conn() as conn:
         store._exec(
             conn,
-            "UPDATE agent_recordings SET dynamic_param_config=%s WHERE id=%s AND tenant_id=%s",
+            "UPDATE skill_recordings SET dynamic_param_config=%s WHERE id=%s AND tenant_id=%s",
             (store._json(params), rid, tenant_id),
         )
     return {"params": params}

@@ -1,20 +1,20 @@
 """G5 — AI Team Creation API routes (recruit/analyze entry + stream + refine).
 
 The AI-native workflow creation flow is one wizard split across cohesive router
-modules, each ``APIRouter(prefix="/v1/teams")`` included separately in ``app.py``:
+modules, each ``APIRouter(prefix="/teams")`` included separately in ``app.py``:
 
 * THIS module — ``POST /from-requirement`` (upload/analyze), ``GET /{id}/stream``
   (SSE progress), ``POST /{id}/refine`` (chat-refine analysis).
 * ``routes_teams_drafts``    — list / detail / meta / delete drafts.
-* ``routes_teams_propose``   — ``POST /{id}/propose`` (op→agent team compose).
+* ``routes_teams_propose``   — ``POST /{id}/propose`` (op→skill team compose).
 * ``routes_teams_trial``     — ``POST /{id}/trial`` (honest two-mode trial).
 * ``routes_teams_activate``  — ``POST /{id}/validate`` + ``POST /{id}/activate``.
-* ``routes_teams_specs``     — per-agent spec read/edit + fetch source/secret.
+* ``routes_teams_specs``     — per-skill spec read/edit + fetch source/secret.
 * ``routes_teams_directives``/``routes_teams_chat`` — directive + chat phases.
 
 Shared session/SSE/audit helpers live in ``_teams_helpers``; the intake/publish
 gate helpers in ``_teams_gates``. A handful of symbols are re-exported below so
-external lazy importers (chat_agent_tools, routes_intake, routes_workflows,
+external lazy importers (chat_worker_tools, routes_intake, routes_workflows,
 _teams_trial_binding) and the test fixtures keep their ``services.api.routes_teams``
 import path after the split.
 """
@@ -56,12 +56,12 @@ from ._teams_gates import (
 )
 # Re-exports so external lazy importers keep their ``services.api.routes_teams``
 # import path after the P6c-BE split (the symbols now live in sibling modules).
-from .routes_teams_propose import _analysis_input_hash  # noqa: F401 — chat_agent_tools, routes_intake, tests
+from .routes_teams_propose import _analysis_input_hash  # noqa: F401 — chat_worker_tools, routes_intake, tests
 from .routes_teams_drafts import _hydrate_recording_bindings  # noqa: F401 — routes_workflows, _teams_trial_binding
 
-logger = logging.getLogger("agentops.api.routes_teams")
+logger = logging.getLogger("agentos.api.routes_teams")
 
-router = APIRouter(prefix="/v1/teams", tags=["teams"])
+router = APIRouter(prefix="/teams", tags=["teams"])
 
 _ALLOWED_EXTENSIONS = {".docx", ".pdf", ".txt", ".md"}
 _MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
@@ -452,7 +452,7 @@ async def create_from_requirement(
         # state mid-analyze. Mirrors the FE wipe-with-confirm + the prior sync reset
         # (status back to "draft", phase back to "recruit").
         pre_updates.update({
-            "team_proposal": None, "current_graph": None, "agent_specs": None,
+            "team_proposal": None, "current_graph": None, "skill_specs": None,
             "trial_results": [], "activation": None, "status": "draft", "phase": "recruit",
             "proposal_input_hash": None, "domain_override": None, "analysis": None,
         })

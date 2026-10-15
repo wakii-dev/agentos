@@ -68,7 +68,7 @@ describe("step 5 activated workflow", () => {
     render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
 
     expect(await screen.findByText("Quy trình tạo 1 cột kết quả.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Kích hoạt trợ lý/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Kích hoạt nhân viên số/ }));
     expect(await screen.findByText("Tên đã kích hoạt")).toBeTruthy();
     expect(screen.getByText("Chạy thủ công — bạn tự bấm chạy khi cần.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Xem quy trình vừa tạo/ }));

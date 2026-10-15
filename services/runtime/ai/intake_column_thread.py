@@ -102,7 +102,7 @@ def column_fidelity_contract_issues(
     for step in steps:
         if not isinstance(step, dict):
             continue
-        spec = (step.get("config") or {}).get("agent_spec")
+        spec = (step.get("config") or {}).get("skill_spec")
         if not isinstance(spec, dict):
             continue
         sid = step.get("id") or "<unknown>"

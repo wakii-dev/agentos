@@ -1,10 +1,10 @@
 """Security-boundary regression tests for the intake dry-run → publish-gate bridge.
 
 ``_intake_dry_run.gate_trial_status_from_dry_run`` lets a FETCH-LESS intake team
-(all uploads + transforms + report, NO recording-fetch agent) satisfy the Mode-B
+(all uploads + transforms + report, NO recording-fetch skill) satisfy the Mode-B
 publish gate from a GREEN dry-run on the user's real sample — because such a team
 has no browser fetch a Mode-B replay could ever make "real". This is a privilege
-path: it MUST NOT let a team that DOES have a recording-fetch agent publish on a
+path: it MUST NOT let a team that DOES have a recording-fetch skill publish on a
 dry-run alone, and it MUST NOT promote a failed/simulated/non-green dry-run.
 
 These pin those invariants directly against the two pure helpers (no FastAPI /
@@ -17,7 +17,7 @@ from services.api._intake_dry_run import (
     gate_trial_status_from_dry_run,
 )
 
-# A real browser-recording fetch op (the shape build_portal_agent emits for a portal).
+# A real browser-recording fetch op (the shape build_portal_skill emits for a portal).
 _REC_OP = {
     "source": "recording",
     "access_method": "browser_recording",
@@ -26,14 +26,14 @@ _REC_OP = {
 
 
 def _fetch_definition() -> dict:
-    """A built definition WITH a recording-fetch agent (a portal source)."""
+    """A built definition WITH a recording-fetch skill (a portal source)."""
     return {
         "steps": [
             {
                 "id": "p",
                 "config": {
-                    "agent_spec": {
-                        "agent_id": "p",
+                    "skill_spec": {
+                        "skill_id": "p",
                         "operations": [
                             {"id": "op", "kind": "fetch", "params": dict(_REC_OP)}
                         ],
@@ -51,8 +51,8 @@ def _upload_definition() -> dict:
             {
                 "id": "f",
                 "config": {
-                    "agent_spec": {
-                        "agent_id": "f",
+                    "skill_spec": {
+                        "skill_id": "f",
                         "operations": [{"id": "op", "kind": "ingest", "params": {}}],
                     }
                 },
@@ -64,18 +64,18 @@ def _upload_definition() -> dict:
 _GREEN = {
     "ok": True,
     "overall_status": "pass",
-    "per_agent": [{"agent_id": "f", "status": "pass", "mode": "A"}],
+    "per_skill": [{"skill_id": "f", "status": "pass", "mode": "A"}],
 }
 _FAILED = {
     "ok": False,
     "overall_status": "fail",
-    "per_agent": [{"agent_id": "f", "status": "fail", "mode": "A"}],
+    "per_skill": [{"skill_id": "f", "status": "fail", "mode": "A"}],
 }
-_PARTIAL = {"ok": True, "overall_status": "partial", "per_agent": []}
+_PARTIAL = {"ok": True, "overall_status": "partial", "per_skill": []}
 _SIMULATED = {
     "ok": True,
     "overall_status": "simulated",
-    "per_agent": [{"agent_id": "f", "status": "simulated", "mode": "A"}],
+    "per_skill": [{"skill_id": "f", "status": "simulated", "mode": "A"}],
 }
 
 
@@ -104,7 +104,7 @@ def test_detector_fails_closed_on_non_dict():
 
 
 def test_green_dry_run_does_NOT_satisfy_gate_for_a_fetch_team():
-    """INVARIANT (security): a team WITH a recording-fetch agent can NEVER publish on a
+    """INVARIANT (security): a team WITH a recording-fetch skill can NEVER publish on a
     dry-run alone — it still needs the real Mode-B recording verification (the dry-run
     cannot fetch). Even a perfectly GREEN dry-run yields None (gate untouched)."""
     spec = {"intake": {}, "definition": _fetch_definition()}
@@ -132,7 +132,7 @@ def test_simulated_dry_run_does_NOT_satisfy_gate():
 def test_ok_false_with_pass_status_does_NOT_satisfy_gate():
     """Defense-in-depth: ok=False blocks even if overall_status somehow reads 'pass'."""
     spec = {"intake": {}, "definition": _upload_definition()}
-    data = {"ok": False, "overall_status": "pass", "per_agent": []}
+    data = {"ok": False, "overall_status": "pass", "per_skill": []}
     assert gate_trial_status_from_dry_run(spec, "t", "n", data) is None
 
 

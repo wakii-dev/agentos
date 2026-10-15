@@ -20,7 +20,7 @@ must NEVER be misrouted to ``ai_generated`` (which would run an interpreter spec
 and SKIP the policy / human-in-the-loop enforcement). ``map_designer_kind`` is a
 TOTAL function over every ``STEP_KINDS`` member plus the extra designer kinds —
 an unknown kind falls back to the spec-presence default (``ai_generated`` when a
-node carries a generated ``agent_spec``, else ``noop``), so the function never
+node carries a generated ``skill_spec``, else ``noop``), so the function never
 raises and an unrecognised future kind degrades to "runs the spec or no-ops",
 never to a silently-skipped gate.
 
@@ -38,7 +38,7 @@ EXECUTABLE_STEP_TYPES: frozenset[str] = frozenset(
     {"ai_generated", "governance_gate", "approval", "noop", "activity"}
 )
 
-# Designer kinds that carry an executable agent_spec → run through the interpreter
+# Designer kinds that carry an executable skill_spec → run through the interpreter
 # (the ``ai_generated`` branch) when a spec is present, else they are honest noops.
 _SPEC_BACKED_KINDS: frozenset[str] = frozenset(
     {
@@ -84,8 +84,8 @@ def map_designer_kind(kind: str | None, *, has_spec: bool) -> str:
                                                             ``has_spec`` else ``noop``)
     """
     k = (kind or "").strip()
-    from services.runtime.ai.activity_graph import ACTIVITY_BY_ARCHETYPE
-    if k in ACTIVITY_BY_ARCHETYPE:
+    from services.runtime.ai.activity_graph import ACTIVITY_BY_SKILL_TYPE
+    if k in ACTIVITY_BY_SKILL_TYPE:
         return "activity"
     # SAFETY first: a gate/approval designer kind is routed by KIND, never by
     # spec-presence — so it always carries its policy/role/guard semantics.

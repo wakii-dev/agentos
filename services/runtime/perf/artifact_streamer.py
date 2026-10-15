@@ -11,7 +11,7 @@ so peak memory is ~the frame, not 2-3× it.
 Two writers share that path — :func:`stream_frame_to_csv` (utf-8-sig BOM so Excel
 auto-detects UTF-8) and :func:`stream_frame_to_xlsx` (a REAL openpyxl workbook) —
 each with the matching ``content_type``. Picking the writer by the output's
-filename extension is the caller's job (``specs/run_agent_spec_exec.py``).
+filename extension is the caller's job (``specs/run_skill_spec_exec.py``).
 
 Heavy imports (pandas, boto3) are function-local — safe to import anywhere.
 """
@@ -22,7 +22,7 @@ import os
 import tempfile
 from dataclasses import dataclass
 
-logger = logging.getLogger("agentops.perf.artifact_streamer")
+logger = logging.getLogger("agentos.perf.artifact_streamer")
 
 
 @dataclass(frozen=True)

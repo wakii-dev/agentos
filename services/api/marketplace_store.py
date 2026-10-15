@@ -1,7 +1,7 @@
 """Marketplace store — WS 4.2 + SoT-migration B3.
 
 Dual backend, mirroring ``services/runtime/domain_pack_review_store.py``:
-  - PostgreSQL-backed when ``AGENTOPS_DB_URL`` is a ``postgresql://`` URL
+  - PostgreSQL-backed when ``AGENTOS_DB_URL`` is a ``postgresql://`` URL
     (listings / installs / reviews survive pod restart; backs the tables created
     by ``services/runtime/migrations/marketplace.py``).
   - In-memory fallback for tests / dev (no DB required). The in-memory class
@@ -342,6 +342,6 @@ def get_store() -> MarketplaceStore | _PgMarketplaceStore:
 
 def reset_store() -> None:
     """Reset the store singleton (for tests). Drops the singleton so the next call
-    re-selects the backend from ``AGENTOPS_DB_URL``."""
+    re-selects the backend from ``AGENTOS_DB_URL``."""
     global _store
     _store = None

@@ -6,7 +6,7 @@ set -euo pipefail
 
 DRY_RUN=true
 ACTION="setup"
-PRIMARY_HOST="postgres-vn-primary.agentops.internal"
+PRIMARY_HOST="postgres-vn-primary.agentos.internal"
 PRIMARY_PORT=5432
 REPLICATOR_USER="replicator"
 
@@ -65,7 +65,7 @@ print_standby_setup() {
 --    pg_basebackup -h ${PRIMARY_HOST} -p ${PRIMARY_PORT} -U ${REPLICATOR_USER} -D /var/lib/postgresql/data -Fp -Xs -P -R
 -- 2. Verify standby.signal exists in data directory
 -- 3. Verify primary_conninfo in postgresql.auto.conf:
---    primary_conninfo = 'host=${PRIMARY_HOST} port=${PRIMARY_PORT} user=${REPLICATOR_USER} application_name=agentops-${region}'
+--    primary_conninfo = 'host=${PRIMARY_HOST} port=${PRIMARY_PORT} user=${REPLICATOR_USER} application_name=agentos-${region}'
 -- 4. Start PostgreSQL on standby
 EOF
 }
@@ -99,7 +99,7 @@ SELECT pg_is_in_recovery(), pg_last_wal_receive_lsn(), pg_last_wal_replay_lsn(),
 SQL
 }
 
-echo "=== AgentOps Postgres Streaming Replication ==="
+echo "=== AgentOS Postgres Streaming Replication ==="
 echo "Mode: $([ "$DRY_RUN" = true ] && echo 'DRY-RUN' || echo 'EXECUTE')"
 echo "Action: ${ACTION}"
 echo ""

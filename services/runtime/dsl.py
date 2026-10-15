@@ -1,7 +1,7 @@
 """Workflow DSL v1/v2 — pydantic models + loader.
 
 The DSL is JSON; see ``templates/finance.tax_reconciliation.v1.json``.
-v2 adds: capability, candidate_agents, depends_on per step.
+v2 adds: capability, candidate_workers, depends_on per step.
 """
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ class WorkflowStep(BaseModel):
     amount_expr: str | None = None
     # v2 fields
     capability: str | None = None
-    candidate_agents: list[str] | None = None
+    candidate_workers: list[str] | None = None
     depends_on: list[str] | None = None
     config: dict[str, Any] = Field(default_factory=dict)
     # governance_gate fields

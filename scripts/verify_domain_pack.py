@@ -13,7 +13,7 @@ shipped in this image and is its code half (VALID_ROLES) present? — and (b) th
 fail-closed post-apply verification of the DB SoT half.
 
 Exit codes: 0 = all checks pass; 1 = gaps (report printed); 2 = pack not found;
-3 = DB not configured (full mode needs a Postgres ``AGENTOPS_DB_URL`` — without
+3 = DB not configured (full mode needs a Postgres ``AGENTOS_DB_URL`` — without
 it the stores would silently fall back to in-code seed and every DB check would
 read as "missing", masking the real misconfiguration).
 """
@@ -35,14 +35,14 @@ def _check(checks: list[dict[str, Any]], name: str, ok: bool, detail: str = "") 
 
 def _require_db_backend() -> None:
     """Fail loud (exit 3) instead of letting the stores' fail-safe seed fallback
-    masquerade as a genuinely-unapplied pack when AGENTOPS_DB_URL is unset."""
+    masquerade as a genuinely-unapplied pack when AGENTOS_DB_URL is unset."""
     from services.api.config import get_db_url, is_test_mode
     from services.runtime._store_base import is_postgres_dsn
 
     if is_postgres_dsn(get_db_url()) or is_test_mode():
         return
     raise DbNotConfiguredError(
-        "full verification reads the DB SoT — set AGENTOPS_DB_URL to a "
+        "full verification reads the DB SoT — set AGENTOS_DB_URL to a "
         "postgresql:// URL (or run with --code-only for the image gate)")
 
 

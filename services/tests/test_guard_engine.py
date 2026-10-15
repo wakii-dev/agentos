@@ -65,7 +65,7 @@ def _guard_db():
 
     admin_dsn, base = _split_dsn(_PG_URL or "")
     worker = os.environ.get("PYTEST_XDIST_WORKER", "master")
-    dbname = f"agentops_test_guard_eng_{worker}_{uuid.uuid4().hex[:8]}"
+    dbname = f"agentos_test_guard_eng_{worker}_{uuid.uuid4().hex[:8]}"
     _create_db_with_retry(admin_dsn, dbname)
     conn = psycopg.connect(f"{base}/{dbname}", row_factory=dict_row)
     try:
@@ -205,7 +205,7 @@ def test_unattributed_block_fails_closed_to_unknown_and_metered(pg_conn, monkeyp
     """T-14 (B 2026-10-11): a well-formed ``block`` that names NO policy category is
     not attributable to any company rule, but a safety verdict is NEVER softened to
     allow — it fails CLOSED to ``("block", "unknown")`` and is counted
-    ``agentops_guard_errors_total{code="unattributed_block"}``. Because it is a
+    ``agentos_guard_errors_total{code="unattributed_block"}``. Because it is a
     block (non-allow), a REDACTED guard_event IS audited. This REPLACES the old
     unattributed⇒allow rule (removed per B) — pins the new behaviour so it cannot
     regress to the silent allow."""

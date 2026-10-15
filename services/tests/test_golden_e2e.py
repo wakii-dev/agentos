@@ -1,4 +1,4 @@
-"""Golden end-to-end fidelity suite (agent-fidelity spec, the verify gate).
+"""Golden end-to-end fidelity suite (skill-fidelity spec, the verify gate).
 
 This is the suite that proves the WHOLE capture->execute->verify->activate loop on
 several realistic, hand-authored requirement cases — not just the one An Khoa
@@ -10,7 +10,7 @@ input that violates the contract is NEVER silently passed.
 For each golden case (see ``fixtures/golden_cases.py``) the suite runs the full
 pipeline:
 
-1. CAPTURE   — ``generate_agent_specs(analysis, mock=True)`` (for ``analysis``
+1. CAPTURE   — ``generate_skill_specs(analysis, mock=True)`` (for ``analysis``
                cases) or use the hand-authored ``spec``; assert it validates and
                carries a deterministic, self-consistent ``code_hash``.
 2. VERIFY    — synthesize/attach fixture inputs, run the SAME interpreter via
@@ -34,13 +34,13 @@ import pandas as pd
 import pytest
 
 from services.runtime.ai.sample_data_generator import generate_spec_fixtures
-from services.runtime.ai.spec_generator import compute_spec_hash, generate_agent_specs
+from services.runtime.ai.spec_generator import compute_spec_hash, generate_skill_specs
 from services.runtime.ai.spec_workflow import build_workflow_definition
 from services.runtime.dsl import parse_workflow
 from services.runtime.executor import Executor
 from services.runtime.specs.interpreter import Interpreter
 from services.runtime.specs.trial import contract_trial_runner
-from services.runtime.specs.validator import validate_agent_spec
+from services.runtime.specs.validator import validate_skill_spec
 
 from services.tests.fixtures.golden_cases import GoldenCase, all_golden_cases
 
@@ -55,11 +55,11 @@ def _bare_executor() -> Executor:
 
 
 def _capture_spec(case: GoldenCase) -> dict:
-    """Run the CAPTURE end and return the single validated agent_spec."""
+    """Run the CAPTURE end and return the single validated skill_spec."""
     if case.kind == "analysis":
-        res = generate_agent_specs(case.analysis, case.team_proposal, mock=True)
+        res = generate_skill_specs(case.analysis, case.team_proposal, mock=True)
         assert res["ok"], f"{case.case_id}: capture rejected specs: {res.get('rejected')}"
-        specs = res["data"]["agent_specs"]
+        specs = res["data"]["skill_specs"]
         assert len(specs) == 1, f"{case.case_id}: expected exactly one spec, got {len(specs)}"
         return specs[0]
     assert case.spec is not None, f"{case.case_id}: spec case missing spec"
@@ -83,11 +83,11 @@ def _resolve_inputs(case: GoldenCase, spec: dict) -> dict:
         # Explicit dirty input for an analysis case the generator can't dirty enough.
         return case.analysis_inputs
     fixtures = generate_spec_fixtures(spec)
-    return fixtures[spec["agent_id"]]["inputs"]
+    return fixtures[spec["skill_id"]]["inputs"]
 
 
 def _primary_output(outputs: dict):
-    """The agent's terminal product (the single declared primary output)."""
+    """The skill's terminal product (the single declared primary output)."""
     assert outputs, "interpreter produced no declared outputs"
     return next(iter(outputs.values()))
 
@@ -97,7 +97,7 @@ def _run_trial(spec: dict, inputs: dict) -> dict:
 
 
 def _run_interpreter(spec: dict, inputs: dict):
-    return asyncio.run(Interpreter().run_agent_spec(spec, inputs))
+    return asyncio.run(Interpreter().run_skill_spec(spec, inputs))
 
 
 # ── per-case fixtures discovery ──────────────────────────────────────────────
@@ -116,7 +116,7 @@ def _case_id(case: GoldenCase) -> str:
 def test_capture_produces_valid_spec_with_deterministic_hash(case: GoldenCase):
     spec = _capture_spec(case)
 
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert result.ok, f"{case.case_id}: spec invalid: {[str(e) for e in result.errors]}"
 
     # The emitted spec's code_hash must reproduce from its own content (no
@@ -134,7 +134,7 @@ def test_capture_produces_valid_spec_with_deterministic_hash(case: GoldenCase):
         assert again["code_hash"] == spec["code_hash"], (
             f"{case.case_id}: re-capture produced a different hash"
         )
-        assert again["agent_id"] == spec["agent_id"]
+        assert again["skill_id"] == spec["skill_id"]
 
 
 # ── 2. VERIFY: contract trial status + per-criterion acceptance ──────────────
@@ -194,7 +194,7 @@ def test_execute_output_is_correct(case: GoldenCase):
 @pytest.mark.parametrize("case", _CASES, ids=_case_id)
 def test_activate_path_runs_same_spec(case: GoldenCase):
     spec = _capture_spec(case)
-    node_id = case.node_id or spec["agent_id"]
+    node_id = case.node_id or spec["skill_id"]
 
     graph = {"nodes": [{"id": node_id, "data": {"label": spec.get("name", node_id)}}], "edges": []}
     wf_def = build_workflow_definition(
@@ -267,12 +267,12 @@ def test_golden_suite_covers_all_six_operation_kinds():
 
 
 def test_fetch_only_spec_is_simulated_not_passed():
-    """A ``fetch``-only agent has no concrete data pre-activation; the trial must
+    """A ``fetch``-only skill has no concrete data pre-activation; the trial must
     report ``simulated`` ("Mô phỏng (dữ liệu mẫu)"), NEVER ``pass``."""
     spec = {
-        "agent_id": "an_lay",
+        "skill_id": "an_lay",
         "name": "An Lấy",
-        "archetype": "fetch",
+        "skill_type": "fetch",
         "mission": "Tải dữ liệu từ cổng CQT (chưa có dữ liệu trước kích hoạt).",
         "inputs": [{"name": "source", "type": "table", "source": "fetch"}],
         "outputs": [{"name": "fetched", "type": "table"}],
@@ -287,7 +287,7 @@ def test_fetch_only_spec_is_simulated_not_passed():
         "version": 1,
         "code_hash": "sha256:" + "0" * 64,
     }
-    assert validate_agent_spec(spec).ok, [str(e) for e in validate_agent_spec(spec).errors]
+    assert validate_skill_spec(spec).ok, [str(e) for e in validate_skill_spec(spec).errors]
     report = _run_trial(spec, {"source": pd.DataFrame()})
     assert report["status"] == "simulated", (
         f"fetch-only with no data must be 'simulated', got {report['status']!r}: "

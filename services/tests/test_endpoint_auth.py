@@ -72,8 +72,8 @@ class TestRunContributions:
         _assert_authed(client.get(self.PATH, headers=_bearer("admin.platform")).status_code)
 
 
-class TestRunAgentWork:
-    PATH = f"/runs/run_{uuid4().hex[:8]}/agent-work"
+class TestRunWorkerWork:
+    PATH = f"/runs/run_{uuid4().hex[:8]}/skill-work"
 
     def test_401_without_token(self, client: TestClient):
         assert client.get(self.PATH).status_code == 401
@@ -134,8 +134,8 @@ class TestRunAudit:
 # ── §2.2 — 3 current_principal-gated catalog endpoints ─────────────────────
 
 
-class TestAgentsCatalog:
-    PATH = "/agents"
+class TestWorkersCatalog:
+    PATH = "/workers"
 
     def test_401_without_token(self, client: TestClient):
         assert client.get(self.PATH).status_code == 401
@@ -146,8 +146,8 @@ class TestAgentsCatalog:
             assert r.status_code == 200, f"{user} → {r.status_code}: {r.text[:200]}"
 
 
-class TestSingleAgentCatalog:
-    PATH = f"/agents/agent_{uuid4().hex[:8]}"
+class TestSingleWorkerCatalog:
+    PATH = f"/workers/worker_{uuid4().hex[:8]}"
 
     def test_401_without_token(self, client: TestClient):
         assert client.get(self.PATH).status_code == 401
@@ -155,7 +155,7 @@ class TestSingleAgentCatalog:
     def test_200_or_404_for_any_authenticated(self, client: TestClient):
         for user in ("finance.lead", "finance.approver", "finance.auditor", "admin.platform"):
             r = client.get(self.PATH, headers=_bearer(user))
-            # Missing agent → 404 is acceptable; what matters: not 401/403.
+            # Missing worker → 404 is acceptable; what matters: not 401/403.
             assert r.status_code in (200, 404), f"{user} → {r.status_code}"
 
 
@@ -185,7 +185,7 @@ def internal_token() -> str:
 class TestInvocationProgress:
     @property
     def path(self) -> str:
-        return f"/internal/agent-invocations/inv_{uuid4().hex[:8]}/progress"
+        return f"/internal/worker-invocations/inv_{uuid4().hex[:8]}/progress"
 
     BODY = {"progress_pct": 50, "message": "halfway", "correlation_id": "c1"}
 
@@ -214,7 +214,7 @@ class TestInvocationProgress:
 class TestInvocationFinish:
     @property
     def path(self) -> str:
-        return f"/internal/agent-invocations/inv_{uuid4().hex[:8]}/finish"
+        return f"/internal/worker-invocations/inv_{uuid4().hex[:8]}/finish"
 
     BODY = {"output": {}, "evidence_refs": [], "correlation_id": "c1"}
 

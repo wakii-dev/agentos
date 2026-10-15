@@ -26,19 +26,19 @@ FRIENDLY_DEAD_END = (
 _MUST_HAND_ON = frozenset({"ingest", "transform"})
 
 
-def _category(archetype: str | None) -> str | None:
-    if not archetype:
+def _category(skill_type: str | None) -> str | None:
+    if not skill_type:
         return None  # unknown/untyped: never guess a defect
     try:
-        from services.runtime.agent_types import get_category
+        from services.runtime.skill_types import get_category
 
-        return get_category(archetype)
-    except Exception:  # noqa: BLE001 - an unregistered archetype is judged elsewhere
+        return get_category(skill_type)
+    except Exception:  # noqa: BLE001 - an unregistered skill_type is judged elsewhere
         return None
 
 
 def _spec(step: dict[str, Any]) -> dict[str, Any] | None:
-    spec = (step.get("config") or {}).get("agent_spec") if step.get("type") == "ai_generated" else None
+    spec = (step.get("config") or {}).get("skill_spec") if step.get("type") == "ai_generated" else None
     return spec if isinstance(spec, dict) else None
 
 
@@ -47,7 +47,7 @@ def dead_end_issues(steps: list[Any]) -> list[dict[str, Any]]:
     rows = [s for s in steps if isinstance(s, dict) and s.get("id")]
     if len(rows) < 2:
         return []
-    categories = {s["id"]: _category((_spec(s) or {}).get("archetype")) for s in rows}
+    categories = {s["id"]: _category((_spec(s) or {}).get("skill_type")) for s in rows}
     if "output" not in categories.values():
         return []  # no deliverable in this flow → nothing a branch could fail to reach
     depended_on = {d for s in rows for d in (s.get("depends_on") or [])}
@@ -61,7 +61,7 @@ def dead_end_issues(steps: list[Any]) -> list[dict[str, Any]]:
         issues.append({
             "code": CODE_DEAD_END_STEP, "severity": "error", "where": f"step:{step['id']}",
             "message": FRIENDLY_DEAD_END.format(step=step.get("title") or step["id"]),
-            "detail": f"step {step['id']!r} ({spec.get('archetype')}) has an upstream but no "
+            "detail": f"step {step['id']!r} ({spec.get('skill_type')}) has an upstream but no "
                       f"downstream step consumes it (dead-end — its result never reaches an output)",
         })
     return issues

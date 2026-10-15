@@ -270,8 +270,8 @@ def test_credential_is_stored_in_the_vault_and_never_echoed(client, monkeypatch)
         def put(self, key, value, **kw):
             puts.append({"key": key, "value": value, **kw})
 
-        def bind_agent(self, key, agent_id, **kw):
-            puts.append({"bind": key, "agent_id": agent_id})
+        def bind_worker(self, key, worker_id, **kw):
+            puts.append({"bind": key, "worker_id": worker_id})
 
     import services.runtime.session_vault as sv
 
@@ -287,7 +287,7 @@ def test_credential_is_stored_in_the_vault_and_never_echoed(client, monkeypatch)
     assert puts[0]["value"] == b"top-secret-value"
     assert puts[0]["tenant_id"] == TENANT
     # Bound to the sync service principal so only the sync path may read it.
-    assert puts[1]["agent_id"] == "kb-source-sync"
+    assert puts[1]["worker_id"] == "kb-source-sync"
 
     # The ref is now on the source and surfaces inside config.auth.
     detail = client.get(f"/kb/sources/{created['id']}", headers=_hdr(ADMIN)).json()

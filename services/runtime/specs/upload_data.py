@@ -10,7 +10,7 @@ OBJECT KEY / path (a ``str``), which flowed untouched through
 unreachable from the worker pod (its ``/tmp`` is a separate emptyDir from the API
 pod), so the run could never see the file at all.
 
-This module is that missing bridge for the upload path: given an ``agent_spec`` and
+This module is that missing bridge for the upload path: given an ``skill_spec`` and
 the run inputs, it materializes every declared ``source:"upload"`` input from its
 MinIO object key (or a local path in the single-process dev/test engine) into the
 ``DataFrame`` shape the operations expect, keeping shape by declared type:
@@ -29,7 +29,7 @@ import os
 from pathlib import PurePosixPath
 from typing import Any
 
-logger = logging.getLogger("agentops.specs.upload_data")
+logger = logging.getLogger("agentos.specs.upload_data")
 
 
 def _attach_upload_provenance(value: Any, ref: str):

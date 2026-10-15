@@ -1,7 +1,7 @@
 """KB answer cascade R → S → T0 → T1 → T2 (ADR-0048/0050/0054; spec T-5, R-06..R-08).
 
 A SYNC generator (the SSE route drives it with ``asyncio.to_thread``, exactly like
-``chat_agent``) yielding the SAME pinned event vocabulary::
+``chat_worker``) yielding the SAME pinned event vocabulary::
 
     {"event": "rewrite",   "data": {"standalone_question": str}}
     {"event": "delta",     "data": {"text": str}}
@@ -12,7 +12,7 @@ A SYNC generator (the SSE route drives it with ``asyncio.to_thread``, exactly li
                                     standalone_question, clarify_options}}
     {"event": "error",     "data": {"error": str, "message_vi": str}}
 
-Deliberately NOT a fork of the wizard's chat agent (D-7): the two share the
+Deliberately NOT a fork of the wizard's chat skill (D-7): the two share the
 cross-cutting tiers (``gateway.stream_unredact``, ``injection_defense``,
 ``TurnRedaction``, ``LLMService``) and nothing else — redaction and
 injection-defence are never re-implemented here.
@@ -94,7 +94,7 @@ from .kb_answer_frames import (
 )
 from .llm_service import LLMUnavailableError
 
-logger = logging.getLogger("agentops.runtime.ai.kb_answer")
+logger = logging.getLogger("agentos.runtime.ai.kb_answer")
 
 #: What hybrid retrieval returns after RRF; ``top_k`` is the per-leg candidate pool.
 RETRIEVAL_TOP_N = 5

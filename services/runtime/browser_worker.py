@@ -3,7 +3,7 @@
 Queue-driven Playwright worker that consumes ``browser.fetch`` jobs using
 SessionVault-managed cookies/state.
 
-Mode selection is controlled by ``AGENTOPS_BROWSER_MODE``:
+Mode selection is controlled by ``AGENTOS_BROWSER_MODE``:
 
 * ``mock`` (default in CI/tests): builds a deterministic stub
   :class:`EvidenceBundle` without launching a browser. Keeps the
@@ -48,7 +48,7 @@ class FetchJob:
     access_method: str | None = None  # 'browser_recording' | 'manual_steps'
     recording_id: str | None = None
     dynamic_params: dict | None = None
-    agent_id: str | None = None  # required for recording-replay session read (R-03)
+    worker_id: str | None = None  # required for recording-replay session read (R-03)
 
 
 @dataclass
@@ -56,7 +56,7 @@ class EvidenceBundle:
     """Structured evidence captured by a browser fetch.
 
     Artifact ids resolve via the ``/artifacts/{id}/download`` endpoint
-    (which proxies to MinIO when ``AGENTOPS_S3_ENDPOINT`` is configured).
+    (which proxies to MinIO when ``AGENTOS_S3_ENDPOINT`` is configured).
     For mock-mode runs the artifact ids are ``None`` but the inline
     snapshots are still populated for tests.
     """
@@ -81,7 +81,7 @@ class EvidenceBundle:
 
 
 class BrowserWorker:
-    """In-process worker invoked directly by :class:`FetchAgent`.
+    """In-process worker invoked directly by :class:`FetchWorker`.
 
     The ``store`` is optional; when provided, real-mode evidence is uploaded
     to MinIO and registered as run artifacts so ``GET /runs/{id}`` resolves
@@ -89,7 +89,7 @@ class BrowserWorker:
 
     Cross-process correlation: propagates correlation_id via WebSocket header
     on connection, attaches to all log/span emissions. On finish, POSTs to
-    /api/internal/agent-invocations/{invocation_id}/finish.
+    /api/internal/worker-invocations/{invocation_id}/finish.
     """
 
     def __init__(self, vault, store=None, correlation_id: str | None = None) -> None:
@@ -120,16 +120,16 @@ class BrowserWorker:
     async def _handle(self, job: FetchJob) -> dict[str, Any]:
         correlation_id = job.task_id or job.job_id
 
-        # Recording-based replay path (R-03 cutover): a taught agent reads its
+        # Recording-based replay path (R-03 cutover): a taught worker reads its
         # bound login session through the authenticated API endpoint (service
-        # principal), NOT the vault directly. The agent↔session binding is the
+        # principal), NOT the vault directly. The worker↔session binding is the
         # authority. (Real-mode tax-reconciliation still reads the vault
         # directly — that cutover is tracked separately.)
         if job.access_method == "browser_recording" and job.recording_id:
             if self.store is None:
                 return {"job_id": job.job_id, "ok": False, "error": "recording mode requires store"}
-            if not job.agent_id:
-                return {"job_id": job.job_id, "ok": False, "error": "recording replay requires agent_id", "mode": "recording"}
+            if not job.worker_id:
+                return {"job_id": job.job_id, "ok": False, "error": "recording replay requires worker_id", "mode": "recording"}
             from .runtime_session_client import fetch_session, RuntimeSessionError
             try:
                 # Stage 3I: job.tenant_id is the run's chain — selects the
@@ -139,7 +139,7 @@ class BrowserWorker:
                 # memory pressure, surfaced as a ConnectTimeout (Mode-B replay fails).
                 # Mirrors the live_fetch activity's proven pattern.
                 payload = await asyncio.to_thread(
-                    fetch_session, job.auth_key, job.agent_id, job.tenant_id)
+                    fetch_session, job.auth_key, job.worker_id, job.tenant_id)
                 # Prefer the endpoint's already-normalized {cookies,origins}; fall
                 # back to the raw session payload (top-level cookies for the
                 # standard capture() shape).
@@ -151,7 +151,7 @@ class BrowserWorker:
             except Exception as exc:
                 # Network/Keycloak/config failure (httpx errors, missing secret):
                 # do NOT let a raw exception escape _handle — synchronous callers
-                # (FetchAgent.fetch_invoice) have no surrounding handler and would
+                # (FetchWorker.fetch_invoice) have no surrounding handler and would
                 # surface an opaque 500. Map to a clean job error for alerting.
                 logger.exception("runtime session fetch errored (%s): %s", job.job_id, exc)
                 return {"job_id": job.job_id, "ok": False, "mode": "recording",
@@ -212,7 +212,7 @@ class BrowserWorker:
             import urllib.request
             import urllib.error
 
-            url = f"{self._api_base}/api/internal/agent-invocations/{invocation_id}/progress"
+            url = f"{self._api_base}/api/internal/worker-invocations/{invocation_id}/progress"
             data = json.dumps(progress).encode()
             req = urllib.request.Request(
                 url, data=data, method="POST",
@@ -235,7 +235,7 @@ class BrowserWorker:
         try:
             import urllib.request
 
-            url = f"{self._api_base}/api/internal/agent-invocations/{invocation_id}/finish"
+            url = f"{self._api_base}/api/internal/worker-invocations/{invocation_id}/finish"
             data = json.dumps({
                 "output": output,
                 "evidence_refs": evidence_refs or [],
@@ -274,13 +274,13 @@ class BrowserWorker:
         # the replay (it lands on the login page → first post-login selector fails).
         storage_state = extract_storage_state(payload)
 
-        # Load recording from DB — scope by agent_id so a recording can only be
-        # replayed by the agent it was taught for (the session was already gated
-        # by the agent↔session binding; the steps must match the same agent).
+        # Load recording from DB — scope by skill_id: a recording may only be replayed by
+        # the skill it was taught for (``skill_recordings.skill_id``; the session was already
+        # gated by the binding). ``job.worker_id`` carries that id (1 value, 2 roles in v2).
         with self.store._conn() as c:
             row = self.store._fetchone(
-                c, "SELECT recorded_steps, session_phase_end FROM agent_recordings WHERE id=%s AND agent_id=%s",
-                (job.recording_id, job.agent_id))
+                c, "SELECT recorded_steps, session_phase_end FROM skill_recordings WHERE id=%s AND skill_id=%s",
+                (job.recording_id, job.worker_id))
         if not row:
             raise RuntimeError(f"Recording {job.recording_id} not found")
         rowd = dict(row)
@@ -298,7 +298,7 @@ class BrowserWorker:
             # browser-record-multiuser-isolation, T-7) — replay Chromium runs on the
             # pool instead of crammed into the Temporal worker pod (N concurrent runs
             # no longer fight for one pod's memory). Stays ACTIVITY-side (this is
-            # inside run_agent_spec), so Temporal determinism is untouched (R-10).
+            # inside run_skill_spec), so Temporal determinism is untouched (R-10).
             # Fail-safe: a pool-connect failure falls back to an in-process launch.
             from .browser_pool_client import acquire_browser
             browser, _pooled = await acquire_browser(p)
@@ -494,7 +494,7 @@ class BrowserWorker:
 # even when tini is not literally PID1 (the `sh -c` wrapper may keep PID1).
 # See docs/specs/browser-worker-deploy-codeside-fix.html.
 
-# Fail-safe literals — must match infra/helm/agentops-worker values.yaml
+# Fail-safe literals — must match infra/helm/agentos-worker values.yaml
 # (browserWorker.serverPort / maxClients). Used only if the settings import below
 # fails, so the pool still serves on a config hiccup at boot.
 _DEFAULT_POOL_PORT = 9333
@@ -560,7 +560,7 @@ async def main() -> None:  # pragma: no cover - retired in-process consumer
     from pathlib import Path
     from .session_vault import SessionVault
 
-    vault = SessionVault(Path("/var/lib/agentops/session-vault"))
+    vault = SessionVault(Path("/var/lib/agentos/session-vault"))
     await BrowserWorker(vault).run_forever()
 
 

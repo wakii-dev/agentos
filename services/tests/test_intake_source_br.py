@@ -19,7 +19,7 @@ TENANT = "fptshop"
 
 
 def _spec_of(step: dict) -> dict:
-    return (step.get("config") or {}).get("agent_spec") or {}
+    return (step.get("config") or {}).get("skill_spec") or {}
 
 
 def _filter_intake() -> dict:

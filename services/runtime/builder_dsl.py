@@ -1,6 +1,6 @@
 """Workflow Builder DSL validator + dry-run engine (T5 — Sprint 14).
 
-This module owns the **single source of truth** for the AgentOps workflow DSL:
+This module owns the **single source of truth** for the AgentOS workflow DSL:
 
 1. Schema loading — reads ``templates/_schema/workflow-dsl.v1.json`` once at
    import time and constructs a ``Draft202012Validator``. The schema itself is

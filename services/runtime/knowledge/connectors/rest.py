@@ -11,7 +11,7 @@ Reuse, not reinvention (the repo already had all of this):
   once, connect to that IP, keep ``Host`` + TLS SNI ⇒ no DNS-rebinding window), a
   hard streamed byte cap, redirects refused.
 * **internal endpoints** — a QMS behind Kong does not resolve publicly, so a host
-  the OPERATOR allowlisted (``AGENTOPS_KB_CONNECTOR_TRUSTED_HOSTS``) may use plain
+  the OPERATOR allowlisted (``AGENTOS_KB_CONNECTOR_TRUSTED_HOSTS``) may use plain
   http and a private address (``policy.trusted_hosts`` →
   ``api_fetch.ssrf_check_internal_url``). Loopback / link-local (cloud metadata) /
   reserved / multicast stay blocked for every host. Empty allowlist by default.
@@ -36,7 +36,7 @@ from urllib.parse import urljoin, urlsplit
 from .base import ConnectorError, SourceRecord
 from ..sync_runner import MAX_LISTED_RECORDS as _MAX_LISTED_RECORDS
 
-logger = logging.getLogger("agentops.kb.connector.rest")
+logger = logging.getLogger("agentos.kb.connector.rest")
 
 #: Hard ceiling on records materialised from ONE sync run. Imported from the sync
 #: runner so the cap and the "was this listing truncated?" test that drives

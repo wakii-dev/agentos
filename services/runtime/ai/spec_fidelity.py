@@ -1,16 +1,16 @@
-"""Detailed-op fidelity carry for a synthesized agent_spec chain (PROD FIX —
+"""Detailed-op fidelity carry for a synthesized skill_spec chain (PROD FIX —
 golden_e2e silent-green regression).
 
 Background — why this exists
 ----------------------------
-Commit 8d89a19 routed transform/upload/mapping agents through
+Commit 8d89a19 routed transform/upload/mapping skills through
 ``operation_synthesizer.synthesize_operations`` (the right call: assigning the
-WHOLE-team ``analysis.detailed_operations`` chain to a SINGLE scoped agent both
+WHOLE-team ``analysis.detailed_operations`` chain to a SINGLE scoped skill both
 mis-scopes it AND fails ``operation_kinds`` validation — its free-form
 ``params_sketch`` carries a fetch source as a human label, a merge key as a string,
 a report format ``"Excel (.xlsx)"``, a cast rule without ``to_type``, an ``apply_to``
-key, etc. — so those agents previously got NO spec, the "Tạo lại đặc tả" silent
-no-op). But the synthesized GENERIC chain DROPS the fidelity those agents' OWN
+key, etc. — so those skills previously got NO spec, the "Tạo lại đặc tả" silent
+no-op). But the synthesized GENERIC chain DROPS the fidelity those skills' OWN
 detailed ops carry — the merge ``expected_parts``/``on_missing_part``/``dedupe_key``
 and the transform drop-row predicate / ``cast`` ``to_type`` — so a dirty input is
 silent-greened (``test_golden_e2e`` cases a_merge_six_dedupe_clean /
@@ -21,12 +21,12 @@ What this does (approved direction A)
 -------------------------------------
 ``carry_detailed_fidelity`` restores the fidelity WITHOUT re-breaking scoping: it
 KEEPS the synthesized chain's single-source-scoped SHAPE and only overlays the
-SCHEMA-VALID fidelity params from the agent's matching detailed ops — the first
+SCHEMA-VALID fidelity params from the skill's matching detailed ops — the first
 detailed ``merge`` onto the synthesized merge op, and the detailed ``transform``
 rules onto the synthesized transform sub-chain. Anything non-canonical (the free-form
 analyzer sketch that fails ``operation_kinds``) is dropped by the canonical
 extractors, and the enriched chain is RE-VALIDATED: a chain that would not validate
-is discarded in favour of the safe synthesized one, so a scoped agent's spec can
+is discarded in favour of the safe synthesized one, so a scoped skill's spec can
 never regress to *rejected* (the bug 8d89a19 fixed). Pure + deterministic; no I/O.
 """
 
@@ -35,7 +35,7 @@ from __future__ import annotations
 import copy
 from typing import Any
 
-from services.runtime.specs.validator import validate_agent_spec
+from services.runtime.specs.validator import validate_skill_spec
 
 # Enum/shape vocabularies mirrored from operation_kinds.schema.json so the overlay
 # can only ever ADD params that keep params_merge / params_transform valid.
@@ -120,7 +120,7 @@ def _is_canonical_rule(rule: Any) -> bool:
 
 
 def _canonical_transform_rules(detailed: list[dict]) -> list[dict]:
-    """All canonical transform rules across the agent's detailed transform ops, in
+    """All canonical transform rules across the skill's detailed transform ops, in
     order — the fidelity (drop-row predicates, ``cast`` ``to_type``, ``rename`` map,
     ``dedupe`` key) to overlay onto the synthesized transform sub-chain.
     """
@@ -138,17 +138,17 @@ def _probe_valid(ops: list[dict], inputs: list[dict], outputs: list[dict]) -> bo
     """Validate a candidate op chain via a throwaway probe spec (same gate the
     synthesizer uses) — fail-closed: an empty/invalid chain is never accepted."""
     spec = {
-        "agent_id": "probe", "name": "probe", "archetype": "transform", "version": 1,
+        "skill_id": "probe", "name": "probe", "skill_type": "transform", "version": 1,
         "inputs": inputs or [{"name": "input", "type": "table"}],
         "outputs": outputs or [{"name": "out", "type": "table"}],
         "operations": ops,
     }
-    return bool(ops) and validate_agent_spec(spec).ok
+    return bool(ops) and validate_skill_spec(spec).ok
 
 
 def carry_detailed_fidelity(ops: list[dict], detailed: list[dict],
                             inputs: list[dict], outputs: list[dict]) -> list[dict]:
-    """Overlay an agent's OWN detailed-op fidelity onto its SYNTHESIZED scoped chain.
+    """Overlay a skill's OWN detailed-op fidelity onto its SYNTHESIZED scoped chain.
 
     Overlays the first detailed ``merge``'s canonical params onto the synthesized
     merge op, and replaces the synthesized transform sub-chain (the generic
@@ -193,7 +193,7 @@ def carry_detailed_fidelity(ops: list[dict], detailed: list[dict],
     if enriched == ops:
         return ops
     # Never ship an invalid chain: if the overlay broke validity (a non-canonical
-    # sketch slipped through), keep the synthesized scaffold the scoped agent relies on.
+    # sketch slipped through), keep the synthesized scaffold the scoped skill relies on.
     return enriched if _probe_valid(enriched, inputs, outputs) else ops
 
 

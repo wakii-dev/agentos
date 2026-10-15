@@ -1,13 +1,13 @@
 """``llm_generate`` operation — the pure-LLM boundary (spec R-07, W4 T-4.1).
 
-This is the foundation brick for every *pure-LLM* agent (An Tóm Lược / summarize,
+This is the foundation brick for every *pure-LLM* worker (An Tóm Lược / summarize,
 An Trích Xuất / extract, An Phân Loại / classify and the waves after them): a
 parameterized step that sends a prompt through the **existing** LLM gateway
 (:class:`services.runtime.ai.llm_service.LLMService`) and returns the generated
 text. It is NOT a new client — it reuses the one centralised door so cost,
 redaction, breaker, retry and audit all stay in one place.
 
-Three properties make it safe to run inside the deterministic agent interpreter:
+Three properties make it safe to run inside the deterministic worker interpreter:
 
 * ``${ref}`` substitution — the ``prompt`` / ``system_prompt`` templates are
   resolved against the run blackboard (declared inputs + every upstream op's

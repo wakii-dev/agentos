@@ -265,17 +265,17 @@ def test_unknown_additive_field_inside_transform_does_not_break():
     assert validate_intake(d) == []
 
 
-# ── R-01 mechanical gate — forbidden composer keys (never a graph/agents) ───
+# ── R-01 mechanical gate — forbidden composer keys (never a graph/workers) ───
 
 
 def test_top_level_composer_keys_are_rejected():
     # additionalProperties is permissive, but the COMPOSER vocabulary is reserved:
-    # an intake smuggling agents/edges/graph must fail loud (R-01), not validate.
+    # an intake smuggling skills/edges/graph must fail loud (R-01), not validate.
     d = example()
-    d["agents"] = [{"id": "a1", "type": "fetch"}]
+    d["skills"] = [{"id": "a1", "type": "fetch"}]
     d["edges"] = [["a1", "a2"]]
     errs = validate_intake(d)
-    assert any(e.startswith("agents:") and "forbidden composer key" in e for e in errs)
+    assert any(e.startswith("skills:") and "forbidden composer key" in e for e in errs)
     assert any(e.startswith("edges:") and "forbidden composer key" in e for e in errs)
 
 

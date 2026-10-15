@@ -7,7 +7,7 @@
   Design: docs/specs/db-migration-on-deploy.html.
 
   NOTE on `pre-install` ordering: this hook references `{release}-secret` (carries
-  AGENTOPS_DB_URL). On `pre-upgrade` that Secret already exists from the prior
+  AGENTOS_DB_URL). On `pre-upgrade` that Secret already exists from the prior
   release, so `secretRef` resolves — this is the recurring deploy case the spec
   targets (a drifted EXISTING DB). On a truly FIRST-EVER `pre-install`, the Secret
   is a normal (non-hook) manifest applied AFTER hooks, and in prod it is populated

@@ -37,7 +37,7 @@ class SourceSampleResolutionError(ValueError):
 @dataclass(frozen=True)
 class SourceContract:
     name: str
-    agent_id: str
+    skill_id: str
     kind: str
     content_kind: str
     input_name: str | None
@@ -247,7 +247,7 @@ def bind_persisted_samples(bundle: SourceSampleBundle, definition: dict) -> Boun
         if name in bundle.source_values:
             matches = [
                 (step, inp) for step in steps
-                for inp in ((step.get("config") or {}).get("agent_spec") or {}).get("inputs") or []
+                for inp in ((step.get("config") or {}).get("skill_spec") or {}).get("inputs") or []
                 if isinstance(inp, dict) and inp.get("name") == contract.input_name
             ]
             if not matches:
@@ -265,9 +265,9 @@ def bind_persisted_samples(bundle: SourceSampleBundle, definition: dict) -> Boun
         if contract.kind in {"portal", "api"}:
             matches = [
                 step for step in steps
-                if str(step.get("id") or "") == contract.agent_id
+                if str(step.get("id") or "") == contract.skill_id
                 and any(isinstance(out, dict) and out.get("name") == contract.output_name
-                       for out in (((step.get("config") or {}).get("agent_spec") or {}).get("outputs") or []))
+                       for out in (((step.get("config") or {}).get("skill_spec") or {}).get("outputs") or []))
             ]
             if not matches:
                 raise SourceSampleResolutionError("MISSING_SOURCE_BINDING", name)
@@ -278,7 +278,7 @@ def bind_persisted_samples(bundle: SourceSampleBundle, definition: dict) -> Boun
             continue
         matches = [
             (step, inp) for step in steps
-            for inp in ((step.get("config") or {}).get("agent_spec") or {}).get("inputs") or []
+            for inp in ((step.get("config") or {}).get("skill_spec") or {}).get("inputs") or []
             if isinstance(inp, dict) and inp.get("source") == "upload"
             and inp.get("name") == contract.input_name
         ]

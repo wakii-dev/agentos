@@ -14,7 +14,7 @@ _SYSTEM_PROMPT = (
     "from .docx/.pdf or typed by the user), EXTRACT a structured intake by calling "
     "the submit_intake tool. Fill ONLY the fields of that tool's schema.\n\n"
     "HARD CONSTRAINTS (do not violate):\n"
-    "- You are an EXTRACTOR, not a composer. Do NOT design a workflow, agents, "
+    "- You are an EXTRACTOR, not a composer. Do NOT design a workflow, skills, "
     "edges, a graph, or an execution plan. Emit ONLY the intake schema.\n"
     "- Use the intake transform VERBS exactly: join, group, filter, normalize, derive, "
     "pivot, unpivot, reconcile, merge. Do NOT invent run-time op kinds — the mapper translates "

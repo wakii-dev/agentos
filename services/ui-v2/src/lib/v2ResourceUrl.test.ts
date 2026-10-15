@@ -3,15 +3,15 @@ import { requireV2Path, safeV2DownloadUrl, v2DownloadUrl, v2WebSocketUrl } from 
 
 describe("Portal v2 resource URLs", () => {
   it("accepts relative BFF paths and preserves download query", () => {
-    expect(requireV2Path("/v2/setup/agents/a/stream?ticket=x")).toBe("/v2/setup/agents/a/stream?ticket=x");
-    expect(v2DownloadUrl("/v2/setup/agents/a/file?key=x", "secret"))
-      .toBe("/api/v2/setup/agents/a/file?key=x&t=secret");
+    expect(requireV2Path("/v2/setup/skills/a/stream?ticket=x")).toBe("/v2/setup/skills/a/stream?ticket=x");
+    expect(v2DownloadUrl("/v2/setup/skills/a/file?key=x", "secret"))
+      .toBe("/api/v2/setup/skills/a/file?key=x&t=secret");
     expect(v2WebSocketUrl("/v2/sessions/s/browser?ticket=x"))
       .toMatch(/^ws:\/\/[^/]+\/api\/v2\/sessions\/s\/browser\?ticket=x$/);
   });
 
   it.each([
-    "/v1/agents/a/stream",
+    "/skills/a/stream",
     "/runs/1",
     "ws://localhost:8000/api/v2/sessions/1/browser",
     "https://example.com/v2/file",

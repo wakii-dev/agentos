@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-logger = logging.getLogger("agentops.self_healing.runbook_executor")
+logger = logging.getLogger("agentos.self_healing.runbook_executor")
 
 _AUTO_MARKER = re.compile(r"<!--\s*auto\s*-->")
 _CODE_BLOCK = re.compile(r"```(?:bash|sh)?\n(.*?)```", re.DOTALL)

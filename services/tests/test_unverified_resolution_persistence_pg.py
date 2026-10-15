@@ -16,7 +16,7 @@ pytestmark = pytest.mark.skipif(not _PG_URL, reason="AGENTOPS_TEST_PG_URL not se
 def pg_db():
     from psycopg.rows import dict_row
     head, _, _ = _PG_URL.rpartition("/")
-    name = f"agentops_er3_{uuid.uuid4().hex[:12]}"
+    name = f"agentos_er3_{uuid.uuid4().hex[:12]}"
     admin = psycopg.connect(f"{head}/postgres", autocommit=True)
     admin.execute(f'CREATE DATABASE "{name}"')
     admin.close()

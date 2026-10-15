@@ -1,4 +1,4 @@
-# Keycloak — AgentOps realm, roles & clients
+# Keycloak — AgentOS realm, roles & clients
 
 Two artifacts, **one source of truth** for the realm roles / groups / clients /
 mappers. The role catalog spans the `finance.* / hr.* / legal.* / ecommerce.*`
@@ -15,7 +15,7 @@ Spec: `docs/specs/keycloak-realm-rbac-bootstrap.html`.
 | Artifact | Where | Users | Secrets |
 | --- | --- | --- | --- |
 | `realm-export.json` (local realm `ho-agentops`) | kind via `--import-realm` | dev users (`demo` password) | committed local-only (rotate) |
-| `agentops-realm.template.json` (prod) | company Keycloak via `provision-keycloak.sh` | **none** | `${...}` placeholders, CI-injected |
+| `agentos-realm.template.json` (prod) | company Keycloak via `provision-keycloak.sh` | **none** | `${...}` placeholders, CI-injected |
 
 ---
 
@@ -33,7 +33,7 @@ secrets if they ever leave the dev environment.
 
 These accounts exist **so automated + manual E2E can exercise every permission
 tier through the ROPC login (`POST /api/auth/login`) without enabling
-`AGENTOPS_DEV_AUTH`** (dev-auth in a prod-like cluster is a P0 security finding).
+`AGENTOS_DEV_AUTH`** (dev-auth in a prod-like cluster is a P0 security finding).
 All are committed in `realm-export.json` and imported on a fresh cluster build.
 
 | Username | Password | Tenant (`chain`) | Realm roles | Why it exists (which capability it unlocks for tests) |
@@ -51,7 +51,7 @@ Notes / gotchas (learned 2026-09-14, TD-0174):
   treats a user missing them as *"Account is not fully set up"* → ROPC login fails
   with `invalid_grant`. Every seeded user MUST carry both.
 - **`chain` attribute is the tenant boundary.** It maps to the token `chain` claim
-  (client `agentops-web` → mapper `chain-tenant`); a user with no `chain` is
+  (client `agentos-web` → mapper `chain-tenant`); a user with no `chain` is
   rejected by `tenant_of()` (403 `NO_TENANT`). The realm sets
   `unmanagedAttributePolicy: ENABLED` so `chain` is writable.
 - **For ER-3 `202` answers E2E**, use `finance.approver` (fptshop): it has
@@ -60,13 +60,13 @@ Notes / gotchas (learned 2026-09-14, TD-0174):
   (import only runs on first boot). If a seeded account 401s, the running realm is
   stale — re-import the realm (recreate the Keycloak pod / PVC) OR recreate the
   users via the Keycloak admin API to match this file. Do NOT paper over it with
-  `AGENTOPS_DEV_AUTH=1`.
+  `AGENTOS_DEV_AUTH=1`.
 
 ## (b) Prod — company CI
 
 The company already runs Keycloak. We never ship dev users or committed secrets
 to prod. Instead, CI runs `provision-keycloak.sh`, which renders
-`agentops-realm.template.json` with env-provided values and provisions the realm
+`agentos-realm.template.json` with env-provided values and provisions the realm
 **idempotently** into the company's existing Keycloak.
 
 ### Provisioning flow (`provision-keycloak.sh`)
@@ -90,9 +90,33 @@ any HTTP ≥ 400 aborts; secrets/tokens are never echoed.
    template at rest).
 6. **Verify** — assert every realm role in the rendered template is present
    (the expected set is derived from the template at verify time — no
-   hand-maintained list to drift), `agentops-web` + `agentops-api`, and the
-   `agentops-web` `chain` attribute mapper + `agentops-api` audience mapper
+   hand-maintained list to drift), `agentos-web` + `agentos-api`, the
+   `agentos-web` `chain` attribute mapper + `agentos-api` audience mapper, and
+   the `worker_id` claim mapper on every runtime client
    exist. Exit non-zero on any gap. Prints a counts-only success summary.
+
+### `worker_id` claim (AgentOS, new)
+
+`worker_id` identifies the **digital worker** (`workers.worker_id`) behind a
+service token. v2 had **no** `agent_id` mapper at all — the claim was only read
+opportunistically by the API — so in AgentOS this is a NEW protocol mapper
+(SDD ch.2.4 / B-P1-05), declared in the realm template as `worker-id`
+(`oidc-usermodel-attribute-mapper`, user attribute `worker_id` → claim
+`worker_id`, access token only).
+
+Two deliberate constraints:
+
+- **Runtime clients only.** It is declared on `agentos-runtime*` and NOT on
+  `agentos-web`, because `services/api/auth.py::_principal_kind` classifies any
+  token carrying this claim as a **service** principal — putting it on the human
+  web client would silently reclassify logged-in users.
+- **User attribute, not hardcoded.** A runtime service-account user without the
+  `worker_id` attribute yields **no** claim, so behaviour is identical to today
+  until a worker-scoped runtime identity is provisioned.
+
+`upsert_clients` sends `protocolMappers` only when it **creates** a client, so a
+realm that predates this mapper will not gain it on re-run; the verify step above
+is what surfaces that (fail-closed) instead of issuing identity-less tokens.
 
 ### CI job — `keycloak-provision`
 
@@ -107,24 +131,24 @@ protected**; values live ONLY in CI, never in the repo):
 | `KC_URL` | `https://keycloak.company.com` (no trailing slash) |
 | `KC_ADMIN_USER` | admin-cli user with `manage-realm` / `manage-clients` |
 | `KC_ADMIN_PASSWORD` | admin-cli password (masked) |
-| `KC_REALM` | target realm name, e.g. `agentops` |
-| `WEB_ORIGIN` | SPA origin, e.g. `https://agentops.company.com` |
+| `KC_REALM` | target realm name, e.g. `agentos` |
+| `WEB_ORIGIN` | SPA origin, e.g. `https://agentos.company.com` |
 | `KC_FRONTEND_URL` | Keycloak frontend URL for this realm |
-| `RUNTIME_SECRET` | `agentops-runtime` confidential secret (masked) |
-| `RUNTIME_FPTSHOP_SECRET` | `agentops-runtime-fptshop` secret (masked) |
-| `RUNTIME_LONGCHAU_SECRET` | `agentops-runtime-long_chau` secret (masked) |
+| `RUNTIME_SECRET` | `agentos-runtime` confidential secret (masked) |
+| `RUNTIME_FPTSHOP_SECRET` | `agentos-runtime-fptshop` secret (masked) |
+| `RUNTIME_LONGCHAU_SECRET` | `agentos-runtime-long_chau` secret (masked) |
 
 ### App wiring (per-env)
 
 The API reads (`services/api/config.py`):
 
-- `AGENTOPS_KEYCLOAK_ISSUER` = `$KC_URL/realms/$KC_REALM`
-- `AGENTOPS_KEYCLOAK_JWKS_URL` = `…/protocol/openid-connect/certs`
-- `AGENTOPS_KEYCLOAK_AUDIENCE` = `agentops-api`
+- `AGENTOS_KEYCLOAK_ISSUER` = `$KC_URL/realms/$KC_REALM`
+- `AGENTOS_KEYCLOAK_JWKS_URL` = `…/protocol/openid-connect/certs`
+- `AGENTOS_KEYCLOAK_AUDIENCE` = `agentos-api`
 
 Per-env Helm overlays (`infra/helm/values-*.yaml`,
 `infra/helm/regions/values-*.yaml`) carry these as **placeholder** URLs
-(`https://<company-keycloak>/realms/agentops`) that CI overrides per environment.
+(`https://<company-keycloak>/realms/agentos`) that CI overrides per environment.
 They are non-secret identifiers, not credentials.
 
 ---
@@ -151,7 +175,7 @@ No per-user config ships in this repo.
 
 ## Security posture
 
-- **Prod web client** (`agentops-web`) keeps `directAccessGrantsEnabled: true`
+- **Prod web client** (`agentos-web`) keeps `directAccessGrantsEnabled: true`
   with PKCE `S256` configured. The app's `/auth/login` (active when
   `DEV_AUTH=false`) issues tokens via the password (ROPC) grant against this
   client — there is no authorization-code/PKCE redirect flow in the SPA, so

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ho-agentops/dsl/v1.json",
+  "$schema": "https://ho-agentos/dsl/v1.json",
   "id": "finance.tax_reconciliation.v1",
   "name": "Finance Tax Reconciliation",
   "description": "Reconcile internal BI sales vs CQT (tax authority) e-invoices. Produces DS_HD_Lech, HD_CQT_Loi, HD_BCBH_Loi.",

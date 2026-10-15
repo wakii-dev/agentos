@@ -18,7 +18,7 @@ def _definition(mode: str) -> dict:
     return {
         "steps": [
             {
-                "id": "source", "config": {"agent_spec": {"operations": [{
+                "id": "source", "config": {"skill_spec": {"operations": [{
                     "kind": "fetch",
                     "params": {"source": "recording", "recording_id": "rec-1"},
                 }]}},

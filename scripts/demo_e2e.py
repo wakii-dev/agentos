@@ -1,7 +1,7 @@
 """End-to-end demo driver: exercises the 6 Acceptance Criteria against the live stack.
 
 Login goes through Keycloak (Direct Access Grants), then all API calls hit the
-deployed FastAPI via the agentops ingress. Run after `infra/helm/bootstrap/install-all.sh`.
+deployed FastAPI via the agentos ingress. Run after `infra/helm/bootstrap/install-all.sh`.
 """
 from __future__ import annotations
 
@@ -32,8 +32,8 @@ def parse_args() -> argparse.Namespace:
                    help="Keycloak base URL (default: http://127.0.0.1 for local kind ingress)")
     p.add_argument("--keycloak-host-header", default=None,
                    help="Optional Host header for Keycloak ingress routing")
-    p.add_argument("--realm", default="ho-agentops")
-    p.add_argument("--client-id", default="agentops-web")
+    p.add_argument("--realm", default="ho-agentos")
+    p.add_argument("--client-id", default="agentos-web")
     p.add_argument("--username", default="finance.lead")
     p.add_argument("--password", default="demo")
     p.add_argument("--approver-username", default="finance.approver")

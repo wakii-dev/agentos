@@ -1,6 +1,6 @@
 """Re-embed every KB vector with the currently configured embedding model (T-2).
 
-Run after switching ``AGENTOPS_EMBEDDING_MODEL`` / revision / dim, or after the
+Run after switching ``AGENTOS_EMBEDDING_MODEL`` / revision / dim, or after the
 query/passage prefix contract changes. Three tables carry KB vectors and each has
 its OWN prefix contract — they must be rebuilt with the same ``kind`` the live
 write path uses, or every similarity score is silently depressed:
@@ -123,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
 
     dsn = get_db_url()
     if not dsn.startswith(("postgresql://", "postgres://")):
-        print("ERROR: AGENTOPS_DB_URL is not a postgresql:// DSN", file=sys.stderr)
+        print("ERROR: AGENTOS_DB_URL is not a postgresql:// DSN", file=sys.stderr)
         return 2
     tables = [_BY_NAME[n] for n in args.table] if args.table else list(TABLES)
     with psycopg.connect(dsn, row_factory=dict_row) as conn:

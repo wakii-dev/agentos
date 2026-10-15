@@ -1,0 +1,1571 @@
+openapi: 3.1.1
+
+# ─────────────────────────────────────────────────────────────────────────────
+# AgentOS core HTTP contract — SOURCE OF TRUTH (T-34 / R-38 / ADR-0067).
+#
+# This file is the contract; the Python routes are written against it, and the
+# TypeScript / Python clients in contracts/generated/ are MACHINE-GENERATED from
+# it (`make contracts-gen`). `make contracts-check` fails when code and contract
+# drift apart. Never hand-edit a generated client.
+#
+# Scope of THIS stage (0a): shape only — the six new resource families
+# (/workers, /skills, /runs, /devices, /issues, /catalog). Route implementation
+# lands in later stages (T-2, T-6, …). Other families already named in the SDD
+# (/workflows, /upgrade-proposals, /skill-types, /workforce/org-chart) are
+# deliberately NOT here yet: they are owned by their own tasks and get added to
+# this same file when those tasks run.
+#
+# Naming rules encoded here (spec D-4b, decisions 2026-10-14 §2):
+#   · Paths are resource-first with NO version prefix — /workers, not /v3/workers.
+#   · Paths carry NO /api/ prefix: the ingress rewrites /api(/|$)(.*) -> /$2, so a
+#     route registered at /workers is reached publicly at /api/workers. That is
+#     why `servers.url` below is /api while the path keys are bare.
+#   · Wire field names are snake_case (docs/conventions/api-contract.md §2) and
+#     use the AgentOS vocabulary: worker_id (not agent_id), skills (not agents).
+#   · tenant_id is NEVER accepted from a request body and never echoed in a
+#     response: the server derives it from the caller's token.
+# ─────────────────────────────────────────────────────────────────────────────
+
+info:
+  title: AgentOS core API
+  version: 0.1.0
+  summary: Digital workforce core — workers, skills, shifts (runs), devices, issues, catalog.
+  description: |
+    Core domain API of AgentOS (Python/FastAPI). Consumed by the BFF
+    (TypeScript/Fastify, ADR-0068), by the Cowork client via bearer, and by the
+    Edge Gateway only for the internal signal endpoint (not part of this file).
+
+    Auth is default-DENY: every operation requires a Keycloak-issued JWT. The
+    BFF holds the user's token server-side and forwards it; the core never
+    trusts the BFF unconditionally (ADR-0068).
+
+    A `run` is shown to users as "Ca làm" (EN: "Shift"); the machine-readable
+    identifier stays `runs` / `run_id` (spec OQ-1).
+  license:
+    name: Proprietary — FPT Retail internal
+
+servers:
+  - url: /api
+    description: |
+      Public base through ingress-nginx, which strips the /api prefix before it
+      reaches the app. Routes are therefore registered WITHOUT /api in FastAPI.
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: catalog
+    description: Cross-resource discovery (workflows · skills · workers).
+  - name: workers
+    description: Digital employees — identity that owns workflows.
+  - name: skills
+    description: Versioned units of work a worker performs.
+  - name: runs
+    description: Shifts — one execution of a workflow version.
+  - name: devices
+    description: Paired user workstations (Cowork client).
+  - name: issues
+    description: "Report-wrong loop: issue -> owner fix -> new version."
+
+paths:
+  # ── catalog ───────────────────────────────────────────────────────────────
+  /catalog:
+    get:
+      operationId: search_catalog
+      summary: Search the catalog by meaning, scope and usage.
+      description: |
+        Embedding search plus scope/visibility filtering. Each hit carries usage
+        (30-day shift counts, ok rate, last shift) and the number of open issues
+        so a picker can rank by real-world reliability, not just name match.
+        Requires permission `catalog.read`.
+      tags: [catalog]
+      parameters:
+        - name: kind
+          in: query
+          description: Restrict to one catalog entry kind. Omit for all kinds.
+          required: false
+          schema:
+            $ref: '#/components/schemas/CatalogEntryKind'
+        - name: q
+          in: query
+          description: Free-text query, matched by embedding similarity.
+          required: false
+          schema: { type: string, maxLength: 512 }
+        - name: scope
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Visibility'
+        - name: org_unit
+          in: query
+          description: Restrict to entries owned by this org unit id.
+          required: false
+          schema: { type: string }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Ranked catalog hits.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogPage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  # ── workers ───────────────────────────────────────────────────────────────
+  /workers:
+    get:
+      operationId: list_workers
+      summary: List digital employees visible to the caller.
+      tags: [workers]
+      parameters:
+        - name: org_unit
+          in: query
+          required: false
+          schema: { type: string }
+        - name: visibility
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Visibility'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/WorkerStatus'
+        - name: q
+          in: query
+          required: false
+          schema: { type: string, maxLength: 256 }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of workers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkerPage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: create_worker
+      summary: Create a digital employee.
+      description: |
+        A `personal` worker is owned by the caller. Creating a
+        `department`/`tenant`/`ho` worker requires the matching publish
+        permission. `delegation_level` is policy-derived, never client-supplied.
+      tags: [workers]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkerCreate'
+      responses:
+        '201':
+          description: The created worker.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Worker'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /workers/{worker_id}:
+    parameters:
+      - $ref: '#/components/parameters/WorkerId'
+    get:
+      operationId: get_worker
+      summary: Read one digital employee.
+      tags: [workers]
+      responses:
+        '200':
+          description: The worker.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Worker'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: update_worker
+      summary: Update a digital employee (owner, manager or admin).
+      tags: [workers]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkerPatch'
+      responses:
+        '200':
+          description: The updated worker.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Worker'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /workers/{worker_id}/transfer:
+    parameters:
+      - $ref: '#/components/parameters/WorkerId'
+    post:
+      operationId: transfer_worker
+      summary: Hand ownership to another person.
+      tags: [workers]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OwnerTransfer'
+      responses:
+        '200':
+          description: The worker after transfer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Worker'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /workers/{worker_id}/archive:
+    parameters:
+      - $ref: '#/components/parameters/WorkerId'
+    post:
+      operationId: archive_worker
+      summary: Archive a digital employee (soft-delete by status).
+      tags: [workers]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonBody'
+      responses:
+        '200':
+          description: Lifecycle acknowledgement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkerLifecycleAck'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ── skills ────────────────────────────────────────────────────────────────
+  /skills:
+    get:
+      operationId: list_skills
+      summary: List skills visible to the caller.
+      tags: [skills]
+      parameters:
+        - name: skill_type
+          in: query
+          required: false
+          schema: { type: string }
+        - name: visibility
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Visibility'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/SkillStatus'
+        - name: q
+          in: query
+          required: false
+          schema: { type: string, maxLength: 256 }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of skills.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillPage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: create_skill
+      summary: Create a skill (draft).
+      tags: [skills]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkillCreate'
+      responses:
+        '201':
+          description: The created skill.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Skill'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /skills/{skill_id}:
+    parameters:
+      - $ref: '#/components/parameters/SkillId'
+    get:
+      operationId: get_skill
+      summary: Read one skill.
+      tags: [skills]
+      responses:
+        '200':
+          description: The skill.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Skill'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: update_skill
+      summary: Update a skill's metadata (owner or admin).
+      tags: [skills]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkillPatch'
+      responses:
+        '200':
+          description: The updated skill.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Skill'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /skills/{skill_id}/versions:
+    parameters:
+      - $ref: '#/components/parameters/SkillId'
+    get:
+      operationId: list_skill_versions
+      summary: List immutable versions of a skill.
+      tags: [skills]
+      responses:
+        '200':
+          description: Versions, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SkillVersion'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: create_skill_version
+      summary: Capture the current spec as a new version.
+      description: |
+        The body carries the full skill spec, validated against
+        contracts/schemas/skill-spec.schema.json. Published versions are
+        immutable; a change always produces a new version.
+      tags: [skills]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkillVersionCreate'
+      responses:
+        '201':
+          description: The created version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillVersion'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /skills/{skill_id}/publish:
+    parameters:
+      - $ref: '#/components/parameters/SkillId'
+    post:
+      operationId: publish_skill
+      summary: Publish a tested version at the requested scope.
+      description: |
+        Publishing at `department` scope or above, or publishing a skill whose
+        delegation level is L3+, needs approver sign-off plus the Responsible-AI
+        checklist before the status flips to `published`.
+      tags: [skills]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkillPublish'
+      responses:
+        '200':
+          description: Lifecycle acknowledgement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillLifecycleAck'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /skills/{skill_id}/deprecate:
+    parameters:
+      - $ref: '#/components/parameters/SkillId'
+    post:
+      operationId: deprecate_skill
+      summary: Deprecate a skill and point consumers at its replacement.
+      tags: [skills]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkillDeprecate'
+      responses:
+        '200':
+          description: Lifecycle acknowledgement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillLifecycleAck'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ── runs (shifts) ─────────────────────────────────────────────────────────
+  /runs:
+    get:
+      operationId: list_runs
+      summary: List shifts.
+      tags: [runs]
+      parameters:
+        - name: workflow_id
+          in: query
+          required: false
+          schema: { type: string }
+        - name: worker_id
+          in: query
+          required: false
+          schema: { type: string }
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/RunStatus'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of shifts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunPage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: create_run
+      summary: Start a shift against a pinned workflow version.
+      description: |
+        `workflow_version_id` is mandatory: a shift always pins the exact
+        definition it ran, so evidence stays reproducible. Omitting it is a
+        validation error, not a silent "latest".
+      tags: [runs]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunCreate'
+      responses:
+        '201':
+          description: The created shift.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /runs/{run_id}:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    get:
+      operationId: get_run
+      summary: Read one shift.
+      tags: [runs]
+      responses:
+        '200':
+          description: The shift.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /runs/{run_id}/steps:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    get:
+      operationId: list_run_steps
+      summary: List the steps of a shift, in execution order.
+      tags: [runs]
+      responses:
+        '200':
+          description: Steps of the shift.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RunStep'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /runs/{run_id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/RunId'
+    post:
+      operationId: cancel_run
+      summary: Cancel a running shift.
+      tags: [runs]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonBody'
+      responses:
+        '200':
+          description: Lifecycle acknowledgement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunLifecycleAck'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ── devices ───────────────────────────────────────────────────────────────
+  /devices:
+    get:
+      operationId: list_devices
+      summary: List paired workstations in the caller's tenant.
+      description: Requires `devices.read`.
+      tags: [devices]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/DeviceStatus'
+        - name: user_sub
+          in: query
+          description: Restrict to one person's devices (IT view).
+          required: false
+          schema: { type: string }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of devices.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DevicePage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /devices/pairings:
+    post:
+      operationId: create_device_pairing
+      summary: Issue a single-use pairing token (deep link) for a workstation.
+      description: |
+        Requires `devices.manage` (IT only). The response carries the deep link
+        that the Cowork client consumes; only the token's SHA-256 is stored
+        server-side and it expires in ten minutes.
+      tags: [devices]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DevicePairingCreate'
+      responses:
+        '201':
+          description: The pairing invitation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DevicePairing'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /devices/enroll:
+    post:
+      operationId: enroll_device
+      summary: Redeem a pairing token and register the workstation's key.
+      description: |
+        Called by the Cowork client with the user's own PKCE token. The client
+        proves possession of its Ed25519 private key; the returned device
+        credential is bound to that key (`cnf.jkt`), so leaking the credential
+        alone is not enough to impersonate the device.
+      tags: [devices]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceEnrollRequest'
+      responses:
+        '201':
+          description: Device registered; credential issued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceEnrollResponse'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /devices/{device_id}:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      operationId: get_device
+      summary: Read one workstation.
+      tags: [devices]
+      responses:
+        '200':
+          description: The device.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: update_device
+      summary: Revoke a workstation or change its approved capabilities.
+      description: |
+        Revoking must also close the live channel and drop the Cowork session at
+        the identity provider — a lost laptop keeps working otherwise. Widening
+        capabilities returns the device to `pending` for re-approval on the
+        machine.
+      tags: [devices]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DevicePatch'
+      responses:
+        '200':
+          description: The updated device.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  # ── issues ────────────────────────────────────────────────────────────────
+  /issues:
+    get:
+      operationId: list_issues
+      summary: List reported issues.
+      tags: [issues]
+      parameters:
+        - name: mine
+          in: query
+          description: Only issues reported by the caller.
+          required: false
+          schema: { type: boolean }
+        - name: owner
+          in: query
+          description: Only issues assigned to the caller as owner.
+          required: false
+          schema: { type: boolean }
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/IssueStatus'
+        - name: run_id
+          in: query
+          required: false
+          schema: { type: string }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of issues.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuePage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: create_issue
+      summary: Report a wrong result on a shift or a step.
+      description: |
+        Requires `issue.report`. The issue carries the exact workflow version
+        and skill version that produced the wrong result, so the owner's fix
+        and the regression example are attached to a reproducible point.
+      tags: [issues]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueCreate'
+      responses:
+        '201':
+          description: The created issue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /issues/{issue_id}:
+    parameters:
+      - $ref: '#/components/parameters/IssueId'
+    get:
+      operationId: get_issue
+      summary: Read one issue.
+      tags: [issues]
+      responses:
+        '200':
+          description: The issue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      operationId: update_issue
+      summary: Triage, assign, fix or close an issue.
+      description: Requires `issue.triage` for anything beyond the reporter's own edits.
+      tags: [issues]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssuePatch'
+      responses:
+        '200':
+          description: The updated issue.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Keycloak-issued access token (RS256, verified against JWKS with
+        audience + issuer checks). The browser never holds this token: the BFF
+        keeps it server-side behind an HttpOnly cookie (ADR-0068) and forwards
+        it on every call. The Cowork client obtains it through PKCE and keeps it
+        in the OS keychain.
+
+  parameters:
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: Opaque cursor from a previous page's `next_cursor`.
+      schema: { type: string }
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Page size.
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    WorkerId:
+      name: worker_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/WorkerId'
+    SkillId:
+      name: skill_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/SkillId'
+    RunId:
+      name: run_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/RunId'
+    DeviceId:
+      name: device_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/DeviceId'
+    IssueId:
+      name: issue_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/IssueId'
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid bearer token.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Authenticated but the permission check failed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: No such resource in the caller's tenant.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: The request violates a state invariant.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UnprocessableEntity:
+      description: Request body failed validation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+  schemas:
+    # ── identifiers ───────────────────────────────────────────────────────
+    WorkerId:
+      type: string
+      pattern: '^wk_[0-9a-f]{8,32}$'
+      description: Digital-employee id. Replaces v2 `agent_id` (spec D-4b).
+    SkillId:
+      type: string
+      minLength: 1
+      maxLength: 64
+      description: Skill id. A skill is what v2 called a node `agent_spec`.
+    RunId:
+      type: string
+      minLength: 1
+      maxLength: 64
+      description: Shift id ("Ca làm" in the UI).
+    DeviceId:
+      type: string
+      pattern: '^dev_[0-9a-f]{8,32}$'
+    IssueId:
+      type: string
+      minLength: 1
+      maxLength: 64
+    Sha256Hex:
+      type: string
+      pattern: '^[0-9a-f]{64}$'
+      description: Lower-case hex SHA-256.
+
+    # ── shared enums ──────────────────────────────────────────────────────
+    Visibility:
+      type: string
+      enum: [personal, department, tenant, ho]
+      description: Sharing scope. `ho` is the read-only holding-company scope.
+    Workplace:
+      type: string
+      enum: [cluster, workstation, any]
+      description: Where this worker's steps may run.
+    DelegationLevel:
+      type: integer
+      minimum: 0
+      maximum: 5
+      description: |
+        L0–L5. L3 and above always require human approval before the effect
+        leaves the system.
+    WorkerStatus:
+      type: string
+      enum: [active, disabled, deprecated, archived]
+    SkillStatus:
+      type: string
+      enum: [draft, tested, published, deprecated, archived]
+    RunStatus:
+      type: string
+      enum: [pending, running, awaiting_approval, degraded, succeeded, failed, cancelled]
+    RunStepStatus:
+      type: string
+      enum: [running, succeeded, failed, skipped, degraded]
+    DeviceStatus:
+      type: string
+      enum: [pending, active, revoked, expired]
+    IssueKind:
+      type: string
+      enum: [wrong_output, wrong_skill, outdated, other]
+    IssueStatus:
+      type: string
+      enum: [open, triaged, fixing, fixed, rejected, closed]
+    CatalogEntryKind:
+      type: string
+      enum: [workflow, skill, worker]
+    DeviceCapability:
+      type: string
+      minLength: 1
+      maxLength: 64
+      description: |
+        A capability the user approved on their own machine — for example
+        `replay_web`, `file.read`, `desktop_action`, `screen`. The approved
+        vocabulary is owned by the edge capability registry
+        (services/runtime/edge/capabilities.py) and is deliberately NOT frozen
+        as an enum here: it is a different vocabulary from the edge job `kind`
+        enum in contracts/schemas/edge-job.schema.json, and pinning it is the
+        job of the task that creates that registry.
+
+    # ── errors + paging ───────────────────────────────────────────────────
+    Error:
+      type: object
+      description: |
+        The platform error envelope. Matches what the server actually emits
+        today (docs/conventions/api-contract.md §4): a `detail` string for
+        explicit failures, or a list of field errors for body validation.
+        Changing this shape requires an ADR.
+      required: [detail]
+      properties:
+        detail:
+          anyOf:
+            - type: string
+            - type: array
+              items:
+                $ref: '#/components/schemas/FieldError'
+      additionalProperties: false
+    FieldError:
+      type: object
+      required: [loc, msg, type]
+      properties:
+        loc:
+          type: array
+          items:
+            anyOf:
+              - type: string
+              - type: integer
+        msg: { type: string }
+        type: { type: string }
+      additionalProperties: true
+    PageMeta:
+      type: object
+      required: [next_cursor, has_more]
+      properties:
+        next_cursor:
+          type: [string, 'null']
+          description: Cursor for the next page; null when the page is the last one.
+        has_more: { type: boolean }
+      additionalProperties: false
+
+    # ── org references ────────────────────────────────────────────────────
+    OrgUnitRef:
+      type: object
+      required: [id, slug, name]
+      properties:
+        id: { type: string }
+        slug:
+          type: string
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+          description: Kebab-case, unique within the tenant.
+        name: { type: string }
+        path:
+          type: array
+          description: Ancestor slugs from the top of the org tree down to this unit.
+          items: { type: string }
+      additionalProperties: false
+    JobRoleRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+      additionalProperties: false
+    WorkflowRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        version: { type: [string, 'null'] }
+        status: { type: [string, 'null'] }
+      additionalProperties: false
+    UsageStats:
+      type: object
+      description: Rolling 30-day usage, computed from shifts.
+      required: [runs_30d, ok_rate]
+      properties:
+        runs_30d: { type: integer, minimum: 0 }
+        ok_rate:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 1
+          description: Succeeded / total over the window; null when there were no shifts.
+        last_run_at: { type: [string, 'null'], format: date-time }
+      additionalProperties: false
+
+    # ── worker ────────────────────────────────────────────────────────────
+    Worker:
+      type: object
+      description: |
+        A digital employee: an identity that owns workflows and performs skills.
+        There is no `archetype` column — the skill types a worker is expected to
+        cover come from its job role (`job_roles.default_skill_types`).
+      required:
+        [worker_id, display_name, visibility, workplace, delegation_level, status, created_at]
+      properties:
+        worker_id: { $ref: '#/components/schemas/WorkerId' }
+        display_name:
+          type: string
+          minLength: 1
+          description: Persona name shown to people. Skills never carry a person's name.
+        job_role: { oneOf: [{ $ref: '#/components/schemas/JobRoleRef' }, { type: 'null' }] }
+        org_unit: { oneOf: [{ $ref: '#/components/schemas/OrgUnitRef' }, { type: 'null' }] }
+        owner_sub:
+          type: [string, 'null']
+          description: Keycloak `sub` of the owner — never a username.
+        manager_sub: { type: [string, 'null'] }
+        visibility: { $ref: '#/components/schemas/Visibility' }
+        workplace: { $ref: '#/components/schemas/Workplace' }
+        delegation_level: { $ref: '#/components/schemas/DelegationLevel' }
+        status: { $ref: '#/components/schemas/WorkerStatus' }
+        workflows:
+          type: array
+          description: Workflows this worker owns.
+          items:
+            $ref: '#/components/schemas/WorkflowRef'
+        usage: { oneOf: [{ $ref: '#/components/schemas/UsageStats' }, { type: 'null' }] }
+        open_issues: { type: integer, minimum: 0 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: [string, 'null'], format: date-time }
+      additionalProperties: false
+    WorkerCreate:
+      type: object
+      required: [display_name]
+      properties:
+        display_name: { type: string, minLength: 1 }
+        job_role_id: { type: [string, 'null'] }
+        org_unit_id: { type: [string, 'null'] }
+        visibility: { $ref: '#/components/schemas/Visibility' }
+        workplace: { $ref: '#/components/schemas/Workplace' }
+        manager_sub: { type: [string, 'null'] }
+      additionalProperties: false
+    WorkerPatch:
+      type: object
+      description: Only the supplied fields change. An empty body is a no-op, not an error.
+      properties:
+        display_name: { type: string, minLength: 1 }
+        job_role_id: { type: [string, 'null'] }
+        org_unit_id: { type: [string, 'null'] }
+        visibility: { $ref: '#/components/schemas/Visibility' }
+        workplace: { $ref: '#/components/schemas/Workplace' }
+        manager_sub: { type: [string, 'null'] }
+        status: { $ref: '#/components/schemas/WorkerStatus' }
+      additionalProperties: false
+    WorkerPage:
+      type: object
+      required: [items, next_cursor, has_more]
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Worker'
+    WorkerLifecycleAck:
+      type: object
+      required: [status, worker_id]
+      properties:
+        status: { type: string }
+        worker_id: { $ref: '#/components/schemas/WorkerId' }
+      additionalProperties: false
+
+    # ── skill ─────────────────────────────────────────────────────────────
+    Skill:
+      type: object
+      required:
+        [skill_id, skill_type, name, owner_sub, visibility, status, created_at]
+      properties:
+        skill_id: { $ref: '#/components/schemas/SkillId' }
+        skill_type:
+          type: string
+          minLength: 1
+          description: |
+            Registered skill type id — what v2 called an archetype. Validated
+            against the persisted skill-type registry, not a static enum, so an
+            approved new type works without a contract bump.
+        name: { type: string, minLength: 1 }
+        description: { type: string }
+        owner_sub: { type: string }
+        org_unit: { oneOf: [{ $ref: '#/components/schemas/OrgUnitRef' }, { type: 'null' }] }
+        visibility: { $ref: '#/components/schemas/Visibility' }
+        status: { $ref: '#/components/schemas/SkillStatus' }
+        current_version: { type: [string, 'null'] }
+        current_version_id: { type: [string, 'null'] }
+        replaced_by: { type: [string, 'null'] }
+        based_on: { type: [string, 'null'] }
+        forked_from_version: { type: [string, 'null'] }
+        usage: { oneOf: [{ $ref: '#/components/schemas/UsageStats' }, { type: 'null' }] }
+        open_issues: { type: integer, minimum: 0 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: [string, 'null'], format: date-time }
+      additionalProperties: false
+    SkillCreate:
+      type: object
+      required: [skill_type, name]
+      properties:
+        skill_type: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1 }
+        description: { type: string }
+        org_unit_id: { type: [string, 'null'] }
+        visibility: { $ref: '#/components/schemas/Visibility' }
+        based_on: { type: [string, 'null'] }
+      additionalProperties: false
+    SkillPatch:
+      type: object
+      properties:
+        name: { type: string, minLength: 1 }
+        description: { type: string }
+        org_unit_id: { type: [string, 'null'] }
+        visibility: { $ref: '#/components/schemas/Visibility' }
+      additionalProperties: false
+    SkillVersion:
+      type: object
+      required: [version_id, skill_id, version, definition_hash, published_by, published_at]
+      properties:
+        version_id: { type: string }
+        skill_id: { $ref: '#/components/schemas/SkillId' }
+        version:
+          type: string
+          description: Semantic version of the skill definition.
+        definition_hash: { $ref: '#/components/schemas/Sha256Hex' }
+        gate_signature: { type: [string, 'null'] }
+        changelog: { type: string }
+        published_by: { type: string }
+        published_at: { type: string, format: date-time }
+      additionalProperties: false
+    SkillVersionCreate:
+      type: object
+      required: [spec]
+      properties:
+        spec:
+          type: object
+          description: |
+            Full skill spec. Validated server-side against
+            contracts/schemas/skill-spec.schema.json — kept as a free-form
+            object here so the spec has exactly one schema (that file) instead
+            of a second copy inside this document.
+        changelog: { type: string }
+      additionalProperties: false
+    SkillPublish:
+      type: object
+      required: [version]
+      properties:
+        version: { type: string, minLength: 1 }
+        visibility: { $ref: '#/components/schemas/Visibility' }
+      additionalProperties: false
+    SkillDeprecate:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1 }
+        replaced_by: { $ref: '#/components/schemas/SkillId' }
+      additionalProperties: false
+    SkillPage:
+      type: object
+      required: [items, next_cursor, has_more]
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Skill'
+    SkillLifecycleAck:
+      type: object
+      required: [status, skill_id]
+      properties:
+        status: { type: string }
+        skill_id: { $ref: '#/components/schemas/SkillId' }
+        version: { type: [string, 'null'] }
+      additionalProperties: false
+
+    # ── run (shift) ───────────────────────────────────────────────────────
+    Run:
+      type: object
+      description: One shift — a single execution of one pinned workflow version.
+      required: [run_id, workflow_id, workflow_version_id, status, started_at]
+      properties:
+        run_id: { $ref: '#/components/schemas/RunId' }
+        workflow_id: { type: string }
+        workflow_version_id:
+          type: string
+          description: The exact version this shift ran. Never null.
+        worker_id: { oneOf: [{ $ref: '#/components/schemas/WorkerId' }, { type: 'null' }] }
+        parent_run_id: { type: [string, 'null'] }
+        status: { $ref: '#/components/schemas/RunStatus' }
+        initiator:
+          type: [string, 'null']
+          description: "`user:<sub>`, `worker:<id>` or `external-agent:<card>`."
+        trace_id:
+          type: [string, 'null']
+          description: W3C trace id, the same one carried through BFF, core, worker and edge.
+        error: { type: [string, 'null'] }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }
+      additionalProperties: false
+    RunCreate:
+      type: object
+      required: [workflow_id, workflow_version_id]
+      properties:
+        workflow_id: { type: string, minLength: 1 }
+        workflow_version_id: { type: string, minLength: 1 }
+        inputs:
+          type: object
+          description: Resolved inputs for this shift.
+          additionalProperties: true
+        idempotency_key:
+          type: [string, 'null']
+          description: Repeating a request with the same key returns the first shift.
+      additionalProperties: false
+    RunStep:
+      type: object
+      required: [step_id, step_type, status, started_at]
+      properties:
+        step_id: { type: string }
+        step_type: { type: string }
+        worker_id: { oneOf: [{ $ref: '#/components/schemas/WorkerId' }, { type: 'null' }] }
+        skill_id: { oneOf: [{ $ref: '#/components/schemas/SkillId' }, { type: 'null' }] }
+        device_id:
+          oneOf: [{ $ref: '#/components/schemas/DeviceId' }, { type: 'null' }]
+          description: Set when the step ran on a user workstation.
+        edge_job_id: { type: [string, 'null'] }
+        status: { $ref: '#/components/schemas/RunStepStatus' }
+        error: { type: [string, 'null'] }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }
+      additionalProperties: false
+    RunPage:
+      type: object
+      required: [items, next_cursor, has_more]
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Run'
+    RunLifecycleAck:
+      type: object
+      required: [status, run_id]
+      properties:
+        status: { type: string }
+        run_id: { $ref: '#/components/schemas/RunId' }
+      additionalProperties: false
+
+    # ── device ────────────────────────────────────────────────────────────
+    DeviceOsInfo:
+      type: object
+      description: Reported by the client at enrolment; advisory, not a trust anchor.
+      properties:
+        os: { type: string }
+        ver: { type: string }
+        arch: { type: string }
+        app_version: { type: string }
+        ext_version: { type: string }
+      additionalProperties: false
+    Device:
+      type: object
+      required: [device_id, display_name, user_sub, status, capabilities, created_at]
+      properties:
+        device_id: { $ref: '#/components/schemas/DeviceId' }
+        display_name: { type: string }
+        user_sub: { type: string }
+        os_info: { oneOf: [{ $ref: '#/components/schemas/DeviceOsInfo' }, { type: 'null' }] }
+        capabilities:
+          type: array
+          description: Capabilities the user approved on this machine.
+          items:
+            $ref: '#/components/schemas/DeviceCapability'
+        status: { $ref: '#/components/schemas/DeviceStatus' }
+        credential_kid: { type: [string, 'null'] }
+        pubkey_fp:
+          oneOf: [{ $ref: '#/components/schemas/Sha256Hex' }, { type: 'null' }]
+          description: SHA-256 of the device public key. The key itself is not returned.
+        last_seen_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+        revoked_at: { type: [string, 'null'], format: date-time }
+        revoke_reason: { type: [string, 'null'] }
+      additionalProperties: false
+    DevicePairingCreate:
+      type: object
+      required: [display_name]
+      properties:
+        display_name: { type: string, minLength: 1 }
+        requested_caps:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceCapability'
+      additionalProperties: false
+    DevicePairing:
+      type: object
+      required: [pairing_id, deep_link, expires_at]
+      properties:
+        pairing_id: { type: string }
+        deep_link:
+          type: string
+          description: "`rai-cowork://pair?code=…` — single use, ten-minute lifetime."
+        expires_at: { type: string, format: date-time }
+      additionalProperties: false
+    DeviceEnrollRequest:
+      type: object
+      required: [pairing_token, pubkey_ed25519, proof]
+      properties:
+        pairing_token: { type: string, minLength: 1 }
+        pubkey_ed25519:
+          type: string
+          description: base64url, raw 32 bytes.
+        os_info: { $ref: '#/components/schemas/DeviceOsInfo' }
+        proof:
+          type: string
+          description: base64url Ed25519 signature over `pairing_token || sub`.
+      additionalProperties: false
+    DeviceEnrollResponse:
+      type: object
+      required:
+        [device_id, status, approved_caps, device_credential, credential_kid, expires_at, gateway_url, server_signing_pubkey]
+      properties:
+        device_id: { $ref: '#/components/schemas/DeviceId' }
+        status: { $ref: '#/components/schemas/DeviceStatus' }
+        approved_caps:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceCapability'
+        device_credential:
+          type: string
+          description: |
+            EdDSA JWT bound to the device key via `cnf.jkt`. Short-lived and
+            rotatable; it is not a bearer token for the domain API.
+        credential_kid: { type: string }
+        expires_at: { type: string, format: date-time }
+        gateway_url:
+          type: string
+          format: uri
+          description: Outbound WebSocket endpoint of the Edge Gateway.
+        server_signing_pubkey:
+          type: string
+          description: base64url Ed25519 public key used to verify signed policy packs.
+      additionalProperties: false
+    DevicePatch:
+      type: object
+      description: Supply `status` to revoke, or `capabilities` to change the approved set.
+      properties:
+        status: { $ref: '#/components/schemas/DeviceStatus' }
+        display_name: { type: string, minLength: 1 }
+        capabilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceCapability'
+        reason: { type: string }
+      additionalProperties: false
+    DevicePage:
+      type: object
+      required: [items, next_cursor, has_more]
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Device'
+
+    # ── issue ─────────────────────────────────────────────────────────────
+    EvidenceRef:
+      type: object
+      description: Pointer to stored evidence (object store), never an inline payload.
+      required: [object_key]
+      properties:
+        object_key: { type: string }
+        sha256: { $ref: '#/components/schemas/Sha256Hex' }
+        bytes: { type: integer, minimum: 0 }
+        label: { type: string }
+      additionalProperties: false
+    Issue:
+      type: object
+      required: [issue_id, kind, reporter_sub, description, status, created_at]
+      properties:
+        issue_id: { $ref: '#/components/schemas/IssueId' }
+        kind: { $ref: '#/components/schemas/IssueKind' }
+        reporter_sub: { type: string }
+        workflow_id: { type: [string, 'null'] }
+        workflow_version_id: { type: [string, 'null'] }
+        skill_id: { oneOf: [{ $ref: '#/components/schemas/SkillId' }, { type: 'null' }] }
+        skill_version_id: { type: [string, 'null'] }
+        run_id: { oneOf: [{ $ref: '#/components/schemas/RunId' }, { type: 'null' }] }
+        step_id: { type: [string, 'null'] }
+        description: { type: string, minLength: 1 }
+        expected: { type: [string, 'null'] }
+        evidence_refs:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceRef'
+        status: { $ref: '#/components/schemas/IssueStatus' }
+        assignee_sub: { type: [string, 'null'] }
+        human_task_id: { type: [string, 'null'] }
+        fixed_in_version_id: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: [string, 'null'], format: date-time }
+      additionalProperties: false
+    IssueCreate:
+      type: object
+      required: [kind, description]
+      properties:
+        kind: { $ref: '#/components/schemas/IssueKind' }
+        description: { type: string, minLength: 1 }
+        expected: { type: [string, 'null'] }
+        run_id: { $ref: '#/components/schemas/RunId' }
+        step_id: { type: [string, 'null'] }
+        workflow_id: { type: [string, 'null'] }
+        workflow_version_id: { type: [string, 'null'] }
+        skill_id: { $ref: '#/components/schemas/SkillId' }
+        skill_version_id: { type: [string, 'null'] }
+        evidence_refs:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceRef'
+      additionalProperties: false
+    IssuePatch:
+      type: object
+      properties:
+        status: { $ref: '#/components/schemas/IssueStatus' }
+        assignee_sub: { type: [string, 'null'] }
+        expected: { type: [string, 'null'] }
+        fixed_in_version_id: { type: [string, 'null'] }
+        note: { type: string }
+      additionalProperties: false
+    IssuePage:
+      type: object
+      required: [items, next_cursor, has_more]
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Issue'
+
+    # ── catalog ───────────────────────────────────────────────────────────
+    CatalogEntry:
+      type: object
+      description: One catalog hit, carrying enough signal to rank by reliability.
+      required: [kind, id, name, visibility]
+      properties:
+        kind: { $ref: '#/components/schemas/CatalogEntryKind' }
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        owner_sub: { type: [string, 'null'] }
+        org_unit: { oneOf: [{ $ref: '#/components/schemas/OrgUnitRef' }, { type: 'null' }] }
+        visibility: { $ref: '#/components/schemas/Visibility' }
+        current_version: { type: [string, 'null'] }
+        score:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 1
+          description: Embedding similarity for the query; null when no query was given.
+        usage: { oneOf: [{ $ref: '#/components/schemas/UsageStats' }, { type: 'null' }] }
+        open_issues: { type: integer, minimum: 0 }
+      additionalProperties: false
+    CatalogPage:
+      type: object
+      required: [items, next_cursor, has_more]
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/CatalogEntry'
+
+    # ── small shared bodies ───────────────────────────────────────────────
+    ReasonBody:
+      type: object
+      properties:
+        reason: { type: string }
+      additionalProperties: false
+    OwnerTransfer:
+      type: object
+      required: [to_sub]
+      properties:
+        to_sub:
+          type: string
+          minLength: 1
+          description: Keycloak `sub` of the new owner.
+      additionalProperties: false

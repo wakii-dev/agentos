@@ -133,7 +133,7 @@ class TestOutputNormalization:
     requirement has no explicit data work. The analyzer must normalize it to ``[]``
     (like the other optional arrays) so validation PASSES — otherwise the missing
     required property fails validation → INVALID_ANALYSIS_OUTPUT → caller 500. The
-    skeleton-op assembler then synthesizes ops per agent so specs still generate.
+    skeleton-op assembler then synthesizes ops per skill so specs still generate.
     """
 
     def test_missing_detailed_operations_is_normalized_not_rejected(self, monkeypatch):

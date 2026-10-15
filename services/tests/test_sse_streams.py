@@ -240,7 +240,7 @@ def _seed_legacy_run(run_id: str) -> None:
             c,
             "INSERT INTO workflows (id, name, status) VALUES (?,?,?) "
             "ON CONFLICT (id) DO NOTHING",
-            ("wf", "wf", "active"),
+            ("wf", "wf", "published"),
         )
         _store._exec(
             c,
@@ -290,7 +290,7 @@ class TestAuthGates:
         now = int(_time.time())
         token = jwt.encode(
             {
-                "iss": "agentops-dev",
+                "iss": "agentos-dev",
                 "aud": KEYCLOAK_AUDIENCE,
                 "sub": "stranger",
                 "preferred_username": "stranger",

@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-_DSN = os.environ.get("AGENTOPS_DB_URL", "")
+_DSN = os.environ.get("AGENTOS_DB_URL", "")
 pg = pytest.mark.skipif(not _DSN.startswith("postgres"), reason="requires Postgres")
 
 
@@ -40,11 +40,11 @@ def store():
 def test_register_count_get_close(store):
     from services.runtime import recording_live_store as live
 
-    live.register(store, recording_id="rec_1", session_id="sess_1", agent_id="an_x",
+    live.register(store, recording_id="rec_1", session_id="sess_1", skill_id="an_x",
                   tenant_id="t_a", owner="alice", kind="record", pool_endpoint="ws://pool:9333")
-    live.register(store, recording_id="rec_2", session_id="sess_2", agent_id="an_y",
+    live.register(store, recording_id="rec_2", session_id="sess_2", skill_id="an_y",
                   tenant_id="t_a", owner="bob", kind="record")
-    live.register(store, recording_id="rec_tr", session_id="sess_3", agent_id="an_z",
+    live.register(store, recording_id="rec_tr", session_id="sess_3", skill_id="an_z",
                   tenant_id="t_a", owner="alice", kind="test_run")
 
     # per-tenant + per-kind counting (backs the cap, R-1/R-2)
@@ -66,7 +66,7 @@ def test_register_count_get_close(store):
 def test_set_routing_and_touch(store):
     from services.runtime import recording_live_store as live
 
-    live.register(store, recording_id="rec_r", session_id="s", agent_id="a",
+    live.register(store, recording_id="rec_r", session_id="s", skill_id="a",
                   tenant_id="t_a", owner="alice")
     live.set_routing(store, "rec_r", pool_endpoint="ws://pool-2:9333", context_ref="ctx-abc")
     got = live.get(store, "rec_r", tenant_id="t_a")
@@ -78,9 +78,9 @@ def test_set_routing_and_touch(store):
 def test_gc_idle_reaps_only_stale(store):
     from services.runtime import recording_live_store as live
 
-    live.register(store, recording_id="rec_fresh", session_id="s1", agent_id="a",
+    live.register(store, recording_id="rec_fresh", session_id="s1", skill_id="a",
                   tenant_id="t_a", owner="alice")
-    live.register(store, recording_id="rec_stale", session_id="s2", agent_id="a",
+    live.register(store, recording_id="rec_stale", session_id="s2", skill_id="a",
                   tenant_id="t_a", owner="alice")
     # backdate the stale one well past the idle window
     with store._conn() as con:
@@ -106,9 +106,9 @@ def test_get_with_freshness_flags_stale_vs_fresh(store):
     just-registered row is always fresh regardless of api/PG clock skew."""
     from services.runtime import recording_live_store as live
 
-    live.register(store, recording_id="rec_fresh", session_id="s1", agent_id="a",
+    live.register(store, recording_id="rec_fresh", session_id="s1", skill_id="a",
                   tenant_id="t_a", owner="alice")
-    live.register(store, recording_id="rec_old", session_id="s2", agent_id="a",
+    live.register(store, recording_id="rec_old", session_id="s2", skill_id="a",
                   tenant_id="t_a", owner="alice")
     # Backdate the second past the idle window.
     with store._conn() as con:
@@ -118,8 +118,8 @@ def test_get_with_freshness_flags_stale_vs_fresh(store):
 
     fresh = live.get_with_freshness(store, "rec_fresh", tenant_id="t_a", idle_seconds=600)
     assert fresh is not None and fresh["stale"] is False
-    # carries the same projection as get() (so the caller still has owner/agent_id/etc)
-    assert fresh["owner"] == "alice" and fresh["agent_id"] == "a"
+    # carries the same projection as get() (so the caller still has owner/skill_id/etc)
+    assert fresh["owner"] == "alice" and fresh["skill_id"] == "a"
 
     old = live.get_with_freshness(store, "rec_old", tenant_id="t_a", idle_seconds=600)
     assert old is not None and old["stale"] is True
@@ -160,14 +160,14 @@ def test_sweep_orphan_closing_removes_only_stale_closing(live_store):
     store = live_store
 
     # An ACTIVE session (must never be swept).
-    live.register(store, recording_id="rec_active", session_id="s0", agent_id="a",
+    live.register(store, recording_id="rec_active", session_id="s0", skill_id="a",
                   tenant_id="t_a", owner="alice")
     # gc_idle flips a stale-active session to 'closing'; we leave it 'closing'
     # (simulating a reaper that crashed before close()) and backdate last_seen_at.
-    live.register(store, recording_id="rec_stuck", session_id="s1", agent_id="a",
+    live.register(store, recording_id="rec_stuck", session_id="s1", skill_id="a",
                   tenant_id="t_a", owner="alice")
     # A FRESH 'closing' (a teardown still in progress) — sweep must spare it.
-    live.register(store, recording_id="rec_closing_fresh", session_id="s2", agent_id="a",
+    live.register(store, recording_id="rec_closing_fresh", session_id="s2", skill_id="a",
                   tenant_id="t_a", owner="alice")
     with store._conn() as con:
         store._exec(con,

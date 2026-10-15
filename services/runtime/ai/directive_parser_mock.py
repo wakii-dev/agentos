@@ -2,7 +2,7 @@
 
 ``LLM_MOCK=1`` bypasses the real LLM with keyword heuristics so tests and local
 dev get stable, fast results. Covers both the graph-edit path (``_mock_parse``)
-and the agent-spec edit path (``_mock_parse_spec``). Also hosts the shared
+and the skill-spec edit path (``_mock_parse_spec``). Also hosts the shared
 ``_generate_suggestions`` and ``_finalize_spec_result`` helpers used by the LLM
 path in ``directive_parser``.
 """
@@ -55,8 +55,8 @@ def _nl_to_cron(text: str) -> str | None:
 
 # ── Mock heuristic parser ───────────────────────────────────────────────────
 
-# Vietnamese description → archetype mapping
-_VN_ARCHETYPE_MAP: list[tuple[re.Pattern[str], str]] = [
+# Vietnamese description → skill_type mapping
+_VN_SKILL_TYPE_MAP: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"kiểm tra chất lượng|quality|validate|xác minh", re.I), "evaluator"),
     (re.compile(r"lấy dữ liệu|fetch|thu thập|truy xuất|kết nối", re.I), "fetch"),
     (re.compile(r"chuẩn hóa|transform|chuyển đổi|xử lý|làm sạch", re.I), "transform"),
@@ -70,17 +70,17 @@ _VN_ARCHETYPE_MAP: list[tuple[re.Pattern[str], str]] = [
 ]
 
 
-def _vn_to_archetype(text: str) -> str:
-    """Map Vietnamese description to an archetype."""
-    for pattern, archetype in _VN_ARCHETYPE_MAP:
+def _vn_to_skill_type(text: str) -> str:
+    """Map Vietnamese description to a skill_type."""
+    for pattern, skill_type in _VN_SKILL_TYPE_MAP:
         if pattern.search(text):
-            return archetype
+            return skill_type
     words = text.split()
     return words[0] if len(words) == 1 and words[0].isascii() else "transform"
 
 
 def _fuzzy_match(hint: str | None, node_ids: list[str]) -> str | None:
-    """Simple substring match for agent IDs."""
+    """Simple substring match for skill IDs."""
     if not hint:
         return None
     hint_lower = hint.lower()
@@ -118,12 +118,12 @@ def _generate_suggestions(operations: list[dict], current_graph: dict) -> list[s
 
     op_type = operations[0]["type"]
     by_type: dict[str, list[str]] = {
-        "add_agent": [
+        "add_skill": [
             "Reorder it to be earlier in the workflow",
             "Set retry policy for the new step",
             "Add another step after it",
         ],
-        "remove_agent": [
+        "remove_skill": [
             "Add a replacement step",
             "Verify the workflow still works",
             "Update the schedule",
@@ -173,7 +173,7 @@ def _build_mock_result(
                 "preview_graph": current_graph,
                 "validation_errors": [],
                 "clarification_needed": clarification,
-                "suggestions": ["Add a validation step", "Remove an agent", "Set schedule"],
+                "suggestions": ["Add a validation step", "Remove a skill", "Set schedule"],
             },
             "security_events": [],
         }
@@ -201,7 +201,7 @@ def _build_mock_result(
     }
 
 
-def _mock_parse(directive: str, current_graph: dict, scope: str, agent_id: str | None) -> dict:
+def _mock_parse(directive: str, current_graph: dict, scope: str, skill_id: str | None) -> dict:
     """Deterministic keyword-based parsing for mock mode (graph scope)."""
     d = directive.lower().strip()
     node_ids = [n["id"] for n in current_graph.get("nodes", [])]
@@ -215,35 +215,37 @@ def _mock_parse(directive: str, current_graph: dict, scope: str, agent_id: str |
         src_id = _fuzzy_match(m.group(1), node_ids)
         tgt_id = _fuzzy_match(m.group(2), node_ids)
         if src_id and tgt_id:
-            operations = [{"type": "reorder", "agent_id": src_id, "new_position_after": tgt_id}]
+            operations = [{"type": "reorder", "skill_id": src_id, "new_position_after": tgt_id}]
             interpretation = f"Reorder {src_id} to be after {tgt_id}"
         else:
-            clarification = "Please specify which agent to move and the target position"
+            clarification = "Please specify which skill to move and the target position"
         return _build_mock_result(operations, interpretation, clarification, current_graph, directive)
 
-    # add_agent: "add step" + Vietnamese "thêm agent/bước"
-    m = re.search(r"(?:add|thêm)\s+(?:a\s+|an\s+|một\s+|1\s+)?(?:agent|bước|step)?\s*(\w[\w\s]*?)(?:\s+(?:step|agent|bước))?\s*(?:(?:after|sau)\s+(\w+))?$", d)
+    # add_skill: "add step" + Vietnamese "thêm kỹ năng/bước" (the v2 vocabulary word
+    # for a node is gone; v3 Vietnamese is "kỹ năng", so the alternation carries it
+    # alongside the English "skill")
+    m = re.search(r"(?:add|thêm)\s+(?:a\s+|an\s+|một\s+|1\s+)?(?:skill|kỹ năng|bước|step)?\s*(\w[\w\s]*?)(?:\s+(?:step|skill|kỹ năng|bước))?\s*(?:(?:after|sau)\s+(\w+))?$", d)
     if not m:
-        m = re.search(r"(?:thêm|add)\s+(?:một\s+|1\s+)?(?:agent|bước)?\s*(.+?)(?:\s+(?:sau|after)\s+(\w+))?$", d)
+        m = re.search(r"(?:thêm|add)\s+(?:một\s+|1\s+)?(?:skill|kỹ năng|bước)?\s*(.+?)(?:\s+(?:sau|after)\s+(\w+))?$", d)
     if m:
-        raw_archetype = m.group(1).strip()
+        raw_skill_type = m.group(1).strip()
         after_hint = m.group(2) if m.lastindex and m.lastindex >= 2 else None
-        archetype = _vn_to_archetype(raw_archetype)
+        skill_type = _vn_to_skill_type(raw_skill_type)
         insert_after = _fuzzy_match(after_hint, node_ids) if after_hint else (node_ids[-2] if len(node_ids) > 1 else node_ids[0] if node_ids else None)
-        name = f"An {archetype.capitalize()}"
-        operations = [{"type": "add_agent", "agent": {"name": name, "archetype": archetype, "mission": f"{raw_archetype}", "config": {}}, "insert_after": insert_after}]
-        interpretation = f"Thêm agent {name} ({archetype}) sau {insert_after}"
+        name = f"An {skill_type.capitalize()}"
+        operations = [{"type": "add_skill", "skill": {"name": name, "skill_type": skill_type, "mission": f"{raw_skill_type}", "config": {}}, "insert_after": insert_after}]
+        interpretation = f"Thêm kỹ năng {name} ({skill_type}) sau {insert_after}"
         return _build_mock_result(operations, interpretation, clarification, current_graph, directive)
 
-    # remove_agent: "remove/delete/xóa/bỏ X"
-    m = re.search(r"(?:remove|delete|xóa|bỏ|loại bỏ|gỡ)\s+(?:agent|bước|step)?\s*(\w+)", d)
+    # remove_skill: "remove/delete/xóa/bỏ X"
+    m = re.search(r"(?:remove|delete|xóa|bỏ|loại bỏ|gỡ)\s+(?:skill|kỹ năng|bước|step)?\s*(\w+)", d)
     if m:
         target = _fuzzy_match(m.group(1), node_ids)
         if target:
-            operations = [{"type": "remove_agent", "agent_id": target, "reconnect": True}]
+            operations = [{"type": "remove_skill", "skill_id": target, "reconnect": True}]
             interpretation = f"Xóa {target} và nối lại các edge"
         else:
-            clarification = "Please specify which agent to remove"
+            clarification = "Please specify which skill to remove"
         return _build_mock_result(operations, interpretation, clarification, current_graph, directive)
 
     # update_config: "set/change/update/đặt/sửa/cập nhật X to/= Y"
@@ -251,20 +253,20 @@ def _mock_parse(directive: str, current_graph: dict, scope: str, agent_id: str |
     if m:
         path = m.group(1)
         value: Any = _parse_value(m.group(2).strip())
-        target_agent = agent_id or (node_ids[0] if node_ids else None)
-        if target_agent:
-            operations = [{"type": "update_config", "agent_id": target_agent, "path": path, "value": value}]
-            interpretation = f"Cập nhật {path} = {value} trên {target_agent}"
+        target_skill = skill_id or (node_ids[0] if node_ids else None)
+        if target_skill:
+            operations = [{"type": "update_config", "skill_id": target_skill, "path": path, "value": value}]
+            interpretation = f"Cập nhật {path} = {value} trên {target_skill}"
         else:
-            clarification = "Please specify which agent to update"
+            clarification = "Please specify which skill to update"
         return _build_mock_result(operations, interpretation, clarification, current_graph, directive)
 
     # add_branch: "if/when/nếu/khi CONDITION, do/thì A else/không thì B"
     m = re.search(r"(?:if|when|nếu|khi)\s+(.+?),?\s+(?:do\s+|then\s+|thì\s+)?(\w+)\s+(?:else|không thì|ngược lại)\s+(\w+)", d)
     if m:
         condition, true_t, false_t = m.group(1), m.group(2), m.group(3)
-        from_agent = agent_id or (node_ids[-1] if node_ids else "start")
-        operations = [{"type": "add_branch", "from_agent_id": from_agent, "condition": condition, "true_target": true_t, "false_target": false_t}]
+        from_skill = skill_id or (node_ids[-1] if node_ids else "start")
+        operations = [{"type": "add_branch", "from_skill_id": from_skill, "condition": condition, "true_target": true_t, "false_target": false_t}]
         interpretation = f"Thêm nhánh: nếu {condition} thì {true_t} ngược lại {false_t}"
         return _build_mock_result(operations, interpretation, clarification, current_graph, directive)
 
@@ -275,7 +277,7 @@ def _mock_parse(directive: str, current_graph: dict, scope: str, agent_id: str |
         interpretation = f"Đặt lịch: {cron}"
         return _build_mock_result(operations, interpretation, clarification, current_graph, directive)
 
-    clarification = "Please specify which agent or what change you'd like to make"
+    clarification = "Please specify which skill or what change you'd like to make"
     return _build_mock_result(operations, interpretation, clarification, current_graph, directive)
 
 

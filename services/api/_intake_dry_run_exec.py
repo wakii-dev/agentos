@@ -1,7 +1,7 @@
 """Chained per-op execution engine for the intake sample dry-run (R-06).
 
 Split out of ``_intake_dry_run.py`` to hold both files under the 500-LOC file
-guardrail: this is the EXECUTION lane (run the op-chain agent-by-agent in topo
+guardrail: this is the EXECUTION lane (run the op-chain skill-by-skill in topo
 order, capture every op's intermediate frame), while ``_intake_dry_run.py`` is the
 data-prep + orchestration lane (read samples, shape the definition, reconcile the
 verdict). ``run_dry_run`` imports ``run_chained_preview`` from here lazily, so there
@@ -9,7 +9,7 @@ is no import cycle (this module imports only the prep helpers + constants, which
 defined before the orchestrator that calls back here).
 
 HONEST contract (R-06): an op that errors records its PRECISE message and the chain
-CONTINUES to the next agent (a downstream agent that needed the missing output then
+CONTINUES to the next skill (a downstream skill that needed the missing output then
 fail-closes on its unresolved ref — also honest). A fetch op with no sample/recording
 fail-closes to ``simulated`` (logic ⟂ fetch); an uploaded sample named after the
 producer output stands in for that fetched table. BOUNDED by ``DRY_RUN_WALL_CLOCK_S``
@@ -32,7 +32,7 @@ from ._intake_dry_run import (
     norm_name as _norm_name,
 )
 
-logger = logging.getLogger("agentops.api.routes_intake")
+logger = logging.getLogger("agentos.api.routes_intake")
 
 
 def run_chained_preview(
@@ -44,17 +44,17 @@ def run_chained_preview(
     standin_outputs: dict[str, Any] | None = None,
     *, resolution_hints: bool = False,
 ) -> dict[str, Any]:
-    """Run the op-chain agent-by-agent in topo order, threading each agent's real
-    outputs into downstream agents' inputs, and capture every op's intermediate
+    """Run the op-chain skill-by-skill in topo order, threading each skill's real
+    outputs into downstream skills' inputs, and capture every op's intermediate
     DataFrame — the per-op preview R-06 needs.
 
-    Returns ``{per_op: [{op_id, agent_id, kind, status, rows, columns, sample_rows,
+    Returns ``{per_op: [{op_id, skill_id, kind, status, rows, columns, sample_rows,
     error?}], final: {rows, columns, sample_rows} | None, final_frame: DataFrame | None,
     truncated: bool, note?}``. ``final_frame`` is the RAW terminal DataFrame (an internal
     handle the golden-diff R-10 consumes — the caller strips it before returning to the FE).
     HONEST: an op that errors records its PRECISE message (e.g. the merge op's
     "join_key … missing in an input") — never a silent pass; the chain CONTINUES to
-    the next agent so a parallel branch is still previewed (a downstream agent that
+    the next skill so a parallel branch is still previewed (a downstream skill that
     depended on the errored output then fail-closes on its unresolved ref, also
     honest). A fetch op with no sample/recording fail-closes to ``simulated`` (logic ⟂
     fetch); the user can stand in for the fetched table by UPLOADING a sample named
@@ -67,12 +67,12 @@ def run_chained_preview(
 
     proposal, graph = definition_to_proposal_and_graph(definition)
     order = _topo_order(graph)
-    agent_map = {a["id"]: a for a in proposal["agents"]}
+    skill_map = {a["id"]: a for a in proposal["skills"]}
 
-    # The blackboard: produced output name → real value, threaded across agents.
+    # The blackboard: produced output name → real value, threaded across skills.
     blackboard: dict[str, Any] = {}
     # Seed the blackboard with the uploaded sample frames under their run-input names
-    # (so a downstream agent whose input is a run-input still resolves).
+    # (so a downstream skill whose input is a run-input still resolves).
     for fx in fixtures.values():
         for name, frame in (fx.get("inputs") or {}).items():
             blackboard.setdefault(name, frame)
@@ -102,7 +102,7 @@ def run_chained_preview(
     # Deadline seam (TD-0038): ``wall_clock_s`` is injectable so a test controls the budget
     # deterministically (default None → the module constant, read at CALL time via ``_prep``
     # so a config/monkeypatch override still applies). The guard below uses ``>=`` (NOT ``>``)
-    # so a 0.0 (or already-elapsed) budget truncates BEFORE the first agent DETERMINISTICALLY:
+    # so a 0.0 (or already-elapsed) budget truncates BEFORE the first skill DETERMINISTICALLY:
     # ``time.monotonic()`` is non-decreasing, so ``now >= deadline`` is guaranteed True even
     # when the clock has coarse granularity and two back-to-back reads return the same value
     # (the Windows case that made ``>`` non-deterministic). A normal 20s budget is unaffected
@@ -110,37 +110,37 @@ def run_chained_preview(
     budget = _prep.DRY_RUN_WALL_CLOCK_S if wall_clock_s is None else wall_clock_s
     deadline = time.monotonic() + budget
 
-    for agent_id in order:
-        agent = agent_map.get(agent_id)
-        if not agent:
+    for skill_id in order:
+        skill = skill_map.get(skill_id)
+        if not skill:
             continue
         if time.monotonic() >= deadline:
             truncated = True
             note = "Chạy thử vượt thời gian cho phép — chỉ hiển thị các bước đã chạy."
             break
-        spec = agent["agent_spec"]
-        agent_inputs = _resolve_agent_inputs(spec, blackboard, fixtures.get(agent_id))
-        result = asyncio.run(_run_one_agent_ops(
-            spec, agent_id, agent_inputs, template_files, resolution_hints=resolution_hints,
+        spec = skill["skill_spec"]
+        skill_inputs = _resolve_skill_inputs(spec, blackboard, fixtures.get(skill_id))
+        result = asyncio.run(_run_one_skill_ops(
+            spec, skill_id, skill_inputs, template_files, resolution_hints=resolution_hints,
         ))
         per_op.extend(result["per_op"])
         if result.get("note"):
             note = result["note"]
         if result["status"] != "ok":
-            # An error/simulated agent produced no output to thread — CONTINUE so the
-            # next (possibly independent) agent is still previewed. A downstream agent
+            # An error/simulated skill produced no output to thread — CONTINUE so the
+            # next (possibly independent) skill is still previewed. A downstream skill
             # that needed this output fail-closes on its unresolved ref (honest).
             continue
-        # Thread this agent's real outputs (and op outputs) into the blackboard so the
-        # NEXT agent's inputs resolve from the actual upstream frame. Frames are
+        # Thread this skill's real outputs (and op outputs) into the blackboard so the
+        # NEXT skill's inputs resolve from the actual upstream frame. Frames are
         # row-capped BEFORE threading (OQ-3): an op that EXPANDED rows (a many-to-many
         # join on duplicate keys) must not cascade an exploded frame into every
         # downstream op — the dry-run is a logic check on a bounded slice.
         for name, value in (result.get("outputs") or {}).items():
             blackboard[name] = _cap_rows(value, row_cap)
-        # Re-check AFTER threading this agent's outputs into the blackboard: the
+        # Re-check AFTER threading this skill's outputs into the blackboard: the
         # producer output the write→read stand-in needs only becomes available here
-        # (the first check, before any agent ran, is a no-op for the real case).
+        # (the first check, before any skill ran, is a no-op for the real case).
         if _seed_retention_preview(definition, blackboard):
             note = "Bản chạy thử dùng tệp mẫu đi xuyên qua bước lưu/đọc mà không ghi vào kho dữ liệu thật."
         # Track the terminal frame for the final preview (last produced DataFrame).
@@ -184,7 +184,7 @@ def _seed_retention_preview(
             continue
         sink_deps = sink.get("depends_on") or []
         producer = steps.get(str(sink_deps[0])) if len(sink_deps) == 1 else None
-        spec = (producer or {}).get("config", {}).get("agent_spec", {})
+        spec = (producer or {}).get("config", {}).get("skill_spec", {})
         outputs = spec.get("outputs") or []
         output_name = outputs[0].get("name") if len(outputs) == 1 else None
         if output_name in blackboard and blackboard.get("frame") is not blackboard[output_name]:
@@ -203,9 +203,9 @@ def _seed_source_standins(
     Two binds, in priority order:
 
       1. NAME-MATCH: an upload whose stem matches a producer output name (``bi_data.csv``
-         ↔ the fetch agent's ``bi_data`` output). The historical path.
+         ↔ the fetch skill's ``bi_data`` output). The historical path.
 
-      2. P0-D AUTO-BIND: a fetch/portal source's producer output (an output of an agent
+      2. P0-D AUTO-BIND: a fetch/portal source's producer output (an output of a skill
          whose ops include a ``fetch`` — it has NO run-input upload) almost NEVER shares a
          natural filename with the invisible machine producer name (e.g.
          ``he_thong_bi_fptshop_data``), so name-match #1 cannot fire and every downstream
@@ -220,7 +220,7 @@ def _seed_source_standins(
     clobbers a real output."""
     produced: set[str] = set()
     for step in definition.get("steps") or []:
-        spec = (step.get("config") or {}).get("agent_spec") or {}
+        spec = (step.get("config") or {}).get("skill_spec") or {}
         for out in spec.get("outputs") or []:
             if out.get("name"):
                 produced.add(out["name"])
@@ -251,14 +251,14 @@ def _seed_source_standins(
 
 
 def _fetch_producer_outputs(definition: dict[str, Any]) -> list[str]:
-    """The output names produced by FETCH/portal agents (an agent whose ops include a
+    """The output names produced by FETCH/portal skills (a skill whose ops include a
     ``fetch`` kind — it has no run-input upload, so its table is 'simulated' in a dry-run
     unless a sample stands in). Order-stable, deduped. These are the outputs P0-D may
     auto-bind a lone uploaded sample to."""
     out: list[str] = []
     seen: set[str] = set()
     for step in definition.get("steps") or []:
-        spec = (step.get("config") or {}).get("agent_spec") or {}
+        spec = (step.get("config") or {}).get("skill_spec") or {}
         ops = spec.get("operations") or []
         if not any(isinstance(op, dict) and op.get("kind") == "fetch" for op in ops):
             continue
@@ -270,12 +270,12 @@ def _fetch_producer_outputs(definition: dict[str, Any]) -> list[str]:
     return out
 
 
-def _resolve_agent_inputs(
+def _resolve_skill_inputs(
     spec: dict[str, Any], blackboard: dict[str, Any], fixture: dict | None
 ) -> dict[str, Any]:
-    """Resolve ONE agent's declared inputs from the threaded blackboard (real upstream
+    """Resolve ONE skill's declared inputs from the threaded blackboard (real upstream
     outputs) + its uploaded sample fixture. A fixture frame wins (the user's sample);
-    else the blackboard value (an upstream agent's real output). A missing input is
+    else the blackboard value (an upstream skill's real output). A missing input is
     left absent — the interpreter fail-closes on the unresolved ref (honest)."""
     resolved: dict[str, Any] = {}
     supplied = (fixture or {}).get("inputs") or {}
@@ -290,12 +290,12 @@ def _resolve_agent_inputs(
     return resolved
 
 
-async def _run_one_agent_ops(
-    spec: dict[str, Any], agent_id: str, inputs: dict[str, Any],
+async def _run_one_skill_ops(
+    spec: dict[str, Any], skill_id: str, inputs: dict[str, Any],
     template_files: dict[str, bytes] | None = None,
     *, resolution_hints: bool = False,
 ) -> dict[str, Any]:
-    """Run ONE agent's op-chain through the REAL interpreter and capture every op's
+    """Run ONE skill's op-chain through the REAL interpreter and capture every op's
     intermediate frame. Returns ``{status, per_op:[…], outputs, last_frame, note?}``.
 
     status is ``ok`` (ran), ``error`` (an op raised — the offending op carries its
@@ -310,16 +310,16 @@ async def _run_one_agent_ops(
     interp = Interpreter()
     try:
         # spec excel-multi-sheet-selection R-9: a template report fills the uploaded sample.
-        run = await interp.run_agent_spec(
+        run = await interp.run_skill_spec(
             spec, inputs, extra={"trial": True, "template_files": dict(template_files or {})},
         )
     except FetchNotAvailable as exc:
-        # A fetch op with no recording/session/sample → simulated for THIS agent. The
+        # A fetch op with no recording/session/sample → simulated for THIS skill. The
         # op-chain after the fetch cannot run on the sample (no fetched frame), but
         # this is HONEST (logic ⟂ fetch), not an error.
         return {
             "status": "simulated",
-            "per_op": [_op_row(spec, agent_id, op_id=_first_fetch_op_id(spec),
+            "per_op": [_op_row(spec, skill_id, op_id=_first_fetch_op_id(spec),
                                kind="fetch", status="simulated",
                                detail=f"Mô phỏng (chưa có dữ liệu fetch): {exc}")],
             "outputs": {},
@@ -338,7 +338,7 @@ async def _run_one_agent_ops(
             meta.update({"error_code": "UNRESOLVED_INPUT", "input_ref": missing[0]})
         return {
             "status": "error",
-            "per_op": [_op_row(spec, agent_id, op_id=op_id, kind=kind,
+            "per_op": [_op_row(spec, skill_id, op_id=op_id, kind=kind,
                                status="error", detail=str(exc),
                                error_meta=meta)],
             "outputs": {},
@@ -353,7 +353,7 @@ async def _run_one_agent_ops(
         frame = _as_frame(value)
         if frame is not None:
             last_frame = frame
-        per_op.append(_op_row(spec, agent_id, op_id=op_id, kind=op_meta.get(op_id, ""),
+        per_op.append(_op_row(spec, skill_id, op_id=op_id, kind=op_meta.get(op_id, ""),
                               status="ok", frame=frame, value=value))
     return {
         "status": "ok",
@@ -364,21 +364,21 @@ async def _run_one_agent_ops(
 
 
 def _op_row(
-    spec: dict, agent_id: str, *, op_id: str | None, kind: str, status: str,
+    spec: dict, skill_id: str, *, op_id: str | None, kind: str, status: str,
     detail: str | None = None, frame: "Any | None" = None, value: Any = None,
     error_meta: "dict | None" = None,
 ) -> dict[str, Any]:
     """One per-op preview row: identity + status + (for a frame) rows/cols/sample.
 
-    Carries the ADDITIVE R-5 org facet (Tổ = ``archetype``, Phòng = ``category``) drawn
-    from this step's ``agent_spec`` so the preview shows persona · Tổ · Phòng per op."""
+    Carries the ADDITIVE R-5 org facet (Tổ = ``skill_type``, Phòng = ``category``) drawn
+    from this step's ``skill_spec`` so the preview shows persona · Tổ · Phòng per op."""
     row: dict[str, Any] = {
-        "agent_id": agent_id,
-        "agent_name": spec.get("name") or spec.get("agent_id") or agent_id,
+        "skill_id": skill_id,
+        "skill_name": spec.get("name") or spec.get("skill_id") or skill_id,
         "op_id": op_id,
         "kind": kind,
         "status": status,
-        **_prep.archetype_and_category(spec),
+        **_prep.skill_type_and_category(spec),
     }
     if detail:
         row["error" if status == "error" else "detail"] = detail
@@ -488,7 +488,7 @@ def _error_op(spec: dict, exc: Exception) -> tuple[str | None, str]:
 
 def _topo_order(graph: dict) -> list[str]:
     """Kahn topo order over the proposal graph (reuses the trial runner's order so the
-    chained preview executes agents in the SAME sequence the runner verdicts them)."""
+    chained preview executes skills in the SAME sequence the runner verdicts them)."""
     from services.runtime.ai.trial_runner import _topological_order
 
     return _topological_order(graph)

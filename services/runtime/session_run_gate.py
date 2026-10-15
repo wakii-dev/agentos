@@ -5,7 +5,7 @@ Harness component: **Validation** (verify) + **Governance** (route the repair).
 Before MR !394 package 2B each lane had its own rule: the interactive run gate ran a
 metadata "dead list" and then a fail-open portal probe (so ``unknown`` dispatched), the
 scheduled lane ran no liveness check at all, and the trial lane silently degraded a dead
-session to a "simulated" agent. This module removes the choice: every lane resolves the
+session to a "simulated" worker. This module removes the choice: every lane resolves the
 SAME keyed producer (``session_outcome.probe_session_outcomes``) and refuses on the SAME
 rule — ``dead`` AND ``unknown`` block, because absence of proof is never proof of life.
 
@@ -32,7 +32,7 @@ from .session_probe_types import ProbeOutcome, ProbeStatus
 from .session_remediation_ref import pending_remediation_id
 from .session_run_outcome import RunSessionOutcome, action_for_reason, run_session_outcome
 
-logger = logging.getLogger("agentops.runtime.session_run_gate")
+logger = logging.getLogger("agentos.runtime.session_run_gate")
 
 #: Canonical refusal codes. ``SESSION_EXPIRED`` whenever ANY required row is positively
 #: dead (including a mixed dead+unknown set); ``SESSION_NOT_READY`` when every blocking

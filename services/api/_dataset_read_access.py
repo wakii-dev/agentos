@@ -65,7 +65,7 @@ def stamp_raw_dataset_grant(p: Principal, definition: dict) -> dict:
 
 def assert_workflow_definition_mutable(workflow: dict, workflow_id: str) -> None:
     """Fail loudly instead of changing the semantics of a live workflow in place."""
-    if workflow.get("status") != "active" and not workflow.get("has_enabled_schedule"):
+    if workflow.get("status") != "published" and not workflow.get("has_enabled_schedule"):
         return
     raise workflow_problem(
         "RESOURCE_CONFLICT",
@@ -93,7 +93,9 @@ def authorize_stored_workflow_schedule(store, workflow_id: str, p: Principal) ->
                 "The workflow raw-dataset-read authorization could not be verified.",
             )
         record = store._row(row, json_cols=["definition_json"])
-        if record.get("status") != "active":
+        # enum_values.workflows.status: v2 'active' is v3 'published' (the message
+        # below already said "published" — only the literal was stale).
+        if record.get("status") != "published":
             raise workflow_problem(
                 "SCHEDULE_CONFLICT",
                 detail="Chỉ có thể bật lịch cho quy trình đã được xuất bản.",
@@ -116,4 +118,4 @@ def authorize_stored_workflow_schedule(store, workflow_id: str, p: Principal) ->
 def assert_team_trial_raw_dataset_access(p: Principal, session: dict, graph: dict) -> None:
     assert_raw_dataset_access(p, {"current_graph": graph,
         "team_proposal": session.get("team_proposal") or {},
-        "agent_specs": session.get("agent_specs") or []})
+        "skill_specs": session.get("skill_specs") or []})

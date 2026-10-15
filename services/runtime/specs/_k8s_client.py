@@ -1,4 +1,4 @@
-"""Cluster client layer for the code-gen sandbox (agent-fidelity R-08).
+"""Cluster client layer for the code-gen sandbox (skill-fidelity R-08).
 
 Split out of ``sandbox.py`` to keep that module under the 500-LOC guardrail.
 Provides two interchangeable async clients used by ``GvisorJobSandbox`` to

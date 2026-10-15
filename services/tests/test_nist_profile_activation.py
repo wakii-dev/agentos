@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from services.runtime.agents.policy_engine import vertical_profile_gate
+from services.runtime.workers.policy_engine import vertical_profile_gate
 from services.runtime.governance.nist_profile_loader import get_delegation_max, get_mandatory_controls, load_profile
 from services.runtime.governance.vertical_detector import detect_vertical
 

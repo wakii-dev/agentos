@@ -23,7 +23,7 @@ from ._source_sample_storage import (
 )
 from ._source_sample_writer import persist_uploaded_sample
 
-logger = logging.getLogger("agentops.api.uploads")
+logger = logging.getLogger("agentos.api.uploads")
 
 router = APIRouter(tags=["uploads"])
 
@@ -228,20 +228,20 @@ async def preview_uploads(req: UploadPreviewRequest,
         raise HTTPException(400, "cqt_files is required")
     if not req.bi_file:
         raise HTTPException(400, "bi_file is required")
-    from ..runtime.agents.router import AgentRouter, AgentUnavailableError
-    from ..runtime.agents.registry import agent_registry
-    if not agent_registry.lookup("ai_mapping_agent"):
+    from ..runtime.workers.router import WorkerRouter, WorkerUnavailableError
+    from ..runtime.workers.registry import worker_registry
+    if not worker_registry.lookup("ai_mapping_worker"):
         # Registry not yet populated (DB seed/load deferred or failed at boot) —
         # re-run the DB-backed seed-then-load with hardcode fallback (B2 SoT).
-        from ..runtime.agents.agent_seed import seed_and_load_registry
-        seed_and_load_registry(_get_store(), agent_registry)
-    router = AgentRouter(agent_registry)
+        from ..runtime.workers.worker_seed import seed_and_load_registry
+        seed_and_load_registry(_get_store(), worker_registry)
+    router = WorkerRouter(worker_registry)
     fallback_info: dict | None = None
     try:
-        router.select("map.columns", context={"candidate_agents": ["ai_mapping_agent", "heuristic_mapping_agent"]})
+        router.select("map.columns", context={"candidate_workers": ["ai_mapping_worker", "heuristic_mapping_worker"]})
         fallback_info = router.last_fallback_info
-    except AgentUnavailableError:
-        fallback_info = {"ai_unavailable": True, "fallback_agent_id": "heuristic_mapping_agent", "notification_sent": False}
+    except WorkerUnavailableError:
+        fallback_info = {"ai_unavailable": True, "fallback_worker_id": "heuristic_mapping_worker", "notification_sent": False}
     try:
         result = build_upload_preview(cqt_files=req.cqt_files, bi_file=req.bi_file,
                                        column_map=req.column_map, row_limit=min(max(req.row_limit, 1), 50))
@@ -249,7 +249,7 @@ async def preview_uploads(req: UploadPreviewRequest,
         raise HTTPException(400, f"preview failed: {exc}")
     if fallback_info:
         result["ai_unavailable"] = fallback_info.get("ai_unavailable", False)
-        result["fallback_agent_id"] = fallback_info.get("fallback_agent_id", "")
+        result["fallback_worker_id"] = fallback_info.get("fallback_worker_id", "")
         result["notification_sent"] = fallback_info.get("notification_sent", False)
     _get_store().audit(actor=p.username, event_type="upload.previewed",
                  payload={"cqt_count": len(req.cqt_files), "bi_file": req.bi_file})

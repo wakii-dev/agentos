@@ -53,7 +53,7 @@ from ..runtime.session_remediation_targets import (
     verify_targets_still_point_at_source,
 )
 
-logger = logging.getLogger("agentops.api.routes_session_remediations")
+logger = logging.getLogger("agentos.api.routes_session_remediations")
 
 
 def _problem(code: str, *, remediation_id: str, vi: str, en: str, fix_vi: str, fix_en: str,

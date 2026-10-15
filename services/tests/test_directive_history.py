@@ -24,7 +24,7 @@ class TestRecord:
         g0, g1, _ = sample_graphs
         assert history.list_history("s1") == []
 
-        history.record("s1", "d1", g0, g1, [{"type": "add_agent"}], "Added agent")
+        history.record("s1", "d1", g0, g1, [{"type": "add_skill"}], "Added skill")
         entries = history.list_history("s1")
         assert len(entries) == 1
         assert entries[0]["directive_id"] == "d1"
@@ -92,7 +92,7 @@ class TestSessionIsolation:
 class TestGetPending:
     def test_returns_most_recent_pending(self, history, sample_graphs):
         g0, g1, g2 = sample_graphs
-        history.record("s1", "d1", g0, g1, [{"type": "add_agent"}], "First")
+        history.record("s1", "d1", g0, g1, [{"type": "add_skill"}], "First")
         history.record("s1", "d2", g1, g2, [{"type": "reorder"}], "Second")
 
         pending = history.get_pending("s1")

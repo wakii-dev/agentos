@@ -39,9 +39,9 @@ class RubricStep:
     #: * ``stage_gated`` — a "late/omission" step: if the conversation did NOT reach it
     #:   (the customer stopped replying / seen-no-reply / chat auto-closed) the step is
     #:   AUTO-PASSED deterministically (its violations are cleared before aggregation),
-    #:   because you cannot fault the agent for a step the flow never got to.
+    #:   because you cannot fault the worker for a step the flow never got to.
     #: * ``auto_pass_keywords`` — if the CUSTOMER themselves already supplied this info
-    #:   (their messages contain any keyword), the step AUTO-PASSES (the agent needn't
+    #:   (their messages contain any keyword), the step AUTO-PASSES (the worker needn't
     #:   re-ask; re-asking would hurt CX). Keywords are DATA in the rubric, so the engine
     #:   stays use-case-agnostic. Both mirror the rubric's own written "Auto Pass" rules.
     stage_gated: bool = False
@@ -167,47 +167,47 @@ PHARMA_CHAT_AI_V2: dict[str, Any] = {
     "intents": ["tu_van_mua", "khieu_nai", "kiem_tra_don", "hoi_chung", "spam"],
     "steps": [
         {"id": "chao_dau", "label": "Chào đầu", "max": 1, "applies_to": [APPLIES_ALL],
-         "criteria": "Agent chào mẫu ('Cảm ơn quý khách đã liên hệ', 'Nhà thuốc Long Châu xin chào'…). " + _AUTOPASS_NOTE,
+         "criteria": "Worker chào mẫu ('Cảm ơn quý khách đã liên hệ', 'Nhà thuốc Long Châu xin chào'…). " + _AUTOPASS_NOTE,
          "violations": [{"id": "no_greeting", "deduct": 1,
-             "desc": "Agent (người) tiếp nhận và trả lời KH nhưng KHÔNG có bất kỳ lời chào mẫu nào (không cụm 'cảm ơn quý khách'/'Long Châu xin chào'/'nhà thuốc … xin chào'…). CHỈ xét khi có agent người tham gia. Nếu CÓ chào mẫu (kể cả bot) → false."}]},
+             "desc": "Worker (người) tiếp nhận và trả lời KH nhưng KHÔNG có bất kỳ lời chào mẫu nào (không cụm 'cảm ơn quý khách'/'Long Châu xin chào'/'nhà thuốc … xin chào'…). CHỈ xét khi có worker người tham gia. Nếu CÓ chào mẫu (kể cả bot) → false."}]},
         {"id": "xac_dinh_nhu_cau", "label": "Xác định nhu cầu KH", "max": 3, "applies_to": ["tu_van_mua"],
          "criteria": "Khai thác/xác nhận đủ thông tin bán hàng theo KB. " + _AUTOPASS_NOTE,
          "violations": [
-             {"id": "repeat_question", "deduct": 3, "desc": "Agent HỎI LẠI đúng thông tin/vấn đề KH VỪA nhắn (bắt KH lặp lại)."},
-             {"id": "abandon_after_wait", "deduct": 3, "desc": "Agent nói 'đợi ít phút kiểm tra' rồi BỎ RƠI KH (không quay lại trả lời trong đoạn chat)."},
-             {"id": "instock_no_price", "deduct": 1, "desc": "CHỈ vi phạm khi: KH hỏi MUA/hỏi GIÁ một SP cụ thể VÀ agent xác nhận CÒN HÀNG, nhưng KHÔNG nêu giá bằng text HAY hình ảnh trong cả cuộc chat. Nếu KH không hỏi giá, giá đã gửi (kể cả qua ảnh/bảng giá/link SP), hết hàng, hoặc chat không nhằm mua SP đó → false."},
-             {"id": "wrong_oos_kb", "deduct": 3, "desc": "LỖI NẶNG (-3, điểm liệt tiêu chí): SP KH hỏi bị HẾT HÀNG/không kinh doanh, VÀ agent KHÔNG đề xuất bất kỳ SP/hoạt chất thay thế nào. CHỈ xét khi trong chat agent xác nhận hết hàng/kkd. Nếu agent CÓ gợi ý SP khác (dù tên khác) → false."}]},
+             {"id": "repeat_question", "deduct": 3, "desc": "Worker HỎI LẠI đúng thông tin/vấn đề KH VỪA nhắn (bắt KH lặp lại)."},
+             {"id": "abandon_after_wait", "deduct": 3, "desc": "Worker nói 'đợi ít phút kiểm tra' rồi BỎ RƠI KH (không quay lại trả lời trong đoạn chat)."},
+             {"id": "instock_no_price", "deduct": 1, "desc": "CHỈ vi phạm khi: KH hỏi MUA/hỏi GIÁ một SP cụ thể VÀ worker xác nhận CÒN HÀNG, nhưng KHÔNG nêu giá bằng text HAY hình ảnh trong cả cuộc chat. Nếu KH không hỏi giá, giá đã gửi (kể cả qua ảnh/bảng giá/link SP), hết hàng, hoặc chat không nhằm mua SP đó → false."},
+             {"id": "wrong_oos_kb", "deduct": 3, "desc": "LỖI NẶNG (-3, điểm liệt tiêu chí): SP KH hỏi bị HẾT HÀNG/không kinh doanh, VÀ worker KHÔNG đề xuất bất kỳ SP/hoạt chất thay thế nào. CHỈ xét khi trong chat worker xác nhận hết hàng/kkd. Nếu worker CÓ gợi ý SP khác (dù tên khác) → false."}]},
         {"id": "xac_nhan_dia_chi", "label": "Xác nhận địa chỉ", "max": 1, "applies_to": ["tu_van_mua"],
          "criteria": "Xác nhận SĐT/địa chỉ theo KB. " + _AUTOPASS_NOTE,
          "stage_gated": True,
          "auto_pass_keywords": ["địa chỉ", "dia chi", "số nhà", "so nha", "quận", "huyện", "phường", "xã", "đường", "thôn", "sđt", "sdt", "số điện thoại", "so dien thoai", "__phone__"],
          "violations": [{"id": "reask_provided_addr", "deduct": 1,
-             "desc": "CHỈ vi phạm khi: KH đã GÕ RÕ số điện thoại HOẶC địa chỉ cụ thể trong chat, VÀ sau đó agent HỎI LẠI đúng thông tin đó (bắt cung cấp lần nữa). Nếu agent chỉ ĐỌC LẠI để xác nhận, hoặc KH chưa cung cấp → false."}]},
+             "desc": "CHỈ vi phạm khi: KH đã GÕ RÕ số điện thoại HOẶC địa chỉ cụ thể trong chat, VÀ sau đó worker HỎI LẠI đúng thông tin đó (bắt cung cấp lần nữa). Nếu worker chỉ ĐỌC LẠI để xác nhận, hoặc KH chưa cung cấp → false."}]},
         {"id": "pt_giao_hang", "label": "PT giao hàng", "max": 1, "applies_to": ["tu_van_mua"],
          "criteria": "Xác nhận phương thức giao hàng (ghé shop/giao). " + _AUTOPASS_NOTE,
          "stage_gated": True,
          "auto_pass_keywords": ["giao hàng", "giao hang", "ship", "giao tận", "giao tan", "ghé shop", "ghe shop", "qua shop", "đến shop", "ra shop", "giao về", "giao ve", "gửi về", "gui ve", "giao đến", "cod", "giao nhanh"],
          "violations": [{"id": "no_delivery_method", "deduct": 1,
-             "desc": "CHỈ vi phạm khi: KH đã CHỐT MUA và cần nhận hàng, agent KHÔNG hỏi/xác nhận phương thức nhận (ghé shop hay giao) VÀ KH chưa tự nêu. Nếu chat CHƯA tới bước mua/chốt, KH chỉ hỏi giá/thông tin, hoặc KH đã tự nói cách nhận → false (auto-pass)."}]},
+             "desc": "CHỈ vi phạm khi: KH đã CHỐT MUA và cần nhận hàng, worker KHÔNG hỏi/xác nhận phương thức nhận (ghé shop hay giao) VÀ KH chưa tự nêu. Nếu chat CHƯA tới bước mua/chốt, KH chỉ hỏi giá/thông tin, hoặc KH đã tự nói cách nhận → false (auto-pass)."}]},
         {"id": "pt_thanh_toan", "label": "PT thanh toán", "max": 1, "applies_to": ["tu_van_mua"],
          "criteria": "Xác nhận phương thức thanh toán. " + _AUTOPASS_NOTE,
          "stage_gated": True,
          "auto_pass_keywords": ["thanh toán", "thanh toan", "chuyển khoản", "chuyen khoan", "ck ", "tiền mặt", "tien mat", "tratic", "cod", "quẹt thẻ", "the tin dung", "thẻ tín dụng", "atm", "momo", "vnpay", "zalopay", "trả trước", "tra truoc", "trả sau", "ttol", "thanh toán online", "chuyển trước"],
          "violations": [{"id": "no_payment_method", "deduct": 1,
-             "desc": "CHỈ vi phạm khi: KH đã CHỐT MUA và đơn cần thanh toán, agent KHÔNG hỏi/xác nhận phương thức thanh toán VÀ KH chưa tự nêu. Nếu chat CHƯA tới bước chốt/thanh toán → false (auto-pass)."}]},
+             "desc": "CHỈ vi phạm khi: KH đã CHỐT MUA và đơn cần thanh toán, worker KHÔNG hỏi/xác nhận phương thức thanh toán VÀ KH chưa tự nêu. Nếu chat CHƯA tới bước chốt/thanh toán → false (auto-pass)."}]},
         {"id": "tong_hop_don", "label": "Tổng hợp đơn", "max": 1, "applies_to": ["tu_van_mua"],
          "criteria": "Tổng hợp đơn khi KH đã chốt. " + _AUTOPASS_NOTE,
          "stage_gated": True,
          "violations": [{"id": "no_summary_after_confirm", "deduct": 1,
-             "desc": "CHỈ vi phạm khi: KH đã CHỐT MUA RÕ RÀNG (đồng ý mua số lượng cụ thể) nhưng agent KHÔNG gửi tổng hợp đơn. Nếu KH chưa chốt / mới hỏi / hết hàng / không phải chat mua → false (auto-pass)."}]},
+             "desc": "CHỈ vi phạm khi: KH đã CHỐT MUA RÕ RÀNG (đồng ý mua số lượng cụ thể) nhưng worker KHÔNG gửi tổng hợp đơn. Nếu KH chưa chốt / mới hỏi / hết hàng / không phải chat mua → false (auto-pass)."}]},
         {"id": "chao_ket", "label": "Chào kết thúc", "max": 1, "applies_to": [APPLIES_ALL],
          "criteria": "Chào kết theo KB. " + _AUTOPASS_NOTE,
          "violations": [{"id": "no_closing", "deduct": 1,
-             "desc": "CHỈ vi phạm khi: cuộc trao đổi đã KẾT THÚC RÕ (agent đã giải quyết xong và KH không hỏi thêm) nhưng agent/bot KHÔNG có câu chào kết. Nếu chat còn dang dở, KH ngừng trả lời giữa chừng, hoặc bot đã chào kết → false (auto-pass)."}]},
+             "desc": "CHỈ vi phạm khi: cuộc trao đổi đã KẾT THÚC RÕ (worker đã giải quyết xong và KH không hỏi thêm) nhưng worker/bot KHÔNG có câu chào kết. Nếu chat còn dang dở, KH ngừng trả lời giữa chừng, hoặc bot đã chào kết → false (auto-pass)."}]},
         {"id": "thai_do", "label": "Ý thức, thái độ", "max": 1, "applies_to": [APPLIES_ALL],
          "criteria": "Ngôn từ lịch sự.",
          "violations": [{"id": "impolite", "deduct": 1,
-             "desc": "Agent thể hiện thái độ THIẾU lịch sự: cộc lốc, tranh luận, gắt gỏng, HOẶC (LOẠI TRỪ câu chào đầu) các câu trả lời còn lại của agent đều KHÔNG có 'dạ/ạ/vâng'. Nếu agent nhìn chung lịch sự → false."}]},
+             "desc": "Worker thể hiện thái độ THIẾU lịch sự: cộc lốc, tranh luận, gắt gỏng, HOẶC (LOẠI TRỪ câu chào đầu) các câu trả lời còn lại của worker đều KHÔNG có 'dạ/ạ/vâng'. Nếu worker nhìn chung lịch sự → false."}]},
     ],
     "penalties": [],
 }

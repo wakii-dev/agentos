@@ -24,7 +24,7 @@ import logging
 import time
 from typing import Any
 
-logger = logging.getLogger("agentops.runtime.session_scheduled_gate")
+logger = logging.getLogger("agentos.runtime.session_scheduled_gate")
 
 # Alert suppression window — senior review 2026-07-27. The interactive lane is paced by a
 # HUMAN pressing Run; this lane is paced by CRON. An unbounded mirror of the interactive

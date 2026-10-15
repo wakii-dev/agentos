@@ -12,7 +12,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any
 
-logger = logging.getLogger("agentops.cost_optimization.prompt_cache")
+logger = logging.getLogger("agentos.cost_optimization.prompt_cache")
 
 
 @dataclass

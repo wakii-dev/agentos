@@ -125,15 +125,15 @@ async def test_mock_adapter_default_sample_when_no_targets():
 
 # ── factory + flag OFF → mock ────────────────────────────────────────────────
 def test_factory_flag_off_returns_mock(monkeypatch):
-    monkeypatch.delenv("AGENTOPS_PRICE_CRAWLER_LIVE", raising=False)
+    monkeypatch.delenv("AGENTOS_PRICE_CRAWLER_LIVE", raising=False)
     conn = get_price_connector()
     assert isinstance(conn, MockPriceConnector)
     assert conn.adapter_name == "mock"
 
 
 def test_factory_flag_on_returns_live(monkeypatch):
-    monkeypatch.setenv("AGENTOPS_PRICE_CRAWLER_LIVE", "true")
-    monkeypatch.setenv("AGENTOPS_PRICE_CRAWLER_ALLOWLIST", "tiki.vn")
+    monkeypatch.setenv("AGENTOS_PRICE_CRAWLER_LIVE", "true")
+    monkeypatch.setenv("AGENTOS_PRICE_CRAWLER_ALLOWLIST", "tiki.vn")
     conn = get_price_connector()
     assert isinstance(conn, HttpPriceConnector)
     assert conn.adapter_name == "live"
@@ -141,7 +141,7 @@ def test_factory_flag_on_returns_live(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_activity_flag_off_uses_mock(monkeypatch):
-    monkeypatch.delenv("AGENTOPS_PRICE_CRAWLER_LIVE", raising=False)
+    monkeypatch.delenv("AGENTOS_PRICE_CRAWLER_LIVE", raising=False)
     from services.runtime.activities.price import fetch_competitor_prices
 
     ctx = {"inputs": {"targets": [
@@ -292,7 +292,9 @@ async def test_retry_exhausted_skips_target_not_crash():
 # ── robots.txt disallow respected ────────────────────────────────────────────
 @pytest.mark.asyncio
 async def test_robots_disallow_respected():
-    robots_body = "User-agent: *\nDisallow: /private\n"
+    # naming-ignore: the robots.txt PROTOCOL directive below (map keep) is not one of
+    # identifiers — renaming it makes the rule unparseable.
+    robots_body = "User-agent: *\nDisallow: /private\n"  # naming-ignore: robots.txt directive
     product_resp = _FakeResponse(
         200, '<meta property="product:price:amount" content="999000">')
     fake = _FakeClient({
@@ -322,7 +324,7 @@ async def test_robots_disallow_respected():
 
 @pytest.mark.asyncio
 async def test_robots_ignored_when_disabled():
-    robots_body = "User-agent: *\nDisallow: /\n"  # disallow everything
+    robots_body = "User-worker: *\nDisallow: /\n"  # disallow everything
     fake = _FakeClient({
         "/robots.txt": _FakeResponse(200, robots_body),
         "tiki.vn/p": _FakeResponse(
@@ -415,8 +417,8 @@ async def test_robots_fetch_failure_fails_open():
 # ── activity-level allowlist rejection surfaces (non-retryable) ──────────────
 @pytest.mark.asyncio
 async def test_activity_live_rejects_unapproved(monkeypatch):
-    monkeypatch.setenv("AGENTOPS_PRICE_CRAWLER_LIVE", "true")
-    monkeypatch.setenv("AGENTOPS_PRICE_CRAWLER_ALLOWLIST", "tiki.vn")
+    monkeypatch.setenv("AGENTOS_PRICE_CRAWLER_LIVE", "true")
+    monkeypatch.setenv("AGENTOS_PRICE_CRAWLER_ALLOWLIST", "tiki.vn")
     from services.runtime.activities.price import fetch_competitor_prices
 
     ctx = {"inputs": {"targets": [
@@ -489,12 +491,12 @@ async def test_non_http_scheme_is_blocked():
 # ── run-path wiring: resolve_price_fetch_data threads rows into fetch_data ───
 @pytest.mark.asyncio
 async def test_resolver_threads_mock_rows_into_fetch_data(monkeypatch):
-    """The run_agent_spec wiring (correction ④): An Dò Giá's fetch op gets its
+    """The run_skill_spec wiring (correction ④): An Dò Giá's fetch op gets its
     ``fetch_data[op_id]`` frame from the crawl activity (mock while the flag is
     OFF) — without it a real run fail-closes on FetchNotAvailable."""
-    monkeypatch.delenv("AGENTOPS_PRICE_CRAWLER_LIVE", raising=False)
+    monkeypatch.delenv("AGENTOS_PRICE_CRAWLER_LIVE", raising=False)
     from services.runtime.activities.price import resolve_price_fetch_data
-    from services.runtime.agents.bootstrap_price_intel import (
+    from services.runtime.workers.bootstrap_price_intel import (
         COMPETITOR_PRICES_TABLE, FETCH_PRICES_SPEC)
 
     inputs = {"_inputs": {
@@ -522,7 +524,7 @@ async def test_resolver_noop_without_price_fetch_op():
 async def test_resolver_leaves_already_supplied_op_untouched():
     """A fixture snapshot (trial) wins — the resolver never re-crawls it."""
     from services.runtime.activities.price import resolve_price_fetch_data
-    from services.runtime.agents.bootstrap_price_intel import (
+    from services.runtime.workers.bootstrap_price_intel import (
         COMPETITOR_PRICES_TABLE, FETCH_PRICES_SPEC)
 
     sentinel = object()

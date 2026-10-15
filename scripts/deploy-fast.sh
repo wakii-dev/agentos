@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fast redeploy script for AgentOps on the local kind cluster.
+# Fast redeploy script for AgentOS on the local kind cluster.
 #
 # Usage:
 #   ./scripts/deploy-fast.sh                 # all services in parallel
@@ -18,15 +18,15 @@
 #   5. Times each phase so regressions are obvious next time.
 #
 # Pre-requisites:
-#   - kind cluster `ho-agentops` running (see infra/kind/cluster.yaml)
-#   - helm releases `agentops-{api,ui,ui-v2,worker}` already installed at least once
+#   - kind cluster `ho-agentos` running (see infra/kind/cluster.yaml)
+#   - helm releases `agentos-{api,ui,ui-v2,worker}` already installed at least once
 #   - a `.dockerignore` at repo root (this is what keeps images slim)
 
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CLUSTER_NAME="${KIND_CLUSTER_NAME:-ho-agentops}"
-APP_NS="${APP_NAMESPACE:-ho-agentops}"
+CLUSTER_NAME="${KIND_CLUSTER_NAME:-ho-agentos}"
+APP_NS="${APP_NAMESPACE:-ho-agentos}"
 NO_BUILD="${FAST_NO_BUILD:-0}"
 USE_HELM=0
 SCRIPT_TIMEOUT="${DEPLOY_SCRIPT_TIMEOUT:-600}"  # total script timeout (default 10min)
@@ -90,15 +90,15 @@ preflight() {
 build_image() {
   local svc=$1
   local dockerfile="$REPO_ROOT/infra/docker/${svc}.Dockerfile"
-  local tag="agentops-${svc}:dev"
+  local tag="agentos-${svc}:dev"
   if [ ! -f "$dockerfile" ]; then
     err "missing Dockerfile: $dockerfile"; return 1
   fi
   say "[$svc] docker build → $tag"
   local t0=$(date +%s)
-  docker build -t "$tag" -f "$dockerfile" "$REPO_ROOT" --progress=plain >/tmp/agentops-build-$svc.log 2>&1 || {
+  docker build -t "$tag" -f "$dockerfile" "$REPO_ROOT" --progress=plain >/tmp/agentos-build-$svc.log 2>&1 || {
     err "[$svc] build failed; tail of log:"
-    tail -20 /tmp/agentops-build-$svc.log >&2
+    tail -20 /tmp/agentos-build-$svc.log >&2
     return 1
   }
   local dt=$(( $(date +%s) - t0 ))
@@ -108,7 +108,7 @@ build_image() {
 # ─── load image into kind ────────────────────────────────────────────────────
 kind_load() {
   local svc=$1
-  local tag="agentops-${svc}:dev"
+  local tag="agentos-${svc}:dev"
   say "[$svc] kind load → $CLUSTER_NAME"
   local t0=$(date +%s)
   kind load docker-image "$tag" --name "$CLUSTER_NAME" >/dev/null 2>&1
@@ -129,7 +129,7 @@ heartbeat_start() {
     while true; do
       sleep "$interval"
       local status
-      status=$(kubectl get pods -n "$APP_NS" -l "app.kubernetes.io/name=agentops-${svc}" \
+      status=$(kubectl get pods -n "$APP_NS" -l "app.kubernetes.io/name=agentos-${svc}" \
         --no-headers 2>/dev/null | awk '{printf "%s:%s ", $1, $3}')
       printf "\033[0;90m  ♥ [%s] %s (%ss elapsed)\033[0m\n" "$svc" "${status:-no pods}" \
         "$(( $(date +%s) - ROLLOUT_T0 ))"
@@ -152,10 +152,10 @@ rollout() {
   local svc=$1
   local deps=()
   case "$svc" in
-    api)    deps=(deployment/agentops-api) ;;
-    ui)     deps=(deployment/agentops-ui) ;;
-    ui-v2)  deps=(deployment/agentops-ui-v2) ;;
-    worker) deps=(deployment/agentops-worker deployment/agentops-worker-browser) ;;
+    api)    deps=(deployment/agentos-api) ;;
+    ui)     deps=(deployment/agentos-ui) ;;
+    ui-v2)  deps=(deployment/agentos-ui-v2) ;;
+    worker) deps=(deployment/agentos-worker deployment/agentos-worker-browser) ;;
   esac
   if [ "$USE_HELM" -eq 1 ]; then
     say "[$svc] helm upgrade --install (timeout ${DEPLOY_TIMEOUT}s)"
@@ -163,37 +163,37 @@ rollout() {
     heartbeat_start "$svc"
     # Auto-load the chart's gitignored secret.yaml (real secret values) if present,
     # so a helm upgrade never overwrites the live Secret with values.yaml
-    # placeholders. cp infra/helm/agentops-${svc}/secret.yaml.example secret.yaml.
+    # placeholders. cp infra/helm/agentos-${svc}/secret.yaml.example secret.yaml.
     local SECRET_ARGS=()
-    if [ -f "$REPO_ROOT/infra/helm/agentops-${svc}/secret.yaml" ]; then
-      SECRET_ARGS=(-f "$REPO_ROOT/infra/helm/agentops-${svc}/secret.yaml")
+    if [ -f "$REPO_ROOT/infra/helm/agentos-${svc}/secret.yaml" ]; then
+      SECRET_ARGS=(-f "$REPO_ROOT/infra/helm/agentos-${svc}/secret.yaml")
       say "[$svc] loading secrets from secret.yaml (gitignored)"
-    elif [ -f "$REPO_ROOT/infra/helm/agentops-${svc}/secret.yaml.example" ]; then
+    elif [ -f "$REPO_ROOT/infra/helm/agentos-${svc}/secret.yaml.example" ]; then
       warn "[$svc] no secret.yaml — using values.yaml defaults (cp secret.yaml.example secret.yaml to override durably)"
-      # The chart REFUSES to render while secrets.AGENTOPS_DB_URL is still the placeholder
+      # The chart REFUSES to render while secrets.AGENTOS_DB_URL is still the placeholder
       # (2026-07-27, TD-0133), so carry the DSN this cluster already runs on forward instead
       # of overwriting it. Never bootstrapped → the guard fires with its own message.
       local LIVE_DB_URL
-      LIVE_DB_URL=$(kubectl get secret "agentops-${svc}-secret" -n "$APP_NS" -o jsonpath='{.data.AGENTOPS_DB_URL}' 2>/dev/null | base64 -d || echo "")
+      LIVE_DB_URL=$(kubectl get secret "agentos-${svc}-secret" -n "$APP_NS" -o jsonpath='{.data.AGENTOS_DB_URL}' 2>/dev/null | base64 -d || echo "")
       if [ -n "$LIVE_DB_URL" ]; then
-        SECRET_ARGS=(--set-string "secrets.AGENTOPS_DB_URL=$LIVE_DB_URL")
+        SECRET_ARGS=(--set-string "secrets.AGENTOS_DB_URL=$LIVE_DB_URL")
       fi
     fi
     # LOCAL overlay (values-local.yaml): deliberately enables local-only flags that
     # the committed prod defaults keep OFF (e.g. recording.isolationEnabled, R-1).
     # Passed AFTER values.yaml so it overrides; prod helm never passes this file.
     local LOCAL_ARGS=()
-    if [ -f "$REPO_ROOT/infra/helm/agentops-${svc}/values-local.yaml" ]; then
-      LOCAL_ARGS=(-f "$REPO_ROOT/infra/helm/agentops-${svc}/values-local.yaml")
+    if [ -f "$REPO_ROOT/infra/helm/agentos-${svc}/values-local.yaml" ]; then
+      LOCAL_ARGS=(-f "$REPO_ROOT/infra/helm/agentos-${svc}/values-local.yaml")
       say "[$svc] applying local overlay values-local.yaml (kind-only overrides)"
     fi
-    helm upgrade --install "agentops-${svc}" "$REPO_ROOT/infra/helm/agentops-${svc}" \
-      -n "$APP_NS" ${SECRET_ARGS[@]:+"${SECRET_ARGS[@]}"} ${LOCAL_ARGS[@]:+"${LOCAL_ARGS[@]}"} --wait --timeout "${DEPLOY_TIMEOUT}s" >/tmp/agentops-helm-$svc.log 2>&1 || {
+    helm upgrade --install "agentos-${svc}" "$REPO_ROOT/infra/helm/agentos-${svc}" \
+      -n "$APP_NS" ${SECRET_ARGS[@]:+"${SECRET_ARGS[@]}"} ${LOCAL_ARGS[@]:+"${LOCAL_ARGS[@]}"} --wait --timeout "${DEPLOY_TIMEOUT}s" >/tmp/agentos-helm-$svc.log 2>&1 || {
       heartbeat_stop
       err "[$svc] helm upgrade failed after ${DEPLOY_TIMEOUT}s; tail of log:"
-      tail -20 /tmp/agentops-helm-$svc.log >&2
+      tail -20 /tmp/agentos-helm-$svc.log >&2
       err "[$svc] Pod events:"
-      kubectl describe pods -n "$APP_NS" -l "app.kubernetes.io/name=agentops-${svc}" | tail -30 >&2
+      kubectl describe pods -n "$APP_NS" -l "app.kubernetes.io/name=agentos-${svc}" | tail -30 >&2
       return 1
     }
     heartbeat_stop
@@ -211,9 +211,9 @@ rollout() {
       heartbeat_stop
       err "[$svc] rollout timed out after ${DEPLOY_TIMEOUT}s"
       err "[$svc] Pod status:"
-      kubectl get pods -n "$APP_NS" -l "app.kubernetes.io/name=agentops-${svc}" >&2
+      kubectl get pods -n "$APP_NS" -l "app.kubernetes.io/name=agentos-${svc}" >&2
       err "[$svc] Recent events:"
-      kubectl describe pods -n "$APP_NS" -l "app.kubernetes.io/name=agentops-${svc}" | grep -A5 "Events:" >&2
+      kubectl describe pods -n "$APP_NS" -l "app.kubernetes.io/name=agentos-${svc}" | grep -A5 "Events:" >&2
       return 1
     fi
   done
@@ -253,7 +253,7 @@ done
 T_TOTAL=$(( $(date +%s) - T_TOTAL_START ))
 
 if [ "$FAIL" -ne 0 ]; then
-  err "one or more services failed; see /tmp/agentops-build-*.log and /tmp/agentops-helm-*.log"
+  err "one or more services failed; see /tmp/agentos-build-*.log and /tmp/agentos-helm-*.log"
   exit 1
 fi
 

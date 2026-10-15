@@ -1,8 +1,8 @@
 """Server-side pagination for the Phase-1 list endpoints
-(GET /runs, GET /workflows, GET /v1/teams, GET /audit).
+(GET /runs, GET /workflows, GET /teams, GET /audit).
 
 Each endpoint returns the shared envelope ``{items, page, page_size, total}``
-(GET /v1/teams nests it under ``{ok, data, page, page_size, total}``). These
+(GET /teams nests it under ``{ok, data, page, page_size, total}``). These
 tests assert: the envelope shape, exact post-filter ``total``, the page-2 slice
 (no overlap with page 1), tenant scoping (a second tenant excluded from BOTH
 items AND total), the ``page_size`` clamp (0 → 422 via ge=1; >200 → 422 via
@@ -20,8 +20,8 @@ from fastapi.testclient import TestClient
 @pytest.fixture
 def app_mod(pg_store):
     with pytest.MonkeyPatch.context() as mp:
-        mp.setenv("AGENTOPS_DB_URL", pg_store.dsn)
-        mp.setenv("AGENTOPS_DEV_AUTH", "1")
+        mp.setenv("AGENTOS_DB_URL", pg_store.dsn)
+        mp.setenv("AGENTOS_DEV_AUTH", "1")
         import importlib
         import services.api.app as app_mod
         importlib.reload(app_mod)
@@ -48,7 +48,7 @@ class TestRunsPagination:
         # runs.workflow_id → workflows.id FK is enforced on PG: seed the parent.
         with store._conn() as c:
             store._exec(c, "INSERT INTO workflows (id, name, status) VALUES (?, ?, ?) "
-                        "ON CONFLICT (id) DO NOTHING", ("wf.x", "wf.x", "active"))
+                        "ON CONFLICT (id) DO NOTHING", ("wf.x", "wf.x", "published"))
         for i in range(n):
             store.create_run("wf.x", "1.0", {"chain": chain, "i": i}, "ws", "finance.lead")
 
@@ -184,12 +184,12 @@ class TestWorkflowsPagination:
         assert c.get("/workflows", params={"page_size": 201}).status_code == 422
 
 
-# ── GET /v1/teams ────────────────────────────────────────────────────────────
+# ── GET /teams ────────────────────────────────────────────────────────────
 
 
 class TestTeamsPagination:
     def test_nested_envelope_slice_and_tenant_scope(self, app_mod):
-        """GET /v1/teams keeps the {ok,...} wrapper but NESTS the paginated fields:
+        """GET /teams keeps the {ok,...} wrapper but NESTS the paginated fields:
         {ok:true, data:[...], page, page_size, total}. Drafts are per-owner within
         a tenant, so another user's drafts are excluded from BOTH data AND total."""
         from services.api import teams_session_store as tss
@@ -201,8 +201,8 @@ class TestTeamsPagination:
         for i in range(4):
             store.create_session("fptshop", owner="someone.else", name=f"theirs {i}")
         c = _client_for(app_mod, "finance.lead")
-        b1 = c.get("/v1/teams", params={"page": 1, "page_size": 4}).json()
-        b2 = c.get("/v1/teams", params={"page": 2, "page_size": 4}).json()
+        b1 = c.get("/teams", params={"page": 1, "page_size": 4}).json()
+        b2 = c.get("/teams", params={"page": 2, "page_size": 4}).json()
         assert b1["ok"] is True
         assert set(b1) >= {"ok", "data", "page", "page_size", "total"}
         assert b1["total"] == 6 and b2["total"] == 6  # other owner's 4 excluded
@@ -216,6 +216,6 @@ class TestTeamsPagination:
         from services.api import teams_session_store as tss
         tss.reset_store()
         c = _client_for(app_mod, "finance.lead")
-        assert c.get("/v1/teams", params={"page_size": 0}).status_code == 422
-        assert c.get("/v1/teams", params={"page_size": 201}).status_code == 422
+        assert c.get("/teams", params={"page_size": 0}).status_code == 422
+        assert c.get("/teams", params={"page_size": 201}).status_code == 422
         tss.reset_store()

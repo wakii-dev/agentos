@@ -20,7 +20,7 @@ from services.runtime.operations import OperationError, known_kinds, unpivot
 from services.runtime.operations.base import OpContext
 from services.runtime.specs.expr_engine import ExprEngine
 from services.runtime.specs.interpreter import Interpreter
-from services.runtime.specs.validator import validate_agent_spec
+from services.runtime.specs.validator import validate_skill_spec
 
 
 def _ctx() -> OpContext:
@@ -208,7 +208,7 @@ def test_missing_id_vars_param_raises():
 def test_empty_id_vars_list_raises():
     # A present-but-EMPTY id_vars must fail-closed at the OP level (not only via the
     # schema/validator): melting with no identifier folds every column and destroys row
-    # identity. Guards a direct execute() that bypasses validate_agent_spec.
+    # identity. Guards a direct execute() that bypasses validate_skill_spec.
     with pytest.raises(OperationError) as exc:
         _run({"id_vars": []}, _wide_schedule())
     assert "non-empty" in str(exc.value)
@@ -250,11 +250,11 @@ def test_dropna_wrong_type_raises():
 
 def _unpivot_spec(params: dict) -> dict:
     return {
-        "agent_id": "an_bung_bang_001",
+        "skill_id": "an_bung_bang_001",
         "name": "An Bung Bảng",
-        "archetype": "transform",
+        "skill_type": "transform",
         "mission": "Bung bảng rộng (lịch tuần) thành bảng dọc: mỗi dòng một cặp Mã NV × Ngày.",
-        "inputs": [{"name": "wide", "type": "table", "source": "agent"}],
+        "inputs": [{"name": "wide", "type": "table", "source": "skill"}],
         "outputs": [{"name": "long", "type": "table"}],
         "operations": [
             {"id": "op_unpivot", "kind": "unpivot", "input_ref": "wide", "params": params}
@@ -272,27 +272,27 @@ def test_validator_accepts_unpivot_op():
     spec = _unpivot_spec(
         {"id_vars": ["Mã NV"], "var_name": "Ngày", "value_name": "Ca", "dropna": True}
     )
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert result.ok, [str(e) for e in result.errors]
 
 
 def test_validator_rejects_unpivot_missing_id_vars():
     spec = _unpivot_spec({"var_name": "Ngày", "value_name": "Ca"})
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert not result.ok
     assert "schema" in {e.code for e in result.errors}
 
 
 def test_validator_rejects_unpivot_empty_id_vars():
     spec = _unpivot_spec({"id_vars": [], "var_name": "Ngày", "value_name": "Ca"})
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert not result.ok
     assert "schema" in {e.code for e in result.errors}
 
 
 def test_validator_rejects_unpivot_extra_property():
     spec = _unpivot_spec({"id_vars": ["Mã NV"], "surprise": True})
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert not result.ok
     assert "schema" in {e.code for e in result.errors}
 
@@ -309,7 +309,7 @@ async def test_interpreter_runs_unpivot_end_to_end():
             "dropna": True,
         }
     )
-    res = await Interpreter().run_agent_spec(spec, {"wide": _wide_schedule()})
+    res = await Interpreter().run_skill_spec(spec, {"wide": _wide_schedule()})
     out = res.op_outputs["op_unpivot"]
     assert list(out.columns) == ["Mã NV", "Ngày", "Ca"]
     # Same row count as the direct-call path.

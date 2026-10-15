@@ -28,7 +28,7 @@ SYSTEM_PROMPT = (
     "with EXPLICIT params. Even a simple job has at least one operation. Never "
     "write a vague label like \"normalize\" alone — specify the rules (rename/cast/drop/"
     "derive), the merge expected_parts/dedupe_key, the reconcile key, the aggregate "
-    "group_by/aggregations, etc. This detail is what makes the generated agents execute the "
-    "requirement faithfully — without it no executable agent spec can be built.\n"
+    "group_by/aggregations, etc. This detail is what makes the generated skills execute the "
+    "requirement faithfully — without it no executable skill spec can be built.\n"
 )
 

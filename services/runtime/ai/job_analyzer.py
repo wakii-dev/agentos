@@ -45,7 +45,7 @@ def llm_unavailable_message(locale: str = "vi") -> str:
 class RedactionStrictError(Exception):
     """Raised when strict redaction cannot guarantee a PII-free payload.
 
-    In strict mode (``AGENTOPS_REDACTION_STRICT``) the analyzer fails CLOSED:
+    In strict mode (``AGENTOS_REDACTION_STRICT``) the analyzer fails CLOSED:
     rather than silently sending raw or partially-masked text to the LLM, it
     refuses. ``analyze_requirement`` converts this into a structured error
     result (``error="REDACTION_FAILED"``) so the request is rejected, never

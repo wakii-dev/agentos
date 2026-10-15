@@ -41,11 +41,11 @@ class TestTrialVerdictInvariantHelper:
 
     def test_explicit_trial_results_wins(self):
         """A caller that passes BOTH keys explicitly (e.g. the save-trial path
-        writing real per-agent data) must not be overridden. Explicit intent
+        writing real per-worker data) must not be overridden. Explicit intent
         wins over the auto-clear default."""
-        kw = {"trial_status": {}, "trial_results": [{"agent_id": "x"}]}
+        kw = {"trial_status": {}, "trial_results": [{"skill_id": "x"}]}
         _apply_trial_verdict_invariant(kw)
-        assert kw == {"trial_status": {}, "trial_results": [{"agent_id": "x"}]}
+        assert kw == {"trial_status": {}, "trial_results": [{"skill_id": "x"}]}
 
     def test_real_verdict_does_not_touch_results(self):
         """When ``trial_status`` holds a real (non-empty) verdict the caller
@@ -57,12 +57,12 @@ class TestTrialVerdictInvariantHelper:
         assert "trial_results" not in kw
 
     def test_no_status_key_is_untouched(self):
-        """Updates unrelated to the trial verdict (e.g. persisting agent_specs
+        """Updates unrelated to the trial verdict (e.g. persisting skill_specs
         during a spec edit BEFORE the verdict-clear step) must not gain a
         surprise ``trial_results`` key."""
-        kw = {"agent_specs": [{"agent_id": "a"}]}
+        kw = {"skill_specs": [{"skill_id": "a"}]}
         _apply_trial_verdict_invariant(kw)
-        assert kw == {"agent_specs": [{"agent_id": "a"}]}
+        assert kw == {"skill_specs": [{"skill_id": "a"}]}
 
     def test_empty_kwargs_is_untouched(self):
         """Defensive: an empty update is a no-op — the helper does not fabricate
@@ -74,7 +74,7 @@ class TestTrialVerdictInvariantHelper:
     # ── Symmetric Rule B (reverse-direction) — caller clears trial_results alone ──
     #
     # Chiều B (re-analyze reset in ``routes_teams.py::create_from_requirement``):
-    # the route resets the session's derived state — team_proposal / agent_specs
+    # the route resets the session's derived state — team_proposal / skill_specs
     # / current_graph / analysis all wiped — and clears ``trial_results=[]`` but
     # forgets ``trial_status``. Without Rule B the sibling verdict lingers alone
     # (stale-verdict-of-a-team-that-no-longer-exists), symmetric to the original
@@ -96,10 +96,10 @@ class TestTrialVerdictInvariantHelper:
         assert kw == {"trial_results": None, "trial_status": {}}
 
     def test_real_results_alone_do_not_touch_status(self):
-        """When ``trial_results`` holds real per-agent data (non-empty), the
+        """When ``trial_results`` holds real per-worker data (non-empty), the
         caller is NOT invalidating — do not clobber ``trial_status``. Mirror of
         ``test_real_verdict_does_not_touch_results``."""
-        kw = {"trial_results": [{"agent_id": "a", "status": "fail"}]}
+        kw = {"trial_results": [{"skill_id": "a", "status": "fail"}]}
         _apply_trial_verdict_invariant(kw)
         assert "trial_status" not in kw
 
@@ -123,7 +123,7 @@ class TestInMemoryStoreEnforcesInvariant:
         store.update(
             sid,
             trial_status={"latest": {"status": "fail"}, "mode_b": {"status": "fail"}},
-            trial_results=[{"agent_id": "a", "status": "fail", "error_meta": {"detail": "old col"}}],
+            trial_results=[{"skill_id": "a", "status": "fail", "error_meta": {"detail": "old col"}}],
         )
         return store, sid
 
@@ -149,7 +149,7 @@ class TestInMemoryStoreEnforcesInvariant:
         invariant must NOT clobber the results the caller just saved. Regression
         for the "helper too aggressive" failure mode."""
         store, sid = self._seed()
-        real_results = [{"agent_id": "b", "status": "pass"}]
+        real_results = [{"skill_id": "b", "status": "pass"}]
         store.update(
             sid,
             trial_status={"latest": {"status": "pass"}},
@@ -165,7 +165,7 @@ class TestInMemoryStoreEnforcesInvariant:
         auto-clear."""
         store, sid = self._seed()
         pre_results = store.get(sid)["trial_results"]
-        store.update(sid, agent_specs=[{"agent_id": "a", "version": 2}])
+        store.update(sid, skill_specs=[{"skill_id": "a", "version": 2}])
         post = store.get(sid)
         assert post["trial_results"] == pre_results
 
@@ -191,7 +191,7 @@ class TestInMemoryStoreEnforcesInvariant:
 # ── PostgreSQL backend cover ───────────────────────────────────────────────
 #
 # The invariant is wired into BOTH ``update`` methods (in-memory + PG). The PG
-# backend is exercised end-to-end by ``test_routes_teams.py::TestAgentSpecEdit
+# backend is exercised end-to-end by ``test_routes_teams.py::TestWorkerEdit
 # ::test_edit_spec_clears_both_trial_status_and_trial_results`` — that test
 # runs against the real per-test PostgreSQL clone (AGENTOPS_TEST_PG_URL) via
 # TeamsSessionStore, so an invariant regression on PG surfaces there. The in-

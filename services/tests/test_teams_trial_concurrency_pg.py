@@ -31,10 +31,10 @@ TENANT = "fptshop"
 OWNER = "finance.lead"
 
 GREEN = {"overall_status": "pass", "mode": "real_end_to_end",
-         "real_pass": True, "any_simulated": False, "agents": []}
-ROWS_OLD = [{"agent_id": "old", "agent_name": "An Cũ", "status": "pass",
+         "real_pass": True, "any_simulated": False, "skills": []}
+ROWS_OLD = [{"skill_id": "old", "skill_name": "An Cũ", "status": "pass",
              "duration_ms": 1, "output_summary": "old"}]
-ROWS_NEW = [{"agent_id": "new", "agent_name": "An Mới", "status": "pass",
+ROWS_NEW = [{"skill_id": "new", "skill_name": "An Mới", "status": "pass",
              "duration_ms": 1, "output_summary": "new"}]
 
 
@@ -43,7 +43,7 @@ def _dsn() -> str:
 
     dsn = get_db_url()
     if not dsn.startswith(("postgresql://", "postgres://")):
-        pytest.fail("PG-only suite: AGENTOPS_DB_URL must be a postgresql:// DSN")
+        pytest.fail("PG-only suite: AGENTOS_DB_URL must be a postgresql:// DSN")
     return dsn
 
 

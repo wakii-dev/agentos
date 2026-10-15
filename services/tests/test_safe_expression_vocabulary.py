@@ -293,10 +293,10 @@ def test_operation_error_stamp_is_idempotent():
 
 def test_activate_expression_gate_rejects_static_vocabulary_violation():
     findings = _invalid_spec_expressions([{
-        "id": "agent_derive",
+        "id": "worker_derive",
         "operations": [{"params": {"derivations": [
             {"as": "x", "expr": "col['a'].fillna(0)"}
         ]}}],
     }])
-    assert findings and findings[0][0] == "agent_derive"
+    assert findings and findings[0][0] == "worker_derive"
     assert findings[0][1].code == "expr"

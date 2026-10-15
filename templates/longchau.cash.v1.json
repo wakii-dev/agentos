@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ho-agentops/dsl/v1.json",
+  "$schema": "https://ho-agentos/dsl/v1.json",
   "id": "longchau.cash.v1",
   "name": "Long Châu — Đối soát tiền mặt BRV/BCQ",
   "description": "Đối soát tiền mặt giữa Báo cáo quỹ (Report) và Bravo. Tần suất 2-3 lần/tuần. Xuất 3 file: Lech_GOM, Lech_Thu, Lech_Chi.",

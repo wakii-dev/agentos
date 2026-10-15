@@ -50,7 +50,7 @@ OWNER_ROUTES: tuple[tuple[str, str, str], ...] = (
     ("/sessions/{session_id}/transfer-ownership", "POST", "dep(sessions.admin)"),
     ("/sessions/{session_id}/service-authorize", "POST", "dep(sessions.service_authorize)"),
     ("/sessions/{session_id}/service-authorize", "DELETE", "dep(sessions.service_authorize)"),
-    ("/sessions/{session_id}/bind-agent", "POST", "dep(sessions.manage)"),
+    ("/sessions/{session_id}/bind-worker", "POST", "dep(sessions.manage)"),
     ("/sessions/{session_id}", "PATCH", "dep(sessions.manage)"),
     ("/sessions/{session_id}/inherit-from", "POST", "dep(sessions.manage)"),
     # routes_runs (owner) ──────────────────────────────────────────────────
@@ -58,13 +58,13 @@ OWNER_ROUTES: tuple[tuple[str, str, str], ...] = (
     ("/runs", "GET", "current_principal"),
     ("/runs/{run_id}", "GET", "current_principal"),
     ("/runs/{run_id}/cancel", "POST", "dep(runs.manage)"),
-    ("/runs/{run_id}/agents/{agent_id}/rerun", "POST", "dep(runs.manage)"),
+    ("/runs/{run_id}/skills/{skill_id}/rerun", "POST", "dep(runs.manage)"),
 )
 
 # Run-scoped MUTATIONS additionally declare the fail-closed tenant gate.
 RUN_TENANT_GATED: tuple[tuple[str, str], ...] = (
     ("/runs/{run_id}/cancel", "POST"),
-    ("/runs/{run_id}/agents/{agent_id}/rerun", "POST"),
+    ("/runs/{run_id}/skills/{skill_id}/rerun", "POST"),
 )
 
 # The WS capture route authenticates IN-BAND (``_ws_authenticate`` + the dual-read
@@ -183,7 +183,7 @@ def test_routes_runs_public_symbols_stay_importable():
         "router", "_get_store", "_get_executor", "_get_temporal_client",
         "_s3_client", "_s3_presign_client", "require_run_access",
         "_bind_run_sessions", "start_run", "list_runs", "get_run", "cancel_run",
-        "rerun_run_agent", "RunRequest", "RerunAgentBody",
+        "rerun_run_skill", "RunRequest", "RerunWorkerBody",
     ):
         assert hasattr(rr, name), f"routes_runs lost {name}"
 
@@ -253,8 +253,7 @@ def _seed_workflow(store, wf_id: str, definition: dict, *, tenant_id: str) -> No
             "INSERT INTO workflows (id, name, description, version, domain, owner_role, "
             "definition_json, status, created_by, created_at, updated_at, published_at, tenant_id) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (wf_id, definition.get("name", "WF"), "", "1.0.0", "", "finance.tax_lead",
-             store._json(definition), "active", "finance.lead", ts, ts, ts, tenant_id),
+            (wf_id, definition.get("name", "WF"), "", "1.0.0", "", "finance.tax_lead", store._json(definition), "published", "finance.lead", ts, ts, ts, tenant_id),
         )
 
 
@@ -262,10 +261,10 @@ def _seed_workflow(store, wf_id: str, definition: dict, *, tenant_id: str) -> No
 def runs_client(pg_store):
     """App on a real cloned cluster-PG database; no Temporal → in-process dev path."""
     with MonkeyPatch.context() as mp:
-        mp.setenv("AGENTOPS_DB_URL", pg_store.dsn)
-        mp.setenv("AGENTOPS_DEV_AUTH", "1")
-        mp.delenv("AGENTOPS_TEMPORAL_HOST", raising=False)
-        mp.delenv("AGENTOPS_REQUIRE_TEMPORAL", raising=False)
+        mp.setenv("AGENTOS_DB_URL", pg_store.dsn)
+        mp.setenv("AGENTOS_DEV_AUTH", "1")
+        mp.delenv("AGENTOS_TEMPORAL_HOST", raising=False)
+        mp.delenv("AGENTOS_REQUIRE_TEMPORAL", raising=False)
         import importlib
         import services.api.app as app_mod
 
@@ -395,7 +394,7 @@ def test_get_run_unknown_is_run_not_found(runs_client):
 def _seed_run(store, *, tenant: str, status: str) -> str:
     with store._conn() as c:
         store._exec(c, "INSERT INTO workflows (id, name, status) VALUES (?, ?, ?) "
-                       "ON CONFLICT (id) DO NOTHING", ("wf_char_runs", "n", "active"))
+                       "ON CONFLICT (id) DO NOTHING", ("wf_char_runs", "n", "published"))
     run_id = store.create_run("wf_char_runs", "1", {"chain": tenant},
                               workspace="/tmp/ws", initiator="finance.lead")
     store.set_run_status(run_id, status)
@@ -415,10 +414,10 @@ def test_cancel_non_cancellable_run_conflicts_and_does_not_write_status(runs_cli
 
 def test_cancel_unknown_run_is_404_not_a_durability_error(runs_client):
     """Run resolution precedes the Temporal durability gate: an unknown run answers
-    404, never 503 — even with AGENTOPS_REQUIRE_TEMPORAL set."""
+    404, never 503 — even with AGENTOS_REQUIRE_TEMPORAL set."""
     client, _store = runs_client
     with MonkeyPatch.context() as mp:
-        mp.setenv("AGENTOPS_REQUIRE_TEMPORAL", "true")
+        mp.setenv("AGENTOS_REQUIRE_TEMPORAL", "true")
         r = client.post("/runs/run_char_missing/cancel", headers=_auth(client))
     assert r.status_code == 404, r.text
 
@@ -442,8 +441,8 @@ def test_cancel_running_run_marks_cancelled_and_audits(runs_client):
 def sessions_client(pg_store):
     """Same wiring as test_sessions_api_tenant.py: real PG store + TestSessionVault."""
     env = {
-        "AGENTOPS_DB_URL": pg_store.dsn,
-        "AGENTOPS_DEV_AUTH": "1",
+        "AGENTOS_DB_URL": pg_store.dsn,
+        "AGENTOS_DEV_AUTH": "1",
         "AGENTOPS_VAULT_KEY": "",
         "LLM_MOCK": "1",
     }
@@ -526,7 +525,7 @@ def test_capture_then_get_reports_captured_status(sessions_client):
     body = got.json()
     assert body["key"] == sid
     assert body["status"] == "captured"
-    for field in ("ttl_remaining", "bound_agents", "bound_workflows", "bound_workflow_count"):
+    for field in ("ttl_remaining", "bound_workers", "bound_workflows", "bound_workflow_count"):
         assert field in body, field
 
 
@@ -539,7 +538,7 @@ def test_list_sessions_row_envelope_fields(sessions_client):
     assert isinstance(rows, list) and rows
     row = rows[0]
     for field in ("ttl_remaining", "expires_in_days", "expiry_unknown", "status",
-                  "bound_agents", "bound_workflows", "bound_workflow_count"):
+                  "bound_workers", "bound_workflows", "bound_workflow_count"):
         assert field in row, field
 
 
@@ -557,7 +556,7 @@ def test_list_sessions_hides_revoked_unless_requested(sessions_client):
 
 def test_revoke_envelope_carries_a_remediation_id(sessions_client):
     """MR394 package 2B operation 4 replaced the legacy body
-    (``{status, session_id, unbound_agents}``) with the frozen
+    (``{status, session_id, unbound_workers}``) with the frozen
     ``{ok:true,data:{status,session_key,remediation_id}}``. ``remediation_id`` is ``null``
     here because the in-memory vault double holds the binding, so PostgreSQL has no
     canonical owner row to snapshot — a proven zero-owner revoke. The unbind itself still
@@ -565,7 +564,7 @@ def test_revoke_envelope_carries_a_remediation_id(sessions_client):
     PostgreSQL owners in ``test_session_remediation_revoke_pg.py``."""
     client, headers = sessions_client
     sid = _start_session(client, headers)
-    assert client.post(f"/sessions/{sid}/bind-agent", json={"agent_id": "an_truy"},
+    assert client.post(f"/sessions/{sid}/bind-worker", json={"worker_id": "an_truy"},
                        headers=headers).status_code == 200
     r = client.post(f"/sessions/{sid}/revoke", headers=headers)
     assert r.status_code == 200, r.text
@@ -573,22 +572,22 @@ def test_revoke_envelope_carries_a_remediation_id(sessions_client):
         "ok": True,
         "data": {"status": "revoked", "session_key": sid, "remediation_id": None},
     }
-    assert client.get(f"/sessions/{sid}", headers=headers).json()["bound_agents"] == []
+    assert client.get(f"/sessions/{sid}", headers=headers).json()["bound_workers"] == []
 
 
-def test_bind_agent_envelope_and_visibility(sessions_client):
+def test_bind_worker_envelope_and_visibility(sessions_client):
     client, headers = sessions_client
     sid = _start_session(client, headers)
-    r = client.post(f"/sessions/{sid}/bind-agent", json={"agent_id": "an_truy"}, headers=headers)
+    r = client.post(f"/sessions/{sid}/bind-worker", json={"worker_id": "an_truy"}, headers=headers)
     assert r.status_code == 200, r.text
-    assert r.json() == {"status": "bound", "session_id": sid, "agent_id": "an_truy"}
-    assert "an_truy" in client.get(f"/sessions/{sid}", headers=headers).json()["bound_agents"]
+    assert r.json() == {"status": "bound", "session_id": sid, "worker_id": "an_truy"}
+    assert "an_truy" in client.get(f"/sessions/{sid}", headers=headers).json()["bound_workers"]
 
 
-def test_bind_agent_blank_id_is_validation_error(sessions_client):
+def test_bind_worker_blank_id_is_validation_error(sessions_client):
     client, headers = sessions_client
     sid = _start_session(client, headers)
-    r = client.post(f"/sessions/{sid}/bind-agent", json={"agent_id": "   "}, headers=headers)
+    r = client.post(f"/sessions/{sid}/bind-worker", json={"worker_id": "   "}, headers=headers)
     assert r.status_code == 422, r.text
     assert r.json()["code"] == "VALIDATION_ERROR"
 

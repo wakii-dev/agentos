@@ -1,6 +1,6 @@
 """Persistence for runs / approvals / audit events.
 
-PostgreSQL only via psycopg (sync). AGENTOPS_DB_URL must be set.
+PostgreSQL only via psycopg (sync). AGENTOS_DB_URL must be set.
 A non-postgresql:// URL RAISES — tests run on real PostgreSQL (see
 ``services/tests/conftest.py``).
 """
@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 import psycopg  # noqa: F401 — re-exported / used in module docstring contract
 from psycopg.types.json import Json
 
-logger = logging.getLogger("agentops.runtime.store")
+logger = logging.getLogger("agentos.runtime.store")
 
 
 _TZ = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -159,7 +159,7 @@ def Store(db_url: str | Any | None = None) -> "PgStore":
         scheme = target.split(":", 1)[0] if ":" in target else target
         raise RuntimeError(
             f"Store requires a postgresql:// URL (PostgreSQL-only; SQLite removed). "
-            f"Got '{scheme}://...'. Set AGENTOPS_DB_URL to a postgresql:// DSN."
+            f"Got '{scheme}://...'. Set AGENTOS_DB_URL to a postgresql:// DSN."
         )
     return PgStore(target)
 
@@ -180,7 +180,7 @@ class PgStore:
         self.dsn = db_url
         if not self.dsn or not self.dsn.startswith(("postgresql://", "postgres://")):
             raise RuntimeError(
-                "AGENTOPS_DB_URL must be a postgresql:// URL. "
+                "AGENTOS_DB_URL must be a postgresql:// URL. "
                 "Format: postgresql://<user>:<password>@<host>:5432/<database>"
             )
         # ONE schema apply per process per DSN — see ``migrations._apply_guard``.
@@ -504,7 +504,7 @@ class PgStore:
                       error: str | None = None, inputs: dict | None = None,
                       log: list | dict | None = None) -> None:
         # ONE cohesive per-step record: the RESOLVED inputs (the ${ref} values
-        # pulled from the run blackboard = upstream agents' outputs), the outputs,
+        # pulled from the run blackboard = upstream workers' outputs), the outputs,
         # and the per-op execution trace are written together in this single UPDATE
         # so a run_steps row IS the complete record of the step (resolve inputs ←
         # upstream → run → write {inputs, outputs, log}). inputs/log are nullable —

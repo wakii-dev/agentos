@@ -335,7 +335,7 @@ def test_collect_turn_folds_frames():
 def test_tls_verify_only_disabled_for_local_self_signed_hosts():
     assert runner.tls_verify_for("https://agentops.test/api") is False
     assert runner.tls_verify_for("https://localhost:8443/api") is False
-    assert runner.tls_verify_for("https://agentops.example.com/api") is True
+    assert runner.tls_verify_for("https://agentos.example.com/api") is True
 
 
 def test_stratified_sample_covers_every_kind_and_is_seeded():

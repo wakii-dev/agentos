@@ -7,7 +7,7 @@ Locks the behavior the Stage-11 module split must preserve byte-for-byte in effe
   * the encryption path — Fernet at rest, ciphertext format, cross-instance and
     externally-written-row compatibility
   * the ``get`` authorization gates in order: role/action policy (human only) →
-    service tenant scope → tenant match → ownership / agent binding → revoked →
+    service tenant scope → tenant match → ownership / worker binding → revoked →
     expired
   * ``probe_material`` — the system read that bypasses the owner gate
 
@@ -60,8 +60,8 @@ _EXPECTED_SIGNATURES = {
         "recording: 'tuple[object, object] | None') -> 'str | None'"
     ),
     "_write_meta": "(self, key: 'str', meta: 'dict', *, tenant_id: 'str | None' = None) -> 'None'",
-    "bind_agent": "(self, key: 'str', agent_id: 'str', *, bound_by: 'str | None' = None) -> 'None'",
-    "bound_agents": "(self, key: 'str') -> 'list[str]'",
+    "bind_worker": "(self, key: 'str', worker_id: 'str', *, bound_by: 'str | None' = None) -> 'None'",
+    "bound_workers": "(self, key: 'str') -> 'list[str]'",
     # TD-0140: the portal catalog is per-tenant, so every accessor takes the tenant
     # REQUIRED (no default — a forgotten argument must fail at the call site rather than
     # silently widen the scope back to shared-across-tenants).
@@ -73,7 +73,7 @@ _EXPECTED_SIGNATURES = {
     "get": (
         "(self, key: 'str', *, actor: 'str | None' = None, roles: 'list[str] | None' = None, "
         "task_id: 'str | None' = None, action: 'str' = 'read', tenant_id: 'str | None' = None, "
-        "caller_kind: 'str' = 'human', caller_agent_id: 'str | None' = None, "
+        "caller_kind: 'str' = 'human', caller_worker_id: 'str | None' = None, "
         "is_admin: 'bool' = False) -> 'bytes | None'"
     ),
     "get_portal": "(self, source_system: 'str', *, tenant_id: 'str') -> 'dict | None'",
@@ -101,7 +101,7 @@ _EXPECTED_SIGNATURES = {
         "expected_generation: 'int | None' = None) -> 'None'"
     ),
     "mark_service_eligible": (
-        "(self, key: 'str', agent_id: 'str', *, by: 'str', eligible: 'bool' = True) -> 'bool'"
+        "(self, key: 'str', worker_id: 'str', *, by: 'str', eligible: 'bool' = True) -> 'bool'"
     ),
     "probe_context": (
         "(self, key: 'str', *, tenant_id: 'str | None' = None) -> "
@@ -126,7 +126,7 @@ _EXPECTED_SIGNATURES = {
         "(self, key: 'str', actor: 'str | None' = None, tenant_id: 'str | None' = None) -> 'None'"
     ),
     "service_eligible_bindings": (
-        "(self, *, tenant_id: 'str', agent_ids: 'set[str] | None' = None) -> 'list[dict]'"
+        "(self, *, tenant_id: 'str', worker_ids: 'set[str] | None' = None) -> 'list[dict]'"
     ),
     "supersede": (
         "(self, old_key: 'str', new_key: 'str', *, tenant_id: 'str', actor: 'str', "
@@ -135,7 +135,7 @@ _EXPECTED_SIGNATURES = {
     "transfer_owner": (
         "(self, key: 'str', new_owner: 'str', *, tenant_id: 'str | None' = None) -> 'bool'"
     ),
-    "unbind_agent": "(self, key: 'str', agent_id: 'str') -> 'None'",
+    "unbind_worker": "(self, key: 'str', worker_id: 'str') -> 'None'",
     "upsert_portal": (
         "(self, source_system: 'str', *, tenant_id: 'str', display_name: 'str', "
         "login_url: 'str', success_pattern: 'str | None' = None, "
@@ -175,14 +175,14 @@ def test_portal_row_is_a_staticmethod():
 
 # ── Construction guards ─────────────────────────────────────────────────────
 def test_init_rejects_non_postgres_dsn(monkeypatch):
-    monkeypatch.setenv("AGENTOPS_DB_URL", "sqlite:///tmp/x.db")
+    monkeypatch.setenv("AGENTOS_DB_URL", "sqlite:///tmp/x.db")
     monkeypatch.setenv("AGENTOPS_VAULT_KEY", Fernet.generate_key().decode())
-    with pytest.raises(RuntimeError, match="AGENTOPS_DB_URL must be set"):
+    with pytest.raises(RuntimeError, match="AGENTOS_DB_URL must be set"):
         load_real_vault_class()()
 
 
 def test_init_requires_vault_key(monkeypatch):
-    monkeypatch.setenv("AGENTOPS_DB_URL", "postgresql://u:p@localhost:5432/db")
+    monkeypatch.setenv("AGENTOS_DB_URL", "postgresql://u:p@localhost:5432/db")
     monkeypatch.delenv("AGENTOPS_VAULT_KEY", raising=False)
     with pytest.raises(SystemExit, match="AGENTOPS_VAULT_KEY must be set"):
         load_real_vault_class()()
@@ -210,7 +210,7 @@ def vault(pg_store, key, monkeypatch):
 def test_metadata_write_failures_do_not_log_exception_messages(
     vault, monkeypatch, caplog,
 ):
-    caplog.set_level(logging.WARNING, logger="agentops.runtime.session_vault_metadata")
+    caplog.set_level(logging.WARNING, logger="agentos.runtime.session_vault_metadata")
     sensitive_url = (
         "https://userinfo-secret@portal.example.test/report?query-secret=1#fragment-secret"
     )
@@ -379,31 +379,31 @@ def test_get_admin_reads_other_owners_session(vault):
 
 def test_get_service_requires_tenant_scope(vault):
     vault.put("s_svc", _SECRET, actor=_OWNER, tenant_id=_TENANT)
-    vault.bind_agent("s_svc", "fetch_agent")
+    vault.bind_worker("s_svc", "fetch_worker")
     with pytest.raises(PermissionError, match="service read requires tenant scope"):
-        vault.get("s_svc", caller_kind="service", caller_agent_id="fetch_agent",
+        vault.get("s_svc", caller_kind="service", caller_worker_id="fetch_worker",
                   tenant_id=None)
 
 
 def test_get_service_requires_binding(vault):
     vault.put("s_svc2", _SECRET, actor=_OWNER, tenant_id=_TENANT)
-    with pytest.raises(PermissionError, match="session not bound to this agent"):
-        vault.get("s_svc2", caller_kind="service", caller_agent_id="other_agent",
+    with pytest.raises(PermissionError, match="session not bound to this worker"):
+        vault.get("s_svc2", caller_kind="service", caller_worker_id="other_worker",
                   tenant_id=_TENANT)
 
 
-def test_get_service_bound_agent_allowed_without_roles(vault):
+def test_get_service_bound_worker_allowed_without_roles(vault):
     vault.put("s_svc3", _SECRET, actor=_OWNER, tenant_id=_TENANT)
-    vault.bind_agent("s_svc3", "fetch_agent")
-    assert vault.get("s_svc3", caller_kind="service", caller_agent_id="fetch_agent",
+    vault.bind_worker("s_svc3", "fetch_worker")
+    assert vault.get("s_svc3", caller_kind="service", caller_worker_id="fetch_worker",
                      tenant_id=_TENANT) == _SECRET
 
 
 def test_get_service_tenant_mismatch_denied(vault):
     vault.put("s_svc4", _SECRET, actor=_OWNER, tenant_id=_TENANT)
-    vault.bind_agent("s_svc4", "fetch_agent")
+    vault.bind_worker("s_svc4", "fetch_worker")
     with pytest.raises(PermissionError, match="tenant mismatch"):
-        vault.get("s_svc4", caller_kind="service", caller_agent_id="fetch_agent",
+        vault.get("s_svc4", caller_kind="service", caller_worker_id="fetch_worker",
                   tenant_id=_OTHER)
 
 

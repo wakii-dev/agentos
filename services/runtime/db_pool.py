@@ -39,14 +39,14 @@ import threading
 from contextlib import contextmanager
 from typing import Any, Iterator
 
-logger = logging.getLogger("agentops.runtime.db_pool")
+logger = logging.getLogger("agentos.runtime.db_pool")
 
-# application_name tags every backend in pg_stat_activity so AgentOps connections are
+# application_name tags every backend in pg_stat_activity so AgentOS connections are
 # attributable (vs Temporal / Keycloak co-tenants, which otherwise all show an empty
 # application_name on the shared instance). It MUST be set on EVERY connect path —
 # pooled AND the direct-connect fallback — because during a PG-instability incident the
 # fallback is exactly what runs, and that is precisely when attribution matters most.
-APPLICATION_NAME = "agentops-runtime"
+APPLICATION_NAME = "agentos-runtime"
 
 # DSN-keyed cache of live pools. ``None`` is a sentinel meaning "we tried to build a
 # pool for this DSN and failed — don't retry, just fall back" (so a broken pool does
@@ -233,7 +233,7 @@ def _build_pool(dsn: str) -> Any | None:
             min_size=1,
             max_size=max_size,
             # application_name (module constant) tags every backend in pg_stat_activity
-            # so AgentOps connections are attributable — see APPLICATION_NAME. The same
+            # so AgentOS connections are attributable — see APPLICATION_NAME. The same
             # dict also carries the session safety timeouts (see ``session_options``) so
             # a pooled connection can never sit idle-in-transaction forever, and
             # prepare_threshold=None when ``dsn`` targets PgBouncer (T-3).
@@ -427,7 +427,7 @@ try:
     from prometheus_client.core import GaugeMetricFamily as _GaugeFamily
 
     _POOL_ACQUIRE_TIMEOUT = _Counter(
-        "agentops_db_pool_acquire_timeout_total",
+        "agentos_db_pool_acquire_timeout_total",
         "Pooled-connection acquires that timed out/failed and fell back to a direct "
         "psycopg.connect() — the pool-exhaustion signal (TD-0315)",
     )
@@ -437,13 +437,13 @@ try:
         One ``pool`` label = host[:port]/db from :func:`_dsn_host` (never creds)."""
 
         def collect(self):  # noqa: D401 - prometheus collector protocol
-            size = _GaugeFamily("agentops_db_pool_size",
+            size = _GaugeFamily("agentos_db_pool_size",
                                 "Connections currently in the pool", labels=["pool"])
-            avail = _GaugeFamily("agentops_db_pool_available",
+            avail = _GaugeFamily("agentos_db_pool_available",
                                  "Idle connections available to acquire now", labels=["pool"])
-            in_use = _GaugeFamily("agentops_db_pool_in_use",
+            in_use = _GaugeFamily("agentos_db_pool_in_use",
                                   "Connections checked out (size - available)", labels=["pool"])
-            waiting = _GaugeFamily("agentops_db_pool_requests_waiting",
+            waiting = _GaugeFamily("agentos_db_pool_requests_waiting",
                                    "Callers blocked waiting for a connection", labels=["pool"])
             with _pools_lock:
                 items = [(d, p) for d, p in _pools.items() if p is not None]

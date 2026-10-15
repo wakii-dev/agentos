@@ -94,14 +94,14 @@ class TestSafetyNeverMisroutesGateOrApproval:
             assert map_designer_kind(kind, has_spec=False) == "noop"
 
 
-def _spec(agent_id: str, *, inputs=None, outputs=None) -> dict:
+def _spec(skill_id: str, *, inputs=None, outputs=None) -> dict:
     return {
-        "agent_id": agent_id,
-        "name": agent_id.replace("_", " ").title(),
-        "archetype": "transform",
+        "skill_id": skill_id,
+        "name": skill_id.replace("_", " ").title(),
+        "skill_type": "transform",
         "inputs": inputs if inputs is not None else [],
         "outputs": outputs if outputs is not None else [
-            {"name": f"{agent_id}_out", "type": "table"}],
+            {"name": f"{skill_id}_out", "type": "table"}],
         "operations": [],
         "acceptance_criteria": [],
         "code_gen": {"escape_hatch": False, "custom_python": None},
@@ -202,7 +202,7 @@ class TestEmittedStepsAreExecutable:
         assert teams, "no usecase teams registered"
         for team in teams:
             defn = but.build_team_definition(
-                team["graph"], team["agent_specs"],
+                team["graph"], team["skill_specs"],
                 workflow_id=team["workflow_id"], name=team["name"],
                 domain=team["domain"], fetch_snapshots=team.get("fetch_snapshots") or {},
             )

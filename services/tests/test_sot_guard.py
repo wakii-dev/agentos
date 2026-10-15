@@ -61,7 +61,7 @@ _ADDING_DOC = "docs/architecture/adding-config.html"
 #                                      dependency-free of the API config module.
 #   - services/runtime/perf/benchmark_harness.py
 #                                    — a pytest-benchmark wrapper that TEMPORARILY
-#                                      writes AGENTOPS_DF_BACKEND then restores it
+#                                      writes AGENTOS_DF_BACKEND then restores it
 #                                      (test/dev harness env mutation, not a prod read).
 #   - services/runtime/ai/eval/kb_release_check.py
 #                                    — ops CLI (runbook Phase 9–10), same class as the
@@ -286,7 +286,7 @@ def test_no_module_level_role_tuple_in_routes():
 # live in Postgres SoT). We flag a NEW one outside the known seed/heuristic
 # sources. This is deliberately NARROW + high-signal: only the vertical-keyed-dict
 # shape is checked (there are exactly five in the clean tree, all allowlisted by
-# (file, name)). We intentionally do NOT also flag "a list of role/archetype
+# (file, name)). We intentionally do NOT also flag "a list of role/skill_type
 # strings" — none exist in runtime today, so such a check would have nothing to
 # anchor against and could only add false-positive risk. The keep-code boundary
 # doc + the require_permission/store patterns are the durable guard for those.

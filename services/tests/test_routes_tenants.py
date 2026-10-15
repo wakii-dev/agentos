@@ -93,7 +93,7 @@ class TestAdminList:
 class TestCreate:
     def test_create_201(self, client):
         resp = client.post("/admin/tenants",
-                           json={"slug": "nhathuoc", "display_name": "AgentOps",
+                           json={"slug": "nhathuoc", "display_name": "AgentOS",
                                  "sub_label": "FRT · Nhà thuốc", "logo": "NT"},
                            headers=_hdr(_ADMIN))
         assert resp.status_code == 201
@@ -106,7 +106,7 @@ class TestCreate:
 
     def test_create_duplicate_409(self, client):
         resp = client.post("/admin/tenants",
-                           json={"slug": "frt", "display_name": "AgentOps"},
+                           json={"slug": "frt", "display_name": "AgentOS"},
                            headers=_hdr(_ADMIN))
         assert resp.status_code == 409
 
@@ -129,7 +129,7 @@ class TestCreate:
 
     def test_create_emits_audit(self, client):
         client.post("/admin/tenants",
-                    json={"slug": "auditone", "display_name": "AgentOps"},
+                    json={"slug": "auditone", "display_name": "AgentOS"},
                     headers=_hdr(_ADMIN))
         events = _audit_events("admin.tenant.created")
         assert any(e["payload"].get("slug") == "auditone" for e in events)

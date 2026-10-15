@@ -46,7 +46,7 @@ async def test_unique_selector_among_same_class_icon_buttons():
         browser = await p.chromium.launch(headless=True)
         try:
             page = await browser.new_page()
-            await page.expose_function("__agentopsRecordStep", lambda raw: steps.append(json.loads(raw)))
+            await page.expose_function("__agentosRecordStep", lambda raw: steps.append(json.loads(raw)))
             # 4 icon-only buttons sharing a class (mirrors CQT export toolbar)
             await page.set_content(
                 '<div id="bar">'
@@ -78,7 +78,7 @@ async def test_unique_selector_for_classless_anchor():
         browser = await p.chromium.launch(headless=True)
         try:
             page = await browser.new_page()
-            await page.expose_function("__agentopsRecordStep", lambda raw: steps.append(json.loads(raw)))
+            await page.expose_function("__agentosRecordStep", lambda raw: steps.append(json.loads(raw)))
             # several class-less anchors with identical text — old code emitted
             # a bare "a" selector that matched all of them
             await page.set_content(
@@ -105,7 +105,7 @@ async def test_checkbox_recorded_as_toggle_not_input():
         browser = await p.chromium.launch(headless=True)
         try:
             page = await browser.new_page()
-            await page.expose_function("__agentopsRecordStep", lambda raw: steps.append(json.loads(raw)))
+            await page.expose_function("__agentosRecordStep", lambda raw: steps.append(json.loads(raw)))
             # ant-design style: real input hidden inside a styled wrapper label
             await page.set_content(
                 '<label class="ant-checkbox-wrapper">'
@@ -129,7 +129,7 @@ async def test_checkbox_recorded_as_toggle_not_input():
 # ── 3. Download trigger capture (recorder, Python-level) ───────────────────────
 def _recorder() -> BrowserRecorder:
     return BrowserRecorder(SimpleNamespace(context=None),
-                           recording_id="r", tenant_id="t", agent_id="a")
+                           recording_id="r", tenant_id="t", worker_id="a")
 
 
 def test_download_merges_preceding_click():

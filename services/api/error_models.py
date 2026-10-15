@@ -23,7 +23,7 @@ class ErrorLocation(BaseModel):
     scope: str = Field(min_length=1)
     phase: str | None = None
     resource_id: str | None = None
-    agent_id: str | None = None
+    skill_id: str | None = None
     operation_id: str | None = None
     field: str | None = None
     json_pointer: str | None = None
@@ -33,7 +33,7 @@ class ErrorContext(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     phase_label: str | None = None
-    agent_name: str | None = None
+    skill_name: str | None = None
     step_name: str | None = None
     step_task: str | None = None
 

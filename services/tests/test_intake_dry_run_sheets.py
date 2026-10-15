@@ -17,14 +17,14 @@ from services.tests._excel_multisheet_fixtures import (
 )
 
 
-def _definition(*agents):
-    """Minimal definition: each agent = one upload input ``tang_ca_upload`` with sheet facets."""
+def _definition(*skills):
+    """Minimal definition: each skill = one upload input ``tang_ca_upload`` with sheet facets."""
     steps = []
-    for agent_id, facets in agents:
-        steps.append({"id": agent_id, "config": {"agent_spec": {
-            "agent_id": agent_id,
+    for skill_id, facets in skills:
+        steps.append({"id": skill_id, "config": {"skill_spec": {
+            "skill_id": skill_id,
             "inputs": [{"name": "tang_ca_upload", "type": "table", "source": "upload", **facets}],
-            "outputs": [{"name": f"{agent_id}_data", "type": "table"}],
+            "outputs": [{"name": f"{skill_id}_data", "type": "table"}],
         }}})
     return {"inputs": [{"name": "tang_ca_upload", "type": "file"}], "steps": steps}
 
@@ -38,7 +38,7 @@ def test_read_capped_frame_reads_named_sheet_and_400s_on_missing():
     assert exc.value.status_code == 400 and "Danh bạ" in str(exc.value.detail)
 
 
-def test_fixtures_give_each_sheet_agent_its_own_sheet_of_one_sample():
+def test_fixtures_give_each_sheet_skill_its_own_sheet_of_one_sample():
     files = [("tang_ca.xlsx", overtime_workbook())]
     frames = read_sample_frames(files)
     definition = _definition(
@@ -67,7 +67,7 @@ def test_sample_sheet_headers_cover_named_sheets_only():
 
 def test_template_files_match_report_template_inputs_to_samples():
     content = overtime_workbook()
-    definition = {"steps": [{"id": "report_output", "config": {"agent_spec": {"operations": [{
+    definition = {"steps": [{"id": "report_output", "config": {"skill_spec": {"operations": [{
         "id": "report_file", "kind": "report", "params": {"deliverables": [{
             "channel": "download", "format": "xlsx", "filename": "out.xlsx",
             "template": {"input": "tang_ca_upload", "sheet": "Biểu mẫu"}}]}}]}}}]}

@@ -1,4 +1,4 @@
-"""Shared models + helpers for the agent-recording routes.
+"""Shared models + helpers for the skill-recording routes.
 
 Split out of routes_recording.py (code-health: keep each routes_*.py under the
 400-LOC guardrail). The stateful bits (_active_recordings, the SessionVault
@@ -28,9 +28,9 @@ class RecordingStartBody(BaseModel):
     session_ref: str | None = None
     # D4: optional team_session_id so the teach path can write a draft-scoped
     # binding (workflow_session_bindings) instead of relying only on global
-    # session_agent_binding. The FE wizard passes this from its DraftState.
+    # session_worker_binding. The FE wizard passes this from its DraftState.
     team_session_id: str | None = None
-    # Portal v2: stable source identity used while the fetch agent does not yet
+    # Portal v2: stable source identity used while the fetch skill does not yet
     # exist. It is valid only together with team_session_id.
     source_key: str | None = None
 
@@ -102,3 +102,22 @@ async def ensure_reused_session_alive(vault, session_ref: str, *, tenant_id: str
             },
         )
     return outcome
+
+def ensure_skill_row(store, cursor, *, skill_id: str, tenant_id: str,
+                     skill_type: str = "fetch", name: str | None = None) -> None:
+    """Idempotently create the ``skills`` row a recording hangs off.
+
+    ``skill_recordings.skill_id`` is a FK → ``skills(id)`` in v3 (v2 pointed at
+    ``agents(agent_id)``  naming-ignore: names the v2 FK target), and the real skill
+    factory is the proposal/compose path
+    (T-2/T-31). The carried v1 teach-a-recording lane records against an id the caller
+    supplies, so it must materialise that parent or every INSERT fails the FK. Columns
+    without a DDL default (``tenant_id``, ``skill_type``, ``name``) are supplied; the
+    rest take their defaults (``status='draft'``, ``visibility='personal'``).
+    """
+    store._exec(
+        cursor,
+        "INSERT INTO skills (id, tenant_id, skill_type, name) "
+        "VALUES (%s, %s, %s, %s) ON CONFLICT (id) DO NOTHING",
+        (skill_id, tenant_id, skill_type, name or skill_id.replace("_", " ").title()),
+    )

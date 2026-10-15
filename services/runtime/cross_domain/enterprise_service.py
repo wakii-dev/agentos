@@ -11,8 +11,8 @@ audit chain:
   that definition + a ``runs`` row in ``running`` state (tenant recorded in
   ``inputs_json.chain``);
 * returns the artifacts the route uses to ``client.start_workflow('RunWorkflow', …)`` —
-  so every ``agent_invocations`` / ``contributions`` row is written by the WORKER's
-  ``run_agent_spec`` activity from the ACTUAL interpreter result, and the run's terminal
+  so every ``worker_invocations`` / ``contributions`` row is written by the WORKER's
+  ``run_skill_spec`` activity from the ACTUAL interpreter result, and the run's terminal
   status comes ONLY from the worker. This service NEVER writes a fabricated 'succeeded'
   row (the legacy ``_execute_and_persist`` direct-INSERT path was DELETED — board P1-5);
 * when execution crosses a domain boundary, records a ``handoff_events`` row with
@@ -21,7 +21,7 @@ audit chain:
 
 In ``mode='simulated'`` (default, no durable engine) it computes the orchestrator
 outputs but persists NOTHING. No new business table — it reuses the existing
-accountability chain (``agent_invocations`` / ``contributions`` / ``handoff_events``),
+accountability chain (``worker_invocations`` / ``contributions`` / ``handoff_events``),
 all written by the worker except the boundary ``handoff_events`` recorded here.
 """
 from __future__ import annotations
@@ -29,16 +29,16 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from services.runtime.agents.registry import AgentRegistry, AgentSpec
+from services.runtime.workers.registry import WorkerRegistry, Worker
 from services.runtime.cross_domain.orchestrator import CrossDomainOrchestrator
 
-logger = logging.getLogger("agentops.cross_domain.enterprise")
+logger = logging.getLogger("agentos.cross_domain.enterprise")
 
-# Map an agent kind → its accountability role for a cross-domain contribution.
-# GOVERNANCE_POLICY agents are the accountable signer of a boundary; humans
+# Map a worker kind → its accountability role for a cross-domain contribution.
+# GOVERNANCE_POLICY workers are the accountable signer of a boundary; humans
 # review; everything else contributes. Mirrors the single-domain
 # ``runtime._resolve_contribution_role`` policy but keyed on kind (the
-# cross-domain executor resolves agents by capability, not by a fixed id).
+# cross-domain executor resolves workers by capability, not by a fixed id).
 _GOVERNANCE_KINDS = {"governance_policy"}
 _REVIEWER_KINDS = {"human"}
 
@@ -59,7 +59,7 @@ class EnterpriseOrchestrationService:
     store. Stateless across runs except for the injected ``store`` + ``registry``.
     """
 
-    def __init__(self, store: Any, registry: AgentRegistry) -> None:
+    def __init__(self, store: Any, registry: WorkerRegistry) -> None:
         self._store = store
         self._registry = registry
 
@@ -78,7 +78,7 @@ class EnterpriseOrchestrationService:
 
         D1 (board P1-5 — stop fabricating audit rows): ``mode`` defaults to
         ``"simulated"``. In simulated mode the orchestrator computes the outputs but
-        NOTHING is persisted — no ``runs``, ``agent_invocations``, ``contributions`` or
+        NOTHING is persisted — no ``runs``, ``worker_invocations``, ``contributions`` or
         ``handoff_events`` row is written, and no ``set_run_status('succeeded')`` is
         emitted — so a cross-domain run can never fabricate a ``'succeeded'``
         accountability chain for work that did not really execute. The result carries
@@ -89,8 +89,8 @@ class EnterpriseOrchestrationService:
         ``WorkflowDefinition`` and PREPARES a real ``runs`` row, returning the
         artifacts the route needs to ``client.start_workflow('RunWorkflow', …)``. The
         run's terminal status then comes from the worker — this method NEVER writes a
-        ``set_run_status('succeeded')`` and NEVER INSERTs an ``agent_invocations`` row
-        (the worker's ``run_agent_spec`` activity owns those). The only rows written
+        ``set_run_status('succeeded')`` and NEVER INSERTs an ``worker_invocations`` row
+        (the worker's ``run_skill_spec`` activity owns those). The only rows written
         here are the REAL cross-domain ``handoff_events`` (queryable accountability for
         the boundary hops, not fabricated success) and the ``runs`` row in ``running``
         state. The result carries ``mode='real'``, ``persisted=True`` and the real
@@ -157,7 +157,7 @@ class EnterpriseOrchestrationService:
         edges = workflow.get("edges", [])
 
         # Compile to a runnable definition (raises CrossDomainCompileError when a
-        # functional capability resolves no agent → 422 at the route).
+        # functional capability resolves no worker → 422 at the route).
         definition = compile_cross_domain_to_workflow(
             workflow, registry=self._registry
         )
@@ -186,7 +186,7 @@ class EnterpriseOrchestrationService:
 
         # Record the REAL cross-domain handoff_events for the boundary hops — this is
         # queryable accountability (R-03), NOT fabricated success. Keyed on the run id.
-        # The from/to are translated to the COMPILED step ids so the agent-work view's
+        # The from/to are translated to the COMPILED step ids so the worker-work view's
         # cross_domain_handoff edge binds to the run's definition nodes.
         handoffs = self._record_cross_domain_handoffs(
             run_id, nodes, edges, id_map=id_map)
@@ -223,10 +223,10 @@ class EnterpriseOrchestrationService:
                 "updated_at, published_at, tenant_id) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT (id) DO UPDATE SET definition_json=EXCLUDED.definition_json, "
-                "updated_at=EXCLUDED.updated_at, status='active'",
+                "updated_at=EXCLUDED.updated_at, status='published'",
                 (workflow_id, name, "cross-domain compiled (MR-P/D2)", "1.0.0",
                  "cross_domain", initiator or "system", self._store._json(definition),
-                 "active", initiator or "system", ts, ts, ts, tenant_id or None),
+                 "published", initiator or "system", ts, ts, ts, tenant_id or None),
             )
 
     def _run_simulated(
@@ -267,24 +267,24 @@ class EnterpriseOrchestrationService:
         step_id = step.get("id", "")
         domain = step.get("domain", "")
         capability = (step.get("data", {}) or {}).get("capability", "")
-        spec = self._resolve_agent(capability)
-        agent_id = spec.agent_id if spec else (capability or step_id)
-        display_name = spec.display_name if spec else agent_id
+        spec = self._resolve_worker(capability)
+        worker_id = spec.worker_id if spec else (capability or step_id)
+        display_name = spec.display_name if spec else worker_id
         role = _role_for_kind(self._kind_value(spec))
         return {
-            "step_id": step_id, "domain": domain, "agent_id": agent_id,
+            "step_id": step_id, "domain": domain, "worker_id": worker_id,
             "display_name": display_name, "role": role, "capability": capability,
             "status": "simulated", "data": step.get("data", {}),
         }
 
     # ── persistence helpers ─────────────────────────────────────────────────
     # NOTE (MR-P / D2): the legacy ``_execute_and_persist`` — which INSERTed an
-    # ``agent_invocations`` row tagged ``'succeeded'`` WITHOUT running anything (the
+    # ``worker_invocations`` row tagged ``'succeeded'`` WITHOUT running anything (the
     # board's "cross-domain is theater" finding, P1-5) — was DELETED. The only
     # accountability rows a real cross-domain run writes from this service are the
     # ``handoff_events`` below (real boundary hops, not fabricated success); every
-    # ``agent_invocations`` / ``contributions`` row is now written by the worker's
-    # ``run_agent_spec`` activity from the ACTUAL interpreter result.
+    # ``worker_invocations`` / ``contributions`` row is now written by the worker's
+    # ``run_skill_spec`` activity from the ACTUAL interpreter result.
 
     def _detect_cross_domain_handoffs(
         self, nodes: list[dict[str, Any]], edges: list[dict[str, Any]]
@@ -335,8 +335,8 @@ class EnterpriseOrchestrationService:
         path via ``_detect_cross_domain_handoffs``.
 
         ``id_map`` translates the v2 node id → the COMPILED step id so the recorded
-        ``from_agent_id``/``to_agent_id`` MATCH the run's definition node ids — the
-        agent-work view binds a ``cross_domain_handoff`` edge only when both endpoints
+        ``from_worker_id``/``to_worker_id`` MATCH the run's definition node ids — the
+        worker-work view binds a ``cross_domain_handoff`` edge only when both endpoints
         are real steps in the run (``task_set``)."""
         id_map = id_map or {}
         recorded = self._detect_cross_domain_handoffs(nodes, edges)
@@ -351,7 +351,7 @@ class EnterpriseOrchestrationService:
                 self._store._exec(
                     c,
                     "INSERT INTO handoff_events "
-                    "(invocation_id, from_agent_id, to_agent_id, to_capability, message, "
+                    "(invocation_id, from_worker_id, to_worker_id, to_capability, message, "
                     "output_refs, status, created_at, cross_domain, run_id, from_domain, to_domain) "
                     "VALUES (?, ?, ?, ?, ?, ?, 'succeeded', ?, ?, ?, ?, ?)",
                     (
@@ -379,7 +379,7 @@ class EnterpriseOrchestrationService:
         }
         return sorted({d for d in (declared | node_tagged) if d})
 
-    def _resolve_agent(self, capability: str) -> AgentSpec | None:
+    def _resolve_worker(self, capability: str) -> Worker | None:
         if not capability:
             return None
         # ``find_by_capability`` returns [] for an unknown capability (never
@@ -389,10 +389,10 @@ class EnterpriseOrchestrationService:
         return matches[0] if matches else None
 
     @staticmethod
-    def _kind_value(spec: AgentSpec | None) -> str:
+    def _kind_value(spec: Worker | None) -> str:
         if not spec:
             return ""
-        return spec.archetype  # `kind` field removed; archetype is the taxonomy
+        return spec.skill_type  # `kind` field removed; skill_type is the taxonomy
 
     def _cross_domain_true(self) -> Any:
         """Boolean literal that survives both psycopg (TRUE) and SQLite (1).

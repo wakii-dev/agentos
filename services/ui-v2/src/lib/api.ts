@@ -1,7 +1,12 @@
 /**
  * Typed API layer cho UI-V2 — CHỈ gọi BFF /v2/* (spec R-2). Ngoại lệ: các route
  * identity `POST /auth/login` + `GET /auth/me` (lấy token / capabilities).
- * KHÔNG gọi /v1/*, không đụng v1. Kho văn bản (/kb/*) ở `lib/kbApi.ts`.
+ * Kho văn bản (/kb/*) ở `lib/kbApi.ts`.
+ *
+ * Tiền tố `/v2/` ở đây là namespace của portal-BFF (routes_v2_*.py), KHÔNG phải
+ * version của API lõi: `contracts/naming-map.json` → `api_paths` chỉ bỏ `/v1/` và
+ * `/v3/`. Họ route này được THAY THẾ nguyên khối bởi BFF Fastify (R-31 / T-36),
+ * không phải đổi tên — nên giữ nguyên tiền tố tới khi T-36 chạy.
  */
 import { call, qs } from "@/lib/http";
 import { setAuthToken, clearAuthToken, authToken, AUTH_USER_KEY } from "@/lib/authToken";
@@ -118,8 +123,8 @@ export const api = {
   probeSession(id: string): Promise<{ ok?: boolean; data?: ProbeOutcome }> {
     return call(`/v2/sessions/${encodeURIComponent(id)}/probe`, { method: "POST" });
   },
-  bindSessionAgent(id: string, agent_id: string): Promise<Record<string, unknown>> {
-    return call(`/v2/sessions/${encodeURIComponent(id)}/bind-agent`, { method: "POST", body: { agent_id } });
+  bindSessionWorker(id: string, worker_id: string): Promise<Record<string, unknown>> {
+    return call(`/v2/sessions/${encodeURIComponent(id)}/bind-worker`, { method: "POST", body: { worker_id } });
   },
   inheritSessionBindings(id: string, old_session_id: string): Promise<Record<string, unknown>> {
     return call(`/v2/sessions/${encodeURIComponent(id)}/inherit-from`, { method: "POST", body: { old_session_id } });
@@ -296,35 +301,35 @@ export const api = {
   },
 
   // ── Record (T-11 — dạy portal): lifecycle + live-view ticket + test-run ──────
-  async recordingStart(agentId: string, body: { target_url: string; success_pattern?: string | null; session_ref?: string | null; team_session_id?: string | null; source_key?: string | null }): Promise<RecordingStartResponse> {
+  async recordingStart(skillId: string, body: { target_url: string; success_pattern?: string | null; session_ref?: string | null; team_session_id?: string | null; source_key?: string | null }): Promise<RecordingStartResponse> {
     // Luồng provisional trả envelope {ok,data:{recording_id,source_key,ws_url}}; luồng cũ
     // trả phẳng. Bóc data nếu có để consumer đọc recording_id/ws_url ở top-level nhất quán.
-    const r = await call<Record<string, unknown>>(`/v2/setup/agents/${encodeURIComponent(agentId)}/recordings/start`, { method: "POST", body });
+    const r = await call<Record<string, unknown>>(`/v2/setup/skills/${encodeURIComponent(skillId)}/recordings/start`, { method: "POST", body });
     return (r.data ?? r) as unknown as RecordingStartResponse;
   },
-  recordingStop(agentId: string, recordingId: string): Promise<Record<string, unknown>> {
-    return call(`/v2/setup/agents/${encodeURIComponent(agentId)}/recordings/${encodeURIComponent(recordingId)}/stop`, { method: "POST" });
+  recordingStop(skillId: string, recordingId: string): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/skills/${encodeURIComponent(skillId)}/recordings/${encodeURIComponent(recordingId)}/stop`, { method: "POST" });
   },
-  recordingDiscard(agentId: string, recordingId: string): Promise<Record<string, unknown>> {
-    return call(`/v2/setup/agents/${encodeURIComponent(agentId)}/recordings/${encodeURIComponent(recordingId)}/discard`, { method: "POST" });
+  recordingDiscard(skillId: string, recordingId: string): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/skills/${encodeURIComponent(skillId)}/recordings/${encodeURIComponent(recordingId)}/discard`, { method: "POST" });
   },
   // Các route recording (provisional) trả envelope {ok,data} — bóc data để consumer đọc
   // field ở top-level nhất quán ((r.data ?? r) an toàn cho cả shape phẳng cũ).
-  async recordingStreamTicket(agentId: string, recordingId: string): Promise<RecordingStreamTicket> {
-    const r = await call<Record<string, unknown>>(`/v2/setup/agents/${encodeURIComponent(agentId)}/recordings/${encodeURIComponent(recordingId)}/stream-ticket`, { method: "POST" });
+  async recordingStreamTicket(skillId: string, recordingId: string): Promise<RecordingStreamTicket> {
+    const r = await call<Record<string, unknown>>(`/v2/setup/skills/${encodeURIComponent(skillId)}/recordings/${encodeURIComponent(recordingId)}/stream-ticket`, { method: "POST" });
     return (r.data ?? r) as unknown as RecordingStreamTicket;
   },
-  async recordingGet(agentId: string, recordingId: string): Promise<RecordingDetail> {
-    const r = await call<Record<string, unknown>>(`/v2/setup/agents/${encodeURIComponent(agentId)}/recordings/${encodeURIComponent(recordingId)}`);
+  async recordingGet(skillId: string, recordingId: string): Promise<RecordingDetail> {
+    const r = await call<Record<string, unknown>>(`/v2/setup/skills/${encodeURIComponent(skillId)}/recordings/${encodeURIComponent(recordingId)}`);
     return (r.data ?? r) as unknown as RecordingDetail;
   },
-  async recordingTestRun(agentId: string, recordingId: string, body: { dynamic_params: Record<string, string>; session_id?: string | null }): Promise<TestRunStart> {
-    const r = await call<Record<string, unknown>>(`/v2/setup/agents/${encodeURIComponent(agentId)}/recordings/${encodeURIComponent(recordingId)}/test-run`, { method: "POST", body });
+  async recordingTestRun(skillId: string, recordingId: string, body: { dynamic_params: Record<string, string>; session_id?: string | null }): Promise<TestRunStart> {
+    const r = await call<Record<string, unknown>>(`/v2/setup/skills/${encodeURIComponent(skillId)}/recordings/${encodeURIComponent(recordingId)}/test-run`, { method: "POST", body });
     return (r.data ?? r) as unknown as TestRunStart;
   },
-  async recordingTestRunStatus(agentId: string, recordingId: string, invocationId?: string): Promise<TestRunStatus> {
+  async recordingTestRunStatus(skillId: string, recordingId: string, invocationId?: string): Promise<TestRunStatus> {
     const q = invocationId ? qs({ invocation_id: invocationId }) : "";
-    const r = await call<Record<string, unknown>>(`/v2/setup/agents/${encodeURIComponent(agentId)}/recordings/${encodeURIComponent(recordingId)}/test-run/status${q}`);
+    const r = await call<Record<string, unknown>>(`/v2/setup/skills/${encodeURIComponent(skillId)}/recordings/${encodeURIComponent(recordingId)}/test-run/status${q}`);
     return (r.data ?? r) as unknown as TestRunStatus;
   },
 
@@ -342,8 +347,8 @@ export const api = {
     return call(`/v2/setup/teams/${encodeURIComponent(sessionId)}/recordings/${encodeURIComponent(recordingId)}/params`, { method: "POST", body: { params } });
   },
   // Sau khi ghi: chạy smart-detection → gợi ý tham số ngày ({{runtime.X}}). Bóc envelope.
-  async recordingDetect(agentId: string, recordingId: string): Promise<RecordingDetectResult> {
-    const r = await call<Record<string, unknown>>(`/v2/setup/agents/${encodeURIComponent(agentId)}/recordings/${encodeURIComponent(recordingId)}/detect`, { method: "POST" });
+  async recordingDetect(skillId: string, recordingId: string): Promise<RecordingDetectResult> {
+    const r = await call<Record<string, unknown>>(`/v2/setup/skills/${encodeURIComponent(skillId)}/recordings/${encodeURIComponent(recordingId)}/detect`, { method: "POST" });
     const d = (r.data ?? r) as Record<string, unknown>;
     return {
       steps: (d.steps as RecordingStep[]) ?? [],
@@ -351,7 +356,7 @@ export const api = {
     };
   },
   // Áp dụng gợi ý: lưu recorded_steps đã templatize (literal → {{runtime.param}}).
-  async recordingUpdateSteps(agentId: string, recordingId: string, recorded_steps: RecordingStep[]): Promise<void> {
-    await call(`/v2/setup/agents/${encodeURIComponent(agentId)}/recordings/${encodeURIComponent(recordingId)}`, { method: "PUT", body: { recorded_steps } });
+  async recordingUpdateSteps(skillId: string, recordingId: string, recorded_steps: RecordingStep[]): Promise<void> {
+    await call(`/v2/setup/skills/${encodeURIComponent(skillId)}/recordings/${encodeURIComponent(recordingId)}`, { method: "PUT", body: { recorded_steps } });
   },
 };

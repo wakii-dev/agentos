@@ -13,7 +13,7 @@ class PolicyRegistry:
     """Process-local registry of CompiledPolicy objects.
 
     Phase 4C ships an in-memory registry seeded at import time with the 2
-    starter policies (high_value_approval_v1, risky_agent_human_review_v1).
+    starter policies (high_value_approval_v1, risky_worker_human_review_v1).
     """
 
     def __init__(self) -> None:
@@ -82,16 +82,16 @@ STARTER_POLICIES: tuple[dict[str, Any], ...] = (
         "tags": ["finance", "high-value"],
     },
     {
-        "name": "risky_agent_human_review_v1",
+        "name": "risky_worker_human_review_v1",
         "version": "1.0.0",
         "description": (
-            "Agent có risk_level = 'high' (hoặc 'risky_action') bắt buộc "
+            "Worker có risk_level = 'high' (hoặc 'risky_action') bắt buộc "
             "qua human review trước khi thực thi."
         ),
         "when": {
             "any_of": [
-                {"path": "agent.risk_level", "op": "eq", "value": "high"},
-                {"path": "agent.risk_level", "op": "eq", "value": "risky_action"}
+                {"path": "worker.risk_level", "op": "eq", "value": "high"},
+                {"path": "worker.risk_level", "op": "eq", "value": "risky_action"}
             ]
         },
         "effect": "require_human",

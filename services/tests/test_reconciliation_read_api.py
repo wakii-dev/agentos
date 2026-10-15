@@ -55,7 +55,7 @@ def test_reader_streams_parquet_ref_and_never_returns_ref(monkeypatch):
     projection = _projection([])
     projection["rows_inline_json"] = None
     projection["rows_object_ref"] = {
-        "__kind__": "agentops.table_ref/v1", "format": "parquet",
+        "__kind__": "agentos.table_ref/v1", "format": "parquet",
         "uri": "s3://private/rows.parquet", "rows": 1,
     }
     monkeypatch.setattr(reader, "iter_ref_batches", lambda ref: iter([pd.DataFrame([_row("7")])]))
@@ -72,7 +72,7 @@ def test_reader_rejects_non_parquet_object_ref():
     projection = _projection([])
     projection["rows_inline_json"] = None
     projection["rows_object_ref"] = {
-        "__kind__": "agentops.table_ref/v1", "format": "pickle", "uri": "s3://private/x.pkl"
+        "__kind__": "agentos.table_ref/v1", "format": "pickle", "uri": "s3://private/x.pkl"
     }
     with pytest.raises(reader.ProjectionStorageError, match="Parquet"):
         reader.read_page([projection], page_size=50, cursor=None,

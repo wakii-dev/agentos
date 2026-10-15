@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 
 AUTHORIZATION_GRANTS_KEY = "_authorization_grants"
 RAW_DATASET_READ_PERMISSION = "datasets.raw_read"
-RAW_DATASET_GRANT_ISSUER = "agentops.authorization_boundary"
+RAW_DATASET_GRANT_ISSUER = "agentos.authorization_boundary"
 RAW_DATASET_GRANT_VERSION = 1
 _RAW_DATASET_GRANT_FIELDS = frozenset({
     "version", "issuer", "permission", "actor", "role", "tenant_id",
@@ -51,7 +51,7 @@ def requires_raw_dataset_read(value: Any) -> bool:
         if isinstance(data, dict) and data.get("_activity") == "dataset_read":
             return True
         if any(value.get(k) == "dataset_source" for k in
-               ("archetype", "agent_type", "step_type", "stepType")):
+               ("skill_type", "skill_type", "step_type", "stepType")):
             return True
         return any(requires_raw_dataset_read(v) for v in value.values())
     if isinstance(value, (list, tuple)):

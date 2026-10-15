@@ -87,7 +87,7 @@ class TestRegistryShape:
 
 class TestCanonicalAllSources:
     def test_live_carries_registered_access_method_and_params(self):
-        out = canonical_fetch_params("live", agent_id="ag", prior={
+        out = canonical_fetch_params("live", skill_id="ag", prior={
             "access_method": _PRICE,
             "params": {"targets": [{"sku": "S1", "url": "https://x/y", "competitor": "tiki"}]},
         })
@@ -97,14 +97,14 @@ class TestCanonicalAllSources:
 
     def test_live_drops_unknown_access_method(self):
         # An access_method NOT in the registry is dropped (bare live — user must pick).
-        out = canonical_fetch_params("live", agent_id="ag", prior={"access_method": "bogus"})
+        out = canonical_fetch_params("live", skill_id="ag", prior={"access_method": "bogus"})
         assert out == {"source": "live"}
 
     def test_live_bare_when_no_access_method(self):
-        assert canonical_fetch_params("live", agent_id="ag") == {"source": "live"}
+        assert canonical_fetch_params("live", skill_id="ag") == {"source": "live"}
 
     def test_live_filters_unknown_params(self):
-        out = canonical_fetch_params("live", agent_id="ag", prior={
+        out = canonical_fetch_params("live", skill_id="ag", prior={
             "access_method": _PRICE, "params": {"targets": [], "evil": "x"},
         })
         # 'targets' is the only declared param; 'evil' is dropped (clean discipline).
@@ -112,13 +112,13 @@ class TestCanonicalAllSources:
         assert "evil" not in out.get("params", {})
 
     def test_live_preserves_source_agnostic_carryover(self):
-        out = canonical_fetch_params("live", agent_id="ag",
+        out = canonical_fetch_params("live", skill_id="ag",
                                      prior={"format": "csv", "access_method": _PRICE})
         assert out["format"] == "csv"
         assert out["access_method"] == _PRICE
 
     def test_switch_live_to_upload_clears_live_keys(self):
-        out = canonical_fetch_params("upload", agent_id="ag", prior={
+        out = canonical_fetch_params("upload", skill_id="ag", prior={
             "source": "live", "access_method": _PRICE,
             "params": {"targets": [{"sku": "S"}]},
         })
@@ -127,7 +127,7 @@ class TestCanonicalAllSources:
         assert "access_method" not in out
 
     def test_switch_recording_to_live_drops_recording_id(self):
-        out = canonical_fetch_params("live", agent_id="ag", prior={
+        out = canonical_fetch_params("live", skill_id="ag", prior={
             "source": "recording", "access_method": "browser_recording",
             "recording_id": "rec_abc",
         })
@@ -137,7 +137,7 @@ class TestCanonicalAllSources:
         assert "access_method" not in out
 
     def test_recording_carries_dynamic_params_and_phase_end(self):
-        out = canonical_fetch_params("recording", agent_id="ag", prior={
+        out = canonical_fetch_params("recording", skill_id="ag", prior={
             "recording_id": "rec_abc", "dynamic_params": {"from_Date": "2026-01-01"},
             "session_phase_end": 3,
         })
@@ -146,7 +146,7 @@ class TestCanonicalAllSources:
         assert out["session_phase_end"] == 3
 
     def test_upload_carries_name_and_expected(self):
-        out = canonical_fetch_params("upload", agent_id="ag",
+        out = canonical_fetch_params("upload", skill_id="ag",
                                      prior={"name": "cqt", "expected": ["a", "b"]})
         assert out == {"source": "upload", "name": "cqt", "expected": ["a", "b"]}
 
@@ -156,7 +156,7 @@ class TestCanonicalAllSources:
 
 def _fetch_spec(source: str, **params) -> dict:
     return {
-        "agent_id": "ag",
+        "skill_id": "ag",
         "operations": [
             {"id": "op_fetch", "kind": "fetch", "params": {"source": source, **params}},
             {"id": "op_other", "kind": "transform", "params": {}},

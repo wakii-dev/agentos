@@ -10,8 +10,9 @@ is reused by BOTH the activate/readiness contract gate (``contract_validator``) 
 map_intake readiness mirror (``_intake_build_transforms``) WITHOUT either importing the
 whole gate module — no duplicated no-op heuristic, no drift. Pure + deterministic, no I/O.
 
-It mirrors (and HARDENS, from an FE-only warning to a backend gate) the FE
-``AgentIOFlow.isNeedsDetail`` check + the no-op-predicate case the spec calls out.
+It mirrors (and HARDENS, from an FE-only warning to a backend gate) the needs-detail
+check the v2 builder UI did (legacy ``services/ui``, not ported) + the no-op-predicate
+case the spec calls out.
 """
 from __future__ import annotations
 
@@ -27,7 +28,7 @@ from typing import Any, Callable
 _NOOP_PREDICATES: frozenset[str] = frozenset({"expr: true", "expr: false"})
 
 #: The U+26A0 warning sign the deterministic synthesizer prefixes a "needs_detail" op's
-#: description with (mirrors AgentIOFlow.tsx NEEDS_DETAIL_PREFIX — same data protocol).
+#: description with (the same ⚠ NEEDS_DETAIL data protocol the v2 builder UI used).
 _NEEDS_DETAIL_PREFIX = "⚠"
 _NEEDS_DETAIL_IDS = frozenset({"op_needs_detail", "needs_detail"})
 
@@ -50,8 +51,8 @@ def is_unrefined_noop_op(op: dict) -> bool:
     """teams-unified-flow R-05 (OQ-5): whether ``op`` is a SYNTHESIZED no-op placeholder
     the user has NOT refined — the silent-green class the audit-P2 finding named.
 
-    Mirrors (and HARDENS, from FE-warning to a backend gate) ``AgentIOFlow.isNeedsDetail``
-    plus the no-op-predicate case the spec calls out:
+    Mirrors (and HARDENS, from FE-warning to a backend gate) the needs-detail check the
+    v2 builder UI did, plus the no-op-predicate case the spec calls out:
 
       * the explicit ``needs_detail`` detect marker — id ``op_needs_detail`` / ``needs_detail``
         or a description prefixed with the U+26A0 warning sign; OR
@@ -122,7 +123,7 @@ def needs_refinement_issues(
     The activate/readiness gate refuses until the user refines it (or an explicit logged
     override is set).
 
-    ``spec_of(step)`` extracts the step's agent_spec and ``make_issue(code, where, message)``
+    ``spec_of(step)`` extracts the step's skill_spec and ``make_issue(code, where, message)``
     builds an issue row — both passed in (like the session/column splits) so this module
     imports nothing from ``contract_validator`` (no import cycle)."""
     issues: list[dict] = []

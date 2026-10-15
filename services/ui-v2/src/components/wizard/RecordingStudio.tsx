@@ -20,13 +20,13 @@ type StartError = "invalid_url" | "forbidden" | "nav_failed" | "generic";
 
 const START_ERROR_MESSAGE: Record<StartError, string> = {
   invalid_url: "URL cổng không hợp lệ. Nhập dạng https://ten-cong.vn/login.",
-  forbidden: "Bạn không có quyền ghi thao tác (recording.manage) cho trợ lý này.",
+  forbidden: "Bạn không có quyền ghi thao tác (recording.manage) cho kỹ năng này.",
   nav_failed: "Không mở được trang cổng — kiểm tra lại URL rồi thử lại.",
   generic: "Không bắt đầu ghi được. Vui lòng thử lại.",
 };
 
 export interface RecordingStudioProps {
-  agentId: string;
+  skillId: string;
   /** session_id của bản nháp — gắn recording vào phiên team (team_session_id). */
   teamSessionId?: string | null;
   /** Đã Dừng & lưu → chuyển sang review với recordingId (kèm targetUrl để hiện tên portal). */
@@ -40,7 +40,7 @@ export interface RecordingStudioProps {
  * input → stop/discard, 4010 re-record) nhưng dựng UI bằng primitive v2 + hook
  * useBrowserStream dùng chung. CHỈ gọi /v2 qua @/lib/api; không tự viết WebSocket.
  */
-export function RecordingStudio({ agentId, teamSessionId, onStopped, onExit }: RecordingStudioProps) {
+export function RecordingStudio({ skillId, teamSessionId, onStopped, onExit }: RecordingStudioProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const recordingIdRef = useRef<string | null>(null);
   const finalizedRef = useRef(false);
@@ -93,7 +93,7 @@ export function RecordingStudio({ agentId, teamSessionId, onStopped, onExit }: R
   useEffect(() => { sendRef.current = send; }, [send]);
 
   const startRecording = useCallback(async () => {
-    if (!agentId || !targetUrl.trim() || startingRef.current) return;
+    if (!skillId || !targetUrl.trim() || startingRef.current) return;
     // Chuẩn hoá URL trước khi mở browser (scheme-less → prepend https, rồi hard-validate).
     let normalized = targetUrl.trim();
     if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(normalized)) normalized = `https://${normalized}`;
@@ -112,14 +112,14 @@ export function RecordingStudio({ agentId, teamSessionId, onStopped, onExit }: R
     setSteps([]);
     setPhase("live");
     try {
-      const res = await api.recordingStart(agentId, {
+      const res = await api.recordingStart(skillId, {
         target_url: normalized,
         team_session_id: teamSessionId ?? null,
         // Dùng phiên đã lưu → truyền session_ref để engine tái dùng cookie/vault, bỏ qua đăng nhập.
         session_ref: loginMode === "reuse" && sessionRef ? sessionRef : null,
-        // Luồng provisional (teach trước propose): agentId chính là source_key; BE (C3)
+        // Luồng provisional (teach trước propose): skillId chính là source_key; BE (C3)
         // đọc source_key trong body → phải gửi kèm, nếu không sẽ 400.
-        source_key: agentId,
+        source_key: skillId,
       });
       setRecordingId(res.recording_id);
       recordingIdRef.current = res.recording_id;
@@ -129,7 +129,7 @@ export function RecordingStudio({ agentId, teamSessionId, onStopped, onExit }: R
       const base = v2WebSocketUrl(res.ws_url);
       let query: string;
       try {
-        const t = await api.recordingStreamTicket(agentId, res.recording_id);
+        const t = await api.recordingStreamTicket(skillId, res.recording_id);
         query = `ticket=${encodeURIComponent(t.ticket)}`;
       } catch {
         query = `token=${encodeURIComponent(authToken() ?? "")}`;
@@ -144,7 +144,7 @@ export function RecordingStudio({ agentId, teamSessionId, onStopped, onExit }: R
     } finally {
       startingRef.current = false;
     }
-  }, [agentId, targetUrl, teamSessionId, loginMode, sessionRef]);
+  }, [skillId, targetUrl, teamSessionId, loginMode, sessionRef]);
 
   const handleStop = useCallback(async () => {
     const rid = recordingIdRef.current;
@@ -152,11 +152,11 @@ export function RecordingStudio({ agentId, teamSessionId, onStopped, onExit }: R
     finalizedRef.current = true; // đã lưu — không discard on unmount
     disconnect();
     try {
-      await api.recordingStop(agentId, rid);
+      await api.recordingStop(skillId, rid);
     } finally {
       onStopped(rid, { targetUrl: targetUrl.trim() });
     }
-  }, [agentId, disconnect, onStopped, targetUrl]);
+  }, [skillId, disconnect, onStopped, targetUrl]);
 
   const handleDiscard = useCallback(async () => {
     const rid = recordingIdRef.current;
@@ -164,13 +164,13 @@ export function RecordingStudio({ agentId, teamSessionId, onStopped, onExit }: R
     disconnect();
     if (rid) {
       try {
-        await api.recordingDiscard(agentId, rid);
+        await api.recordingDiscard(skillId, rid);
       } catch {
         /* best-effort — unmount backstop */
       }
     }
     onExit();
-  }, [agentId, disconnect, onExit]);
+  }, [skillId, disconnect, onExit]);
 
   const handleReRecord = useCallback(() => {
     setLostOnRestart(false);
@@ -182,10 +182,10 @@ export function RecordingStudio({ agentId, teamSessionId, onStopped, onExit }: R
     return () => {
       const rid = recordingIdRef.current;
       if (rid && !finalizedRef.current) {
-        api.recordingDiscard(agentId, rid).catch(() => { /* best-effort */ });
+        api.recordingDiscard(skillId, rid).catch(() => { /* best-effort */ });
       }
     };
-  }, [agentId]);
+  }, [skillId]);
 
   const statusLabel =
     status === "connected" ? "Đang ghi…" : status === "connecting" ? "Đang kết nối…" : "Đã dừng";
@@ -194,7 +194,7 @@ export function RecordingStudio({ agentId, teamSessionId, onStopped, onExit }: R
     <div>
       <PageHeader
         title="Dạy portal (ghi thao tác)"
-        desc="Mở cổng web và ghi lại thao tác của bạn để trợ lý học cách lấy dữ liệu."
+        desc="Mở cổng web và ghi lại thao tác của bạn để nhân viên số học cách lấy dữ liệu."
         actions={<Button variant="ghost" onClick={() => void handleDiscard()}>← Quay lại</Button>}
       />
 

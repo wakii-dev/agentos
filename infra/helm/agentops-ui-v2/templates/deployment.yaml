@@ -20,11 +20,11 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           # Runtime endpoint config — entrypoint bake vào /config.js lúc start.
           env:
-            - name: AGENTOPS_API_BASE
+            - name: AGENTOS_API_BASE
               value: {{ .Values.endpoints.apiBase | quote }}
-            - name: AGENTOPS_WS_BASE
+            - name: AGENTOS_WS_BASE
               value: {{ .Values.endpoints.wsBase | quote }}
-            - name: AGENTOPS_API_UPSTREAM
+            - name: AGENTOS_API_UPSTREAM
               value: {{ .Values.endpoints.apiUpstream | quote }}
           ports:
             - containerPort: 80

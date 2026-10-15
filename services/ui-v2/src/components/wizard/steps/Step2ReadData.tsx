@@ -94,9 +94,9 @@ export function Step2ReadData({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="font-semibold text-ink">Dữ liệu đầu vào</h3>
-              <Badge className="bg-status-warn-bg text-status-warn">Tải lại mỗi lần chạy</Badge>
+              <Badge className="bg-status-warn-bg text-status-warn">Tải lại mỗi ca làm</Badge>
             </div>
-            <p className="mt-1 text-sm text-muted">Các file nghiệp vụ thay đổi theo từng lần chạy quy trình.</p>
+            <p className="mt-1 text-sm text-muted">Các file nghiệp vụ thay đổi theo từng ca làm của quy trình.</p>
           </div>
         </div>
         {isLoading && <Spinner label="Đang đọc dữ liệu…" />}

@@ -25,14 +25,14 @@
 # Prod/staging contract (mirrors provision-keycloak.sh; values via CI secrets):
 #   KC_URL KC_ADMIN_USER KC_ADMIN_PASSWORD KC_REALM   — Keycloak admin access
 #   kubectl context pointing at the target cluster; APP_NAMESPACE (default
-#   ho-agentops) holding deploy/agentops-api.
+#   ho-agentos) holding deploy/agentos-api.
 #   NOTE: re-running infra/keycloak/provision-keycloak.sh also provisions the
 #   roles/groups (the realm template carries them); this script is the lighter
 #   additive path that works without the full template env (no client secrets).
 #
 # --local (kind): port-forwards svc/keycloak in INFRA_NAMESPACE (default
-#   ho-agentops-infra), reads the dev admin creds from the keycloak deployment
-#   env (start-dev bootstrap admin), targets realm 'ho-agentops'.
+#   ho-agentos-infra), reads the dev admin creds from the keycloak deployment
+#   env (start-dev bootstrap admin), targets realm 'ho-agentos'.
 #
 # Idempotent end to end — safe to re-run; a second run is a no-op + verify.
 #
@@ -73,9 +73,9 @@ done
 [ "${KC_ONLY}" = "1" ] && [ "${DB_ONLY}" = "1" ] \
   && fail "--kc-only and --db-only are mutually exclusive"
 
-APP_NAMESPACE="${APP_NAMESPACE:-ho-agentops}"
-INFRA_NAMESPACE="${INFRA_NAMESPACE:-ho-agentops-infra}"
-API_TARGET="deploy/agentops-api"
+APP_NAMESPACE="${APP_NAMESPACE:-ho-agentos}"
+INFRA_NAMESPACE="${INFRA_NAMESPACE:-ho-agentos-infra}"
+API_TARGET="deploy/agentos-api"
 
 # ── Locate the pack JSON (repo side — for the role list) ─────────────────────
 PACK_FILE=""
@@ -105,7 +105,7 @@ trap cleanup EXIT
 
 setup_keycloak_access() {
   if [ "${LOCAL}" = "1" ]; then
-    KC_REALM="${KC_REALM:-ho-agentops}"
+    KC_REALM="${KC_REALM:-ho-agentos}"
     # Dev-only bootstrap admin creds live in the local keycloak deployment env
     # (infra/k8s/local/keycloak.yaml) — read them, never hardcode.
     KC_ADMIN_USER="$(kubectl get deploy keycloak -n "${INFRA_NAMESPACE}" -o \

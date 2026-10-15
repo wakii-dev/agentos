@@ -36,14 +36,14 @@ env:
   # SAME instance the api uses; pub/sub pinned to the HA master pod-0 so worker
   # lifecycle events reach the api SSE listener there. mode=auto = best-effort publish
   # (the worker never blocks on the bus).
-  AGENTOPS_SSE_BUS_MODE: "auto"
-  AGENTOPS_REDIS_PUBSUB_URL: "redis://redis-ha-0.redis-ha.ho-agentops-infra.svc.cluster.local:6379/0"
-  AGENTOPS_REDIS_SENTINELS: "redis-sentinel.ho-agentops-infra.svc.cluster.local:26379"
-  AGENTOPS_REDIS_SENTINEL_MASTER: "mymaster"
+  AGENTOS_SSE_BUS_MODE: "auto"
+  AGENTOS_REDIS_PUBSUB_URL: "redis://redis-ha-0.redis-ha.ho-agentops-infra.svc.cluster.local:6379/0"
+  AGENTOS_REDIS_SENTINELS: "redis-sentinel.ho-agentops-infra.svc.cluster.local:26379"
+  AGENTOS_REDIS_SENTINEL_MASTER: "mymaster"
   # Explicit locally (code default is the same 300s) so `kubectl exec -- env`
   # shows the drain budget when diagnosing a killed ingest.
-  AGENTOPS_WORKER_GRACEFUL_SHUTDOWN_S: "300"
-  AGENTOPS_ACTIVITY_HEARTBEAT_INTERVAL_S: "20"
+  AGENTOS_WORKER_GRACEFUL_SHUTDOWN_S: "300"
+  AGENTOS_ACTIVITY_HEARTBEAT_INTERVAL_S: "20"
   # ── LLM tiers → self-hosted open-weight model (ADR-0057). KB composer
   # (standard), follow-up rewrite + FAQ derivation (light) and vision all run on
   # Gemma 4 26B-A4B served by the developer's ollama, reached through the

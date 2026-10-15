@@ -11,7 +11,7 @@ from ._teams_helpers import _get_tenant_id, _require_session
 from .auth import Principal, require_permission
 from .routes_recording import _get_store as _get_runtime_store
 
-router = APIRouter(prefix="/v1/teams", tags=["recordings"])
+router = APIRouter(prefix="/teams", tags=["recordings"])
 
 
 @router.post("/{session_id}/recordings/{recording_id}/columns")

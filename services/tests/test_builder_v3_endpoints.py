@@ -33,7 +33,7 @@ def _chainless_token() -> str:
     from services.api.auth import JWT_DEV_SECRET, KEYCLOAK_AUDIENCE
     now = int(time.time())
     claims = {
-        "iss": "agentops-dev", "aud": KEYCLOAK_AUDIENCE,
+        "iss": "agentos-dev", "aud": KEYCLOAK_AUDIENCE,
         "sub": "ghost", "preferred_username": "ghost", "email": "ghost@local",
         "name": "Ghost", "roles": ["builder.finance"], "groups": ["builder.finance"],
         # NOTE: no "chain" claim.

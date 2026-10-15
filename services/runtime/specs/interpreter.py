@@ -1,13 +1,13 @@
-"""Agent-spec interpreter (agent-fidelity spec, R-03).
+"""Worker-spec interpreter (skill-fidelity spec, R-03).
 
-Runs an ``agent_spec``'s ordered operations end-to-end on concrete input tables,
+Runs an ``skill_spec``'s ordered operations end-to-end on concrete input tables,
 resolving each operation's ``input_ref`` and dispatching to the operation
 registry by ``kind``. The SAME interpreter is used by the live executor and by
 the pre-activation trial runner — there is exactly one execution path.
 
 Fail-closed by construction:
 
-- the spec is validated first (``validate_agent_spec``); an invalid spec raises;
+- the spec is validated first (``validate_skill_spec``); an invalid spec raises;
 - an unknown operation ``kind`` raises (``UnknownOperationKind``) — it never
   falls back to the legacy ``activities/tax.py`` domain code;
 - an unresolved ``input_ref`` raises;
@@ -16,7 +16,7 @@ Fail-closed by construction:
 
 Code-gen escape hatch (``code_gen.escape_hatch=true``) is **execution-gated**:
 the interpreter refuses to run generated Python until a hardened sandbox is wired
-and approved (see ``run_agent_spec``).
+and approved (see ``run_skill_spec``).
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from services.runtime.operations import (
 )
 from .expr_engine import ExprEngine
 from .sandbox import SandboxRejected, SandboxRunner, get_sandbox
-from .validator import validate_agent_spec
+from .validator import validate_skill_spec
 from .content_input_bindings import bind_declared_upload_inputs, require_accepted_content
 
 def _ground_operations(operations: list, namespace: dict[str, Any]) -> list:
@@ -245,7 +245,7 @@ def _records_to_frame(value: Any) -> Any:
     back to a DataFrame HERE, the one shared records→frame seam, so both engines
     feed the ops an equivalent frame (dev keeps the live frame; Temporal
     spills+resolves). The S3 read runs activity-side (this interpreter executes
-    inside run_agent_spec), never in the deterministic workflow body."""
+    inside run_skill_spec), never in the deterministic workflow body."""
     from services.runtime.perf import table_transport
     if table_transport.is_table_ref(value):
         return table_transport.resolve_ref(value)
@@ -369,13 +369,13 @@ def _coerce_table_inputs(spec: dict, inputs: dict[str, Any]) -> dict[str, Any]:
 
 @dataclass
 class RunResult:
-    """Outcome of executing an agent spec."""
+    """Outcome of executing a skill spec."""
 
     outputs: dict[str, Any]  # spec output name -> value (primary outputs)
     op_outputs: dict[str, Any]  # op_id -> value (every operation's result)
     warnings: list[str] = field(default_factory=list)
     # Per-operation execution trace (op_id, kind, result summary) — surfaced as the
-    # run-detail per-agent "Log" tab so a user can see WHAT each agent step did.
+    # run-detail per-skill "Log" tab so a user can see WHAT each skill step did.
     trace: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -404,7 +404,7 @@ class Interpreter:
         # code-gen is explicitly enabled in settings (post-pen-test).
         self.sandbox: SandboxRunner = sandbox or get_sandbox()
 
-    async def run_agent_spec(
+    async def run_skill_spec(
         self,
         spec: dict,
         inputs: dict[str, Any],
@@ -414,13 +414,13 @@ class Interpreter:
         validate: bool = True,
     ) -> RunResult:
         if validate:
-            result = validate_agent_spec(spec)
+            result = validate_skill_spec(spec)
             if not result.ok:
                 raise InterpreterError(
-                    "invalid agent_spec: " + "; ".join(str(e) for e in result.errors)
+                    "invalid skill_spec: " + "; ".join(str(e) for e in result.errors)
                 )
 
-        # Wave 2: an agent with an `iteration` block runs its operations once per
+        # Wave 2: a skill with an `iteration` block runs its operations once per
         # item (e.g. per entity), fanning out `<output>__<item>` and reporting
         # per-item status. Validated once above; inner runs skip re-validation.
         if spec.get("iteration"):
@@ -721,7 +721,7 @@ class Interpreter:
     def _map_outputs(self, spec: dict, op_outputs: dict[str, Any]) -> dict[str, Any]:
         """Map declared spec outputs to produced values.
 
-        The primary output is the LAST operation's result (the agent's terminal
+        The primary output is the LAST operation's result (the skill's terminal
         product). If a declared output name matches an operation id, that op's
         output is used; otherwise outputs[0] maps to the last op.
         """

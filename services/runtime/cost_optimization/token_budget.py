@@ -1,6 +1,6 @@
-"""Token budget enforcement — hard/soft limits per agent/user/tenant.
+"""Token budget enforcement — hard/soft limits per worker/user/tenant.
 
-Cascade: agent < user < tenant. If any level exceeds hard limit, request blocked.
+Cascade: worker < user < tenant. If any level exceeds hard limit, request blocked.
 Soft limit triggers warning but allows through.
 Periods: hourly, daily, monthly.
 """
@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any
 
-logger = logging.getLogger("agentops.cost_optimization.token_budget")
+logger = logging.getLogger("agentos.cost_optimization.token_budget")
 
 
 class BudgetPeriod(str, Enum):
@@ -22,7 +22,7 @@ class BudgetPeriod(str, Enum):
 
 
 class BudgetLevel(str, Enum):
-    AGENT = "agent"
+    WORKER = "worker"
     USER = "user"
     TENANT = "tenant"
 
@@ -75,7 +75,7 @@ class BudgetUsage:
 class TokenBudgetManager:
     """Manages token budgets with cascade enforcement.
 
-    In production, persists to `agent_token_budget` table.
+    In production, persists to `worker_token_budget` table.
     This implementation uses in-memory store for testability.
     """
 
@@ -106,7 +106,7 @@ class TokenBudgetManager:
 
     def check_budget(
         self,
-        agent_id: str,
+        worker_id: str,
         user_id: str,
         tenant_id: str,
         tokens_requested: int,
@@ -121,9 +121,9 @@ class TokenBudgetManager:
         now = now or time.time()
         warnings: list[str] = []
 
-        # Check cascade: agent → user → tenant
+        # Check cascade: worker → user → tenant
         checks = [
-            (BudgetLevel.AGENT, agent_id),
+            (BudgetLevel.WORKER, worker_id),
             (BudgetLevel.USER, user_id),
             (BudgetLevel.TENANT, tenant_id),
         ]
@@ -154,7 +154,7 @@ class TokenBudgetManager:
 
     def record_usage(
         self,
-        agent_id: str,
+        worker_id: str,
         user_id: str,
         tenant_id: str,
         tokens_used: int,
@@ -166,7 +166,7 @@ class TokenBudgetManager:
         now = now or time.time()
 
         for level, entity_id in [
-            (BudgetLevel.AGENT, agent_id),
+            (BudgetLevel.WORKER, worker_id),
             (BudgetLevel.USER, user_id),
             (BudgetLevel.TENANT, tenant_id),
         ]:

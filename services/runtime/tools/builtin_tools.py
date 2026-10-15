@@ -2,7 +2,7 @@
 
 Migrates ≥3 existing tools into MCP descriptor format:
 1. http_fetch — HTTP tool (from activities/live_fetch.py)
-2. db_query — DB read tool (from agents/db.py)
+2. db_query — DB read tool (from workers/db.py)
 3. redact_text — Redaction-aware tool (from ai/redactor.py)
 """
 from __future__ import annotations
@@ -18,7 +18,7 @@ def register_builtin_tools(registry: ToolRegistry | None = None) -> None:
     reg.register(ToolDescriptor(
         name="http_fetch",
         description="Fetch content from an HTTP URL with configurable method, headers, and timeout. "
-                    "Used by agents to retrieve external data sources.",
+                    "Used by workers to retrieve external data sources.",
         display_name="Tải dữ liệu từ URL",
         category="data",
         version="1.0.0",
@@ -101,7 +101,7 @@ def register_builtin_tools(registry: ToolRegistry | None = None) -> None:
     ))
 
     # 4. knowledge.search — KB retrieval (spec kb-policy-chatbot R-11, ADR-0047 §7).
-    # Declared HERE (not in the knowledge package) so /v1/tools and the
+    # Declared HERE (not in the knowledge package) so /tools and the
     # tool_catalog seed pick it up through the single registration path. The
     # descriptor + handler live next to the retriever in
     # ``services.runtime.knowledge.search_tool`` (lazy import: the registry must

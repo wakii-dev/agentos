@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ho-agentops/dsl/v1.json",
+  "$schema": "https://ho-agentos/dsl/v1.json",
   "id": "longchau.tax.v1",
   "name": "Long Châu — Đối soát thuế",
   "description": "Đối soát hóa đơn điện tử bán ra giữa CQT và Báo cáo bán hàng nội bộ (Report FRT). Phát hiện chênh lệch giữa BCBH và Thuế.",

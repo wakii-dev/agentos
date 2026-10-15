@@ -1,15 +1,15 @@
 """Per-step INPUT + per-op LOG persistence (feat/run-step-io-log).
 
 A ``run_steps`` row is now the COMPLETE per-step record: the RESOLVED inputs (the
-``${ref}`` values pulled from the run blackboard = upstream agents' outputs), the
+``${ref}`` values pulled from the run blackboard = upstream workers' outputs), the
 outputs, and the per-op execution trace are written together in ONE ``step_finished``
-UPDATE. Previously only ``outputs_json`` was persisted, so the run-detail per-agent
+UPDATE. Previously only ``outputs_json`` was persisted, so the run-detail per-worker
 view showed ``output_ref`` but ``input_ref=null`` + an empty Log tab.
 
 These tests drive the DEV ``Executor`` (the in-process engine) over a real
 ai_generated handoff chain and assert, end-to-end:
 
-  * the SOURCE node (reads the run seed, not an upstream agent) records NO input;
+  * the SOURCE node (reads the run seed, not an upstream worker) records NO input;
   * a DOWNSTREAM node records its input = the upstream node's output (the handoff);
   * the per-op trace is persisted as ``log_json`` and re-read by ``list_steps``;
   * the private channels ``_trace`` / ``_inputs`` are POPPED before the blackboard
@@ -25,14 +25,14 @@ from services.runtime import Executor, Store
 from services.runtime.dsl import WorkflowDefinition
 
 
-def _agent_spec(agent_id: str) -> dict:
+def _skill_spec(skill_id: str) -> dict:
     """A minimal VALID ai_generated spec: a pure transform that derives a boolean
     ``flag`` column (no LLM / network) so the interpreter yields a real output."""
     return {
-        "agent_id": agent_id,
-        "name": f"Agent {agent_id}",
+        "skill_id": skill_id,
+        "name": f"Skill {skill_id}",
         "version": 1,
-        "archetype": "transform",
+        "skill_type": "transform",
         "inputs": [{"name": "rows", "type": "table", "source": "const"}],
         "outputs": [{"name": "clean", "type": "table"}],
         "operations": [{
@@ -52,10 +52,10 @@ def _two_step_chain() -> WorkflowDefinition:
         "steps": [
             {"id": "n1", "type": "ai_generated", "depends_on": [],
              "inputs": {"rows": "${seed_rows}"},
-             "config": {"agent_spec": _agent_spec("agent_n1")}},
+             "config": {"skill_spec": _skill_spec("skill_n1")}},
             {"id": "n2", "type": "ai_generated", "depends_on": ["n1"],
              "inputs": {"rows": "${n1.clean}"},
-             "config": {"agent_spec": _agent_spec("agent_n2")}},
+             "config": {"skill_spec": _skill_spec("skill_n2")}},
         ],
     })
 
@@ -81,9 +81,9 @@ async def test_step_io_log_persisted_and_handoff_chain(tmp_path, pg_store):
     steps = {s["step_id"]: s for s in store.list_steps(run_id)}
     n1, n2 = steps["n1"], steps["n2"]
 
-    # SOURCE node n1: reads the run seed, NOT an upstream agent → its resolved input
+    # SOURCE node n1: reads the run seed, NOT an upstream worker → its resolved input
     # is {"rows": <seed>}. It DOES record an input (the seed is a real resolved ref),
-    # but it is NOT an upstream agent's output.
+    # but it is NOT an upstream worker's output.
     assert n1["status"] == "succeeded"
     # DOWNSTREAM node n2: input = n1's clean output (the handoff).
     assert n2["status"] == "succeeded"

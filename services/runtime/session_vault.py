@@ -68,7 +68,7 @@ class SessionVault(
     SessionVaultMetadataMixin,
     SessionVaultProbeMixin,
 ):
-    """Session vault backed by PostgreSQL. Requires AGENTOPS_DB_URL to be set."""
+    """Session vault backed by PostgreSQL. Requires AGENTOS_DB_URL to be set."""
 
     def __init__(self, *_args, state_dir: Path | None = None, **_kwargs):
         self._cipher = None
@@ -76,7 +76,7 @@ class SessionVault(
         self._dsn = get_db_url()
         if not self._dsn or not _is_pg(self._dsn):
             raise RuntimeError(
-                "AGENTOPS_DB_URL must be set to a PostgreSQL connection string. "
+                "AGENTOS_DB_URL must be set to a PostgreSQL connection string. "
                 "SQLite is not supported. "
                 "Example: postgresql://user:pass@host:5432/dbname"
             )
@@ -151,7 +151,7 @@ class SessionVault(
     def get(self, key: str, *, actor: str | None = None, roles: list[str] | None = None,
             task_id: str | None = None, action: str = "read",
             tenant_id: str | None = None,
-            caller_kind: str = "human", caller_agent_id: str | None = None,
+            caller_kind: str = "human", caller_worker_id: str | None = None,
             is_admin: bool = False) -> bytes | None:
         """Read + decrypt a session blob.
 
@@ -161,11 +161,11 @@ class SessionVault(
           - OWNERSHIP:
               * human caller  → require actor == session.owner (sessions.actor),
                 unless is_admin (platform.admin reads all)
-              * service caller (agent runtime) → require caller_agent_id is bound
-                to this session (session_agent_binding)
+              * service caller (worker runtime) → require caller_worker_id is bound
+                to this session (session_worker_binding)
         """
-        # Role/action gate applies to HUMAN callers. The agent runtime (service
-        # principal) holds no finance role; its authority is the agent↔session
+        # Role/action gate applies to HUMAN callers. The worker runtime (service
+        # principal) holds no finance role; its authority is the worker↔session
         # binding enforced below, so the human role policy is skipped for it.
         if caller_kind != "service":
             from .policy import SessionVaultPolicy
@@ -182,20 +182,20 @@ class SessionVault(
                 "extract(epoch from expires_at) as expires_at "
                 "FROM sessions WHERE key=%s", (key,),
             ).fetchone()
-            bound_agents: set[str] = set()
+            bound_workers: set[str] = set()
             if caller_kind == "service":
                 brows = con.execute(
-                    "SELECT agent_id FROM session_agent_binding WHERE session_key=%s",
+                    "SELECT worker_id FROM session_worker_binding WHERE session_key=%s",
                     (key,),
                 ).fetchall()
-                bound_agents = {b["agent_id"] for b in brows}
+                bound_workers = {b["worker_id"] for b in brows}
         finally:
             con.close()
         if not row:
             return None
-        # Stage 3I: a service (runtime) read MUST be tenant-scoped. The agent↔session
-        # binding alone is not enough because fetch agents are global (shared across
-        # chains), so one agent is bound to sessions of multiple tenants — without a
+        # Stage 3I: a service (runtime) read MUST be tenant-scoped. The worker↔session
+        # binding alone is not enough because fetch workers are global (shared across
+        # chains), so one worker is bound to sessions of multiple tenants — without a
         # tenant gate a tenant-A runtime token could read a tenant-B session it knows
         # the key of. The caller's tenant comes from the per-chain service token's
         # `chain` claim; fail closed if absent.
@@ -207,8 +207,8 @@ class SessionVault(
         # Ownership enforcement (the gap fix): role+tenant alone is NOT enough.
         owner = row.get("actor")
         if caller_kind == "service":
-            if not caller_agent_id or caller_agent_id not in bound_agents:
-                raise PermissionError("session not bound to this agent")
+            if not caller_worker_id or caller_worker_id not in bound_workers:
+                raise PermissionError("session not bound to this worker")
         elif not is_admin:
             if not actor or actor != owner:
                 raise PermissionError("not session owner")

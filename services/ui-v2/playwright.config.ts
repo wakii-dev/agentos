@@ -6,9 +6,9 @@ import { defineConfig, devices } from "@playwright/test";
  * Chạy trên CLUSTER THẬT (kind), KHÔNG mock: `rules.md §5.2` cấm E2E qua
  * `uvicorn`/`vitest` đơn lẻ vì bỏ qua ingress + SSE + Temporal + MinIO + auth —
  * đúng kiểu false-pass đã để lọt lỗi route `/api/*`. Mặc định trỏ vào
- * port-forward của `svc/agentops-ui-v2`:
+ * port-forward của `svc/agentos-ui-v2`:
  *
- *     kubectl port-forward -n ho-agentops svc/agentops-ui-v2 8088:80
+ *     kubectl port-forward -n agentos svc/agentos-ui-v2 8088:80
  *     PLAYWRIGHT_BASE_URL=http://localhost:8088 npm run e2e:kb
  *
  * KHÔNG nằm trong `npm test` (vitest): lane này cần cluster sống, nên nó là một

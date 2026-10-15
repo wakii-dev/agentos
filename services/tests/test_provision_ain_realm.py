@@ -1,7 +1,7 @@
-"""Offline detector for the ain-dev Keycloak provisioner (fix: agentops-admin client).
+"""Offline detector for the ain-dev Keycloak provisioner (fix: agentos-admin client).
 
 Root cause of the CI /admin/users outage was that ``infra/keycloak/provision_ain_realm.py``
-(the ain-dev realm provisioner) never declared the ``agentops-admin`` confidential client
+(the ain-dev realm provisioner) never declared the ``agentos-admin`` confidential client
 nor granted its service account the realm-management roles the Admin REST client needs —
 so the client-credentials grant 401'd. The consumer-side suite (``test_admin_users.py``)
 passes with an in-memory FakeAdminClient and therefore CANNOT catch a provisioning gap.
@@ -11,7 +11,7 @@ that the provisioner's declared desired-state matches the contract the API consu
 (``services.runtime.keycloak_client.KeycloakAdminClient``) depends on. Derived from the
 CONTRACT (what the feature needs), not from the fix code, so reverting the fix turns them
 red:
-  • drop ``agentops-admin`` from ``desired_clients()``        → test_admin_client_is_declared RED
+  • drop ``agentos-admin`` from ``desired_clients()``        → test_admin_client_is_declared RED
   • drop a role from ``ADMIN_REALM_MGMT_ROLES``               → test_admin_sa_roles_* RED
   • rename the client away from the consumer's ``_CLIENT_ID`` → test_client_id_matches_consumer RED
 """
@@ -54,7 +54,7 @@ def prov():
 
 def _admin_client_spec(prov) -> dict:
     return next(
-        (c for c in prov.desired_clients() if c["clientId"] == "agentops-admin"), None
+        (c for c in prov.desired_clients() if c["clientId"] == "agentos-admin"), None
     )
 
 
@@ -62,7 +62,7 @@ def test_admin_client_is_declared(prov):
     """The confidential service-account client the Admin REST feature authenticates as
     MUST be in the provisioner's desired state (its absence was the root-cause bug)."""
     spec = _admin_client_spec(prov)
-    assert spec is not None, "agentops-admin missing from desired_clients() — the fix is reverted"
+    assert spec is not None, "agentos-admin missing from desired_clients() — the fix is reverted"
     # Confidential + service-account enabled; never a public/standard-flow client.
     assert spec["publicClient"] is False
     assert spec["serviceAccountsEnabled"] is True
@@ -80,8 +80,8 @@ def test_plan_surfaces_admin_client_and_roles(prov):
     """``--plan`` output (operator-visible desired state) advertises the admin client and
     its SA roles, so a dry inspection reveals a drift before any apply."""
     p = prov.plan()
-    assert "agentops-admin" in p["clients"]
-    assert set(p["agentops-admin_sa_realm_mgmt_roles"]) == _CONTRACT_ADMIN_ROLES
+    assert "agentos-admin" in p["clients"]
+    assert set(p["agentos-admin_sa_realm_mgmt_roles"]) == _CONTRACT_ADMIN_ROLES
 
 
 def test_client_id_matches_consumer(prov):

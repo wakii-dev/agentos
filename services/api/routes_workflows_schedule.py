@@ -25,7 +25,7 @@ from ._dataset_read_access import authorize_stored_workflow_schedule
 from .auth import Principal, current_principal, require_permission, tenant_of
 from .config import get_require_temporal
 from .errors import canonical_errors
-logger = logging.getLogger("agentops.api.routes_workflows_schedule")
+logger = logging.getLogger("agentos.api.routes_workflows_schedule")
 router = APIRouter(prefix="/workflows", tags=["workflows"])
 
 
@@ -214,7 +214,7 @@ async def create_schedule(wf_id: str, body: ScheduleCreateBody,
     if client is None and get_require_temporal():
         logger.error(
             "Schedule create refused for workflow %s: durable engine (Temporal) "
-            "unavailable and AGENTOPS_REQUIRE_TEMPORAL is set", wf_id)
+            "unavailable and AGENTOS_REQUIRE_TEMPORAL is set", wf_id)
         raise _schedule_engine_unavailable_error(wf_id)
     if client is None:
         logger.warning(
@@ -224,7 +224,7 @@ async def create_schedule(wf_id: str, body: ScheduleCreateBody,
         # FIXED: build the Schedule via the shared helper so body.timezone is forwarded
         # to Temporal (was dropped → cron ran in UTC, firing +7h off).
         from services.runtime.temporal_schedule import build_scheduled_run_schedule
-        temporal_schedule_id = f"agentops-{schedule_id}"
+        temporal_schedule_id = f"agentos-{schedule_id}"
         # MR-B (P0-2 + Hazard-1): start the BOOTSTRAP workflow, NOT RunWorkflow
         # directly. The old action started RunWorkflow with a FABRICATED
         # ``scheduled_<hex>`` run_id that was never written via store.create_run, so a
@@ -386,7 +386,7 @@ async def _reconcile_temporal_mode_change(client, wf_id: str, sched: dict, *,
             # FIXED: build via the shared helper so the schedule's persisted timezone is
             # forwarded to Temporal (was dropped → cron ran in UTC, firing +7h off).
             from services.runtime.temporal_schedule import build_scheduled_run_schedule
-            new_tsid = f"agentops-{sched.get('id') or wf_id}-{uuid4().hex[:8]}"
+            new_tsid = f"agentos-{sched.get('id') or wf_id}-{uuid4().hex[:8]}"
             default_inputs = sched.get("default_inputs") or {}
             # MR-B (P0-2 + Hazard-1): a manual→auto flip on a workflow with no live
             # schedule must create one that starts the BOOTSTRAP workflow (NOT
@@ -511,7 +511,7 @@ async def update_schedule(wf_id: str, body: ScheduleUpdateBody,
         if client is None and sched.get("temporal_schedule_id") and get_require_temporal():
             logger.error(
                 "Schedule update refused for workflow %s: durable engine (Temporal) "
-                "unavailable and AGENTOPS_REQUIRE_TEMPORAL is set", wf_id)
+                "unavailable and AGENTOS_REQUIRE_TEMPORAL is set", wf_id)
             raise _schedule_engine_unavailable_error(wf_id)
         if client and sched.get("temporal_schedule_id"):
             handle = client.get_schedule_handle(sched["temporal_schedule_id"])
@@ -649,7 +649,7 @@ async def delete_schedule(wf_id: str,
     if client is None and sched.get("temporal_schedule_id") and get_require_temporal():
         logger.error(
             "Schedule delete refused for workflow %s: durable engine (Temporal) "
-            "unavailable and AGENTOPS_REQUIRE_TEMPORAL is set", wf_id)
+            "unavailable and AGENTOS_REQUIRE_TEMPORAL is set", wf_id)
         raise _schedule_engine_unavailable_error(wf_id)
     if client and sched.get("temporal_schedule_id"):
         try:

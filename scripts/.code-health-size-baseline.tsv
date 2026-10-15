@@ -4,8 +4,8 @@ services/api/auth.py	500	551
 services/api/config.py	500	1178
 services/api/config_flags.py	500	609
 services/api/routes_admin_users.py	400	427
-services/api/routes_agent_type_proposals.py	400	477
-services/api/routes_agents.py	400	409
+services/api/routes_skill_type_proposals.py	400	477
+services/api/routes_workers.py	400	409
 services/api/routes_ai.py	400	403
 services/api/routes_domains.py	400	490
 services/api/routes_intake.py	400	439
@@ -16,8 +16,8 @@ services/api/routes_teams_directives.py	400	484
 services/api/routes_teams_drafts.py	400	411
 services/api/routes_workflows.py	400	584
 services/api/routes_workflows_schedule.py	400	664
-services/runtime/agent_types/__init__.py	500	623
-services/runtime/agents/runtime.py	500	600
+services/runtime/skill_types/__init__.py	500	623
+services/runtime/workers/runtime.py	500	600
 services/runtime/ai/_intake_build_transforms.py	500	667
 services/runtime/ai/activate_flow.py	500	678
 services/runtime/ai/contract_validator.py	500	634
@@ -43,7 +43,7 @@ services/runtime/worker.py	500	717
 services/runtime/workflow.py	500	2547
 services/tests/conftest.py	800	1270
 services/tests/test_api_fetch.py	800	1144
-services/tests/test_chat_agent.py	800	857
+services/tests/test_chat_worker.py	800	857
 services/tests/test_expr_engine_pentest.py	800	1073
 services/tests/test_intake_builder.py	800	1761
 services/tests/test_intake_extractor.py	800	967

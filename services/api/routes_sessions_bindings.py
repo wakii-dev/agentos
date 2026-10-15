@@ -1,5 +1,5 @@
 """Session ownership + binding routes — transfer-ownership, service-authorize
-(grant/revoke), bind-agent, rename and inherit-from.
+(grant/revoke), bind-worker, rename and inherit-from.
 
 Split out of ``routes_sessions.py`` (code-health 400-LOC route guardrail, MR394
 package 2A.1). Behaviour-preserving move: identical paths (registered WITHOUT the
@@ -24,7 +24,7 @@ from .errors import workflow_problem
 from .routes_sessions import _get_store, _get_vault, _vault_tenant
 from ..runtime.session_vault_bindings import SupersedeCode, SupersedeOutcome
 
-logger = logging.getLogger("agentops.api.routes_sessions")
+logger = logging.getLogger("agentos.api.routes_sessions")
 
 router = APIRouter(tags=["sessions"])
 
@@ -36,11 +36,11 @@ class TransferOwnerBody(BaseModel):
 
 
 class ServiceAuthorizeBody(BaseModel):
-    agent_id: str
+    worker_id: str
 
 
-class BindAgentBody(BaseModel):
-    agent_id: str
+class BindWorkerBody(BaseModel):
+    worker_id: str
 
 
 class RenameSessionBody(BaseModel):
@@ -135,7 +135,7 @@ async def transfer_session_ownership(
     p: Principal = Depends(require_permission("sessions.admin")),
 ) -> dict:
     """Reassign a session's owner (R-10, admin only) — e.g. when the original
-    owner leaves. Agent bindings are kept so runtime replay keeps working; the
+    owner leaves. Worker bindings are kept so runtime replay keeps working; the
     new owner becomes responsible for re-login."""
     new_owner = body.new_owner.strip()
     if not new_owner:
@@ -184,69 +184,69 @@ async def authorize_service_session(
     p: Principal = Depends(require_permission("sessions.service_authorize")),
 ) -> dict:
     """Pre-authorize a session as a TENANT-LEVEL SERVICE SESSION (board F-1): the
-    human OWNER delegates this login session to a fetch agent for UNATTENDED reuse by
+    human OWNER delegates this login session to a fetch worker for UNATTENDED reuse by
     a SCHEDULED/Autopilot run within the session's tenant.
 
     Gate (fail-closed): the role gate above PLUS the caller must OWN the session
-    (``_read_meta`` actor == caller) or be platform.admin. On success: bind the agent
+    (``_read_meta`` actor == caller) or be platform.admin. On success: bind the worker
     (owner-authorized — the runtime never self-binds) and flip ``service_eligible=TRUE``
     + record ``authorized_by`` on that binding row. Audited as
     ``session.service_authorized``."""
-    agent_id = body.agent_id.strip()
-    if not agent_id:
+    worker_id = body.worker_id.strip()
+    if not worker_id:
         raise workflow_problem(
             "VALIDATION_ERROR",
-            detail="Thiếu mã tác nhân (agent).",
-            detail_en="The agent id is required.",
+            detail="Thiếu mã tác nhân (worker).",
+            detail_en="The worker id is required.",
             resolution="Cung cấp mã tác nhân rồi thử lại.",
-            resolution_en="Provide the agent id and try again.",
-            scope="session", field="agent_id",
+            resolution_en="Provide the worker id and try again.",
+            scope="session", field="worker_id",
         )
     vault = _get_vault()
     tid = _vault_tenant(p)
     _authorize_owner_or_403(vault, session_id, p, tid)
     # Owner-authorized binding first (idempotent), then mark it service-eligible.
-    vault.bind_agent(session_id, agent_id, bound_by=p.username)
-    if not vault.mark_service_eligible(session_id, agent_id, by=p.username, eligible=True):
+    vault.bind_worker(session_id, worker_id, bound_by=p.username)
+    if not vault.mark_service_eligible(session_id, worker_id, by=p.username, eligible=True):
         # Binding row vanished between bind + mark (should not happen) — fail loud.
         raise HTTPException(500, "failed to mark session service-eligible")
     _get_store().audit(actor=p.username, event_type="session.service_authorized",
-                       payload={"session_id": session_id, "agent_id": agent_id},
+                       payload={"session_id": session_id, "worker_id": worker_id},
                        tenant_id=tid)
-    return {"status": "service_authorized", "session_id": session_id, "agent_id": agent_id}
+    return {"status": "service_authorized", "session_id": session_id, "worker_id": worker_id}
 
 
-@router.post("/sessions/{session_id}/bind-agent")
-async def bind_session_agent(
-    session_id: str, body: BindAgentBody,
+@router.post("/sessions/{session_id}/bind-worker")
+async def bind_session_worker(
+    session_id: str, body: BindWorkerBody,
     p: Principal = Depends(require_permission("sessions.manage")),
 ) -> dict:
-    """Bind an EXISTING login session to a fetch agent (ATTENDED). The missing primitive
+    """Bind an EXISTING login session to a fetch worker (ATTENDED). The missing primitive
     behind the failed-run "re-authenticate this step" flow: a browser-recording fetch
-    agent's session→agent binding is otherwise created ONLY at teach/capture time, so a
+    worker's session→worker binding is otherwise created ONLY at teach/capture time, so a
     freshly created session is orphaned and the run keeps failing "no bound login session"
     with no user path to fix it. This lets the session OWNER bind a session they just
-    captured to the failing agent — generic (any agent id), owner-authorized, idempotent,
+    captured to the failing worker — generic (any worker id), owner-authorized, idempotent,
     audited as ``session.bound``. (UNATTENDED/service reuse stays the separate
     ``service-authorize`` door, which additionally flips ``service_eligible``.)"""
-    agent_id = body.agent_id.strip()
-    if not agent_id:
+    worker_id = body.worker_id.strip()
+    if not worker_id:
         raise workflow_problem(
             "VALIDATION_ERROR",
-            detail="Thiếu mã tác nhân (agent).",
-            detail_en="The agent id is required.",
+            detail="Thiếu mã tác nhân (worker).",
+            detail_en="The worker id is required.",
             resolution="Cung cấp mã tác nhân rồi thử lại.",
-            resolution_en="Provide the agent id and try again.",
-            scope="session", field="agent_id",
+            resolution_en="Provide the worker id and try again.",
+            scope="session", field="worker_id",
         )
     vault = _get_vault()
     tid = _vault_tenant(p)
     _authorize_owner_or_403(vault, session_id, p, tid)
-    vault.bind_agent(session_id, agent_id, bound_by=p.username)
+    vault.bind_worker(session_id, worker_id, bound_by=p.username)
     _get_store().audit(actor=p.username, event_type="session.bound",
-                       payload={"session_id": session_id, "agent_id": agent_id},
+                       payload={"session_id": session_id, "worker_id": worker_id},
                        tenant_id=tid)
-    return {"status": "bound", "session_id": session_id, "agent_id": agent_id}
+    return {"status": "bound", "session_id": session_id, "worker_id": worker_id}
 
 
 @router.patch("/sessions/{session_id}")
@@ -292,9 +292,9 @@ async def inherit_session_bindings(
     (``session_id`` = the NEW capture; ``old_session_id`` = the row it replaces).
 
     Closes the re-login gap: re-login mints a NEW session id, so the three surfaces
-    the runtime resolves a portal login through — ``agent_recordings.session_ref``
+    the runtime resolves a portal login through — ``skill_recordings.session_ref``
     (recording-first), ``workflow_session_bindings`` (scoped), and
-    ``session_agent_binding`` (legacy global) — keep pointing at the dead session and
+    ``session_worker_binding`` (legacy global) — keep pointing at the dead session and
     the run keeps failing "no bound login session" even though the user just logged
     back in. Owner-authorized on BOTH sessions, same tenant, same portal
     (``source_system``); audited as ``session.bindings_inherited``."""
@@ -352,29 +352,29 @@ async def inherit_session_bindings(
 
 @router.delete("/sessions/{session_id}/service-authorize")
 async def revoke_service_session(
-    session_id: str, agent_id: str = Query(...),
+    session_id: str, worker_id: str = Query(...),
     p: Principal = Depends(require_permission("sessions.service_authorize")),
 ) -> dict:
     """Revoke a session's service-eligibility (board F-1): flip ``service_eligible``
     back to FALSE so a scheduled run can no longer resolve it unattended. Same
-    owner/admin gate as authorize. The agent binding itself is LEFT in place (a manual
+    owner/admin gate as authorize. The worker binding itself is LEFT in place (a manual
     run by the owner can still use it); only the unattended-reuse delegation is
     withdrawn. Audited as ``session.service_revoked``."""
-    agent_id = (agent_id or "").strip()
-    if not agent_id:
+    worker_id = (worker_id or "").strip()
+    if not worker_id:
         raise workflow_problem(
             "VALIDATION_ERROR",
-            detail="Thiếu mã tác nhân (agent).",
-            detail_en="The agent id is required.",
+            detail="Thiếu mã tác nhân (worker).",
+            detail_en="The worker id is required.",
             resolution="Cung cấp mã tác nhân rồi thử lại.",
-            resolution_en="Provide the agent id and try again.",
-            scope="session", field="agent_id",
+            resolution_en="Provide the worker id and try again.",
+            scope="session", field="worker_id",
         )
     vault = _get_vault()
     tid = _vault_tenant(p)
     _authorize_owner_or_403(vault, session_id, p, tid)
-    vault.mark_service_eligible(session_id, agent_id, by=p.username, eligible=False)
+    vault.mark_service_eligible(session_id, worker_id, by=p.username, eligible=False)
     _get_store().audit(actor=p.username, event_type="session.service_revoked",
-                       payload={"session_id": session_id, "agent_id": agent_id},
+                       payload={"session_id": session_id, "worker_id": worker_id},
                        tenant_id=tid)
-    return {"status": "service_revoked", "session_id": session_id, "agent_id": agent_id}
+    return {"status": "service_revoked", "session_id": session_id, "worker_id": worker_id}

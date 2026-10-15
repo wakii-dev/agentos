@@ -36,7 +36,7 @@ export function RunResultPage() {
 
       {failed && (
         <div className="mb-4 rounded-xl bg-status-err-bg px-4 py-3 text-sm text-status-err" role="alert">
-          Lần chạy này bị lỗi{data.error ? `: ${data.error}` : "."} Chưa có kết quả tin cậy.
+          Ca làm này bị lỗi{data.error ? `: ${data.error}` : "."} Chưa có kết quả tin cậy.
         </div>
       )}
 

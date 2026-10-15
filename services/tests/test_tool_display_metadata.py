@@ -4,7 +4,7 @@ The :class:`ToolDescriptor` gains two optional, backward-compatible fields:
 ``display_name`` (a human-friendly Vietnamese label) and ``category`` (a UI
 grouping key). They flow through ``to_dict()`` only when set, round-trip back
 through ``__init__``, pass MCP-schema validation, and surface on the REST
-catalog (``GET /v1/tools``) so the FE tool picker can render friendly labels.
+catalog (``GET /tools``) so the FE tool picker can render friendly labels.
 """
 from __future__ import annotations
 
@@ -120,7 +120,7 @@ class TestBuiltinToolMetadata:
 
 class TestRestCatalogSurfacesMetadata:
     def test_v1_tools_returns_display_name_and_category(self, client):
-        resp = client.get("/v1/tools", headers=_hdr())
+        resp = client.get("/tools", headers=_hdr())
         assert resp.status_code == 200
         tools = {t["name"]: t for t in resp.json()["tools"]}
         # Builtins are lazily seeded by the catalog accessor.

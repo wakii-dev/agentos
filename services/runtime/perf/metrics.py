@@ -8,7 +8,7 @@ a run.
 Exposition: the counters register on the process-default ``prometheus_client``
 REGISTRY. They are scraped wherever that registry is exposed at ``/metrics`` — the
 API exposes it (``app.py`` Instrumentator). NOTE: the spill/resolve counters fire
-inside the ``run_agent_spec`` ACTIVITY, which on the cluster runs in the WORKER
+inside the ``run_skill_spec`` ACTIVITY, which on the cluster runs in the WORKER
 process — and the worker does NOT (today) stand up a ``/metrics`` HTTP endpoint, so
 those worker-side increments are not scraped until a worker exposition is wired
 (tracked separately). The counters are correct WHEN scraped (e.g. an in-process
@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import logging
 
-logger = logging.getLogger("agentops.perf.metrics")
+logger = logging.getLogger("agentos.perf.metrics")
 
 try:
     from prometheus_client import Counter, Histogram
@@ -27,22 +27,22 @@ try:
     # spilled object size — this is the quantity the spill threshold gates, so the
     # distribution lets us TUNE the threshold empirically (not guess).
     TABLE_SPILL_TOTAL = Counter(
-        "agentops_table_spill_total",
+        "agentos_table_spill_total",
         "Tabular step outputs spilled to an artifact reference (by perf.table_transport).",
     )
     TABLE_SPILL_BYTES = Histogram(
-        "agentops_table_spill_bytes",
+        "agentos_table_spill_bytes",
         "Serialized size of a spilled tabular artifact (bytes).",
         buckets=(1e5, 1e6, 1e7, 5e7, 1e8, 5e8, 1e9),
     )
     TABLE_RESOLVE_TOTAL = Counter(
-        "agentops_table_resolve_total",
+        "agentos_table_resolve_total",
         "TableRef inputs resolved back to a DataFrame (by perf.table_transport).",
     )
     # Time a worker/api thread spent blocked on an offloaded sync call — proves the
     # offload seam actually moved blocking work off the event loop.
     LOOP_BLOCK_SECONDS = Histogram(
-        "agentops_loop_block_seconds",
+        "agentos_loop_block_seconds",
         "Wall time of an offloaded blocking call (perf.offload.run_blocking).",
         labelnames=("op",),
         buckets=(0.01, 0.05, 0.1, 0.5, 1, 5, 15, 60),
@@ -51,11 +51,11 @@ try:
     # offloaded to object storage vs passed inline, + their serialized size. The
     # size distribution lets us TUNE the offload threshold empirically.
     PAYLOAD_OFFLOAD_TOTAL = Counter(
-        "agentops_temporal_payload_offload_total",
+        "agentos_temporal_payload_offload_total",
         "Temporal payloads offloaded to object storage (perf.payload_codec).",
     )
     PAYLOAD_OFFLOAD_BYTES = Histogram(
-        "agentops_temporal_payload_offload_bytes",
+        "agentos_temporal_payload_offload_bytes",
         "Serialized size of an offloaded Temporal payload (bytes).",
         buckets=(1e6, 1.75e6, 2e6, 5e6, 1e7, 5e7, 1e8),
     )

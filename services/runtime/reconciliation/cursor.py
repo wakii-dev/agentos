@@ -26,7 +26,7 @@ def derive_cursor_secret(root_secret: str) -> bytes:
         raise ValueError("cursor root secret must be non-empty")
     return hmac.new(
         root_secret.encode("utf-8"),
-        b"agentops/reconciliation-cursor/v1",
+        b"agentos/reconciliation-cursor/v1",
         hashlib.sha256,
     ).digest()
 

@@ -38,7 +38,7 @@ function detailErrorMessage(error: unknown): string {
     return "Không tìm thấy hội thoại này (hoặc hội thoại không thuộc về bạn).";
   }
   if (error instanceof ApiError && error.status === 403) {
-    return "Bạn chưa được cấp quyền dùng trợ lý quy định (kb.read).";
+    return "Bạn chưa được cấp quyền hỏi đáp quy định (kb.read).";
   }
   return "Không tải được hội thoại — vui lòng thử lại.";
 }
@@ -90,7 +90,7 @@ export function KbChatPage() {
             <ErrorNote message={detailErrorMessage(chat.detail.error)} />
           )}
           {chat.myScopes.isError && (
-            <ErrorNote message="Không tải được danh mục phạm vi — bạn vẫn hỏi được, trợ lý sẽ hỏi lại nếu cần." />
+            <ErrorNote message="Không tải được danh mục phạm vi — bạn vẫn hỏi được, Tím sẽ hỏi lại nếu cần." />
           )}
 
           {/* Nhãn phạm vi bền vững (R-5 phương án B): nói rõ "ống kính" đang áp

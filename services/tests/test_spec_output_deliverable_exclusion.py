@@ -16,16 +16,16 @@ The fix is defense-in-depth across the analysis→spec chain:
   3. ``spec_generator._strip_output_deliverable_inputs`` is the cross-path safety net
      that drops a declared input slug-matching an output data_source (covers the LLM
      path) before the run form's top-level inputs are derived;
-  4. ``team_composer_mock`` no longer mints a fetch agent for an output source.
+  4. ``team_composer_mock`` no longer mints a fetch worker for an output source.
 """
 
 import pytest
 
-from services.runtime.specs.ids import slug_agent_id as _slug
+from services.runtime.specs.ids import slug_skill_id as _slug
 from services.runtime.ai.spec_inputs import _is_generated_source
 from services.runtime.ai.spec_generator import (
     _strip_output_deliverable_inputs,
-    generate_agent_specs,
+    generate_skill_specs,
 )
 from services.runtime.ai.job_analyzer import ANALYSIS_TOOL_SCHEMA
 from services.runtime.ai.job_analyzer_mock import mock_analyze
@@ -98,15 +98,15 @@ class TestStripOutputDeliverableInputs:
             hdbr,
         ]}
 
-    def test_excludes_bogus_agent_that_only_consumed_the_output(self):
+    def test_excludes_bogus_worker_that_only_consumed_the_output(self):
         out_slug = _slug(_HDBR, "input")
         specs = [{
-            "agent_id": "agent_004",
+            "skill_id": "worker_004",
             "inputs": [{"name": out_slug, "type": "file[]", "source": "user"}],
             "operations": [{"id": "op_0_transform", "kind": "transform", "input_ref": out_slug}],
         }]
         kept = _strip_output_deliverable_inputs(specs, self._analysis())
-        # only input + only op consumed the output → op cascade-dropped → agent MARKED
+        # only input + only op consumed the output → op cascade-dropped → worker MARKED
         # for the rejected bucket (surfaced, not silently dropped).
         assert len(kept) == 1
         assert kept[0]["operations"] == []
@@ -115,10 +115,10 @@ class TestStripOutputDeliverableInputs:
 
     def test_merge_mixed_list_prunes_and_keeps_real_operand(self):
         # P1 regression: a merge over [real, output] must keep the real operand, not
-        # leave a dangling ref that validate_agent_spec would reject (whole agent killed).
+        # leave a dangling ref that validate_skill_spec would reject (whole worker killed).
         in_slug, out_slug = _slug(_BI, "input"), _slug(_HDBR, "input")
         specs = [{
-            "agent_id": "agent_merge",
+            "skill_id": "worker_merge",
             "inputs": [{"name": in_slug, "type": "table"}, {"name": out_slug, "type": "file[]"}],
             "operations": [{"id": "op0", "kind": "merge", "input_ref": [in_slug, out_slug],
                             "params": {"mode": "concat", "expected_parts": 2}}],
@@ -135,7 +135,7 @@ class TestStripOutputDeliverableInputs:
         # input_ref. A dropped side can't be reconciled → op dropped + downstream cascade.
         in_slug, out_slug = _slug(_BI, "input"), _slug(_HDBR, "input")
         specs = [{
-            "agent_id": "agent_recon",
+            "skill_id": "worker_recon",
             "inputs": [{"name": in_slug, "type": "table"}, {"name": out_slug, "type": "file[]"}],
             "operations": [
                 {"id": "op0", "kind": "reconcile",
@@ -150,10 +150,10 @@ class TestStripOutputDeliverableInputs:
 
     def test_list_input_ref_with_dead_op_link_is_repaired(self):
         # Re-review P1: a surviving op's LIST input_ref must not keep a ".output" link
-        # to a cascade-killed op (a dangling ref would get the whole agent rejected).
+        # to a cascade-killed op (a dangling ref would get the whole worker rejected).
         in_slug, out_slug = _slug(_BI, "input"), _slug(_HDBR, "input")
         specs = [{
-            "agent_id": "agent_cascade_list",
+            "skill_id": "worker_cascade_list",
             "inputs": [{"name": in_slug, "type": "table"}, {"name": out_slug, "type": "file[]"}],
             "operations": [
                 {"id": "op_clean", "kind": "transform", "input_ref": out_slug,
@@ -171,16 +171,16 @@ class TestStripOutputDeliverableInputs:
         assert merge["input_ref"] == in_slug             # dead-op link pruned, unwrapped
         assert "op_rep" in op_ids                        # downstream of the live merge survives
 
-    def test_merge_all_operands_dropped_excludes_agent(self):
+    def test_merge_all_operands_dropped_excludes_worker(self):
         # Re-review P2: a merge whose list prunes to EMPTY must not survive as input_ref:[]
-        # (a "merge of nothing"); it is killed and the zero-op agent excluded.
+        # (a "merge of nothing"); it is killed and the zero-op worker excluded.
         a_slug, b_slug = _slug(_HDBR, "input"), _slug("Bảng tổng hợp đầu ra của quá trình", "input")
         analysis = {"data_sources": [
             {"name": _HDBR, "type": "file", "description": _HDBR_DESC, "role": "output"},
             {"name": "Bảng tổng hợp đầu ra của quá trình", "type": "file", "role": "output"},
         ]}
         specs = [{
-            "agent_id": "agent_merge_all_out",
+            "skill_id": "worker_merge_all_out",
             "inputs": [{"name": a_slug, "type": "file[]"}, {"name": b_slug, "type": "file[]"}],
             "operations": [{"id": "op0", "kind": "merge", "input_ref": [a_slug, b_slug],
                             "params": {"mode": "concat", "expected_parts": 2}}],
@@ -193,7 +193,7 @@ class TestStripOutputDeliverableInputs:
     def test_slug_divergence_match(self):
         # P1: LLM declared the input under a NON-slugged name — match on slug(name) too.
         specs = [{
-            "agent_id": "a",
+            "skill_id": "a",
             "inputs": [{"name": "HDBR_T2604_BCBH", "type": "file[]"}],
             "operations": [{"id": "op0", "kind": "transform", "input_ref": "HDBR_T2604_BCBH"}],
         }]
@@ -207,7 +207,7 @@ class TestStripOutputDeliverableInputs:
             {"name": "  ", "role": "output"},
             {"name": "Doanh số bán hàng", "role": "input"},
         ]}
-        specs = [{"agent_id": "a", "inputs": [{"name": "input", "type": "table"}],
+        specs = [{"skill_id": "a", "inputs": [{"name": "input", "type": "table"}],
                   "operations": [{"id": "op0", "kind": "transform", "input_ref": "input"}]}]
         kept = _strip_output_deliverable_inputs(specs, analysis)
         assert kept is specs  # no usable output slug → untouched
@@ -216,7 +216,7 @@ class TestStripOutputDeliverableInputs:
     def test_keeps_real_input_drops_only_the_output(self):
         in_slug, out_slug = _slug(_BI, "input"), _slug(_HDBR, "input")
         specs = [{
-            "agent_id": "agent_x",
+            "skill_id": "worker_x",
             "inputs": [
                 {"name": in_slug, "type": "table", "source": "user"},
                 {"name": out_slug, "type": "file[]", "source": "user"},
@@ -237,7 +237,7 @@ class TestStripOutputDeliverableInputs:
         # role stripped → the forward-output marker on the description must still flag it
         out_slug = _slug(_HDBR, "input")
         specs = [{
-            "agent_id": "agent_004",
+            "skill_id": "worker_004",
             "inputs": [{"name": out_slug, "type": "file[]", "source": "user"}],
             "operations": [{"id": "op0", "kind": "transform", "input_ref": "${%s}" % out_slug}],
         }]
@@ -246,7 +246,7 @@ class TestStripOutputDeliverableInputs:
 
     def test_noop_when_no_output_sources(self):
         analysis = {"data_sources": [{"name": "cqt_files", "type": "file", "role": "input"}]}
-        specs = [{"agent_id": "a", "inputs": [{"name": "cqt_files"}], "operations": []}]
+        specs = [{"skill_id": "a", "inputs": [{"name": "cqt_files"}], "operations": []}]
         assert _strip_output_deliverable_inputs(specs, analysis) is specs  # untouched
 
 
@@ -273,17 +273,17 @@ class TestEndToEndMock:
 
     def test_output_never_an_input_with_role(self):
         out_slug = _slug(_HDBR, "input")
-        res = generate_agent_specs(self._live_analysis(with_role=True), mock=True)
+        res = generate_skill_specs(self._live_analysis(with_role=True), mock=True)
         assert res["ok"], res.get("rejected")
-        for spec in res["data"]["agent_specs"]:
+        for spec in res["data"]["skill_specs"]:
             assert all(i["name"] != out_slug for i in spec.get("inputs", [])), \
-                f"output deliverable leaked into inputs of {spec['agent_id']}"
+                f"output deliverable leaked into inputs of {spec['skill_id']}"
 
     def test_output_never_an_input_marker_only(self):
         out_slug = _slug(_HDBR, "input")
-        res = generate_agent_specs(self._live_analysis(with_role=False), mock=True)
+        res = generate_skill_specs(self._live_analysis(with_role=False), mock=True)
         assert res["ok"], res.get("rejected")
-        for spec in res["data"]["agent_specs"]:
+        for spec in res["data"]["skill_specs"]:
             assert all(i["name"] != out_slug for i in spec.get("inputs", []))
 
 

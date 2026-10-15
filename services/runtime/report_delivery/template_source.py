@@ -2,7 +2,7 @@
 
 Spec ``docs/specs/excel-multi-sheet-selection.html`` (DAA-157) R-14: a template deliverable
 names the RUN INPUT that carries the workbook (``template.input`` — the source's run-form
-upload field). The report agent itself does not declare that upload, so the bytes are read
+upload field). The report worker itself does not declare that upload, so the bytes are read
 from the run-level inputs threaded to every step (``workflow.py`` ``_inputs``) plus the store,
 both handed to the op via ``OpContext.extra``. A dry-run/trial may pre-supply
 ``extra["template_files"]`` keyed by input name. Unreadable ⇒ ``ValueError`` (the report op

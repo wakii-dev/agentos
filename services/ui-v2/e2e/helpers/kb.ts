@@ -162,10 +162,10 @@ export function transcript(page: Page): Locator {
 
 /**
  * Các bóng chat CỦA TÍM. Lọc theo nhãn vai trò (`TIM.role`) vì lời chào cũng có
- * avatar Tím — nhãn "trợ lý tra quy định" chỉ xuất hiện trên bóng trả lời.
+ * avatar Tím — nhãn "nhân viên số tra quy định" chỉ xuất hiện trên bóng trả lời.
  */
 export function timBubbles(page: Page): Locator {
-  return transcript(page).locator("> div").filter({ hasText: "trợ lý tra quy định" });
+  return transcript(page).locator("> div").filter({ hasText: "nhân viên số tra quy định" });
 }
 
 export function lastTimBubble(page: Page): Locator {
@@ -242,7 +242,7 @@ export async function openAdminTab(page: Page, label: string): Promise<void> {
 
 /** Bearer mà CHÍNH app đang dùng (`lib/authToken.ts`) — không mint token riêng. */
 async function authBearer(page: Page): Promise<string> {
-  const token = await page.evaluate(() => localStorage.getItem("agentops-v2.token"));
+  const token = await page.evaluate(() => localStorage.getItem("agentos-v2.token"));
   expect(token, "chưa có token trong localStorage").toBeTruthy();
   return token as string;
 }

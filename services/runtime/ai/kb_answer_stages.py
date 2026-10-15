@@ -54,7 +54,7 @@ from .kb_answer_frames import (
     verify_failed_frame,
 )
 
-logger = logging.getLogger("agentops.runtime.ai.kb_answer")
+logger = logging.getLogger("agentos.runtime.ai.kb_answer")
 
 REASON_COMPOSER_NO_ANSWER = "composer_no_answer"
 #: A rewrite that echoed a redaction sentinel we cannot restore (fail-closed).

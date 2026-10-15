@@ -1,8 +1,8 @@
-"""Structural diff between two agent_specs (spec: llm-agent-edit-spec-reproposal R-02).
+"""Structural diff between two skill_specs (spec: llm-skill-edit-spec-reproposal R-02).
 
 Keyed by STABLE paths (identity, not list index) so a re-proposed spec diffs cleanly
 even when the model reorders things:
-  - scalars:    mission, name, archetype, version, ...
+  - scalars:    mission, name, skill_type, version, ...
   - inputs:     inputs[<name>]
   - outputs:    outputs[<name>]
   - operations: operations[<id>]
@@ -22,7 +22,7 @@ _KEYED_LISTS = {
     "acceptance_criteria": "id",
 }
 # Scalar / object fields compared whole.
-_SCALAR_FIELDS = ("name", "archetype", "mission", "version", "code_gen", "iteration")
+_SCALAR_FIELDS = ("name", "skill_type", "mission", "version", "code_gen", "iteration")
 
 
 def _index_by(items: Any, key: str) -> dict[str, Any]:

@@ -1,6 +1,6 @@
 """browser_pool_client — pool endpoint gate (spec browser-record-multiuser-isolation,
 T-4/T-5). The flag/endpoint resolution is unit-testable without a pool; the actual
-connect is pool-gated (skips unless AGENTOPS_BROWSER_POOL_WS_ENDPOINT points at a
+connect is pool-gated (skips unless AGENTOS_BROWSER_POOL_WS_ENDPOINT points at a
 reachable Playwright run-server).
 """
 from __future__ import annotations
@@ -43,7 +43,7 @@ def test_pool_endpoint_drift_fails_fast(monkeypatch):
     assert bpc.pool_endpoint() == "ws://pool:9333/"
 
 
-_POOL = os.environ.get("AGENTOPS_BROWSER_POOL_WS_ENDPOINT", "")
+_POOL = os.environ.get("AGENTOS_BROWSER_POOL_WS_ENDPOINT", "")
 
 
 @pytest.mark.skipif(not _POOL, reason="requires a reachable browser-server pool")

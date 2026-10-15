@@ -9,7 +9,7 @@ api replicas > 1 and no session affinity, the ``/stream`` WebSocket (and
 has no live session and closes the socket, so the browser preview never streams.
 
 This additive column stores the OWNING pod's in-cluster address (``"<podIP>:8000"``,
-from the downward API ``AGENTOPS_POD_IP``). A non-owning pod reads it and
+from the downward API ``AGENTOS_POD_IP``). A non-owning pod reads it and
 reverse-proxies the request straight to the owner pod IP (bypassing the Service
 load-balancer). The original ``recording_sessions_live`` migration could not carry
 it because pod identity (downward API) was not yet wired.

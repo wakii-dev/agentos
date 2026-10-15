@@ -21,13 +21,13 @@ try:
     from prometheus_client import Counter, Histogram
 
     SOCIAL_PUBLISH_LATENCY = Histogram(
-        "agentops_social_publish_seconds",
+        "agentos_social_publish_seconds",
         "Latency of one social-post publish (per platform, per adapter)",
         ["adapter", "platform"],
         buckets=[0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60],
     )
     SOCIAL_PUBLISH_ERRORS = Counter(
-        "agentops_social_publish_errors_total",
+        "agentos_social_publish_errors_total",
         "Errors raised while publishing a social post (per platform, per reason)",
         ["adapter", "platform", "reason"],
     )

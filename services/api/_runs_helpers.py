@@ -3,8 +3,8 @@
 TD-0058 (P2): the DAG node/edge builders + run_steps IO summarizers were split
 into cohesive sibling modules to bring this file under the 500-LOC budget:
   * ``_runs_step_io``      — run_steps outputs/inputs/log summarizers
-  * ``_runs_dag_builders`` — agent-work graph NODE builders + shared primitives
-  * ``_runs_dag_edges``    — agent-work graph EDGE builders
+  * ``_runs_dag_builders`` — worker-work graph NODE builders + shared primitives
+  * ``_runs_dag_edges``    — worker-work graph EDGE builders
 Their public helpers are re-exported below so every existing
 ``from services.api._runs_helpers import ...`` keeps working unchanged (VERBATIM
 move, no behavior change). This module still owns the workflow display/phase
@@ -29,7 +29,7 @@ from ._runs_dag_builders import (  # noqa: F401
     _build_nodes_from_steps,
     _compute_duration_ms,
     _index_invocations,
-    _lookup_agent_spec,
+    _lookup_skill_spec,
     _planned_steps_from_definition,
 )
 from ._runs_dag_edges import (  # noqa: F401
@@ -50,13 +50,13 @@ WORKFLOW_DISPLAY_NAME_VI: dict[str, str] = {
 PHASES_BY_WORKFLOW: dict[str, list[dict]] = {
     "finance.tax_reconciliation.v2": [
         {"id": "p1", "label_key": "run.phase.fetch_sources", "label_vi": "Lấy dữ liệu",
-         "agent_ids": ["automation_cqt_browser", "automation_einvoice_browser", "automation_bi_browser"]},
+         "worker_ids": ["automation_cqt_browser", "automation_einvoice_browser", "automation_bi_browser"]},
         {"id": "p2", "label_key": "run.phase.normalize", "label_vi": "Chuẩn hoá",
-         "agent_ids": ["workflow_runtime_default", "transform_cqt_v1", "transform_bi_v1", "ai_mapping_agent", "heuristic_mapping_agent"]},
+         "worker_ids": ["workflow_runtime_default", "transform_cqt_v1", "transform_bi_v1", "ai_mapping_worker", "heuristic_mapping_worker"]},
         {"id": "p3", "label_key": "run.phase.reconcile", "label_vi": "Đối soát",
-         "agent_ids": ["detect_anomalies_v1", "reconcile_bi_cqt_v1"]},
+         "worker_ids": ["detect_anomalies_v1", "reconcile_bi_cqt_v1"]},
         {"id": "p4", "label_key": "run.phase.report_approve", "label_vi": "Báo cáo & Duyệt",
-         "agent_ids": ["report_writer_v1", "governance_finance_v1", "api_einvoice_resubmit", "human_approver"]},
+         "worker_ids": ["report_writer_v1", "governance_finance_v1", "api_einvoice_resubmit", "human_approver"]},
     ],
 }
 
@@ -84,7 +84,7 @@ def _convert_timestamps_to_local(run: dict) -> None:
         _fix(a)
 
 
-def _build_phases(workflow_id: str, task_order: list[str], node_by_agent: dict[str, list[str]],
+def _build_phases(workflow_id: str, task_order: list[str], node_by_worker: dict[str, list[str]],
                   nodes: list[dict] | None = None) -> list[dict]:
     # Cross-domain runs: one phase per domain (swimlane bucket). Detected when
     # any node carries a ``domain``. Falls back to the single-domain behaviour
@@ -94,29 +94,29 @@ def _build_phases(workflow_id: str, task_order: list[str], node_by_agent: dict[s
         for n in nodes:
             dom = n.get("domain")
             if dom:
-                by_domain.setdefault(dom, []).append(n.get("agent_id") or "")
+                by_domain.setdefault(dom, []).append(n.get("worker_id") or "")
         if by_domain:
             return [
                 {"id": f"domain_{dom}", "label_key": "graph.domain.label",
                  "label_vi": dom, "domain": dom,
-                 "agent_ids": sorted({a for a in agents if a})}
-                for dom, agents in sorted(by_domain.items())
+                 "worker_ids": sorted({a for a in workers if a})}
+                for dom, workers in sorted(by_domain.items())
             ]
     spec = PHASES_BY_WORKFLOW.get(workflow_id)
     if spec:
-        # Curated phases are keyed by *display* agent ids; the FE sidebar buckets
-        # a node by matching ``node.agent_id`` against ``phase.agent_ids``. The
+        # Curated phases are keyed by *display* worker ids; the FE sidebar buckets
+        # a node by matching ``node.worker_id`` against ``phase.worker_ids``. The
         # definition-derived planned graph carries a step-id ``task_id`` and an
-        # EMPTY ``agent_id`` until the node's invocation lands, so those nodes
+        # EMPTY ``worker_id`` until the node's invocation lands, so those nodes
         # match no curated phase → the FE collapses them all into the first phase
-        # (mis-grouped sidebar). Detected by ANY node lacking an agent id (the
+        # (mis-grouped sidebar). Detected by ANY node lacking a worker id (the
         # legacy invocation-derived path never yields one), fall back to the
         # single honest "all" phase. Canvas is unaffected (keys on ``task_id``).
-        if not any(not (n.get("agent_id") or "") for n in (nodes or [])):
+        if not any(not (n.get("worker_id") or "") for n in (nodes or [])):
             return [{"id": p["id"], "label_key": p.get("label_key", ""),
-                     "label_vi": p["label_vi"], "agent_ids": list(p["agent_ids"])} for p in spec]
+                     "label_vi": p["label_vi"], "worker_ids": list(p["worker_ids"])} for p in spec]
     return [{"id": "all", "label_key": "run.phase.all", "label_vi": "Toàn bộ",
-             "agent_ids": sorted({aid for aids in node_by_agent.values() for aid in aids})}]
+             "worker_ids": sorted({aid for aids in node_by_worker.values() for aid in aids})}]
 
 
 def _build_trust_signals(status, nodes, rerun_counts):
@@ -125,9 +125,9 @@ def _build_trust_signals(status, nodes, rerun_counts):
         return None
     verified_by = []
     for n in nodes:
-        if n["status"] == "succeeded" and n.get("agent_id"):
+        if n["status"] == "succeeded" and n.get("worker_id"):
             verified_by.append({
-                "agent_id": n["agent_id"], "display_name": n["display_name"],
+                "worker_id": n["worker_id"], "display_name": n["display_name"],
                 "duration_ms": n.get("duration_ms") or 0, "verdict": n.get("summary") or "ok",
             })
     rerun_history = [{"task_id": tid, "rerun_count": cnt, "last_actor": None, "last_at": None}

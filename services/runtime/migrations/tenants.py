@@ -44,9 +44,9 @@ POSTGRES_DDL = [
     """
     INSERT INTO tenants (slug, display_name, sub_label, logo, brand_color, status)
     VALUES
-      ('frt',       'AgentOps', 'FRT · Hội sở',    'F',  '', 'active'),
-      ('fptshop',   'AgentOps', 'FRT · FPT Shop',  'FS', '', 'active'),
-      ('long_chau', 'AgentOps', 'FRT · Long Châu', 'LC', '', 'active')
+      ('frt',       'AgentOS', 'FRT · Hội sở',    'F',  '', 'active'),
+      ('fptshop',   'AgentOS', 'FRT · FPT Shop',  'FS', '', 'active'),
+      ('long_chau', 'AgentOS', 'FRT · Long Châu', 'LC', '', 'active')
     ON CONFLICT (slug) DO NOTHING
     """,
 ]

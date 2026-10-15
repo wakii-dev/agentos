@@ -3,11 +3,11 @@
 Terminal op: selects ``columns`` (if given) from the input frame and returns a
 :class:`~services.runtime.operations.base.ReportArtifact`. It does NOT write
 bytes to disk/MinIO here (that is an action with I/O, done by the executor when
-the agent runs for real); the artifact keeps the frame so a trial can inspect it.
+the worker runs for real); the artifact keeps the frame so a trial can inspect it.
 
 R-10 (Lane G1) — SIDE-EFFECT PATH SCOPING under parallel. The executor
-materializes this artifact (``specs/run_agent_spec_exec.py::
-_materialize_report_artifacts``). When two PARALLEL sibling agents each emit a
+materializes this artifact (``specs/run_skill_spec_exec.py::
+_materialize_report_artifacts``). When two PARALLEL sibling workers each emit a
 ``report`` with the SAME ``filename`` (the common case — a default
 ``"report.csv"``), the frontier scheduler runs them concurrently and their uploads
 would RACE to the same object key, clobbering one. The collision-free key is built

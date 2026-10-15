@@ -52,7 +52,7 @@ class FetchConfigError(ValueError):
 @dataclass(frozen=True)
 class ConversationRecord:
     """One conversation to score. ``id``/``text`` are required; ``owner``/``group_key``
-    are the grouping dimensions (a supporter / their team-lead, a call-centre agent /
+    are the grouping dimensions (a supporter / their team-lead, a call-centre worker /
     queue, …); ``intent`` is optional (usually the LLM classifies it). ``raw`` keeps the
     untouched source row so a stratify key can reference any original column."""
     id: str
@@ -183,7 +183,7 @@ def _read_pg(cfg: InputConfig, *, dsn: str | None) -> list[ConversationRecord]:
 
         resolved = get_db_url()
     if not resolved or not resolved.startswith(("postgresql://", "postgres://")):
-        raise FetchConfigError("source=pg requires a postgresql:// DSN (conn.dsn / AGENTOPS_DB_URL)")
+        raise FetchConfigError("source=pg requires a postgresql:// DSN (conn.dsn / AGENTOS_DB_URL)")
 
     params = cfg.conn.get("params")
     bind = tuple(params) if isinstance(params, (list, tuple)) else None

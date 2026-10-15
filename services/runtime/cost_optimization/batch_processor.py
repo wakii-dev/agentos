@@ -11,7 +11,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-logger = logging.getLogger("agentops.cost_optimization.batch_processor")
+logger = logging.getLogger("agentos.cost_optimization.batch_processor")
 
 
 @dataclass

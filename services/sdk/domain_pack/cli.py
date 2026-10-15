@@ -1,16 +1,16 @@
 """Domain Pack SDK — CLI.
 
 Commands:
-  agentops-pack scaffold <name> --vertical=<v>
-  agentops-pack validate <path>
-  agentops-pack submit-for-review <path> [--api-url=<url>] [--token=<jwt>]
+  agentos-pack scaffold <name> --vertical=<v>
+  agentos-pack validate <path>
+  agentos-pack submit-for-review <path> [--api-url=<url>] [--token=<jwt>]
 
 Standalone offline tool: stdlib + filesystem only (no third-party deps).
 ``scaffold`` / ``validate`` never touch the network. ``submit-for-review``
-validates offline first, then POSTs the manifest to the AgentOps review endpoint
-using ``urllib.request`` (the env var ``AGENTOPS_API_URL`` is the API base URL,
+validates offline first, then POSTs the manifest to the AgentOS review endpoint
+using ``urllib.request`` (the env var ``AGENTOS_API_URL`` is the API base URL,
 mirrored by ``Settings.api_url`` on the API side; auth via ``--token`` or
-``AGENTOPS_TOKEN``). It fails loud on a network / 4xx / 5xx error — it never
+``AGENTOS_TOKEN``). It fails loud on a network / 4xx / 5xx error — it never
 prints a fake success.
 """
 from __future__ import annotations
@@ -117,7 +117,7 @@ def submit_for_review(path: str, *, api_url: str, token: str) -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="agentops-pack")
+    parser = argparse.ArgumentParser(prog="agentos-pack")
     sub = parser.add_subparsers(dest="command")
 
     sc = sub.add_parser("scaffold")
@@ -131,9 +131,9 @@ def main() -> None:
     sfr = sub.add_parser("submit-for-review")
     sfr.add_argument("path")
     sfr.add_argument("--api-url", default=None,
-                     help="API base URL (default: $AGENTOPS_API_URL or http://localhost:8000)")
+                     help="API base URL (default: $AGENTOS_API_URL or http://localhost:8000)")
     sfr.add_argument("--token", default=None,
-                     help="Bearer token (default: $AGENTOPS_TOKEN)")
+                     help="Bearer token (default: $AGENTOS_TOKEN)")
 
     args = parser.parse_args()
 
@@ -156,8 +156,8 @@ def main() -> None:
             for e in errors:
                 print(f"  - {e}")
             sys.exit(1)
-        api_url = args.api_url or os.environ.get("AGENTOPS_API_URL") or _DEFAULT_API_URL
-        token = args.token or os.environ.get("AGENTOPS_TOKEN", "")
+        api_url = args.api_url or os.environ.get("AGENTOS_API_URL") or _DEFAULT_API_URL  # guardrail-ignore: standalone operator CLI, runs outside the app (no Settings import) — TD-0366
+        token = args.token or os.environ.get("AGENTOS_TOKEN", "")  # guardrail-ignore: standalone operator CLI, runs outside the app (no Settings import) — TD-0366
         try:
             review_id = submit_for_review(args.path, api_url=api_url, token=token)
         except RuntimeError as exc:

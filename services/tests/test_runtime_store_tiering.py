@@ -7,17 +7,17 @@ Covers nhịp 1: the serving-tier abstraction that separates the system-of-recor
 * :class:`InMemoryBackend` — top-k ranking, tenant isolation, filter match,
   expiry exclusion.
 * :class:`PgVectorBackend` — knowledge (brute-force fallback on the SQLite
-  double) + semantic (capped cosine scan) parity, tenant+agent isolation.
-* Factory selection by ``AGENTOPS_VECTOR_BACKEND`` (+ qdrant-not-built guard).
+  double) + semantic (capped cosine scan) parity, tenant+worker isolation.
+* Factory selection by ``AGENTOS_VECTOR_BACKEND`` (+ qdrant-not-built guard).
 * ``KnowledgeRetriever`` / ``recall_semantic`` still work through the backend,
-  including the kill-switch (``AGENTOPS_STORE_TIERING_ENABLED=false``) degrade.
+  including the kill-switch (``AGENTOS_STORE_TIERING_ENABLED=false``) degrade.
 * Short-term memory Redis read/write-through: write-through on put, read-through
   hit on get, long-term not cached, fail-safe bypass when Redis is unavailable.
 
 Runs on the PG fidelity lane (``pg_conn`` — a real ``psycopg`` connection on an
 isolated cloned cluster-PG DB with the full production schema migrated, incl. the
 pgvector ``kb_chunk.embedding`` column) with the mock embedding backend (conftest
-sets ``AGENTOPS_EMBEDDING_BACKEND=mock``) and a dict-backed fake Redis — real
+sets ``AGENTOS_EMBEDDING_BACKEND=mock``) and a dict-backed fake Redis — real
 PostgreSQL + pgvector, no real Redis.
 """
 from __future__ import annotations
@@ -47,8 +47,8 @@ from services.runtime.memory.typed_store import TypedMemoryStore
 def db(pg_conn):
     """PG fidelity lane: a real ``psycopg`` connection (``dict_row``) on an
     isolated cloned cluster-PG DB whose full production schema is already migrated
-    (incl. the pgvector ``kb_chunk.embedding`` column + ``agent_semantic`` /
-    ``agent_memory``). Replaces the former in-memory SQLite ``PgLikeConn`` double
+    (incl. the pgvector ``kb_chunk.embedding`` column + ``worker_semantic`` /
+    ``worker_memory``). Replaces the former in-memory SQLite ``PgLikeConn`` double
     so the vector-backend + memory-store behaviour is exercised against real
     Postgres + pgvector."""
     return pg_conn
@@ -132,11 +132,11 @@ class TestInMemoryBackend:
     def test_filter_match(self):
         b = InMemoryBackend()
         b.upsert(namespace=NS_SEMANTIC, tenant_id="t1", id=1, vector=[1.0, 0.0],
-                 filters={"agent_id": "a1"})
+                 filters={"worker_id": "a1"})
         b.upsert(namespace=NS_SEMANTIC, tenant_id="t1", id=2, vector=[1.0, 0.0],
-                 filters={"agent_id": "a2"})
+                 filters={"worker_id": "a2"})
         hits = b.search(namespace=NS_SEMANTIC, tenant_id="t1",
-                        query_vector=[1.0, 0.0], top_k=10, filters={"agent_id": "a1"})
+                        query_vector=[1.0, 0.0], top_k=10, filters={"worker_id": "a1"})
         assert [h.id for h in hits] == [1]
 
     def test_expiry_excluded(self):
@@ -158,29 +158,29 @@ class TestInMemoryBackend:
 
 class TestFactory:
     def test_default_pgvector(self, db, monkeypatch):
-        monkeypatch.delenv("AGENTOPS_VECTOR_BACKEND", raising=False)
+        monkeypatch.delenv("AGENTOS_VECTOR_BACKEND", raising=False)
         backend = get_vector_backend(db)
         assert isinstance(backend, PgVectorBackend)
         assert backend.name == "pgvector"
 
     def test_memory_backend(self, monkeypatch):
-        monkeypatch.setenv("AGENTOPS_VECTOR_BACKEND", "memory")
+        monkeypatch.setenv("AGENTOS_VECTOR_BACKEND", "memory")
         backend = get_vector_backend()
         assert isinstance(backend, InMemoryBackend)
 
     def test_pgvector_requires_conn(self, monkeypatch):
-        monkeypatch.setenv("AGENTOPS_VECTOR_BACKEND", "pgvector")
+        monkeypatch.setenv("AGENTOS_VECTOR_BACKEND", "pgvector")
         with pytest.raises(ValueError, match="requires a database connection"):
             get_vector_backend(None)
 
     def test_qdrant_not_built(self, monkeypatch):
-        monkeypatch.setenv("AGENTOPS_VECTOR_BACKEND", "qdrant")
+        monkeypatch.setenv("AGENTOS_VECTOR_BACKEND", "qdrant")
         with pytest.raises(NotImplementedError, match="nhịp 2"):
             get_vector_backend(None)
 
     def test_unknown_backend(self, monkeypatch):
-        monkeypatch.setenv("AGENTOPS_VECTOR_BACKEND", "weaviate")
-        with pytest.raises(ValueError, match="unknown AGENTOPS_VECTOR_BACKEND"):
+        monkeypatch.setenv("AGENTOS_VECTOR_BACKEND", "weaviate")
+        with pytest.raises(ValueError, match="unknown AGENTOS_VECTOR_BACKEND"):
             get_vector_backend(None)
 
 
@@ -223,20 +223,20 @@ class TestPgVectorSemantic:
         s1 = TypedMemoryStore(db, tenant_id="t1")
         s1.remember_semantic("a1", "invoice tax filing deadline")
         s1.remember_semantic("a1", "weather forecast tomorrow")
-        # Different agent + different tenant must not leak.
+        # Different worker + different tenant must not leak.
         s1.remember_semantic("a2", "invoice tax filing deadline")
         TypedMemoryStore(db, tenant_id="t2").remember_semantic("a1", "invoice tax")
 
         hits = PgVectorBackend(db).search(
             namespace=NS_SEMANTIC, tenant_id="t1",
             query_vector=_embed_text("invoice tax filing deadline"),
-            top_k=10, filters={"agent_id": "a1"},
+            top_k=10, filters={"worker_id": "a1"},
         )
         assert len(hits) == 2  # only t1/a1 rows
         assert "invoice tax filing deadline" in hits[0].payload["text"]
 
-    def test_requires_agent_id(self, db):
-        with pytest.raises(ValueError, match="agent_id"):
+    def test_requires_worker_id(self, db):
+        with pytest.raises(ValueError, match="worker_id"):
             PgVectorBackend(db).search(namespace=NS_SEMANTIC, tenant_id="t1",
                                        query_vector=[1.0], top_k=1, filters={})
 
@@ -244,7 +244,7 @@ class TestPgVectorSemantic:
         past = datetime.now(timezone.utc) - timedelta(seconds=10)
         vec = json.dumps(_embed_text("expired memory"))
         db.execute(
-            "INSERT INTO agent_semantic (tenant_id, agent_id, text, embedding, expires_at, created_at) "
+            "INSERT INTO worker_semantic (tenant_id, worker_id, text, embedding, expires_at, created_at) "
             "VALUES (%s, %s, %s, %s, %s, %s)",
             ("t1", "a1", "expired memory", vec, past,
              datetime.now(timezone.utc)),
@@ -253,7 +253,7 @@ class TestPgVectorSemantic:
         hits = PgVectorBackend(db).search(
             namespace=NS_SEMANTIC, tenant_id="t1",
             query_vector=_embed_text("expired memory"), top_k=10,
-            filters={"agent_id": "a1"},
+            filters={"worker_id": "a1"},
         )
         assert hits == []
 
@@ -268,14 +268,14 @@ class TestCallerIntegration:
         assert out and "chunk_id" in out[0] and "rerank_score" in out[0]
 
     def test_recall_semantic_killswitch_off(self, db, monkeypatch):
-        monkeypatch.setenv("AGENTOPS_STORE_TIERING_ENABLED", "false")
+        monkeypatch.setenv("AGENTOS_STORE_TIERING_ENABLED", "false")
         store = TypedMemoryStore(db, tenant_id="t1")
         store.remember_semantic("a1", "invoice tax filing deadline")
         out = store.recall_semantic("a1", "invoice tax", k=3)
         assert out and out[0]["text"]
 
     def test_recall_semantic_killswitch_on(self, db, monkeypatch):
-        monkeypatch.setenv("AGENTOPS_STORE_TIERING_ENABLED", "true")
+        monkeypatch.setenv("AGENTOS_STORE_TIERING_ENABLED", "true")
         store = TypedMemoryStore(db, tenant_id="t1")
         store.remember_semantic("a1", "invoice tax filing deadline")
         out = store.recall_semantic("a1", "invoice tax", k=3)
@@ -286,7 +286,7 @@ class TestCallerIntegration:
 
 class TestShortTermCache:
     def test_write_through_and_read_through(self, db, monkeypatch):
-        monkeypatch.setenv("AGENTOPS_STORE_TIERING_ENABLED", "true")
+        monkeypatch.setenv("AGENTOS_STORE_TIERING_ENABLED", "true")
         fake = FakeRedis()
         monkeypatch.setattr("services.runtime.cache.get_redis_client", lambda *a, **k: fake)
 
@@ -297,14 +297,14 @@ class TestShortTermCache:
         assert "stm:t1:a1:session.step" in fake.store
 
         # Read-through hit: corrupt the DB row to prove the value came from cache.
-        db.execute("UPDATE agent_memory SET value=%s WHERE key=%s",
+        db.execute("UPDATE worker_memory SET value=%s WHERE key=%s",
                    (Json({"v": 999}), "session.step"))
         db.commit()
-        got = store.get("session.step", agent_id="a1")
+        got = store.get("session.step", worker_id="a1")
         assert got is not None and got["value"] == {"v": 1}
 
     def test_long_term_not_cached(self, db, monkeypatch):
-        monkeypatch.setenv("AGENTOPS_STORE_TIERING_ENABLED", "true")
+        monkeypatch.setenv("AGENTOS_STORE_TIERING_ENABLED", "true")
         fake = FakeRedis()
         monkeypatch.setattr("services.runtime.cache.get_redis_client", lambda *a, **k: fake)
         store = MemoryStore(db, tenant_id="t1")
@@ -312,30 +312,30 @@ class TestShortTermCache:
         assert fake.sets == 0
 
     def test_fail_safe_bypass_when_redis_down(self, db, monkeypatch):
-        monkeypatch.setenv("AGENTOPS_STORE_TIERING_ENABLED", "true")
+        monkeypatch.setenv("AGENTOS_STORE_TIERING_ENABLED", "true")
         monkeypatch.setattr("services.runtime.cache.get_redis_client", lambda *a, **k: None)
         store = MemoryStore(db, tenant_id="t1")
         store.put("a1", "session.step", {"v": 1}, kind="short_term", ttl_seconds=3600)
         # Falls back to Postgres read; no crash, correct value.
-        got = store.get("session.step", agent_id="a1")
+        got = store.get("session.step", worker_id="a1")
         assert got is not None and got["value"] == {"v": 1}
 
     def test_killswitch_off_skips_cache(self, db, monkeypatch):
-        monkeypatch.setenv("AGENTOPS_STORE_TIERING_ENABLED", "false")
+        monkeypatch.setenv("AGENTOS_STORE_TIERING_ENABLED", "false")
         fake = FakeRedis()
         monkeypatch.setattr("services.runtime.cache.get_redis_client", lambda *a, **k: fake)
         store = MemoryStore(db, tenant_id="t1")
         store.put("a1", "session.step", {"v": 1}, kind="short_term", ttl_seconds=3600)
         # Kill-switch off → cache never touched.
         assert fake.sets == 0
-        got = store.get("session.step", agent_id="a1")
+        got = store.get("session.step", worker_id="a1")
         assert got is not None and got["value"] == {"v": 1}
 
     def test_long_term_write_invalidates_stale_short_term_cache(self, db, monkeypatch):
-        # Coherence guard: a short-term entry is cached, then the same (agent,key)
+        # Coherence guard: a short-term entry is cached, then the same (worker,key)
         # is rewritten as long-term (which is never cached). The next read must
         # return the long-term value from Postgres, not the stale cached one.
-        monkeypatch.setenv("AGENTOPS_STORE_TIERING_ENABLED", "true")
+        monkeypatch.setenv("AGENTOS_STORE_TIERING_ENABLED", "true")
         fake = FakeRedis()
         monkeypatch.setattr("services.runtime.cache.get_redis_client", lambda *a, **k: fake)
         store = MemoryStore(db, tenant_id="t1")
@@ -343,26 +343,26 @@ class TestShortTermCache:
         assert "stm:t1:a1:k" in fake.store
         store.put("a1", "k", {"v": "long"}, kind="long_term")
         assert "stm:t1:a1:k" not in fake.store  # invalidated
-        got = store.get("k", agent_id="a1")
+        got = store.get("k", worker_id="a1")
         assert got is not None and got["value"] == {"v": "long"}
 
     def test_short_term_overwrite_refreshes_cache(self, db, monkeypatch):
-        monkeypatch.setenv("AGENTOPS_STORE_TIERING_ENABLED", "true")
+        monkeypatch.setenv("AGENTOS_STORE_TIERING_ENABLED", "true")
         fake = FakeRedis()
         monkeypatch.setattr("services.runtime.cache.get_redis_client", lambda *a, **k: fake)
         store = MemoryStore(db, tenant_id="t1")
         store.put("a1", "k", {"v": 1}, kind="short_term", ttl_seconds=3600)
         store.put("a1", "k", {"v": 2}, kind="short_term", ttl_seconds=3600)
-        got = store.get("k", agent_id="a1")
+        got = store.get("k", worker_id="a1")
         assert got is not None and got["value"] == {"v": 2}
 
     def test_access_role_enforced_on_cache_hit(self, db, monkeypatch):
-        monkeypatch.setenv("AGENTOPS_STORE_TIERING_ENABLED", "true")
+        monkeypatch.setenv("AGENTOS_STORE_TIERING_ENABLED", "true")
         fake = FakeRedis()
         monkeypatch.setattr("services.runtime.cache.get_redis_client", lambda *a, **k: fake)
         store = MemoryStore(db, tenant_id="t1")
         store.put("a1", "secret", {"v": 1}, kind="short_term",
                   ttl_seconds=3600, access_role="finance")
         # Wrong role must be denied even though the entry is cached.
-        assert store.get("secret", agent_id="a1", caller_role="hr") is None
-        assert store.get("secret", agent_id="a1", caller_role="finance") is not None
+        assert store.get("secret", worker_id="a1", caller_role="hr") is None
+        assert store.get("secret", worker_id="a1", caller_role="finance") is not None

@@ -31,7 +31,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             A
           </div>
           <div>
-            <div className="text-xl font-bold leading-tight tracking-[-0.03em] text-sidebar-ink drop-shadow-[0_0_12px_rgba(32,199,217,0.28)]">AgentOps</div>
+            <div className="text-xl font-bold leading-tight tracking-[-0.03em] text-sidebar-ink drop-shadow-[0_0_12px_rgba(32,199,217,0.28)]">AgentOS</div>
           </div>
         </div>
         <nav className="mt-3 flex gap-1 overflow-x-auto lg:mt-0 lg:flex-1 lg:flex-col" aria-label="Điều hướng chính">

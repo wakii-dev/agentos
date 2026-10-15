@@ -23,7 +23,7 @@ Run it:
 bash tmp/pgtest.sh services/tests/test_kb_golden_synth.py -q -p no:cacheprovider
 
 # as a report
-AGENTOPS_EMBEDDING_BACKEND=mock \
+AGENTOS_EMBEDDING_BACKEND=mock \
   python -m services.runtime.ai.eval.kb_golden_synth --report out.json
 ```
 

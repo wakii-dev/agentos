@@ -12,7 +12,7 @@ test-run download header, so the gate can GROUND its validation in the actual fe
 columns (rules.md §0) — NOT by exempting the fetch branch (which
 would lose typo detection).
 
-Store-backed (reads ``agent_recordings`` + a MinIO header fallback). FAIL-OPEN: any
+Store-backed (reads ``skill_recordings`` + a MinIO header fallback). FAIL-OPEN: any
 resolution failure yields NO fetch columns, so the gate behaves exactly as before (never
 crashes, never falsely UNBLOCKS a genuinely-phantom column).
 """
@@ -22,7 +22,7 @@ import json
 import logging
 from typing import Any
 
-logger = logging.getLogger("agentops.api.intake_fetch_columns")
+logger = logging.getLogger("agentos.api.intake_fetch_columns")
 
 #: Terminal test-run statuses that carry a usable download (mirror the trial fallback).
 _GREEN = ("success", "succeeded")
@@ -118,7 +118,7 @@ def recording_fetch_columns(store, recording_ids: list[str], tenant_id: str) -> 
             with store._conn() as c:  # noqa: SLF001 - same store door the gate already uses
                 row = store._fetchone(
                     c,
-                    "SELECT test_result FROM agent_recordings WHERE id=%s AND tenant_id=%s",
+                    "SELECT test_result FROM skill_recordings WHERE id=%s AND tenant_id=%s",
                     (rid, tenant_id),
                 )
         except Exception:  # noqa: BLE001 - fail-open per recording

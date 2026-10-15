@@ -2,7 +2,7 @@
 
 These steps mirror the shape the recorder (``recording_engine.py``) captures for
 a real e-invoice portal and conform to ``RECORDED_STEP_SCHEMA``
-(``services/runtime/agent_types/_schemas.py``):
+(``services/runtime/skill_types/_schemas.py``):
 
     navigate  → /login                 (load the form)
     input     → username field

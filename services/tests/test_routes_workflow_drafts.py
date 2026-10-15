@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 @pytest.fixture(scope="module")
 def client():
     """Create test client with dev auth enabled."""
-    with patch.dict(os.environ, {"AGENTOPS_DEV_AUTH": "1"}, clear=False):
+    with patch.dict(os.environ, {"AGENTOS_DEV_AUTH": "1"}, clear=False):
         import importlib
         import services.api.app as app_mod
         importlib.reload(app_mod)

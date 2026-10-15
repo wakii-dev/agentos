@@ -9,7 +9,7 @@ import openpyxl
 import pandas as pd
 import pytest
 
-from services.runtime.ai._intake_build_parts import build_report_agent_for
+from services.runtime.ai._intake_build_parts import build_report_skill_for
 from services.runtime.operations.base import OpContext, OperationError
 from services.runtime.operations.report import execute as report_execute
 from services.runtime.report_delivery.capabilities import normalize_deliverables
@@ -217,7 +217,7 @@ def test_template_loader_refuses_to_guess_between_portal_workbooks():
 def test_output_template_builds_xlsx_deliverable_naming_source_upload():
     output = {"name": "Import tăng ca", "format": "csv", "description": "d",
               "template": {"source": "Tăng ca", "sheet": "Biểu mẫu"}}
-    spec, _node = build_report_agent_for(output, "t_out", index=None)
+    spec, _node = build_report_skill_for(output, "t_out", index=None)
     (deliverable,) = spec["operations"][0]["params"]["deliverables"]
     assert deliverable["format"] == "xlsx" and deliverable["filename"].endswith(".xlsx")
     assert deliverable["template"] == {"input": "tang_ca_upload", "sheet": "Biểu mẫu"}

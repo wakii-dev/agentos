@@ -53,7 +53,7 @@ const POLL_INTERVAL_MS = 3000;
 const POLL_DEADLINE_MS = 60 * 60 * 1000; // export BI có thể ~40 phút — chờ tối đa 60 phút.
 
 export interface RecordingReviewProps {
-  agentId: string;
+  skillId: string;
   recordingId: string;
   onBack: () => void;
 }
@@ -63,13 +63,13 @@ export interface RecordingReviewProps {
  * poll status mỗi ~3s tới terminal; hiển thị số bước / kết quả / lỗi / link tải.
  * Fail-loud: mọi lỗi hiện rõ (ErrorNote), không nuốt im lặng.
  */
-export function RecordingReview({ agentId, recordingId, onBack }: RecordingReviewProps) {
+export function RecordingReview({ skillId, recordingId, onBack }: RecordingReviewProps) {
   const aliveRef = useRef(true);
   useEffect(() => () => { aliveRef.current = false; }, []);
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ["recording", agentId, recordingId],
-    queryFn: () => api.recordingGet(agentId, recordingId),
+    queryKey: ["recording", skillId, recordingId],
+    queryFn: () => api.recordingGet(skillId, recordingId),
   });
 
   const [paramValues, setParamValues] = useState<Record<string, string>>({});
@@ -84,7 +84,7 @@ export function RecordingReview({ agentId, recordingId, onBack }: RecordingRevie
   const testRun = useMutation<TestRunStatus>({
     mutationFn: async () => {
       const dynamic_params = Object.fromEntries(dynParams.map((k) => [k, paramFor(k)]));
-      const started = await api.recordingTestRun(agentId, recordingId, { dynamic_params });
+      const started = await api.recordingTestRun(skillId, recordingId, { dynamic_params });
       if (started.status !== "running" || !started.invocation_id) {
         // Fast-fail đồng bộ (vd. phiên hết hạn) — chuẩn hoá về shape status.
         return {
@@ -101,7 +101,7 @@ export function RecordingReview({ agentId, recordingId, onBack }: RecordingRevie
       for (;;) {
         await sleep(POLL_INTERVAL_MS);
         if (!aliveRef.current) throw new Error("cancelled");
-        const st = await api.recordingTestRunStatus(agentId, recordingId, invId);
+        const st = await api.recordingTestRunStatus(skillId, recordingId, invId);
         setResultIfAlive(st);
         if (st.status && st.status !== "running") return st;
         if (Date.now() > deadline) {
@@ -129,7 +129,7 @@ export function RecordingReview({ agentId, recordingId, onBack }: RecordingRevie
     <div>
       <PageHeader
         title="Xem lại bản ghi"
-        desc="Kiểm tra các bước đã ghi và chạy thử để xác nhận trợ lý lấy đúng dữ liệu."
+        desc="Kiểm tra các bước đã ghi và chạy thử để xác nhận nhân viên số lấy đúng dữ liệu."
         actions={<Button variant="ghost" onClick={onBack}>← Quay lại</Button>}
       />
 

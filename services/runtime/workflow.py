@@ -52,7 +52,7 @@ with workflow.unsafe.imports_passed_through():
     from .specs.guard import eval_guard as _shared_eval_guard
     from .specs.guard import eval_guard_tristate as _shared_eval_guard_tristate
 
-logger = logging.getLogger("agentops.workflow")
+logger = logging.getLogger("agentos.workflow")
 
 # R-09 / Lane F2 — REGISTRY-DRIVEN barrier classification.
 #
@@ -82,8 +82,8 @@ def _describe_failure(exc: BaseException) -> str:
     Temporal nests the real cause on ``.cause`` (verified via Context7 against
     temporalio python SDK 1.27.2): an activity that raises is surfaced as an
     ``ActivityError`` whose ``.cause`` is the inner ``ApplicationError``; that
-    ``ApplicationError`` carries ``.type`` (the agent's ``error_code`` —
-    ``ValueError`` / ``PermissionError`` / ``SESSION_EXPIRED`` / ``AgentFailed`` …)
+    ``ApplicationError`` carries ``.type`` (the worker's ``error_code`` —
+    ``ValueError`` / ``PermissionError`` / ``SESSION_EXPIRED`` / ``WorkerFailed`` …)
     and ``.message``. A guard raised directly in the workflow body (the R-2
     ``NOT_RUNNABLE`` guard) is itself an ``ApplicationError`` with its own
     ``.type`` / ``.message`` and no ``.cause``.
@@ -92,8 +92,8 @@ def _describe_failure(exc: BaseException) -> str:
     ``ActivityError`` / ``FailureError`` expose ``.message`` but NOT ``.type`` in
     1.27.2) to find the deepest ``ApplicationError`` carrying a ``.type``, then
     returns ``"TYPE: message"`` so the FE can map ``error -> {message, CTA}``
-    (e.g. ``"ValueError: session sess_x has no bound fetch agent"`` or
-    ``"NOT_RUNNABLE: workflow has no executable agent steps …"``). It NEVER raises
+    (e.g. ``"ValueError: session sess_x has no bound fetch worker"`` or
+    ``"NOT_RUNNABLE: workflow has no executable worker steps …"``). It NEVER raises
     — the error-capture path must stay non-fatal — and falls back to the best
     available string if no typed cause is found.
     """
@@ -110,7 +110,7 @@ def _describe_failure(exc: BaseException) -> str:
             # An ApplicationError with a non-empty .type is the richest signal —
             # prefer the FIRST (outermost) typed one we meet so a workflow-body
             # guard (NOT_RUNNABLE) wins over a deeper generic wrapper, and the
-            # innermost agent ApplicationError wins when the wrapper is untyped.
+            # innermost worker ApplicationError wins when the wrapper is untyped.
             if isinstance(cur, ApplicationError) and getattr(cur, "type", None):
                 if best_typed is None:
                     best_typed = cur
@@ -155,7 +155,7 @@ _FETCH_ACTIVITIES = {
 _BI_FETCH_ACTIVITIES = {"fetch_bi_source"}
 _CQT_FETCH_ACTIVITIES = {"fetch_tax_sources", "fetch_cqt_sources"}
 # Price-intelligence crawl (W5 T-5.1). A long / rate-limited EXTERNAL crawl on its
-# OWN dedicated task-queue (``agentops-price-crawler``) — kept SEPARATE from the
+# OWN dedicated task-queue (``agentos-price-crawler``) — kept SEPARATE from the
 # finance ``_FETCH_ACTIVITIES`` so a slow competitor crawl never blocks finance
 # fetches. Retries transient HTTP failures; a ToS-allowlist rejection raises a
 # ValueError (TargetNotAllowedError) → non-retryable.
@@ -191,14 +191,14 @@ def _is_fetch_step(step: dict, activity_name: str = "") -> bool:
     return False
 
 
-def _retry_policy_for(activity_name: str, agent_retry: dict | None = None) -> RetryPolicy:
-    """Build retry policy. Agent-level config takes precedence over defaults."""
-    if agent_retry:
+def _retry_policy_for(activity_name: str, worker_retry: dict | None = None) -> RetryPolicy:
+    """Build retry policy. Worker-level config takes precedence over defaults."""
+    if worker_retry:
         return RetryPolicy(
-            initial_interval=timedelta(seconds=agent_retry.get("initial_interval_s", 60)),
-            maximum_interval=timedelta(seconds=agent_retry.get("max_interval_s", 900)),
-            maximum_attempts=agent_retry.get("max_attempts", 3),
-            backoff_coefficient=agent_retry.get("backoff_coefficient", 2.0),
+            initial_interval=timedelta(seconds=worker_retry.get("initial_interval_s", 60)),
+            maximum_interval=timedelta(seconds=worker_retry.get("max_interval_s", 900)),
+            maximum_attempts=worker_retry.get("max_attempts", 3),
+            backoff_coefficient=worker_retry.get("backoff_coefficient", 2.0),
         )
     if activity_name in _FETCH_ACTIVITIES:
         return RetryPolicy(
@@ -497,7 +497,7 @@ async def governance_decide(payload: dict) -> dict:
     an ``@activity.defn`` — the workflow body only branches on the returned
     ``effect``. This is the prod counterpart of the dev engine's
     ``executor_governance.handle_governance_gate``: it evaluates the SAME named
-    policy via the SAME ``PolicyEngine`` the dev ``GovernanceAgent.execute`` uses,
+    policy via the SAME ``PolicyEngine`` the dev ``GovernanceWorker.execute`` uses,
     so the effect is IDENTICAL on both engines (parity).
 
     It also (a) writes the ``run_steps`` lifecycle row for the gate step, (b)
@@ -514,8 +514,8 @@ async def governance_decide(payload: dict) -> dict:
     Fail-CLOSED: any evaluation/persistence error raises so the workflow body's
     except records the run failed (never a silent allow)."""
     from .store import Store
-    from .agents.policy_engine import PolicyEngine
-    from .agents.runtime import _compute_invocation_id
+    from .workers.policy_engine import PolicyEngine
+    from .workers.runtime import _compute_invocation_id
     from .activities.governance import _persist_decision
 
     run_id = payload.get("run_id")
@@ -575,7 +575,7 @@ async def governance_decide(payload: dict) -> dict:
                 store._exec(
                     c,
                     "INSERT INTO contributions "
-                    "(run_id, step_id, invocation_id, agent_id, role, action, decided_at) "
+                    "(run_id, step_id, invocation_id, worker_id, role, action, decided_at) "
                     "VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (
                         run_id,
@@ -615,39 +615,39 @@ async def governance_decide(payload: dict) -> dict:
 
 @activity.defn(name="emit_pre_action_audit")
 async def emit_pre_action_audit(payload: dict) -> dict:
-    """PRODUCTION writer for the ``agent.pre_action`` audit + the risky_action BLOCK
+    """PRODUCTION writer for the ``worker.pre_action`` audit + the risky_action BLOCK
     gate (W6 / OQ-3). Runs BEFORE a risky_action step acts.
 
     Closes OQ-3: the An Long ``resubmit.einvoice`` path (and now An Đăng Bài
-    ``publish.post``) had NO production writer for the ``agent.pre_action`` audit the
-    runtime gate (``AgentRuntime._enforce_risky_preconditions``) REQUIRES — so a
+    ``publish.post``) had NO production writer for the ``worker.pre_action`` audit the
+    runtime gate (``WorkerRuntime._enforce_risky_preconditions``) REQUIRES — so a
     risky_action either dead-blocked forever or (on the interpreter/``ai_generated``
-    path, which bypasses ``AgentRuntime.invoke``) ran UN-gated. This activity is the
+    path, which bypasses ``WorkerRuntime.invoke``) ran UN-gated. This activity is the
     single prod entry point; the actual emit+gate logic is the SHARED
-    ``agents.pre_action.evaluate_pre_action`` both engines call (parity, DRY).
+    ``workers.pre_action.evaluate_pre_action`` both engines call (parity, DRY).
 
     Determinism: ALL DB I/O (registry lookup, ``store.audit``, approval read) lives
     inside this ``@activity.defn``; the workflow body only branches on the returned
     ``{risky, blocked, reason}``. The workflow body calls it ONLY for a step the
     build stamped ``risky_action=True`` (so non-risky steps pay nothing).
 
-    ``payload`` carries ``{run_id, step_id, capability, agent_id, action}`` — all
+    ``payload`` carries ``{run_id, step_id, capability, worker_id, action}`` — all
     resolved deterministically in the workflow body. Returns ``{risky, blocked,
     reason, event_type}``. Fail-CLOSED: an audit-write failure raises a typed,
     RETRYABLE ApplicationError (a transient DB blip should retry, not silently allow);
     an approvals-read error fails closed to blocked inside the shared evaluator."""
     from .store import Store
-    from .agents.registry import agent_registry
-    from .agents.pre_action import evaluate_pre_action
+    from .workers.registry import worker_registry
+    from .workers.pre_action import evaluate_pre_action
 
     try:
         verdict = evaluate_pre_action(
             Store(),
-            agent_registry,
+            worker_registry,
             run_id=payload.get("run_id"),
             step_id=payload.get("step_id") or "",
             capability=payload.get("capability") or "",
-            agent_id=payload.get("agent_id") or "",
+            worker_id=payload.get("worker_id") or "",
             action=payload.get("action"),
         )
     except RuntimeError as exc:  # mandatory audit write failed → fail-closed.
@@ -735,7 +735,7 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
 
     A Temporal Schedule fires WITHOUT a pre-existing ``run_id`` — and ``store.create_run``
     is DB I/O that must NOT run in the deterministic workflow body. So this activity
-    (DB I/O belongs here, exactly like ``record_approval_step`` / ``run_agent_spec``)
+    (DB I/O belongs here, exactly like ``record_approval_step`` / ``run_skill_spec``)
     does what the MANUAL path (``routes_runs.start_run``) does before dispatching the
     workflow:
 
@@ -785,7 +785,7 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
         rd = dict(row)
         t = rd.get("tenant_id")
         tenant_id = t if isinstance(t, str) and t else ""
-        # The definition drives WHICH fetch agents the run needs, so a tenant-level
+        # The definition drives WHICH fetch workers the run needs, so a tenant-level
         # service session can be resolved for them (MR-O / F-1). Parse defensively:
         # JSONB hands back a dict, a non-jsonb connection a JSON string; a missing /
         # malformed definition degrades to {} (no service-session resolution, not a
@@ -860,8 +860,8 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
     # MR-O / board F-1: a scheduled/Autopilot firing has NO human at run-start to bind
     # a login session, so a fetch step would fail closed ("no bound login session").
     # Resolve a TENANT-LEVEL SERVICE SESSION the owner pre-authorized once
-    # (service_eligible binding, tenant-matched, non-revoked) for the fetch agents this
-    # definition needs, and thread it into the SAME _session_agent_map / _run_chain seam
+    # (service_eligible binding, tenant-matched, non-revoked) for the fetch workers this
+    # definition needs, and thread it into the SAME _session_worker_map / _run_chain seam
     # the manual path uses (routes_runs.start_run) so _read_session_state resolves it at
     # fetch time. Fail-closed + tenant-scoped: no eligible service session → the map is
     # empty and the fetch step still fails loud (surfacing the missing pre-authorization,
@@ -877,7 +877,7 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
             workflow_id=workflow_def_id,
         )
         if service_map:
-            run_inputs["_session_agent_map"] = service_map
+            run_inputs["_session_worker_map"] = service_map
             run_inputs["_run_chain"] = tenant_id
     except Exception as exc:  # noqa: BLE001 - service-session resolve is best-effort;
         # the run row + dispatch are what matter (a fetch step without a bound
@@ -887,7 +887,7 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
     # Use the SAME config-driven workspace root the manual path uses
     # (routes_runs.start_run → ``WORKSPACE_DIR / "temporal"``) so a scheduled run's
     # workspace cannot diverge from a manual run's when an operator overrides
-    # ``AGENTOPS_DATA_DIR``. Fall back to the documented default home path only if
+    # ``AGENTOS_DATA_DIR``. Fall back to the documented default home path only if
     # the config import is unavailable (the executor recreates the dir per-step, so
     # this is best-effort either way).
     try:
@@ -897,7 +897,7 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
     except Exception as exc:  # noqa: BLE001 - config import is best-effort; the
         # run row + dispatch are what matter.
         logger.warning("WORKSPACE_DIR import failed, using default (%s)", exc)
-        workspace = str(Path.home() / ".agentops" / "workspaces" / "temporal")
+        workspace = str(Path.home() / ".agentos" / "workspaces" / "temporal")
     try:
         Path(workspace).mkdir(parents=True, exist_ok=True)
     except Exception as exc:  # noqa: BLE001 - workspace dir is best-effort; the
@@ -916,7 +916,7 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
         store, definition, run_inputs,
         tenant_id=tenant_id,
         workflow_def_id=workflow_def_id,
-        extra_keys=tuple(run_inputs.get("_session_agent_map") or ()),
+        extra_keys=tuple(run_inputs.get("_session_worker_map") or ()),
     )
 
     run_id = store.create_run(
@@ -986,19 +986,19 @@ def _is_deterministic_spec_error(exc: BaseException) -> bool:
     return isinstance(exc, deterministic)
 
 
-@activity.defn(name="run_agent_spec")
-async def run_agent_spec(payload: dict) -> dict:
-    """Execute an ``ai_generated`` step's ``agent_spec`` on the Temporal worker
+@activity.defn(name="run_skill_spec")
+async def run_skill_spec(payload: dict) -> dict:
+    """Execute an ``ai_generated`` step's ``skill_spec`` on the Temporal worker
     (MR-A / P0-1).
 
     This is the prod counterpart of the dev executor's ``_run_ai_generated_step``:
     ALL the non-deterministic work (the interpreter, expr eval, fetch/tool calls)
     and ALL DB writes happen HERE, inside an ``@activity.defn`` — never in the
     workflow body (Temporal determinism constraint). The actual interpreter call +
-    ``agent_invocations`` persistence are delegated to the SHARED
-    ``specs.run_agent_spec_exec.execute_agent_spec_step``, the exact same function
+    ``worker_invocations`` persistence are delegated to the SHARED
+    ``specs.run_skill_spec_exec.execute_skill_spec_step``, the exact same function
     the in-process Executor calls — so prod == dev structurally (same outputs, same
-    ``agent_invocations`` row the run-page Agent Work diagram reads).
+    ``worker_invocations`` row the run-page Worker Work diagram reads).
 
     The ``run_steps`` lifecycle (``step_started``/``step_finished``) and the
     ``contributions`` row are written here to mirror the dev executor's per-step
@@ -1008,24 +1008,24 @@ async def run_agent_spec(payload: dict) -> dict:
         genuinely FAILS (the workflow body's except records the specific cause via
         ``_describe_failure`` — no silent green).
 
-    ``payload`` carries ``{agent_spec, inputs, run_id, step_id, attempt, tenant_id,
+    ``payload`` carries ``{skill_spec, inputs, run_id, step_id, attempt, tenant_id,
     fetch}`` resolved deterministically in the workflow body.
     """
     from .store import Store
-    from .specs.run_agent_spec_exec import (
-        execute_agent_spec_step,
+    from .specs.run_skill_spec_exec import (
+        execute_skill_spec_step,
         jsonsafe_outputs,
         _compute_invocation_id,
     )
 
-    agent_spec = payload.get("agent_spec")
+    skill_spec = payload.get("skill_spec")
     inputs = payload.get("inputs") or {}
     run_id = payload.get("run_id")
     step_id = payload.get("step_id")
     # MR-M / P2-3 (per-attempt identity). Override the payload's ``attempt`` with the
     # LIVE Temporal activity attempt (the real retry number) so the invocation_id =
     # sha256(run_id:step_id:attempt) varies per retry — each Temporal retry of this
-    # activity mints a NEW agent_invocations row instead of overwriting the prior
+    # activity mints a NEW worker_invocations row instead of overwriting the prior
     # attempt's. Same activity-side read as the generic worker path. Outside an
     # activity context (a direct unit call), ``activity.info()`` raises RuntimeError
     # → fall back to the payload's ``attempt`` (legacy behaviour). No determinism
@@ -1037,8 +1037,8 @@ async def run_agent_spec(payload: dict) -> dict:
     except RuntimeError:
         attempt = payload.get("attempt", 1)
     fetch = payload.get("fetch") or {}
-    # Config-driven workspace (respects AGENTOPS_DATA_DIR). The previous hardcoded
-    # "/root/.agentops/workspaces/{run_id}" literal broke the DEPLOYED worker, which
+    # Config-driven workspace (respects AGENTOS_DATA_DIR). The previous hardcoded
+    # "/root/.agentos/workspaces/{run_id}" literal broke the DEPLOYED worker, which
     # runs NON-ROOT (pooluser) and cannot write /root — a real "works as root in
     # tests, unusable in the deployed cluster" bug surfaced by a real file-based run.
     from services.api.config import WORKSPACE_DIR
@@ -1048,7 +1048,7 @@ async def run_agent_spec(payload: dict) -> dict:
     store = Store()
     # Resolve the run's tenant HERE (DB I/O belongs in the activity, not the
     # deterministic workflow body) — mirrors the dev executor's _resolve_run_tenant
-    # so the agent_invocations row is stamped identically on both engines.
+    # so the worker_invocations row is stamped identically on both engines.
     tenant_id = payload.get("tenant_id")
     if tenant_id is None and run_id:
         try:
@@ -1073,7 +1073,7 @@ async def run_agent_spec(payload: dict) -> dict:
         from .activities.recording_fetch import resolve_browser_recording_fetch_data
 
         fetch = await resolve_browser_recording_fetch_data(
-            agent_spec, fetch, run_id=run_id, task_id=step_id, inputs=inputs, store=store
+            skill_spec, fetch, run_id=run_id, task_id=step_id, inputs=inputs, store=store
         )
         # Price-intel wiring (W5 T-5.1, correction ④): crawl any competitor-price
         # fetch op (access_method=fetch_competitor_prices) through the crawler
@@ -1082,7 +1082,7 @@ async def run_agent_spec(payload: dict) -> dict:
         # of failing closed. No-op unless the spec carries such a fetch op.
         from .activities.price import resolve_price_fetch_data
         fetch = await resolve_price_fetch_data(
-            agent_spec, fetch, run_id=run_id, task_id=step_id, inputs=inputs, store=store
+            skill_spec, fetch, run_id=run_id, task_id=step_id, inputs=inputs, store=store
         )
         # API-fetch wiring: run any source="api" fetch op (SSRF-guarded httpx + vault auth)
         # and thread the parsed rows into fetch_data, so the interpreter's fetch op returns
@@ -1090,14 +1090,14 @@ async def run_agent_spec(payload: dict) -> dict:
         from .activities.api_fetch import resolve_api_fetch_data
 
         fetch = await resolve_api_fetch_data(
-            agent_spec,
+            skill_spec,
             fetch,
             run_id=run_id,
             task_id=step_id,
             inputs=inputs,
             store=store, tenant_id=tenant_id)
         from .activities.document_fetch import resolve_document_fetch_data
-        fetch = await resolve_document_fetch_data(agent_spec, fetch, run_id=run_id,
+        fetch = await resolve_document_fetch_data(skill_spec, fetch, run_id=run_id,
                                                   task_id=step_id, inputs=inputs, store=store)
         # Generic live-capability wiring: resolve any source="live" fetch op via the
         # GENERIC registry (live_capabilities) — invoke the bound activity, thread its
@@ -1108,7 +1108,7 @@ async def run_agent_spec(payload: dict) -> dict:
         from .activities.live_resolver import resolve_live_fetch_data
 
         fetch = await resolve_live_fetch_data(
-            agent_spec,
+            skill_spec,
             fetch,
             run_id=run_id,
             task_id=step_id,
@@ -1116,8 +1116,8 @@ async def run_agent_spec(payload: dict) -> dict:
             store=store,
             tenant_id=tenant_id,
         )
-        outputs = await execute_agent_spec_step(
-            agent_spec,
+        outputs = await execute_skill_spec_step(
+            skill_spec,
             inputs,
             run_id=run_id,
             step_id=step_id,
@@ -1166,7 +1166,7 @@ async def run_agent_spec(payload: dict) -> dict:
     # Extract the per-op trace (it rode out under "_trace") into the step's LOG
     # record and REMOVE it from outputs so the blackboard (vars_) + output_ref stay
     # the real result. Persist the RESOLVED inputs (the ${ref} values this activity
-    # already received = upstream agents' outputs) so the per-step record is
+    # already received = upstream workers' outputs) so the per-step record is
     # cohesive: {inputs, outputs, log} in one run_steps row. Determinism-safe — this
     # is the same activity layer that already writes outputs_json.
     step_log = safe_outputs.pop("_trace", None) if isinstance(safe_outputs, dict) else None
@@ -1186,22 +1186,22 @@ async def run_agent_spec(payload: dict) -> dict:
     # fallback, role "contributor") so the accountability chain is identical.
     if run_id:
         try:
-            from .agents.registry import agent_registry
+            from .workers.registry import worker_registry
 
-            agent_spec_obj = agent_registry.find_by_activity(step_id)
-            contrib_agent_id = agent_spec_obj.agent_id if agent_spec_obj else "workflow_runtime"
+            skill_spec_obj = worker_registry.find_by_activity(step_id)
+            contrib_worker_id = skill_spec_obj.worker_id if skill_spec_obj else "workflow_runtime"
             invocation_id = _compute_invocation_id(run_id, step_id, attempt)
             with store._conn() as c:
                 store._exec(
                     c,
                     "INSERT INTO contributions "
-                    "(run_id, step_id, invocation_id, agent_id, role, action, decided_at, tenant_id) "
+                    "(run_id, step_id, invocation_id, worker_id, role, action, decided_at, tenant_id) "
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         run_id,
                         step_id,
                         invocation_id,
-                        contrib_agent_id,
+                        contrib_worker_id,
                         "contributor",
                         step_id,
                         store._now(),
@@ -1327,7 +1327,7 @@ class RunWorkflow:
     ) -> str | None:
         """W6 / OQ-3 pre_action gate. For a step the build stamped
         ``risky_action=True`` (e.g. An Đăng Bài ``publish.post``, An Long
-        ``resubmit.einvoice``), EMIT the ``agent.pre_action`` audit (production
+        ``resubmit.einvoice``), EMIT the ``worker.pre_action`` audit (production
         writer) and BLOCK the action unless a human approval cleared the run — BEFORE
         the side-effecting activity is dispatched.
 
@@ -1341,17 +1341,17 @@ class RunWorkflow:
         in-flight workflow recorded BEFORE this deploy replays its ORIGINAL command
         stream (no extra activity) deterministically."""
         step_id = step["id"]
-        # Resolve the step's declared identity for the gate. ``config.agent_spec``
-        # carries the bound agent (ai_generated path); the generic path carries a
+        # Resolve the step's declared identity for the gate. ``config.skill_spec``
+        # carries the bound worker (ai_generated path); the generic path carries a
         # ``capability``. Pure dict reads — deterministic.
-        agent_spec = (step.get("config") or {}).get("agent_spec") or {}
+        skill_spec = (step.get("config") or {}).get("skill_spec") or {}
         verdict = await workflow.execute_activity(
             "emit_pre_action_audit",
             {
                 "run_id": run_id,
                 "step_id": step_id,
                 "capability": step.get("capability") or "",
-                "agent_id": agent_spec.get("agent_id") or "",
+                "worker_id": skill_spec.get("skill_id") or "",
                 "action": step.get("action") or step.get("activity") or step_id,
             },
             start_to_close_timeout=timedelta(seconds=30),
@@ -1471,11 +1471,11 @@ class RunWorkflow:
                     resolved.setdefault("_approval_id", appr_id)
                     resolved.setdefault("_approval_decision", decision)
                     # MR-E (P0) RISK GATING ON THE on_approve DISPATCH. The
-                    # roster's ONLY risky_action agent (api_einvoice_resubmit,
+                    # roster's ONLY risky_action worker (api_einvoice_resubmit,
                     # capability resubmit.einvoice, activity resubmit_invoices)
                     # is dispatched HERE. Without threading the declared
                     # capability the worker falls back to workflow_runtime
-                    # (risk=normal) → AgentRuntime.invoke's policy gate +
+                    # (risk=normal) → WorkerRuntime.invoke's policy gate +
                     # _enforce_risky_preconditions NEVER run for the live
                     # CQT-portal POST. Thread it so the worker binds the REAL
                     # risky_action spec and the gate fires (the human approval
@@ -1484,7 +1484,7 @@ class RunWorkflow:
                     # substitution, no I/O (identical to the generic branch).
                     if on.get("capability"):
                         resolved.setdefault("_capability", on["capability"])
-                    # W6 / OQ-3 — EMIT the ``agent.pre_action`` audit BEFORE the
+                    # W6 / OQ-3 — EMIT the ``worker.pre_action`` audit BEFORE the
                     # on_approve dispatch. This is the An Long LIVE path (the
                     # roster's risky_action resubmit is dispatched HERE, not as a
                     # standalone generic/ai_generated step, so neither W6 gate
@@ -1598,7 +1598,7 @@ class RunWorkflow:
             # spec through the interpreter; the prod Temporal engine used to
             # fall through to the generic branch and dispatch an activity
             # named after the bare node id (unregistered) → "Activity task
-            # failed". Now it runs through the dedicated ``run_agent_spec``
+            # failed". Now it runs through the dedicated ``run_skill_spec``
             # activity, which calls the SAME shared executor as dev (parity).
             #
             # Guard check (mirrors the generic branch + the dev executor).
@@ -1609,9 +1609,9 @@ class RunWorkflow:
                 return "continue"
 
             # W6 / OQ-3 pre_action gate. The ai_generated (interpreter) path does NOT
-            # go through AgentRuntime.invoke, so its risky_action precondition chain
+            # go through WorkerRuntime.invoke, so its risky_action precondition chain
             # would NEVER fire — a risky publish spec composed as an ai_generated step
-            # could act UN-gated. Emit the agent.pre_action audit + BLOCK unless
+            # could act UN-gated. Emit the worker.pre_action audit + BLOCK unless
             # approved BEFORE dispatching the interpreter. Gated by workflow.patched
             # so a pre-deploy in-flight run replays without the extra command.
             if step.get("risky_action") and workflow.patched("pre-action-audit-v1"):
@@ -1627,19 +1627,19 @@ class RunWorkflow:
             resolved = _resolve(step.get("inputs", {}), vars_, fail_loud=fail_loud_refs)
             # Thread the FULL run inputs under ``_inputs`` (parity with the
             # generic activity branch, workflow.py:_inputs setdefault). The
-            # run-start binding keys (``_session_agent_map`` / ``_run_chain``,
+            # run-start binding keys (``_session_worker_map`` / ``_run_chain``,
             # injected by start_run) live ONLY in the run-level inputs, not in
             # this step's data-flow wired inputs. Without this, the activity's
             # browser-recording run-path wiring
             # (``resolve_browser_recording_fetch_data`` →
-            # ``_resolve_session_agent_map``) finds no bound session and a
+            # ``_resolve_session_worker_map``) finds no bound session and a
             # TAUGHT recording fetch fails closed on EVERY run — i.e. the
             # browser-download feature would be dead on the Temporal engine.
             # Deterministic: pure dict substitution, no I/O.
             resolved.setdefault("_inputs", inputs)
-            agent_spec = (step.get("config") or {}).get("agent_spec")
+            skill_spec = (step.get("config") or {}).get("skill_spec")
             fetch = (step.get("config") or {}).get("fetch") or {}
-            agent_retry = step.get("retry_policy")
+            worker_retry = step.get("retry_policy")
             # MR-N / P1-9 (fetch-queue routing). Gated by ``route_fetch``
             # (workflow.patched 'fetch-queue-routing-v1', decided once per run).
             # A FETCH step is routed to the dedicated fetch queue (name frozen
@@ -1650,9 +1650,9 @@ class RunWorkflow:
                 (fetch_task_queue or None) if (route_fetch and _is_fetch_step(step)) else None
             )
             result = await workflow.execute_activity(
-                "run_agent_spec",
+                "run_skill_spec",
                 {
-                    "agent_spec": agent_spec,
+                    "skill_spec": skill_spec,
                     "inputs": resolved,
                     "run_id": run_id,
                     "step_id": step_id,
@@ -1664,7 +1664,7 @@ class RunWorkflow:
                 task_queue=target_q,
                 start_to_close_timeout=_activity_timeout(),
                 heartbeat_timeout=_heartbeat_timeout(),
-                retry_policy=_retry_policy_for("run_agent_spec", agent_retry),
+                retry_policy=_retry_policy_for("run_skill_spec", worker_retry),
             )
             # Merge EXACTLY like the generic branch: bind the step output +
             # flatten its dict keys into vars_ for downstream ${name} refs.
@@ -1836,7 +1836,7 @@ class RunWorkflow:
                 return "continue"
 
             # W6 / OQ-3 pre_action gate (generic activity path). A risky_action step
-            # dispatched as a plain activity DOES reach AgentRuntime._enforce_risky_
+            # dispatched as a plain activity DOES reach WorkerRuntime._enforce_risky_
             # preconditions on the worker — but that gate BLOCKS on a MISSING
             # pre_action audit, and nothing emitted it (OQ-3). Emit it here (the
             # production writer) + BLOCK unless approved BEFORE dispatch, so an
@@ -1862,11 +1862,11 @@ class RunWorkflow:
             resolved.setdefault("_step_config", step.get("config") or {})
             resolved.setdefault("_tenant_id", vars_.get("chain"))
             # MR-M / P2-1 (per-node identity). Thread the step id through as
-            # ``_task_id`` so the worker keys the AgentContext.task_id (and
+            # ``_task_id`` so the worker keys the WorkerContext.task_id (and
             # thus the invocation_id = sha256(run_id:step_id:attempt)) on the
             # REAL node — not the activity NAME, which collides when two nodes
             # share one activity (every such node would overwrite ONE
-            # agent_invocations row). This MUTATES the activity-input payload →
+            # worker_invocations row). This MUTATES the activity-input payload →
             # it changes the recorded activity args, so it MUST be gated behind
             # workflow.patched: a pre-patch in-flight workflow replays its
             # ORIGINAL payload (no _task_id) deterministically, while new runs
@@ -1874,21 +1874,21 @@ class RunWorkflow:
             # when _task_id is absent (legacy path), so the omission is safe.
             if workflow.patched("per-node-invocation-id-v1"):
                 resolved.setdefault("_task_id", step_id)
-            # MR-E (P1-1) RISK GATING WIRING. The worker resolves the agent
+            # MR-E (P1-1) RISK GATING WIRING. The worker resolves the worker
             # (and thus its risk_level) by ``_capability`` first, then by
             # ``find_by_activity(name)``. A step's activity name (e.g.
             # ``fetch_cqt_sources``) is NOT the capability name (``fetch.cqt``),
             # so WITHOUT this the worker falls all the way back to
             # ``workflow_runtime`` (risk=normal) and the policy gate in
-            # AgentRuntime.invoke NEVER fires for a sensitive/risky_action
-            # agent — risk gating was DEAD. Thread the step's declared
+            # WorkerRuntime.invoke NEVER fires for a sensitive/risky_action
+            # worker — risk gating was DEAD. Thread the step's declared
             # ``capability`` through so the worker binds the REAL spec and
             # the gate keys on its true risk_level. Deterministic: pure dict
             # substitution over the step definition, no I/O.
             capability = step.get("capability")
             if capability:
                 resolved.setdefault("_capability", capability)
-            agent_retry = step.get("retry_policy")
+            worker_retry = step.get("retry_policy")
             # MR-N / P1-9 (fetch-queue routing) — same gated routing as the
             # ai_generated branch. A fetch step (registered fetch activity /
             # config.fetch / canonical stepType=='fetch') is routed to the
@@ -1905,7 +1905,7 @@ class RunWorkflow:
                 task_queue=target_q,
                 start_to_close_timeout=_activity_timeout(activity_name),
                 heartbeat_timeout=_heartbeat_timeout(activity_name),
-                retry_policy=_retry_policy_for(activity_name, agent_retry),
+                retry_policy=_retry_policy_for(activity_name, worker_retry),
             )
             if isinstance(result, dict):
                 vars_[step_id] = result
@@ -2222,7 +2222,7 @@ class RunWorkflow:
             # ``run``); the raise is a terminal decision identical on every replay.
             if not wf_def.get("steps"):
                 raise ApplicationError(
-                    "NOT_RUNNABLE: workflow has no executable agent steps — "
+                    "NOT_RUNNABLE: workflow has no executable worker steps — "
                     "(re)generate the team specs before running",
                     type="NOT_RUNNABLE",
                     non_retryable=True,
@@ -2376,7 +2376,7 @@ class ScheduledRunWorkflow:
             RunWorkflow.run,
             args=[run_id, workflow_def_id, workflow_inputs],
             id=run_id,
-            task_queue="agentops-default",
+            task_queue="agentos-default",
             parent_close_policy=ParentClosePolicy.ABANDON,
         )
         return {"run_id": run_id, "workflow_def_id": workflow_def_id}

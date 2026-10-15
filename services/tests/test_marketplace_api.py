@@ -59,7 +59,7 @@ def _store():
 
 def _seed(store, lid=None, status="published", **kw):
     lid = lid or _uid()
-    listing = {"id": lid, "publisher_id": "pub-1", "pack_id": "pack-1", "version": "1.0.0", "name": "Test Agent", "description": "desc", "vertical": "finance", "region_code": "vn", "pricing_model": "free", "price": 0, "status": status, "ratings_avg": 0, "ratings_count": 0, "install_count": 0, "fpt_verified": False, "created_at": datetime.now(timezone.utc).isoformat(), "updated_at": datetime.now(timezone.utc).isoformat(), **kw}
+    listing = {"id": lid, "publisher_id": "pub-1", "pack_id": "pack-1", "version": "1.0.0", "name": "Test Worker", "description": "desc", "vertical": "finance", "region_code": "vn", "pricing_model": "free", "price": 0, "status": status, "ratings_avg": 0, "ratings_count": 0, "install_count": 0, "fpt_verified": False, "created_at": datetime.now(timezone.utc).isoformat(), "updated_at": datetime.now(timezone.utc).isoformat(), **kw}
     store.create_listing(listing)
     return listing
 
@@ -88,8 +88,8 @@ class TestListListings:
 
     def test_search(self):
         s = _store()
-        _seed(s, _uid(), name="Tax Agent")
-        _seed(s, _uid(), name="HR Agent")
+        _seed(s, _uid(), name="Tax Worker")
+        _seed(s, _uid(), name="HR Worker")
         assert len(s.list_listings(search="tax")) == 1
 
     def test_pagination(self):

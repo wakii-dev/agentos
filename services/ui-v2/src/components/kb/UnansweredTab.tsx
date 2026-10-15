@@ -19,7 +19,7 @@ export function UnansweredTab() {
     return (
       <EmptyState
         title="Không có câu hỏi nào bị từ chối"
-        hint="Mỗi lần trợ lý không đủ căn cứ để trả lời, câu hỏi sẽ xuất hiện ở đây."
+        hint="Mỗi lần Tím không đủ căn cứ để trả lời, câu hỏi sẽ xuất hiện ở đây."
       />
     );
   }

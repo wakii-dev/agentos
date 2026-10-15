@@ -266,7 +266,7 @@ def test_grounded_text_uses_real_columns_and_samples():
     assert "20" in text or "15" in text
 
 
-# ── 8. Projection is deterministic + friendly (no op-chain/agent/DAG leak) — R-3 ─────────────
+# ── 8. Projection is deterministic + friendly (no op-chain/skill/DAG leak) — R-3 ─────────────
 
 
 def test_projection_no_opchain_leak():
@@ -274,9 +274,9 @@ def test_projection_no_opchain_leak():
                            {"masp": [{"file": "Bán hàng", "col": "MaSP"}]})
     for entry in cols:
         assert set(entry) <= {"output_col", "sources", "description", "formula"}
-        # No agent/node/edge/op vocabulary in a friendly understanding-table entry.
+        # No skill/node/edge/op vocabulary in a friendly understanding-table entry.
         blob = str(entry).lower()
-        for banned in ("agent", "edge", "node", "operations", "graph", "dag"):
+        for banned in ("skill", "edge", "node", "operations", "graph", "dag"):
             assert banned not in blob
 
 
@@ -502,7 +502,7 @@ def test_excel_output_alias_reaches_runtime_as_xlsx(monkeypatch):
     assert res["ok"] is True
     assert res["data"]["intake"]["output"][0]["format"] == "xlsx"
     report = next(step for step in res["data"]["definition"]["steps"]
-                  if step["id"] == "report_output")["config"]["agent_spec"]
+                  if step["id"] == "report_output")["config"]["skill_spec"]
     assert report["operations"][0]["params"]["deliverables"][0]["format"] == "xlsx"
     assert res["data"]["verify"]["match_pct"] == 1.0
 
@@ -544,13 +544,13 @@ def test_describe_pass_grounding_inherits_row_count():
     assert "Chỉ mô tả BẰNG LỜI" in text
 
 
-# ── Persona display-name lock (intake-lane == classic): agent_specs carry "An ..." ───────────
+# ── Persona display-name lock (intake-lane == classic): skill_specs carry "An ..." ───────────
 
 
 def test_build_team_from_columns_assigns_persona_display_names(monkeypatch):
     """build_team_from_columns → build_from_mapped assigns UNIQUE personal display names
     (assign_team_display_names) + syncs node labels (apply_names_to_nodes), exactly like the
-    classic /intake/confirm lane. Locks the invariant: no built agent shows its RAW agent_id
+    classic /intake/confirm lane. Locks the invariant: no built skill shows its RAW skill_id
     (transform_0_derive, report_output…). Traced through the persist boundary
     (session_blobs_from_definition) — the shape the wizard/activate consume."""
     from services.api._intake_activate_bridge import session_blobs_from_definition
@@ -577,17 +577,17 @@ def test_build_team_from_columns_assigns_persona_display_names(monkeypatch):
     steps = res["data"]["definition"]["steps"]
     assert steps
     for step in steps:
-        spec = (step.get("config") or {}).get("agent_spec") or {}
+        spec = (step.get("config") or {}).get("skill_spec") or {}
         name = spec.get("name") or ""
-        assert name.startswith("An "), f"raw/blank name on {spec.get('agent_id')!r}: {name!r}"
-        assert name != spec.get("agent_id")
+        assert name.startswith("An "), f"raw/blank name on {spec.get('skill_id')!r}: {name!r}"
+        assert name != spec.get("skill_id")
         # node label → step.title synced to the persona name (one name across surfaces).
         assert step.get("title") == name
 
-    # Persist boundary: the agent_specs the wizard/activate read carry the persona names,
+    # Persist boundary: the skill_specs the wizard/activate read carry the persona names,
     # NOT the raw ids — directly the shape the reported session (display_name=raw id) lacked.
     blobs = session_blobs_from_definition(res["data"]["definition"], analysis_hash=None)
-    persisted = blobs["agent_specs"]
+    persisted = blobs["skill_specs"]
     assert persisted
     names = [s.get("name") or "" for s in persisted]
     assert all(n.startswith("An ") for n in names), names

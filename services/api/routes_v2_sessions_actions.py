@@ -9,7 +9,7 @@ auth + frame pump. No ``services/runtime/*`` change, no new logic, no new depend
 Routes register WITHOUT ``/api/`` (ingress strips it — rules.md §5.6).
 
 Auth mirrors each engine endpoint EXACTLY (default-DENY, spec CR-5):
-- ``sessions.manage`` — browser-ticket, probe, bind-agent, inherit-from, rename,
+- ``sessions.manage`` — browser-ticket, probe, bind-worker, inherit-from, rename,
   session-remediations (get + apply);
 - ``sessions.admin`` — transfer-ownership (higher-trust owner reassignment; the engine
   gates it with ``sessions.admin``, NOT ``sessions.manage`` — mirrored here);
@@ -26,7 +26,7 @@ from fastapi import APIRouter, Depends, Query, Request, WebSocket
 
 from .auth import Principal, current_principal, require_permission
 from .routes_sessions_bindings import (
-    BindAgentBody,
+    BindWorkerBody,
     InheritBindingsBody,
     RenameSessionBody,
     TransferOwnerBody,
@@ -78,16 +78,16 @@ async def v2_session_probe(
     return await probe_session(session_id, p)
 
 
-@router.post("/sessions/{session_id}/bind-agent")
-async def v2_session_bind_agent(
+@router.post("/sessions/{session_id}/bind-worker")
+async def v2_session_bind_worker(
     session_id: str,
-    body: BindAgentBody,
+    body: BindWorkerBody,
     p: Principal = Depends(require_permission("sessions.manage")),
 ) -> dict:
-    """Composes ``POST /sessions/{id}/bind-agent`` — bind a login session to a fetch agent."""
-    from .routes_sessions_bindings import bind_session_agent
+    """Composes ``POST /sessions/{id}/bind-worker`` — bind a login session to a fetch worker."""
+    from .routes_sessions_bindings import bind_session_worker
 
-    return await bind_session_agent(session_id, body, p)
+    return await bind_session_worker(session_id, body, p)
 
 
 @router.post("/sessions/{session_id}/inherit-from")

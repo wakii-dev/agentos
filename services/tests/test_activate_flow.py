@@ -5,10 +5,10 @@ from unittest.mock import patch
 
 
 def _default_session_specs():
-    """R-2: agent_specs for the default ``_valid_graph()`` nodes (a, b).
+    """R-2: skill_specs for the default ``_valid_graph()`` nodes (a, b).
 
     The fail-loud activate gate (NOT_RUNNABLE) now refuses to persist a stepless
-    workflow — a bare graph with no agent_specs has no executable steps. The
+    workflow — a bare graph with no skill_specs has no executable steps. The
     schedule/temporal/tenant/domain tests below exercise logic ORTHOGONAL to spec
     generation, so the autouse fixture supplies real, validator-clean specs whose
     ids match the graph nodes; ``build_workflow_definition`` then compiles a runnable
@@ -24,12 +24,12 @@ def _clean(monkeypatch):
     from services.runtime.ai.activate_flow import _reset_activated_workflows
     _reset_activated_workflows()
 
-    # Default session store: returns agent_specs matching _valid_graph() so the
+    # Default session store: returns skill_specs matching _valid_graph() so the
     # activate gate sees a runnable (step-carrying) definition. A test that patches
     # get_teams_session_store with its own _SessStore overrides this default.
     class _DefaultSessStore:
         def get(self, sid):
-            return {"analysis": {}, "agent_specs": _default_session_specs()}
+            return {"analysis": {}, "skill_specs": _default_session_specs()}
 
     monkeypatch.setattr(
         "services.api.teams_session_store.get_teams_session_store",
@@ -38,7 +38,7 @@ def _clean(monkeypatch):
 
     # TD-0087: activate_flow no longer opens psycopg directly (write + read paths go
     # through an injected store). ai_team_audit still uses psycopg directly and now runs
-    # against the per-test PG clone (AGENTOPS_DB_URL). The legacy psycopg mock here was a
+    # against the per-test PG clone (AGENTOS_DB_URL). The legacy psycopg mock here was a
     # SQLite-era leftover ("tests run without a real PostgreSQL DB") — on the PG-only
     # harness it's a mock-infra false-pass (rules.md §5) that made
     # test_audit_event_recorded un-runnable (get_audit_events always []). Removed.
@@ -71,7 +71,7 @@ class TestActivateFlow:
         assert r["data"]["department_scope"] == ["accounting"]
 
     def test_activate_surfaces_trust_summary(self):
-        # I-trust (spec persona-inherits-archetype R-9): activate returns a flow-level
+        # I-trust (spec persona-inherits-skill_type R-9): activate returns a flow-level
         # trust summary. The default specs (fetch + transform/merge ops) are all
         # deterministic → determinism="deterministic", no LLM-HITL recommended.
         from services.runtime.ai.activate_flow import activate_workflow
@@ -82,7 +82,7 @@ class TestActivateFlow:
         assert trust is not None
         assert trust["determinism"] == "deterministic"
         assert trust["needs_llm_hitl"] is False
-        assert trust["llm_agents"] == 0
+        assert trust["llm_skills"] == 0
 
     def test_empty_department_scope_is_optional(self):
         # Departments optional (spec R-02 requires only schedule). Empty scope =
@@ -141,7 +141,7 @@ class TestActivateFlow:
         # TD-0018: created_by (INSERT index 8) must be the ACTUAL creator (the
         # JWT ``created_by`` the route passes), NOT the hand-entered supervisor
         # (INSERT index 5 = owner_role). Sharing them left created_by="" whenever
-        # the supervisor field was blank, so the agent-reuse ``user`` scope
+        # the supervisor field was blank, so the skill-reuse ``user`` scope
         # (WHERE created_by = <username>) never matched.
         from services.runtime.ai.activate_flow import activate_workflow
         store = _RecordingStore()
@@ -217,7 +217,7 @@ class TestManualScheduleMode:
     def test_manual_skips_cron_and_temporal(self, monkeypatch):
         from services.runtime.ai import activate_flow
         # Even if Temporal would normally be required, manual must never reach it.
-        monkeypatch.setenv("AGENTOPS_REQUIRE_TEMPORAL", "true")
+        monkeypatch.setenv("AGENTOS_REQUIRE_TEMPORAL", "true")
         called = {"n": 0}
 
         def _boom(*a, **k):
@@ -290,7 +290,7 @@ class TestActivateTemporalFailLoud:
 
     def test_require_temporal_true_schedule_none_fails(self, monkeypatch):
         from services.runtime.ai import activate_flow
-        monkeypatch.setenv("AGENTOPS_REQUIRE_TEMPORAL", "true")
+        monkeypatch.setenv("AGENTOS_REQUIRE_TEMPORAL", "true")
         # Temporal could not register the schedule.
         monkeypatch.setattr(activate_flow, "_create_temporal_schedule",
                             lambda *a, **k: None)
@@ -302,7 +302,7 @@ class TestActivateTemporalFailLoud:
 
     def test_require_temporal_false_schedule_none_succeeds(self, monkeypatch):
         from services.runtime.ai import activate_flow
-        monkeypatch.setenv("AGENTOPS_REQUIRE_TEMPORAL", "false")
+        monkeypatch.setenv("AGENTOS_REQUIRE_TEMPORAL", "false")
         monkeypatch.setattr(activate_flow, "_create_temporal_schedule",
                             lambda *a, **k: None)
         r = activate_flow.activate_workflow(
@@ -312,7 +312,7 @@ class TestActivateTemporalFailLoud:
 
     def test_require_temporal_true_schedule_ok_succeeds(self, monkeypatch):
         from services.runtime.ai import activate_flow
-        monkeypatch.setenv("AGENTOPS_REQUIRE_TEMPORAL", "true")
+        monkeypatch.setenv("AGENTOS_REQUIRE_TEMPORAL", "true")
         # Temporal DID register the schedule → activation proceeds.
         monkeypatch.setattr(activate_flow, "_create_temporal_schedule",
                             lambda *a, **k: "sched_ok")
@@ -322,10 +322,10 @@ class TestActivateTemporalFailLoud:
         assert r["ok"] is True, r
 
 
-def _spec_for(agent_id: str) -> dict:
+def _spec_for(skill_id: str) -> dict:
     import os
     os.environ["LLM_MOCK"] = "1"
-    from services.runtime.ai.spec_generator import generate_agent_specs
+    from services.runtime.ai.spec_generator import generate_skill_specs
     analysis = {
         "domain_detected": "finance", "confidence": 0.9,
         "data_sources": [{"name": "cqt_files", "type": "file", "description": "CQT"}],
@@ -335,12 +335,12 @@ def _spec_for(agent_id: str) -> dict:
             "mode": "concat", "expected_parts": 2, "dedupe_key": ["txn_id"],
             "dedupe_strategy": "keep_first"}}],
     }
-    proposal = {"agents": [{"id": agent_id, "name": "An Khoa", "archetype": "transform"}]}
-    return generate_agent_specs(analysis, proposal, mock=True)["data"]["agent_specs"][0]
+    proposal = {"skills": [{"id": skill_id, "name": "An Khoa", "skill_type": "transform"}]}
+    return generate_skill_specs(analysis, proposal, mock=True)["data"]["skill_specs"][0]
 
 
 class TestActivatePersistsRunnableDefinition:
-    """When the session carries agent_specs, the store path must persist a RUNNABLE
+    """When the session carries skill_specs, the store path must persist a RUNNABLE
     WorkflowDefinition (parse_workflow succeeds, ai_generated steps) — not the raw
     graph that used to be persisted (and was not runnable)."""
 
@@ -355,7 +355,7 @@ class TestActivatePersistsRunnableDefinition:
         class _SessStore:
             def get(self, sid):
                 return {"analysis": {"process_name": "Đối soát", "domain_detected": "finance"},
-                        "agent_specs": [spec]}
+                        "skill_specs": [spec]}
 
         monkeypatch.setattr(
             "services.api.teams_session_store.get_teams_session_store",
@@ -376,12 +376,12 @@ class TestActivatePersistsRunnableDefinition:
         assert wf_defn == ver_defn
         wf = parse_workflow(wf_defn)
         assert wf.steps[0].type == "ai_generated"
-        assert wf.steps[0].config["agent_spec"]["agent_id"] == "an_khoa"
+        assert wf.steps[0].config["skill_spec"]["skill_id"] == "an_khoa"
         # graph keys preserved for display
         assert wf_defn["nodes"] == graph["nodes"]
 
     def test_no_specs_returns_not_runnable_and_does_not_persist(self, monkeypatch):
-        """R-2 (AC-2.1): a session with NO agent_specs compiles to the bare graph,
+        """R-2 (AC-2.1): a session with NO skill_specs compiles to the bare graph,
         which has no executable steps → a silent fake-success on run. The activate
         gate now REFUSES it loudly (NOT_RUNNABLE) and persists NOTHING — replacing
         the old behaviour where the stepless graph was persisted and later no-op'd."""
@@ -389,7 +389,7 @@ class TestActivatePersistsRunnableDefinition:
 
         class _SessStore:
             def get(self, sid):
-                return {"analysis": {}, "agent_specs": None}
+                return {"analysis": {}, "skill_specs": None}
 
         monkeypatch.setattr(
             "services.api.teams_session_store.get_teams_session_store",
@@ -420,7 +420,7 @@ class TestActivatePersistsRunnableDefinition:
         # binds a real bool) is orthogonal to spec presence.
         class _SessStore:
             def get(self, sid):
-                return {"analysis": {}, "agent_specs": _default_session_specs()}
+                return {"analysis": {}, "skill_specs": _default_session_specs()}
 
         monkeypatch.setattr(
             "services.api.teams_session_store.get_teams_session_store",
@@ -445,7 +445,7 @@ class TestActivatePersistsRunnableDefinition:
 
         class _SessStore:
             def get(self, sid):
-                return {"analysis": {}, "agent_specs": [spec]}
+                return {"analysis": {}, "skill_specs": [spec]}
 
         monkeypatch.setattr(
             "services.api.teams_session_store.get_teams_session_store",
@@ -464,7 +464,7 @@ class TestActivatePersistsRunnableDefinition:
 
 class TestNeedsSpecGate:
     """An editor-added node carries data.needs_spec=true but no executable
-    agent_spec. build_workflow_definition would compile it to a SILENT noop, so
+    skill_spec. build_workflow_definition would compile it to a SILENT noop, so
     activation must BLOCK (NEEDS_SPEC) at the activate path — the FE warning alone
     can't cover a resumed session or a direct API activate. The gate clears the
     moment a matching spec exists."""
@@ -484,7 +484,7 @@ class TestNeedsSpecGate:
 
         class _SessStore:
             def get(self, sid):
-                return {"analysis": {}, "agent_specs": None}
+                return {"analysis": {}, "skill_specs": None}
 
         monkeypatch.setattr(
             "services.api.teams_session_store.get_teams_session_store",
@@ -501,13 +501,13 @@ class TestNeedsSpecGate:
     def test_needs_spec_clears_once_spec_exists(self, monkeypatch):
         from services.runtime.ai import activate_flow
 
-        # A spec whose agent_id matches the flagged node id → the gate clears even
+        # A spec whose skill_id matches the flagged node id → the gate clears even
         # though the needs_spec flag still lingers on the node.
         spec = _spec_for("b")
 
         class _SessStore:
             def get(self, sid):
-                return {"analysis": {}, "agent_specs": [spec]}
+                return {"analysis": {}, "skill_specs": [spec]}
 
         monkeypatch.setattr(
             "services.api.teams_session_store.get_teams_session_store",
@@ -549,7 +549,7 @@ class TestDomainOverride:
                 return {
                     "analysis": {"domain_detected": "finance"},
                     "domain_override": "hr",
-                    "agent_specs": _default_session_specs(),
+                    "skill_specs": _default_session_specs(),
                 }
 
         monkeypatch.setattr(
@@ -570,7 +570,7 @@ class TestDomainOverride:
         class _SessStore:
             def get(self, sid):
                 return {"analysis": {"domain_detected": "finance"},
-                        "agent_specs": _default_session_specs()}
+                        "skill_specs": _default_session_specs()}
 
         monkeypatch.setattr(
             "services.api.teams_session_store.get_teams_session_store",
@@ -588,8 +588,8 @@ class TestTemporalScheduleIntegration:
     """Tests for Temporal schedule creation in activate_flow."""
 
     def test_no_temporal_env_returns_none(self, monkeypatch):
-        """When AGENTOPS_TEMPORAL_HOST is unset, temporal_schedule_id is None."""
-        monkeypatch.delenv("AGENTOPS_TEMPORAL_HOST", raising=False)
+        """When AGENTOS_TEMPORAL_HOST is unset, temporal_schedule_id is None."""
+        monkeypatch.delenv("AGENTOS_TEMPORAL_HOST", raising=False)
         from services.runtime.ai.activate_flow import activate_workflow
         r = activate_workflow("s1", _valid_graph(), "daily at 9:00", ["dept"], [], "user1", tenant_id="t1", store=_RecordingStore())
         assert r["ok"] is True
@@ -597,7 +597,7 @@ class TestTemporalScheduleIntegration:
 
     def test_temporal_connection_error_graceful(self, monkeypatch):
         """When Temporal host is set but unreachable, still returns ok=True."""
-        monkeypatch.setenv("AGENTOPS_TEMPORAL_HOST", "localhost:17233")
+        monkeypatch.setenv("AGENTOS_TEMPORAL_HOST", "localhost:17233")
         from services.runtime.ai.activate_flow import activate_workflow
         with patch("services.runtime.ai.activate_flow._create_temporal_schedule") as mock_sched:
             mock_sched.return_value = None  # simulate failure
@@ -607,7 +607,7 @@ class TestTemporalScheduleIntegration:
 
     def test_temporal_success_returns_schedule_id(self, monkeypatch):
         """When Temporal schedule creation succeeds, schedule_id is returned."""
-        monkeypatch.setenv("AGENTOPS_TEMPORAL_HOST", "localhost:7233")
+        monkeypatch.setenv("AGENTOS_TEMPORAL_HOST", "localhost:7233")
         from services.runtime.ai.activate_flow import activate_workflow
         with patch("services.runtime.ai.activate_flow._create_temporal_schedule") as mock_sched:
             mock_sched.return_value = "sched_wf_abc123"
@@ -638,18 +638,18 @@ class TestGetActivatedWorkflow:
     def test_reads_via_store_and_maps_shape(self):
         from services.runtime.ai.activate_flow import get_activated_workflow
         store = _ReadStore({
-            "id": "wf_x", "status": "active",
+            "id": "wf_x", "status": "published",
             "definition_json": {"nodes": [], "edges": []},  # JSONB → already parsed
             "owner_role": "user1", "domain": "finance",
         })
         r = get_activated_workflow("wf_x", store=store)
         assert r == {
-            "workflow_id": "wf_x", "status": "active",
+            "workflow_id": "wf_x", "status": "published",
             "graph": {"nodes": [], "edges": []},
             "supervisor": "user1", "domain": "finance",
         }
         # query filters on active status and binds the id
-        assert "status = 'active'" in store.calls[0][0]
+        assert "status = 'published'" in store.calls[0][0]
         assert store.calls[0][1] == ("wf_x",)
 
     def test_parses_json_text_from_sqlite_store(self):

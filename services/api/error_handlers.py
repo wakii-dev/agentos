@@ -20,7 +20,7 @@ from .errors import AppException
 logger = logging.getLogger(__name__)
 
 API_ERROR_CONTRACT_TOTAL = Counter(
-    "agentops_api_error_contract_total",
+    "agentos_api_error_contract_total",
     "API errors by stable, low-cardinality contract attributes.",
     ("code", "category", "status", "route", "source"),
 )

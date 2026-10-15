@@ -226,7 +226,7 @@ def test_step_auth_reports_quota_rather_than_retrying(tmp_path):
     result = steps.step_auth(_ctx(tmp_path, transport=ingress.transport))
     assert result.status == steps.FAIL
     assert "HTTP 429" in result.reason
-    assert "AGENTOPS_QUOTA_ENABLED=0" in result.reason
+    assert "AGENTOS_QUOTA_ENABLED=0" in result.reason
 
 
 def test_step_auth_fails_on_bad_credentials(tmp_path):
@@ -527,7 +527,7 @@ def test_main_quota_failure_tells_the_operator_what_to_do(monkeypatch, tmp_path)
         (out / "summary.json").read_text(encoding="utf-8"))["steps"]}["auth"]
     assert "HTTP 429" in reason
     assert "quota-exempt user" in reason
-    assert "AGENTOPS_QUOTA_USER_RPM" in reason
+    assert "AGENTOS_QUOTA_USER_RPM" in reason
     assert "never retries" in reason
 
 

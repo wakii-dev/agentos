@@ -1,7 +1,7 @@
-"""Hardened sandboxed expression engine (agent-fidelity spec, R-04).
+"""Hardened sandboxed expression engine (skill-fidelity spec, R-04).
 
 The single approved path for evaluating *untrusted* expressions authored by the
-LLM or by a human editing an agent spec — operation parameters, step guards,
+LLM or by a human editing a skill spec — operation parameters, step guards,
 derived fields, and acceptance-criteria predicates. It replaces the raw
 ``eval(safe_expr, {"__builtins__": {}}, ns)`` in ``executor.py`` (see
 ``_eval_guard``), which is brittle and not a real sandbox.
@@ -26,7 +26,7 @@ On top of that, this module:
 - normalises every failure into a small, typed exception hierarchy so callers
   can distinguish *syntax* vs *security* vs *resource-limit* errors.
 
-Determinism note: code that runs as part of an agent step must be reproducible
+Determinism note: code that runs as part of a skill step must be reproducible
 (the spec requires no wall-clock / no randomness). This engine therefore exposes
 no time/random helpers; supply any "now" value via the evaluation context.
 """
@@ -742,7 +742,7 @@ EXPRESSION_LANGUAGE_ARTIFACT = language_artifact(
             "comprehension_length": simpleeval.MAX_COMPREHENSION_LENGTH},
 )
 
-#: JSON-literal aliases. Agent specs are authored as JSON and predicates are
+#: JSON-literal aliases. Skill specs are authored as JSON and predicates are
 #: written by an LLM / human against that JSON, so they use the JSON spelling of
 #: the constants (``null``/``true``/``false``) — e.g. ``expr: txn_id == null``
 #: in the An Khoa fixture. These are *constants*, not names the caller can

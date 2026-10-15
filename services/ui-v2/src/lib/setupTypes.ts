@@ -124,7 +124,7 @@ export interface DeriveResponse {
   columns: DeriveColumn[];
   readiness: DeriveReadiness;
   verify: DeriveVerify;
-  /** 3.3 build-from-columns: đội đã persist (current_graph/agent_specs) để activate bước 4. */
+  /** 3.3 build-from-columns: đội đã persist (current_graph/skill_specs) để activate bước 4. */
   team?: { persisted?: boolean } & Record<string, unknown>;
 }
 

@@ -1,4 +1,4 @@
-"""Dataset activity archetypes compile to real runtime activity steps."""
+"""Dataset activity skill_types compile to real runtime activity steps."""
 from __future__ import annotations
 
 
@@ -85,8 +85,8 @@ def test_dataset_source_frame_wires_to_downstream_spec_contract():
             "dataset_ref": {"mode": "catalog", "dataset_id": "t:p:id"}, "period": "mtd"}}},
         {"id": "sum", "type": "transform", "data": {"stepType": "transform"}},
     ], "edges": [{"source": "read", "target": "sum"}]}
-    aggregate = {"agent_id": "sum", "archetype": "transform",
-                 "inputs": [{"name": "frame", "type": "table", "source": "agent"}],
+    aggregate = {"skill_id": "sum", "skill_type": "transform",
+                 "inputs": [{"name": "frame", "type": "table", "source": "skill"}],
                  "outputs": [{"name": "totals", "type": "table"}],
                  "operations": [{"id": "agg", "kind": "aggregate", "input_ref": "frame",
                                   "params": {"group_by": ["merchant"], "aggregations": {"amount": "sum"}}}]}
@@ -108,7 +108,7 @@ def test_dataset_sink_rows_auto_wire_from_sole_dependency_output():
         {"id": "store", "type": "dataset_sink", "data": {
             "stepType": "dataset_sink", "config": {"portal": "portal", "natural_key": ["id"]}}},
     ], "edges": [{"source": "prepare", "target": "store"}]}
-    producer = {"agent_id": "prepare", "archetype": "transform", "inputs": [],
+    producer = {"skill_id": "prepare", "skill_type": "transform", "inputs": [],
                 "outputs": [{"name": "prepared_rows", "type": "table"}],
                 "operations": [{"id": "derive", "kind": "derive_column",
                                 "params": {"derivations": []}}]}
@@ -145,7 +145,7 @@ def test_dataset_sink_rejects_ambiguous_multi_output_predecessor():
         {"id": "producer", "type": "transform", "data": {"stepType": "transform"}},
         {"id": "store", "type": "dataset_sink", "data": {"stepType": "dataset_sink", "config": {}}},
     ], "edges": [{"source": "producer", "target": "store"}]}
-    producer = {"agent_id": "producer", "inputs": [],
+    producer = {"skill_id": "producer", "inputs": [],
                 "outputs": [{"name": "left"}, {"name": "right"}],
                 "operations": [{"id": "op", "kind": "transform", "params": {"rules": []}}]}
     with pytest.raises(ValueError, match="cannot deterministically wire 'rows'"):

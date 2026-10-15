@@ -176,7 +176,7 @@ class TestSemanticRecall:
         provider = get_embedding_provider()
         assert not isinstance(provider, MockEmbeddingProvider), (
             "requires_embedding_model test ran with the mock backend; "
-            "set AGENTOPS_EMBEDDING_BACKEND=local with sentence-transformers installed"
+            "set AGENTOS_EMBEDDING_BACKEND=local with sentence-transformers installed"
         )
 
     @pytest.mark.parametrize("domain", ["finance", "tax"])

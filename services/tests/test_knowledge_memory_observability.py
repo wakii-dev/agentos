@@ -8,7 +8,7 @@ Asserts the three properties the R-10 guardrail promises:
    the FastAPI ``/metrics`` endpoint (prometheus-fastapi-instrumentator over the
    default ``REGISTRY``) surfaces them with no extra wiring.
 3. **Bounded cardinality** — labels are exactly the low-cardinality keys
-   (op/kind/backend/path/reason), NEVER tenant/agent/run_id/query text (which
+   (op/kind/backend/path/reason), NEVER tenant/worker/run_id/query text (which
    would explode the series count and risk leaking PII into label values).
 
 Runs on a REAL PostgreSQL connection (the ``pg_conn`` fixture over the migrated
@@ -28,7 +28,7 @@ from services.runtime.memory.typed_store import TypedMemoryStore
 @pytest.fixture
 def mem_conn(pg_conn):
     """Real psycopg connection on the migrated ``pg_store`` DB — the
-    ``agent_episodic`` / ``agent_semantic`` / ``agent_procedural`` tables are
+    ``worker_episodic`` / ``worker_semantic`` / ``worker_procedural`` tables are
     already present from the production migration."""
     return pg_conn
 
@@ -43,37 +43,37 @@ def _count(name: str, labels: dict[str, str]) -> float:
 
 class TestMemoryInstrumented:
     def test_remember_episode_records_latency_sample(self, mem_conn):
-        before = _count("agentops_memory_seconds_count",
+        before = _count("agentos_memory_seconds_count",
                         {"op": "remember_episode", "kind": "episodic"})
         store = TypedMemoryStore(mem_conn, "tenant_a")
-        store.remember_episode("agent_x", "agent.action", {"note": "hello"})
-        after = _count("agentops_memory_seconds_count",
+        store.remember_episode("worker_x", "worker.action", {"note": "hello"})
+        after = _count("agentos_memory_seconds_count",
                        {"op": "remember_episode", "kind": "episodic"})
         assert after == before + 1
 
     def test_error_counter_increments_and_reraises(self):
-        before = _count("agentops_memory_errors_total",
+        before = _count("agentos_memory_errors_total",
                         {"op": "remember_episode", "kind": "episodic"})
         with pytest.raises(RuntimeError, match="boom"):
             with mmetrics.measure_memory("remember_episode", "episodic"):
                 raise RuntimeError("boom")
-        after = _count("agentops_memory_errors_total",
+        after = _count("agentos_memory_errors_total",
                        {"op": "remember_episode", "kind": "episodic"})
         assert after == before + 1  # counted, and the exception propagated
 
     def test_eviction_counter_records_lru(self):
-        before = _count("agentops_memory_evictions_total",
+        before = _count("agentos_memory_evictions_total",
                         {"kind": "episodic", "reason": "lru"})
         mmetrics.record_evictions("episodic", "lru", 3)
-        after = _count("agentops_memory_evictions_total",
+        after = _count("agentos_memory_evictions_total",
                        {"kind": "episodic", "reason": "lru"})
         assert after == before + 3
 
     def test_zero_eviction_is_noop(self):
-        before = _count("agentops_memory_evictions_total",
+        before = _count("agentos_memory_evictions_total",
                         {"kind": "semantic", "reason": "ttl"})
         mmetrics.record_evictions("semantic", "ttl", 0)
-        after = _count("agentops_memory_evictions_total",
+        after = _count("agentos_memory_evictions_total",
                        {"kind": "semantic", "reason": "ttl"})
         assert after == before  # count==0 must not create/inc a series
 
@@ -82,32 +82,32 @@ class TestMemoryInstrumented:
 
 class TestKnowledgeInstrumented:
     def test_embedding_latency_sample(self):
-        before = _count("agentops_embedding_seconds_count", {"backend": "mock"})
+        before = _count("agentos_embedding_seconds_count", {"backend": "mock"})
         with kmetrics.measure_embedding(backend="mock"):
             pass
-        after = _count("agentops_embedding_seconds_count", {"backend": "mock"})
+        after = _count("agentos_embedding_seconds_count", {"backend": "mock"})
         assert after == before + 1
 
     def test_retrieval_latency_sample_per_path(self):
-        before = _count("agentops_retrieval_seconds_count", {"path": "brute_force"})
+        before = _count("agentos_retrieval_seconds_count", {"path": "brute_force"})
         with kmetrics.measure_retrieval(path="brute_force"):
             pass
-        after = _count("agentops_retrieval_seconds_count", {"path": "brute_force"})
+        after = _count("agentos_retrieval_seconds_count", {"path": "brute_force"})
         assert after == before + 1
 
     def test_retrieval_error_counter_reraises(self):
-        before = _count("agentops_retrieval_errors_total", {"path": "pgvector"})
+        before = _count("agentos_retrieval_errors_total", {"path": "pgvector"})
         with pytest.raises(ValueError):
             with kmetrics.measure_retrieval(path="pgvector"):
                 raise ValueError("db down")
-        after = _count("agentops_retrieval_errors_total", {"path": "pgvector"})
+        after = _count("agentos_retrieval_errors_total", {"path": "pgvector"})
         assert after == before + 1
 
 
-# ── 3. Bounded cardinality: labels must NEVER include tenant/agent/run/query ──
+# ── 3. Bounded cardinality: labels must NEVER include tenant/worker/run/query ──
 
 class TestBoundedCardinality:
-    _FORBIDDEN = {"tenant", "tenant_id", "agent", "agent_id", "run", "run_id",
+    _FORBIDDEN = {"tenant", "tenant_id", "worker", "worker_id", "run", "run_id",
                   "query", "text", "key"}
 
     @pytest.mark.parametrize("metric, expected", [
@@ -135,8 +135,8 @@ class TestExposedOnDefaultRegistry:
         names = {m.name for m in REGISTRY.collect()}
         # prometheus_client strips the _total/_seconds suffix in the family name.
         for family in (
-            "agentops_memory_seconds", "agentops_memory_errors",
-            "agentops_memory_evictions", "agentops_embedding_seconds",
-            "agentops_retrieval_seconds",
+            "agentos_memory_seconds", "agentos_memory_errors",
+            "agentos_memory_evictions", "agentos_embedding_seconds",
+            "agentos_retrieval_seconds",
         ):
             assert family in names, f"{family} not exposed on default registry"

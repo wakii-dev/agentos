@@ -119,7 +119,7 @@ kind load docker-image agentops-ui-v2:dev  --name "$CLUSTER_NAME"
 
 # 10. App helm installs
 say "Install agentops apps"
-# The app charts ship `secrets.AGENTOPS_DB_URL: REPLACE-ME-DB-URL` as a deliberate
+# The app charts ship `secrets.AGENTOS_DB_URL: REPLACE-ME-DB-URL` as a deliberate
 # placeholder, and since 2026-07-27 (TD-0133) rendering it FAILS the chart: the Secret is
 # listed after the ConfigMap in envFrom, so the placeholder would win and the pods would
 # report Ready while every /teams/* request 500s. This bootstrap installs the local
@@ -132,7 +132,7 @@ chart_secret_args() {  # $1 = chart dir name → sets CHART_SECRET_ARGS
   if [ -f "$secret_file" ]; then
     CHART_SECRET_ARGS=(-f "$secret_file")
   else
-    CHART_SECRET_ARGS=(--set-string "secrets.AGENTOPS_DB_URL=$LOCAL_DB_URL")
+    CHART_SECRET_ARGS=(--set-string "secrets.AGENTOS_DB_URL=$LOCAL_DB_URL")
   fi
 }
 chart_secret_args agentops-api

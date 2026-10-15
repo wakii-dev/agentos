@@ -45,7 +45,7 @@ chmod +x ci_remediation.sh
 # 2. Review the "LEGACY" entries in the output. If correct, apply for real:
 APPLY=1 ./ci_remediation.sh         # terminate + delete + restart worker + verify
 
-# If the namespace differs from the default (ho-agentops):
+# If the namespace differs from the default (ho-agentos):
 NS=<your-namespace> APPLY=1 ./ci_remediation.sh
 ```
 
@@ -53,9 +53,9 @@ NS=<your-namespace> APPLY=1 ./ci_remediation.sh
 
 | Var | Default | Meaning |
 |-----|---------|---------|
-| `NS` | `ho-agentops` | app namespace |
-| `API_DEPLOY` | `agentops-api` | deployment used for migrate + verify |
-| `WORKER_DEPLOY` | `agentops-worker` | deployment that runs the cleanup + gets restarted |
+| `NS` | `ho-agentos` | app namespace |
+| `API_DEPLOY` | `agentos-api` | deployment used for migrate + verify |
+| `WORKER_DEPLOY` | `agentos-worker` | deployment that runs the cleanup + gets restarted |
 | `APPLY` | `0` | `0` = dry-run cleanup only · `1` = apply + restart |
 
 The Temporal host + namespace are resolved inside the pod via the app config

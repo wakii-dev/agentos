@@ -21,13 +21,13 @@ from prometheus_client import Counter, Histogram
 # One histogram + one error counter, labelled only by the pipeline stage name
 # (a fixed, small set: automation_rate, escalation_rate, cycle_time, …).
 VALUE_COMPUTE_LATENCY = Histogram(
-    "agentops_value_compute_seconds",
+    "agentos_value_compute_seconds",
     "Latency of a value-metrics compute stage",
     ["stage"],
     buckets=[0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5],
 )
 VALUE_COMPUTE_ERRORS = Counter(
-    "agentops_value_compute_errors_total",
+    "agentos_value_compute_errors_total",
     "Errors raised while computing a value-metrics stage",
     ["stage"],
 )
@@ -38,28 +38,28 @@ VALUE_COMPUTE_ERRORS = Counter(
 # terminal states; the value pipeline reads aggregates from the DB, so these are
 # the *live* operational signal complementing the durable snapshots.
 RUNS_TOTAL = Counter(
-    "agentops_runs_total",
+    "agentos_runs_total",
     "Runs reaching a terminal state",
     ["status", "tenant", "workflow"],
 )
 RUN_DURATION = Histogram(
-    "agentops_run_duration_seconds",
+    "agentos_run_duration_seconds",
     "Completed-run wall-clock duration",
     ["tenant", "workflow"],
     buckets=[1, 5, 15, 30, 60, 120, 300, 600, 1800, 3600],
 )
 APPROVALS_TOTAL = Counter(
-    "agentops_approvals_total",
+    "agentos_approvals_total",
     "Approval decisions recorded",
     ["decision", "tenant", "workflow"],
 )
 STEP_AUTO_TOTAL = Counter(
-    "agentops_step_auto_total",
+    "agentos_step_auto_total",
     "Decision steps that auto-completed (no human gate)",
     ["tenant", "workflow"],
 )
 STEP_GATED_TOTAL = Counter(
-    "agentops_step_gated_total",
+    "agentos_step_gated_total",
     "Decision steps that were human-gated (approval or escalate/deny)",
     ["tenant", "workflow"],
 )

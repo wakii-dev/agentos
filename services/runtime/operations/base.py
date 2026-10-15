@@ -1,6 +1,6 @@
-"""Operation contract + registry (agent-fidelity spec, R-03).
+"""Operation contract + registry (skill-fidelity spec, R-03).
 
-An *operation* is one parameterized, deterministic step inside an agent spec
+An *operation* is one parameterized, deterministic step inside a worker spec
 (``merge`` / ``transform`` / ``reconcile`` / ``detect`` / ``report`` / ``fetch``).
 The interpreter (``services/runtime/specs/interpreter.py``) resolves each
 operation's ``input_ref`` to a concrete table (or tables), then dispatches to the
@@ -42,20 +42,20 @@ OpOutput = Any  # pd.DataFrame | ReportArtifact
 
 
 class SessionNotBoundError(OperationError):
-    """A browser-recording / live fetch op has NO login session bound to its agent.
+    """A browser-recording / live fetch op has NO login session bound to its worker.
 
     DETERMINISTIC and fail-closed: no retry can conjure a missing run-start binding —
-    the user must bind / re-authenticate a session for the agent. Subclassing
+    the user must bind / re-authenticate a session for the worker. Subclassing
     ``OperationError`` makes ``_is_deterministic_spec_error`` (workflow.py) mark it
     ``non_retryable``, so the run fails in SECONDS instead of retry-storming for many
     minutes (the "run sat in 'Đang chạy' for 30+ min then failed" bug). Carries
-    ``agent_id`` + ``recording_id`` so the failed-run UI can offer a targeted
+    ``worker_id`` + ``recording_id`` so the failed-run UI can offer a targeted
     "create + bind a login session for THIS step" call-to-action.
     """
 
     def __init__(self, message: str, *, op_id: str | None = None,
-                 agent_id: str | None = None, recording_id: str | None = None) -> None:
-        self.agent_id = agent_id
+                 worker_id: str | None = None, recording_id: str | None = None) -> None:
+        self.worker_id = worker_id
         self.recording_id = recording_id
         super().__init__(message, op_id=op_id, kind="fetch")
 

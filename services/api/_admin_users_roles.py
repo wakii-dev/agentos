@@ -1,11 +1,11 @@
 """Namespace-aware app-role read/write for the admin-users feature.
 
-AgentOps app roles (``auth.VALID_ROLES``) live in DIFFERENT Keycloak namespaces
+AgentOS app roles (``auth.VALID_ROLES``) live in DIFFERENT Keycloak namespaces
 depending on how the realm is modelled:
 
-  * dedicated realm (local ``ho-agentops``) → **REALM roles**.
+  * dedicated realm (local ``ho-agentos``) → **REALM roles**.
   * shared realm (``ain-dev`` / ``ain-prod``) → **CLIENT roles on the audience
-    client** (``agentops-api``). App roles are client-scoped there so they don't
+    client** (``agentos-api``). App roles are client-scoped there so they don't
     collide with other apps sharing the realm (see
     ``infra/keycloak/provision_ain_realm.py``).
 
@@ -18,7 +18,7 @@ roles (the ``ain-*`` migration class of bug: TD-0010 / login role-extraction).
 
 Resilience: when the audience client / its roles can't be resolved (the admin
 service-account lacks ``view-clients``, or a dedicated-realm deployment), we fall
-back to realm-only — preserving the ``ho-agentops`` behaviour rather than failing.
+back to realm-only — preserving the ``ho-agentos`` behaviour rather than failing.
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ class AppRoleNamespaces:
 
 def resolve_namespaces(client) -> AppRoleNamespaces:
     """Resolve the audience client's uuid + the subset of its client roles that are
-    AgentOps app roles. Fail-safe to realm-only (client_uuid=None) on any error."""
+    AgentOS app roles. Fail-safe to realm-only (client_uuid=None) on any error."""
     try:
         cuid = client.get_client_uuid(KEYCLOAK_AUDIENCE)
         if not cuid:

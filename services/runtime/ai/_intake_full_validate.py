@@ -46,7 +46,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-logger = logging.getLogger("agentops.runtime.intake_full_validate")
+logger = logging.getLogger("agentos.runtime.intake_full_validate")
 
 # Literal constants, not env reads (config guardrail): the engine runs on in-memory frames.
 _OUTPUT_PREVIEW_ROWS = 10          # §k.1: show ≤10 REAL output rows on a pass

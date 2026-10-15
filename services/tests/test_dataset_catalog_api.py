@@ -42,7 +42,7 @@ def test_catalog_is_permission_and_tenant_scoped(monkeypatch):
     monkeypatch.setattr(routes_dataset, "_get_store", lambda: store)
     client = TestClient(app)
 
-    response = client.get("/v1/datasets/catalog", headers=_headers("finance.lead"))
+    response = client.get("/datasets/catalog", headers=_headers("finance.lead"))
 
     assert response.status_code == 200
     assert response.json() == {"datasets": [{
@@ -59,7 +59,7 @@ def test_platform_admin_has_no_default_raw_dataset_access(monkeypatch):
     store = _CatalogStore()
     monkeypatch.setattr(routes_dataset, "_get_store", lambda: store)
     response = TestClient(app).get(
-        "/v1/datasets/catalog", headers=_headers("admin.platform"),
+        "/datasets/catalog", headers=_headers("admin.platform"),
     )
     assert response.status_code == 403
     assert store.query is None

@@ -6,9 +6,9 @@ CLI
 ---
 ::
 
-    AGENTOPS_DB_URL=postgresql://... \\
+    AGENTOS_DB_URL=postgresql://... \\
         python -m services.runtime.migrations_phase4c
-    AGENTOPS_DB_URL=... \\
+    AGENTOS_DB_URL=... \\
         python -m services.runtime.migrations_phase4c --down
 
 Both paths are idempotent.
@@ -20,7 +20,7 @@ import pathlib
 import sys
 from typing import Any
 
-from services.runtime.agents.db import connect
+from services.runtime.workers.db import connect
 
 SQL_DIR = pathlib.Path(__file__).parent / "migrations" / "phase4"
 
@@ -98,7 +98,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--down", action="store_true",
                    help="Roll back instead of applying.")
     p.add_argument("--url", default=None,
-                   help="Override AGENTOPS_DB_URL for this invocation.")
+                   help="Override AGENTOS_DB_URL for this invocation.")
     return p.parse_args(argv)
 
 
@@ -117,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         try:
             conn.close()
-        except Exception:
+        except Exception:  # noqa: BLE001 - best-effort close; the CLI process is exiting
             pass
     return 0
 

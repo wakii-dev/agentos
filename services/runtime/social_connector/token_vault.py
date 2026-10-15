@@ -64,7 +64,7 @@ def load_token(
     actor: str | None = None,
     roles: list[str] | None = None,
     caller_kind: str = "service",
-    caller_agent_id: str | None = None,
+    caller_worker_id: str | None = None,
     is_admin: bool = False,
 ) -> str | None:
     """Read + decrypt a social page token from the vault, or ``None`` if absent.
@@ -81,7 +81,7 @@ def load_token(
         roles=roles,
         tenant_id=tenant_id,
         caller_kind=caller_kind,
-        caller_agent_id=caller_agent_id,
+        caller_worker_id=caller_worker_id,
         is_admin=is_admin,
     )
     if not blob:

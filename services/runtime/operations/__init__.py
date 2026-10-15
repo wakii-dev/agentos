@@ -1,4 +1,4 @@
-"""Operation registry (agent-fidelity spec, R-03).
+"""Operation registry (skill-fidelity spec, R-03).
 
 Importing this package registers all first-class operation kinds. The interpreter
 dispatches by ``kind`` via :func:`get`, fail-closed on unknown kinds (never falls

@@ -19,7 +19,7 @@ from services.api.authz_evaluator import (
 )
 from services.api.legacy_role_map import LEGACY_ROLE_MAP, virtual_assignments
 from services.api.permissions import PERMISSIONS
-from services.api.role_archetypes import GLOBAL_ROLES, ROLE_ARCHETYPES
+from services.api.role_skill_types import GLOBAL_ROLES, ROLE_SKILL_TYPES
 from services.runtime import rbac_permissions_store, user_domain_assignments_store
 
 
@@ -79,9 +79,9 @@ def test_no_tenant_token_never_mismatches():
 
 
 def test_service_principal_mirrors_legacy():
-    svc = Principal(username="agentops-runtime", email="", name="",
+    svc = Principal(username="agentos-runtime", email="", name="",
                     roles=["finance.tax_lead"], groups=[], kind="service",
-                    agent_id="agent_x", tenant_id=None)
+                    worker_id="worker_x", tenant_id=None)
     for key in PERMISSIONS:
         d = authorize(svc, key)
         assert not d.shadow_mismatch
@@ -140,7 +140,7 @@ def test_domain_ctx_scopes_the_check():
 
 
 def test_admin_only_permission_denies_assignments():
-    """Admin-floor permissions derive zero archetypes — only platform.admin
+    """Admin-floor permissions derive zero skill_types — only platform.admin
     passes the parameterized model, regardless of assignments."""
     p = _human([], username="u.lead")
     user_domain_assignments_store.add_assignment(
@@ -189,9 +189,9 @@ def test_legacy_map_covers_valid_roles():
     assert unmapped == []
 
 
-def test_legacy_map_speaks_only_known_archetypes():
-    for role, (domain, archetype) in LEGACY_ROLE_MAP.items():
-        assert archetype in ROLE_ARCHETYPES, role
+def test_legacy_map_speaks_only_known_skill_types():
+    for role, (domain, skill_type) in LEGACY_ROLE_MAP.items():
+        assert skill_type in ROLE_SKILL_TYPES, role
         assert domain
 
 
@@ -209,7 +209,7 @@ def test_virtual_assignments_translation():
 def test_assignment_store_crud_idempotent():
     row = user_domain_assignments_store.add_assignment(
         "u.crud", "fptshop", "Finance", "LEAD", created_by="admin.x")
-    assert (row["domain_id"], row["archetype"]) == ("finance", "lead")  # normalized
+    assert (row["domain_id"], row["skill_type"]) == ("finance", "lead")  # normalized
     again = user_domain_assignments_store.add_assignment(
         "u.crud", "fptshop", "finance", "lead", created_by="someone.else")
     assert again["created_by"] == "admin.x"  # first writer wins (idempotent)
@@ -222,7 +222,7 @@ def test_assignment_store_crud_idempotent():
     assert user_domain_assignments_store.assigned_pairs("u.crud", "fptshop") == set()
 
 
-def test_assignment_store_rejects_unknown_archetype():
+def test_assignment_store_rejects_unknown_skill_type():
     with pytest.raises(user_domain_assignments_store.AssignmentValidationError):
         user_domain_assignments_store.add_assignment(
             "u.bad", "fptshop", "finance", "tax_lead", created_by="t")
@@ -239,5 +239,5 @@ def test_assignment_store_list_for_domain():
     user_domain_assignments_store.add_assignment(
         "u.c", "long_chau", "finance", "lead", created_by="t")
     rows = user_domain_assignments_store.list_for_domain("fptshop", "finance")
-    assert {(r["username"], r["archetype"]) for r in rows} == {
+    assert {(r["username"], r["skill_type"]) for r in rows} == {
         ("u.a", "lead"), ("u.b", "auditor")}

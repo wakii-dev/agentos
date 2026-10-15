@@ -1,6 +1,6 @@
 """Usecase 5 — Web-export competitor price watch (record → fetch → replay).
 
-A self-contained, deterministic real-life usecase: a TEAM of 12 agents pulls a
+A self-contained, deterministic real-life usecase: a TEAM of 12 skills pulls a
 competitor price table via a RECORDED browser session (replayed deterministically
 — see below), parses the raw portal export (string prices, the portal's own column
 names, a missing stock cell, a blank export-footer row, a double-listed flash-sale
@@ -11,7 +11,7 @@ scores each category, and REPORTS. The whole team runs end-to-end through the
 in-process Executor (NO LLM, NO web, NO Anthropic key) and the golden asserts the
 FINAL report values are correct.
 
-SINGLE SOURCE OF TRUTH (AC-4): the team's ``AGENT_SPECS`` + ``GRAPH`` are defined
+SINGLE SOURCE OF TRUTH (AC-4): the team's ``SKILL_SPECS`` + ``GRAPH`` are defined
 ONCE in the runtime module ``services.runtime.ai.builtin_usecase5_team`` (so the
 LIVE system can seed the very same team as an activatable workflow — see
 ``builtin_usecase_teams.seed_usecase_teams``) and are RE-EXPORTED here. This golden
@@ -21,7 +21,7 @@ no drift).
 
 THE record → fetch → replay PATH, REPRODUCIBLY
 ----------------------------------------------
-The first agent (``fetch_export``) is a TRUE source (``inputs=[]``) that leads with
+The first skill (``fetch_export``) is a TRUE source (``inputs=[]``) that leads with
 a real ``fetch`` op (``source="recording"``) — exactly the shape a live "replay the
 recorded portal session" pull has. Its bytes are supplied deterministically by an
 embedded snapshot injected through the SAME ``config.fetch["fetch_data"]`` hook the
@@ -50,7 +50,7 @@ pulls), ``transform`` (rename / cast / drop_rows / fill / dedupe / derive),
 
 PIPING CONTRACT (see _harness): a consumer input ``name`` must EQUAL its producer
 output ``name`` (the executor flattens step outputs into ctx.vars by name). Every
-cross-agent name is unique + matched.
+cross-skill name is unique + matched.
 """
 
 from __future__ import annotations
@@ -58,10 +58,10 @@ from __future__ import annotations
 import pandas as pd
 
 from services.runtime.ai.builtin_usecase5_team import (
-    USECASE5_AGENT_SPECS as AGENT_SPECS,
+    USECASE5_SKILL_SPECS as SKILL_SPECS,
     USECASE5_GRAPH as GRAPH,
 )
-from services.runtime.specs.run_agent_spec_exec import records_to_frame
+from services.runtime.specs.run_skill_spec_exec import records_to_frame
 
 from ._harness import UsecaseGolden
 from .usecase5_web_export_data.fixtures import (
@@ -177,18 +177,18 @@ def _assert(outputs: dict) -> None:
 
 GOLDEN = UsecaseGolden(
     id="usecase5_web_export",
-    description="Web-export competitor price watch: 12-agent team replays a recorded "
+    description="Web-export competitor price watch: 12-skill team replays a recorded "
     "portal pull (record→fetch→replay), parses + cleans + dedupes the dirty export, "
     "merges our catalog, derives margin + undercut flags, reconciles vs the prior "
     "snapshot, detects undercuts, aggregates competitive pressure by category, "
     "scores, reports.",
-    agent_specs=AGENT_SPECS,
+    skill_specs=SKILL_SPECS,
     graph=GRAPH,
     inputs={},  # one-click: ALL data arrives via embedded fetch snapshots (no upload)
     assert_fn=_assert,
-    min_agents=12,
+    min_skills=12,
     fetch_snapshots=_fetch_snapshots(),
 )
 
 # Re-exported so callers/tests can keep importing them from this module unchanged.
-__all__ = ["AGENT_SPECS", "GRAPH", "GOLDEN", "UNDERCUT_RATIO"]
+__all__ = ["SKILL_SPECS", "GRAPH", "GOLDEN", "UNDERCUT_RATIO"]

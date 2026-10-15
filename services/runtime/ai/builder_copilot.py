@@ -5,7 +5,7 @@ stub where the critic always returned "Approved" and the draft was a hardcoded
 3-step skeleton.
 
 Pipeline (Planner → Executor → Critic, reusing
-``agents/patterns/planner_executor_critic.py``):
+``skills/patterns/planner_executor_critic.py``):
 
   planner  — gateway.call_tool(DRAFT_TOOL_SCHEMA): turns the user's message +
              conversation history + the last DSL into a runtime ``steps[]`` draft.
@@ -31,14 +31,14 @@ import json
 import logging
 from typing import Any
 
-from ..agents.patterns.planner_executor_critic import PlannerExecutorCritic
+from ..workers.patterns.planner_executor_critic import PlannerExecutorCritic
 from .gateway import call_tool, capture_spec_policy
 from .llm_service import LLMService, LLMUnavailableError
 
-logger = logging.getLogger("agentops.ai.builder_copilot")
+logger = logging.getLogger("agentos.ai.builder_copilot")
 
 #: Step types the copilot may emit — the runtime DSL vocabulary
-#: ``runtime_to_graph`` + the agent-type config schemas consume.
+#: ``runtime_to_graph`` + the skill-type config schemas consume.
 STEP_TYPES = (
     "fetch", "transform", "reconcile", "detect", "report", "notify", "approval", "mapping",
 )

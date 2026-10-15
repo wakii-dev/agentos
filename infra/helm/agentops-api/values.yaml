@@ -3,7 +3,7 @@
 # onto a per-stream Redis pub/sub channel (sse:v1:<tenant>:<stream_id>), so an
 # event published on replica A reaches a subscriber on replica B. The old
 # replicaCount=1 pin (ADR-0005 single-replica invariant) is LIFTED. Requires
-# AGENTOPS_SSE_BUS_MODE=auto|redis + a reachable Redis (see env.REDIS_URL below).
+# AGENTOS_SSE_BUS_MODE=auto|redis + a reachable Redis (see env.REDIS_URL below).
 #
 # Multi-replica scale-out is now LIVE (E2-int, Stage 2): hostNetwork is FALSE +
 # strategy RollingUpdate (see the bottom of this file), and `replicas` is guarded
@@ -23,9 +23,9 @@ ingress:
   className: nginx
   host: agentops.test
 env:
-  AGENTOPS_DATA_DIR: "/tmp/agentops"
-  AGENTOPS_CORS_ALLOWED_ORIGINS: "https://agentops.test"
-  AGENTOPS_DEV_AUTH: "0"
+  AGENTOS_DATA_DIR: "/tmp/agentops"
+  AGENTOS_CORS_ALLOWED_ORIGINS: "https://agentops.test"
+  AGENTOS_DEV_AUTH: "0"
   LLM_MOCK: "0"
   # ── Provider-agnostic LLM tiers (config-only swap; services/api/config_infra.
   #    get_llm_tier_config). Each routing tier resolves to {provider, base_url,
@@ -64,11 +64,11 @@ env:
   # and passes the public url through to a remote vLLM VL. LLM_API_KEY_VISION (a
   # vLLM bearer) is a CREDENTIAL — it lives in the Secret/ExternalSecret, NOT here.
   # Keep API-side validation/trials on the same extraction limits as workers.
-  AGENTOPS_EXTRACT_MAX_INPUT_TOKENS: "50000"
-  AGENTOPS_EXTRACT_MAX_OUTPUT_TOKENS: "4096"
-  AGENTOPS_EXTRACT_MAX_FIELDS: "50"
-  AGENTOPS_EXTRACT_MAX_FIELD_NAME_CHARS: "128"
-  AGENTOPS_EXTRACT_MAX_INSTRUCTION_CHARS: "500"
+  AGENTOS_EXTRACT_MAX_INPUT_TOKENS: "50000"
+  AGENTOS_EXTRACT_MAX_OUTPUT_TOKENS: "4096"
+  AGENTOS_EXTRACT_MAX_FIELDS: "50"
+  AGENTOS_EXTRACT_MAX_FIELD_NAME_CHARS: "128"
+  AGENTOS_EXTRACT_MAX_INSTRUCTION_CHARS: "500"
   # Shared serving-tier cache (sot-closeout Part C / ADR-0031). The unified
   # registry caching layer (services.runtime.sot_cache) is fail-safe: if this is
   # unset or Redis is unreachable, every read degrades to a direct Postgres read.
@@ -76,27 +76,27 @@ env:
   REDIS_URL: "redis://redis.ho-agentops-infra.svc.cluster.local:6379/0"
   # Cross-replica SSE fan-out transport (spec enterprise-scale-25k T-1 / R-7):
   #   auto   — Redis pub/sub when reachable, else in-process bus + a warning
-  #            metric (agentops_sse_bus_fallback_total). Safe default.
+  #            metric (agentos_sse_bus_fallback_total). Safe default.
   #   redis  — REQUIRED: fail loud at startup if Redis is unreachable (multi-replica).
   #   memory — in-process only (single replica; replicaCount MUST be 1).
-  # The transport uses AGENTOPS_REDIS_PUBSUB_URL when set (R-17 logical-DB split),
+  # The transport uses AGENTOS_REDIS_PUBSUB_URL when set (R-17 logical-DB split),
   # else falls back to REDIS_URL above.
-  AGENTOPS_SSE_BUS_MODE: "auto"
-  AGENTOPS_TEMPORAL_HOST: "temporal-frontend.ho-agentops-infra.svc.cluster.local:7233"
-  AGENTOPS_KEYCLOAK_ISSUER: "http://keycloak.test/realms/ho-agentops"
-  AGENTOPS_KEYCLOAK_INTERNAL_URL: "http://keycloak.ho-agentops-infra.svc.cluster.local/realms/ho-agentops"
-  AGENTOPS_KEYCLOAK_JWKS_URL: "http://keycloak.ho-agentops-infra.svc.cluster.local/realms/ho-agentops/protocol/openid-connect/certs"
-  AGENTOPS_S3_ENDPOINT: "http://minio.ho-agentops-infra.svc.cluster.local:9000"
-  AGENTOPS_S3_EXTERNAL_URL: "http://s3.agentops.test"
-  AGENTOPS_S3_BUCKET: "agentops-artifacts"
+  AGENTOS_SSE_BUS_MODE: "auto"
+  AGENTOS_TEMPORAL_HOST: "temporal-frontend.ho-agentops-infra.svc.cluster.local:7233"
+  AGENTOS_KEYCLOAK_ISSUER: "http://keycloak.test/realms/ho-agentops"
+  AGENTOS_KEYCLOAK_INTERNAL_URL: "http://keycloak.ho-agentops-infra.svc.cluster.local/realms/ho-agentops"
+  AGENTOS_KEYCLOAK_JWKS_URL: "http://keycloak.ho-agentops-infra.svc.cluster.local/realms/ho-agentops/protocol/openid-connect/certs"
+  AGENTOS_S3_ENDPOINT: "http://minio.ho-agentops-infra.svc.cluster.local:9000"
+  AGENTOS_S3_EXTERNAL_URL: "http://s3.agentops.test"
+  AGENTOS_S3_BUCKET: "agentops-artifacts"
   # FPT Chat integration
-  AGENTOPS_FPTCHAT_ENABLED: "true"
-  AGENTOPS_FPTCHAT_BASE_URL: "https://api-chat.fpt.com/bot-external-api/ext-bot"
-  AGENTOPS_FPTCHAT_ESCALATION_GROUP: "6905f2d34b47b091a38b5b6b"
-  AGENTOPS_FPTCHAT_RATE_LIMIT_RPM: "150"
-  AGENTOPS_FPTCHAT_TIMEOUT_S: "10"
-  AGENTOPS_FPTCHAT_MAX_RETRIES: "3"
-  AGENTOPS_FPTCHAT_ESCALATION_EMAIL: "khoipd@fpt.com"
+  AGENTOS_FPTCHAT_ENABLED: "true"
+  AGENTOS_FPTCHAT_BASE_URL: "https://api-chat.fpt.com/bot-external-api/ext-bot"
+  AGENTOS_FPTCHAT_ESCALATION_GROUP: "6905f2d34b47b091a38b5b6b"
+  AGENTOS_FPTCHAT_RATE_LIMIT_RPM: "150"
+  AGENTOS_FPTCHAT_TIMEOUT_S: "10"
+  AGENTOS_FPTCHAT_MAX_RETRIES: "3"
+  AGENTOS_FPTCHAT_ESCALATION_EMAIL: "khoipd@fpt.com"
 # Stream W1-E (2026-05-20): plaintext MinIO credentials removed.
 # MinIO credentials are now sourced from ExternalSecret (see templates/externalsecret-minio.yaml)
 # which syncs from Vault path kv/agentops/api/minio. See docs/devops-deployment/secrets-architecture.md.
@@ -121,14 +121,14 @@ secrets:
   # PROD: this block is NOT rendered (externalSecrets.useExternalSecrets=true);
   #   templates/externalsecret.yaml syncs the SAME {release}-secret from Vault.
   #
-  # NOTE: AGENTOPS_S3_ACCESS_KEY + AGENTOPS_S3_SECRET_KEY are NOT here — they are
+  # NOTE: AGENTOS_S3_ACCESS_KEY + AGENTOS_S3_SECRET_KEY are NOT here — they are
   # injected via the dedicated MinIO ExternalSecret (see externalSecrets above)
   # and bound into the Deployment via secretKeyRef.
   #
   # DB connection string (postgresql://user:pass@host:5432/db). A credential, so
   # it lives in the Secret, NOT the ConfigMap (secrets-architecture.md §10).
   # PROD: built by templates/externalsecret.yaml from kv/agentops/db.
-  AGENTOPS_DB_URL: "REPLACE-ME-DB-URL"
+  AGENTOS_DB_URL: "REPLACE-ME-DB-URL"
   # vLLM bearer for a per-tier OpenAI-compat endpoint behind auth
   # (services/api/config_infra.get_llm_tier_config reads LLM_API_KEY_<TIER>). A
   # CREDENTIAL → the Secret, NOT the ConfigMap (secrets-architecture.md §10).
@@ -138,7 +138,7 @@ secrets:
   #   LLM_API_KEY_STANDARD: "REPLACE-ME-VLLM-BEARER"
   # FPTChat external-bot token. PROD: Vault kv/agentops/fptchat (property
   # bot_token) via templates/externalsecret.yaml (secrets-architecture.md §3.1).
-  AGENTOPS_FPTCHAT_BOT_TOKEN: "REPLACE-ME-FPTCHAT-BOT-TOKEN"
+  AGENTOS_FPTCHAT_BOT_TOKEN: "REPLACE-ME-FPTCHAT-BOT-TOKEN"
   # Fernet key for SessionVault encryption. ALL pods MUST share the same value.
   # Generate: python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
   # PROD: Vault kv/agentops/vault (property transit_key).
@@ -151,12 +151,12 @@ secrets:
   # Secret of the confidential Keycloak client `agentops-admin` (service account
   # calls the Keycloak Admin REST API for /admin/users). MUST equal the secret on
   # the agentops-admin client in Keycloak (provision-keycloak.sh
-  # KC_AGENTOPS_ADMIN_SECRET). If missing/wrong → /admin/users → 503 (fail-safe).
+  # KC_AGENTOS_ADMIN_SECRET). If missing/wrong → /admin/users → 503 (fail-safe).
   # PROD: Vault kv/agentops/keycloak (property client_secret).
-  AGENTOPS_KEYCLOAK_ADMIN_CLIENT_SECRET: "REPLACE-ME-ADMIN-CLIENT-SECRET"
+  AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET: "REPLACE-ME-ADMIN-CLIENT-SECRET"
 
 # psycopg connection-pool tuning (services/api/config.py:
-# AGENTOPS_DB_POOL_ENABLED / _MAX_SIZE / _TIMEOUT_S). Chart defaults mirror the
+# AGENTOS_DB_POOL_ENABLED / _MAX_SIZE / _TIMEOUT_S). Chart defaults mirror the
 # code defaults so behaviour is identical when unset. Per-env overlays may
 # override (e.g. raise maxSize on a busier env). These render as explicit
 # ConfigMap entries (templates/configmap.yaml) so an overlay that replaces the
@@ -221,7 +221,7 @@ hpa:
   # plain install doesn't create an HPA referencing a non-existent metric.
   customMetric:
     enabled: false
-    name: agentops_llm_inflight_calls
+    name: agentos_llm_inflight_calls
     averageValue: "6"
 
 pdb:

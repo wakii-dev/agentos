@@ -38,7 +38,7 @@ def _run(store):
         c.execute(
             "INSERT INTO workflows (id, name, status) VALUES (%s, %s, %s) "
             "ON CONFLICT (id) DO NOTHING",
-            ("wf.test", "wf.test", "active"),
+            ("wf.test", "wf.test", "published"),
         )
     return store.create_run(workflow_id="wf.test", workflow_version="1.0.0",
                             inputs={}, workspace="/tmp/t", initiator="tester")
@@ -628,9 +628,9 @@ async def test_cancel_run_stays_cancelled_not_failed(pg_store, tmp_path):
 async def test_cancel_run_stays_cancelled_integration(pg_store, tmp_path, temporal_env):
     """RUNNABLE cancel proof (MR-L / P3-1) — the SAME end-to-end cancel scenario on
     a REAL ``WorkflowEnvironment`` from the ``temporal_env`` fixture (a live
-    Temporal service via ``AGENTOPS_TEMPORAL_HOST`` in CI, else a local dev server,
+    Temporal service via ``AGENTOS_TEMPORAL_HOST`` in CI, else a local dev server,
     else honest skip). The dedicated ``temporal-cancel-e2e`` CI job points
-    ``AGENTOPS_TEMPORAL_HOST`` at a Temporal service so this proof actually RUNS —
+    ``AGENTOS_TEMPORAL_HOST`` at a Temporal service so this proof actually RUNS —
     the pipeline goes RED if a cancelled run ends ``failed`` instead of
     ``cancelled``, instead of the time-skipping path silently skipping offline."""
     store = _store(pg_store, "cancel_e2e_integration.db")

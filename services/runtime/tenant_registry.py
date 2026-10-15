@@ -1,7 +1,7 @@
 """Tenant registry store (tenant-management-db-sot R-2).
 
 Dual backend, mirroring ``runtime/domain_pack_review_store``:
-  - Postgres-backed when ``AGENTOPS_DB_URL`` is a ``postgresql://`` URL
+  - Postgres-backed when ``AGENTOS_DB_URL`` is a ``postgresql://`` URL
     (multi-replica safe, survives pod restart, single source of truth).
   - In-memory fallback for tests / dev (no DB required) — pre-seeded with the
     same canonical tenants the migration seeds, so the seed-present assertions
@@ -48,11 +48,11 @@ _DEFAULT_TIMEZONE = "Asia/Ho_Chi_Minh"
 # the in-memory backend presents the same registry. Vietnamese labels are i18n
 # display strings.
 _SEED: tuple[dict[str, str], ...] = (
-    {"slug": "frt", "display_name": "AgentOps", "sub_label": "FRT · Hội sở",
+    {"slug": "frt", "display_name": "AgentOS", "sub_label": "FRT · Hội sở",
      "logo": "F", "brand_color": "", "timezone": _DEFAULT_TIMEZONE, "status": "active"},
-    {"slug": "fptshop", "display_name": "AgentOps", "sub_label": "FRT · FPT Shop",
+    {"slug": "fptshop", "display_name": "AgentOS", "sub_label": "FRT · FPT Shop",
      "logo": "FS", "brand_color": "", "timezone": _DEFAULT_TIMEZONE, "status": "active"},
-    {"slug": "long_chau", "display_name": "AgentOps", "sub_label": "FRT · Long Châu",
+    {"slug": "long_chau", "display_name": "AgentOS", "sub_label": "FRT · Long Châu",
      "logo": "LC", "brand_color": "", "timezone": _DEFAULT_TIMEZONE, "status": "active"},
 )
 
@@ -235,7 +235,7 @@ def _get_store() -> _PgTenantStore | _InMemoryTenantStore:
 
 def reset_store() -> None:
     """Reset the store singleton (for tests). Drops the singleton so the next call
-    re-selects the backend from ``AGENTOPS_DB_URL``; the in-memory backend is
+    re-selects the backend from ``AGENTOS_DB_URL``; the in-memory backend is
     re-seeded with the canonical tenants as a side effect."""
     global _store
     with _lock:

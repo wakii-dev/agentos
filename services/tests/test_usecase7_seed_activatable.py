@@ -24,7 +24,7 @@ from services.runtime.store import Store
 
 def _fresh_store() -> Store:
     """A real PgStore on this test's isolated per-test PG clone (the PG-only flip
-    lane gives every test a fresh migrated DB via AGENTOPS_DB_URL)."""
+    lane gives every test a fresh migrated DB via AGENTOS_DB_URL)."""
     return Store()
 
 
@@ -33,7 +33,7 @@ def _usecase7_definition(store: Store) -> dict:
         row = store._fetchone(
             conn, "SELECT * FROM workflows WHERE id = ?", (USECASE7_WORKFLOW_ID,))
     assert row is not None, "seed did not persist a usecase7 workflows row"
-    assert row["status"] == "active"
+    assert row["status"] == "published"
     assert row["tenant_id"] == USECASE7_TENANT_ID
     definition = row["definition_json"]
     return json.loads(definition) if isinstance(definition, str) else definition
@@ -58,7 +58,7 @@ def test_usecase7_fetch_op_is_live_api_no_snapshot() -> None:
     fetch_ops = []
     for step in definition["steps"]:
         cfg = step.get("config") or {}
-        for op in (cfg.get("agent_spec") or {}).get("operations") or []:
+        for op in (cfg.get("skill_spec") or {}).get("operations") or []:
             if op.get("kind") == "fetch":
                 fetch_ops.append((step, op))
     assert len(fetch_ops) == 1, "usecase7 has exactly one fetch op"

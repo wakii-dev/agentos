@@ -38,7 +38,7 @@ from typing import Any, AsyncIterator
 
 from .sse_bus_redis import RedisSSETransport, SSEBusRedisUnavailable, count_delivered
 
-logger = logging.getLogger("agentops.sse_bus")
+logger = logging.getLogger("agentos.sse_bus")
 
 # Tunables (intentionally module-level constants — no env knob yet).
 QUEUE_MAXSIZE = 256

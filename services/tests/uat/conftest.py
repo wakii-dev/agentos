@@ -95,7 +95,7 @@ def _seed_uat_workflows():
             current_store._exec(c,
                 "INSERT INTO workflows (id, name, description, version, domain, "
                 "owner_role, definition_json, status, created_by, tenant_id) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, 'active', 'seed', ?) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, 'published', 'seed', ?) "
                 "ON CONFLICT (id) DO NOTHING",
                 (wf_id, data.get("name", ""), data.get("description", ""),
                  data.get("version", "1.0.0"), data.get("domain", ""),

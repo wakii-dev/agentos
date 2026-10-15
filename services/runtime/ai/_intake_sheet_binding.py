@@ -8,7 +8,7 @@ builder-side half of the harness **Context + Validation** for multi-sheet workbo
   auto-bind (R-4); several sheets and none named, or a name that is missing/ambiguous ⇒ a
   ``sheet_choice`` resolvable (R-3) — never a silent first-sheet read.
 * :func:`build_ingest_producers` / :func:`apply_portal_sheets` turn the bound sheets into
-  producers: one ingest agent per sheet sharing ONE run-form upload, or one fetch agent whose
+  producers: one ingest skill per sheet sharing ONE run-form upload, or one fetch skill whose
   N ops read N sheets of ONE portal download (OQ-1) — each sheet its own producer output.
 
 Pure + deterministic, no I/O. A source with no bound sheet builds byte-identically to before.
@@ -27,7 +27,7 @@ from services.runtime.excel_sheets import (
     visible_sheet_names,
 )
 
-from ._intake_build_parts import build_ingest_agent, slugify
+from ._intake_build_parts import build_ingest_skill, slugify
 from ._intake_resolvable import sheet_choice_unresolved
 
 #: ``(sheet name, confirmed period pattern or None)`` in the order the user chose.
@@ -80,23 +80,23 @@ def build_ingest_producers(
     index: int, source: dict[str, Any], sheets: tuple[BoundSheet, ...],
 ) -> list[tuple[dict[str, Any], dict[str, Any]]]:
     """FILE/FOLDER source → its ingest producer(s). ≤1 bound sheet ⇒ the single historic
-    ingest agent (+ the sheet facet on its upload input); N sheets ⇒ N ingest agents that
+    ingest skill (+ the sheet facet on its upload input); N sheets ⇒ N ingest skills that
     declare the SAME run-form upload (``derive_run_inputs`` dedups it) and read one sheet each."""
     if len(sheets) <= 1:
-        spec, node = build_ingest_agent(index, source)
+        spec, node = build_ingest_skill(index, source)
         if sheets:
             _set_upload_sheet(spec, *sheets[0])
         return [(spec, node)]
     producers = []
     for sheet, pattern in sheets:
-        spec, node = build_ingest_agent(index, source, sheet_suffix=sheet)
+        spec, node = build_ingest_skill(index, source, sheet_suffix=sheet)
         _set_upload_sheet(spec, sheet, pattern)
         producers.append((spec, node))
     return producers
 
 
 def apply_portal_sheets(spec: dict[str, Any], sheets: tuple[BoundSheet, ...]) -> None:
-    """Portal fetch agent → read the bound sheet(s) of its ONE download. One sheet ⇒ the
+    """Portal fetch skill → read the bound sheet(s) of its ONE download. One sheet ⇒ the
     params on the existing op; N sheets ⇒ N fetch ops sharing the recording, each output
     named by its op id (the interpreter maps a declared output to the op of that id)."""
     operations = spec.get("operations") or []

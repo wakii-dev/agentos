@@ -19,7 +19,7 @@ import pickle
 
 import pytest
 
-from services.runtime.agents.compensation import (
+from services.runtime.workers.compensation import (
     ApprovalRequired,
     CompensationManager,
     CompensationRegistry,

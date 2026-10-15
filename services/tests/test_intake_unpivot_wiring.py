@@ -11,7 +11,7 @@ its own suite ``test_op_unpivot.py``, not the FE picker — that's TD-0022):
   from picker params, including the ``value_vars`` auto-default.
 - ``intake_column_check`` referenced/produced columns for ``unpivot``.
 - ``_synth_params.synthesize_op_params("unpivot")``: default scaffold.
-- ``persona_registry.PERSONA_BY_OP["unpivot"]``: named teammate.
+- ``skill_labels.PERSONA_BY_OP["unpivot"]``: named teammate.
 """
 
 from services.runtime.ai import intake_mapper
@@ -26,7 +26,7 @@ from services.runtime.ai.intake_schema import (
     TRANSFORM_OP_TO_PRIMITIVE,
     is_buildable_transform,
 )
-from services.runtime.ai.persona_registry import PERSONA_BY_OP, resolve_persona
+from services.runtime.ai.skill_labels import PERSONA_BY_OP, resolve_persona
 
 
 # ── intake_schema surface ─────────────────────────────────────────────────────
@@ -57,10 +57,10 @@ def test_map_transform_unpivot_yields_transform_primitive_and_high_confidence():
     assert "unpivot" in entry["rationale"]
 
 
-def test_op_kind_to_agent_type_maps_unpivot_to_transform():
-    # Cluster-agent-type picker: any transform verb that lowers to a ``transform``-family
-    # primitive picks the ``transform`` archetype.
-    assert intake_mapper._OP_KIND_TO_AGENT_TYPE["unpivot"] == "transform"
+def test_op_kind_to_skill_type_maps_unpivot_to_transform():
+    # Cluster-skill-type picker: any transform verb that lowers to a ``transform``-family
+    # primitive picks the ``transform`` skill_type.
+    assert intake_mapper._OP_KIND_TO_SKILL_TYPE["unpivot"] == "transform"
 
 
 # ── _intake_build_transforms._build_transform_op ──────────────────────────────
@@ -196,13 +196,13 @@ def test_synthesize_op_params_unpivot_default_scaffold():
     }
 
 
-# ── persona_registry ────────────────────────────────────────────────────────
+# ── skill_labels ────────────────────────────────────────────────────────
 
-def test_persona_by_op_names_unpivot_agent():
+def test_persona_by_op_names_unpivot_skill():
     assert PERSONA_BY_OP.get("unpivot") == "An Bung Bảng"
 
 
-def test_resolve_persona_prefers_op_over_archetype_for_unpivot():
-    # An agent carrying archetype=transform + op_kind=unpivot should surface as
-    # "An Bung Bảng" (the op-specific persona), NOT the archetype fallback "An Chuẩn Hoá".
+def test_resolve_persona_prefers_op_over_skill_type_for_unpivot():
+    # An skill carrying skill_type=transform + op_kind=unpivot should surface as
+    # "An Bung Bảng" (the op-specific persona), NOT the skill_type fallback "An Chuẩn Hoá".
     assert resolve_persona("transform", op_kind="unpivot") == "An Bung Bảng"

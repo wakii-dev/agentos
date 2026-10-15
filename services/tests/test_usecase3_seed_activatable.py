@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 
 from services.runtime.ai.builtin_usecase3_team import (
-    USECASE3_AGENT_SPECS,
+    USECASE3_SKILL_SPECS,
     USECASE3_DOMAIN,
     USECASE3_FETCH_SNAPSHOTS,
     USECASE3_GRAPH,
@@ -38,7 +38,7 @@ def _build_definition() -> dict:
     bytes the central seed (``builtin_usecase_teams``) persists for this team."""
     definition = build_workflow_definition(
         USECASE3_GRAPH,
-        USECASE3_AGENT_SPECS,
+        USECASE3_SKILL_SPECS,
         workflow_id=USECASE3_WORKFLOW_ID,
         name=USECASE3_WORKFLOW_NAME,
         domain=USECASE3_DOMAIN,
@@ -47,11 +47,11 @@ def _build_definition() -> dict:
 
 
 def test_definition_binds_every_spec_to_an_ai_generated_step() -> None:
-    """Every agent_spec must compile to an ``ai_generated`` step (no silent no-op)."""
+    """Every skill_spec must compile to an ``ai_generated`` step (no silent no-op)."""
     definition = _build_definition()
     ai_steps = [s for s in definition["steps"] if s.get("type") == "ai_generated"]
-    assert len(ai_steps) == len(USECASE3_AGENT_SPECS), (
-        f"expected {len(USECASE3_AGENT_SPECS)} ai_generated steps (one per agent), "
+    assert len(ai_steps) == len(USECASE3_SKILL_SPECS), (
+        f"expected {len(USECASE3_SKILL_SPECS)} ai_generated steps (one per worker), "
         f"got {len(ai_steps)} — a spec did not bind to its node (silent noop)"
     )
 

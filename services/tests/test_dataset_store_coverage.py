@@ -65,7 +65,7 @@ def test_recording_fetch_receipt_reports_parameters_actually_sent_to_replay(monk
             return nullcontext(object())
 
         def _fetchone(self, _connection, sql, _params):
-            if "agent_recordings" in sql:
+            if "skill_recordings" in sql:
                 return {"recorded_steps": [
                     {"value": "{{runtime.date_from}}", "date_format": "yyyy-MM-dd"},
                     {"value": "{{runtime.date_to}}", "date_format": "yyyy-MM-dd"},
@@ -88,7 +88,7 @@ def test_recording_fetch_receipt_reports_parameters_actually_sent_to_replay(monk
     monkeypatch.setattr(
         artifact_data, "load_download_frame", lambda *_args, **_kwargs: pd.DataFrame([{"id": 1}]),
     )
-    spec = {"agent_id": "fetcher", "operations": [{
+    spec = {"skill_id": "fetcher", "operations": [{
         "id": "fetch", "kind": "fetch",
         "params": {
             "source": "recording", "access_method": "browser_recording",
@@ -98,7 +98,7 @@ def test_recording_fetch_receipt_reports_parameters_actually_sent_to_replay(monk
     }]}
     inputs = {
         "_run_chain": "tenant-a", "date_from": "2026-09-02", "date_to": "2026-09-03",
-        "_session_agent_map": {"portal": "fetcher"},
+        "_session_worker_map": {"portal": "fetcher"},
     }
     resolved = asyncio.run(recording_fetch.resolve_browser_recording_fetch_data(
         spec, {}, run_id="run-1", task_id="fetch", inputs=inputs, store=Store(),
@@ -120,7 +120,7 @@ def test_mode_b_replay_receives_trial_date_inputs(monkeypatch):
         return {"fetch_data": {"fetch": [{"id": 1}]}}
 
     monkeypatch.setattr(recording_fetch, "resolve_browser_recording_fetch_data", resolve)
-    agent = {"agent_spec": {"agent_id": "fetcher", "operations": [{
+    skill = {"skill_spec": {"skill_id": "fetcher", "operations": [{
         "id": "fetch", "kind": "fetch",
         "params": {
             "source": "recording", "access_method": "browser_recording",
@@ -128,8 +128,8 @@ def test_mode_b_replay_receives_trial_date_inputs(monkeypatch):
         },
     }]}}
     data, failure = _replay_recording_fetch(
-        agent, run_id="trial-1", tenant_id="tenant-a",
-        session_agent_map={"portal": "fetcher"}, store=object(),
+        skill, run_id="trial-1", tenant_id="tenant-a",
+        session_worker_map={"portal": "fetcher"}, store=object(),
         runtime_inputs={"date_from": "2026-09-01", "date_to": "2026-09-03"},
     )
     assert failure is None

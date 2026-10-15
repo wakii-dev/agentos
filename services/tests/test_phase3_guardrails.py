@@ -1,20 +1,20 @@
-"""Phase 3 policy, fetch agent, and evidence bundle guardrails."""
+"""Phase 3 policy, fetch worker, and evidence bundle guardrails."""
 from __future__ import annotations
 
 import pytest
 
-from services.runtime.agents.fetch_agent import FetchAgent, FetchRequest
+from services.runtime.workers.fetch_worker import FetchWorker, FetchRequest
 from services.runtime.activities.tax import resubmit_invoices
 from services.runtime.browser_worker import BrowserWorker
 from services.runtime.session_vault import SessionVault
 
 
 @pytest.mark.asyncio
-async def test_fetch_agent_uses_policy_and_returns_evidence(tmp_path):
+async def test_fetch_worker_uses_policy_and_returns_evidence(tmp_path):
     vault = SessionVault(tmp_path / "vault")
     vault.put("cqt", b'{"cookies":[]}', actor="finance.lead")
-    agent = FetchAgent(BrowserWorker(vault))
-    result = await agent.fetch_invoice(FetchRequest(
+    worker = FetchWorker(BrowserWorker(vault))
+    result = await worker.fetch_invoice(FetchRequest(
         url="https://portal.local/invoices/1",
         auth_key="cqt",
         extract={"selector": "#invoice"},
@@ -29,12 +29,12 @@ async def test_fetch_agent_uses_policy_and_returns_evidence(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_fetch_agent_denies_disallowed_role(tmp_path):
+async def test_fetch_worker_denies_disallowed_role(tmp_path):
     vault = SessionVault(tmp_path / "vault")
     vault.put("cqt", b'{"cookies":[]}', actor="finance.lead")
-    agent = FetchAgent(BrowserWorker(vault))
+    worker = FetchWorker(BrowserWorker(vault))
     with pytest.raises(PermissionError):
-        await agent.fetch_invoice(FetchRequest(
+        await worker.fetch_invoice(FetchRequest(
             url="https://portal.local/invoices/1",
             auth_key="cqt",
             extract={},

@@ -7,7 +7,7 @@ return shape is byte-identical to the pre-split version. ``routes_sessions``
 re-exports each name, so the historical import surface
 (``from services.api.routes_sessions import _jwt_ttl_seconds`` etc.) still works.
 
-The logger deliberately keeps the ORIGINAL ``agentops.api.routes_sessions`` name
+The logger deliberately keeps the ORIGINAL ``agentos.api.routes_sessions`` name
 so the emitted log stream (logger name included) is unchanged by the split.
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 
 from services.time_utils import utc_now_iso as _iso_now  # noqa: F401 — compatibility re-export
 
-logger = logging.getLogger("agentops.api.routes_sessions")
+logger = logging.getLogger("agentos.api.routes_sessions")
 
 
 def _session_ttl_seconds(captured: Any) -> int | None:
@@ -113,7 +113,7 @@ def _default_session_name(source_system: str, entity: str | None = None, *,
     Format: ``{portal} · {context} · {dd/MM HH:mm}``
     - portal = portal_display_name nếu có, else labels dict, else source_system slug,
                else "Phiên đăng nhập" (KHÔNG bao giờ "unknown"/rỗng).
-    - context = context_label (team draft name / agent display_name) nếu có, else bỏ.
+    - context = context_label (team draft name / worker display_name) nếu có, else bỏ.
     - entity đặt sau portal khi có (ví dụ HNI/HCM/DAG).
     """
     # portal label: truyền vào > hardcoded labels > slug > fallback trung tính

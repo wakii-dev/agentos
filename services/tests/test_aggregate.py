@@ -16,7 +16,7 @@ from services.runtime.operations import OperationError, aggregate, known_kinds
 from services.runtime.operations.base import OpContext
 from services.runtime.specs.expr_engine import ExprEngine
 from services.runtime.specs.interpreter import Interpreter
-from services.runtime.specs.validator import validate_agent_spec
+from services.runtime.specs.validator import validate_skill_spec
 
 
 def _ctx() -> OpContext:
@@ -255,7 +255,7 @@ def test_validator_rejects_duplicate_group_by_keys():
     spec = _aggregate_spec(
         {"group_by": ["grp", "grp"], "aggregations": [{"field": "amount", "func": "sum", "as": "t"}]}
     )
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert not result.ok
     assert "schema" in {e.code for e in result.errors}
 
@@ -264,11 +264,11 @@ def test_validator_rejects_duplicate_group_by_keys():
 
 def _aggregate_spec(params: dict) -> dict:
     return {
-        "agent_id": "an_agg_001",
+        "skill_id": "an_agg_001",
         "name": "An Tổng",
-        "archetype": "transform",
+        "skill_type": "transform",
         "mission": "Tổng hợp số liệu theo nhóm.",
-        "inputs": [{"name": "rows", "type": "table", "source": "agent"}],
+        "inputs": [{"name": "rows", "type": "table", "source": "skill"}],
         "outputs": [{"name": "summary", "type": "table"}],
         "operations": [
             {"id": "op_agg", "kind": "aggregate", "input_ref": "rows", "params": params}
@@ -286,13 +286,13 @@ def test_validator_accepts_aggregate_op():
     spec = _aggregate_spec(
         {"group_by": ["grp"], "aggregations": [{"field": "amount", "func": "sum", "as": "total"}]}
     )
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert result.ok, [str(e) for e in result.errors]
 
 
 def test_validator_rejects_aggregate_missing_aggregations():
     spec = _aggregate_spec({"group_by": ["grp"]})
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert not result.ok
     assert "schema" in {e.code for e in result.errors}
 
@@ -301,7 +301,7 @@ def test_validator_rejects_aggregate_unknown_func():
     spec = _aggregate_spec(
         {"group_by": ["grp"], "aggregations": [{"field": "amount", "func": "median", "as": "m"}]}
     )
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert not result.ok
     assert "schema" in {e.code for e in result.errors}
 
@@ -314,7 +314,7 @@ def test_validator_rejects_aggregate_extra_property():
             "surprise": True,
         }
     )
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert not result.ok
     assert "schema" in {e.code for e in result.errors}
 
@@ -326,7 +326,7 @@ async def test_interpreter_runs_aggregate_end_to_end():
     spec = _aggregate_spec(
         {"group_by": ["grp"], "aggregations": [{"field": "amount", "func": "sum", "as": "total"}]}
     )
-    res = await Interpreter().run_agent_spec(spec, {"rows": _sample()})
+    res = await Interpreter().run_skill_spec(spec, {"rows": _sample()})
     out = res.op_outputs["op_agg"]
     assert out["grp"].tolist() == ["a", "b"]
     assert out["total"].tolist() == [20.0, 60.0]

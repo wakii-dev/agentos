@@ -214,7 +214,7 @@ export interface SessionItem {
   expiry_unknown?: boolean;
   created_at?: string;
   revoked?: boolean;
-  bound_agents?: unknown[];
+  bound_workers?: unknown[];
   bound_workflows?: unknown[];
   bound_workflow_count?: number;
 }
@@ -258,7 +258,7 @@ export interface SessionRemediation {
 // ── Recording (T-11 — dạy portal) ─────────────────────────────────────────────
 export interface RecordingStartResponse {
   recording_id: string;
-  session_id?: string; // luồng agent cũ
+  session_id?: string; // luồng kỹ năng cũ
   source_key?: string; // luồng provisional (teach trước propose)
   ws_url: string; // /v2 path
 }
@@ -281,7 +281,7 @@ export interface RecordingStep {
 }
 export interface RecordingDetail {
   recording_id: string;
-  agent_id: string;
+  skill_id: string;
   version: number;
   status: string;
   recorded_steps: RecordingStep[];
@@ -376,7 +376,7 @@ export interface DryRunPreview {
 export interface DryRunData {
   ok?: boolean;
   overall_status?: string;
-  per_agent?: unknown[];
+  per_skill?: unknown[];
   issues?: unknown[];
   preview?: DryRunPreview;
   [k: string]: unknown;

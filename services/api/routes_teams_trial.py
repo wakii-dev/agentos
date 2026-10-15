@@ -1,4 +1,4 @@
-"""Team trial run — POST /v1/teams/{session_id}/trial.
+"""Team trial run — POST /teams/{session_id}/trial.
 
 Split out of routes_teams.py (code-health 400-LOC guardrail). The honest two-mode
 trial (R-11 / R-13) + its helpers. Shared session/SSE/audit helpers come from
@@ -9,13 +9,13 @@ R-11 / R-13 (Phase 1): the trial executes for REAL (no false-green) through the
 trial-backend's ``run_real_trial`` entry, with two modes:
   • Mode A ("sample") — fast logic check of the op-chain on real input frames
     (the user's uploaded sample when present, else synthesized via
-    ``generate_spec_fixtures``). No browser fetch → a recording-backed agent is
+    ``generate_spec_fixtures``). No browser fetch → a recording-backed skill is
     honestly "simulated". Replaces the old D1 dead-branch that always mocked.
   • Mode B ("real")  — the definitive end-to-end check: resolves the configured Fetch
     source (upload/URL/API/live/recording) through its production boundary and feeds
     the real value to the interpreter. Only this can satisfy the publish gate.
 
-Per-agent {status, mode} is persisted so the FE and activate gate read an HONEST verdict. A "simulated" result
+Per-skill {status, mode} is persisted so the FE and activate gate read an HONEST verdict. A "simulated" result
 NEVER counts as a real green.
 """
 from __future__ import annotations
@@ -34,7 +34,7 @@ from ._teams_trial_fixtures import (
     prepare_trial_sample_fixtures,
     sample_resolution_not_ready,
 )
-from ._teams_trial_session_map import _build_session_agent_map
+from ._teams_trial_session_map import _build_session_worker_map
 from ._teams_helpers import (
     _get_tenant_id,
     _get_store,
@@ -44,9 +44,9 @@ from ._teams_helpers import (
 )
 from .teams_trial_state import StaleTrialError
 
-logger = logging.getLogger("agentops.api.routes_teams")
+logger = logging.getLogger("agentos.api.routes_teams")
 
-router = APIRouter(prefix="/v1/teams", tags=["teams"])
+router = APIRouter(prefix="/teams", tags=["teams"])
 
 
 def _trial_readiness_block(sess: dict, tenant_id: str, *, source_store=None) -> dict | None:
@@ -112,16 +112,16 @@ def _trial_mode_to_runner(mode: str) -> str:
 
 def _summarize_trial(data: dict) -> dict:
     """Distill a ``run_real_trial`` result into the gate-relevant fields persisted on
-    the session: overall_status, mode, real_pass, any_simulated + the per-agent
-    {agent_id, status, mode} pairs the gate + FE read. Pure, store-safe (JSON only)."""
+    the session: overall_status, mode, real_pass, any_simulated + the per-skill
+    {skill_id, status, mode} pairs the gate + FE read. Pure, store-safe (JSON only)."""
     results = data.get("results") or []
     return {
         "overall_status": data.get("overall_status"),
         "mode": data.get("mode"),
         "real_pass": bool(data.get("real_pass")),
         "any_simulated": bool(data.get("any_simulated")),
-        "agents": [
-            {"agent_id": r.get("agent_id"), "status": r.get("status"), "mode": r.get("mode")}
+        "skills": [
+            {"skill_id": r.get("skill_id"), "status": r.get("status"), "mode": r.get("mode")}
             for r in results
         ],
     }
@@ -151,7 +151,7 @@ async def trial_run(session_id: str, body: TrialBody, p: Principal = Depends(cur
     team = sess.get("team_proposal") or {}
     current_graph = sess.get("current_graph") or {}
 
-    if not team or not team.get("agents"):
+    if not team or not team.get("skills"):
         raise workflow_problem(
             "WORKFLOW_CONTRACT_INVALID",
             detail="Chưa có đội để chạy thử.", detail_en="A team proposal is required before running a trial.",
@@ -194,7 +194,7 @@ async def trial_run(session_id: str, body: TrialBody, p: Principal = Depends(cur
             # both the stale rows and the stale green in place.
             store.record_trial_not_ready(session_id, tenant_id, latest={
                 "overall_status": "not_ready", "mode": "real_end_to_end",
-                "real_pass": False, "any_simulated": False, "not_ready": True, "agents": [],
+                "real_pass": False, "any_simulated": False, "not_ready": True, "skills": [],
             })
             # Attach canonical_issues so the FE presenter can render what/where/fix
             # consistently with activate — without changing the HTTP 200 status
@@ -227,19 +227,19 @@ async def trial_run(session_id: str, body: TrialBody, p: Principal = Depends(cur
     from services.runtime.ai.trial_activity import run_trial_with_optional_sandbox
 
     # Real INPUT fixtures so the real interpreter runs (D1 fix): the user's uploaded
-    # sample if present, else synthesized real DataFrames keyed by agent_id. STOP
+    # sample if present, else synthesized real DataFrames keyed by skill_id. STOP
     # using generate_sample_data() (its singular "input" sketch left the real branch
     # dead → blanket mock "pass"). generate_pipeline_fixtures returns the plural
-    # {agent_id: {"inputs": {name: DataFrame}}} the interpreter consumes.
-    agent_specs = list(sess.get("agent_specs") or [])
-    if not agent_specs:
-        for a in team.get("agents") or []:
-            spec = a.get("agent_spec")
+    # {skill_id: {"inputs": {name: DataFrame}}} the interpreter consumes.
+    skill_specs = list(sess.get("skill_specs") or [])
+    if not skill_specs:
+        for a in team.get("skills") or []:
+            spec = a.get("skill_spec")
             if isinstance(spec, dict):
-                agent_specs.append(spec)
+                skill_specs.append(spec)
     try:
         sample_fixtures, sample_available, template_files = await prepare_trial_sample_fixtures(
-            agent_specs, sess, tenant_id=tenant_id, session_id=session_id,
+            skill_specs, sess, tenant_id=tenant_id, session_id=session_id,
         )
     except SampleFixtureResolutionError as exc:
         verdict = sample_resolution_not_ready(
@@ -256,28 +256,28 @@ async def trial_run(session_id: str, body: TrialBody, p: Principal = Depends(cur
         return {"ok": True, "data": {**verdict, "canonical_issues": canonical_issues}}
 
     # Mode B run context: the live store, tenant, and capture-bound session map so the
-    # recording replay reads the right login session. An unbound agent → simulated.
+    # recording replay reads the right login session. An unbound skill → simulated.
     run_kwargs: dict = {}
     if runner_mode == "B":
         # Same store door config_flags uses — never the private module global.
         from services.api.app import get_store as _get_app_store
         _app_store = _get_app_store()
-        session_agent_map = await asyncio.to_thread(
-            _build_session_agent_map, _app_store, team, agent_specs, tenant_id
+        session_worker_map = await asyncio.to_thread(
+            _build_session_worker_map, _app_store, team, skill_specs, tenant_id
         )
         from ._teams_trial_session_gate import assert_trial_sessions_live
         from services.runtime.session_vault import SessionVault
 
         await assert_trial_sessions_live(
-            SessionVault(), session_agent_map, tenant_id=tenant_id, session_id=session_id
+            SessionVault(), session_worker_map, tenant_id=tenant_id, session_id=session_id
         )
         from services.runtime.ai.trial_fetch_inputs import (
             TrialFetchInputMissing, resolve_trial_fetch_inputs,
         )
         from ._source_sample_resolver import trial_scalar_bindings
         try:
-            real_inputs, fetch_data_by_agent = await resolve_trial_fetch_inputs(
-                agent_specs, upload_bindings=sess.get("upload_bindings"),
+            real_inputs, fetch_data_by_skill = await resolve_trial_fetch_inputs(
+                skill_specs, upload_bindings=sess.get("upload_bindings"),
                 test_input_bindings=trial_scalar_bindings(sess.get("intake_spec")),
                 run_id=f"trial_{session_id}", tenant_id=tenant_id, store=_app_store,
             )
@@ -290,16 +290,16 @@ async def trial_run(session_id: str, body: TrialBody, p: Principal = Depends(cur
         run_kwargs = {
             "run_id": f"trial_{session_id}",
             "tenant_id": tenant_id,
-            "session_agent_map": session_agent_map,
+            "session_worker_map": session_worker_map,
             "store": _app_store,
-            "real_inputs_by_agent": real_inputs,
-            "fetch_data_by_agent": fetch_data_by_agent,
+            "real_inputs_by_skill": real_inputs,
+            "fetch_data_by_skill": fetch_data_by_skill,
         }
 
-    def _progress(agent_id: str, result: dict) -> None:
+    def _progress(skill_id: str, result: dict) -> None:
         _emit_sse(session_id, "progress", {
-            "phase": "trial", "agent_id": agent_id,
-            "status": result["status"], "agent_mode": result.get("mode"),
+            "phase": "trial", "skill_id": skill_id,
+            "status": result["status"], "skill_mode": result.get("mode"),
         })
 
     # Claim the latest-start-wins token only after every refusal gate.
@@ -334,7 +334,7 @@ async def trial_run(session_id: str, body: TrialBody, p: Principal = Depends(cur
               {"phase": "trial", "session_id": session_id, "real_pass": data.get("real_pass")})
     _record_audit(tenant_id, session_id, p, "trial", "trial", after_state=data)
 
-    # Persist per-agent {status, mode} so the FE + the publish gate read an HONEST
+    # Persist per-skill {status, mode} so the FE + the publish gate read an HONEST
     # verdict on resume. Keep the latest A and B runs separately: the gate needs the
     # most recent REAL (Mode B) result and, when a sample run happened, a green Mode A.
     #

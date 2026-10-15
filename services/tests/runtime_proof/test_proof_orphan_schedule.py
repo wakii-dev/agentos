@@ -136,7 +136,7 @@ async def test_proof_orphan_fire_self_heals_via_reaper(monkeypatch, proof_store)
     # The REAL reaper connects its OWN client via temporalio.client.Client.connect.
     # Set a host (read live by get_temporal_host) + mock the connect so the reaper
     # actually runs and we can capture the deleted schedule id.
-    monkeypatch.setenv("AGENTOPS_TEMPORAL_HOST", "localhost:7233")
+    monkeypatch.setenv("AGENTOS_TEMPORAL_HOST", "localhost:7233")
     handle = MagicMock()
     handle.delete = AsyncMock()
     client = MagicMock()
@@ -144,7 +144,7 @@ async def test_proof_orphan_fire_self_heals_via_reaper(monkeypatch, proof_store)
     monkeypatch.setattr(
         "temporalio.client.Client.connect", AsyncMock(return_value=client))
 
-    # The REAL activity body (reads AGENTOPS_DB_URL → this clone) finds no workflow.
+    # The REAL activity body (reads AGENTOS_DB_URL → this clone) finds no workflow.
     with pytest.raises(ApplicationError) as ei:
         await wf.create_scheduled_run(missing_id, {"department_scope": ["finance"]})
     exc = ei.value

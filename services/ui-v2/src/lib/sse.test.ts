@@ -72,7 +72,7 @@ describe("streamSse", () => {
   });
 
   it("gửi POST kèm bearer + Accept text/event-stream", async () => {
-    localStorage.setItem("agentops-v2.token", "tok_1");
+    localStorage.setItem("agentos-v2.token", "tok_1");
     const fetchMock = vi.fn(async () => fakeResponse(streamOf(['event: done\ndata: {}\n\n'])));
     vi.stubGlobal("fetch", fetchMock);
     await streamSse("/kb/chat", { body: { message: "hỏi" }, onEvent: () => undefined });
@@ -82,7 +82,7 @@ describe("streamSse", () => {
     expect((init.headers as Record<string, string>).Accept).toBe("text/event-stream");
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tok_1");
     expect(init.body).toBe(JSON.stringify({ message: "hỏi" }));
-    localStorage.removeItem("agentops-v2.token");
+    localStorage.removeItem("agentos-v2.token");
   });
 
   it("abort dừng sạch: không đẩy frame sau khi hủy và không ném lỗi", async () => {

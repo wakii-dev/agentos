@@ -1,14 +1,14 @@
-"""Store-backed session→agent binding resolution for a workflow run.
+"""Store-backed session→worker binding resolution for a workflow run.
 
 Harness components: **Context** (which stored login belongs to which fetch
-agent) and **Security** (tenant scoping plus revoked filtering on every lookup).
+worker) and **Security** (tenant scoping plus revoked filtering on every lookup).
 Everything here touches PostgreSQL through the injected ``store`` handle with
 parameterized statements only; the pure definition scanning it builds on lives in
 ``session_requirements``.
 
-Resolution order per agent is unchanged: recording ``session_ref`` first
+Resolution order per worker is unchanged: recording ``session_ref`` first
 (per-workflow by construction), then the workflow-scoped binding snapshot, then
-the legacy global ``session_agent_binding`` row. Fail-closed: an agent with no
+the legacy global ``session_worker_binding`` row. Fail-closed: a worker with no
 eligible, tenant-matched, non-revoked session is simply absent from the map, so
 the run still fails loudly at fetch time.
 
@@ -23,7 +23,7 @@ import logging
 from typing import Any
 
 from .session_requirements import (
-    browser_recording_agent_ids,
+    browser_recording_worker_ids,
     definition_fetch_capabilities,
 )
 
@@ -35,7 +35,7 @@ def collect_recording_session_keys(definition: Any, store: Any,
     """Resolve portal sessions bound to RECORDING-replay fetch steps.
 
     A browser-recording fetch step binds its portal session on the RECORDING
-    (``agent_recordings.session_ref``), NOT via a ``*_session_key`` field in the
+    (``skill_recordings.session_ref``), NOT via a ``*_session_key`` field in the
     workflow definition — so :func:`collect_session_keys` (field-name based) misses
     it. Scan the def for referenced ``recording_id``s and resolve each recording's
     ``session_ref`` (tenant-scoped) so the run-start liveness probe covers the
@@ -63,11 +63,11 @@ def collect_recording_session_keys(definition: Any, store: Any,
         with store._conn() as c:
             if tenant_id is not None:
                 rows = store._fetchall(
-                    c, "SELECT session_ref FROM agent_recordings "
+                    c, "SELECT session_ref FROM skill_recordings "
                        "WHERE id = ANY(%s) AND tenant_id=%s", (list(rec_ids), tenant_id))
             else:
                 rows = store._fetchall(
-                    c, "SELECT session_ref FROM agent_recordings WHERE id = ANY(%s)",
+                    c, "SELECT session_ref FROM skill_recordings WHERE id = ANY(%s)",
                     (list(rec_ids),))
         out = set()
         for r in rows:
@@ -80,10 +80,10 @@ def collect_recording_session_keys(definition: Any, store: Any,
         return set()
 
 
-def _recording_ids_by_agent(definition: Any) -> dict[str, str]:
-    """Extract ``{agent_id: recording_id}`` from the definition's steps.
+def _recording_ids_by_worker(definition: Any) -> dict[str, str]:
+    """Extract ``{worker_id: recording_id}`` from the definition's steps.
 
-    Each step's ``config.agent_spec.operations[].params.recording_id`` is the
+    Each step's ``config.skill_spec.operations[].params.recording_id`` is the
     recording_id baked into THIS workflow at activation time — per-workflow by nature.
     Only includes non-pending (real taught) recording ids.
     """
@@ -93,13 +93,13 @@ def _recording_ids_by_agent(definition: Any) -> dict[str, str]:
         if not isinstance(step, dict):
             continue
         spec = (
-            (step.get("config") or {}).get("agent_spec")
+            (step.get("config") or {}).get("skill_spec")
             if isinstance(step.get("config"), dict)
             else None
         )
         if not isinstance(spec, dict):
             continue
-        aid = spec.get("agent_id")
+        aid = spec.get("skill_id")
         if not aid:
             continue
         for op in spec.get("operations") or []:
@@ -109,14 +109,14 @@ def _recording_ids_by_agent(definition: Any) -> dict[str, str]:
                 # Skip pending sentinels (rec_pending_*) — they have no session_ref.
                 if rid and not rid.startswith("rec_pending"):
                     out[str(aid)] = str(rid)
-                    break  # first real recording per agent is enough
+                    break  # first real recording per worker is enough
     return out
 
 
 def _resolve_session_from_recording(
     store, conn, recording_id: str, tenant_id: str
 ) -> str | None:
-    """Resolve the session_key from a recording's session_ref (agent_recordings table).
+    """Resolve the session_key from a recording's session_ref (skill_recordings table).
 
     This is the RECORDING-FIRST resolution path: each recording captures the login
     session used during teach, stored as ``session_ref``. Since recording_id is
@@ -130,7 +130,7 @@ def _resolve_session_from_recording(
         return None
     row = store._fetchone(
         conn,
-        "SELECT ar.session_ref FROM agent_recordings ar "
+        "SELECT ar.session_ref FROM skill_recordings ar "
         "JOIN sessions s ON s.key = ar.session_ref "
         "WHERE ar.id = ? AND ar.tenant_id = ? "
         "AND ar.session_ref IS NOT NULL "
@@ -143,51 +143,51 @@ def _resolve_session_from_recording(
     return None
 
 
-def _fetch_agent_ids(definition: Any) -> set[str]:
-    """The fetch AGENT ids a definition needs at run time, from BOTH channels the
+def _fetch_worker_ids(definition: Any) -> set[str]:
+    """The fetch WORKER ids a definition needs at run time, from BOTH channels the
     manual path binds (``routes_runs._bind_run_sessions``):
 
-      * capability-based per-portal fetch agents — each ``fetch.cqt/bi/einvoice``
-        capability the definition declares, resolved to its agent via the registry
+      * capability-based per-portal fetch workers — each ``fetch.cqt/bi/einvoice``
+        capability the definition declares, resolved to its worker via the registry
         (``find_by_capability``); and
-      * browser-recording fetch agents — ``browser_recording_agent_ids`` (their login
+      * browser-recording fetch workers — ``browser_recording_worker_ids`` (their login
         session is bound at CAPTURE, so they carry no capability in the wizard).
 
-    Returns the union. The agent registry is lazily bootstrapped (the scheduled-run
+    Returns the union. The worker registry is lazily bootstrapped (the scheduled-run
     activity runs in a worker that may not have registered the finance roster yet)."""
-    from .agents.registry import agent_registry
-    from .agents.bootstrap_finance import register_finance_agents
+    from .workers.registry import worker_registry
+    from .workers.bootstrap_finance import register_finance_workers
 
-    if not agent_registry.list_all():
-        register_finance_agents(agent_registry)
+    if not worker_registry.list_all():
+        register_finance_workers(worker_registry)
 
-    agent_ids: set[str] = set(browser_recording_agent_ids(definition))
+    worker_ids: set[str] = set(browser_recording_worker_ids(definition))
     for capability in definition_fetch_capabilities(definition):
-        for spec in agent_registry.find_by_capability(capability):
-            agent_ids.add(str(spec.agent_id))
-    return agent_ids
+        for spec in worker_registry.find_by_capability(capability):
+            worker_ids.add(str(spec.worker_id))
+    return worker_ids
 
 
 def service_session_bindings(
     store, definition: Any, tenant_id: str, *, workflow_id: str | None = None
 ) -> dict[str, str]:
-    """``{session_key: agent_id}`` for the definition's fetch agents resolved from a
+    """``{session_key: worker_id}`` for the definition's fetch workers resolved from a
     TENANT-LEVEL SERVICE SESSION (board F-1) — for a SCHEDULED/Autopilot run that has
     NO human at run-start to bind a login session.
 
-    A service session is a ``session_agent_binding`` row whose human owner explicitly
+    A service session is a ``session_worker_binding`` row whose human owner explicitly
     delegated it for UNATTENDED reuse (``service_eligible = TRUE``, set via the
     /sessions/{key}/service-authorize endpoint). This selects ONLY such rows that are
     tenant-matched (the session's ``tenant_id`` == this run's ``chain``), non-revoked,
-    and whose ``agent_id`` is a fetch agent THIS definition needs.
+    and whose ``worker_id`` is a fetch worker THIS definition needs.
 
     D4 recording-first resolution: since recording_id is per-workflow (baked into
     definition_json at activation), we resolve session from recording→session_ref
     FIRST — this is inherently workflow-scoped without needing an extra binding table.
     Falls back to workflow_session_bindings (snapshot), then legacy global
-    session_agent_binding.
+    session_worker_binding.
 
-    The result is injected into the scheduled run's ``_session_agent_map`` so the SAME
+    The result is injected into the scheduled run's ``_session_worker_map`` so the SAME
     ``_read_session_state`` path resolves it at fetch time — REUSING the existing seam
     (no read-path change). Fail-closed + tenant-scoped: a fetch step with no eligible,
     tenant-matched, non-revoked service session is simply absent from the map, so the
@@ -195,29 +195,29 @@ def service_session_bindings(
     missing pre-authorization, it is NOT a silent pass.
 
     Mirrors ``browser_recording_bindings`` (store-backed JOIN + tenant/revoked filter);
-    most-recent binding wins per agent so a re-authorized session supersedes an old one."""
+    most-recent binding wins per worker so a re-authorized session supersedes an old one."""
     out: dict[str, str] = {}
-    agent_ids = _fetch_agent_ids(definition)
-    if not agent_ids:
+    worker_ids = _fetch_worker_ids(definition)
+    if not worker_ids:
         return out
 
-    # Pre-compute {agent_id → recording_id} from the definition for recording-first lookup.
-    rec_map = _recording_ids_by_agent(definition)
+    # Pre-compute {worker_id → recording_id} from the definition for recording-first lookup.
+    rec_map = _recording_ids_by_worker(definition)
 
     with store._conn() as c:
-        for agent_id in sorted(agent_ids):
+        for worker_id in sorted(worker_ids):
             # Priority 1: recording → session_ref (per-workflow, no cross-workflow leak).
-            recording_id = rec_map.get(agent_id)
+            recording_id = rec_map.get(worker_id)
             if recording_id:
                 session_key = _resolve_session_from_recording(
                     store, c, recording_id, tenant_id
                 )
                 if session_key:
-                    out[session_key] = agent_id
+                    out[session_key] = worker_id
                     logger.debug(
-                        "D4-recording-first: service agent=%s resolved session=%s via "
+                        "D4-recording-first: service worker=%s resolved session=%s via "
                         "recording=%s session_ref",
-                        agent_id, session_key, recording_id,
+                        worker_id, session_key, recording_id,
                     )
                     continue
 
@@ -229,15 +229,15 @@ def service_session_bindings(
                     scoped_key = resolve_scoped_session(
                         store,
                         workflow_id=workflow_id,
-                        agent_id=agent_id,
+                        worker_id=worker_id,
                         tenant_id=tenant_id,
                     )
                     if scoped_key:
-                        out[scoped_key] = agent_id
+                        out[scoped_key] = worker_id
                         logger.debug(
-                            "D4-scoped: service agent=%s resolved session=%s via "
+                            "D4-scoped: service worker=%s resolved session=%s via "
                             "workflow_session_bindings (workflow=%s)",
-                            agent_id, scoped_key, workflow_id,
+                            worker_id, scoped_key, workflow_id,
                         )
                         continue
                 except Exception:
@@ -246,21 +246,21 @@ def service_session_bindings(
             # Priority 3: legacy global lookup (fallback) — service_eligible only.
             row = store._fetchone(
                 c,
-                "SELECT b.session_key FROM session_agent_binding b "
+                "SELECT b.session_key FROM session_worker_binding b "
                 "JOIN sessions s ON s.key = b.session_key "
-                "WHERE b.agent_id = ? AND b.service_eligible = TRUE "
+                "WHERE b.worker_id = ? AND b.service_eligible = TRUE "
                 "AND s.tenant_id = ? AND COALESCE(s.revoked, FALSE) = FALSE "
                 "ORDER BY b.bound_at DESC LIMIT 1",
-                (agent_id, tenant_id),
+                (worker_id, tenant_id),
             )
             if row and row["session_key"]:
-                out[row["session_key"]] = agent_id
+                out[row["session_key"]] = worker_id
                 if workflow_id:
                     logger.info(
-                        "D4-fallback: service_session for agent=%s resolved via legacy "
-                        "session_agent_binding (workflow=%s — no recording session_ref, "
+                        "D4-fallback: service_session for worker=%s resolved via legacy "
+                        "session_worker_binding (workflow=%s — no recording session_ref, "
                         "no scoped binding)",
-                        agent_id, workflow_id,
+                        worker_id, workflow_id,
                     )
     return out
 
@@ -268,39 +268,39 @@ def service_session_bindings(
 def browser_recording_bindings(
     store, definition: Any, tenant_id: str, *, workflow_id: str | None = None
 ) -> dict[str, str]:
-    """``{session_key: agent_id}`` for the definition's browser-recording fetch agents
+    """``{session_key: worker_id}`` for the definition's browser-recording fetch workers
     whose login session is already bound (at capture) — to thread into the run's
-    ``_session_agent_map`` so a replay can read its session. Tenant-scoped + skips
-    revoked sessions. Empty when no such agent has a live bound session (the run then
+    ``_session_worker_map`` so a replay can read its session. Tenant-scoped + skips
+    revoked sessions. Empty when no such worker has a live bound session (the run then
     surfaces the fail-closed 'no bound login session' so a missing teach is visible).
 
     D4 recording-first resolution: since recording_id is per-workflow (baked into
     definition_json at activation), we resolve session from recording→session_ref
     FIRST — this is inherently workflow-scoped without needing an extra binding table.
     Falls back to workflow_session_bindings (snapshot), then legacy global
-    session_agent_binding."""
+    session_worker_binding."""
     out: dict[str, str] = {}
-    agent_ids = browser_recording_agent_ids(definition)
-    if not agent_ids:
+    worker_ids = browser_recording_worker_ids(definition)
+    if not worker_ids:
         return out
 
-    # Pre-compute {agent_id → recording_id} from the definition for recording-first lookup.
-    rec_map = _recording_ids_by_agent(definition)
+    # Pre-compute {worker_id → recording_id} from the definition for recording-first lookup.
+    rec_map = _recording_ids_by_worker(definition)
 
     with store._conn() as c:
-        for agent_id in sorted(agent_ids):
+        for worker_id in sorted(worker_ids):
             # Priority 1: recording → session_ref (per-workflow, no cross-workflow leak).
-            recording_id = rec_map.get(agent_id)
+            recording_id = rec_map.get(worker_id)
             if recording_id:
                 session_key = _resolve_session_from_recording(
                     store, c, recording_id, tenant_id
                 )
                 if session_key:
-                    out[session_key] = agent_id
+                    out[session_key] = worker_id
                     logger.debug(
-                        "D4-recording-first: agent=%s resolved session=%s via "
+                        "D4-recording-first: worker=%s resolved session=%s via "
                         "recording=%s session_ref",
-                        agent_id, session_key, recording_id,
+                        worker_id, session_key, recording_id,
                     )
                     continue
 
@@ -312,15 +312,15 @@ def browser_recording_bindings(
                     scoped_key = resolve_scoped_session(
                         store,
                         workflow_id=workflow_id,
-                        agent_id=agent_id,
+                        worker_id=worker_id,
                         tenant_id=tenant_id,
                     )
                     if scoped_key:
-                        out[scoped_key] = agent_id
+                        out[scoped_key] = worker_id
                         logger.debug(
-                            "D4-scoped: agent=%s resolved session=%s via "
+                            "D4-scoped: worker=%s resolved session=%s via "
                             "workflow_session_bindings (workflow=%s)",
-                            agent_id, scoped_key, workflow_id,
+                            worker_id, scoped_key, workflow_id,
                         )
                         continue
                 except Exception:
@@ -329,19 +329,19 @@ def browser_recording_bindings(
             # Priority 3: legacy global lookup (fallback).
             row = store._fetchone(
                 c,
-                "SELECT b.session_key FROM session_agent_binding b "
+                "SELECT b.session_key FROM session_worker_binding b "
                 "JOIN sessions s ON s.key = b.session_key "
-                "WHERE b.agent_id = ? AND s.tenant_id = ? "
+                "WHERE b.worker_id = ? AND s.tenant_id = ? "
                 "AND COALESCE(s.revoked, FALSE) = FALSE "
                 "ORDER BY b.bound_at DESC LIMIT 1",
-                (agent_id, tenant_id),
+                (worker_id, tenant_id),
             )
             if row and row["session_key"]:
-                out[row["session_key"]] = agent_id
+                out[row["session_key"]] = worker_id
                 logger.info(
-                    "D4-fallback: browser_recording session for agent=%s resolved via "
-                    "legacy session_agent_binding (workflow=%s — no recording session_ref, "
+                    "D4-fallback: browser_recording session for worker=%s resolved via "
+                    "legacy session_worker_binding (workflow=%s — no recording session_ref, "
                     "no scoped binding)",
-                    agent_id, workflow_id,
+                    worker_id, workflow_id,
                 )
     return out

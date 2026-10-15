@@ -14,7 +14,7 @@ Gate order (unchanged):
   4. ``assert_input_date_ranges``      → INVALID_DATE_RANGE
   5. ``assert_sessions_live``          → SESSION_EXPIRED / SESSION_NOT_READY (typed
                                          keyed probe; owned by ``_run_session_gate``)
-  6. ``bind_run_sessions``             → owner-authorized session→agent binding
+  6. ``bind_run_sessions``             → owner-authorized session→worker binding
   7. ``assert_required_sessions_bound``→ SESSION_REQUIRED
   8. ``build_run_inputs``              → server-authoritative chain + binding wiring
 
@@ -25,7 +25,7 @@ Store / vault / executor instances are passed IN by the endpoint (they are resol
 through ``routes_runs``' module-level accessors, which tests monkeypatch), so this
 module never reaches back into the route module.
 
-The logger deliberately keeps the ORIGINAL ``agentops.api.routes_runs`` name so the
+The logger deliberately keeps the ORIGINAL ``agentos.api.routes_runs`` name so the
 emitted log stream (logger name included) is unchanged by the split.
 """
 from __future__ import annotations
@@ -36,7 +36,7 @@ from typing import Any
 
 from .errors import workflow_problem
 
-logger = logging.getLogger("agentops.api.routes_runs")
+logger = logging.getLogger("agentos.api.routes_runs")
 
 
 # ── 1. Workflow resolution ───────────────────────────────────────────────────
@@ -99,8 +99,8 @@ def assert_workflow_runnable(defn: Any, workflow_id: str) -> None:
     if isinstance(defn, dict) and not defn.get("steps"):
         raise workflow_problem(
             "RUN_NOT_RUNNABLE",
-            detail="Quy trình này không có bước thực thi — hãy tạo lại đội để sinh đặc tả cho các agent.",
-            detail_en="This workflow has no executable steps — recreate the team so its agent specs are generated.",
+            detail="Quy trình này không có bước thực thi — hãy tạo lại đội để sinh đặc tả cho các worker.",
+            detail_en="This workflow has no executable steps — recreate the team so its worker specs are generated.",
             resolution="Mở lại quy trình trong Tạo đội, dựng lại đặc tả, rồi kích hoạt lại.",
             resolution_en="Reopen the workflow in Team creation, regenerate the specifications, then activate again.",
             scope="run", phase="start",
@@ -148,7 +148,7 @@ def assert_input_date_ranges(inputs: dict | None, workflow_id: str) -> None:
 from ._run_session_gate import assert_sessions_live  # noqa: E402,F401
 
 
-# ── 6. Session → fetch-agent binding ─────────────────────────────────────────
+# ── 6. Session → fetch-worker binding ─────────────────────────────────────────
 
 def bind_run_sessions(
     store,
@@ -162,45 +162,45 @@ def bind_run_sessions(
     workflow_id: str | None = None,
     out_bound: list | None = None,
 ) -> dict[str, str]:
-    """Resolve session→fetch-agent bindings for a run (R-03 live_fetch cutover).
+    """Resolve session→fetch-worker bindings for a run (R-03 live_fetch cutover).
 
     For every fetch session key the run references, resolve the per-portal fetch
-    agent (via capability) and — when the initiator owns the session (or is admin)
+    worker (via capability) and — when the initiator owns the session (or is admin)
     — bind it so the runtime can read it through the service-principal endpoint.
     Binding is owner-authorized here (the runtime itself must NEVER self-bind, as
     that would bypass ownership). Idempotent + backfill-safe: existing sessions
     auto-bind on their owner's next run, so the cutover breaks nothing.
 
-    Returns ``{session_key: agent_id}`` to thread into the run inputs so each
-    fetch activity knows which agent identity to read its session as. When
-    ``out_bound`` is provided, the keys ACTUALLY bound to their agent for this
+    Returns ``{session_key: worker_id}`` to thread into the run inputs so each
+    fetch activity knows which worker identity to read its session as. When
+    ``out_bound`` is provided, the keys ACTUALLY bound to their worker for this
     initiator (owner/admin-authorized) are appended to it — distinct from the
-    returned ``agent_map``, which lists every key for which a fetch agent merely
-    EXISTS (issue #8 P2: a foreign-session reference lands in ``agent_map`` but is
+    returned ``worker_map``, which lists every key for which a fetch worker merely
+    EXISTS (issue #8 P2: a foreign-session reference lands in ``worker_map`` but is
     never bound, so the fail-fast gate must consult ``out_bound``, not the map).
     """
     from ..runtime.session_preflight import collect_session_capabilities
-    from ..runtime.agents.registry import agent_registry
-    from ..runtime.agents.bootstrap_finance import register_finance_agents
+    from ..runtime.workers.registry import worker_registry
+    from ..runtime.workers.bootstrap_finance import register_finance_workers
 
-    if not agent_registry.list_all():
-        register_finance_agents(agent_registry)
+    if not worker_registry.list_all():
+        register_finance_workers(worker_registry)
 
     cap_by_key = collect_session_capabilities(inputs, defn)
-    agent_map: dict[str, str] = {}
+    worker_map: dict[str, str] = {}
     bound: list[str] = []
     for key, capability in cap_by_key.items():
-        specs = agent_registry.find_by_capability(capability)
+        specs = worker_registry.find_by_capability(capability)
         if not specs:
-            logger.warning("no fetch agent for capability %s (session %s)", capability, key)
+            logger.warning("no fetch worker for capability %s (session %s)", capability, key)
             continue
-        agent_id = specs[0].agent_id
-        agent_map[key] = agent_id
+        worker_id = specs[0].worker_id
+        worker_map[key] = worker_id
         meta = vault._read_meta(key, tenant_id=tenant_id)
         if not meta:
             continue  # missing session already surfaced by pre-flight
         if is_admin or meta.get("actor") == initiator:
-            vault.bind_agent(key, agent_id, bound_by=initiator)
+            vault.bind_worker(key, worker_id, bound_by=initiator)
             bound.append(key)
     if bound:
         store.audit(
@@ -208,28 +208,28 @@ def bind_run_sessions(
             event_type="session.bound",
             payload={
                 "sessions": bound,
-                "agents": [agent_map[k] for k in bound],
+                "workers": [worker_map[k] for k in bound],
                 "reason": "run_start",
             },
         )
-    # Browser-recording fetch agents bind their login session at CAPTURE (not
+    # Browser-recording fetch workers bind their login session at CAPTURE (not
     # run-start), so collect_session_capabilities deliberately omits them (no
     # run-wizard gate → the team stays one-click). Thread their existing capture-time
     # binding into the run so a replayed fetch step reads the right session.
     # D4: pass workflow_id so the resolver prefers workflow-scoped bindings.
     from ..runtime.session_preflight import browser_recording_bindings
 
-    for skey, agent_id in browser_recording_bindings(
+    for skey, worker_id in browser_recording_bindings(
         store,
         defn,
         tenant_id,
         workflow_id=workflow_id,
     ).items():
-        agent_map.setdefault(skey, agent_id)
+        worker_map.setdefault(skey, worker_id)
 
     if out_bound is not None:
         out_bound.extend(bound)
-    return agent_map
+    return worker_map
 
 
 # ── 7. Required-session gate ─────────────────────────────────────────────────
@@ -261,10 +261,10 @@ def assert_required_sessions_bound(
     if not _required:
         return
     # Portals for which a CONCRETE, pre-flight-live session key is ACTUALLY
-    # BOUND to its fetch agent for this initiator. The referenced keys already
+    # BOUND to its fetch worker for this initiator. The referenced keys already
     # passed ``check_liveness`` so any referenced key is live; ``bound_keys``
     # (P2 fix) is the owner/admin-authorized bound set — a foreign-session
-    # reference lands in the agent map but NOT in ``bound_keys``, so it is
+    # reference lands in the worker map but NOT in ``bound_keys``, so it is
     # correctly treated as unresolved and caught here at submit time rather
     # than failing deep inside the fetch activity.
     _cap_by_key = collect_session_capabilities(inputs, defn)
@@ -295,7 +295,7 @@ def assert_required_sessions_bound(
 def build_run_inputs(
     inputs: dict,
     tenant_id: str,
-    agent_map: dict[str, str],
+    worker_map: dict[str, str],
     *,
     execution_options: dict[str, bool],
 ) -> tuple[dict, dict]:
@@ -310,7 +310,7 @@ def build_run_inputs(
     chain), not the raw FE value — otherwise a forensic reader could see a
     `chain` that diverges from the tenant the run executed under. Persist the
     corrected inputs but without the internal binding keys (those are runtime
-    wiring, not user inputs, and `_session_agent_map` can be large/sensitive).
+    wiring, not user inputs, and `_session_worker_map` can be large/sensitive).
 
     ``_execution_options`` is reserved server-owned state: callers cannot smuggle
     it through ``inputs``. The already validated option model is copied into both
@@ -321,9 +321,9 @@ def build_run_inputs(
     run_inputs["_execution_options"] = dict(execution_options)
     record_inputs = dict(run_inputs)
     record_inputs["_execution_options"] = dict(execution_options)
-    if agent_map:
-        # Stage 3E: which agent identity each fetch activity reads its session as.
-        run_inputs["_session_agent_map"] = agent_map
+    if worker_map:
+        # Stage 3E: which worker identity each fetch activity reads its session as.
+        run_inputs["_session_worker_map"] = worker_map
         # Stage 3I: the run's chain — selects the per-chain runtime credential so
         # the service read is tenant-scoped (the API rejects a chain-less token).
         run_inputs["_run_chain"] = tenant_id

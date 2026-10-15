@@ -1,4 +1,4 @@
-"""Neutral refusal copy for INTERNAL builder surfaces (teams_chat / chat_agent).
+"""Neutral refusal copy for INTERNAL builder surfaces (teams_chat / chat_worker).
 
 Spec ``llm-guardrails`` §Design — "Câu chữ là thuộc tính của bề mặt": the guard
 layer only returns a ``category``; the SURFACE owns the wording. The cute "Tím"
@@ -29,8 +29,8 @@ DEFAULT_CONTACT = "AIX"
 
 #: Generic block for a disallowed topic — redirect back to the builder's job.
 _NEUTRAL_REFUSAL = (
-    "Xin lỗi, nội dung này nằm ngoài phạm vi hỗ trợ của trợ lý dựng đội. Mình chỉ "
-    "hỗ trợ phân tích công việc, đề xuất và chỉnh sửa đội agent thôi nhé."
+    "Xin lỗi, nội dung này nằm ngoài phạm vi hỗ trợ khi dựng đội. Mình chỉ "
+    "hỗ trợ phân tích công việc, đề xuất và chỉnh sửa đội kỹ năng thôi nhé."
 )
 
 #: ``self_harm`` — caring, plain, NO joke, ALWAYS carries the support contact (R-8).

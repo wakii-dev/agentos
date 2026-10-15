@@ -1,9 +1,9 @@
-"""Source-agent adapter — a job-analysis ``data_source`` → the intake SOURCE factories.
+"""Source-skill adapter — a job-analysis ``data_source`` → the intake SOURCE factories.
 
 teams-wizard-coherence P2b: the classic ``analysis`` lane reuses the SAME deterministic
-source-agent factories the structured intake builder uses (``build_portal_agent`` /
-``build_ingest_agent`` / ``build_api_agent`` — role-named via ``persona_registry``), so a
-fetched/uploaded source produces the SAME shape of fetch/upload agent regardless of entry
+source-skill factories the structured intake builder uses (``build_portal_skill`` /
+``build_ingest_skill`` / ``build_api_skill`` — role-named via ``skill_labels``), so a
+fetched/uploaded source produces the SAME shape of fetch/upload skill regardless of entry
 mode. This thin adapter maps an analysis ``data_source`` (``{name, type, access_method,
 description}``) onto the intake source descriptor (``{name, kind, …}``) those factories
 consume, and dispatches by kind. Pure + deterministic, no I/O.
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ._intake_build_parts import build_api_agent, build_ingest_agent, build_portal_agent
+from ._intake_build_parts import build_api_skill, build_ingest_skill, build_portal_skill
 
 #: access_method values (analysis ``data_source.access_method``) that mean "log into a web
 #: UI and download" — a browser-recording fetch (portal source). Mirrors the
@@ -68,28 +68,28 @@ def source_descriptor(ds: dict[str, Any]) -> dict[str, Any]:
     return descriptor
 
 
-def build_source_agent(index: int, descriptor: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+def build_source_skill(index: int, descriptor: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     """Dispatch a source descriptor to the matching intake SOURCE factory → ``(spec, node)``.
 
-    ``portal`` → :func:`build_portal_agent` (browser-recording fetch + a declared session);
-    ``api`` → :func:`build_api_agent`; anything else (``file``/``folder``) →
-    :func:`build_ingest_agent` (a wired upload). Normalises the portal factory's 3-tuple
+    ``portal`` → :func:`build_portal_skill` (browser-recording fetch + a declared session);
+    ``api`` → :func:`build_api_skill`; anything else (``file``/``folder``) →
+    :func:`build_ingest_skill` (a wired upload). Normalises the portal factory's 3-tuple
     (which also returns a session) down to ``(spec, node)`` — the session is derivable from
     the definition, so it is not threaded here (same as ``build_from_mapped`` Pass 1)."""
     kind = descriptor.get("kind")
     if kind == "portal":
-        spec, node, _session = build_portal_agent(index, descriptor)
+        spec, node, _session = build_portal_skill(index, descriptor)
         return spec, node
     if kind == "api":
-        return build_api_agent(index, descriptor)
-    return build_ingest_agent(index, descriptor)
+        return build_api_skill(index, descriptor)
+    return build_ingest_skill(index, descriptor)
 
 
-def recording_id_of(agent_spec: dict[str, Any]) -> str | None:
-    """The ``recording_id`` of an agent's browser-recording fetch op, if any — carried onto
-    ``team_proposal.agents[].config_draft.recording_id`` so a taught recording propagates
+def recording_id_of(skill_spec: dict[str, Any]) -> str | None:
+    """The ``recording_id`` of a skill's browser-recording fetch op, if any — carried onto
+    ``team_proposal.skills[].config_draft.recording_id`` so a taught recording propagates
     (the SAME contract ``_intake_activate_bridge`` uses for the structured lane)."""
-    for op in agent_spec.get("operations") or []:
+    for op in skill_spec.get("operations") or []:
         if isinstance(op, dict) and op.get("kind") == "fetch":
             rid = (op.get("params") or {}).get("recording_id")
             if rid:
@@ -97,4 +97,4 @@ def recording_id_of(agent_spec: dict[str, Any]) -> str | None:
     return None
 
 
-__all__ = ["source_descriptor", "build_source_agent", "recording_id_of"]
+__all__ = ["source_descriptor", "build_source_skill", "recording_id_of"]

@@ -1,7 +1,7 @@
 """Static schema dicts + frozen example fixtures for the intake layer.
 
 Split out of ``intake_schema.py`` to keep that module under the 500-LOC code
-guardrail (mirrors the ``agent_types/_schemas.py`` convention). This module is
+guardrail (mirrors the ``skill_types/_schemas.py`` convention). This module is
 pure DATA. The public API (validators, helpers, primitive
 catalogs, and re-exports of everything here) lives in ``intake_schema.py``; import
 from THERE, not from this private companion.
@@ -392,7 +392,7 @@ def build_intake_tool_schema(intake_schema: dict[str, Any]) -> dict[str, Any]:
         "name": "submit_intake",
         "description": (
             "Submit the structured intake extracted from the requirement document. "
-            "Extract ONLY — do NOT compose a workflow graph, agents, or edges."
+            "Extract ONLY — do NOT compose a workflow graph, skills, or edges."
         ),
         "input_schema": intake_schema,
         # Worked examples the model imitates:
@@ -436,7 +436,7 @@ def build_mapped_proposal_schema(primitive_kinds: tuple[str, ...]) -> dict[str, 
                         "primitive": {
                             "type": "string",
                             "description": (
-                                "The concrete primitive id: an op kind, an agent-type id, "
+                                "The concrete primitive id: an op kind, a skill-type id, "
                                 "a tool name, or a source-primitive label. MAY be empty "
                                 "when unknown is true (no primitive could be assigned)."
                             ),
@@ -480,7 +480,7 @@ def build_mapped_proposal_schema(primitive_kinds: tuple[str, ...]) -> dict[str, 
                         "needs_capability": {
                             "type": "string",
                             "description": (
-                                "The capability/agent-type/op that would have to exist — the "
+                                "The capability/skill-type/op that would have to exist — the "
                                 "subject of the propose_type request."
                             ),
                         },

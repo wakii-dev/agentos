@@ -1,4 +1,4 @@
-"""Team directive lifecycle — /v1/teams/{session_id}/directive[/approve|/undo].
+"""Team directive lifecycle — /teams/{session_id}/directive[/approve|/undo].
 
 Split out of routes_teams.py (code-health 400-LOC guardrail). The directive
 parse → preview → approve(with graph validation)/undo flow. Shared session/SSE/
@@ -13,7 +13,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
-from services.runtime.specs.ids import slug_agent_id
+from services.runtime.specs.ids import slug_skill_id
 from .auth import Principal, current_principal
 from .error_models import ValidationIssue
 from .errors import canonical_errors, workflow_problem
@@ -29,9 +29,9 @@ from ._teams_helpers import (
     _record_audit,
 )
 
-logger = logging.getLogger("agentops.api.routes_teams")
+logger = logging.getLogger("agentos.api.routes_teams")
 
-router = APIRouter(prefix="/v1/teams", tags=["teams"])
+router = APIRouter(prefix="/teams", tags=["teams"])
 
 from .routes_teams_graph_operations import router as graph_operations_router  # noqa: E402
 
@@ -43,22 +43,22 @@ router.include_router(graph_operations_router)
 class DirectiveBody(BaseModel):
     directive: str
     scope: str = "team"
-    agent_id: str | None = None
+    skill_id: str | None = None
 
 
-def _find_spec(specs: list[dict] | None, agent_id: str | None) -> dict | None:
-    """Pick the agent_spec a spec-scoped directive targets.
+def _find_spec(specs: list[dict] | None, skill_id: str | None) -> dict | None:
+    """Pick the skill_spec a spec-scoped directive targets.
 
-    Matches ``agent_id`` against ``agent_spec.agent_id``. The UI sends the RAW
-    proposal id (e.g. ``agent-01``) while the spec id is the canonical slug
-    (``agent_01``) — match either form (dual-id convention) so chat-edit doesn't
-    404 for a hyphen-id team. If only one spec exists and no agent_id is given,
-    default to it (single-agent teams).
+    Matches ``skill_id`` against ``skill_spec.skill_id``. The UI sends the RAW
+    proposal id (e.g. ``skill-01``) while the spec id is the canonical slug
+    (``skill_01``) — match either form (dual-id convention) so chat-edit doesn't
+    404 for a hyphen-id team. If only one spec exists and no skill_id is given,
+    default to it (single-skill teams).
     """
     specs = specs or []
-    if agent_id:
-        candidates = {agent_id, slug_agent_id(agent_id, "agent")}
-        return next((s for s in specs if s.get("agent_id") in candidates), None)
+    if skill_id:
+        candidates = {skill_id, slug_skill_id(skill_id, "skill")}
+        return next((s for s in specs if s.get("skill_id") in candidates), None)
     return specs[0] if len(specs) == 1 else None
 
 
@@ -83,7 +83,7 @@ async def post_directive(session_id: str, body: DirectiveBody, request: Request,
     from services.runtime.ai.directive_parser import parse_directive
     result = await asyncio.to_thread(
         parse_directive,
-        body.directive, current_graph, scope=body.scope, agent_id=body.agent_id,
+        body.directive, current_graph, scope=body.scope, skill_id=body.skill_id,
         tenant_id=tenant_id, session_id=session_id, locale=locale,
         mock=llm_mock_enabled(),
     )
@@ -116,25 +116,25 @@ async def post_directive(session_id: str, body: DirectiveBody, request: Request,
 
 
 async def _post_spec_directive(session_id, body, sess, store, tenant_id, p, locale) -> dict:
-    """Spec-scoped directive: edit an agent_spec via chat by WHOLE-SPEC RE-PROPOSAL.
+    """Spec-scoped directive: edit a skill_spec via chat by WHOLE-SPEC RE-PROPOSAL.
 
-    (spec: llm-agent-edit-spec-reproposal R-01/R-03). The model re-proposes a complete
+    (spec: llm-skill-edit-spec-reproposal R-01/R-03). The model re-proposes a complete
     revised spec (or honestly signals it can't); we diff it against the current spec and
     return a FeedbackState so the UI is never a silent no-op. Only a ``proposed`` edit
     with a non-empty diff is parked under ``pending_spec_directives`` for /approve.
     """
-    specs = sess.get("agent_specs")
+    specs = sess.get("skill_specs")
     if not specs:
         # Honest, not a 500 — spec editing needs finalized specs.
         return {"ok": True, "data": {
             "directive_id": None, "status": "not_applicable", "interpretation": body.directive,
-            "change_summary": "Đội chưa có đặc tả chi tiết (agent_spec) — hãy hoàn tất đội trước khi chỉnh sửa.",
+            "change_summary": "Đội chưa có đặc tả chi tiết (skill_spec) — hãy hoàn tất đội trước khi chỉnh sửa.",
             "diff": _empty_diff(), "validation_errors": [], "suggestion": None, "clarification_question": None,
         }}
 
-    current_spec = _find_spec(specs, body.agent_id)
+    current_spec = _find_spec(specs, body.skill_id)
     if current_spec is None:
-        raise HTTPException(404, {"error": "SPEC_NOT_FOUND", "agent_id": body.agent_id})
+        raise HTTPException(404, {"error": "SPEC_NOT_FOUND", "skill_id": body.skill_id})
 
     from services.runtime.ai.spec_edit_proposer import propose_spec_edit
     from services.runtime.ai.spec_diff import spec_diff, is_empty
@@ -142,10 +142,10 @@ async def _post_spec_directive(session_id, body, sess, store, tenant_id, p, loca
         propose_spec_edit, current_spec, body.directive,
         tenant_id=tenant_id, locale=locale, mock=llm_mock_enabled(),
         analysis=sess.get("analysis"),
-        # The proposal card holds the agent's OWN role mission — used by re-synth to
+        # The proposal card holds the skill's OWN role mission — used by re-synth to
         # correct a spec.mission that was stored as the team summary.
-        agent_mission=next((a.get("mission") for a in (sess.get("team_proposal") or {}).get("agents") or []
-                            if slug_agent_id(a.get("id", ""), "agent") == current_spec.get("agent_id")), None),
+        skill_mission=next((a.get("mission") for a in (sess.get("team_proposal") or {}).get("skills") or []
+                            if slug_skill_id(a.get("id", ""), "skill") == current_spec.get("skill_id")), None),
     )
 
     status = result["status"]
@@ -153,7 +153,7 @@ async def _post_spec_directive(session_id, body, sess, store, tenant_id, p, loca
     diff = _empty_diff()
 
     if status == "decompose":
-        # Wave 3: split this agent into N per-entity agents (team-level change).
+        # Wave 3: split this skill into N per-entity skills (team-level change).
         return handle_decompose(session_id, sess, store, tenant_id, p,
                                 current_spec, result, directive_id)
 
@@ -167,14 +167,14 @@ async def _post_spec_directive(session_id, body, sess, store, tenant_id, p, loca
         else:
             pending = dict(sess.get("pending_spec_directives") or {})
             pending[directive_id] = {
-                "agent_id": current_spec.get("agent_id"), "spec": proposed,
+                "skill_id": current_spec.get("skill_id"), "spec": proposed,
                 "diff": diff, "summary": result.get("change_summary", ""),
             }
             store.update(session_id, pending_spec_directives=pending)
 
     _emit_sse(session_id, "phase_complete", {"phase": "directive", "session_id": session_id, "directive_id": directive_id})
     _record_audit(tenant_id, session_id, p, "directive_spec", "orchestrate",
-                  before_state={"agent_id": current_spec.get("agent_id")},
+                  before_state={"skill_id": current_spec.get("skill_id")},
                   after_state={"status": status, "validation_errors": result.get("validation_errors", []),
                                "diff_paths": _diff_paths(diff)})
 
@@ -203,17 +203,17 @@ def _diff_paths(diff: dict) -> list[str]:
 def _sync_config_drafts(after_graph: dict, sess: dict, store, session_id: str) -> None:
     """Project approved node configuration back to proposal cards."""
     proposal = sess.get("team_proposal")
-    if not proposal or not proposal.get("agents"):
+    if not proposal or not proposal.get("skills"):
         return
     node_cfg = {
         node.get("id"): (node.get("data") or {}).get("config", {})
         for node in after_graph.get("nodes", [])
     }
     changed = False
-    for agent in proposal["agents"]:
-        config = node_cfg.get(agent.get("id"))
-        if config is not None and agent.get("config_draft") != config:
-            agent["config_draft"] = config
+    for skill in proposal["skills"]:
+        config = node_cfg.get(skill.get("id"))
+        if config is not None and skill.get("config_draft") != config:
+            skill["config_draft"] = config
             changed = True
     if changed:
         store.update(session_id, team_proposal=proposal)
@@ -278,7 +278,7 @@ async def approve_directive(session_id: str, body: ApproveBody, p: Principal = D
             phase_label="Điều phối", phase_label_en="Orchestrate",
             step_name="Bước 3", step_name_en="Step 3",
             step_task="Sắp xếp các tác nhân và luồng xử lý.",
-            step_task_en="Arrange agents and workflow steps.",
+            step_task_en="Arrange skills and workflow steps.",
             resource_id=session_id, field="graph", errors=issues,
         )
 
@@ -288,9 +288,9 @@ async def approve_directive(session_id: str, body: ApproveBody, p: Principal = D
     store.update(session_id, current_graph=after_graph, trial_status={})
 
     # Keep the proposal cards in sync with the graph the directive just changed:
-    # the Đề xuất view reads team_proposal.agents[].config_draft, while directives
+    # the Đề xuất view reads team_proposal.skills[].config_draft, while directives
     # mutate current_graph node config. Without this, an approved config change
-    # (e.g. An Tuấn → loop over 3 entity tokens) would not show on the agent card.
+    # (e.g. An Tuấn → loop over 3 entity tokens) would not show on the skill card.
     _sync_config_drafts(after_graph, sess, store, session_id)
 
     _record_audit(tenant_id, session_id, p, "approve", "orchestrate", after_state={"directive_id": directive_id})
@@ -299,19 +299,19 @@ async def approve_directive(session_id: str, body: ApproveBody, p: Principal = D
 
 
 def _approve_spec_directive(session_id, directive_id, sess, store, tenant_id, p) -> dict:
-    """Commit a parked spec edit into agent_specs (fail-closed re-validation)."""
+    """Commit a parked spec edit into skill_specs (fail-closed re-validation)."""
     pending = dict(sess.get("pending_spec_directives") or {})
     entry = pending.get(directive_id)
     if not entry:
         raise HTTPException(404, "spec directive not found or not pending")
 
     edited_spec = entry["spec"]
-    target_agent_id = entry["agent_id"]
+    target_skill_id = entry["skill_id"]
 
     # Defense in depth: re-validate before persisting. parse_directive already
     # rejected invalid edits, but never trust a parked payload blindly.
-    from services.runtime.specs.validator import validate_agent_spec
-    result = validate_agent_spec(edited_spec)
+    from services.runtime.specs.validator import validate_skill_spec
+    result = validate_skill_spec(edited_spec)
     if not result.ok:
         pending.pop(directive_id, None)
         store.update(session_id, pending_spec_directives=pending)
@@ -320,11 +320,11 @@ def _approve_spec_directive(session_id, directive_id, sess, store, tenant_id, p)
                       after_state={"directive_id": directive_id, "validation_errors": errors})
         raise HTTPException(422, {"error": "SPEC_INVALID", "validation_errors": errors, "directive_id": directive_id})
 
-    # Apply through the transactional write door (spec: teams-chat-agent-draft-sot-
-    # coherence R-7): the spec edit updates agent_specs AND its team_proposal
+    # Apply through the transactional write door (spec: teams-chat-skill-draft-sot-
+    # coherence R-7): the spec edit updates skill_specs AND its team_proposal
     # projection atomically under the row lock, so the Đặc tả/Đề xuất card can never
-    # go stale against agent_specs (the drift this spec fixes — the pre-fix raw
-    # store.update wrote agent_specs only). Version bump reads the FRESH spec inside
+    # go stale against skill_specs (the drift this spec fixes — the pre-fix raw
+    # store.update wrote skill_specs only). Version bump reads the FRESH spec inside
     # the lock, not the stale request snapshot, so two concurrent approves cannot
     # collide on the version. pending_spec_directives is popped in the SAME patch.
     from services.runtime.ai.spec_generator import compute_spec_hash
@@ -337,13 +337,13 @@ def _approve_spec_directive(session_id, directive_id, sess, store, tenant_id, p)
     applied: dict = {}
 
     def build(before: dict) -> tuple[dict, list[str]]:
-        specs = list(before.get("agent_specs") or [])
+        specs = list(before.get("skill_specs") or [])
         idx = next(
-            (i for i, s in enumerate(specs) if s.get("agent_id") == target_agent_id),
+            (i for i, s in enumerate(specs) if s.get("skill_id") == target_skill_id),
             None,
         )
         if idx is None:
-            raise DraftMutationError(f"agent spec {target_agent_id} not found")
+            raise DraftMutationError(f"skill spec {target_skill_id} not found")
         # R-04: bump version + stamp provenance so the edit is visible + traceable.
         new_spec = dict(edited_spec)
         new_spec["version"] = int(specs[idx].get("version", 1)) + 1
@@ -359,30 +359,30 @@ def _approve_spec_directive(session_id, directive_id, sess, store, tenant_id, p)
         pend.pop(directive_id, None)
         applied["spec"] = new_spec
         return (
-            {"agent_specs": specs, "team_proposal": proposal, "pending_spec_directives": pend},
-            ["agent_specs", "team_proposal"],
+            {"skill_specs": specs, "team_proposal": proposal, "pending_spec_directives": pend},
+            ["skill_specs", "team_proposal"],
         )
 
     try:
         receipt = mutate_draft(
             store, session_id, tenant_id, action="approve_spec_directive",
-            target=target_agent_id, build_patch=build, invalidate_trial=True,
+            target=target_skill_id, build_patch=build, invalidate_trial=True,
         )
     except DraftMutationError as exc:
-        raise HTTPException(404, {"error": "SPEC_NOT_FOUND", "agent_id": target_agent_id,
+        raise HTTPException(404, {"error": "SPEC_NOT_FOUND", "skill_id": target_skill_id,
                                   "detail": str(exc)}) from exc
 
     edited_spec = applied["spec"]
     _record_audit(tenant_id, session_id, p, "approve_spec", "orchestrate",
-                  after_state={"directive_id": directive_id, "agent_id": target_agent_id,
+                  after_state={"directive_id": directive_id, "skill_id": target_skill_id,
                                "version": edited_spec["version"], "action_id": receipt.action_id})
     _emit_sse(session_id, "draft_updated", {
         "fields": list(receipt.changed_fields), "version": receipt.after_version,
         "action_id": receipt.action_id,
     })
 
-    return {"ok": True, "data": {"applied": True, "agent_id": target_agent_id,
-                                 "agent_spec": edited_spec, "diff": entry.get("diff"),
+    return {"ok": True, "data": {"applied": True, "skill_id": target_skill_id,
+                                 "skill_spec": edited_spec, "diff": entry.get("diff"),
                                  "draft_version": receipt.after_version}}
 
 

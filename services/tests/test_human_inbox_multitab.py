@@ -28,7 +28,7 @@ async def test_create_and_complete_task():
         input_fields=[{"name": "otp", "label": "OTP Code", "type": "text", "required": True}],
         timeout_seconds=5,
         tenant_id="t1",
-        agent_id="a1",
+        worker_id="a1",
     )
     assert task_id.startswith("htask_")
 
@@ -52,7 +52,7 @@ async def test_task_timeout():
         title="Confirm",
         timeout_seconds=1,
         tenant_id="t1",
-        agent_id="a1",
+        worker_id="a1",
     )
 
     with pytest.raises(TimeoutError, match="expired"):
@@ -64,7 +64,7 @@ async def test_task_timeout():
 def test_schema_accepts_new_page_close_page():
     """Schema validates new_page and close_page actions with page_index."""
     import jsonschema
-    from services.runtime.agent_types._schemas import RECORDED_STEPS_ARRAY_SCHEMA
+    from services.runtime.skill_types._schemas import RECORDED_STEPS_ARRAY_SCHEMA
 
     steps = [
         {"seq": 0, "action": "navigate", "url": "https://example.com", "page_index": 0},
@@ -79,7 +79,7 @@ def test_schema_accepts_new_page_close_page():
 def test_schema_backward_compat_no_page_index():
     """Old recordings without page_index still validate."""
     import jsonschema
-    from services.runtime.agent_types._schemas import RECORDED_STEPS_ARRAY_SCHEMA
+    from services.runtime.skill_types._schemas import RECORDED_STEPS_ARRAY_SCHEMA
 
     steps = [
         {"seq": 0, "action": "navigate", "url": "https://example.com"},

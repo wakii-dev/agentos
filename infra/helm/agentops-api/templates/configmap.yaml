@@ -8,12 +8,12 @@ data:
 {{- end }}
   # psycopg connection-pool knobs (chart defaults = code defaults). Defined
   # outside the `.Values.env` range so they survive overlays that replace `env`.
-  AGENTOPS_DB_POOL_ENABLED: {{ .Values.dbPool.enabled | quote }}
-  AGENTOPS_DB_POOL_MAX_SIZE: {{ .Values.dbPool.maxSize | quote }}
-  AGENTOPS_DB_POOL_TIMEOUT_S: {{ .Values.dbPool.timeoutS | quote }}
+  AGENTOS_DB_POOL_ENABLED: {{ .Values.dbPool.enabled | quote }}
+  AGENTOS_DB_POOL_MAX_SIZE: {{ .Values.dbPool.maxSize | quote }}
+  AGENTOS_DB_POOL_TIMEOUT_S: {{ .Values.dbPool.timeoutS | quote }}
   # Browser-server pool (spec browser-record-multiuser-isolation). The endpoint is
   # the in-cluster pool Service (agentops-worker chart, same namespace). The flag is
   # OPT-IN (default OFF, R-7) — record/replay stay in-process until it's turned on,
   # then browsers run on the pool so N users record concurrently.
-  AGENTOPS_RECORDING_ISOLATION_ENABLED: {{ .Values.recording.isolationEnabled | quote }}
-  AGENTOPS_BROWSER_POOL_WS_ENDPOINT: {{ .Values.recording.poolWsEndpoint | quote }}
+  AGENTOS_RECORDING_ISOLATION_ENABLED: {{ .Values.recording.isolationEnabled | quote }}
+  AGENTOS_BROWSER_POOL_WS_ENDPOINT: {{ .Values.recording.poolWsEndpoint | quote }}

@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS business_outcomes (
     period_start TIMESTAMPTZ NOT NULL,
     period_end TIMESTAMPTZ NOT NULL,
     captured_at TIMESTAMPTZ DEFAULT NOW(),
-    captured_by_agent_id TEXT,
+    captured_by_worker_id TEXT,
     source_run_id TEXT,
     metadata JSONB DEFAULT '{}'::jsonb
 );

@@ -11,7 +11,7 @@ import time
 from dataclasses import dataclass, field
 from enum import Enum
 
-logger = logging.getLogger("agentops.self_healing.chaos")
+logger = logging.getLogger("agentos.self_healing.chaos")
 
 
 class FaultType(str, Enum):

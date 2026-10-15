@@ -88,7 +88,7 @@ function VerifiedBadge({ column }: { column: DeriveColumn }) {
   if (column.verified === "match") return <span className="text-status-ok" title="Khớp giá trị mẫu mong muốn">✓ Khớp</span>;
   if (column.verified === "mismatch") {
     return (
-      <span className="text-status-warn" title={`Mong muốn: ${fmt(column.sample_expected)} · Trợ lý ra: ${fmt(column.sample_actual)}`}>✗ Lệch</span>
+      <span className="text-status-warn" title={`Mong muốn: ${fmt(column.sample_expected)} · Nhân viên số tính ra: ${fmt(column.sample_actual)}`}>✗ Lệch</span>
     );
   }
   return <span className="text-muted" title="Chưa suy được nguồn/cách tính cho cột này">Chưa rõ</span>;

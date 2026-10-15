@@ -87,11 +87,11 @@ class TestRegionYamlParsing:
     def test_region_has_required_fields(self, region: str):
         data = load_region_values(region)
         assert "env" in data
-        assert "AGENTOPS_REGION" in data["env"]
-        assert "AGENTOPS_DB_URL" in data["env"]
-        assert "AGENTOPS_REDIS_URL" in data["env"]
-        assert "AGENTOPS_S3_ENDPOINT" in data["env"]
-        assert "AGENTOPS_KMS_REGION" in data["env"]
+        assert "AGENTOS_REGION" in data["env"]
+        assert "AGENTOS_DB_URL" in data["env"]
+        assert "AGENTOS_REDIS_URL" in data["env"]
+        assert "AGENTOS_S3_ENDPOINT" in data["env"]
+        assert "AGENTOS_KMS_REGION" in data["env"]
 
 
 # ---------------------------------------------------------------------------

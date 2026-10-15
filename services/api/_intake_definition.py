@@ -7,7 +7,7 @@ gate-status)" group:
   * ``resolve_definition`` — resolve the runnable ``WorkflowDefinition`` to dry-run
     from the persisted IntakeSpec (last built, else a fresh deterministic rebuild);
   * ``definition_has_recording_fetch`` — whether a built definition contains a
-    recording-fetch agent (the canonical detector the publish gate trusts);
+    recording-fetch skill (the canonical detector the publish gate trusts);
   * ``gate_trial_status_from_dry_run`` — distil a GREEN dry-run of a FETCH-LESS team
     into a publish-gate-satisfying Mode-B trial summary;
   * ``definition_to_proposal_and_graph`` — shape a built definition into the
@@ -25,12 +25,12 @@ import json
 import logging
 from typing import Any
 
-logger = logging.getLogger("agentops.api.routes_intake")
+logger = logging.getLogger("agentos.api.routes_intake")
 
 
 def dry_run_gate_signature(definition: dict | None) -> str | None:
     """A stable signature of a definition's RUNNABLE op-chain — every spec-backed step's
-    ``agent_spec.operations`` (keyed by step id). This is EXACTLY what a green dry-run
+    ``skill_spec.operations`` (keyed by step id). This is EXACTLY what a green dry-run
     verified; cosmetic fields (workflow_id / name / domain) are excluded, so two
     definitions with the SAME chain share a signature.
 
@@ -46,7 +46,7 @@ def dry_run_gate_signature(definition: dict | None) -> str | None:
     for step in definition.get("steps") or []:
         if not isinstance(step, dict):
             continue
-        spec = (step.get("config") or {}).get("agent_spec")
+        spec = (step.get("config") or {}).get("skill_spec")
         if isinstance(spec, dict):
             ops.append({"id": step.get("id"), "operations": spec.get("operations")})
     if not ops:
@@ -160,7 +160,7 @@ def resolve_definition(
 
 
 def definition_has_recording_fetch(definition: dict[str, Any] | None) -> bool:
-    """Whether a built ``WorkflowDefinition`` contains a recording-fetch agent.
+    """Whether a built ``WorkflowDefinition`` contains a recording-fetch skill.
 
     Reuses the CANONICAL deterministic detector ``derive_required_sessions`` (the same
     predicate the trial Mode-B gate + run-form session check use) rather than re-scanning
@@ -216,7 +216,7 @@ def gate_trial_status_from_dry_run(
     the SAME chained interpreter on the user's UPLOADED REAL sample, per-op — for such a
     team a green dry-run IS the strongest possible pre-publish verification. So when the
     dry-run is green (``ok`` AND ``overall_status == 'pass'``) AND the built definition has
-    NO recording-fetch agent, we emit the EXACT shape ``_summarize_trial`` produces for a
+    NO recording-fetch skill, we emit the EXACT shape ``_summarize_trial`` produces for a
     real Mode-B pass (``real_pass=True / any_simulated=False / overall_status='pass'``).
 
     Returns ``None`` (so the gate is NOT satisfied) when:
@@ -229,7 +229,7 @@ def gate_trial_status_from_dry_run(
         every op executed without raising — that would be silent-WRONG. The golden is the
         objective acceptance oracle; a mismatch is fail-LOUD (gate untouched, no false
         green). Absent golden (no ``expected`` uploaded) leaves this branch a no-op; or
-      * the team HAS a recording-fetch agent — that team STILL requires the real Mode-B
+      * the team HAS a recording-fetch skill — that team STILL requires the real Mode-B
         recording verification (the dry-run cannot fetch). Fail-closed on any detect error.
     """
     if not data.get("ok") or data.get("overall_status") != "pass":
@@ -245,16 +245,16 @@ def gate_trial_status_from_dry_run(
         return None
     if definition_has_recording_fetch(resolved["definition"]):
         return None
-    per_agent = data.get("per_agent") or []
+    per_skill = data.get("per_skill") or []
     # Mirror EXACTLY the gate-relevant fields `_summarize_trial` persists + the FE flag.
     return {
         "overall_status": "pass",
         "mode": "B",
         "real_pass": True,
         "any_simulated": False,
-        "agents": [
-            {"agent_id": a.get("agent_id"), "status": a.get("status"), "mode": a.get("mode")}
-            for a in per_agent
+        "skills": [
+            {"skill_id": a.get("skill_id"), "status": a.get("status"), "mode": a.get("mode")}
+            for a in per_skill
         ],
         "had_sample": True,
         # Provenance marker (informational only; the gate reads the fields above): this
@@ -298,27 +298,27 @@ def definition_to_proposal_and_graph(
     """Shape a built ``WorkflowDefinition`` into the ``(team_proposal, current_graph)``
     pair ``trial_runner.run_real_trial`` consumes:
 
-      * ``team_proposal = {"agents": [{"id", "name", "agent_spec"}, …]}`` — one
-        entry per spec-backed step (the ``config.agent_spec``);
+      * ``team_proposal = {"skills": [{"id", "name", "skill_spec"}, …]}`` — one
+        entry per spec-backed step (the ``config.skill_spec``);
       * ``current_graph = {"nodes": [{"id"}…], "edges": [{source,target}…]}`` —
         rebuilt from each step's ``depends_on`` so the runner topo-sorts correctly.
 
     Pure; only spec-backed steps (``type == "ai_generated"`` carrying an
-    ``agent_spec``) become trial agents — a ``noop``/``approval`` step has no
+    ``skill_spec``) become trial skills — a ``noop``/``approval`` step has no
     op-chain to run on the sample.
     """
     steps = definition.get("steps") or []
-    agents: list[dict[str, Any]] = []
+    skills: list[dict[str, Any]] = []
     node_ids: set[str] = set()
     edges: list[dict[str, str]] = []
     for step in steps:
         if not isinstance(step, dict):
             continue
-        spec = (step.get("config") or {}).get("agent_spec")
+        spec = (step.get("config") or {}).get("skill_spec")
         sid = step.get("id")
         if not isinstance(spec, dict) or not sid:
             continue
-        agents.append({"id": sid, "name": step.get("title") or sid, "agent_spec": spec})
+        skills.append({"id": sid, "name": step.get("title") or sid, "skill_spec": spec})
         node_ids.add(sid)
         for dep in step.get("depends_on") or []:
             edges.append({"source": dep, "target": sid})
@@ -326,7 +326,7 @@ def definition_to_proposal_and_graph(
     # Drop any edge whose endpoints are not both spec-backed nodes (a dep on a
     # noop step) so the runner's topo-sort never indegree-locks on a phantom node.
     edges = [e for e in edges if e["source"] in node_ids and e["target"] in node_ids]
-    return {"agents": agents}, {"nodes": nodes, "edges": edges}
+    return {"skills": skills}, {"nodes": nodes, "edges": edges}
 
 
 # ── Reconciliation detection → the dry-run row cap ────────────────────────────
@@ -367,7 +367,7 @@ def definition_is_reconciliation(definition: Any) -> bool:
     for step in definition.get("steps") or []:
         if not isinstance(step, dict):
             continue
-        spec = (step.get("config") or {}).get("agent_spec") or {}
+        spec = (step.get("config") or {}).get("skill_spec") or {}
         for op in spec.get("operations") or []:
             if not isinstance(op, dict):
                 continue

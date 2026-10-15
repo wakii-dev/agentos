@@ -7,8 +7,8 @@ call:
 
   * **legacy** — ``principal.has_any(matrix_roles)`` over composite role strings
     from the JWT (today's behaviour, byte-identical).
-  * **parameterized** — archetype × domain-assignment: the matrix's composite
-    values are derived to archetypes via ``legacy_role_map``; the principal's
+  * **parameterized** — skill_type × domain-assignment: the matrix's composite
+    values are derived to skill_types via ``legacy_role_map``; the principal's
     scope = REAL assignment rows (``user_domain_assignments``) ∪ VIRTUAL
     assignments translated from the JWT's composite roles (so a token-only user
     keeps exactly the scope their roles always meant; real rows only ADD scope).
@@ -21,7 +21,7 @@ changes enforcement only, so rollback is instant (spec R-04).
 FAIL-CLOSED invariants (spec R-10): tenant comes only from the verified JWT;
 missing assignment rows = no parameterized grants; an unreadable matrix
 degrades to the in-code default (never broader); service principals bypass the
-parameterized model entirely (they are scoped by agent↔session binding, not
+parameterized model entirely (they are scoped by worker↔session binding, not
 domain assignment — both models return the same legacy verdict for them).
 
 ``domain_ctx`` semantics (§D-4): ``None`` = "any domain" (every check today —
@@ -34,9 +34,9 @@ import logging
 from dataclasses import dataclass
 
 from .legacy_role_map import LEGACY_ROLE_MAP, virtual_assignments
-from .role_archetypes import GLOBAL_ROLES, ROLE_ARCHETYPES
+from .role_skill_types import GLOBAL_ROLES, ROLE_SKILL_TYPES
 
-logger = logging.getLogger("agentops.authz")
+logger = logging.getLogger("agentos.authz")
 
 _ADMIN_ROLE = "platform.admin"
 
@@ -69,12 +69,12 @@ def _parameterized_allow(p, allowed_roles: tuple[str, ...],
 
     The matrix's allowed set is read in BOTH vocabularies:
 
-      * composite entries (``finance.operator``) → the EXACT (domain, archetype)
+      * composite entries (``finance.operator``) → the EXACT (domain, skill_type)
         pair via the legacy map. A composite grant has always meant "operator OF
-        finance" — deriving the archetype without its domain would silently
+        finance" — deriving the skill_type without its domain would silently
         widen it to every domain (caught by the shadow parity tests:
         ``finance.bank_ops`` ↛ ``metrics.read``).
-      * bare archetype entries (``operator`` — the post-cutover P3 vocabulary)
+      * bare skill_type entries (``operator`` — the post-cutover P3 vocabulary)
         → domain-WILDCARD: any assignment at that rank passes (per-domain
         narrowing then comes from ``domain_ctx`` / per-domain overrides).
 
@@ -84,14 +84,14 @@ def _parameterized_allow(p, allowed_roles: tuple[str, ...],
         return True
 
     allowed_pairs: set[tuple[str, str]] = set()
-    allowed_archetypes: set[str] = set()
+    allowed_skill_types: set[str] = set()
     for r in allowed_roles:
         pair = LEGACY_ROLE_MAP.get(r)
         if pair is not None:
             allowed_pairs.add(pair)
-        elif r in ROLE_ARCHETYPES:
-            allowed_archetypes.add(r)
-    if not allowed_pairs and not allowed_archetypes:
+        elif r in ROLE_SKILL_TYPES:
+            allowed_skill_types.add(r)
+    if not allowed_pairs and not allowed_skill_types:
         return False  # admin-only permission and principal is not admin
 
     # Scope = real assignment rows ∪ virtual (JWT-derived) assignments.
@@ -103,7 +103,7 @@ def _parameterized_allow(p, allowed_roles: tuple[str, ...],
         pairs = pairs | assigned_pairs(p.username, tenant_id)
 
     def _matches(dom: str, arch: str) -> bool:
-        return (dom, arch) in allowed_pairs or arch in allowed_archetypes
+        return (dom, arch) in allowed_pairs or arch in allowed_skill_types
 
     if domain_ctx is None:
         return any(_matches(dom, arch) for dom, arch in pairs)
@@ -123,7 +123,7 @@ def authorize(p, permission_key: str, domain_ctx: str | None = None,
     legacy = p.has_any(list(allowed))
     matched = next((r for r in allowed if r in p.roles), None) if legacy else None
 
-    # Service principals: agent↔session binding scopes them, not domain
+    # Service principals: worker↔session binding scopes them, not domain
     # assignments — the parameterized model mirrors legacy (never diverges).
     if getattr(p, "is_service", False):
         parameterized = legacy

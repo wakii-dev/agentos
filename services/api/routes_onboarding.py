@@ -31,7 +31,7 @@ from ..runtime.onboarding.redaction_suggester import suggest_redaction
 from ..runtime.onboarding.eval_set_generator import generate_eval_set
 from ..runtime.onboarding.review_gate import ReviewGate, SessionState
 
-logger = logging.getLogger("agentops.api.onboarding")
+logger = logging.getLogger("agentos.api.onboarding")
 
 router = APIRouter(prefix="/onboarding", tags=["onboarding"])
 

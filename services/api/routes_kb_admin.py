@@ -37,7 +37,7 @@ from . import _kb_upload as kbup
 from . import routes_kb_sources
 from .auth import Principal, require_permission, tenant_of
 
-logger = logging.getLogger("agentops.api.routes_kb_admin")
+logger = logging.getLogger("agentos.api.routes_kb_admin")
 
 router = APIRouter(tags=["kb-admin"])
 router.include_router(routes_kb_sources.router)

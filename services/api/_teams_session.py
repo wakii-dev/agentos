@@ -67,7 +67,7 @@ def get_directive_history():
 def record_audit(tenant_id: str, session_id: str, p: Principal, action: str, phase: str, *, before_state: dict | None = None, after_state: dict | None = None) -> None:
     """Record audit event. Never fails the request."""
     import logging
-    logger = logging.getLogger("agentops.api.routes_teams")
+    logger = logging.getLogger("agentos.api.routes_teams")
     try:
         from services.runtime.ai.ai_team_audit import record_audit_event
         record_audit_event(

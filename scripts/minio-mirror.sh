@@ -35,19 +35,19 @@ done
 
 REGIONS=("vn" "jp" "eu" "us")
 ENDPOINTS=(
-  "https://minio-vn.agentops.internal:9000"
-  "https://minio-jp.agentops.internal:9000"
-  "https://minio-eu.agentops.internal:9000"
-  "https://minio-us.agentops.internal:9000"
+  "https://minio-vn.agentos.internal:9000"
+  "https://minio-jp.agentos.internal:9000"
+  "https://minio-eu.agentos.internal:9000"
+  "https://minio-us.agentos.internal:9000"
 )
 BUCKETS=(
-  "agentops-artifacts-vn"
-  "agentops-artifacts-jp"
-  "agentops-artifacts-eu"
-  "agentops-artifacts-us"
+  "agentos-artifacts-vn"
+  "agentos-artifacts-jp"
+  "agentos-artifacts-eu"
+  "agentos-artifacts-us"
 )
 
-echo "=== AgentOps MinIO Multi-Region Replication ==="
+echo "=== AgentOS MinIO Multi-Region Replication ==="
 echo "Mode: $([ "$DRY_RUN" = true ] && echo 'DRY-RUN' || echo 'EXECUTE')"
 echo "Action: ${ACTION}"
 echo ""
@@ -56,25 +56,25 @@ case "$ACTION" in
   setup)
     echo "--- Step 1: Configure mc aliases ---"
     for i in "${!REGIONS[@]}"; do
-      echo "  mc alias set agentops-${REGIONS[$i]} ${ENDPOINTS[$i]} ACCESS_KEY SECRET_KEY"
+      echo "  mc alias set agentos-${REGIONS[$i]} ${ENDPOINTS[$i]} ACCESS_KEY SECRET_KEY"
     done
     echo ""
 
     echo "--- Step 2: Create buckets ---"
     for i in "${!REGIONS[@]}"; do
-      echo "  mc mb agentops-${REGIONS[$i]}/${BUCKETS[$i]} --ignore-existing"
+      echo "  mc mb agentos-${REGIONS[$i]}/${BUCKETS[$i]} --ignore-existing"
     done
     echo ""
 
     echo "--- Step 3: Enable versioning (required for replication) ---"
     for i in "${!REGIONS[@]}"; do
-      echo "  mc version enable agentops-${REGIONS[$i]}/${BUCKETS[$i]}"
+      echo "  mc version enable agentos-${REGIONS[$i]}/${BUCKETS[$i]}"
     done
     echo ""
 
     echo "--- Step 4: Configure replication (primary VN → standbys) ---"
     for i in 1 2 3; do
-      echo "  mc replicate add agentops-vn/${BUCKETS[0]} \\"
+      echo "  mc replicate add agentos-vn/${BUCKETS[0]} \\"
       echo "    --remote-bucket ${ENDPOINTS[$i]}/${BUCKETS[$i]} \\"
       echo "    --replicate delete-marker,delete,existing-objects \\"
       echo "    --priority $i"
@@ -83,16 +83,16 @@ case "$ACTION" in
 
     echo "--- Step 5: Enable server-side encryption per bucket ---"
     for i in "${!REGIONS[@]}"; do
-      echo "  mc encrypt set sse-kms alias/agentops-${REGIONS[$i]}-minio agentops-${REGIONS[$i]}/${BUCKETS[$i]}"
+      echo "  mc encrypt set sse-kms alias/agentos-${REGIONS[$i]}-minio agentos-${REGIONS[$i]}/${BUCKETS[$i]}"
     done
     ;;
 
   status)
     echo "--- Replication Status Commands ---"
-    echo "  mc replicate status agentops-vn/${BUCKETS[0]}"
-    echo "  mc replicate resync status agentops-vn/${BUCKETS[0]}"
+    echo "  mc replicate status agentos-vn/${BUCKETS[0]}"
+    echo "  mc replicate resync status agentos-vn/${BUCKETS[0]}"
     for i in "${!REGIONS[@]}"; do
-      echo "  mc stat agentops-${REGIONS[$i]}/${BUCKETS[$i]} --versions"
+      echo "  mc stat agentos-${REGIONS[$i]}/${BUCKETS[$i]} --versions"
     done
     ;;
 esac

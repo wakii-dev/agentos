@@ -49,7 +49,7 @@ def _make_svc(monkeypatch):
     fake_client = MagicMock()
     fake_client.messages.create = lambda **kw: _fake_response()
     monkeypatch.setattr(svc, "_client", lambda: fake_client)
-    monkeypatch.setenv("AGENTOPS_AI_SYNTHETIC_ONLY", "false")
+    monkeypatch.setenv("AGENTOS_AI_SYNTHETIC_ONLY", "false")
     return svc
 
 
@@ -69,7 +69,7 @@ class TestAuditPersistence:
             metadata={
                 "tenant_id": "t1", "domain": "finance", "dataset_kind": "synthetic",
                 "provider": "anthropic", "run_id": "run-1", "step_id": "step-1",
-                "agent_id": "agent-1", "preflight_input_tokens": 12, "max_input_tokens": 100,
+                "skill_id": "skill-1", "preflight_input_tokens": 12, "max_input_tokens": 100,
             },
         )
 
@@ -86,7 +86,7 @@ class TestAuditPersistence:
         assert row["provider"] == "anthropic"
         assert row["run_id"] == "run-1"
         assert row["step_id"] == "step-1"
-        assert row["agent_id"] == "agent-1"
+        assert row["skill_id"] == "skill-1"
         assert row["preflight_input_tokens"] == 12
         assert row["max_input_tokens"] == 100
 
@@ -99,7 +99,7 @@ class TestAuditPersistence:
         exc.status_code = 403
         fake_client.messages.create = MagicMock(side_effect=exc)
         monkeypatch.setattr(svc, "_client", lambda: fake_client)
-        monkeypatch.setenv("AGENTOPS_AI_SYNTHETIC_ONLY", "false")
+        monkeypatch.setenv("AGENTOS_AI_SYNTHETIC_ONLY", "false")
 
         with pytest.raises(LLMUnavailableError):
             svc.complete(feature="explain", system_prompt="sys", user_prompt="hi")

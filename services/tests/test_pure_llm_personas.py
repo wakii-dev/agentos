@@ -3,9 +3,9 @@
 Deterministic, no network. Asserts:
 
   * the 3 personas (An Tóm Lược / An Trích Xuất / An Phân Loại) register into an
-    AgentRegistry and resolve by capability, are part of the canonical seed roster
-    (so GET /agents surfaces them), and registration is idempotent;
-  * each persona's default agent_spec VALIDATES against the live agent_spec schema
+    WorkerRegistry and resolve by capability, are part of the canonical seed roster
+    (so GET /workers surfaces them), and registration is idempotent;
+  * each persona's default skill_spec VALIDATES against the live skill_spec schema
     and its single step is an ``llm_generate`` op (the W4 op kind);
   * the classifier's default spec pins its label set with a taxonomy ``invariant`` AC;
   * the composer vocab (operation_synthesizer / spec_generator / spec_edit_proposer)
@@ -18,12 +18,12 @@ from __future__ import annotations
 
 import pytest
 
-from services.runtime.agents.registry import (
-    AgentRegistry,
+from services.runtime.workers.registry import (
+    WorkerRegistry,
     _validate_display_name,
 )
-from services.runtime.agents.agent_seed import register_all_rosters
-from services.runtime.agents.bootstrap_pure_llm import (
+from services.runtime.workers.worker_seed import register_all_rosters
+from services.runtime.workers.bootstrap_pure_llm import (
     CLASSIFY_CAPABILITY,
     CLASSIFY_SPEC,
     EXTRACT_CAPABILITY,
@@ -31,9 +31,9 @@ from services.runtime.agents.bootstrap_pure_llm import (
     PURE_LLM_DEFAULT_SPECS,
     SUMMARIZE_CAPABILITY,
     SUMMARIZE_SPEC,
-    register_pure_llm_agents,
+    register_pure_llm_workers,
 )
-from services.runtime.specs.validator import validate_agent_spec
+from services.runtime.specs.validator import validate_skill_spec
 
 _PERSONAS = (
     (SUMMARIZE_CAPABILITY, "An Tóm Lược", SUMMARIZE_SPEC),
@@ -45,8 +45,8 @@ _PERSONAS = (
 # ── T-4.3: personas register + resolve by capability ─────────────────────────
 
 def test_personas_register_and_resolve_by_capability():
-    reg = AgentRegistry()
-    count = register_pure_llm_agents(reg)
+    reg = WorkerRegistry()
+    count = register_pure_llm_workers(reg)
     assert count == 3
     for capability, display_name, _spec in _PERSONAS:
         found = reg.find_by_capability(capability)
@@ -56,15 +56,15 @@ def test_personas_register_and_resolve_by_capability():
 
 
 def test_persona_registration_is_idempotent():
-    reg = AgentRegistry()
-    register_pure_llm_agents(reg)
-    register_pure_llm_agents(reg)  # upsert — must not duplicate
+    reg = WorkerRegistry()
+    register_pure_llm_workers(reg)
+    register_pure_llm_workers(reg)  # upsert — must not duplicate
     assert len(reg.list_all()) == 3
 
 
 def test_personas_are_in_the_canonical_seed_roster():
-    """The catalog (registry roster surfaced by GET /agents) lists the 3 personas."""
-    reg = AgentRegistry()
+    """The catalog (registry roster surfaced by GET /workers) lists the 3 personas."""
+    reg = WorkerRegistry()
     register_all_rosters(reg)
     display_names = {s.display_name for s in reg.list_all()}
     for _capability, display_name, _spec in _PERSONAS:
@@ -75,7 +75,7 @@ def test_personas_are_in_the_canonical_seed_roster():
 
 @pytest.mark.parametrize("capability,display_name,spec", _PERSONAS)
 def test_default_spec_validates_with_llm_generate_step(capability, display_name, spec):
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert result.ok, [str(e) for e in result.errors]
     kinds = [op["kind"] for op in spec["operations"]]
     assert "llm_generate" in kinds, f"{display_name} default spec must use llm_generate"
@@ -86,7 +86,7 @@ def test_default_spec_registry_maps_capability_to_spec():
         SUMMARIZE_CAPABILITY, EXTRACT_CAPABILITY, CLASSIFY_CAPABILITY,
     }
     for capability, spec in PURE_LLM_DEFAULT_SPECS.items():
-        assert validate_agent_spec(spec).ok
+        assert validate_skill_spec(spec).ok
 
 
 @pytest.mark.parametrize("capability,display_name,spec", _PERSONAS)
@@ -130,7 +130,7 @@ def test_spec_generator_vocab_includes_llm_generate():
     from services.runtime.ai import spec_generator as sgen
 
     ops_desc = (
-        sgen.SPEC_TOOL_SCHEMA["input_schema"]["properties"]["agent_specs"]["items"]
+        sgen.SPEC_TOOL_SCHEMA["input_schema"]["properties"]["skill_specs"]["items"]
         ["properties"]["operations"]["description"]
     )
     assert "llm_generate" in ops_desc

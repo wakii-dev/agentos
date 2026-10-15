@@ -19,7 +19,7 @@ from services.runtime.ai.redactor import (
     Redactor,
 )
 
-logger = logging.getLogger("agentops.ai.directive_parser")
+logger = logging.getLogger("agentos.ai.directive_parser")
 
 # ── Identity redaction policy (G2) ──────────────────────────────────────────
 # Mask identity (tên KH/MST/CCCD/số HĐ) before the directive text + graph ever
@@ -61,15 +61,15 @@ _SUBMIT_CHANGES_TOOL = {
                     "type": "object",
                     "required": ["type"],
                     "properties": {
-                        "type": {"type": "string", "enum": ["reorder", "add_agent", "remove_agent", "update_config", "add_branch", "update_schedule"]},
-                        "agent_id": {"type": "string"},
+                        "type": {"type": "string", "enum": ["reorder", "add_skill", "remove_skill", "update_config", "add_branch", "update_schedule"]},
+                        "skill_id": {"type": "string"},
                         "new_position_after": {"type": "string"},
-                        "agent": {
+                        "skill": {
                             "type": "object",
-                            "required": ["name", "archetype"],
+                            "required": ["name", "skill_type"],
                             "properties": {
-                                "name": {"type": "string", "description": "Vietnamese name for the agent (e.g. An Kiểm)"},
-                                "archetype": {"type": "string"},
+                                "name": {"type": "string", "description": "Vietnamese name for the skill (e.g. An Kiểm)"},
+                                "skill_type": {"type": "string"},
                                 "mission": {"type": "string"},
                                 "config": {"type": "object"},
                             },
@@ -78,7 +78,7 @@ _SUBMIT_CHANGES_TOOL = {
                         "reconnect": {"type": "boolean"},
                         "path": {"type": "string"},
                         "value": {},
-                        "from_agent_id": {"type": "string"},
+                        "from_skill_id": {"type": "string"},
                         "condition": {"type": "string"},
                         "true_target": {"type": "string"},
                         "false_target": {"type": "string"},
@@ -105,13 +105,13 @@ from services.runtime.ai.directive_parser_mock import (  # noqa: E402
 
 
 def _build_system_prompt(scope: str, locale: str) -> str:
-    """System prompt; spec scope explains the agent_spec path grammar."""
-    from ..agent_types import list_archetypes
-    available_types = ", ".join(t["type_id"] for t in list_archetypes())
+    """System prompt; spec scope explains the skill_spec path grammar."""
+    from ..skill_types import list_skill_types
+    available_types = ", ".join(t["type_id"] for t in list_skill_types())
 
     if scope == "spec":
         spec_rules = (
-            "You are an agent-spec editor. Given the current agent_spec (JSON) and a user directive, "
+            "You are a skill-spec editor. Given the current skill_spec (JSON) and a user directive, "
             "emit update_config operations that set a value at a JSON path inside the spec, using the "
             "submit_changes tool.\n\n"
             "Each operation: {type:'update_config', path:'<spec path>', value:<new value>}.\n"
@@ -131,17 +131,17 @@ def _build_system_prompt(scope: str, locale: str) -> str:
         base = (
             "You are a workflow editor. Given the current workflow graph (JSON) and a user directive "
             "in natural language, output the changes needed as structured operations using the submit_changes tool.\n\n"
-            "Operation types: reorder, add_agent, remove_agent, update_config, add_branch, update_schedule.\n\n"
-            f"Available agent types on this platform: {available_types}\n\n"
+            "Operation types: reorder, add_skill, remove_skill, update_config, add_branch, update_schedule.\n\n"
+            f"Available skill types on this platform: {available_types}\n\n"
             "Rules:\n"
-            "- Output ONLY valid operations. Do not invent agent IDs not in the graph (except for add_agent).\n"
-            "- For add_agent: the 'archetype' MUST be one of the available agent types listed above.\n"
+            "- Output ONLY valid operations. Do not invent skill IDs not in the graph (except for add_skill).\n"
+            "- For add_skill: the 'skill_type' MUST be one of the available skill types listed above.\n"
             "- If the directive asks for something OUTSIDE platform capabilities (e.g. custom UI, external integrations "
             "not covered by existing types, code changes), set clarification_needed to explain what the platform CAN do "
             "and suggest the closest achievable alternative.\n"
             "- If directive is ambiguous, set clarification_needed to a question.\n"
             "- Keep changes minimal — smallest diff that satisfies the directive.\n"
-            "- interpretation field: describe EXACTLY what will change (which agents, what config) in user's language.\n"
+            "- interpretation field: describe EXACTLY what will change (which skills, what config) in user's language.\n"
         )
 
     return base + (
@@ -156,7 +156,7 @@ def _llm_parse(
     directive: str,
     current_graph: dict,
     scope: str,
-    agent_id: str | None,
+    skill_id: str | None,
     llm: LLMService,
     tenant_id: str,
     session_id: str,
@@ -175,14 +175,14 @@ def _llm_parse(
 
     is_spec = scope == "spec" and current_spec is not None
     context_obj = current_spec if is_spec else current_graph
-    context_label = "Current agent_spec" if is_spec else "Current graph"
+    context_label = "Current skill_spec" if is_spec else "Current graph"
 
     # ── G2 redaction: mask identity before anything leaves the process ──
     # Redact the directive text AND the graph/spec context through a SINGLE
     # token map. If they were redacted separately, each map would restart token
     # numbering (both would mint «NAME_1», «TAXID_1», …) into DISJOINT meanings —
     # so a token the model echoes back could be restored to the wrong identity
-    # (e.g. the agent name "An Khoa" becoming the directive's "Nguyễn Văn Bình").
+    # (e.g. the skill name "An Khoa" becoming the directive's "Nguyễn Văn Bình").
     # Combining into one payload guarantees a globally-unique token namespace and
     # an unambiguous restore.
     redactor = Redactor()
@@ -197,8 +197,8 @@ def _llm_parse(
         f"{context_label}:\n{json.dumps(redacted_context, ensure_ascii=False)}\n\n"
         f"Directive: {redacted_directive}"
     )
-    if scope in ("agent", "spec") and agent_id:
-        user += f"\nScope: {scope} {agent_id}"
+    if scope in ("skill", "spec") and skill_id:
+        user += f"\nScope: {scope} {skill_id}"
 
     final_system, wrapped_user, sec_events = defended_prompt(system, user)
 
@@ -287,7 +287,7 @@ def parse_directive(
     current_graph: dict,
     *,
     scope: str = "team",
-    agent_id: str | None = None,
+    skill_id: str | None = None,
     tenant_id: str = "",
     session_id: str = "",
     locale: str = "vi",
@@ -298,10 +298,10 @@ def parse_directive(
     """Parse a natural-language directive into structured operations.
 
     Two modes:
-    * **graph** (scope team/agent) — edits the workflow graph; ``data`` carries
+    * **graph** (scope team/skill) — edits the workflow graph; ``data`` carries
       ``preview_graph``.
     * **spec** (scope "spec", ``current_spec`` supplied) — edits a generated
-      ``agent_spec`` via path-set update_config ops; ``data`` carries
+      ``skill_spec`` via path-set update_config ops; ``data`` carries
       ``preview_spec`` and is fail-closed: an edit that breaks the spec keeps the
       original and reports ``validation_errors`` (caller must reject).
 
@@ -323,7 +323,7 @@ def parse_directive(
     if not directive or not directive.strip():
         return {"ok": False, "error": "INVALID_DIRECTIVE", "security_events": []}
 
-    if scope == "agent" and not agent_id:
+    if scope == "skill" and not skill_id:
         return {"ok": False, "error": "INVALID_DIRECTIVE", "security_events": []}
 
     if scope == "spec":
@@ -334,14 +334,14 @@ def parse_directive(
         if llm is None:
             llm = LLMService()
         return _llm_parse(
-            directive, current_graph, scope, agent_id, llm,
+            directive, current_graph, scope, skill_id, llm,
             tenant_id, session_id, locale, current_spec=current_spec,
         )
 
     if use_mock:
-        return _mock_parse(directive, current_graph, scope, agent_id)
+        return _mock_parse(directive, current_graph, scope, skill_id)
 
     if llm is None:
         llm = LLMService()
 
-    return _llm_parse(directive, current_graph, scope, agent_id, llm, tenant_id, session_id, locale)
+    return _llm_parse(directive, current_graph, scope, skill_id, llm, tenant_id, session_id, locale)

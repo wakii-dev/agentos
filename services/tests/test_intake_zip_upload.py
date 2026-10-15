@@ -34,9 +34,9 @@ def _zip(members: dict[str, bytes]) -> bytes:
 @pytest.fixture(autouse=True)
 def _env_setup(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_MOCK", "1")
-    monkeypatch.setenv("AGENTOPS_DEV_AUTH", "1")
+    monkeypatch.setenv("AGENTOS_DEV_AUTH", "1")
     monkeypatch.setenv("TEAMS_UPLOAD_DIR", str(tmp_path / "uploads"))
-    monkeypatch.setenv("AGENT_TYPE_PROPOSALS_PATH", str(tmp_path / "proposals.json"))
+    monkeypatch.setenv("SKILL_TYPE_PROPOSALS_PATH", str(tmp_path / "proposals.json"))
 
 
 @pytest.fixture
@@ -74,7 +74,7 @@ def flag_on(monkeypatch):
 
 def _new_session(client: TestClient, headers: dict) -> str:
     resp = client.post(
-        "/v1/teams/from-requirement",
+        "/teams/from-requirement",
         data={"description": "Đối soát hóa đơn từ cổng BI với file CQT. Join theo Số hóa đơn.",
               "name": "Đội intake zip test"},
         headers=headers,
@@ -87,7 +87,7 @@ def test_sample_columns_accepts_zip_of_one(client, auth_headers, flag_on):
     session_id = _new_session(client, auth_headers)
     zb = _zip({"bcbh.csv": _CSV_BYTES})
     resp = client.post(
-        f"/v1/teams/{session_id}/intake/sample-columns",
+        f"/teams/{session_id}/intake/sample-columns",
         files={"file": ("month.zip", zb, "application/zip")},
         data={"input_name": "bcbh"},
         headers=auth_headers,
@@ -103,7 +103,7 @@ def test_sample_columns_rejects_zip_of_many(client, auth_headers, flag_on):
     session_id = _new_session(client, auth_headers)
     zb = _zip({"a.csv": _CSV_BYTES, "b.csv": _CSV_BYTES})
     resp = client.post(
-        f"/v1/teams/{session_id}/intake/sample-columns",
+        f"/teams/{session_id}/intake/sample-columns",
         files={"file": ("two.zip", zb, "application/zip")},
         headers=auth_headers,
     )
@@ -115,7 +115,7 @@ def test_sample_columns_rejects_zip_with_no_tabular(client, auth_headers, flag_o
     session_id = _new_session(client, auth_headers)
     zb = _zip({"readme.pdf": b"%PDF-1.4 not tabular"})
     resp = client.post(
-        f"/v1/teams/{session_id}/intake/sample-columns",
+        f"/teams/{session_id}/intake/sample-columns",
         files={"file": ("docs.zip", zb, "application/zip")},
         headers=auth_headers,
     )

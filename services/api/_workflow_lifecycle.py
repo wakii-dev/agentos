@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-logger = logging.getLogger("agentops.api.workflow_lifecycle")
+logger = logging.getLogger("agentos.api.workflow_lifecycle")
 
 
 @dataclass

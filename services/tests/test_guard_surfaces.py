@@ -22,10 +22,10 @@ from services.runtime.ai.guard import CONVERSATIONAL_SURFACES
 #: Where the OUTPUT guard (R-4) is called for each surface. For KB the call lives
 #: in the progressive-streaming compute (``kb_answer_stages.compose`` delegates to
 #: ``kb_answer_progressive`` via ``yield from``, T-14); for the builder it is the
-#: ``chat_agent_guard`` adapter that owns check_input too.
+#: ``chat_worker_guard`` adapter that owns check_input too.
 OUTPUT_GUARD_MODULES = {
     "kb_chat": "services.runtime.ai.kb_answer_progressive",
-    "teams_chat": "services.runtime.ai.chat_agent_guard",
+    "teams_chat": "services.runtime.ai.chat_worker_guard",
 }
 
 

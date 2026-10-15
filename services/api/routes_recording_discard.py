@@ -18,60 +18,61 @@ from ._recording_owner_control import (
     maybe_proxy_control_to_owner as _maybe_proxy_control_to_owner,
 )
 
-logger = logging.getLogger("agentops.api.routes_recording")
+logger = logging.getLogger("agentos.api.routes_recording")
 router = APIRouter()
 
 def _maybe_unbind_recording_session(
     store,
     vault,
     *,
-    agent_id: str,
+    skill_id: str,
     session_ref: str | None,
     tenant_id: str,
     exclude_recording_id: str,
     actor: str,
 ) -> bool:
-    """Unbind a session from an agent after a recording is discarded — but ONLY
-    if no other recording still uses that session for the agent (R-02 bind-on-
+    """Unbind a session from a skill after a recording is discarded — but ONLY
+    if no other recording still uses that session for the skill (R-02 bind-on-
     capture must be matched by unbind when the last consumer goes away).
 
     Bindings have two sources: this recording flow (bind-on-capture) and run-start
     (_bind_run_sessions, owner-authorized, R-03). We only unbind on behalf of the
     recording flow, and only when no recording (active or saved) for this
-    (agent, session) remains. This may transiently remove a binding that a future
+    (skill, session) remains. This may transiently remove a binding that a future
     run would want, but start_run re-binds idempotently (backfill-safe) at the
     next run, so a real use is never permanently broken. The runtime/service
     principal never reaches this path — only this human-authorized discard does."""
     if not session_ref:
         return False
-    # Another in-flight recording for the same agent+session?
+    # Another in-flight recording for the same skill+session?
     for rid, rec in _active_recordings.items():
         if rid == exclude_recording_id:
             continue
-        if rec.get("agent_id") == agent_id and rec.get("session_ref") == session_ref:
+        if rec.get("skill_id") == skill_id and rec.get("session_ref") == session_ref:
             return False
-    # Another saved recording for the same agent+session?
+    # Another saved recording for the same skill+session?
     with store._conn() as c:
         row = store._fetchone(
             c,
-            "SELECT 1 AS x FROM agent_recordings WHERE agent_id=%s AND session_ref=%s "
+            "SELECT 1 AS x FROM skill_recordings WHERE skill_id=%s AND session_ref=%s "
             "AND id<>%s AND tenant_id=%s LIMIT 1",
-            (agent_id, session_ref, exclude_recording_id, tenant_id),
+            (skill_id, session_ref, exclude_recording_id, tenant_id),
         )
     if row:
         return False
-    vault.unbind_agent(session_ref, agent_id)
+    # Roster-side binding — see routes_recording.bind_worker (one id, two roles).
+    vault.unbind_worker(session_ref, skill_id)
     store.audit(
         event_type="session.unbound",
         actor=actor,
-        payload={"session_ref": session_ref, "agent_id": agent_id, "reason": "recording_discarded"},
+        payload={"session_ref": session_ref, "skill_id": skill_id, "reason": "recording_discarded"},
     )
     return True
 
 
-@router.post("/{agent_id}/recordings/{recording_id}/discard")
+@router.post("/{skill_id}/recordings/{recording_id}/discard")
 async def recording_discard(
-    agent_id: str,
+    skill_id: str,
     recording_id: str,
     request: Request,
     p: Principal = Depends(require_permission("recording.manage")),
@@ -79,8 +80,8 @@ async def recording_discard(
     allow_provisional: bool = Depends(_legacy_recording_scope),
 ) -> dict:
     """Discard a recording (abandon an in-flight capture OR delete a saved one)
-    and clean up its session↔agent binding so a thrown-away draft never leaves
-    the agent able to read that login session."""
+    and clean up its session↔skill binding so a thrown-away draft never leaves
+    the skill able to read that login session."""
     store = _get_store()
     tid = _vault_tenant(p)
     session_ref: str | None = None
@@ -89,12 +90,12 @@ async def recording_discard(
     if rec is not None:
         if rec.get("provisional") and allow_provisional is not True:
             raise HTTPException(404, "recording not found")
-        # Scope by BOTH tenant AND the agent_id in the path: the unbind below
-        # uses the path agent_id, so a mismatched agent_id must 404 rather than
-        # tear down agent A's recording while leaving its (session,agent A)
+        # Scope by BOTH tenant AND the skill_id in the path: the unbind below
+        # uses the path skill_id, so a mismatched skill_id must 404 rather than
+        # tear down skill A's recording while leaving its (session,skill A)
         # binding dangling (the exact leak this route exists to prevent).
         if (rec.get("tenant_id") != tid
-                or rec.get("route_key", rec.get("agent_id")) != agent_id):
+                or rec.get("route_key", rec.get("skill_id")) != skill_id):
             raise HTTPException(404, "recording not found")
         session_ref = rec.get("session_ref")
         # Best-effort teardown — never let a failed stop/close block the unbind.
@@ -114,7 +115,7 @@ async def recording_discard(
         # discard there so the browser context is actually torn down. A SAVED
         # recording has no live row → returns None → fall through to the DB delete.
         proxied = await _maybe_proxy_control_to_owner(
-            request, agent_id=agent_id, recording_id=recording_id, tid=tid, action="discard",
+            request, skill_id=skill_id, recording_id=recording_id, tid=tid, action="discard",
             allow_provisional=allow_provisional is True,
         )
         if proxied is not None:
@@ -122,28 +123,28 @@ async def recording_discard(
         with store._conn() as c:
             if allow_provisional is True:
                 row = store._fetchone(
-                    c, "SELECT session_ref FROM agent_recordings WHERE id=%s "
-                       "AND tenant_id=%s AND (agent_id=%s OR source_key=%s)",
-                    (recording_id, tid, agent_id, agent_id),
+                    c, "SELECT session_ref FROM skill_recordings WHERE id=%s "
+                       "AND tenant_id=%s AND (skill_id=%s OR source_key=%s)",
+                    (recording_id, tid, skill_id, skill_id),
                 )
             else:
                 row = store._fetchone(
-                    c, "SELECT session_ref FROM agent_recordings "
-                       "WHERE id=%s AND agent_id=%s AND tenant_id=%s",
-                    (recording_id, agent_id, tid),
+                    c, "SELECT session_ref FROM skill_recordings "
+                       "WHERE id=%s AND skill_id=%s AND tenant_id=%s",
+                    (recording_id, skill_id, tid),
                 )
             if not row:
                 raise HTTPException(404, "recording not found")
             session_ref = dict(row).get("session_ref")
             store._exec(c, "DELETE FROM workflow_session_bindings WHERE recording_id=%s "
                            "AND tenant_id=%s AND scope='draft'", (recording_id, tid))
-            store._exec(c, "DELETE FROM agent_recordings WHERE id=%s AND tenant_id=%s",
+            store._exec(c, "DELETE FROM skill_recordings WHERE id=%s AND tenant_id=%s",
                         (recording_id, tid))
 
     unbound = _maybe_unbind_recording_session(
         store,
         _get_vault(),
-        agent_id=agent_id,
+        skill_id=skill_id,
         session_ref=session_ref,
         tenant_id=tid,
         exclude_recording_id=recording_id,
@@ -152,6 +153,6 @@ async def recording_discard(
     store.audit(
         event_type="recording.discarded",
         actor=p.username,
-        payload={"recording_id": recording_id, "agent_id": agent_id, "unbound": unbound},
+        payload={"recording_id": recording_id, "skill_id": skill_id, "unbound": unbound},
     )
     return {"ok": True, "recording_id": recording_id, "unbound": unbound}

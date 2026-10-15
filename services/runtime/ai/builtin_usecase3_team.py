@@ -1,4 +1,4 @@
-"""Builtin usecase-3 team — the canonical (AGENT_SPECS, GRAPH) data.
+"""Builtin usecase-3 team — the canonical (SKILL_SPECS, GRAPH) data.
 
 The SINGLE SOURCE OF TRUTH for the seedable FX-rate-reconciliation team: pure
 JSON-serializable dicts of the deterministic operation kinds (NO pandas, no test
@@ -9,11 +9,11 @@ and layers DataFrame fixtures + assertions on top — so the live team and the g
 team are byte-identical (no duplication, no drift).
 
 Split from ``builtin_usecase_teams`` purely to keep each file under the 500-LOC
-guardrail: this module is the verbose hand-authored agent-spec DATA; the sibling
+guardrail: this module is the verbose hand-authored skill-spec DATA; the sibling
 module is the build/seed BEHAVIOUR. The verbose demo RECORDS live in the sibling
 ``builtin_usecase3_data`` (same reason).
 
-Business scenario (a TEAM of 13 agents): ingest two slightly-dirty FX-rate sources
+Business scenario (a TEAM of 13 skills): ingest two slightly-dirty FX-rate sources
 for the same value date — the internal **Treasury rate sheet** and the external
 **Market/bank feed** — and reconcile them before the day's marks are booked. The
 team MANIPULATES the data (drop blank footers, cast rates to float, fill a missing
@@ -25,7 +25,7 @@ desk's tolerance band, ENRICHES each pair with an exposure-weighted impact (a
 ``merge`` join against a fetched exposure table), NARRATES a per-pair summary, and
 REPORTS. NO LLM, NO web, NO Anthropic key.
 
-ONE-CLICK CONTRACT (mirrors usecase-1): the two source agents are TRUE sources —
+ONE-CLICK CONTRACT (mirrors usecase-1): the two source skills are TRUE sources —
 each declares ``inputs=[]`` and leads with a real ``fetch`` op (source="recording")
 whose bytes are supplied deterministically from an embedded snapshot
 (``USECASE3_FETCH_SNAPSHOTS`` below). So a one-click live run needs NO upload, and
@@ -35,7 +35,7 @@ rate) then runs on the fetched frame.
 Reserved-name foot-gun (see the detect node): the Executor hard-codes three activity
 names (``detect_anomalies``, ``reconcile_bi_cqt``, ``write_reports``) as tax-pipeline
 LLM-narrative triggers. A compiled step's ``activity`` is ``None`` so its
-``activity_name`` falls through to the NODE ID — naming an agent one of those three
+``activity_name`` falls through to the NODE ID — naming a skill one of those three
 would silently re-arm the LLM narrative path and break the NO-LLM contract. This
 team deliberately uses ``detect_breaches`` / ``reconcile_rates`` / ``report``.
 """
@@ -65,9 +65,9 @@ _NO_CODE_GEN = {"escape_hatch": False, "custom_python": None}
 
 
 def _spec(
-    agent_id: str,
+    skill_id: str,
     name: str,
-    archetype: str,
+    skill_type: str,
     mission: str,
     inputs: list[dict],
     output: str,
@@ -75,11 +75,11 @@ def _spec(
     *,
     acceptance: list[dict] | None = None,
 ) -> dict:
-    """Assemble one agent_spec with the common boilerplate filled in."""
+    """Assemble one skill_spec with the common boilerplate filled in."""
     return {
-        "agent_id": agent_id,
+        "skill_id": skill_id,
         "name": name,
-        "archetype": archetype,
+        "skill_type": skill_type,
         "mission": mission,
         "inputs": inputs,
         "outputs": [{"name": output, "type": "table"}],
@@ -139,7 +139,7 @@ _ingest_market = _spec(
 _fill_source = _spec(
     "fill_source", "An Điền Nguồn", "transform",
     "Điền nhãn nguồn mặc định cho dòng Treasury thiếu cột source.",
-    [{"name": "treasury_clean", "type": "table", "source": "agent"}],
+    [{"name": "treasury_clean", "type": "table", "source": "skill"}],
     "treasury_filled",
     [{
         "id": "treasury_filled", "kind": "transform", "input_ref": "treasury_clean",
@@ -161,7 +161,7 @@ _fill_source = _spec(
 _normalize_treasury = _spec(
     "normalize_treasury", "An Chuẩn Hoá Treasury", "transform",
     "Chuẩn hoá phía Treasury: chuẩn khoá base cho bước tổng hợp.",
-    [{"name": "treasury_filled", "type": "table", "source": "agent"}],
+    [{"name": "treasury_filled", "type": "table", "source": "skill"}],
     "treasury_norm",
     [{
         "id": "treasury_norm", "kind": "transform", "input_ref": "treasury_filled",
@@ -178,7 +178,7 @@ _normalize_treasury = _spec(
 _dedupe_market = _spec(
     "dedupe_market", "An Khử Trùng Market", "transform",
     "Khử trùng phía Market: chuẩn hoá pair rồi bỏ bản ghi bị gửi trùng.",
-    [{"name": "market_clean", "type": "table", "source": "agent"}],
+    [{"name": "market_clean", "type": "table", "source": "skill"}],
     "market_deduped",
     [{
         "id": "market_deduped", "kind": "transform", "input_ref": "market_clean",
@@ -199,7 +199,7 @@ _dedupe_market = _spec(
 _normalize_market = _spec(
     "normalize_market", "An Chuẩn Hoá Market", "transform",
     "Chuẩn hoá phía Market: đổi tên market_rate → rate để đối chiếu cùng cột.",
-    [{"name": "market_deduped", "type": "table", "source": "agent"}],
+    [{"name": "market_deduped", "type": "table", "source": "skill"}],
     "market_norm",
     [{
         "id": "market_norm", "kind": "transform", "input_ref": "market_deduped",
@@ -219,8 +219,8 @@ _reconcile = _spec(
     "reconcile_rates", "An Đối Chiếu", "reconcile",
     "Đối chiếu tỷ giá Treasury vs Market theo cặp tiền (chuẩn hoá khoá).",
     [
-        {"name": "treasury_norm", "type": "table", "source": "agent"},
-        {"name": "market_norm", "type": "table", "source": "agent"},
+        {"name": "treasury_norm", "type": "table", "source": "skill"},
+        {"name": "market_norm", "type": "table", "source": "skill"},
     ],
     "recon",
     [{
@@ -244,7 +244,7 @@ _reconcile = _spec(
 _compute_deltas = _spec(
     "compute_deltas", "An Tính Lệch", "transform",
     "Tính chênh lệch tỷ giá: tuyệt đối, quy ra điểm cơ bản (bps), cờ vượt ngưỡng.",
-    [{"name": "recon", "type": "table", "source": "agent"}],
+    [{"name": "recon", "type": "table", "source": "skill"}],
     "deltas",
     [{
         "id": "deltas", "kind": "transform", "input_ref": "recon",
@@ -270,7 +270,7 @@ _compute_deltas = _spec(
 _aggregate = _spec(
     "aggregate_by_base", "An Tổng Hợp", "transform",
     "Tổng hợp theo đồng tiền gốc: số cặp, bps lệch lớn nhất, tổng |chênh lệch|.",
-    [{"name": "deltas", "type": "table", "source": "agent"}],
+    [{"name": "deltas", "type": "table", "source": "skill"}],
     "base_agg",
     [{
         "id": "base_agg", "kind": "aggregate", "input_ref": "deltas",
@@ -288,7 +288,7 @@ _aggregate = _spec(
 # ── 10. detect_breaches: flag pairs whose bps disagreement breaches tolerance ──
 
 _detect = _spec(
-    # RESERVED-NAME FOOT-GUN: the agent_id must NOT be "detect_anomalies" — the
+    # RESERVED-NAME FOOT-GUN: the skill_id must NOT be "detect_anomalies" — the
     # Executor hard-codes that exact activity name (alongside "reconcile_bi_cqt" /
     # "write_reports") as a tax-pipeline LLM-narrative trigger. A compiled step's
     # ``activity`` is None, so its ``activity_name`` falls through to this NODE ID;
@@ -296,7 +296,7 @@ _detect = _spec(
     # break the NO-LLM contract. Use the non-colliding "detect_breaches".
     "detect_breaches", "An Cảnh Báo", "detect",
     "Phát hiện cặp tiền lệch vượt ngưỡng dung sai (bps) — cần điều tra.",
-    [{"name": "deltas", "type": "table", "source": "agent"}],
+    [{"name": "deltas", "type": "table", "source": "skill"}],
     "breaches",
     [{
         "id": "breaches", "kind": "detect", "input_ref": "deltas",
@@ -320,7 +320,7 @@ _detect = _spec(
 _enrich = _spec(
     "enrich_exposure", "An Gắn Rủi Ro", "mapping",
     "Gắn dư nợ (notional) theo đồng tiền gốc và tính tác động trọng số rủi ro.",
-    [{"name": "deltas", "type": "table", "source": "agent"}],
+    [{"name": "deltas", "type": "table", "source": "skill"}],
     "enriched",
     [
         {
@@ -350,7 +350,7 @@ _enrich = _spec(
 _narrate = _spec(
     "narrate", "An Diễn Giải", "narrative",
     "Diễn giải mỗi cặp tiền: trạng thái khớp/lệch + mức bps cho báo cáo.",
-    [{"name": "enriched", "type": "table", "source": "agent"}],
+    [{"name": "enriched", "type": "table", "source": "skill"}],
     "narrated",
     [{
         "id": "narrated", "kind": "transform", "input_ref": "enriched",
@@ -375,7 +375,7 @@ _narrate = _spec(
 _report = _spec(
     "report", "An Báo Cáo", "report",
     "Lập báo cáo đối chiếu FX: cặp tiền, tỷ giá hai nguồn, bps lệch, tác động, tóm tắt.",
-    [{"name": "narrated", "type": "table", "source": "agent"}],
+    [{"name": "narrated", "type": "table", "source": "skill"}],
     "fx_report",
     [{
         "id": "fx_report", "kind": "report", "input_ref": "narrated",
@@ -391,22 +391,22 @@ _report = _spec(
 )
 
 
-#: The canonical >=10-agent usecase-3 team (single source of truth). The golden
+#: The canonical >=10-skill usecase-3 team (single source of truth). The golden
 #: fixture re-exports this exact list; the live seed compiles it.
-USECASE3_AGENT_SPECS: list[dict] = [
+USECASE3_SKILL_SPECS: list[dict] = [
     _ingest_treasury, _ingest_market, _fill_source, _normalize_treasury,
     _dedupe_market, _normalize_market, _reconcile, _compute_deltas,
     _aggregate, _detect, _enrich, _narrate, _report,
 ]
 
 
-def _node(agent_id: str, label: str) -> dict:
-    return {"id": agent_id, "data": {"label": label}}
+def _node(skill_id: str, label: str) -> dict:
+    return {"id": skill_id, "data": {"label": label}}
 
 
 #: The team graph (producer → consumer). See module docstring for the scenario.
 USECASE3_GRAPH: dict = {
-    "nodes": [_node(s["agent_id"], s["name"]) for s in USECASE3_AGENT_SPECS],
+    "nodes": [_node(s["skill_id"], s["name"]) for s in USECASE3_SKILL_SPECS],
     "edges": [
         # treasury leg
         {"source": "ingest_treasury", "target": "fill_source"},
@@ -466,7 +466,7 @@ __all__ = [
     "TOLERANCE_BPS",
     "BPS_PER_UNIT",
     "DEFAULT_TREASURY_SOURCE",
-    "USECASE3_AGENT_SPECS",
+    "USECASE3_SKILL_SPECS",
     "USECASE3_GRAPH",
     "USECASE3_TREASURY_RECORDS",
     "USECASE3_MARKET_RECORDS",

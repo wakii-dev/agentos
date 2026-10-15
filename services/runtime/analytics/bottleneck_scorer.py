@@ -4,7 +4,7 @@ Pure functions over the raw rows returned by :mod:`bottleneck_queries`. No DB, n
 HTTP — fully unit-testable. The scorer:
 
   1. aggregates each of the four signals into per-bottleneck rows, where a
-     bottleneck is one of kind ``gate`` | ``agent`` | ``handoff`` | ``step``;
+     bottleneck is one of kind ``gate`` | ``worker`` | ``handoff`` | ``step``;
   2. min-max normalizes each raw signal into ``[0, 1]`` within the result set;
   3. combines them with explicit, config-driven weights into a single
      ``composite`` score;
@@ -17,14 +17,14 @@ HTTP — fully unit-testable. The scorer:
 The four signals (definitions are the load-bearing contract, R-01..R-04):
 
   * ``p95_wait_ms``         — p95 of (decided_at − created_at) per approval gate.
-  * ``escalation_density``  — escalate/require_human ÷ invocations per policy/agent.
+  * ``escalation_density``  — escalate/require_human ÷ invocations per policy/worker.
   * ``retry_rate``          — fraction of attempt-groups whose max attempt > 1.
   * ``blocked_blast_radius``— distinct downstream steps blocked by this step.
 
 Composite = w_wait·norm(p95_wait) + w_esc·norm(esc) + w_retry·norm(retry)
           + w_block·norm(blast). Each kind contributes whichever signals are
 defined for it; undefined signals are 0 so a gate's score is wait-dominated and
-an agent's score is escalation/retry-dominated, as intended.
+a worker's score is escalation/retry-dominated, as intended.
 """
 from __future__ import annotations
 
@@ -68,8 +68,8 @@ DEFAULT_WEIGHTS = SignalWeights()
 class BottleneckRow:
     """One ranked bottleneck with its signals, composite, confidence + evidence."""
 
-    kind: str  # gate | agent | handoff | step
-    ref: str  # gate role+step / agent_id / from→to pair / step_id
+    kind: str  # gate | worker | handoff | step
+    ref: str  # gate role+step / worker_id / from→to pair / step_id
     label: str  # human-readable display ref
     # Raw signals (None when not applicable to this kind).
     p95_wait_ms: float | None = None
@@ -148,13 +148,13 @@ def aggregate_gates(wait_samples: list[dict], *, sla_ms: float | None = None) ->
 
 
 def aggregate_escalations(rows: list[dict], *, max_reasons: int = 3) -> list[BottleneckRow]:
-    """Group policy-decision rows into per-(policy_name, agent_id) bottlenecks (R-03)."""
+    """Group policy-decision rows into per-(policy_name, worker_id) bottlenecks (R-03)."""
     groups: dict[tuple[str, str], list[dict]] = {}
     for r in rows:
-        groups.setdefault((r["policy_name"], r["agent_id"]), []).append(r)
+        groups.setdefault((r["policy_name"], r["worker_id"]), []).append(r)
 
     out: list[BottleneckRow] = []
-    for (policy, agent), items in groups.items():
+    for (policy, worker), items in groups.items():
         total = len(items)
         escalated = [it for it in items if it["effect"] in ESCALATE_EFFECTS]
         density = (len(escalated) / total) if total else None
@@ -166,9 +166,9 @@ def aggregate_escalations(rows: list[dict], *, max_reasons: int = 3) -> list[Bot
                 reasons.append(rsn)
             if len(reasons) >= max_reasons:
                 break
-        ref = f"{policy}::{agent}"
+        ref = f"{policy}::{worker}"
         row = BottleneckRow(
-            kind="agent", ref=ref, label=f"{agent} · {policy}" if agent else policy,
+            kind="worker", ref=ref, label=f"{worker} · {policy}" if worker else policy,
             escalation_density=density, sample_n=total, top_reasons=reasons,
         )
         row.evidence = _evidence_from([
@@ -180,17 +180,17 @@ def aggregate_escalations(rows: list[dict], *, max_reasons: int = 3) -> list[Bot
 
 
 def aggregate_retries(rows: list[dict]) -> list[BottleneckRow]:
-    """Group invocation rows into per-(agent_id, step_id) retry bottlenecks (R-04).
+    """Group invocation rows into per-(worker_id, step_id) retry bottlenecks (R-04).
 
     An attempt-GROUP is the set of invocations sharing
-    ``(agent_id, step_id, run_id, correlation_id)``. retry_rate = fraction of
+    ``(worker_id, step_id, run_id, correlation_id)``. retry_rate = fraction of
     groups whose max attempt > 1. The dominant error_code is the mode over
     retried groups.
     """
     by_key: dict[tuple[str, str], dict[tuple, dict]] = {}
     for r in rows:
-        key = (r["agent_id"], r["step_id"])
-        grp_id = (r["run_id"], r["correlation_id"], r["step_id"], r["agent_id"])
+        key = (r["worker_id"], r["step_id"])
+        grp_id = (r["run_id"], r["correlation_id"], r["step_id"], r["worker_id"])
         grp = by_key.setdefault(key, {}).setdefault(
             grp_id, {"max_attempt": 0, "error_codes": [], "run_id": r["run_id"]})
         grp["max_attempt"] = max(grp["max_attempt"], r["attempt"])
@@ -198,14 +198,14 @@ def aggregate_retries(rows: list[dict]) -> list[BottleneckRow]:
             grp["error_codes"].append(r["error_code"])
 
     out: list[BottleneckRow] = []
-    for (agent, step_id), groups in by_key.items():
+    for (worker, step_id), groups in by_key.items():
         total = len(groups)
         retried = [g for g in groups.values() if g["max_attempt"] > 1]
         rate = (len(retried) / total) if total else None
         dominant = _mode([ec for g in retried for ec in g["error_codes"]])
-        ref = f"{agent}::{step_id}"
+        ref = f"{worker}::{step_id}"
         row = BottleneckRow(
-            kind="step", ref=ref, label=f"{step_id} ({agent})" if agent else step_id,
+            kind="step", ref=ref, label=f"{step_id} ({worker})" if worker else step_id,
             retry_rate=rate, sample_n=total, dominant_error_code=dominant,
         )
         row.evidence = _evidence_from([
@@ -245,7 +245,7 @@ def aggregate_handoffs(rows: list[dict]) -> list[BottleneckRow]:
     """Group handoff rows into per-(from→to) friction bottlenecks (R-04)."""
     groups: dict[tuple[str, str], list[dict]] = {}
     for r in rows:
-        groups.setdefault((r["from_agent_id"], r["to_agent_id"]), []).append(r)
+        groups.setdefault((r["from_worker_id"], r["to_worker_id"]), []).append(r)
 
     out: list[BottleneckRow] = []
     for (frm, to), items in groups.items():

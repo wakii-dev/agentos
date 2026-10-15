@@ -15,41 +15,41 @@ from typing import Iterator
 from prometheus_client import Counter, Histogram
 
 EMBED_LATENCY = Histogram(
-    "agentops_embedding_seconds",
+    "agentos_embedding_seconds",
     "Latency of an embedding batch call",
     ["backend"],
     buckets=[0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10],
 )
 EMBED_ERRORS = Counter(
-    "agentops_embedding_errors_total",
+    "agentos_embedding_errors_total",
     "Errors raised while embedding text",
     ["backend"],
 )
 RETRIEVAL_LATENCY = Histogram(
-    "agentops_retrieval_seconds",
+    "agentos_retrieval_seconds",
     "Latency of a knowledge retrieval query",
     ["path"],
     buckets=[0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5],
 )
 RETRIEVAL_ERRORS = Counter(
-    "agentops_retrieval_errors_total",
+    "agentos_retrieval_errors_total",
     "Errors raised while retrieving knowledge",
     ["path"],
 )
 
 # Serving-tier vector search (ADR-0031). One latency histogram + error counter
 # per (backend, namespace) — bounded labels: backend ∈ {pgvector,memory,qdrant},
-# namespace ∈ {knowledge,semantic}. Never tenant/agent/query (R-10). This sits
+# namespace ∈ {knowledge,semantic}. Never tenant/worker/query (R-10). This sits
 # ABOVE the pgvector|brute_force `path` label so we can compare backends and, at
 # nhịp 2, watch the Qdrant cutover.
 VECTOR_SEARCH_LATENCY = Histogram(
-    "agentops_vector_search_seconds",
+    "agentos_vector_search_seconds",
     "Latency of a serving-tier vector search",
     ["backend", "namespace"],
     buckets=[0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5],
 )
 VECTOR_SEARCH_ERRORS = Counter(
-    "agentops_vector_search_errors_total",
+    "agentos_vector_search_errors_total",
     "Errors raised by a serving-tier vector search",
     ["backend", "namespace"],
 )
@@ -106,13 +106,13 @@ def measure_vector_search(backend: str, namespace: str) -> Iterator[None]:
 # — activity | fetch | parse | structure | embed | store — never tenant/document/
 # collection.
 INGEST_LATENCY = Histogram(
-    "agentops_kb_ingest_seconds",
+    "agentos_kb_ingest_seconds",
     "Latency of a KB document ingest stage",
     ["stage"],
     buckets=[0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120],
 )
 INGEST_ERRORS = Counter(
-    "agentops_kb_ingest_errors_total",
+    "agentos_kb_ingest_errors_total",
     "Errors raised while ingesting a KB document",
     ["stage", "code"],
 )
@@ -155,18 +155,18 @@ ANSWER_TIERS = (
 )
 
 ANSWER_TIER_TOTAL = Counter(
-    "agentops_kb_answer_tier_total",
+    "agentos_kb_answer_tier_total",
     "KB answer turns by cascade tier and verdict",
     ["tier", "verdict"],
 )
 ANSWER_LATENCY = Histogram(
-    "agentops_kb_answer_seconds",
+    "agentos_kb_answer_seconds",
     "End-to-end latency of a KB answer turn, by the tier it stopped at",
     ["tier"],
     buckets=[0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30],
 )
 ANSWER_ERRORS = Counter(
-    "agentops_kb_answer_errors_total",
+    "agentos_kb_answer_errors_total",
     "KB answer turns terminated by an error, by error code",
     ["code"],
 )
@@ -194,7 +194,7 @@ def record_answer_error(code: str) -> None:
 # measure what the USER actually experienced — the time to the first visible SSE
 # frame (R-1 TTFT) and the full turn (R-2) — and they carry the ``tenant`` dimension
 # the SLO dashboard needs (R-14 "per tenant"). This is DELIBERATELY distinct from
-# ``agentops_kb_answer_seconds`` above (tier-only, cascade-internal, no tenant): that
+# ``agentos_kb_answer_seconds`` above (tier-only, cascade-internal, no tenant): that
 # one measures the engine, these measure the delivered experience. Stage 2 wires the
 # recorders into the route (this module does NOT import or edit the route).
 #
@@ -215,19 +215,19 @@ def record_answer_error(code: str) -> None:
 KNOWN_TENANTS = ("fptshop", "long_chau")
 
 FIRST_FRAME_LATENCY = Histogram(
-    "agentops_kb_first_frame_seconds",
+    "agentos_kb_first_frame_seconds",
     "Time from KB turn start to the first user-visible SSE frame (R-1 TTFT)",
     ["tenant", "tier"],
     buckets=[0.05, 0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0, 10.0],
 )
 TURN_LATENCY = Histogram(
-    "agentops_kb_turn_seconds",
+    "agentos_kb_turn_seconds",
     "End-to-end latency of a KB turn as the user experienced it (R-2 full answer)",
     ["tenant", "tier"],
     buckets=[0.1, 0.5, 1.0, 2.0, 3.0, 5.0, 8.0, 10.0, 15.0, 20.0, 30.0, 60.0],
 )
 TURN_ERRORS = Counter(
-    "agentops_kb_turn_errors_total",
+    "agentos_kb_turn_errors_total",
     "KB turns that ended in a transport/stream error, by tenant + error code (R-4)",
     ["tenant", "code"],
 )
@@ -321,18 +321,18 @@ class KbTurnTimer:
 # faq|fact, ``decision`` ∈ published|rejected|retracted|restored|superseded,
 # ``reason`` ∈ faq_gate.REASONS (a fixed tuple). Never tenant/document/question.
 DERIVE_LATENCY = Histogram(
-    "agentops_kb_derive_seconds",
+    "agentos_kb_derive_seconds",
     "Latency of proposing derived knowledge for one document section",
     ["proposer"],
     buckets=[0.001, 0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30],
 )
 DERIVE_ERRORS = Counter(
-    "agentops_kb_derive_errors_total",
+    "agentos_kb_derive_errors_total",
     "Errors raised while proposing derived knowledge, by exception class",
     ["proposer", "code"],
 )
 GATE_DECISION_TOTAL = Counter(
-    "agentops_kb_gate_decision_total",
+    "agentos_kb_gate_decision_total",
     "Publish-gate decisions on derived knowledge, by subject/decision/reason",
     ["subject", "decision", "reason"],
 )
@@ -369,23 +369,23 @@ def record_gate_decision(subject: str, decision: str, reason: str = "") -> None:
 # ``outcome`` ∈ ``migrations.knowledge_policy_kb_sources.SYNC_OUTCOMES``,
 # ``status`` ∈ SYNC_RUN_STATUSES. Never tenant, source id, URL or record content.
 CONNECTOR_LATENCY = Histogram(
-    "agentops_kb_connector_seconds",
+    "agentos_kb_connector_seconds",
     "Latency of one KB source connector call to an external system",
     ["kind", "op"],
     buckets=[0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60],
 )
 CONNECTOR_ERRORS = Counter(
-    "agentops_kb_connector_errors_total",
+    "agentos_kb_connector_errors_total",
     "Errors raised by a KB source connector call, by exception class",
     ["kind", "op", "code"],
 )
 SYNC_RECORD_TOTAL = Counter(
-    "agentops_kb_sync_record_total",
+    "agentos_kb_sync_record_total",
     "External records processed by a KB source sync, by outcome",
     ["outcome"],
 )
 SYNC_RUN_TOTAL = Counter(
-    "agentops_kb_sync_run_total",
+    "agentos_kb_sync_run_total",
     "Completed KB source sync runs, by terminal status",
     ["status"],
 )

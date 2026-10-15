@@ -57,7 +57,7 @@ export function DescribeColumnsTable({
       </div>
       <p className="mb-3 text-sm text-muted">
         Trợ lý mô tả cách tính từng cột. Chỉnh nguồn (thêm/xóa cột) và mô tả cho đúng ý — rồi bấm
-        “Tạo trợ lý”. Chưa chạy/đối chiếu ở bước này.
+        “Tạo nhân viên số”. Chưa chạy/đối chiếu ở bước này.
       </p>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[960px] table-fixed border-collapse text-sm">

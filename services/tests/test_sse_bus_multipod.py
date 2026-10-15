@@ -9,7 +9,7 @@ Covers:
   * a pod does NOT double-deliver its own publish to its own subscriber (origin skip);
   * memory mode never touches Redis (single-replica fallback), local delivery intact;
   * the listener reconnects after a transient error and keeps delivering,
-    incrementing ``agentops_sse_bus_reconnect_total``.
+    incrementing ``agentos_sse_bus_reconnect_total``.
 
 No real Redis / no DB — pure asyncio.
 """

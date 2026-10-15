@@ -34,7 +34,7 @@ from typing import Any
 
 from .tenant_config_store import get_value, set_value
 
-logger = logging.getLogger("agentops.runtime.governance_policy_store")
+logger = logging.getLogger("agentos.runtime.governance_policy_store")
 
 # Sentinel tenant id for the single platform-level policy row. Not a real tenant
 # (the FE sends none); a future per-tenant extension layers real slugs on top and

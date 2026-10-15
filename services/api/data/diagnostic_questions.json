@@ -3,7 +3,7 @@
   "axes": [
     "Architecture",
     "Data",
-    "Agent & Tool",
+    "Worker & Tool",
     "Orchestration",
     "Governance",
     "Roles",
@@ -49,13 +49,13 @@
     {
       "id": "arch-05",
       "axis": "Architecture",
-      "text": "Có CI/CD pipeline tự động cho AI models và agents từ development đến production với rollback capability không?",
+      "text": "Có CI/CD pipeline tự động cho AI models và workers từ development đến production với rollback capability không?",
       "guidance": "Cấp 1: deploy thủ công, Cấp 3: CI/CD cơ bản, Cấp 5: canary/blue-green + auto-rollback + feature flags"
     },
     {
       "id": "data-01",
       "axis": "Data",
-      "text": "Tổ chức có data catalog/inventory cho toàn bộ data sources được sử dụng bởi AI agents không?",
+      "text": "Tổ chức có data catalog/inventory cho toàn bộ data sources được sử dụng bởi AI workers không?",
       "guidance": "Cấp 1: không có catalog, Cấp 3: catalog thủ công, Cấp 5: auto-discovery + lineage + quality scoring"
     },
     {
@@ -83,33 +83,33 @@
       "guidance": "Cấp 1: static documents, Cấp 3: scheduled ingestion, Cấp 5: real-time sync + staleness alerts + citation verification"
     },
     {
-      "id": "agent-01",
-      "axis": "Agent & Tool",
-      "text": "AI agents có được đăng ký trong registry với capability declaration, versioning, và health monitoring không?",
+      "id": "worker-01",
+      "axis": "Worker & Tool",
+      "text": "AI workers có được đăng ký trong registry với capability declaration, versioning, và health monitoring không?",
       "guidance": "Cấp 1: hardcoded, Cấp 3: registry cơ bản, Cấp 5: dynamic registry + capability negotiation + auto-failover"
     },
     {
-      "id": "agent-02",
-      "axis": "Agent & Tool",
-      "text": "Có tool/function calling framework cho agents với sandbox isolation, permission control, và audit logging không?",
+      "id": "worker-02",
+      "axis": "Worker & Tool",
+      "text": "Có tool/function calling framework cho workers với sandbox isolation, permission control, và audit logging không?",
       "guidance": "Cấp 1: unrestricted access, Cấp 3: basic permissions, Cấp 5: sandboxed execution + least-privilege + full audit"
     },
     {
-      "id": "agent-03",
-      "axis": "Agent & Tool",
-      "text": "Agents có memory system (short-term + long-term) với TTL, access control, và poisoning detection không?",
+      "id": "worker-03",
+      "axis": "Worker & Tool",
+      "text": "Workers có memory system (short-term + long-term) với TTL, access control, và poisoning detection không?",
       "guidance": "Cấp 1: stateless, Cấp 3: session memory, Cấp 5: persistent memory + semantic search + integrity checks"
     },
     {
-      "id": "agent-04",
-      "axis": "Agent & Tool",
-      "text": "Có multi-agent patterns (planner/executor/critic, debate) cho complex tasks với cost optimization không?",
-      "guidance": "Cấp 1: single agent, Cấp 3: sequential chain, Cấp 5: dynamic patterns + model routing + cost-aware orchestration"
+      "id": "worker-04",
+      "axis": "Worker & Tool",
+      "text": "Có multi-worker patterns (planner/executor/critic, debate) cho complex tasks với cost optimization không?",
+      "guidance": "Cấp 1: single worker, Cấp 3: sequential chain, Cấp 5: dynamic patterns + model routing + cost-aware orchestration"
     },
     {
-      "id": "agent-05",
-      "axis": "Agent & Tool",
-      "text": "Agent evaluation framework có cho phép đo accuracy, grounding, cost, và latency trên corpus chuẩn không?",
+      "id": "worker-05",
+      "axis": "Worker & Tool",
+      "text": "Worker evaluation framework có cho phép đo accuracy, grounding, cost, và latency trên corpus chuẩn không?",
       "guidance": "Cấp 1: manual testing, Cấp 3: basic eval suite, Cấp 5: continuous eval + regression detection + A/B testing"
     },
     {
@@ -175,7 +175,7 @@
     {
       "id": "role-01",
       "axis": "Roles",
-      "text": "Tổ chức có vai trò chuyên biệt cho AI operations (AgentOps Engineer, Validator Engineer, AI Architect) không?",
+      "text": "Tổ chức có vai trò chuyên biệt cho AI operations (AgentOS Engineer, Validator Engineer, AI Architect) không?",
       "guidance": "Cấp 1: developers kiêm nhiệm, Cấp 3: 1-2 roles, Cấp 5: full team + career path + certification"
     },
     {
@@ -217,7 +217,7 @@
     {
       "id": "proc-03",
       "axis": "Process",
-      "text": "Change management cho AI models/agents có với impact analysis, approval gates, và rollback procedures không?",
+      "text": "Change management cho AI models/workers có với impact analysis, approval gates, và rollback procedures không?",
       "guidance": "Cấp 1: no process, Cấp 3: manual review, Cấp 5: automated impact + risk-based approval + canary + auto-rollback"
     },
     {

@@ -41,14 +41,14 @@ account_created: |
   📋 Chain: {chain_id} | Role: {role}
   ⚠️ Vui lòng đổi mật khẩu ngay lần đầu đăng nhập.
 
-agent_type_proposal_approved: |
-  ✅ Đề xuất agent-type đã được duyệt
+skill_type_proposal_approved: |
+  ✅ Đề xuất loại kỹ năng đã được duyệt
   🧩 Type: {proposed_id}
   👤 Người duyệt: {decided_by}
   📝 {reason}
 
-agent_type_proposal_rejected: |
-  ❌ Đề xuất agent-type bị từ chối
+skill_type_proposal_rejected: |
+  ❌ Đề xuất loại kỹ năng bị từ chối
   🧩 Type: {proposed_id}
   👤 Người từ chối: {decided_by}
   📝 Lý do: {rejection_reason}

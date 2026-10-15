@@ -111,7 +111,7 @@ def test_validate_node_config_unknown_type():
     node = {"id": "x1", "type": "nonexistent_type", "data": {"label": "X", "stepType": "nonexistent_type"}}
     errors = validate_node_config(node)
     assert len(errors) == 1
-    assert "unknown agent type" in errors[0]["message"]
+    assert "unknown skill type" in errors[0]["message"]
 
 
 # ── 8. validate_graph_with_configs mixed ────────────────────────────────────

@@ -13,7 +13,7 @@
       "gridPos": { "h": 8, "w": 8, "x": 0, "y": 0 },
       "targets": [
         {
-          "expr": "sum(agentops_routing_decisions_total) by (tier)",
+          "expr": "sum(agentos_routing_decisions_total) by (tier)",
           "legendFormat": "{{tier}}"
         }
       ]
@@ -25,7 +25,7 @@
       "gridPos": { "h": 8, "w": 8, "x": 8, "y": 0 },
       "targets": [
         {
-          "expr": "rate(agentops_prompt_cache_hits_total[5m]) / (rate(agentops_prompt_cache_hits_total[5m]) + rate(agentops_prompt_cache_misses_total[5m]))",
+          "expr": "rate(agentos_prompt_cache_hits_total[5m]) / (rate(agentos_prompt_cache_hits_total[5m]) + rate(agentos_prompt_cache_misses_total[5m]))",
           "legendFormat": "hit_rate"
         }
       ]
@@ -37,7 +37,7 @@
       "gridPos": { "h": 8, "w": 8, "x": 16, "y": 0 },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, rate(agentops_batch_flush_duration_seconds_bucket[5m]))",
+          "expr": "histogram_quantile(0.95, rate(agentos_batch_flush_duration_seconds_bucket[5m]))",
           "legendFormat": "p95"
         }
       ]
@@ -49,7 +49,7 @@
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
       "targets": [
         {
-          "rawSql": "SELECT entity_id, tokens_used, hard_limit FROM agent_token_budget WHERE level='tenant' AND period='daily' ORDER BY tokens_used DESC LIMIT 20",
+          "rawSql": "SELECT entity_id, tokens_used, hard_limit FROM worker_token_budget WHERE level='tenant' AND period='daily' ORDER BY tokens_used DESC LIMIT 20",
           "format": "table"
         }
       ]
@@ -73,7 +73,7 @@
       "gridPos": { "h": 6, "w": 8, "x": 0, "y": 16 },
       "targets": [
         {
-          "expr": "avg(agentops_context_compression_ratio)",
+          "expr": "avg(agentos_context_compression_ratio)",
           "legendFormat": "avg_ratio"
         }
       ]
@@ -85,7 +85,7 @@
       "gridPos": { "h": 6, "w": 8, "x": 8, "y": 16 },
       "targets": [
         {
-          "expr": "sum(rate(agentops_token_budget_rejected_total[1h])) by (level)",
+          "expr": "sum(rate(agentos_token_budget_rejected_total[1h])) by (level)",
           "legendFormat": "{{level}}"
         }
       ]
@@ -97,16 +97,16 @@
       "gridPos": { "h": 6, "w": 8, "x": 16, "y": 16 },
       "targets": [
         {
-          "expr": "agentops_batch_queue_size",
+          "expr": "agentos_batch_queue_size",
           "legendFormat": "queue_depth"
         }
       ]
     }
   ],
   "schemaVersion": 39,
-  "tags": ["agentops", "cost-optimization", "ws-3.5"],
+  "tags": ["agentos", "cost-optimization", "ws-3.5"],
   "templating": { "list": [] },
   "time": { "from": "now-7d", "to": "now" },
-  "title": "AgentOps — Cost Optimization",
-  "uid": "agentops-cost-optimization"
+  "title": "AgentOS — Cost Optimization",
+  "uid": "agentos-cost-optimization"
 }

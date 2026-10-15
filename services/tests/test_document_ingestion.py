@@ -15,7 +15,7 @@ from services.runtime.ai.intake_mapper import map_intake
 
 def test_fetch_source_schema_is_the_catalog_source_of_truth():
     assert "url" in fetch_sources()
-    params = canonical_fetch_params("url", agent_id="agent", prior={"url": "https://example.com/a.pdf"})
+    params = canonical_fetch_params("url", skill_id="skill", prior={"url": "https://example.com/a.pdf"})
     assert params == {"source": "url", "url": "https://example.com/a.pdf"}
 
 
@@ -80,16 +80,16 @@ def test_operation_contract_is_content_aware():
 
 @pytest.mark.parametrize("description,expected_source,expected_options", [
     (
-        "Tạo một team nhận URL công khai HTTPS từ người dùng. Agent chỉ cần tải và đọc nguyên văn tài liệu.",
+        "Tạo một team nhận URL công khai HTTPS từ người dùng. Skill chỉ cần tải và đọc nguyên văn tài liệu.",
         "url", None,
     ),
     (
-        "Tạo một team có một agent nhận tài liệu từ người dùng hoặc từ URL công khai HTTPS. "
-        "Agent chỉ cần tải và đọc nguyên văn tài liệu.",
+        "Tạo một team có một skill nhận tài liệu từ người dùng hoặc từ URL công khai HTTPS. "
+        "Skill chỉ cần tải và đọc nguyên văn tài liệu.",
         "upload", ["upload", "url"],
     ),
 ])
-def test_description_builds_one_document_fetch_agent(description, expected_source, expected_options):
+def test_description_builds_one_document_fetch_skill(description, expected_source, expected_options):
     extracted = extract_intake(description, tenant_id="fptshop", mock=True)
     assert extracted["ok"] is True, extracted
     intake = extracted["data"]["intake"]
@@ -100,11 +100,11 @@ def test_description_builds_one_document_fetch_agent(description, expected_sourc
     built = build_from_mapped(intake, mapped, tenant_id="fptshop", name="Document ingestion")
     assert built["ok"] is True, built
     assert len(built["definition"]["steps"]) == 1
-    op = built["definition"]["steps"][0]["config"]["agent_spec"]["operations"][0]
+    op = built["definition"]["steps"][0]["config"]["skill_spec"]["operations"][0]
     assert op["kind"] == "fetch"
     assert op["params"]["source"] == expected_source
     if expected_source == "url":
-        spec = built["definition"]["steps"][0]["config"]["agent_spec"]
+        spec = built["definition"]["steps"][0]["config"]["skill_spec"]
         input_name = spec["inputs"][0]["name"]
         assert spec["inputs"][0]["format"] == "uri"
         assert op["params"]["url"] == f"${{{input_name}}}"

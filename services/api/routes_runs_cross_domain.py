@@ -2,9 +2,9 @@
 
 Wires the enterprise orchestrator (spec enterprise-orchestration, T-03/T-05) so
 a caller can launch one objective that spans ≥2 domain packs and get back a real,
-persisted run whose accountability chain (agent_invocations + contributions +
+persisted run whose accountability chain (worker_invocations + contributions +
 cross-domain handoff_events) is queryable via the existing
-``GET /runs/:id/agent-work`` view.
+``GET /runs/:id/worker-work`` view.
 
 Security (deny-by-default):
   * auth: every caller must hold one of the platform/finance roles below;
@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field
 
 from .auth import Principal, require_permission, tenant_of
 
-logger = logging.getLogger("agentops.api.routes_runs_cross_domain")
+logger = logging.getLogger("agentos.api.routes_runs_cross_domain")
 
 router = APIRouter(tags=["runs"])
 
@@ -56,13 +56,13 @@ async def _get_temporal_client():
 
 
 def _enterprise_registry():
-    """Return the dedicated cross-domain agent registry (seeded, idempotent).
+    """Return the dedicated cross-domain worker registry (seeded, idempotent).
 
     Uses a SEPARATE registry from the per-domain finance singleton so enterprise/
     bank kinds never pollute it (the DOMAIN_LEVEL_KINDS invariant). The registry
-    is seeded with finance + enterprise + bank personas so capability→agent
+    is seeded with finance + enterprise + bank personas so capability→worker
     resolution succeeds for every step of a tax × bank flow."""
-    from services.runtime.agents.bootstrap_enterprise import bootstrap_enterprise_registry
+    from services.runtime.workers.bootstrap_enterprise import bootstrap_enterprise_registry
     return bootstrap_enterprise_registry()
 
 
@@ -126,7 +126,7 @@ async def start_cross_domain_run(
         raise HTTPException(404, {"error": "CROSS_DOMAIN_DISABLED",
                                   "message": "cross-domain orchestration is not enabled"})
 
-    agent_registry = _enterprise_registry()
+    worker_registry = _enterprise_registry()
     _ensure_domains()
 
     workflow = body.workflow or {}
@@ -135,7 +135,7 @@ async def start_cross_domain_run(
                                   "message": "workflow has no nodes"})
 
     store = _get_store()
-    service = EnterpriseOrchestrationService(store, agent_registry)
+    service = EnterpriseOrchestrationService(store, worker_registry)
 
     # Choose the engine the SAME way routes_runs.start_run does: a real Temporal
     # client → REAL compile-delegate run; no client → fail loud in prod, simulated
@@ -159,7 +159,7 @@ async def start_cross_domain_run(
         raise HTTPException(403, {"error": "CROSS_DOMAIN_RBAC_DENIED",
                                   "message": str(exc)})
     except CrossDomainCompileError as exc:
-        # A functional capability resolved no agent — the compile REFUSED rather
+        # A functional capability resolved no worker — the compile REFUSED rather
         # than fabricate a success. Surface it (422) so the operator fixes the
         # workflow; nothing was persisted as succeeded.
         raise HTTPException(422, {"error": "CROSS_DOMAIN_COMPILE_FAILED",
@@ -172,8 +172,8 @@ async def start_cross_domain_run(
         if get_require_temporal():
             logger.error(
                 "Cross-domain run refused: durable engine (Temporal) unavailable "
-                "(%s) and AGENTOPS_REQUIRE_TEMPORAL is set",
-                "AGENTOPS_TEMPORAL_HOST unset" if not get_temporal_host()
+                "(%s) and AGENTOS_REQUIRE_TEMPORAL is set",
+                "AGENTOS_TEMPORAL_HOST unset" if not get_temporal_host()
                 else "Temporal connect failed")
             raise HTTPException(503, "durable workflow engine (Temporal) unavailable")
         logger.warning(
@@ -188,7 +188,7 @@ async def start_cross_domain_run(
             "RunWorkflow",
             args=[run_id, result["compiled_workflow_id"], result["workflow_inputs"]],
             id=run_id,
-            task_queue="agentops-default",
+            task_queue="agentos-default",
         )
     except Exception as exc:
         store.set_run_status(run_id, "failed", error=str(exc))

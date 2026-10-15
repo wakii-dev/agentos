@@ -7,7 +7,7 @@ same best-effort SSE publish. The endpoints keep resolving ``store`` and the Tem
 client through ``routes_runs``' module-level accessors (which tests monkeypatch) and
 pass them in, so nothing about the wire contract changes.
 
-The logger deliberately keeps the ORIGINAL ``agentops.api.routes_runs`` name so the
+The logger deliberately keeps the ORIGINAL ``agentos.api.routes_runs`` name so the
 emitted log stream (logger name included) is unchanged by the split.
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ import logging
 from .config import get_require_temporal, get_temporal_host
 from .errors import workflow_problem
 
-logger = logging.getLogger("agentops.api.routes_runs")
+logger = logging.getLogger("agentos.api.routes_runs")
 
 
 # ── Cancel ───────────────────────────────────────────────────────────────────
@@ -53,11 +53,11 @@ def refuse_or_warn_cancel_without_temporal(run_id: str) -> None:
     "cancelled" for a still-running durable workflow (the orphan-state divergence
     this MR closes)."""
     _host = get_temporal_host()
-    _cause = "AGENTOPS_TEMPORAL_HOST unset" if not _host else "Temporal connect failed"
+    _cause = "AGENTOS_TEMPORAL_HOST unset" if not _host else "Temporal connect failed"
     if get_require_temporal():
         logger.error(
             "Run cancel refused for %s: durable engine (Temporal) unavailable "
-            "(%s) and AGENTOPS_REQUIRE_TEMPORAL is set",
+            "(%s) and AGENTOS_REQUIRE_TEMPORAL is set",
             run_id,
             _cause,
         )
@@ -107,12 +107,12 @@ async def cancel_durable_workflow(client, run_id: str) -> None:
 
 # ── Rerun ────────────────────────────────────────────────────────────────────
 
-def record_agent_rerun(
+def record_skill_rerun(
     store,
     run: dict,
     *,
     run_id: str,
-    agent_id: str,
+    skill_id: str,
     invocation_id: str,
     started_at,
     display_name: str,
@@ -120,8 +120,8 @@ def record_agent_rerun(
     reason: str,
     caller_tenant_id: str | None,
 ) -> str:
-    """Insert the queued ``agent_invocations`` row + audit the rerun. Returns the
-    prior ``task_id`` (empty string when the agent has no earlier invocation).
+    """Insert the queued ``worker_invocations`` row + audit the rerun. Returns the
+    prior ``task_id`` (empty string when the skill has no earlier invocation).
 
     Phase-2a: the denormalized tenant_id MUST equal the RUN's tenant, not the
     caller's. For a same-tenant caller the gate guarantees they are equal, but
@@ -137,35 +137,54 @@ def record_agent_rerun(
     with store._conn() as c:
         prior = store._fetchone(
             c,
-            "SELECT task_id FROM agent_invocations WHERE run_id=%s AND agent_id=%s "
+            # ``worker_invocations.skill_id`` is NEW in v3 (columns_add_in_t33) and the
+            # carried writer still records the node id in ``worker_id`` (one id, two
+            # roles — see worker_invocation_writes). Match EITHER so the prior task_id is
+            # found today and keeps being found once T-26 starts writing skill_id.
+            "SELECT task_id FROM worker_invocations "
+            "WHERE run_id=%s AND (skill_id=%s OR worker_id=%s) "
             "ORDER BY started_at DESC LIMIT 1",
-            (run_id, agent_id),
+            (run_id, skill_id, skill_id),
         )
         task_id = (dict(prior).get("task_id") if prior else "") or ""
+        # ``worker_invocations.worker_id`` is NOT NULL + FK → workers (SDD 2.3: every
+        # skill call belongs to a roster worker; TD-0154's nullability was not ported).
+        # A rerun only knows the SKILL id, which is a registry worker only when the
+        # node id happens to match one — otherwise bind the seeded sentinel through the
+        # ONE shared resolver so the audit row is never dropped.
+        from services.runtime.specs.worker_invocation_writes import (
+            _UNATTRIBUTED_WORKER_ID,
+            _is_registered_worker,
+        )
+
+        worker_id = (
+            skill_id if _is_registered_worker(store, skill_id) else _UNATTRIBUTED_WORKER_ID
+        )
         store._exec(
             c,
-            "INSERT INTO agent_invocations (invocation_id, agent_id, run_id, "
+            "INSERT INTO worker_invocations (invocation_id, worker_id, skill_id, run_id, "
             "task_id, attempt, status, display_name_at_decision, started_at, tenant_id) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 invocation_id,
-                agent_id,
+                worker_id,
+                skill_id,
                 run_id,
                 task_id,
                 1,
                 "queued",
                 display_name,
                 started_at,
-                run_tenant,
+                run_tenant or "",
             ),
         )
 
     store.audit(
         run_id=run_id,
         actor=actor,
-        event_type="agent.reran",
+        event_type="worker.reran",
         payload={
-            "agent_id": agent_id,
+            "skill_id": skill_id,
             "task_id": task_id,
             "invocation_id": invocation_id,
             "reason": reason,
@@ -174,11 +193,11 @@ def record_agent_rerun(
     return task_id
 
 
-def publish_agent_rerun_event(
+def publish_skill_rerun_event(
     *,
     run_id: str,
     task_id: str,
-    agent_id: str,
+    skill_id: str,
     display_name: str,
     started_at,
 ) -> None:
@@ -188,11 +207,11 @@ def publish_agent_rerun_event(
 
         sse_bus.publish_sync(
             topic_run_events(run_id),
-            "agent.transitioned",
+            "worker.transitioned",
             {
                 "run_id": run_id,
                 "task_id": task_id,
-                "agent_id": agent_id,
+                "skill_id": skill_id,
                 "display_name": display_name,
                 "from_status": None,
                 "to_status": "queued",
@@ -202,4 +221,4 @@ def publish_agent_rerun_event(
             run_id=run_id,
         )
     except Exception as exc:
-        logger.warning("sse publish rerun agent.transitioned failed: %s", exc)
+        logger.warning("sse publish rerun worker.transitioned failed: %s", exc)

@@ -4,7 +4,7 @@
 (no tenant predicate). The ``approvals`` table had no natural tenant column — an
 approval is tied to a ``run`` which carries the tenant (``runs.tenant_id``).
 
-Approach (mirrors ``workflows_tenant.py`` / ``policy_decisions_tenant.py``):
+Approach (mirrors ``policy_decisions_tenant.py``):
 add a ``tenant_id TEXT`` column + index so the read path can be tenant-scoped
 without a join, BACKFILL it from the parent run, and STAMP it at create time
 (``store.create_approval`` derives it from the run). Rows whose run carries no

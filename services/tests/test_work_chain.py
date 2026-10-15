@@ -9,7 +9,7 @@ Proves the four P0 contract requirements:
   (d) `intake_transforms_to_chain` + `analysis_to_chain` produce the SAME
       CanonicalOp shape from both entry-modes (Q1 no-branch foundation).
 
-Plus the Q2 naming helper (`agent_name_for`) uniqueness/reuse behaviour.
+Plus the Q2 naming helper (`skill_name_for`) uniqueness/reuse behaviour.
 """
 from __future__ import annotations
 
@@ -22,8 +22,8 @@ import pytest
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
-from services.runtime.ai import persona_registry as pr
-from services.runtime.ai.persona_registry import agent_name_for, resolve_persona
+from services.runtime.ai import skill_labels as pr
+from services.runtime.ai.skill_labels import skill_name_for, resolve_persona
 from services.runtime.ai.work_chain import (
     ENTRY_MODE_ANALYSIS,
     ENTRY_MODE_INTAKE,
@@ -32,9 +32,9 @@ from services.runtime.ai.work_chain import (
     analysis_to_chain,
     intake_transforms_to_chain,
 )
-from services.runtime.specs.validator import validate_agent_spec
+from services.runtime.specs.validator import validate_skill_spec
 
-_FIXTURE = Path(__file__).parent / "fixtures" / "an_khoa_agent_spec.json"
+_FIXTURE = Path(__file__).parent / "fixtures" / "an_khoa_skill_spec.json"
 _OP_SCHEMA_FILE = (
     Path(__file__).resolve().parents[1]
     / "runtime" / "specs" / "schemas" / "operation_kinds.schema.json"
@@ -93,14 +93,14 @@ class TestProvenanceSchema:
 
 
 class TestProvenanceFullSpec:
-    """`validate_agent_spec` must accept ops WITH and WITHOUT provenance."""
+    """`validate_skill_spec` must accept ops WITH and WITHOUT provenance."""
 
     def test_full_spec_without_provenance_ok(self, an_khoa):
-        assert validate_agent_spec(an_khoa).ok
+        assert validate_skill_spec(an_khoa).ok
 
     def test_full_spec_with_op_provenance_ok(self, an_khoa):
         an_khoa["operations"][0]["provenance"] = {"intake_idx": 0, "entry_mode": "intake"}
-        result = validate_agent_spec(an_khoa)
+        result = validate_skill_spec(an_khoa)
         assert result.ok, [str(e) for e in result.errors]
 
 
@@ -213,13 +213,13 @@ class TestFilterDepth2FullSpec:
         pred["operations"][1]["params"]["rules"] = [
             {"type": "keep_rows", "predicate": "expr: amount != 0"}
         ]
-        assert validate_agent_spec(pred).ok, [str(e) for e in validate_agent_spec(pred).errors]
+        assert validate_skill_spec(pred).ok, [str(e) for e in validate_skill_spec(pred).errors]
 
         cond = copy.deepcopy(an_khoa)
         cond["operations"][1]["params"]["rules"] = [
             {"type": "keep_rows", "match": "all", "conditions": [{"column": "amount", "op": "!=", "value": 0}]}
         ]
-        result = validate_agent_spec(cond)
+        result = validate_skill_spec(cond)
         assert result.ok, [str(e) for e in result.errors]
 
 
@@ -393,28 +393,28 @@ class TestAnalysisToChainNormalized:
 # ── Q2 naming helper: reuses resolve_persona SoT + unique within a team ───────
 
 
-class TestAgentNameFor:
+class TestSkillNameFor:
     def test_reuses_resolve_persona_base(self):
-        assert agent_name_for(op_kind="reconcile", taken=set()) == resolve_persona(op_kind="reconcile")
-        assert agent_name_for(op_kind="filter", taken=set()) == "An Lọc"
+        assert skill_name_for(op_kind="reconcile", taken=set()) == resolve_persona(op_kind="reconcile")
+        assert skill_name_for(op_kind="filter", taken=set()) == "An Lọc"
 
     def test_unique_within_team_via_numeric_suffix(self):
         taken: set[str] = set()
-        n1 = agent_name_for(op_kind="filter", taken=taken)
-        n2 = agent_name_for(op_kind="filter", taken=taken)
-        n3 = agent_name_for(op_kind="filter", taken=taken)
+        n1 = skill_name_for(op_kind="filter", taken=taken)
+        n2 = skill_name_for(op_kind="filter", taken=taken)
+        n3 = skill_name_for(op_kind="filter", taken=taken)
         assert [n1, n2, n3] == ["An Lọc", "An Lọc 2", "An Lọc 3"]
         assert taken == {"An Lọc", "An Lọc 2", "An Lọc 3"}
 
     def test_context_anchored_names_stay_distinct(self):
         taken: set[str] = set()
-        a = agent_name_for(op_kind="filter", context="CQT", taken=taken)
-        b = agent_name_for(op_kind="filter", context="BI", taken=taken)
+        a = skill_name_for(op_kind="filter", context="CQT", taken=taken)
+        b = skill_name_for(op_kind="filter", context="BI", taken=taken)
         assert a == "An Lọc (CQT)" and b == "An Lọc (BI)" and a != b
 
     def test_omitting_taken_uses_fresh_set(self):
-        assert agent_name_for(op_kind="filter") == "An Lọc"
+        assert skill_name_for(op_kind="filter") == "An Lọc"
 
     def test_does_not_create_a_second_persona_table(self):
         # The helper resolves through the ONE registry — no parallel mapping.
-        assert agent_name_for(archetype="fetch", taken=set()) == pr.PERSONA_BY_ARCHETYPE["fetch"]
+        assert skill_name_for(skill_type="fetch", taken=set()) == pr.PERSONA_BY_SKILL_TYPE["fetch"]

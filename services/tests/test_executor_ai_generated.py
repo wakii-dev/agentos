@@ -1,6 +1,6 @@
-"""Executor `ai_generated` step-type wiring (agent-fidelity spec, R-03 / P1).
+"""Executor `ai_generated` step-type wiring (skill-fidelity spec, R-03 / P1).
 
-Verifies the executor branch runs an agent_spec through the interpreter and
+Verifies the executor branch runs a skill_spec through the interpreter and
 exposes its outputs to ctx.vars, and that it fails-closed. Calls the method on a
 bare Executor instance with stub step/ctx (the method only touches
 step.config/inputs/id and ctx.vars/workspace/run_id), so no Store is needed.
@@ -16,7 +16,7 @@ import pytest
 
 from services.runtime.executor import Executor
 
-_FIXTURE = Path(__file__).parent / "fixtures" / "an_khoa_agent_spec.json"
+_FIXTURE = Path(__file__).parent / "fixtures" / "an_khoa_skill_spec.json"
 
 
 def _spec() -> dict:
@@ -44,7 +44,7 @@ def _bare_executor() -> Executor:
 def test_ai_generated_step_runs_spec():
     ex = _bare_executor()
     step = SimpleNamespace(
-        id="an_khoa", config={"agent_spec": _spec()},
+        id="an_khoa", config={"skill_spec": _spec()},
         inputs={"cqt_files": "${cqt_files}"},
     )
     ctx = SimpleNamespace(vars={"cqt_files": _files()}, workspace=None, run_id="r1")
@@ -67,7 +67,7 @@ def test_ai_generated_invalid_spec_fails_closed():
     ex = _bare_executor()
     spec = _spec()
     spec["operations"][0]["kind"] = "frobnicate"  # invalid -> validator rejects
-    step = SimpleNamespace(id="an_khoa", config={"agent_spec": spec},
+    step = SimpleNamespace(id="an_khoa", config={"skill_spec": spec},
                            inputs={"cqt_files": "${cqt_files}"})
     ctx = SimpleNamespace(vars={"cqt_files": _files()}, workspace=None, run_id="r1")
     with pytest.raises(Exception):

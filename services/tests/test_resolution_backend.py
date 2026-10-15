@@ -65,20 +65,20 @@ def test_execute_uses_canonical_interpreter_without_original_row_persistence(mon
     calls = []
 
     async def fake_execute(spec, inputs, **kwargs):
-        from services.runtime.specs.run_agent_spec_exec import AgentStepExecution
+        from services.runtime.specs.run_skill_spec_exec import WorkerStepExecution
         calls.append((spec, inputs, kwargs))
-        return AgentStepExecution(
+        return WorkerStepExecution(
             outputs={"result": 7, "_trace": [{"private": True}]},
             operations=({"id": "reconcile", "kind": "reconcile"},),
             op_outputs={"reconcile": "live-frame"},
         )
 
     monkeypatch.setattr(
-        "services.runtime.specs.run_agent_spec_exec.execute_agent_spec_step_detailed", fake_execute
+        "services.runtime.specs.run_skill_spec_exec.execute_skill_spec_step_detailed", fake_execute
     )
     step = {
         "id": "producer", "type": "ai_generated", "inputs": {"rows": "${source.rows}"},
-        "config": {"agent_spec": {"agent_id": "agent-1"}},
+        "config": {"skill_spec": {"skill_id": "skill-1"}},
     }
     result = asyncio.run(backend.execute_step(
         "res-1", step, {"source": {"rows": [1]}}
@@ -104,9 +104,9 @@ def test_execute_records_immutable_attempt_failure(monkeypatch):
         raise ValueError("bad input")
 
     monkeypatch.setattr(
-        "services.runtime.specs.run_agent_spec_exec.execute_agent_spec_step_detailed", fail
+        "services.runtime.specs.run_skill_spec_exec.execute_skill_spec_step_detailed", fail
     )
-    step = {"id": "producer", "type": "ai_generated", "config": {"agent_spec": {}}}
+    step = {"id": "producer", "type": "ai_generated", "config": {"skill_spec": {}}}
     try:
         asyncio.run(backend.execute_step("res-1", step, {}))
     except ValueError:

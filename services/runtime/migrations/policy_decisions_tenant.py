@@ -3,11 +3,11 @@
 ``GET /policies/decisions`` + ``/policies/decisions/{id}`` listed/served EVERY
 tenant's policy decisions to any holder of ``policy.read`` (no tenant predicate).
 The table has no natural tenant column — a decision is tied to an
-``agent_invocation`` which is tied to a ``run`` which carries the tenant.
+``worker_invocation`` which is tied to a ``run`` which carries the tenant.
 
 Approach (see spec / REPORT): add a ``tenant_id TEXT`` column + index so the read
 path can be tenant-scoped without an N-row join, and BACKFILL it from the linked
-run's tenant via ``policy_decisions → agent_invocations → runs.tenant_id`` (now
+run's tenant via ``policy_decisions → worker_invocations → runs.tenant_id`` (now
 populated by the runs backfill). Rows that cannot be resolved to a run keep
 ``tenant_id = NULL`` and are hidden from non-admin reads by the strict filter
 (acceptable for an audit read — admin still sees all).
@@ -37,7 +37,7 @@ POSTGRES_POLICY_DECISIONS_TENANT = [
     """
     UPDATE policy_decisions pd
        SET tenant_id = r.tenant_id
-      FROM agent_invocations ai
+      FROM worker_invocations ai
       JOIN runs r ON r.run_id = ai.run_id
      WHERE ai.invocation_id = pd.invocation_id
        AND (pd.tenant_id IS NULL OR pd.tenant_id = '')

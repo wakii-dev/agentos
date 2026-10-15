@@ -29,7 +29,7 @@ export function GuardAdminPage() {
     <>
       <PageHeader
         title="An toàn nội dung"
-        desc="Chính sách chặn nội dung vào/ra của trợ lý theo nhóm chủ đề, và nhật ký những câu đã bị chặn hoặc chuyển hỗ trợ (chữ đã che danh tính)."
+        desc="Chính sách chặn nội dung vào/ra của nhân viên số theo nhóm chủ đề, và nhật ký những câu đã bị chặn hoặc chuyển hỗ trợ (chữ đã che danh tính)."
       />
 
       {capability.resolved && !capability.allowed && (

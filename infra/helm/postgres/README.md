@@ -21,7 +21,7 @@ Two tracks, by how each environment runs Postgres:
 
 † The `postgres-ha` name is a convention; the overlay deploys standalone. Enabling
 Bitnami `architecture: replication` would rename the R/W service to
-`postgres-ha-primary` and break the env's `AGENTOPS_DB_URL` — see the overlay note.
+`postgres-ha-primary` and break the env's `AGENTOS_DB_URL` — see the overlay note.
 
 ## Track A — self-hosted (Bitnami chart)
 
@@ -41,7 +41,7 @@ Bitnami `architecture: replication` would rename the R/W service to
      -f infra/helm/postgres/values-on-prem.yaml
    ```
    The overlay's `fullnameOverride` makes the service DNS match that env's
-   `AGENTOPS_DB_URL` host. `initdb.scripts` creates the extension as the
+   `AGENTOS_DB_URL` host. `initdb.scripts` creates the extension as the
    superuser on fresh init; the app migration's `CREATE EXTENSION IF NOT EXISTS`
    then no-ops.
 4. Restart api/worker → the KB migration runs. Verify:

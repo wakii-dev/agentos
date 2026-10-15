@@ -42,8 +42,14 @@ _MIGRATIONS_DIR = pathlib.Path(__file__).resolve().parents[1] / "runtime" / "mig
 # Every name below is a step invoked from ``_apply_all``, in source order. This is
 # the registry's contract: adding a migration means appending here ON PURPOSE; a
 # reorder or a rename shows up as a diff instead of as a silent boot-order change.
+# v3 note: T-33 replaced the v2 history steps with ONE owner, ``agentos_core`` (it runs
+# FIRST so every later step can FK to workers/runs/workflows), and DELETED the 11
+# reconciliation steps that only existed to repair a long-lived v2 database (the column
+# rename, the DROP COLUMN, the conditional FK, the tenant backfills, the NOT VALID
+# CHECK widening, the duplicate-index dedup). A fresh AgentOS database is created with
+# the final names, so those steps have nothing to do — see migrations/agentos_core.
 _EXPECTED_APPLY_ORDER = [
-    "_apply_agents_rename_kind_to_archetype_postgres",
+    "_apply_agentos_core_postgres",
     "apply_postgres",
     "_apply_domain_schema_postgres",
     "_apply_domain_tax_reconciliation_postgres",
@@ -52,19 +58,15 @@ _EXPECTED_APPLY_ORDER = [
     "_apply_qa_scores_postgres",
     "_apply_domain_role_sandbox_postgres",
     "_apply_multi_tenant_postgres",
-    "_apply_agent_recordings_postgres",
     "_apply_human_tasks_postgres",
     "_apply_persistence_migration_postgres",
     "_apply_value_metrics_postgres",
     "_apply_cross_domain_orchestration_postgres",
     "_apply_flow_diagnosis_goals_postgres",
     "_apply_knowledge_layer_postgres",
-    # spec kb-entity-layer T-1/T-2/T-5: kb_entity/kb_relation/kb_attribute_registry +
-    # kb_fact subject/attribute_key + kb_scope.parent_id. Right after the knowledge
-    # layer (its FK targets + the kb_unaccent function must already exist).
     "_apply_kb_entity_layer_postgres",
-    "_apply_agent_memory_postgres",
-    "_apply_agent_type_proposals_postgres",
+    "_apply_worker_memory_postgres",
+    "_apply_skill_type_proposals_postgres",
     "_apply_domain_pack_review_postgres",
     "_apply_tenants_postgres",
     "_apply_domains_postgres",
@@ -72,49 +74,39 @@ _EXPECTED_APPLY_ORDER = [
     "_apply_rbac_permissions_postgres",
     "_apply_marketplace_postgres",
     "_apply_sot_closeout_postgres",
-    "_apply_departments_longchau_cleanup_postgres",
     "_apply_audit_tenant_postgres",
-    "_apply_workflows_tenant_postgres",
     "_apply_workflow_session_link_postgres",
+    "_apply_workflow_presentation",
+    "_apply_v2_upload_objects",
     "_apply_tasks_tenant_postgres",
-    "_apply_runs_tenant_backfill_postgres",
     "_apply_teams_tenant_backfill_postgres",
     "_apply_teams_workflow_name_backfill_postgres",
     "_apply_policy_decisions_tenant_postgres",
     "_apply_approvals_tenant_postgres",
     "_apply_approvals_quorum_postgres",
     "_apply_analytics_tenant_postgres",
-    "_apply_runs_workflow_fk_postgres",
     "_apply_audit_core_tenant_postgres",
     "_apply_audit_core_fk_postgres",
-    "_apply_agent_invocations_output_postgres",
-    "_apply_run_steps_unique_postgres",
-    "_apply_run_steps_io_log_postgres",
     "_apply_approvals_pending_unique_postgres",
     "_apply_approvals_signal_state_postgres",
     "_apply_team_chat_messages_postgres",
     "_apply_recording_sessions_live_postgres",
     "_apply_recording_sessions_live_owner_pod_postgres",
     "_apply_index_hygiene_postgres",
-    "_apply_status_checks_postgres",
-    "_apply_agents_drop_type_id_postgres",
     "_apply_user_notification_prefs_postgres",
     "_apply_workflow_session_bindings_postgres",
-    # MR394 package 2B: additive sessions.target_source column (typed probe provenance).
     "_apply_sessions_target_source_postgres",
-    # R-10 / D-5: additive sessions.observed_auth_gate (+ _at) — cached differential gate.
     "_apply_sessions_observed_auth_gate_postgres",
-    # R-11 / D-6: additive sessions.last_probe_alive_at — probe-alive evidence timestamp.
     "_apply_sessions_last_probe_alive_postgres",
-    # MR394 package 2B operation 4: additive session_remediations snapshot table.
+    "_apply_portal_catalog_tenant",
+    "_apply_portal_catalog_source_system_lowercase",
     "_apply_session_remediations_postgres",
-    # MR406: post-schema, idempotent legacy-expired reconciliation/marker.
     "_apply_session_remediations_legacy_reconcile_postgres",
+    "_apply_sessions_policy_backfill",
     "_apply_reconciliation_projections",
     "_apply_unverified_resolutions",
     "_apply_domain_period_dataset",
     "_apply_dataset_completeness",
-    # spec llm-guardrails T-1: platform guard_policy + guard_event (RLS + seed).
     "_apply_guard_tables_postgres",
 ]
 
@@ -156,30 +148,40 @@ def test_every_snapshot_step_is_a_callable_on_the_package():
         assert params[:1] == ["conn"], f"{name} must take a connection as its first argument"
 
 
-def test_step_names_are_unique_and_rename_precedes_phase4_sql():
-    """No duplicate step, and the kind→archetype rename still runs before the
-    phase4 SQL (which indexes ``agents.archetype``)."""
+def test_step_names_are_unique_and_core_schema_runs_first():
+    """No duplicate step, and the ONE DDL owner runs before everything else.
+
+    v2 had to sequence a column rename ahead of the phase-4 SQL that indexed the
+    renamed column. v3 has no rename: instead ``agentos_core`` creates the whole
+    digital-workforce schema FIRST, so every later step can reference
+    ``workers(worker_id)`` / ``runs(run_id)`` / ``workflows(id)`` as a foreign key.
+    """
     order = _apply_all_step_order()
     assert len(order) == len(set(order)), "a step is invoked twice in _apply_all"
-    assert order.index("_apply_agents_rename_kind_to_archetype_postgres") < order.index("apply_postgres")
+    assert order[0] == "_apply_agentos_core_postgres"
+    assert order.index("_apply_agentos_core_postgres") < order.index("apply_postgres")
 
 
 def test_ordering_invariants_that_boot_depends_on():
     """Relative-order invariants documented at the call sites."""
     order = _apply_all_step_order()
     pos = {name: i for i, name in enumerate(order)}
-    # tenant backfill populates runs.tenant_id, read by the later tenant steps
-    assert pos["_apply_runs_tenant_backfill_postgres"] < pos["_apply_policy_decisions_tenant_postgres"]
-    assert pos["_apply_runs_tenant_backfill_postgres"] < pos["_apply_audit_core_tenant_postgres"]
+    # the ONE DDL owner first — every later FK target exists by then
+    assert pos["_apply_agentos_core_postgres"] == 0
     # additive tenant denormalization before the conditional FKs
     assert pos["_apply_audit_core_tenant_postgres"] < pos["_apply_audit_core_fk_postgres"]
     # domains own the FK target for user_domain_assignments
     assert pos["_apply_domains_postgres"] < pos["_apply_user_domain_assignments_postgres"]
-    # the longchau cleanup DELETEs a row the sot_closeout seed creates
-    assert pos["_apply_sot_closeout_postgres"] < pos["_apply_departments_longchau_cleanup_postgres"]
     # hygiene runs last: every table it touches must already exist
     assert pos["_apply_index_hygiene_postgres"] > pos["_apply_marketplace_postgres"]
-    assert pos["_apply_status_checks_postgres"] > pos["_apply_approvals_quorum_postgres"]
+    # v2's runs_tenant_backfill / status_checks / departments_longchau_cleanup steps are
+    # GONE (T-33): runs.tenant_id is stamped at creation, CHECKs are declared inline from
+    # _status_vocab, and v3 never seeds the row the cleanup deleted.
+    for retired in ("_apply_runs_tenant_backfill_postgres", "_apply_status_checks_postgres",
+                    "_apply_departments_longchau_cleanup_postgres",
+                    "_apply_runs_workflow_fk_postgres", "_apply_run_steps_unique_postgres",
+                    "_apply_run_steps_io_log_postgres", "_apply_workflows_tenant_postgres"):
+        assert retired not in pos, f"{retired} came back — v3 creates the final schema"
 
 
 # ──────────────────────────── 2. base DDL statement list ──────────────────────
@@ -225,12 +227,18 @@ def test_base_schema_relative_order_of_dependent_objects():
                 return i
         raise AssertionError(f"base schema lost statement containing {fragment!r}")
 
-    assert first("CREATE TABLE IF NOT EXISTS runs (") < first("REFERENCES runs(run_id)")
+    # ``runs`` and ``workers`` moved OUT of base_schema into the single DDL owner
+    # ``agentos_core`` (which runs FIRST), so base_schema no longer declares them — it
+    # only REFERENCES them. Pin that ownership here so an ALTER/CREATE cannot creep back.
+    for owned in ("CREATE TABLE IF NOT EXISTS runs (",
+                  "CREATE TABLE IF NOT EXISTS workers ("):
+        assert not any(owned in stmt for stmt in schema), (
+            f"base_schema re-declares {owned!r} — agentos_core owns it (B-P1-06)")
+    assert any("REFERENCES runs(run_id)" in stmt for stmt in schema)
     assert first("CREATE TABLE IF NOT EXISTS sessions (") < first("idx_sessions_tenant")
-    assert first("CREATE TABLE IF NOT EXISTS session_agent_binding (") < first(
+    assert first("CREATE TABLE IF NOT EXISTS session_worker_binding (") < first(
         "ADD COLUMN IF NOT EXISTS service_eligible")
     assert first("CREATE TABLE IF NOT EXISTS portal_catalog (") < first("INSERT INTO portal_catalog")
-    assert first("CREATE TABLE IF NOT EXISTS agents (") < first("uq_agents_display_name_ci")
     assert first("CREATE TABLE IF NOT EXISTS workflow_drafts (") < first("idx_workflow_drafts_owner")
     # the entities column must exist before the seed that writes it
     assert first("ADD COLUMN IF NOT EXISTS entities") < first("'cqt_portal'")
@@ -328,6 +336,10 @@ def test_apply_resolves_apply_all_through_the_package_namespace(monkeypatch):
 
     seen: list[object] = []
     monkeypatch.setattr(migrations, "_apply_all", lambda conn: seen.append(conn))
+    # ``apply`` also runs the post-migrate schema canary. Its probes would read this
+    # fake cursor's single scripted row and conclude the forbidden v2 column exists —
+    # that canary has its own tests; this one is about the ``_apply_all`` indirection.
+    monkeypatch.setattr(migrations, "assert_required_schema", lambda conn: None)
     conn = _FakeConn()
     migrations.apply(conn)
     assert seen == [conn], "apply() did not dispatch through migrations._apply_all"
@@ -365,7 +377,7 @@ def throwaway_dsn():
     """Create a uniquely-named throwaway DB; yield its DSN; drop it in teardown."""
     psycopg = pytest.importorskip("psycopg")
     admin_dsn, base = _split_dsn(_PG_URL or "")
-    dbname = f"agentops_test_regsplit_{uuid.uuid4().hex[:12]}"
+    dbname = f"agentos_test_regsplit_{uuid.uuid4().hex[:12]}"
     admin = psycopg.connect(admin_dsn, autocommit=True)
     try:
         admin.execute(f'CREATE DATABASE "{dbname}"')
@@ -458,7 +470,7 @@ def test_fresh_migrate_builds_schema_and_reapply_is_idempotent(throwaway_dsn):
     assert len(after_fresh["tables"]) > 60, "fresh migrate did not build the schema"
     names = {t for _s, t in after_fresh["tables"]}
     for expected in ("runs", "run_steps", "approvals", "audit_events", "sessions",
-                     "agents", "workflows", "tasks", "portal_catalog", "domains"):
+                     "workers", "workflows", "tasks", "portal_catalog", "domains"):
         assert expected in names, f"fresh migrate missing {expected}"
 
     with psycopg.connect(throwaway_dsn) as conn:

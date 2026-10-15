@@ -69,7 +69,7 @@ from .kb_answer_verify import (
 )
 from .llm_service import LLMService
 
-logger = logging.getLogger("agentops.runtime.ai.kb_answer")
+logger = logging.getLogger("agentos.runtime.ai.kb_answer")
 
 #: ``event: progress`` is UI chrome — a neutral status line, NOT the persona's
 #: voice (labelled on the FE in ``kbLabels``). ``searching`` is carried by the

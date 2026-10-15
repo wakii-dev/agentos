@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ho-agentops/dsl/v1.json",
+  "$schema": "https://ho-agentos/dsl/v1.json",
   "id": "longchau.revenue_cogs.v1",
   "name": "Long Châu — Đối soát doanh thu giá vốn",
   "description": "Đối soát doanh thu/giá vốn giữa Báo cáo bán hàng (Report) và Bravo TK 511/632. Phát hiện chênh lệch theo Order_Code.",

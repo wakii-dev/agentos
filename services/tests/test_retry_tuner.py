@@ -6,31 +6,31 @@ from services.runtime.self_healing.retry_tuner import RetryTuner, RetryPolicy
 class TestRetryTuner:
     def test_default_policy(self):
         tuner = RetryTuner()
-        policy = tuner.get_policy("agent-1")
+        policy = tuner.get_policy("worker-1")
         assert policy.max_retries == 3
         assert policy.backoff_base == 1.0
 
     def test_high_success_reduces_retries(self):
         tuner = RetryTuner()
         for _ in range(20):
-            tuner.record_outcome("agent-1", True)
-        policy = tuner.get_policy("agent-1")
+            tuner.record_outcome("worker-1", True)
+        policy = tuner.get_policy("worker-1")
         assert policy.max_retries < 3
 
     def test_low_success_increases_retries(self):
         tuner = RetryTuner()
         for i in range(20):
-            tuner.record_outcome("agent-1", i % 3 == 0)  # ~33% success
-        policy = tuner.get_policy("agent-1")
+            tuner.record_outcome("worker-1", i % 3 == 0)  # ~33% success
+        policy = tuner.get_policy("worker-1")
         assert policy.max_retries > 3
 
-    def test_per_agent_isolation(self):
+    def test_per_worker_isolation(self):
         tuner = RetryTuner()
         for _ in range(20):
-            tuner.record_outcome("agent-a", True)
-            tuner.record_outcome("agent-b", False)
-        pa = tuner.get_policy("agent-a")
-        pb = tuner.get_policy("agent-b")
+            tuner.record_outcome("worker-a", True)
+            tuner.record_outcome("worker-b", False)
+        pa = tuner.get_policy("worker-a")
+        pb = tuner.get_policy("worker-b")
         assert pa.max_retries < pb.max_retries
 
     def test_success_rate_tracking(self):

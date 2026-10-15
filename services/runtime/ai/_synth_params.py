@@ -2,7 +2,7 @@
 
 teams-wizard-coherence P2b: extracted from ``operation_synthesizer`` (the 500-LOC code
 guardrail) so the per-kind BUILDABLE op params live in ONE module reused by BOTH the
-per-agent deterministic mock (``operation_synthesizer._mock_synthesize``) AND the classic
+per-skill deterministic mock (``operation_synthesizer._mock_synthesize``) AND the classic
 ``analysis``-lane composer (``team_compose.compose_team_from_analysis``). No duplicated
 param shapes, no drift. Pure + deterministic, no I/O.
 """
@@ -20,7 +20,7 @@ from typing import Any
 # human (often Vietnamese) header the uploaded sample most likely carries; an empty
 # or no-match input falls back to the generic defaults (still schema-valid + editable).
 # This is a heuristic STARTING POINT, never the final answer — the golden-gate + the
-# per-agent edit form remain the correctness chokepoints.
+# per-skill edit form remain the correctness chokepoints.
 _KEY_HINT_VOCAB: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("số hóa đơn", ("số hóa đơn", "so hoa don", "số hđ", "invoice no", "invoice number", "invoice")),
     ("mã giao dịch", ("mã giao dịch", "ma giao dich", "transaction id", "transaction", "giao dịch", "giao dich")),
@@ -62,7 +62,7 @@ def _reconcile_key_compare(business_rules: list, mission: str) -> tuple[list[str
 
 #: key-normalisations a reconcile applies so cosmetic key differences (zero-padded
 #: invoice numbers, whitespace, case) do not produce false "missing" rows. SoT for both
-#: the per-agent mock and the classic analysis-lane composer.
+#: the per-skill mock and the classic analysis-lane composer.
 _RECONCILE_KEY_NORMALIZE = ["trim", "upper", "strip_leading_zeros"]
 
 
@@ -72,7 +72,7 @@ def synthesize_op_params(
     """Per-kind BUILDABLE run-time op PARAMS (no wiring refs) — the SHARED param-generator.
 
     teams-wizard-coherence P2b: ONE place derives the params for a canonical op-chain op,
-    reused by BOTH the per-agent deterministic mock (``_mock_synthesize``) AND the classic
+    reused by BOTH the per-skill deterministic mock (``_mock_synthesize``) AND the classic
     ``analysis``-lane composer (``team_compose.compose_team_from_analysis``), so the classic
     lane fills BUILDABLE params (NOT the analysis sketch) through the same logic the existing
     synthesizer uses — no duplicated param shapes, no drift.

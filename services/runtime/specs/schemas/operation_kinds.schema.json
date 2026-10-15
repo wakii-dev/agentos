@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://frt-aix-bo/specs/operation_kinds.schema.json",
   "title": "Operation kinds registry",
-  "description": "Single-source schema for the parameterized operation vocabulary (agent-fidelity spec R-03/R-04). Every operation in an agent_spec MUST have a `kind` from this registry; the interpreter is fail-closed on unknown kinds. Each kind constrains its `params`. `expr:`-prefixed strings are evaluated by the hardened expression engine, never raw eval.",
+  "description": "Single-source schema for the parameterized operation vocabulary (skill-fidelity spec R-03/R-04). Every operation in an skill_spec MUST have a `kind` from this registry; the interpreter is fail-closed on unknown kinds. Each kind constrains its `params`. `expr:`-prefixed strings are evaluated by the hardened expression engine, never raw eval.",
   "$defs": {
     "expr": {
       "type": "string",
@@ -469,7 +469,7 @@
               "name": { "type": "string", "pattern": "^[^\\W\\s][\\w]*$", "maxLength": 128 },
               "label": { "type": "string", "minLength": 1, "description": "Original user-facing field name; name is its canonical slug JSON key." },
               "type": { "type": "string", "enum": ["string", "number", "integer", "boolean", "date"] },
-              "instruction": { "type": "string", "maxLength": 500, "description": "Mirrors the Settings default AGENTOPS_EXTRACT_MAX_INSTRUCTION_CHARS (=500) — that Settings value is the operational SoT enforced at build/execute; this static ceiling matches its default so a schema-valid spec is never rejected only at runtime (same convention as name↔extract_max_field_name_chars)." }
+              "instruction": { "type": "string", "maxLength": 500, "description": "Mirrors the Settings default AGENTOS_EXTRACT_MAX_INSTRUCTION_CHARS (=500) — that Settings value is the operational SoT enforced at build/execute; this static ceiling matches its default so a schema-valid spec is never rejected only at runtime (same convention as name↔extract_max_field_name_chars)." }
             },
             "additionalProperties": false
           }

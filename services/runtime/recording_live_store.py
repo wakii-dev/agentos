@@ -10,7 +10,7 @@ All reads are TENANT-SCOPED (``get`` returns ``None`` for a cross-tenant id — 
 leak). Routes through the pooled ``Store._conn()`` (commit-on-clean-exit), never a
 raw ``psycopg.connect`` — see the PG connection-exhaustion incident lesson. Rows are
 ``dict_row`` dicts. Ephemeral: deleted on stop/discard/GC (the durable recording
-lives in ``agent_recordings``).
+lives in ``skill_recordings``).
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from typing import Any, Optional
 VALID_KINDS = ("record", "test_run")
 
 _COLS = (
-    "recording_id, session_id, agent_id, tenant_id, owner, kind, "
+    "recording_id, session_id, skill_id, tenant_id, owner, kind, "
     "pool_endpoint, context_ref, owner_pod, status, started_at, last_seen_at"
 )
 
@@ -29,7 +29,7 @@ def register(
     *,
     recording_id: str,
     session_id: str,
-    agent_id: str,
+    skill_id: str,
     tenant_id: str,
     owner: str,
     kind: str = "record",
@@ -43,7 +43,7 @@ def register(
     with store._conn() as con:
         store._exec(con, """
             INSERT INTO recording_sessions_live
-                (recording_id, session_id, agent_id, tenant_id, owner, kind,
+                (recording_id, session_id, skill_id, tenant_id, owner, kind,
                  pool_endpoint, context_ref, owner_pod, status, last_seen_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', now())
             ON CONFLICT (recording_id) DO UPDATE SET
@@ -52,7 +52,7 @@ def register(
                 owner_pod     = EXCLUDED.owner_pod,
                 status        = 'active',
                 last_seen_at  = now()
-        """, (recording_id, session_id, agent_id, tenant_id, owner, kind,
+        """, (recording_id, session_id, skill_id, tenant_id, owner, kind,
               pool_endpoint, context_ref, owner_pod))
 
 
@@ -61,7 +61,7 @@ def try_admit(
     *,
     recording_id: str,
     session_id: str,
-    agent_id: str,
+    skill_id: str,
     tenant_id: str,
     owner: str,
     kind: str,
@@ -94,11 +94,11 @@ def try_admit(
             return False
         store._exec(con, """
             INSERT INTO recording_sessions_live
-                (recording_id, session_id, agent_id, tenant_id, owner, kind, owner_pod, status, last_seen_at)
+                (recording_id, session_id, skill_id, tenant_id, owner, kind, owner_pod, status, last_seen_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, 'active', now())
             ON CONFLICT (recording_id) DO UPDATE SET
                 owner_pod = EXCLUDED.owner_pod, status = 'active', last_seen_at = now()
-        """, (recording_id, session_id, agent_id, tenant_id, owner, kind, owner_pod))
+        """, (recording_id, session_id, skill_id, tenant_id, owner, kind, owner_pod))
         return True
 
 
@@ -200,7 +200,7 @@ def gc_idle(store: Any, *, idle_seconds: int) -> list[dict]:
                SET status = 'closing'
              WHERE status = 'active'
                AND last_seen_at < now() - make_interval(secs => ?)
-            RETURNING recording_id, session_id, agent_id, tenant_id, owner, kind,
+            RETURNING recording_id, session_id, skill_id, tenant_id, owner, kind,
                       pool_endpoint, context_ref
         """, (idle_seconds,))
     return [dict(r) for r in rows]
@@ -222,7 +222,7 @@ def sweep_orphan_closing(store: Any, *, stale_seconds: int) -> list[dict]:
             DELETE FROM recording_sessions_live
              WHERE status = 'closing'
                AND last_seen_at < now() - make_interval(secs => ?)
-            RETURNING recording_id, session_id, agent_id, tenant_id, owner, kind,
+            RETURNING recording_id, session_id, skill_id, tenant_id, owner, kind,
                       pool_endpoint, context_ref
         """, (stale_seconds,))
     return [dict(r) for r in rows]

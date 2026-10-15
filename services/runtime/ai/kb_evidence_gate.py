@@ -12,7 +12,7 @@ number, never a model's free-text opinion:
     The decision tier (``LLM_DECISION_ENABLED=1``) answers a closed YES/NO
     answerability question and :func:`p_sufficient` returns ``P(YES)`` read from
     logprobs (:mod:`llm_decision`). The turn refuses when it is below τ
-    (``AGENTOPS_KB_EVIDENCE_GATE_TAU``).
+    (``AGENTOS_KB_EVIDENCE_GATE_TAU``).
 
 ``degrade`` (DEFAULT — spec OQ-12/OQ-13 unanswered, T-13)
     No decision model is deployed, :func:`p_sufficient` returns ``None`` and the
@@ -41,7 +41,7 @@ from . import kb_answer_prompt as copy
 from . import llm_decision
 from .injection_defense import defended_prompt
 
-logger = logging.getLogger("agentops.runtime.ai.kb_evidence_gate")
+logger = logging.getLogger("agentos.runtime.ai.kb_evidence_gate")
 
 #: Metric/call-site label for every decision call made by this gate.
 FEATURE = "evidence_gate"
@@ -94,7 +94,7 @@ class GateDecision:
 
 
 def threshold() -> float:
-    """τ from config (``AGENTOPS_KB_EVIDENCE_GATE_TAU``, provisional 0.5)."""
+    """τ from config (``AGENTOS_KB_EVIDENCE_GATE_TAU``, provisional 0.5)."""
     from services.api.config_flags_extra import kb_evidence_gate_threshold
 
     return kb_evidence_gate_threshold()

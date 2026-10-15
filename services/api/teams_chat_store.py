@@ -6,7 +6,7 @@ tier 1: durable transcript) — one append-only row per chat turn in the
 ``services/runtime/migrations/team_chat_messages.py``).
 
 Production: PostgreSQL via psycopg (same connection pattern as
-``teams_session_store``). Testing: in-memory fallback when ``AGENTOPS_DB_URL``
+``teams_session_store``). Testing: in-memory fallback when ``AGENTOS_DB_URL``
 is not a postgresql:// URL.
 
 Every read is tenant-scoped — a cross-tenant lookup returns nothing, never
@@ -23,7 +23,7 @@ from uuid import uuid4
 
 from services.time_utils import utc_now_iso
 
-logger = logging.getLogger("agentops.api.teams_chat_store")
+logger = logging.getLogger("agentos.api.teams_chat_store")
 
 VALID_ROLES = ("user", "assistant", "tool")
 

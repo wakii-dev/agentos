@@ -1,6 +1,6 @@
 """Canonical fetch-operation SOURCE handling (the teams/new fetch-source dropdown).
 
-A fetch agent's data source is a small, fixed enum (see
+A fetch skill's data source is a small, fixed enum (see
 ``operation_kinds.schema.json`` → ``recording`` | ``live`` | ``upload`` | ``api`` | ``url``).
 Forcing a user to steer that choice through LLM chat is fragile — so the UI offers a
 direct dropdown. Picking a source must rewrite the op's ``params`` into the canonical
@@ -56,14 +56,14 @@ def is_pending_recording(recording_id: Any) -> bool:
     return isinstance(recording_id, str) and recording_id.startswith("rec_pending_")
 
 
-def pending_recording_id(agent_id: str) -> str:
-    """The 'needs teaching' placeholder recording id for an agent — a valid
+def pending_recording_id(skill_id: str) -> str:
+    """The 'needs teaching' placeholder recording id for a skill — a valid
     (schema-satisfying) recording_id until the user teaches the real recording."""
-    slug = (str(agent_id or "agent").strip()) or "agent"
+    slug = (str(skill_id or "skill").strip()) or "skill"
     return f"rec_pending_{slug}"
 
 
-def canonical_fetch_params(source: str, *, agent_id: str, prior: dict | None = None) -> dict[str, Any]:
+def canonical_fetch_params(source: str, *, skill_id: str, prior: dict | None = None) -> dict[str, Any]:
     """The canonical ``params`` dict for a chosen fetch ``source``.
 
     Preserves source-agnostic prior fields (format/sheet/params/columns/date_field)
@@ -79,7 +79,7 @@ def canonical_fetch_params(source: str, *, agent_id: str, prior: dict | None = N
     if source == "recording":
         rid = prior.get("recording_id")
         if not (isinstance(rid, str) and rid.startswith("rec_") and not is_pending_recording(rid)):
-            rid = pending_recording_id(agent_id)
+            rid = pending_recording_id(skill_id)
         out: dict[str, Any] = {**base, "source": "recording",
                                "access_method": BROWSER_ACCESS_METHOD, "recording_id": rid}
         # Carry validated recording-replay config (dynamic_params / session_phase_end);
@@ -133,13 +133,13 @@ def apply_fetch_source(spec: dict, op_id: str, source: str) -> dict[str, Any]:
     """Return a COPY of ``spec`` with the FETCH op identified by ``op_id`` rewritten
     to the canonical params for ``source``. Raises ``ValueError`` if no fetch op with
     that id exists (so the caller maps it to a 404/400, never a silent no-op)."""
-    agent_id = spec.get("agent_id") or "agent"
+    skill_id = spec.get("skill_id") or "skill"
     found = False
     new_ops: list[Any] = []
     for op in (spec.get("operations") or []):
         if (isinstance(op, dict) and op.get("id") == op_id and op.get("kind") == "fetch"):
             new_ops.append({**op, "params": canonical_fetch_params(
-                source, agent_id=agent_id, prior=op.get("params"))})
+                source, skill_id=skill_id, prior=op.get("params"))})
             found = True
         else:
             new_ops.append(op)
@@ -182,7 +182,7 @@ def _validate_recording_config(cfg: dict) -> None:
         return
     from jsonschema import Draft202012Validator
 
-    from ..agent_types._schemas import FETCH_RECORDED_CONFIG_SCHEMA
+    from ..skill_types._schemas import FETCH_RECORDED_CONFIG_SCHEMA
 
     errs = sorted(
         Draft202012Validator(FETCH_RECORDED_CONFIG_SCHEMA).iter_errors(cfg),
@@ -210,31 +210,31 @@ def _validate_upload_config(config: dict) -> dict[str, Any]:
     return out
 
 
-def _config_params_for_source(source: Any, agent_id: str, prior: dict, config: dict, op_id: str) -> dict[str, Any]:
+def _config_params_for_source(source: Any, skill_id: str, prior: dict, config: dict, op_id: str) -> dict[str, Any]:
     """Compute the new canonical params for a fetch op's CONFIG, dispatched by its
     current ``source``. Each branch validates per source (fail-loud) and re-canonicalizes
     so no stale keys survive. ``api`` behaviour is identical to before."""
     if source == "api":
         merged = _api_config_params(prior, config)
-        return canonical_fetch_params("api", agent_id=agent_id, prior=merged)
+        return canonical_fetch_params("api", skill_id=skill_id, prior=merged)
     if source == "url":
         allowed = {k: config[k] for k in ("url", "timeout_seconds") if k in config}
         merged = {**prior, **allowed}
-        return canonical_fetch_params("url", agent_id=agent_id, prior=merged)
+        return canonical_fetch_params("url", skill_id=skill_id, prior=merged)
     if source == "live":
         access_method = config.get("access_method", prior.get("access_method"))
         raw_params = config["params"] if "params" in config else prior.get("params")
         clean_am, clean_params = validate_live_config(access_method, raw_params)
         merged = {**prior, "access_method": clean_am, "params": clean_params}
-        return canonical_fetch_params("live", agent_id=agent_id, prior=merged)
+        return canonical_fetch_params("live", skill_id=skill_id, prior=merged)
     if source == "recording":
         rec_cfg = {k: config[k] for k in _RECORDING_CONFIG_KEYS if k in (config or {})}
         _validate_recording_config(rec_cfg)
         merged = {**prior, **rec_cfg}
-        return canonical_fetch_params("recording", agent_id=agent_id, prior=merged)
+        return canonical_fetch_params("recording", skill_id=skill_id, prior=merged)
     if source == "upload":
         merged = {**prior, **_validate_upload_config(config or {})}
-        return canonical_fetch_params("upload", agent_id=agent_id, prior=merged)
+        return canonical_fetch_params("upload", skill_id=skill_id, prior=merged)
     raise FetchConfigError(f"fetch op {op_id!r} has unsupported source {source!r}")
 
 
@@ -243,7 +243,7 @@ def apply_fetch_config(spec: dict, op_id: str, config: dict) -> dict[str, Any]:
     re-canonicalize. Dispatches by the op's CURRENT ``source`` (api/live/recording/upload)
     — opened from the api-only original. Raises plain ``ValueError`` if the op is missing
     (caller → 404); :class:`FetchConfigError` (⊂ ValueError → 422) on bad config."""
-    agent_id = spec.get("agent_id") or "agent"
+    skill_id = spec.get("skill_id") or "skill"
     config = config or {}
     found = False
     new_ops: list[Any] = []
@@ -251,7 +251,7 @@ def apply_fetch_config(spec: dict, op_id: str, config: dict) -> dict[str, Any]:
         if isinstance(op, dict) and op.get("id") == op_id and op.get("kind") == "fetch":
             prior = dict(op.get("params") or {})
             new_ops.append({**op, "params": _config_params_for_source(
-                prior.get("source"), agent_id, prior, config, op_id)})
+                prior.get("source"), skill_id, prior, config, op_id)})
             found = True
         else:
             new_ops.append(op)

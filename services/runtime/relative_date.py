@@ -52,7 +52,7 @@ from typing import Any
 
 from dateutil.relativedelta import relativedelta
 
-logger = logging.getLogger("agentops.relative_date")
+logger = logging.getLogger("agentos.relative_date")
 
 # ── Grammar ──────────────────────────────────────────────────────────────────
 #: ``<UNIT><±N>[:ANCHOR]`` — unit D/W/M/Y, a signed integer offset, optional anchor.

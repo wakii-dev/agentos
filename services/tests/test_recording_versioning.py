@@ -97,7 +97,7 @@ class TestFailureRecoveryAudit:
             await replay(
                 mock_page, steps,
                 store=mock_store,
-                agent_id="agent_1",
+                worker_id="worker_1",
                 recording_id="rec_abc123",
             )
 

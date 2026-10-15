@@ -11,7 +11,7 @@ Covers:
   +    regression guard: a SEEDED workflow still mints the run
 
 DB-touching tests run on REAL PostgreSQL via ``Store()`` — the activities instantiate
-their OWN ``Store()`` (reads AGENTOPS_DB_URL), so we seed through the SAME per-test PG
+their OWN ``Store()`` (reads AGENTOS_DB_URL), so we seed through the SAME per-test PG
 clone conftest binds (identical to the sibling ``test_scheduled_run_dispatch.py``).
 The Temporal client is MOCKED for the reaper. No commit/push; no sqlite.
 """
@@ -33,7 +33,7 @@ def _seed_workflow(store, wf_id: str, tenant_id: str | None) -> None:
             c,
             "INSERT INTO workflows (id, name, version, status, created_by, tenant_id) "
             "VALUES (?, ?, ?, ?, ?, ?)",
-            (wf_id, "Sched WF", "1.0.0", "active", "seed", tenant_id),
+            (wf_id, "Sched WF", "1.0.0", "published", "seed", tenant_id),
         )
 
 
@@ -135,7 +135,7 @@ def test_retry_policy_marks_permanent_errors_non_retryable():
 def test_reap_orphan_schedule_deletes_deterministic_id(monkeypatch):
     from services.runtime import workflow as wf
 
-    monkeypatch.setenv("AGENTOPS_TEMPORAL_HOST", "localhost:7233")
+    monkeypatch.setenv("AGENTOS_TEMPORAL_HOST", "localhost:7233")
 
     handle = MagicMock()
     handle.delete = AsyncMock()
@@ -154,7 +154,7 @@ def test_reap_orphan_schedule_deletes_deterministic_id(monkeypatch):
 def test_reap_orphan_schedule_is_best_effort_never_raises(monkeypatch):
     from services.runtime import workflow as wf
 
-    monkeypatch.setenv("AGENTOPS_TEMPORAL_HOST", "localhost:7233")
+    monkeypatch.setenv("AGENTOS_TEMPORAL_HOST", "localhost:7233")
     # delete() blows up — the reaper must swallow it (a reaper failure must not mask
     # the non-retryable WorkflowNotFound the caller raises).
     handle = MagicMock()
@@ -172,7 +172,7 @@ def test_reap_orphan_schedule_is_best_effort_never_raises(monkeypatch):
 def test_reap_orphan_schedule_noop_without_temporal_host(monkeypatch):
     from services.runtime import workflow as wf
 
-    monkeypatch.delenv("AGENTOPS_TEMPORAL_HOST", raising=False)
+    monkeypatch.delenv("AGENTOS_TEMPORAL_HOST", raising=False)
     connect = AsyncMock()
     monkeypatch.setattr("temporalio.client.Client.connect", connect)
 

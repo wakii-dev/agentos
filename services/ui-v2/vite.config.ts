@@ -35,7 +35,7 @@ export default defineConfig({
   },
   server: {
     port: 5273,
-    // Local dev proxy: FE gọi /api/* → API (port-forward svc/agentops-api 8080:8000).
+    // Local dev proxy: FE gọi /api/* → API (port-forward svc/agentos-api 8080:8000).
     proxy: {
       "/api": {
         target: "http://localhost:8080",

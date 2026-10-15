@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://frt-aix-bo/specs/skill_spec.schema.json",
+  "title": "Skill spec",
+  "description": "Versioned, schema-validated description of ONE skill's detailed work (skill-fidelity spec R-01). Captures requirement logic as PARAMETERS (e.g. merge of 6 files -> expected_parts:6, on_missing_part:'fail') rather than high-level labels, so the interpreter can execute it faithfully and the trial can assert acceptance criteria.",
+  "type": "object",
+  "required": ["skill_id", "name", "skill_type", "inputs", "outputs", "operations", "version"],
+  "properties": {
+    "skill_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+    "name": { "type": "string", "minLength": 1 },
+    "skill_type": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Authoring vocabulary for the skill's role. Validated DYNAMICALLY in the semantic layer against registered skill types (services/runtime/skill_types) ∪ legacy {orchestrate} — deliberately NOT a static enum, so a newly-approved skill type is accepted without bumping this schema."
+    },
+    "allowed_tools": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true,
+      "description": "Explicit tool allow-list (MCP tool names). When OMITTED, the skill inherits its skill_type's default_tools. Deny-by-default: any tool not on the resolved allow-list is rejected at capture time (validator) and at runtime (tools/binding.py)."
+    },
+    "mission": { "type": "string" },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "type"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "type": { "type": "string", "minLength": 1 },
+          "source": { "type": "string", "enum": ["user", "skill", "fetch", "upload", "const"] },
+          "constraint": { "type": "string" },
+          "schema": { "type": "object" },
+          "required": { "type": "boolean" },
+          "description": { "type": "string" },
+          "accept": { "type": ["string", "array"] },
+          "default": {},
+          "format": { "type": "string" },
+          "values": { "type": "array" },
+          "sheet": { "type": "string", "minLength": 1, "description": "`upload` workbook input: exact sheet to read (spec excel-multi-sheet-selection)." },
+          "sheet_pattern": { "type": "string", "minLength": 1, "description": "`upload` workbook input: confirmed period pattern for a renamed sheet ('*' = one digit run)." }
+        },
+        "additionalProperties": false
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "type"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "type": { "type": "string", "minLength": 1 },
+          "schema": { "type": "object" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "operations": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "operation_kinds.schema.json#/$defs/operation" }
+    },
+    "iteration": {
+      "type": "object",
+      "description": "Run this skill's operations once PER item in a list (Wave 2 foreach). Each iteration's outputs are fanned out as `<output>__<item>`; per-item failures are reported, not fatal (partial results).",
+      "required": ["over", "as"],
+      "properties": {
+        "over": {
+          "description": "An explicit list of items (e.g. entities [\"HCM\",\"HNI\",\"DAG\"]) OR the name of a list-typed input to iterate.",
+          "oneOf": [
+            { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1, "uniqueItems": true },
+            { "type": "string", "minLength": 1 }
+          ]
+        },
+        "as": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "Loop variable injected into each iteration's inputs + context (e.g. `entity`)."
+        },
+        "bind_session_by": {
+          "type": "string",
+          "enum": ["entity"],
+          "description": "Resolve a per-iteration captured session by matching this dimension (the session's `entity` field)."
+        },
+        "output_suffix": {
+          "type": "string",
+          "description": "Optional template for the per-item output suffix; defaults to `__<item>`."
+        }
+      },
+      "additionalProperties": false
+    },
+    "acceptance_criteria": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "expect"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "kind": {
+            "type": "string",
+            "enum": ["output_schema", "no_nulls", "invariant", "row_count", "value_range", "custom"]
+          },
+          "expect": { "type": "string", "minLength": 1 },
+          "source_br": { "type": "array", "items": { "type": "string" } }
+        },
+        "additionalProperties": false
+      }
+    },
+    "code_gen": {
+      "type": "object",
+      "properties": {
+        "escape_hatch": { "type": "boolean", "default": false },
+        "custom_python": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "source_br": { "type": "array", "items": { "type": "string" } },
+        "generated_by": { "type": "string" },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+      },
+      "additionalProperties": true
+    },
+    "version": { "type": "integer", "minimum": 1 },
+    "code_hash": { "type": "string" }
+  },
+  "additionalProperties": false
+}

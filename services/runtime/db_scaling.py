@@ -27,7 +27,7 @@ import logging
 from contextlib import contextmanager
 from typing import Any, Iterator
 
-logger = logging.getLogger("agentops.runtime.db_scaling")
+logger = logging.getLogger("agentos.runtime.db_scaling")
 
 
 # ── R-9: PgBouncer / transaction-pooler DSN marker ───────────────────────────
@@ -87,7 +87,7 @@ def split_pgbouncer_marker(dsn: str) -> tuple[str, bool]:
 
 
 # ── R-10: read-replica routing ───────────────────────────────────────────────
-# ``agentops_db_read_replica_degrade_total`` counts read acquires that could not
+# ``agentos_db_read_replica_degrade_total`` counts read acquires that could not
 # reach the configured replica and degraded to the primary (restart / failover
 # window). FAIL-SAFE: no-op when prometheus_client is unavailable — observability
 # must never break DB access. Registered on the default REGISTRY (api /metrics).
@@ -95,7 +95,7 @@ try:
     from prometheus_client import Counter as _Counter
 
     _READ_REPLICA_DEGRADE = _Counter(
-        "agentops_db_read_replica_degrade_total",
+        "agentos_db_read_replica_degrade_total",
         "Read-only acquires that could not reach the configured read replica and "
         "degraded to the primary (R-10 — replica restart / failover window)",
     )
@@ -117,7 +117,7 @@ def resolve_read_dsn() -> str:
 
     Read from the frozen ``settings`` attribute, NOT ``os.environ`` — this module is
     not a config module (code-health guardrail). At deploy the env is injected before
-    the process imports config, so the frozen value reflects ``AGENTOPS_DB_READ_URL``;
+    the process imports config, so the frozen value reflects ``AGENTOS_DB_READ_URL``;
     tests patch this helper (or the attribute) directly. ``""`` ⇒ caller uses primary.
     """
     try:
@@ -139,7 +139,7 @@ def read_connection() -> Iterator[Any]:
     replica rejects writes loudly (correct fail-loud, never silent).
 
     When a DISTINCT replica is configured but cannot be reached at connect time, the
-    read degrades to the primary (warn + ``agentops_db_read_replica_degrade_total``)
+    read degrades to the primary (warn + ``agentos_db_read_replica_degrade_total``)
     so a replica restart / failover window never takes retrieval down."""
     from services.api.config import get_db_url
 

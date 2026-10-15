@@ -27,7 +27,7 @@ from ..runtime.session_identity import (
 from ._ws_ticket import resolve_ws_principal
 from .routes_sessions import _get_vault, _vault_tenant, _ws_authenticate
 
-logger = logging.getLogger("agentops.api.routes_sessions")
+logger = logging.getLogger("agentos.api.routes_sessions")
 
 router = APIRouter(tags=["sessions"])
 

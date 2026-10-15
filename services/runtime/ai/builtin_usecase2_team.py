@@ -1,4 +1,4 @@
-"""Builtin usecase-2 team — the canonical (AGENT_SPECS, GRAPH) data for the
+"""Builtin usecase-2 team — the canonical (SKILL_SPECS, GRAPH) data for the
 Dataset-quality-audit golden team, as pure JSON-serializable dicts.
 
 The SINGLE SOURCE OF TRUTH for the seedable quality-audit team: pure
@@ -9,7 +9,7 @@ fixture (``services/tests/fixtures/usecases/usecase2_quality_audit.py``)
 re-exports them and layers DataFrame fixtures + assertions on top — so the live
 team and the golden team are byte-identical (no duplication, no drift).
 
-Mirrors ``builtin_usecase1_team`` exactly: a TRUE source agent leads with a real
+Mirrors ``builtin_usecase1_team`` exactly: a TRUE source skill leads with a real
 ``fetch`` op (``source="recording"``) whose bytes are supplied deterministically
 from an embedded snapshot (``USECASE2_FETCH_SNAPSHOTS`` below). So a one-click live
 run needs NO upload and the golden injects the SAME records. The cleaning (drop the
@@ -63,9 +63,9 @@ _NO_CODE_GEN = {"escape_hatch": False, "custom_python": None}
 
 
 def _spec(
-    agent_id: str,
+    skill_id: str,
     name: str,
-    archetype: str,
+    skill_type: str,
     mission: str,
     inputs: list[dict],
     output: str,
@@ -73,11 +73,11 @@ def _spec(
     *,
     acceptance: list[dict] | None = None,
 ) -> dict:
-    """Assemble one agent_spec with the common boilerplate filled in."""
+    """Assemble one skill_spec with the common boilerplate filled in."""
     return {
-        "agent_id": agent_id,
+        "skill_id": skill_id,
         "name": name,
-        "archetype": archetype,
+        "skill_type": skill_type,
         "mission": mission,
         "inputs": inputs,
         "outputs": [{"name": output, "type": "table"}],
@@ -94,7 +94,7 @@ def _spec(
 
 
 # ── 1. ingest: fetch the recorded extract, drop the blank footer, cast a/b ─────
-# A TRUE source agent (no upstream frame): leads with a real ``fetch`` op
+# A TRUE source skill (no upstream frame): leads with a real ``fetch`` op
 # (source="recording") whose bytes come from an embedded snapshot
 # (``USECASE2_FETCH_SNAPSHOTS`` below) — so a one-click live run needs NO upload and
 # the golden injects the SAME records. The cleaning then runs on the fetched frame.
@@ -121,7 +121,7 @@ _ingest = _spec(
 _detect_dups = _spec(
     "detect_dups", "An Soát Trùng", "detect",
     "Đếm theo id và phát hiện id trùng lặp (xuất hiện > 1 lần) trên bảng chưa khử trùng.",
-    [{"name": "ingested", "type": "table", "source": "agent"}],
+    [{"name": "ingested", "type": "table", "source": "skill"}],
     "dup_findings",
     [
         {
@@ -145,7 +145,7 @@ _detect_dups = _spec(
 _dedupe = _spec(
     "dedupe", "An Khử Trùng", "transform",
     "Khử trùng theo id (giữ bản ghi đầu tiên) để có tập 6 dòng chuẩn.",
-    [{"name": "ingested", "type": "table", "source": "agent"}],
+    [{"name": "ingested", "type": "table", "source": "skill"}],
     "deduped",
     [{
         "id": "deduped", "kind": "transform", "input_ref": "ingested",
@@ -166,7 +166,7 @@ _dedupe = _spec(
 _flag_quality = _spec(
     "flag_quality", "An Gắn Cờ", "evaluator",
     "Gắn cờ chất lượng mỗi dòng (clean/dirty) dựa trên ô trống ở cột số lượng/đơn giá.",
-    [{"name": "deduped", "type": "table", "source": "agent"}],
+    [{"name": "deduped", "type": "table", "source": "skill"}],
     "flagged",
     [
         {
@@ -196,7 +196,7 @@ _flag_quality = _spec(
 _detect_nulls = _spec(
     "detect_nulls", "An Dò Trống", "detect",
     "Phát hiện dòng còn ô trống ở cột số lượng (a) hoặc đơn giá (b).",
-    [{"name": "flagged", "type": "table", "source": "agent"}],
+    [{"name": "flagged", "type": "table", "source": "skill"}],
     "null_findings",
     [{
         "id": "null_findings", "kind": "detect", "input_ref": "flagged",
@@ -213,7 +213,7 @@ _detect_nulls = _spec(
 _profile = _spec(
     "profile_completeness", "An Lập Hồ Sơ", "transform",
     "Lập hồ sơ đầy đủ dữ liệu theo nhóm hàng: đếm số dòng lỗi (ô trống) mỗi nhóm.",
-    [{"name": "flagged", "type": "table", "source": "agent"}],
+    [{"name": "flagged", "type": "table", "source": "skill"}],
     "completeness_profile",
     [
         {
@@ -241,7 +241,7 @@ _profile = _spec(
 _clean_fill = _spec(
     "clean_fill", "An Làm Sạch", "transform",
     "Làm sạch ô trống: điền cột số lượng/đơn giá về 0, cột ghi chú về 'UNKNOWN'.",
-    [{"name": "flagged", "type": "table", "source": "agent"}],
+    [{"name": "flagged", "type": "table", "source": "skill"}],
     "filled",
     [{
         "id": "filled", "kind": "transform", "input_ref": "flagged",
@@ -258,7 +258,7 @@ _clean_fill = _spec(
 _derive_ab = _spec(
     "derive_ab", "An Tính Cột", "transform",
     "Tính cột mới col_ab = cột A (số lượng) + cột B (đơn giá) sau khi đã làm sạch.",
-    [{"name": "filled", "type": "table", "source": "agent"}],
+    [{"name": "filled", "type": "table", "source": "skill"}],
     "derived",
     [{
         "id": "derived", "kind": "transform", "input_ref": "filled",
@@ -273,7 +273,7 @@ _derive_ab = _spec(
 _detect_outliers = _spec(
     "detect_outliers", "An Bắt Lệch", "detect",
     "Phát hiện giá trị bất thường: col_ab vượt ngưỡng (lỗi nhập số lượng).",
-    [{"name": "derived", "type": "table", "source": "agent"}],
+    [{"name": "derived", "type": "table", "source": "skill"}],
     "outlier_findings",
     [{
         "id": "outlier_findings", "kind": "detect", "input_ref": "derived",
@@ -291,7 +291,7 @@ _detect_outliers = _spec(
 _validate_schema = _spec(
     "validate_schema", "An Kiểm Lược", "transform",
     "Kiểm tra lược đồ: chỉ giữ dòng có đủ id và nhóm hàng (loại dòng khuyết khoá).",
-    [{"name": "derived", "type": "table", "source": "agent"}],
+    [{"name": "derived", "type": "table", "source": "skill"}],
     "validated",
     [{
         "id": "validated", "kind": "transform", "input_ref": "derived",
@@ -310,7 +310,7 @@ _validate_schema = _spec(
 _reconcile = _spec(
     "reconcile_vs_reference", "An Đối Soát", "reconcile",
     "Đối soát đơn giá đã làm sạch với bảng giá tham chiếu theo id, gắn cờ chênh lệch.",
-    [{"name": "validated", "type": "table", "source": "agent"}],
+    [{"name": "validated", "type": "table", "source": "skill"}],
     "recon",
     [
         {
@@ -343,7 +343,7 @@ _reconcile = _spec(
 _score_quality = _spec(
     "score_quality", "An Chấm Điểm", "evaluator",
     "Chấm điểm chất lượng dữ liệu = tỷ lệ dòng sạch trên tổng số dòng.",
-    [{"name": "validated", "type": "table", "source": "agent"}],
+    [{"name": "validated", "type": "table", "source": "skill"}],
     "scored",
     [
         {
@@ -373,7 +373,7 @@ _score_quality = _spec(
 _compare_threshold = _spec(
     "compare_threshold", "An So Ngưỡng", "evaluator",
     "So sánh điểm chất lượng với ngưỡng yêu cầu, kết luận đạt/không đạt.",
-    [{"name": "scored", "type": "table", "source": "agent"}],
+    [{"name": "scored", "type": "table", "source": "skill"}],
     "gated",
     [{
         "id": "gated", "kind": "transform", "input_ref": "scored",
@@ -391,7 +391,7 @@ _compare_threshold = _spec(
 _report = _spec(
     "report", "An Báo Cáo", "report",
     "Lập báo cáo dữ liệu đã làm sạch (bỏ cột d không cần): id, nhóm, A, B, col_ab, cờ chất lượng.",
-    [{"name": "validated", "type": "table", "source": "agent"}],
+    [{"name": "validated", "type": "table", "source": "skill"}],
     "quality_report",
     [{
         "id": "quality_report", "kind": "report", "input_ref": "validated",
@@ -404,22 +404,22 @@ _report = _spec(
 )
 
 
-#: The canonical >=14-agent usecase-2 team (single source of truth). The golden
+#: The canonical >=14-skill usecase-2 team (single source of truth). The golden
 #: fixture re-exports this exact list; the live seed compiles it.
-USECASE2_AGENT_SPECS: list[dict] = [
+USECASE2_SKILL_SPECS: list[dict] = [
     _ingest, _detect_dups, _dedupe, _flag_quality, _detect_nulls, _profile,
     _clean_fill, _derive_ab, _detect_outliers, _validate_schema, _reconcile,
     _score_quality, _compare_threshold, _report,
 ]
 
 
-def _node(agent_id: str, label: str) -> dict:
-    return {"id": agent_id, "data": {"label": label}}
+def _node(skill_id: str, label: str) -> dict:
+    return {"id": skill_id, "data": {"label": label}}
 
 
 #: The team graph (producer → consumer). See module docstring for the scenario.
 USECASE2_GRAPH: dict = {
-    "nodes": [_node(s["agent_id"], s["name"]) for s in USECASE2_AGENT_SPECS],
+    "nodes": [_node(s["skill_id"], s["name"]) for s in USECASE2_SKILL_SPECS],
     "edges": [
         {"source": "ingest", "target": "detect_dups"},
         {"source": "ingest", "target": "dedupe"},
@@ -465,7 +465,7 @@ __all__ = [
     "QUALITY_THRESHOLD",
     "OUTLIER_AB",
     "REPORT_COLUMNS",
-    "USECASE2_AGENT_SPECS",
+    "USECASE2_SKILL_SPECS",
     "USECASE2_GRAPH",
     "USECASE2_RAW_EXTRACT_RECORDS",
     "USECASE2_REFERENCE_RECORDS",

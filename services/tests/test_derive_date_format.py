@@ -477,8 +477,8 @@ def test_builder_omits_formats_when_none_given():
 
 
 def test_op_schema_accepts_formats_and_rejects_a_bad_shape():
-    from services.runtime.ai._agent_factory import op_to_agent
-    from services.runtime.specs.validator import validate_agent_spec
+    from services.runtime.ai._skill_factory import op_to_skill
+    from services.runtime.specs.validator import validate_skill_spec
 
     op, _ = _build_transform_op(
         "d3",
@@ -490,21 +490,21 @@ def test_op_schema_accepts_formats_and_rejects_a_bad_shape():
         },
         ["src"],
     )
-    spec, _node = op_to_agent(
+    spec, _node = op_to_skill(
         "an_test",
         dict(op, input_ref="src"),
-        archetype="transform",
+        skill_type="transform",
         op_label="derive",
         mission="t",
         node_desc="t",
         input_refs=["src"],
     )
-    assert validate_agent_spec(spec).ok
+    assert validate_skill_spec(spec).ok
 
     bad_op = dict(spec["operations"][0])
     bad_op["params"] = {**bad_op["params"], "column_formats": {"ts": 5}}
     bad_spec = {**spec, "operations": [bad_op]}
-    assert not validate_agent_spec(bad_spec).ok
+    assert not validate_skill_spec(bad_spec).ok
 
 
 def test_extractor_teaches_detection_without_format_authority():

@@ -1,11 +1,11 @@
-"""Golden correctness proof: the GENERIC agent-fidelity path reproduces the OLD
-tax-MVP reconciliation output (agent-fidelity spec, Open-Q7).
+"""Golden correctness proof: the GENERIC skill-fidelity path reproduces the OLD
+tax-MVP reconciliation output (skill-fidelity spec, Open-Q7).
 
 This is the headline correctness signal for the whole architecture: a
-HAND-AUTHORED ``agent_spec`` (using ONLY the generic operation vocabulary —
+HAND-AUTHORED ``skill_spec`` (using ONLY the generic operation vocabulary —
 ``reconcile`` + ``transform`` + ``expr`` predicates + acceptance criteria) is run
 through the SAME generic interpreter the live executor uses
-(``Interpreter.run_agent_spec``) and is asserted to produce the SAME reconciliation
+(``Interpreter.run_skill_spec``) and is asserted to produce the SAME reconciliation
 classification as the reference domain reconciler
 (``services.domain.tax_reconciliation.reconciler.TaxReconciler``).
 
@@ -65,7 +65,7 @@ from services.domain.tax_reconciliation.reconciler import TaxReconciler
 from services.runtime.specs.acceptance import evaluate_acceptance
 from services.runtime.specs.interpreter import Interpreter
 from services.runtime.specs.trial import contract_trial_runner
-from services.runtime.specs.validator import validate_agent_spec
+from services.runtime.specs.validator import validate_skill_spec
 from services.tests.fixtures import golden_tax as gt
 
 
@@ -99,8 +99,8 @@ def _generic_status_to_reference_label(row: pd.Series) -> str:
 
 async def _run_generic() -> pd.DataFrame:
     interp = Interpreter()
-    res = await interp.run_agent_spec(
-        gt.GOLDEN_TAX_AGENT_SPEC,
+    res = await interp.run_skill_spec(
+        gt.GOLDEN_TAX_SKILL_SPEC,
         {"bi_table": gt.generic_bi_input(), "cqt_table": gt.generic_cqt_input()},
     )
     return res.outputs["discrepancies"]
@@ -111,7 +111,7 @@ async def _run_generic() -> pd.DataFrame:
 def test_spec_is_valid() -> None:
     """The hand-authored spec passes the same fail-closed validator the live
     interpreter runs (structural + semantic + BR coverage)."""
-    result = validate_agent_spec(gt.GOLDEN_TAX_AGENT_SPEC)
+    result = validate_skill_spec(gt.GOLDEN_TAX_SKILL_SPEC)
     assert result.ok, [str(e) for e in result.errors]
 
 
@@ -170,11 +170,11 @@ async def test_acceptance_criteria_pass() -> None:
     """The spec's acceptance_criteria (the BR-traceable contract) all pass on the
     produced outputs — the trial would go green for the right reason."""
     interp = Interpreter()
-    res = await interp.run_agent_spec(
-        gt.GOLDEN_TAX_AGENT_SPEC,
+    res = await interp.run_skill_spec(
+        gt.GOLDEN_TAX_SKILL_SPEC,
         {"bi_table": gt.generic_bi_input(), "cqt_table": gt.generic_cqt_input()},
     )
-    report = evaluate_acceptance(gt.GOLDEN_TAX_AGENT_SPEC, res.outputs)
+    report = evaluate_acceptance(gt.GOLDEN_TAX_SKILL_SPEC, res.outputs)
     assert report.passed, report.summary
     # No criterion is merely advisory: each is machine-checked (True), none None/False.
     assert all(r.passed is True for r in report.results), report.summary
@@ -184,10 +184,10 @@ async def test_acceptance_criteria_pass() -> None:
 async def test_pre_activation_trial_passes() -> None:
     """End-to-end through the REAL pre-activation entry point
     (``contract_trial_runner``): the trial must report ``status == "pass"`` with
-    every acceptance criterion machine-checked True — the agent would activate for
+    every acceptance criterion machine-checked True — the skill would activate for
     the right reason, not a false green."""
     out = await contract_trial_runner(
-        gt.GOLDEN_TAX_AGENT_SPEC,
+        gt.GOLDEN_TAX_SKILL_SPEC,
         {"bi_table": gt.generic_bi_input(), "cqt_table": gt.generic_cqt_input()},
     )
     assert out["status"] == "pass", out
@@ -244,8 +244,8 @@ async def test_date_gap_takes_priority_over_amount_gap() -> None:
     cqt_g = cqt.rename(columns={"Ngày lập": gt.COL_DATE,
                                 "Tổng tiền thanh toán": gt.COL_TT})[["MAP", gt.COL_DATE, gt.COL_TT]]
     interp = Interpreter()
-    res = await interp.run_agent_spec(
-        gt.GOLDEN_TAX_AGENT_SPEC, {"bi_table": bi_g, "cqt_table": cqt_g}
+    res = await interp.run_skill_spec(
+        gt.GOLDEN_TAX_SKILL_SPEC, {"bi_table": bi_g, "cqt_table": cqt_g}
     )
     h_row = res.outputs["discrepancies"].set_index("MAP").loc["H"]
     h_row["MAP"] = "H"  # _generic_status_to_reference_label reads only status + dates
@@ -278,7 +278,7 @@ async def test_duplicate_map_aggregation_now_reproduced() -> None:
     # Generic aggregate: group_by=[MAP], sum TT -> 1650, matching the reference's
     # own summed total (no longer a dedupe-DROP that keeps only 1100).
     interp = Interpreter()
-    res = await interp.run_agent_spec(
+    res = await interp.run_skill_spec(
         gt.DUPLICATE_MAP_AGGREGATE_SPEC, {"bi_table": gt.duplicate_map_bi_input()}
     )
     aggregated = res.outputs["aggregated"]
@@ -295,6 +295,6 @@ async def test_duplicate_map_aggregation_now_reproduced() -> None:
     assert abs(summed_tt - cqt_total) <= gt.TOLERANCE_VND  # clean -> reference agrees
 
     # And the spec itself is valid + its acceptance contract is machine-checked.
-    assert validate_agent_spec(gt.DUPLICATE_MAP_AGGREGATE_SPEC).ok
+    assert validate_skill_spec(gt.DUPLICATE_MAP_AGGREGATE_SPEC).ok
     report = evaluate_acceptance(gt.DUPLICATE_MAP_AGGREGATE_SPEC, res.outputs)
     assert report.passed, report.summary

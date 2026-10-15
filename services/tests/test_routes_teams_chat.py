@@ -1,4 +1,4 @@
-"""Tests for T-1.3b — POST /v1/teams/{sid}/chat (SSE) + /chat/undo + chat_history.
+"""Tests for T-1.3b — POST /teams/{sid}/chat (SSE) + /chat/undo + chat_history.
 
 Spec: docs/specs/teams-new-ai-native-redesign.html — R-01 (mock stream on the
 SAME envelope, AC-1.4), R-02 (transcript persists + hydrates GET, AC-2.1;
@@ -19,7 +19,7 @@ OWNER = "finance.lead"
 @pytest.fixture(autouse=True)
 def _env_setup(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_MOCK", "1")
-    monkeypatch.setenv("AGENTOPS_DEV_AUTH", "1")
+    monkeypatch.setenv("AGENTOS_DEV_AUTH", "1")
     monkeypatch.setenv("TEAMS_UPLOAD_DIR", str(tmp_path / "uploads"))
 
 
@@ -83,7 +83,7 @@ def _parse_sse(text: str) -> list[tuple[str, dict]]:
 
 
 def _post_chat(client, headers, sid, message="Hệ thống làm được gì?"):
-    return client.post(f"/v1/teams/{sid}/chat", json={"message": message}, headers=headers)
+    return client.post(f"/teams/{sid}/chat", json={"message": message}, headers=headers)
 
 
 # ── Mock-mode stream contract (AC-1.4 / AC-8.1) ──────────────────────────────
@@ -114,12 +114,12 @@ class TestChatStream:
         assert done["reply"] == "".join(deltas)
 
     def test_transcript_persisted_and_hydrates_get_draft(self, client, auth_headers, session_id):
-        msg = "Đội này cần thêm agent kiểm tra số liệu"
+        msg = "Đội này cần thêm skill kiểm tra số liệu"
         resp = _post_chat(client, auth_headers, session_id, message=msg)
         assert resp.status_code == 200
         done = dict(_parse_sse(resp.text))["done"]
 
-        get_resp = client.get(f"/v1/teams/{session_id}", headers=auth_headers)
+        get_resp = client.get(f"/teams/{session_id}", headers=auth_headers)
         assert get_resp.status_code == 200
         history = get_resp.json()["data"]["chat_history"]
         assert len(history) == 2
@@ -138,7 +138,7 @@ class TestChatStream:
         assert _post_chat(client, auth_headers, session_id, "câu một").status_code == 200
         assert _post_chat(client, auth_headers, session_id, "câu hai").status_code == 200
         history = client.get(
-            f"/v1/teams/{session_id}", headers=auth_headers,
+            f"/teams/{session_id}", headers=auth_headers,
         ).json()["data"]["chat_history"]
         assert [r["role"] for r in history] == ["user", "assistant", "user", "assistant"]
         assert history[2]["content"] == "câu hai"
@@ -149,7 +149,7 @@ class TestChatStream:
 
 class TestChatGates:
     def test_requires_auth(self, client, session_id):
-        resp = client.post(f"/v1/teams/{session_id}/chat", json={"message": "hi"})
+        resp = client.post(f"/teams/{session_id}/chat", json={"message": "hi"})
         assert resp.status_code in (401, 403)
 
     def test_cross_tenant_denied(self, client, auth_headers_other_tenant, session_id):
@@ -173,7 +173,7 @@ class TestChatGates:
         assert resp.status_code == 429
         # The blocked turn must NOT leave a transcript row.
         history = client.get(
-            f"/v1/teams/{session_id}", headers=auth_headers,
+            f"/teams/{session_id}", headers=auth_headers,
         ).json()["data"]["chat_history"]
         assert len(history) == 4
 
@@ -205,8 +205,8 @@ class TestAnalysisChangingTurn:
                 "analysis": new_analysis, "analysis_snapshot": old_analysis,
             }}
 
-        import services.runtime.ai.chat_agent as chat_agent_mod
-        monkeypatch.setattr(chat_agent_mod, "run_chat_turn", _fake)
+        import services.runtime.ai.chat_worker as chat_worker_mod
+        monkeypatch.setattr(chat_worker_mod, "run_chat_turn", _fake)
         return {"new": new_analysis, "old": old_analysis}
 
     def test_done_strips_internal_keys_and_forwards_draft_updated(
@@ -226,13 +226,13 @@ class TestAnalysisChangingTurn:
         assert resp.status_code == 200
         turn_id = dict(_parse_sse(resp.text))["done"]["turn_id"]
 
-        # Simulate the executor's persistence (the fake bypasses chat_agent_tools).
+        # Simulate the executor's persistence (the fake bypasses chat_worker_tools).
         from services.api.teams_session_store import get_teams_session_store
         store = get_teams_session_store()
         store.update(session_id, analysis=fake_turn["new"], draft_version=7)
 
         undo = client.post(
-            f"/v1/teams/{session_id}/chat/undo",
+            f"/teams/{session_id}/chat/undo",
             json={"turn_id": turn_id}, headers=auth_headers,
         )
         assert undo.status_code == 200, undo.text
@@ -258,8 +258,8 @@ class TestErrorTurn:
                 "error": "LLM_UNAVAILABLE", "message_vi": "Trợ lý AI hiện không phản hồi được.",
             }}
 
-        import services.runtime.ai.chat_agent as chat_agent_mod
-        monkeypatch.setattr(chat_agent_mod, "run_chat_turn", _fail)
+        import services.runtime.ai.chat_worker as chat_worker_mod
+        monkeypatch.setattr(chat_worker_mod, "run_chat_turn", _fail)
 
         resp = _post_chat(client, auth_headers, session_id, "hỏi gì đó")
         assert resp.status_code == 200  # stream already started — error rides SSE
@@ -269,7 +269,7 @@ class TestErrorTurn:
         assert "message_vi" in events[-1][1]
 
         history = client.get(
-            f"/v1/teams/{session_id}", headers=auth_headers,
+            f"/teams/{session_id}", headers=auth_headers,
         ).json()["data"]["chat_history"]
         assert [r["role"] for r in history] == ["user"]  # no assistant row on error
 
@@ -280,8 +280,8 @@ class TestErrorTurn:
             yield {"event": "delta", "data": {"text": "tok"}}
             raise RuntimeError("provider blew up after first token")
 
-        import services.runtime.ai.chat_agent as chat_agent_mod
-        monkeypatch.setattr(chat_agent_mod, "run_chat_turn", _boom)
+        import services.runtime.ai.chat_worker as chat_worker_mod
+        monkeypatch.setattr(chat_worker_mod, "run_chat_turn", _boom)
 
         resp = _post_chat(client, auth_headers, session_id)
         assert resp.status_code == 200
@@ -297,7 +297,7 @@ class TestErrorTurn:
 class TestChatUndo:
     def test_unknown_turn_404(self, client, auth_headers, session_id):
         resp = client.post(
-            f"/v1/teams/{session_id}/chat/undo",
+            f"/teams/{session_id}/chat/undo",
             json={"turn_id": "trn_nope"}, headers=auth_headers,
         )
         assert resp.status_code == 404
@@ -305,7 +305,7 @@ class TestChatUndo:
 
     def test_blank_turn_id_422(self, client, auth_headers, session_id):
         resp = client.post(
-            f"/v1/teams/{session_id}/chat/undo",
+            f"/teams/{session_id}/chat/undo",
             json={"turn_id": "  "}, headers=auth_headers,
         )
         assert resp.status_code == 422
@@ -317,7 +317,7 @@ class TestChatUndo:
             analysis_snapshot={"summary": "cũ"},
         )
         resp = client.post(
-            f"/v1/teams/{session_id}/chat/undo",
+            f"/teams/{session_id}/chat/undo",
             json={"turn_id": "trn_snap"}, headers=auth_headers_other_tenant,
         )
         assert resp.status_code == 403
@@ -333,7 +333,7 @@ class TestChatUndo:
         get_teams_session_store().update(session_id, analysis={"summary": "bản mới"})
 
         resp = client.post(
-            f"/v1/teams/{session_id}/chat/undo",
+            f"/teams/{session_id}/chat/undo",
             json={"turn_id": "trn_real"}, headers=auth_headers,
         )
         assert resp.status_code == 200
@@ -347,7 +347,7 @@ class TestChatUndo:
 class TestRefineBackwardCompat:
     def test_refine_still_works(self, client, auth_headers, session_id):
         resp = client.post(
-            f"/v1/teams/{session_id}/refine",
+            f"/teams/{session_id}/refine",
             json={"message": "Thêm nguồn dữ liệu từ báo cáo BI"},
             headers=auth_headers,
         )

@@ -1,4 +1,4 @@
-"""HO AgentOps workflow runtime.
+"""HO AgentOS workflow runtime.
 
 Architecture:
 - `dsl.py` parses workflow DSL JSON into pydantic models.

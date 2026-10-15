@@ -188,7 +188,7 @@ async def test_reaper_deletes_deterministic_schedule_for_dead_workflow(monkeypat
     reap → non-retryable WorkflowNotFound self-heal is covered on real PG in
     tests/runtime_proof/test_proof_orphan_schedule.py."""
     # get_temporal_host reads this env (config SoT) → the reaper connects (not a no-op).
-    monkeypatch.setenv("AGENTOPS_TEMPORAL_HOST", "localhost:7233")
+    monkeypatch.setenv("AGENTOS_TEMPORAL_HOST", "localhost:7233")
 
     handle = MagicMock()
     handle.delete = AsyncMock()
@@ -207,7 +207,7 @@ async def test_reaper_deletes_deterministic_schedule_for_dead_workflow(monkeypat
 async def test_reaper_is_noop_when_temporal_unconfigured(monkeypatch):
     """When Temporal is unconfigured (no host), the reaper is a safe no-op — it must
     not raise and must not attempt a connection."""
-    monkeypatch.delenv("AGENTOPS_TEMPORAL_HOST", raising=False)
+    monkeypatch.delenv("AGENTOS_TEMPORAL_HOST", raising=False)
     connect = AsyncMock()
     monkeypatch.setattr("temporalio.client.Client.connect", connect)
 

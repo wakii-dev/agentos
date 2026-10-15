@@ -18,12 +18,12 @@ from services.api._source_sample_storage import (
 )
 
 
-def _step(agent_id: str, input_name: str) -> dict:
+def _step(skill_id: str, input_name: str) -> dict:
     return {
-        "id": agent_id,
-        "config": {"agent_spec": {
+        "id": skill_id,
+        "config": {"skill_spec": {
             "inputs": [{"name": input_name, "source": "upload", "type": "table"}],
-            "outputs": [{"name": f"{agent_id}_data"}],
+            "outputs": [{"name": f"{skill_id}_data"}],
         }},
     }
 
@@ -107,7 +107,7 @@ def test_fetch_standin_binds_exact_output_only_for_dry_run():
     bundle.source_files = {
         "Cổng dữ liệu": [LoadedSampleFile("unrelated.csv", b"portal_column\n1", None, frame)]
     }
-    definition = {"steps": [{"id": "cong_du_lieu", "config": {"agent_spec": {
+    definition = {"steps": [{"id": "cong_du_lieu", "config": {"skill_spec": {
         "outputs": [{"name": "cong_du_lieu_data"}], "inputs": [],
     }}}]}
     bound = bind_persisted_samples(bundle, definition)
@@ -119,13 +119,13 @@ def test_fetch_standin_binds_exact_output_only_for_dry_run():
     assert not trial_bundle.source_files
 
 
-def test_fetch_standin_refuses_matching_output_on_wrong_agent():
+def test_fetch_standin_refuses_matching_output_on_wrong_worker():
     spec = {"intake": {"sources": [{"name": "Cổng dữ liệu", "kind": "portal"}]}}
     bundle = SourceSampleBundle(_source_contracts(spec))
     bundle.source_files = {"Cổng dữ liệu": [
         LoadedSampleFile("sample.csv", b"x\n1", None, pd.DataFrame({"x": [1]})),
     ]}
-    definition = {"steps": [{"id": "other", "config": {"agent_spec": {
+    definition = {"steps": [{"id": "other", "config": {"skill_spec": {
         "outputs": [{"name": "cong_du_lieu_data"}],
     }}}]}
     with pytest.raises(SourceSampleResolutionError) as err:

@@ -26,7 +26,7 @@ from typing import Callable
 
 import psycopg
 
-logger = logging.getLogger("agentops.store_boot")
+logger = logging.getLogger("agentos.store_boot")
 
 
 def jittered_delay(delay: float) -> float:

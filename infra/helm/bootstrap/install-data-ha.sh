@@ -5,7 +5,7 @@
 #   • Redis Sentinel HA (1 master + 1 replica + 3 sentinels)             (R-11/T-5)
 #
 # It does NOT touch the app charts or the existing single `redis` pod — Stage 2 switches
-# app config over (AGENTOPS_DB_READ_URL, AGENTOPS_DB_URL→pgbouncer, AGENTOPS_REDIS_SENTINELS).
+# app config over (AGENTOS_DB_READ_URL, AGENTOS_DB_URL→pgbouncer, AGENTOS_REDIS_SENTINELS).
 # Everything here is additive and idempotent: re-running reuses the generated replication
 # password (so the standby never breaks on re-run), re-creates roles/pg_hba/secrets only
 # when needed, and `kubectl apply`s manifests (declarative, safe to repeat).
@@ -122,6 +122,6 @@ kubectl exec -n "$INFRA_NS" "$SENTINEL_POD" -- redis-cli -p 26379 \
 
 say "DONE. Stage 2 switches app config (host 'pgbouncer' is auto-detected — NO ?pgbouncer=true"
 say "marker needed; keeps the DSN valid for direct consumers like migrate.py):"
-say "  AGENTOPS_DB_URL      → pgbouncer.$INFRA_NS.svc.cluster.local:6432/agentops"
-say "  AGENTOPS_DB_READ_URL → postgres-replica.$INFRA_NS.svc.cluster.local:5432/agentops"
-say "  AGENTOPS_REDIS_SENTINELS → redis-sentinel.$INFRA_NS.svc.cluster.local:26379 (master mymaster)"
+say "  AGENTOS_DB_URL      → pgbouncer.$INFRA_NS.svc.cluster.local:6432/agentops"
+say "  AGENTOS_DB_READ_URL → postgres-replica.$INFRA_NS.svc.cluster.local:5432/agentops"
+say "  AGENTOS_REDIS_SENTINELS → redis-sentinel.$INFRA_NS.svc.cluster.local:26379 (master mymaster)"

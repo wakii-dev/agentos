@@ -2,7 +2,7 @@
 
 Mirrors ``resolve_price_fetch_data`` / ``resolve_api_fetch_data`` /
 ``resolve_browser_recording_fetch_data``: it iterates the ``source=='live'`` fetch ops
-in an ``agent_spec``, looks the op's ``access_method`` up in the GENERIC live-capability
+in an ``skill_spec``, looks the op's ``access_method`` up in the GENERIC live-capability
 registry (:mod:`services.runtime.specs.live_capabilities`), invokes the bound activity,
 and threads the returned rows into ``fetch_data[op_id]``. Dispatch is REGISTRY-DRIVEN —
 no per-usecase branch (rules.md §3: a new live source is a registry
@@ -21,7 +21,7 @@ Fail-closed: a generically-resolvable op whose activity yields zero rows RAISES 
 silent empty frame). A live op pointing at a NON-EMPTY but UNREGISTERED ``access_method``
 RAISES (a deterministic config error). A live op with NO ``access_method`` (an
 incompletely-configured bare 'live') is left untouched → the fetch op honestly
-fail-closes to ``FetchNotAvailable`` downstream. Runs ONLY in the prod ``run_agent_spec``
+fail-closes to ``FetchNotAvailable`` downstream. Runs ONLY in the prod ``run_skill_spec``
 activity (like the siblings); a pre-activation trial never calls it, so a live op on
 sample data fail-closes rather than firing a real fetch.
 """
@@ -33,15 +33,15 @@ logger = logging.getLogger(__name__)
 
 
 async def resolve_live_fetch_data(
-    agent_spec: dict, fetch: dict | None, *, run_id, task_id, inputs: dict, store,
+    skill_spec: dict, fetch: dict | None, *, run_id, task_id, inputs: dict, store,
     tenant_id: str | None = None,
 ) -> dict:
     """Resolve every generically-resolvable ``source=='live'`` fetch op in
-    ``agent_spec``, threading the bound activity's rows into ``fetch_data[op_id]``.
+    ``skill_spec``, threading the bound activity's rows into ``fetch_data[op_id]``.
     No-op unless the spec carries such an op (see module docstring for the guards)."""
     from ..specs.live_capabilities import LIVE_CAPABILITY_BY_METHOD, live_capability
 
-    ops = (agent_spec or {}).get("operations") or []
+    ops = (skill_spec or {}).get("operations") or []
     live_ops = [
         op for op in ops
         if op.get("kind") == "fetch" and (op.get("params") or {}).get("source") == "live"
@@ -50,7 +50,7 @@ async def resolve_live_fetch_data(
         return dict(fetch or {})
 
     from . import REGISTRY
-    from ..specs.run_agent_spec_exec import records_to_frame
+    from ..specs.run_skill_spec_exec import records_to_frame
 
     out = dict(fetch or {})
     fetch_data = dict(out.get("fetch_data") or {})

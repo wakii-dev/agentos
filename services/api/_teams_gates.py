@@ -57,9 +57,9 @@ def _publish_gate_block_reason(trial_status: dict | None) -> dict | None:
     Returns ``None`` when publish is allowed, else a structured 4xx detail naming
     exactly what is missing. The gate (R-11 / R-13):
       1. A REAL (Mode B) trial must have run AND be a real green (``real_pass``):
-         overall pass with ZERO simulated agents. A "simulated" status never qualifies.
+         overall pass with ZERO simulated skills. A "simulated" status never qualifies.
       2. When a sample (Mode A) run happened, it must show NO failures FIRST.
-         Mode A is fetch-free BY DESIGN: a recording/LLM-backed agent always reports
+         Mode A is fetch-free BY DESIGN: a recording/LLM-backed skill always reports
          "simulated" there, so stage 1 accepts overall "pass" OR "simulated" (clean
          logic, expected simulations) and blocks only on fail/error/partial.
          Demanding zero-simulated here would make publish PERMANENTLY impossible for
@@ -68,7 +68,7 @@ def _publish_gate_block_reason(trial_status: dict | None) -> dict | None:
 
     Reads only the persisted ``{status, mode, real_pass, any_simulated}`` summary —
     it never trusts a bare ``overall_status``; ``real_pass`` is already False unless
-    Mode B ran with nothing simulated, so a simulated agent can never satisfy it."""
+    Mode B ran with nothing simulated, so a simulated skill can never satisfy it."""
     status = trial_status or {}
     mode_a = status.get("mode_a") or {}
     mode_b = status.get("mode_b") or {}

@@ -24,7 +24,7 @@ import logging
 import random
 from typing import Any
 
-logger = logging.getLogger("agentops.runtime.ai.eval.kb_golden_judge")
+logger = logging.getLogger("agentos.runtime.ai.eval.kb_golden_judge")
 
 JUDGE_FEATURE = "kb_golden_judge"
 

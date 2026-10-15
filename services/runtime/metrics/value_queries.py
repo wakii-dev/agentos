@@ -74,7 +74,7 @@ def step_outcomes(store: Any, *, tenant_id: str, window: Window,
     Returns one row per run_step within the window for the tenant, annotated
     with whether the step is a "decision" step and whether it auto-completed.
 
-    A step is a DECISION step when it is an approval/agent step OR it produced a
+    A step is a DECISION step when it is an approval/worker step OR it produced a
     policy decision with effect escalate/deny. It AUTO-COMPLETED when it finished
     ``completed``/``succeeded`` AND raised no approval AND was not escalated/denied.
     """
@@ -87,7 +87,7 @@ def step_outcomes(store: Any, *, tenant_id: str, window: Window,
         "(SELECT COUNT(*) FROM approvals a WHERE a.run_id = rs.run_id "
         " AND a.step_id = rs.step_id) AS approval_count, "
         "(SELECT COUNT(*) FROM policy_decisions pd "
-        " JOIN agent_invocations ai ON ai.invocation_id = pd.invocation_id "
+        " JOIN worker_invocations ai ON ai.invocation_id = pd.invocation_id "
         " WHERE ai.run_id = rs.run_id AND ai.task_id = rs.step_id "
         " AND pd.effect IN ('escalate','deny')) AS escalate_deny_count, "
         "r.workflow_id AS workflow_id "
@@ -106,7 +106,7 @@ def step_outcomes(store: Any, *, tenant_id: str, window: Window,
         approvals_n = int(rd.get("approval_count") or 0)
         esc_deny_n = int(rd.get("escalate_deny_count") or 0)
         status = (rd.get("status") or "").lower()
-        is_decision = step_type in ("approval", "agent") or approvals_n > 0 or esc_deny_n > 0
+        is_decision = step_type in ("approval", "worker") or approvals_n > 0 or esc_deny_n > 0
         auto_completed = (
             status in ("completed", "succeeded")
             and approvals_n == 0

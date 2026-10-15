@@ -1,6 +1,6 @@
-"""Tests for LLM agent-edit via whole-spec re-proposal — Wave 1 backend.
+"""Tests for LLM worker-edit via whole-spec re-proposal — Wave 1 backend.
 
-Covers ``propose_spec_edit`` (spec: llm-agent-edit-spec-reproposal R-01/R-03/R-05).
+Covers ``propose_spec_edit`` (spec: llm-worker-edit-spec-reproposal R-01/R-03/R-05).
 Deterministic: always ``mock=True`` (no network, no real LLM).
 """
 from __future__ import annotations
@@ -12,9 +12,9 @@ from services.runtime.ai.spec_edit_proposer import propose_spec_edit
 
 # A VALID base spec — fetch op carries the required recording_id.
 SPEC = {
-    "agent_id": "an_khang_001",
+    "skill_id": "an_khang_001",
     "name": "An Khang",
-    "archetype": "fetch",
+    "skill_type": "fetch",
     "version": 1,
     "mission": "Tải dữ liệu CQT.",
     "inputs": [{"name": "src", "type": "string"}],
@@ -34,7 +34,7 @@ def test_proposed_path():
     assert result["status"] == "proposed"
     assert result["proposed_spec"] is not None
     # R-05: identity preserved.
-    assert result["proposed_spec"]["agent_id"] == "an_khang_001"
+    assert result["proposed_spec"]["skill_id"] == "an_khang_001"
     # Mission was actually changed (annotation appended).
     assert result["proposed_spec"]["mission"] != SPEC["mission"]
     assert "[chỉnh qua chat]" in result["proposed_spec"]["mission"]
@@ -46,16 +46,16 @@ def test_proposed_path():
 
 
 def test_decompose_path():
-    """Wave 3: splitting into separate per-entity agents → status=decompose with N
+    """Wave 3: splitting into separate per-entity workers → status=decompose with N
     validated, entity-bound specs (the original is replaced at approve)."""
-    instruction = "Tách thành nhiều agent riêng cho HCM HNI DAG, mỗi agent một entity."
+    instruction = "Tách thành nhiều kỹ năng riêng cho HCM HNI DAG, mỗi kỹ năng một entity."
     result = propose_spec_edit(SPEC, instruction, mock=True)
 
     assert result["status"] == "decompose"
-    assert result["remove_agent_id"] == "an_khang_001"
+    assert result["remove_skill_id"] == "an_khang_001"
     assert result["entities"] == ["HCM", "HNI", "DAG"]
     specs = result["proposed_specs"]
-    assert [s["agent_id"] for s in specs] == ["an_khang_001_hcm", "an_khang_001_hni", "an_khang_001_dag"]
+    assert [s["skill_id"] for s in specs] == ["an_khang_001_hcm", "an_khang_001_hni", "an_khang_001_dag"]
     for s, ent in zip(specs, ["HCM", "HNI", "DAG"]):
         assert s["provenance"]["bound_entity"] == ent
         assert s["provenance"]["decomposed_from"] == "an_khang_001"
@@ -80,7 +80,7 @@ def test_not_applicable_passthrough(monkeypatch):
 
 
 def test_iteration_proposed():
-    """Wave 2: looping ONE agent over entities IS supported → proposed with an
+    """Wave 2: looping ONE worker over entities IS supported → proposed with an
     `iteration` block (the An Khang case is no longer a dead-end)."""
     instruction = "Cho An Khang lặp qua 3 entity HCM HNI DAG, mỗi entity một session, xuất 6 file."
     result = propose_spec_edit(SPEC, instruction, mock=True)
@@ -94,12 +94,12 @@ def test_iteration_proposed():
     assert it["bind_session_by"] == "entity"
     # Still valid + identity preserved + ops not duplicated.
     assert result["validation_errors"] == []
-    assert spec["agent_id"] == "an_khang_001"
+    assert spec["skill_id"] == "an_khang_001"
     assert len(spec["operations"]) == len(SPEC["operations"])
 
 
 def test_fail_closed_invalid_proposed_spec():
-    """A re-proposed spec that fails validate_agent_spec → status=error, no spec.
+    """A re-proposed spec that fails validate_skill_spec → status=error, no spec.
 
     Simplest trigger: the current spec's fetch op is missing recording_id, so the
     re-proposed (mission-changed) spec is structurally invalid and the authoritative
@@ -118,11 +118,11 @@ def test_fail_closed_invalid_proposed_spec():
 
 
 def test_identity_preserved_regardless_of_proposal():
-    """agent_id stays stable across the edit (R-05), even though mock can't re-key it."""
+    """skill_id stays stable across the edit (R-05), even though mock can't re-key it."""
     result = propose_spec_edit(SPEC, "Cập nhật mô tả nhiệm vụ chút.", mock=True)
 
     assert result["status"] == "proposed"
-    assert result["proposed_spec"]["agent_id"] == SPEC["agent_id"]
+    assert result["proposed_spec"]["skill_id"] == SPEC["skill_id"]
     # Version is server-owned — pinned to current here, bumped only at /approve.
     assert result["proposed_spec"]["version"] == SPEC["version"]
 
@@ -141,24 +141,24 @@ def test_provenance_lineage_fully_preserved():
     assert prov["confidence"] == 0.82
 
 
-def test_decompose_dedupes_and_disambiguates_agent_ids():
+def test_decompose_dedupes_and_disambiguates_worker_ids():
     """Two near-duplicate entity codes ('HCM-1' & 'HCM_1' both tokenize to 'hcm_1')
-    must still yield UNIQUE schema-valid agent_ids; exact duplicates collapse to one.
-    Guards the agent_id==node.id==card.id invariant against spec/graph desync."""
+    must still yield UNIQUE schema-valid worker_ids; exact duplicates collapse to one.
+    Guards the skill_id==node.id==card.id invariant against spec/graph desync."""
     from services.runtime.ai.spec_edit_proposer import _build_decomposed_specs
     specs, errors = _build_decomposed_specs(SPEC, ["HCM-1", "HCM_1", "HCM-1"])
     assert errors == []
-    ids = [s["agent_id"] for s in specs]
+    ids = [s["skill_id"] for s in specs]
     # "HCM-1" appears twice → collapses; "HCM-1" and "HCM_1" collide on token → suffixed.
     assert ids == ["an_khang_001_hcm_1", "an_khang_001_hcm_1_2"]
     assert len(ids) == len(set(ids))  # unique
-    # Each id is schema-valid (^[a-z][a-z0-9_]*$ enforced by validate_agent_spec passing).
+    # Each id is schema-valid (^[a-z][a-z0-9_]*$ enforced by validate_skill_spec passing).
     assert specs[0]["provenance"]["bound_entity"] == "HCM-1"
     assert specs[1]["provenance"]["bound_entity"] == "HCM_1"
 
 
 def test_decompose_drops_blank_entities():
-    """Blank/whitespace entities are dropped (no agent with an empty bound_entity)."""
+    """Blank/whitespace entities are dropped (no worker with an empty bound_entity)."""
     from services.runtime.ai.spec_edit_proposer import _build_decomposed_specs
     specs, errors = _build_decomposed_specs(SPEC, ["HCM", "  ", "HNI"])
     assert errors == []
@@ -200,7 +200,7 @@ def test_repair_still_invalid_fails_closed(monkeypatch):
 
 def _assert_strict_safe(tool: dict):
     """Anthropic rejects strict tools whose nested objects don't set
-    additionalProperties:false. We keep `revised_spec`/`agent_specs` loose, so the
+    additionalProperties:false. We keep `revised_spec`/`skill_specs` loose, so the
     tools must NOT enable strict (else the live API 400s → LLM_UNAVAILABLE)."""
     def _open_objects(node) -> bool:
         if isinstance(node, dict):
@@ -227,7 +227,7 @@ def test_resynthesize_enriches_skeleton_operations():
     """Open-Q1: 'sinh lại chi tiết operations' rebuilds a thin spec's ops into a detailed,
     described chain (identity preserved) so an already-built team can be upgraded in place."""
     skeleton = {
-        "agent_id": "agent_03_transform_cqt", "name": "An Minh", "archetype": "transform",
+        "skill_id": "worker_03_transform_cqt", "name": "An Minh", "skill_type": "transform",
         "version": 2, "mission": "Đọc CQT, làm sạch, lọc theo ký hiệu, chuẩn hóa.",
         "inputs": [{"name": "cqt", "type": "file[]", "source": "user"}],
         "outputs": [{"name": "cqt_clean", "type": "table"}],
@@ -243,7 +243,7 @@ def test_resynthesize_enriches_skeleton_operations():
     assert ops[0]["kind"] == "merge"                     # multi-file → leading merge
     assert ops[0]["params"]["expected_parts"] == 6
     assert all(o.get("description") for o in ops)        # every op described
-    assert result["proposed_spec"]["agent_id"] == "agent_03_transform_cqt"  # identity preserved
+    assert result["proposed_spec"]["skill_id"] == "worker_03_transform_cqt"  # identity preserved
 
 
 def test_resynth_hint_not_triggered_by_normal_edit():

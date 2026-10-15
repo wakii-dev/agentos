@@ -23,7 +23,7 @@ from .value_compute import (
     _to_float,
 )
 
-logger = logging.getLogger("agentops.runtime.metrics.value")
+logger = logging.getLogger("agentos.runtime.metrics.value")
 
 # DB-layer errors we tolerate when an optional table is absent (pre-migration).
 # Narrowed from a bare ``except Exception`` so genuine bugs still surface (§4.1).
@@ -178,7 +178,7 @@ class ValueMetricsService:
                         domain: str | None = None) -> AutomationRate:
         """automation_rate = auto_completed_steps / decision_steps.
 
-        decision_steps = approval|agent steps + any step with an escalate/deny
+        decision_steps = approval|worker steps + any step with an escalate/deny
         policy decision. auto_completed = completed with no approval raised and
         no escalate/deny. An approved approval step is NOT auto.
         """

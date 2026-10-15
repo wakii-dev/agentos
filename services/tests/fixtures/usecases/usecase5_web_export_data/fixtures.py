@@ -8,7 +8,7 @@ recording to pull the latest export, then cleans / enriches / reconciles / score
 it. This golden models that "recorded portal pull" as a deterministic fixture
 SNAPSHOT injected into the team's real ``fetch`` op (see ``_harness`` →
 ``mock_recording_fetch`` for why a fixture snapshot, not a live headless browser,
-is the reproducible choice for a unit golden). The agent_spec still declares a real
+is the reproducible choice for a unit golden). The skill_spec still declares a real
 ``fetch`` op, so the team graph + wiring are byte-identical to a live run — only
 the fetched bytes are stubbed.
 
@@ -50,7 +50,7 @@ from services.runtime.ai.builtin_usecase5_team import (
     USECASE5_EXPORT_RECORDS,
     USECASE5_PRIOR_SNAPSHOT_RECORDS,
 )
-from services.runtime.specs.run_agent_spec_exec import records_to_frame
+from services.runtime.specs.run_skill_spec_exec import records_to_frame
 
 
 def export_df() -> pd.DataFrame:

@@ -240,7 +240,7 @@ def _definition_ops(definition: Any) -> list[dict]:
     for step in definition.get("steps") or []:
         if not isinstance(step, dict):
             continue
-        spec = (step.get("config") or {}).get("agent_spec")
+        spec = (step.get("config") or {}).get("skill_spec")
         if not isinstance(spec, dict):
             continue
         for op in spec.get("operations") or []:

@@ -2,7 +2,7 @@
 retrieval + ACL/lifecycle + the ``knowledge.search`` tool + the ingest activity.
 
 Runs on the PG fidelity lane (``pg_conn``: cloned, fully-migrated DB) with the mock
-embedding backend (conftest sets ``AGENTOPS_EMBEDDING_BACKEND=mock``). Mock vectors
+embedding backend (conftest sets ``AGENTOS_EMBEDDING_BACKEND=mock``). Mock vectors
 are hash-noise, so the *vector* leg here only proves plumbing/ranking mechanics —
 the lexical assertions (R-05 "mã văn bản / số điều") are carried by the FTS leg,
 which is exactly the recall gap vector search has.
@@ -567,7 +567,7 @@ class TestKnowledgeSearchTool:
         jsonschema.validate(hits, OUTPUT_SCHEMA)
 
     def test_listed_on_the_rest_tool_catalog(self):
-        """R-11 acceptance: GET /v1/tools lists the tool."""
+        """R-11 acceptance: GET /tools lists the tool."""
         from fastapi.testclient import TestClient
 
         from services.api.app import app
@@ -578,7 +578,7 @@ class TestKnowledgeSearchTool:
         try:
             client = TestClient(app, raise_server_exceptions=False)
             headers = {"Authorization": f"Bearer {make_dev_token('builder.finance')}"}
-            resp = client.get("/v1/tools", headers=headers)
+            resp = client.get("/tools", headers=headers)
             assert resp.status_code == 200, resp.text
             tools = {t["name"]: t for t in resp.json()["tools"]}
             assert "knowledge.search" in tools

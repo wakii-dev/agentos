@@ -121,7 +121,7 @@ async def intake_dry_run(
         tenant_id, session_id, p, action="intake.dry_run", phase="intake",
         after_state={"ready": bool(data.get("ok")),
                      "overall_status": data.get("overall_status"),
-                     "agents": len(data.get("per_agent") or []),
+                     "skills": len(data.get("per_skill") or []),
                      "issues": len(data.get("issues") or []),
                      "golden": bool(golden), "golden_match_pct": golden.get("match_pct"),
                      "publish_gate_satisfied": gate_ok, "legacy_multipart": legacy_multipart,

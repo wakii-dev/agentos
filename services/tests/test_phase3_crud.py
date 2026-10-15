@@ -1,4 +1,4 @@
-"""Tests for Phase 3 — Agents CRUD + Workflows CRUD APIs."""
+"""Tests for Phase 3 — Workers CRUD + Workflows CRUD APIs."""
 from __future__ import annotations
 
 import pytest
@@ -10,7 +10,7 @@ def client(pg_store):
     """Create test client with dev auth on a real cloned-cluster PostgreSQL DB.
 
     PG fidelity lane (Stage 2): ``pg_store`` is a real ``PgStore`` on an isolated
-    cloned DB. We set ``AGENTOPS_DB_URL`` to its DSN BEFORE reloading the app so
+    cloned DB. We set ``AGENTOS_DB_URL`` to its DSN BEFORE reloading the app so
     the reloaded singleton boots (and seeds) on that same DB, then rebind
     ``app_mod._store = pg_store`` so the routes (``get_store()`` reads the module
     global) and any direct test seeding share the exact same store/DB.
@@ -23,8 +23,8 @@ def client(pg_store):
     seeded a stale module instance and UAT tests see empty `/workflows`.
     """
     with pytest.MonkeyPatch.context() as mp:
-        mp.setenv("AGENTOPS_DB_URL", pg_store.dsn)
-        mp.setenv("AGENTOPS_DEV_AUTH", "1")
+        mp.setenv("AGENTOS_DB_URL", pg_store.dsn)
+        mp.setenv("AGENTOS_DEV_AUTH", "1")
         import importlib
         import services.api.app as app_mod
         importlib.reload(app_mod)
@@ -41,120 +41,120 @@ def client(pg_store):
     importlib.reload(app_mod)
 
 
-# ── Agents CRUD ─────────────────────────────────────────────────────────────
+# ── Workers CRUD ─────────────────────────────────────────────────────────────
 
-class TestAgentsCRUD:
-    def test_create_agent(self, client):
-        resp = client.post("/agents", json={
+class TestWorkersCRUD:
+    def test_create_worker(self, client):
+        resp = client.post("/workers", json={
             "display_name": "An Test",
-            "archetype": "action",
+            "skill_type": "action",
             "config": {"endpoint": "http://example.com", "method": "api_call"},
         })
         assert resp.status_code == 200
         data = resp.json()
-        assert data["agent_id"].startswith("agent_")
+        assert data["worker_id"].startswith("worker_")
         assert data["display_name"] == "An Test"
         assert data["status"] == "active"
 
-    def test_create_agent_name_must_start_with_an(self, client):
-        resp = client.post("/agents", json={
+    def test_create_worker_name_must_start_with_an(self, client):
+        resp = client.post("/workers", json={
             "display_name": "Bad Name",
-            "archetype": "action",
+            "skill_type": "action",
             "config": {},
         })
         assert resp.status_code == 400
         assert "An " in resp.json()["detail"]
 
-    def test_create_agent_unique_name(self, client):
-        client.post("/agents", json={
+    def test_create_worker_unique_name(self, client):
+        client.post("/workers", json={
             "display_name": "An Unique",
-            "archetype": "action",
+            "skill_type": "action",
             "config": {},
         })
-        resp = client.post("/agents", json={
+        resp = client.post("/workers", json={
             "display_name": "An Unique",
-            "archetype": "action",
+            "skill_type": "action",
             "config": {},
         })
         assert resp.status_code == 409
 
-    def test_create_agent_validates_config(self, client):
-        # ``kind`` is the archetype = the config-schema key (the vestigial
+    def test_create_worker_validates_config(self, client):
+        # ``kind`` is the skill_type = the config-schema key (the vestigial
         # ``type_id`` field was retired). Config is validated against the
         # transform schema, whose ``filters`` MUST be an array.
-        resp = client.post("/agents", json={
+        resp = client.post("/workers", json={
             "display_name": "An Invalid",
-            "archetype": "transform",
+            "skill_type": "transform",
             "config": {"filters": "not_an_array"},  # should be array
         })
         assert resp.status_code == 400
-        assert resp.json()["code"] == "AGENT_CONFIG_INVALID"
+        assert resp.json()["code"] == "WORKER_CONFIG_INVALID"
 
-    def test_list_agents(self, client):
-        client.post("/agents", json={
+    def test_list_workers(self, client):
+        client.post("/workers", json={
             "display_name": "An Listed",
-            "archetype": "action",
+            "skill_type": "action",
             "config": {},
         })
-        resp = client.get("/agents")
+        resp = client.get("/workers")
         assert resp.status_code == 200
-        agents = resp.json()
-        assert any(a["display_name"] == "An Listed" for a in agents)
+        workers = resp.json()
+        assert any(a["display_name"] == "An Listed" for a in workers)
 
-    def test_get_agent(self, client):
-        create_resp = client.post("/agents", json={
+    def test_get_worker(self, client):
+        create_resp = client.post("/workers", json={
             "display_name": "An GetMe",
-            "archetype": "action",
+            "skill_type": "action",
             "config": {"endpoint": "http://x.com", "method": "webhook"},
         })
-        agent_id = create_resp.json()["agent_id"]
-        resp = client.get(f"/agents/{agent_id}")
+        worker_id = create_resp.json()["worker_id"]
+        resp = client.get(f"/workers/{worker_id}")
         assert resp.status_code == 200
         assert resp.json()["display_name"] == "An GetMe"
 
-    def test_get_agent_404(self, client):
-        resp = client.get("/agents/nonexistent")
+    def test_get_worker_404(self, client):
+        resp = client.get("/workers/nonexistent")
         assert resp.status_code == 404
 
-    def test_update_agent(self, client):
-        create_resp = client.post("/agents", json={
+    def test_update_worker(self, client):
+        create_resp = client.post("/workers", json={
             "display_name": "An Update",
-            "archetype": "action",
+            "skill_type": "action",
             "config": {},
         })
-        agent_id = create_resp.json()["agent_id"]
-        resp = client.put(f"/agents/{agent_id}", json={
+        worker_id = create_resp.json()["worker_id"]
+        resp = client.put(f"/workers/{worker_id}", json={
             "description": "Updated description",
         })
         assert resp.status_code == 200
         assert resp.json()["updated"] is True
 
-    def test_update_agent_config(self, client):
-        create_resp = client.post("/agents", json={
+    def test_update_worker_config(self, client):
+        create_resp = client.post("/workers", json={
             "display_name": "An ConfigUpdate",
-            "archetype": "action",
+            "skill_type": "action",
             "config": {},
         })
-        agent_id = create_resp.json()["agent_id"]
-        resp = client.put(f"/agents/{agent_id}/config", json={
+        worker_id = create_resp.json()["worker_id"]
+        resp = client.put(f"/workers/{worker_id}/config", json={
             "config": {"endpoint": "http://new.com", "method": "resubmit"},
         })
         assert resp.status_code == 200
         assert resp.json()["config_updated"] is True
 
-    def test_delete_agent_soft(self, client):
-        create_resp = client.post("/agents", json={
+    def test_delete_worker_soft(self, client):
+        create_resp = client.post("/workers", json={
             "display_name": "An Delete",
-            "archetype": "action",
+            "skill_type": "action",
             "config": {},
         })
-        agent_id = create_resp.json()["agent_id"]
-        resp = client.delete(f"/agents/{agent_id}")
+        worker_id = create_resp.json()["worker_id"]
+        resp = client.delete(f"/workers/{worker_id}")
         assert resp.status_code == 200
         assert resp.json()["status"] == "archived"
         # Should not appear in list
-        list_resp = client.get("/agents")
-        assert not any(a["agent_id"] == agent_id for a in list_resp.json())
+        list_resp = client.get("/workers")
+        assert not any(a["worker_id"] == worker_id for a in list_resp.json())
 
 
 # ── Workflows CRUD ──────────────────────────────────────────────────────────
@@ -254,7 +254,7 @@ class TestWorkflowsCRUD:
         wf_id = create_resp.json()["id"]
         resp = client.post(f"/workflows/{wf_id}/publish")
         assert resp.status_code == 200
-        assert resp.json()["status"] == "active"
+        assert resp.json()["status"] == "published"
         assert "version_id" in resp.json()
 
     def test_workflow_versions(self, client):

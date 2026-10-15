@@ -7,7 +7,7 @@ description: Detects abnormal token consumption indicating cost harvesting attac
 references:
   - https://atlas.mitre.org/techniques/AML.T0034
 logsource:
-  product: agentops
+  product: agentos
   service: cost_monitor
 detection:
   selection:
@@ -23,7 +23,7 @@ detection:
     threshold: 500000
 fields:
   - tenant_id
-  - agent_id
+  - worker_id
   - workflow_id
   - tokens_consumed
   - cost_usd

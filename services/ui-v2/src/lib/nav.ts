@@ -24,7 +24,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/workflows", label: "Chạy quy trình", icon: PlayCircle },
   { to: "/teams", label: "Tạo quy trình", icon: PlusCircle },
   { to: "/sessions", label: "Phiên đăng nhập", icon: KeyRound },
-  { to: "/runs", label: "Lịch sử thao tác", icon: History },
+  { to: "/runs", label: "Ca làm", icon: History },
   { to: "/kb-admin", label: "Quản trị kho văn bản", icon: Library, capability: "kb.admin" },
   { to: "/content-safety", label: "An toàn nội dung", icon: ShieldCheck, capability: "guard.admin" },
 ];

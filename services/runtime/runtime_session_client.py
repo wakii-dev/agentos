@@ -1,14 +1,14 @@
 """Runtime-side client for reading bound sessions via the authenticated API.
 
-The agent runtime (workers) no longer reads the session vault directly — it
-authenticates as the per-chain ``agentops-runtime-<chain>`` Keycloak service
+The worker runtime (workers) no longer reads the session vault directly — it
+authenticates as the per-chain ``agentos-runtime-<chain>`` Keycloak service
 principal (Stage 3I) and calls the API's ``/runtime/sessions/{key}/storage-state``
 endpoint (Stage 3A). This keeps a single audited access path and lets the API
-enforce BOTH the agent↔session binding AND tenant scope (the token's ``chain``
+enforce BOTH the worker↔session binding AND tenant scope (the token's ``chain``
 claim must match the session's tenant).
 
 Config from env:
-  - AGENTOPS_API_INTERNAL_URL   (default: http://agentops-api.ho-agentops.svc.cluster.local:8000)
+  - AGENTOS_API_INTERNAL_URL   (default: http://agentos-api.ho-agentos.svc.cluster.local:8000)
   - (+ Keycloak client-credentials env consumed by KeycloakServiceClient)
 """
 from __future__ import annotations
@@ -37,11 +37,11 @@ def _api_base() -> str:
     return get_api_internal_url().rstrip("/")
 
 
-def fetch_session(session_key: str, agent_id: str, chain: str | None = None) -> dict:
-    """Fetch a bound session for ``agent_id`` via the runtime endpoint.
+def fetch_session(session_key: str, worker_id: str, chain: str | None = None) -> dict:
+    """Fetch a bound session for ``worker_id`` via the runtime endpoint.
 
     ``chain`` (Stage 3I): the run's tenant — selects the per-chain runtime client
-    (``agentops-runtime-<chain>``) so the token carries a verifiable ``chain``
+    (``agentos-runtime-<chain>``) so the token carries a verifiable ``chain``
     claim and the API enforces tenant on the read. The API rejects a chain-less
     runtime token, so callers must pass the run's chain.
 
@@ -58,7 +58,7 @@ def fetch_session(session_key: str, agent_id: str, chain: str | None = None) -> 
     """
     url = f"{_api_base()}/runtime/sessions/{session_key}/storage-state"
     headers = get_runtime_keycloak_client(chain).auth_header()
-    resp = httpx.post(url, headers=headers, json={"agent_id": agent_id}, timeout=15.0)
+    resp = httpx.post(url, headers=headers, json={"worker_id": worker_id}, timeout=15.0)
     if resp.status_code == 200:
         return resp.json()
     # Map error bodies; do NOT log token/cookies.
@@ -71,5 +71,5 @@ def fetch_session(session_key: str, agent_id: str, chain: str | None = None) -> 
             code = detail
     except Exception:
         pass
-    logger.warning("runtime session fetch failed: %s %s (agent=%s)", resp.status_code, code, agent_id)
+    logger.warning("runtime session fetch failed: %s %s (worker=%s)", resp.status_code, code, worker_id)
     raise RuntimeSessionError(resp.status_code, code)

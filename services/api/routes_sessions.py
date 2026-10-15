@@ -10,7 +10,7 @@ Split siblings (MR394 package 2A.1 — code-health 400-LOC route guardrail; no
 semantic change, identical paths/dependencies/envelopes):
   • ``routes_sessions_probe``    — POST /sessions/{id}/probe
   • ``routes_sessions_bindings`` — transfer-ownership · service-authorize (POST+DELETE)
-                                   · bind-agent · PATCH rename · inherit-from
+                                   · bind-worker · PATCH rename · inherit-from
   • ``routes_sessions_ws``       — WS /sessions/{id}/browser
   • ``_sessions_helpers``        — TTL / bound-workflow / default-name helpers
   • ``routes_tasks`` · ``routes_portal_catalog`` — earlier splits (human tasks, portals)
@@ -51,7 +51,7 @@ from ._sessions_helpers import (  # noqa: F401 — stable public import surface
     _session_ttl_seconds,
 )
 
-logger = logging.getLogger("agentops.api.routes_sessions")
+logger = logging.getLogger("agentos.api.routes_sessions")
 
 router = APIRouter(tags=["sessions"])
 
@@ -298,10 +298,10 @@ async def list_sessions(
             s["created_at"] = datetime.fromtimestamp(s["created_at"], tz=_tz).strftime("%Y-%m-%d %H:%M")
         if exp:
             s["expires_at"] = datetime.fromtimestamp(exp, tz=_tz).strftime("%Y-%m-%d %H:%M")
-        # R-10: surface bound agents so the UI can show session reuse.
+        # R-10: surface bound workers so the UI can show session reuse.
         skey = s.get("key") or s.get("session_id")
         if skey:
-            s["bound_agents"] = vault.bound_agents(skey)
+            s["bound_workers"] = vault.bound_workers(skey)
             # T6/R-05: workflow-level binding display (published scope, tenant-scoped).
             s["bound_workflows"] = _bound_workflows(_get_store(), skey, tid)
             s["bound_workflow_count"] = len(s["bound_workflows"])
@@ -340,8 +340,8 @@ async def get_session(
     meta["key"] = session_id
     meta["ttl_remaining"] = max(0, int(exp - now)) if exp else None
     meta["status"] = "revoked" if meta.get("revoked") else ("expired" if (exp and now > exp) else meta.get("status", "active"))
-    # R-10: surface which agents this session is bound to (runtime reuse).
-    meta["bound_agents"] = vault.bound_agents(session_id)
+    # R-10: surface which workers this session is bound to (runtime reuse).
+    meta["bound_workers"] = vault.bound_workers(session_id)
     # T6/R-05: workflow-level binding display (published scope, tenant-scoped).
     meta["bound_workflows"] = _bound_workflows(_get_store(), session_id, tid)
     meta["bound_workflow_count"] = len(meta["bound_workflows"])

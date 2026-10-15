@@ -1,7 +1,7 @@
 """T7 tests for spec session-death-reason-remediation.
 
 Covers:
-  - BE: dead_sessions[] shape in the SESSION_EXPIRED 409 (reason+name+owner+bound_agents)
+  - BE: dead_sessions[] shape in the SESSION_EXPIRED 409 (reason+name+owner+bound_workers)
     for mixed revoked/expired/missing sessions.
   - BE: alert_sessions_dead wording per reason (no blanket "hết hạn").
   - BE: AppException extensions serialized into the response body.
@@ -25,13 +25,13 @@ class _FakeVault:
     def _read_meta(self, key, *, tenant_id=None):
         return self._metas.get(key)
 
-    def bound_agents(self, key: str) -> list[str]:
+    def bound_workers(self, key: str) -> list[str]:
         return self._bindings.get(key, [])
 
 
 def test_dead_sessions_shape_mixed_reasons():
     """Given a check_liveness result with mixed reasons, the enrichment logic
-    produces the correct dead_sessions[] shape with name + bound_agents."""
+    produces the correct dead_sessions[] shape with name + bound_workers."""
     from services.runtime.session_preflight import check_liveness
 
     now = time.time()
@@ -52,8 +52,8 @@ def test_dead_sessions_shape_mixed_reasons():
             },
         },
         bindings={
-            "sess_expired": ["agent_cqt"],
-            "sess_revoked": ["agent_bi", "agent_einvoice"],
+            "sess_expired": ["worker_cqt"],
+            "sess_revoked": ["worker_bi", "worker_einvoice"],
             # sess_missing has no bindings (vault returns [])
             "sess_unknown": [],
         },
@@ -85,7 +85,7 @@ def test_dead_sessions_shape_mixed_reasons():
         except Exception:
             pass
         try:
-            _bound = vault.bound_agents(key)
+            _bound = vault.bound_workers(key)
         except Exception:
             pass
         dead_sessions.append({
@@ -93,7 +93,7 @@ def test_dead_sessions_shape_mixed_reasons():
             "name": _name,
             "reason": reason,
             "owner": owner,
-            "bound_agents": _bound,
+            "bound_workers": _bound,
         })
 
     ds_map = {ds["session_key"]: ds for ds in dead_sessions}
@@ -102,22 +102,22 @@ def test_dead_sessions_shape_mixed_reasons():
     assert ds_map["sess_expired"]["reason"] == "expired"
     assert ds_map["sess_expired"]["name"] == "CQT HNI"
     assert ds_map["sess_expired"]["owner"] == "alice"
-    assert ds_map["sess_expired"]["bound_agents"] == ["agent_cqt"]
+    assert ds_map["sess_expired"]["bound_workers"] == ["worker_cqt"]
 
     assert ds_map["sess_revoked"]["reason"] == "revoked"
     assert ds_map["sess_revoked"]["name"] == "BI Report"
     assert ds_map["sess_revoked"]["owner"] == "bob"
-    assert set(ds_map["sess_revoked"]["bound_agents"]) == {"agent_bi", "agent_einvoice"}
+    assert set(ds_map["sess_revoked"]["bound_workers"]) == {"worker_bi", "worker_einvoice"}
 
     assert ds_map["sess_missing"]["reason"] == "missing"
     assert ds_map["sess_missing"]["name"] is None
     assert ds_map["sess_missing"]["owner"] is None
-    assert ds_map["sess_missing"]["bound_agents"] == []
+    assert ds_map["sess_missing"]["bound_workers"] == []
 
     assert ds_map["sess_unknown"]["reason"] == "unknown"
     assert ds_map["sess_unknown"]["name"] is None
     assert ds_map["sess_unknown"]["owner"] == "charlie"
-    assert ds_map["sess_unknown"]["bound_agents"] == []
+    assert ds_map["sess_unknown"]["bound_workers"] == []
 
 
 # ── alert_sessions_dead wording per reason ────────────────────────────────────

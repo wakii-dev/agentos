@@ -23,14 +23,14 @@ from services.runtime.ai.spec_workflow import build_workflow_definition
 from services.runtime.dsl import parse_workflow
 
 
-def _spec(agent_id: str, *, inputs=None, outputs=None) -> dict:
-    """A minimal, schema-valid agent_spec (mirrors test_spec_workflow fixtures)."""
+def _spec(skill_id: str, *, inputs=None, outputs=None) -> dict:
+    """A minimal, schema-valid skill_spec (mirrors test_spec_workflow fixtures)."""
     return {
-        "agent_id": agent_id,
-        "name": agent_id.replace("_", " ").title(),
-        "archetype": "transform",
+        "skill_id": skill_id,
+        "name": skill_id.replace("_", " ").title(),
+        "skill_type": "transform",
         "inputs": inputs if inputs is not None else [],
-        "outputs": outputs if outputs is not None else [{"name": f"{agent_id}_out", "type": "table"}],
+        "outputs": outputs if outputs is not None else [{"name": f"{skill_id}_out", "type": "table"}],
         "operations": [],
         "acceptance_criteria": [],
         "code_gen": {"escape_hatch": False, "custom_python": None},
@@ -212,7 +212,7 @@ class TestCycleRejected:
 
         class _FakeSessionStore:
             def get(self, _sid):
-                return {"analysis": {"domain_detected": "finance"}, "agent_specs": specs}
+                return {"analysis": {"domain_detected": "finance"}, "skill_specs": specs}
 
         with patch.object(activate_flow, "parse_schedule",
                           return_value={"ok": True, "cron": "0 9 * * *", "timezone": "Asia/Ho_Chi_Minh"}), \
@@ -240,11 +240,11 @@ class TestWorkerConcurrencyConfig:
     def test_defaults_from_settings(self, monkeypatch):
         # Clear any env override so the Settings/_Fallback default is returned.
         for var in (
-            "AGENTOPS_WORKER_MAX_CONCURRENT_ACTIVITIES",
-            "AGENTOPS_WORKER_MAX_CONCURRENT_WORKFLOW_TASKS",
-            "AGENTOPS_WORKER_FETCH_QUEUE_ENABLED",
-            "AGENTOPS_WORKER_FETCH_TASK_QUEUE",
-            "AGENTOPS_WORKER_FETCH_MAX_CONCURRENT_ACTIVITIES",
+            "AGENTOS_WORKER_MAX_CONCURRENT_ACTIVITIES",
+            "AGENTOS_WORKER_MAX_CONCURRENT_WORKFLOW_TASKS",
+            "AGENTOS_WORKER_FETCH_QUEUE_ENABLED",
+            "AGENTOS_WORKER_FETCH_TASK_QUEUE",
+            "AGENTOS_WORKER_FETCH_MAX_CONCURRENT_ACTIVITIES",
         ):
             monkeypatch.delenv(var, raising=False)
         from services.api import config
@@ -252,17 +252,17 @@ class TestWorkerConcurrencyConfig:
         assert config.get_worker_max_concurrent_activities() == 20
         assert config.get_worker_max_concurrent_workflow_tasks() == 50
         assert config.get_worker_fetch_queue_enabled() is False
-        assert config.get_worker_fetch_task_queue() == "agentops-fetch"
+        assert config.get_worker_fetch_task_queue() == "agentos-fetch"
         assert config.get_worker_fetch_max_concurrent_activities() == 10
 
     def test_env_override_is_read_dynamically(self, monkeypatch):
         from services.api import config
 
-        monkeypatch.setenv("AGENTOPS_WORKER_MAX_CONCURRENT_ACTIVITIES", "7")
-        monkeypatch.setenv("AGENTOPS_WORKER_MAX_CONCURRENT_WORKFLOW_TASKS", "13")
-        monkeypatch.setenv("AGENTOPS_WORKER_FETCH_QUEUE_ENABLED", "true")
-        monkeypatch.setenv("AGENTOPS_WORKER_FETCH_TASK_QUEUE", "my-fetch-q")
-        monkeypatch.setenv("AGENTOPS_WORKER_FETCH_MAX_CONCURRENT_ACTIVITIES", "3")
+        monkeypatch.setenv("AGENTOS_WORKER_MAX_CONCURRENT_ACTIVITIES", "7")
+        monkeypatch.setenv("AGENTOS_WORKER_MAX_CONCURRENT_WORKFLOW_TASKS", "13")
+        monkeypatch.setenv("AGENTOS_WORKER_FETCH_QUEUE_ENABLED", "true")
+        monkeypatch.setenv("AGENTOS_WORKER_FETCH_TASK_QUEUE", "my-fetch-q")
+        monkeypatch.setenv("AGENTOS_WORKER_FETCH_MAX_CONCURRENT_ACTIVITIES", "3")
 
         assert config.get_worker_max_concurrent_activities() == 7
         assert config.get_worker_max_concurrent_workflow_tasks() == 13
@@ -273,5 +273,5 @@ class TestWorkerConcurrencyConfig:
     def test_invalid_int_env_falls_back_to_default(self, monkeypatch):
         from services.api import config
 
-        monkeypatch.setenv("AGENTOPS_WORKER_MAX_CONCURRENT_ACTIVITIES", "not-an-int")
+        monkeypatch.setenv("AGENTOS_WORKER_MAX_CONCURRENT_ACTIVITIES", "not-an-int")
         assert config.get_worker_max_concurrent_activities() == 20

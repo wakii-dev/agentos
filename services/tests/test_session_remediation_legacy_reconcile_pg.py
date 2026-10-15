@@ -124,7 +124,7 @@ def test_preexisting_expired_full_snapshot_runs_gets_applies_and_replays_once(
     assert target_counts(normalize_targets(restored["binding_targets"])) == {
         "recordings": 1,
         "workflow_bindings": 2,
-        "agent_bindings": 1,
+        "worker_bindings": 1,
     }
 
     dead = make_outcome(
@@ -154,11 +154,11 @@ def test_preexisting_expired_full_snapshot_runs_gets_applies_and_replays_once(
     assert applied.json()["data"]["updated"] == {
         "recordings": 1,
         "workflow_bindings": 2,
-        "agent_bindings": 1,
+        "worker_bindings": 1,
     }
     assert sql(
         pg_store,
-        "SELECT count(*) AS n FROM agent_recordings WHERE id = %s AND session_ref = %s",
+        "SELECT count(*) AS n FROM skill_recordings WHERE id = %s AND session_ref = %s",
         (ids["recording_id"], destination),
     )[0]["n"] == 1
     assert sql(
@@ -168,9 +168,9 @@ def test_preexisting_expired_full_snapshot_runs_gets_applies_and_replays_once(
     )[0]["n"] == 2
     direct = sql(
         pg_store,
-        "SELECT service_eligible, authorized_by, bound_by FROM session_agent_binding "
-        "WHERE session_key = %s AND agent_id = %s",
-        (destination, ids["direct_agent"]),
+        "SELECT service_eligible, authorized_by, bound_by FROM session_worker_binding "
+        "WHERE session_key = %s AND worker_id = %s",
+        (destination, ids["direct_worker"]),
     )
     assert len(direct) == 1
     assert (direct[0]["service_eligible"], direct[0]["authorized_by"], direct[0]["bound_by"]) == (

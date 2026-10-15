@@ -44,10 +44,10 @@ from . import kb_derive as _kb_derive  # noqa: F401,E402
 # declarative connector, then report. The ingest itself reuses KbIngestWorkflow.
 from . import kb_sync as _kb_sync  # noqa: F401,E402
 
-# Register the dataset_sink archetype next to its activities (same feature). Kept out
-# of agent_types/__init__ so that file stays within its code-health size ceiling.
-from ..agent_types import register_archetype as _register_archetype, DelegationLevel as _DelegationLevel  # noqa: E402
-from ..agent_types.dataset_sink_archetype import register_dataset_sink as _register_dataset_sink  # noqa: E402
-_register_dataset_sink(_register_archetype, _DelegationLevel.L3)
-from ..agent_types.dataset_source_archetype import register_dataset_source as _register_dataset_source  # noqa: E402
-_register_dataset_source(_register_archetype, _DelegationLevel.L3)
+# Register the dataset_sink skill_type next to its activities (same feature). Kept out
+# of skill_types/__init__ so that file stays within its code-health size ceiling.
+from ..skill_types import register_skill_type as _register_skill_type, DelegationLevel as _DelegationLevel  # noqa: E402
+from ..skill_types.dataset_sink_skill_type import register_dataset_sink as _register_dataset_sink  # noqa: E402
+_register_dataset_sink(_register_skill_type, _DelegationLevel.L3)
+from ..skill_types.dataset_source_skill_type import register_dataset_source as _register_dataset_source  # noqa: E402
+_register_dataset_source(_register_skill_type, _DelegationLevel.L3)

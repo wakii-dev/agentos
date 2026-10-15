@@ -18,7 +18,7 @@ from typing import Callable
 
 def declared_session_keys(required_sessions: list[dict] | None) -> set[str]:
     """The set of session identities the team has DECLARED / BOUND. A session is matched
-    by its ``recording_id`` (primary) or, absent one, its ``agent_id``."""
+    by its ``recording_id`` (primary) or, absent one, its ``skill_id``."""
     keys: set[str] = set()
     for s in required_sessions or []:
         if not isinstance(s, dict):
@@ -26,9 +26,9 @@ def declared_session_keys(required_sessions: list[dict] | None) -> set[str]:
         rid = s.get("recording_id")
         if rid:
             keys.add(f"rec:{rid}")
-        aid = s.get("agent_id")
+        aid = s.get("skill_id")
         if aid:
-            keys.add(f"agent:{aid}")
+            keys.add(f"skill:{aid}")
     return keys
 
 
@@ -63,12 +63,12 @@ def session_issues(
             # gate owns this, not the session-declaration gate.
             continue
         rid = sess.get("recording_id")
-        aid = sess.get("agent_id")
+        aid = sess.get("skill_id")
         rid_key = f"rec:{rid}" if rid else None
-        aid_key = f"agent:{aid}" if aid else None
+        aid_key = f"skill:{aid}" if aid else None
         if (rid_key and rid_key in declared) or (aid_key and aid_key in declared):
             continue
-        where = f"agent:{aid}" if aid else "definition"
+        where = f"skill:{aid}" if aid else "definition"
         issues.append(make_issue(
             code, where,
             f"recording-fetch (recording_id={rid!r}) needs a bound login session, but "

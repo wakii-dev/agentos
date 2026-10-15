@@ -94,7 +94,7 @@ class BottleneckService:
             self._store, tenant_id=tenant_id, window=window, domain=domain)
 
         gates = aggregate_gates(gate_samples, sla_ms=self._pending_sla_ms)
-        agents = aggregate_escalations(esc_rows)
+        workers = aggregate_escalations(esc_rows)
         steps = aggregate_retries(attempt_rows)
         handoffs = aggregate_handoffs(handoff_rows)
 
@@ -103,13 +103,13 @@ class BottleneckService:
         blocked = aggregate_blocked(blocked_rows)
         steps = self._merge_blocked(steps, blocked)
 
-        return [*gates, *agents, *steps, *handoffs]
+        return [*gates, *workers, *steps, *handoffs]
 
     @staticmethod
     def _merge_blocked(steps: list[BottleneckRow], blocked: dict[str, dict]) -> list[BottleneckRow]:
         """Attach blast radius to the step row sharing the origin step_id.
 
-        A retry row's ``ref`` is ``"<agent>::<step_id>"``; we match on the trailing
+        A retry row's ``ref`` is ``"<worker>::<step_id>"``; we match on the trailing
         ``step_id``. Origins with no retry row get a standalone ``step`` row so the
         blast-radius signal is never dropped (R-04).
         """

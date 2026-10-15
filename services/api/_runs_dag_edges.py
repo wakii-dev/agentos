@@ -1,12 +1,12 @@
 """DAG edge builders — split out of _runs_helpers.py (TD-0058, P2).
 
-VERBATIM extraction of the handoff / control edge builders for the agent-work
+VERBATIM extraction of the handoff / control edge builders for the worker-work
 graph. Re-exported from ``_runs_helpers`` so existing imports keep working.
 """
 from __future__ import annotations
 
 
-def _build_handoff_only_edges(task_order, handoff_rows, node_by_agent, existing=None):
+def _build_handoff_only_edges(task_order, handoff_rows, node_by_worker, existing=None):
     """Build ONLY the handoff + cross-domain edges (no sequential control chain).
 
     Used by the definition-derived path, whose control edges already come from
@@ -19,8 +19,8 @@ def _build_handoff_only_edges(task_order, handoff_rows, node_by_agent, existing=
     task_set = set(task_order)
     for r in handoff_rows:
         rd = dict(r)
-        f_ref = rd.get("from_agent_id") or ""
-        t_ref = rd.get("to_agent_id") or ""
+        f_ref = rd.get("from_worker_id") or ""
+        t_ref = rd.get("to_worker_id") or ""
         if not f_ref or not t_ref:
             continue
         if rd.get("cross_domain"):
@@ -32,8 +32,8 @@ def _build_handoff_only_edges(task_order, handoff_rows, node_by_agent, existing=
                         "from_domain": rd.get("from_domain"), "to_domain": rd.get("to_domain"),
                     })
             continue
-        from_tasks = node_by_agent.get(f_ref, [])
-        to_tasks = node_by_agent.get(t_ref, [])
+        from_tasks = node_by_worker.get(f_ref, [])
+        to_tasks = node_by_worker.get(t_ref, [])
         if from_tasks and to_tasks:
             ft, tt = from_tasks[-1], to_tasks[0]
             if not any(e["from"] == ft and e["to"] == tt for e in edges):
@@ -41,15 +41,15 @@ def _build_handoff_only_edges(task_order, handoff_rows, node_by_agent, existing=
     return edges
 
 
-def _build_edges(task_order, handoff_rows, node_by_agent):
+def _build_edges(task_order, handoff_rows, node_by_worker):
     """Build edges: sequential control flow + handoff + cross-domain edges.
 
     Three edge ``type`` values:
       * ``control`` — sequential next-step flow;
-      * ``handoff`` — single-domain agent→agent handoff (linked via node_by_agent);
+      * ``handoff`` — single-domain worker→worker handoff (linked via node_by_worker);
       * ``cross_domain_handoff`` — boundary hop. The cross-domain orchestrator
-        records ``from_agent_id``/``to_agent_id`` as the *node/step ids* directly
-        (not agent ids), so these link straight onto ``task_order``.
+        records ``from_worker_id``/``to_worker_id`` as the *node/step ids* directly
+        (not worker ids), so these link straight onto ``task_order``.
     """
     edges = []
     task_set = set(task_order)
@@ -57,8 +57,8 @@ def _build_edges(task_order, handoff_rows, node_by_agent):
         edges.append({"from": task_order[i - 1], "to": task_order[i], "type": "control"})
     for r in handoff_rows:
         rd = dict(r)
-        f_ref = rd.get("from_agent_id") or ""
-        t_ref = rd.get("to_agent_id") or ""
+        f_ref = rd.get("from_worker_id") or ""
+        t_ref = rd.get("to_worker_id") or ""
         if not f_ref or not t_ref:
             continue
         if rd.get("cross_domain"):
@@ -71,8 +71,8 @@ def _build_edges(task_order, handoff_rows, node_by_agent):
                         "from_domain": rd.get("from_domain"), "to_domain": rd.get("to_domain"),
                     })
             continue
-        from_tasks = node_by_agent.get(f_ref, [])
-        to_tasks = node_by_agent.get(t_ref, [])
+        from_tasks = node_by_worker.get(f_ref, [])
+        to_tasks = node_by_worker.get(t_ref, [])
         if from_tasks and to_tasks:
             ft, tt = from_tasks[-1], to_tasks[0]
             if not any(e["from"] == ft and e["to"] == tt for e in edges):

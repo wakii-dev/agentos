@@ -3,7 +3,7 @@
 No Postgres, no Redis server: the in-process path uses the module's own threading
 registry; the cross-process path uses a thread-safe in-proc ``FakeRedis`` injected
 as the ``redis=`` argument (the ``SET NX`` lock + result-key handoff work across
-threads in one process). Roles are asserted via the ``agentops_singleflight_total``
+threads in one process). Roles are asserted via the ``agentos_singleflight_total``
 counter (the same ``._value.get()`` delta pattern ``test_guard_engine`` uses).
 """
 from __future__ import annotations

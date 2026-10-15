@@ -9,8 +9,8 @@ the KEY-NAMING convention + a thin put/load wrapper; the workflow spec carries o
 returned ``secret_ref`` (the vault key), NEVER the raw secret.
 
 Key convention: ``api_cred:{tenant_id}:{op_ref}:{kind}`` (tenant-scoped so chains never
-collide; the vault's own tenant gate + agent-binding are second/third lines of defence).
-``op_ref`` identifies the fetch op the credential belongs to (e.g. ``{agent_id}.{op_id}``).
+collide; the vault's own tenant gate + worker-binding are second/third lines of defence).
+``op_ref`` identifies the fetch op the credential belongs to (e.g. ``{worker_id}.{op_id}``).
 """
 from __future__ import annotations
 
@@ -22,10 +22,10 @@ _SECRET_KINDS = ("token", "basic_password", "client_secret", "login_password")
 _ACCESS_CACHE_KIND = "access_token"
 
 
-def op_ref(agent_id: str, op_id: str) -> str:
+def op_ref(worker_id: str, op_id: str) -> str:
     """The canonical ``op_ref`` for an API credential's vault key — ONE definition shared by
     the route (store) and the runtime (load), so the key convention never drifts."""
-    return f"{agent_id}.{op_id}"
+    return f"{worker_id}.{op_id}"
 
 
 def api_secret_key(tenant_id: str, op_ref: str, kind: str) -> str:
@@ -38,10 +38,10 @@ def api_secret_key(tenant_id: str, op_ref: str, kind: str) -> str:
 
 def put_api_secret(
     vault: Any, *, tenant_id: str, op_ref: str, kind: str, secret: str,
-    agent_id: str | None = None, actor: str | None = None,
+    worker_id: str | None = None, actor: str | None = None,
 ) -> str:
     """Encrypt + store a long-lived API secret via the vault; return its ``secret_ref``
-    (the vault key). Binds the fetch agent to the key (when ``agent_id`` given) so the
+    (the vault key). Binds the fetch worker to the key (when ``worker_id`` given) so the
     SAME service-caller access-control that guards browser sessions guards this secret.
     Empty secrets are rejected so a blank never masquerades as "configured"."""
     if kind not in _SECRET_KINDS:
@@ -50,8 +50,8 @@ def put_api_secret(
         raise ValueError("api secret must be a non-empty string")
     key = api_secret_key(tenant_id, op_ref, kind)
     vault.put(key, secret.encode("utf-8"), actor=actor, source_system="api", tenant_id=tenant_id)
-    if agent_id:
-        vault.bind_agent(key, agent_id, bound_by=actor)
+    if worker_id:
+        vault.bind_worker(key, worker_id, bound_by=actor)
     return key
 
 
@@ -59,9 +59,9 @@ def load_api_secret(
     vault: Any, *, tenant_id: str, op_ref: str, kind: str, **access: Any,
 ) -> str | None:
     """Read + decrypt a long-lived API secret, or ``None`` if no row exists. An
-    access-control denial (wrong tenant / agent not bound / not owner) PROPAGATES —
+    access-control denial (wrong tenant / worker not bound / not owner) PROPAGATES —
     only the missing-row case returns ``None`` (mirrors ``social token_vault.load_token``).
-    Pass the SessionVault access kwargs (``caller_kind``, ``caller_agent_id``, ``actor``,
+    Pass the SessionVault access kwargs (``caller_kind``, ``caller_worker_id``, ``actor``,
     ``roles``, ``is_admin``)."""
     key = api_secret_key(tenant_id, op_ref, kind)
     blob = vault.get(key, tenant_id=tenant_id, **access)
@@ -80,7 +80,7 @@ def _cache_kind(variant: str) -> str:
 
 def cache_access_token(
     vault: Any, *, tenant_id: str, op_ref: str, token: str, ttl_seconds: int,
-    agent_id: str | None = None, actor: str | None = None, variant: str = "",
+    worker_id: str | None = None, actor: str | None = None, variant: str = "",
 ) -> str:
     """Cache a minted short-lived token (OAuth2 / login_exchange) with a TTL so repeated
     runs reuse it until it expires. Keyed by the config ``variant`` so a re-config re-mints."""
@@ -91,8 +91,8 @@ def cache_access_token(
         key, token.encode("utf-8"), actor=actor, source_system="api",
         tenant_id=tenant_id, ttl_seconds=max(1, int(ttl_seconds)),
     )
-    if agent_id:
-        vault.bind_agent(key, agent_id, bound_by=actor)
+    if worker_id:
+        vault.bind_worker(key, worker_id, bound_by=actor)
     return key
 
 

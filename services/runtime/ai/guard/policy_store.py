@@ -32,7 +32,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-logger = logging.getLogger("agentops.runtime.ai.guard.policy_store")
+logger = logging.getLogger("agentos.runtime.ai.guard.policy_store")
 
 #: sot_cache namespace. A short TTL backstop keeps a stale/pre-seed value from
 #: lingering; correctness on an admin edit comes from the explicit invalidate.

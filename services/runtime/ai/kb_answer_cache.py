@@ -44,7 +44,7 @@ from . import kb_persona
 from . import kb_scope as scope_mod
 from .singleflight import singleflight
 
-logger = logging.getLogger("agentops.runtime.ai.kb_answer_cache")
+logger = logging.getLogger("agentos.runtime.ai.kb_answer_cache")
 
 #: :class:`ComposeOutcome` kinds — the four terminal shapes T2 compose can take.
 ANSWERED = "answered"

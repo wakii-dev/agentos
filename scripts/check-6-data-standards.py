@@ -40,7 +40,7 @@ STANDARD_NAMES = [
 ]
 
 DOMAIN_DIR = Path("services/domain")
-LINEAGE_ENABLED = os.environ.get("AGENTOPS_LINEAGE_ENABLED", "0") == "1"
+LINEAGE_ENABLED = os.environ.get("AGENTOS_LINEAGE_ENABLED", "0") == "1"  # guardrail-ignore: standalone operator CLI, runs outside the app (no Settings import) — TD-0366
 
 
 def load_yaml(path: Path) -> dict:
@@ -180,7 +180,7 @@ def print_summary(results: list[dict], json_only: bool) -> None:
     if LINEAGE_ENABLED:
         print("  [OpenLineage integration: ENABLED]")
     else:
-        print("  [OpenLineage integration: disabled (AGENTOPS_LINEAGE_ENABLED=0)]")
+        print("  [OpenLineage integration: disabled (AGENTOS_LINEAGE_ENABLED=0)]")
     print(f"{'='*60}\n")
 
 

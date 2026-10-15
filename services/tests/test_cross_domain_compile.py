@@ -2,15 +2,15 @@
 
 ``compile_cross_domain_to_workflow`` turns a v2 cross-domain workflow into a standard
 runnable ``WorkflowDefinition`` so the EXISTING single-domain engine (RunWorkflow +
-run_agent_spec + the governed-approval activity) executes it — no parallel engine, no
+run_skill_spec + the governed-approval activity) executes it — no parallel engine, no
 fabricated rows. Proves:
 
   (a) a 2-domain (tax × bank) workflow compiles to a definition whose steps are
-      agent_spec / approval / noop with the correct depends_on, an injected
+      skill_spec / approval / noop with the correct depends_on, an injected
       governed-approval at the boundary, and ONLY EXECUTABLE_STEP_TYPES;
-  (c) a functional capability that resolves NO agent → typed refusal (no fabricated
+  (c) a functional capability that resolves NO skill → typed refusal (no fabricated
       success);
-  + the synthesized agent_spec is a REAL, validatable executable spec (not theater).
+  + the synthesized skill_spec is a REAL, validatable executable spec (not theater).
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ import asyncio
 
 import pytest
 
-from services.runtime.agents.bootstrap_enterprise import bootstrap_enterprise_registry
+from services.runtime.workers.bootstrap_enterprise import bootstrap_enterprise_registry
 from services.runtime.cross_domain.compile import (
     CrossDomainCompileError,
     compile_cross_domain_to_workflow,
@@ -79,13 +79,13 @@ def test_compile_maps_nodes_to_executable_steps(registry):
     assert all(s["type"] in EXECUTABLE_STEP_TYPES for s in defn["steps"]), \
         {s["id"]: s["type"] for s in defn["steps"]}
 
-    # The two functional nodes compiled to ai_generated (carrying a real agent_spec)
+    # The two functional nodes compiled to ai_generated (carrying a real skill_spec)
     # under their resolved persona ids; the aggregate to a noop.
     tax_id = "reconcile_bi_cqt_v1"   # An Hoa (finance tax persona)
     bank_id = "reconcile_bank_txn_v1"  # An Binh (bank persona)
     assert steps[tax_id]["type"] == "ai_generated"
     assert steps[bank_id]["type"] == "ai_generated"
-    assert steps[tax_id]["config"]["agent_spec"]["operations"], "carries a runnable spec"
+    assert steps[tax_id]["config"]["skill_spec"]["operations"], "carries a runnable spec"
     assert steps["aggregate_step"]["type"] == "noop"
 
     # A governed-approval gate was INJECTED on the domain boundary tax → bank, with
@@ -144,36 +144,39 @@ def test_compile_no_boundary_gate_when_no_cross_domain_edge(registry):
                    for s in defn["steps"])
 
 
-def test_synth_agent_spec_is_real_and_executes(registry):
-    """The synthesized executable spec is a REAL agent-fidelity spec that runs through
+def test_synth_skill_spec_is_real_and_executes(registry):
+    """The synthesized executable spec is a REAL skill-fidelity spec that runs through
     the interpreter and produces a real output — not a fabricated success."""
     from services.runtime.specs.interpreter import Interpreter
-    from services.runtime.specs.validator import validate_agent_spec
-    from services.runtime.specs.run_agent_spec_exec import records_to_frame
+    from services.runtime.specs.validator import validate_skill_spec
+    from services.runtime.specs.run_skill_spec_exec import records_to_frame
 
     defn = compile_cross_domain_to_workflow(_tax_bank_workflow(), registry=registry)
     seeds = defn["_cross_domain_seed_inputs"]
-    spec = next(s["config"]["agent_spec"] for s in defn["steps"]
+    spec = next(s["config"]["skill_spec"] for s in defn["steps"]
                 if s["id"] == "reconcile_bank_txn_v1")
-    assert validate_agent_spec(spec).ok, "synth spec must validate"
+    assert validate_skill_spec(spec).ok, "synth spec must validate"
 
     # Feed the per-step const seed (as the interpreter would after table coercion).
     input_name = spec["inputs"][0]["name"]
     seed_records = seeds[input_name]
-    result = asyncio.run(Interpreter().run_agent_spec(
+    result = asyncio.run(Interpreter().run_skill_spec(
         spec, {input_name: records_to_frame(seed_records)}))
     frame = result.outputs["cross_domain_result"]
     assert len(frame) == 1
     rec = frame.to_dict("records")[0]
     assert rec["domain"] == "bank_reconciliation"
     assert rec["capability"] == "reconcile.bank_txn"
-    assert rec["agent_id"] == "reconcile_bank_txn_v1"
+    # The const-context seed carries the PERSONA (roster identity) alongside the
+    # domain + capability — ``cross_domain/compile._seed_const_input`` emits
+    # ``worker_id``; the node id lives in ``skill_id`` on the spec, not in the frame.
+    assert rec["worker_id"] == "reconcile_bank_txn_v1"
     assert rec["executed"] is True  # the op genuinely ran
 
 
-# ── (c) typed refusal: a capability with no agent ────────────────────────────
+# ── (c) typed refusal: a capability with no skill ────────────────────────────
 
-def test_capability_with_no_agent_refuses(registry):
+def test_capability_with_no_skill_refuses(registry):
     wf = _tax_bank_workflow()
     wf["nodes"][0]["data"]["capability"] = "reconcile.no_such_capability"
     with pytest.raises(CrossDomainCompileError) as ei:
@@ -184,7 +187,7 @@ def test_capability_with_no_agent_refuses(registry):
 def test_two_nodes_sharing_one_persona_refuses(registry):
     """Two functional nodes that resolve the SAME persona collide on the spec id —
     refused as a TYPED compile error (not a raw 500), since each node must map to its
-    own agent."""
+    own skill."""
     wf = _tax_bank_workflow()
     # Both functional nodes now declare the SAME capability → same persona.
     wf["nodes"][1]["data"]["capability"] = "reconcile.bi_cqt"

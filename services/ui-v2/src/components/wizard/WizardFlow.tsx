@@ -142,7 +142,7 @@ export function WizardFlow({
   if (teaching) {
     return (
       <RecordingStudio
-        agentId={teaching.sourceKey}
+        skillId={teaching.sourceKey}
         teamSessionId={sessionId}
         onStopped={(rid) => {
           setRecordings((rs) => rs.map((r) => (r.sourceKey === teaching.sourceKey ? { ...r, recordingId: rid } : r)));

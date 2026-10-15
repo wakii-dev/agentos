@@ -64,7 +64,7 @@ class FakeAdminClient:
         self._add_user(
             username=ADMIN_USERNAME, email="admin@local", name="Platform Admin",
             chain="long_chau",
-            roles=["platform.admin", "default-roles-ho-agentops", "offline_access"])
+            roles=["platform.admin", "default-roles-ho-agentos", "offline_access"])
         # A fptshop user with an app-role + system roles.
         self._add_user(
             username="finance.lead", email="lead@local", name="Finance Lead",
@@ -333,7 +333,7 @@ def test_set_enabled_requires_admin(fake, admin_client):
 
 def test_503_when_admin_client_unavailable(monkeypatch, admin_client):
     def _raise():
-        raise RuntimeError("AGENTOPS_KEYCLOAK_ADMIN_CLIENT_SECRET is not set")
+        raise RuntimeError("AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET is not set")
     monkeypatch.setattr(kc_mod, "get_keycloak_admin_client", _raise)
     resp = admin_client.get("/admin/users", headers=_headers(ADMIN_USERNAME))
     assert resp.status_code == 503

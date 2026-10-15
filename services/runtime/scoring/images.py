@@ -18,7 +18,7 @@ Design choices (kept deliberately small + robust):
     * Only ``type == "image"`` blobs contribute a url; only ``http``/``https``
       urls are kept (a ``data:``/``file:``/relative url is skipped — the fetch
       layer additionally SSRF-guards the host).
-    * The result is capped at ``max_images`` (config ``AGENTOPS_SCORING_MAX_IMAGES``,
+    * The result is capped at ``max_images`` (config ``AGENTOS_SCORING_MAX_IMAGES``,
       default 6) so a pathological transcript can't fan out into hundreds of image
       fetches; order is first-seen (transcript order), duplicates removed.
 """

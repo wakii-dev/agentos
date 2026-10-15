@@ -3,20 +3,20 @@ reconciliation use-case CLASS (rules.md §3).
 
 This test runs the SAME generic pipeline the product runs — with NO per-case
 branch — through the deterministic mock path (teams-wizard-coherence P2b: the classic
-lane is UNIFIED onto the ONE op→agent composer):
+lane is UNIFIED onto the ONE op→skill composer):
 
     analysis  →  team_compose.compose_team_from_analysis
-                 (ingest → buildable canonical op-chain → op-derived, role-named agents
+                 (ingest → buildable canonical op-chain → op-derived, role-named skills
                   via resolve_persona + graph + flat specs, GATED by build_workflow_definition)
               →  spec_workflow.build_workflow_definition  (rebuilt here for assertions)
 
-It proves the generic tier auto-builds a multi-agent PERSONA team (each agent = one
-archetype = one job, wired into a DAG) for a multi-source reconciliation description,
+It proves the generic tier auto-builds a multi-skill PERSONA team (each skill = one
+skill_type = one job, wired into a DAG) for a multi-source reconciliation description,
 and that the SAME flow works for a SECOND, unrelated reconciliation UC (e-wallet) —
 i.e. there is no CQT hardcode. CQT FAF001 (10108/1) is used ONLY as a fixture here.
 
 It also DOCUMENTS the gaps the generic scaffold leaves for the user to fill via the
-per-agent Đặc tả form (by design — the auto-proposal is a starting point, not the
+per-skill Đặc tả form (by design — the auto-proposal is a starting point, not the
 final answer; the golden-gate is the correctness chokepoint):
   - GAP-2 (reconcile op): the synthesized reconcile is a STARTING-POINT scaffold.
     Stage 2 derives a plausible join key + compare column from the mission/BR text
@@ -28,13 +28,13 @@ final answer; the golden-gate is the correctness chokepoint):
     then dry-run → golden-gate. Stage 3 ensures every synthesized op-kind is editable there.
 
 These assertions are the Stage 1 EXIT GATE: generic flow → ≥4-persona team, valid
-archetypes ∈ the 13-type taxonomy, a connected graph, and a runnable definition.
+skill_types ∈ the 13-type taxonomy, a connected graph, and a runnable definition.
 """
 from __future__ import annotations
 
 import pytest
 
-from services.runtime.agent_types import list_archetypes
+from services.runtime.skill_types import list_skill_types
 from services.runtime.ai.team_compose import compose_team_from_analysis
 from services.runtime.ai.spec_workflow import build_workflow_definition
 
@@ -83,29 +83,29 @@ EWALLET_ANALYSIS = {
     "summary": "Đối soát sao kê ví điện tử với sổ cái kế toán.",
 }
 
-_VALID_ARCHETYPES = {t["type_id"] for t in list_archetypes()}
+_VALID_SKILL_TYPES = {t["type_id"] for t in list_skill_types()}
 
 
 def _build_full(analysis: dict) -> tuple[dict, dict, list[dict], dict]:
-    """Run the UNIFIED op→agent composer end-to-end (mock) and return
-    (team_proposal, graph, agent_specs, definition).
+    """Run the UNIFIED op→skill composer end-to-end (mock) and return
+    (team_proposal, graph, skill_specs, definition).
 
     teams-wizard-coherence P2b: the generic auto-build is now ONE call —
     ``compose_team_from_analysis`` ingests the analysis → a buildable canonical op-chain →
-    op-derived, role-named agents (resolve_persona) + graph + flat specs, GATED internally
+    op-derived, role-named skills (resolve_persona) + graph + flat specs, GATED internally
     by ``build_workflow_definition``. We rebuild the definition here for the assertions
-    (the gate nodes — approval/notify — are spec-less noop steps; the data agents are
+    (the gate nodes — approval/notify — are spec-less noop steps; the data skills are
     spec-backed). This is the SAME composer ``POST /propose`` runs (no per-case branch)."""
     res = compose_team_from_analysis(analysis, tenant_id="t_test", name="Generic reconcile (test)")
     assert res["ok"] is True, res.get("issues")
     data = res["data"]
     team = {
-        "agents": data["agents"],
+        "skills": data["skills"],
         "new_types_needed": data["new_types_needed"],
         "orchestration": {"edges": data["current_graph"]["edges"], "parallel_groups": []},
     }
     graph = data["current_graph"]
-    specs = data["agent_specs"]
+    specs = data["skill_specs"]
     definition = build_workflow_definition(
         graph, specs, workflow_id="wf_generic_recon_test", name="Generic reconcile (test)",
         domain=analysis.get("domain_detected", ""),
@@ -114,34 +114,34 @@ def _build_full(analysis: dict) -> tuple[dict, dict, list[dict], dict]:
 
 
 @pytest.mark.parametrize("analysis,label", [(CQT_ANALYSIS, "cqt"), (EWALLET_ANALYSIS, "ewallet")])
-def test_generic_flow_builds_multi_agent_reconciliation_team(analysis, label):
+def test_generic_flow_builds_multi_skill_reconciliation_team(analysis, label):
     """The generic pipeline (no per-case branch) builds a ≥4-persona team with valid
-    archetypes and a connected DAG — for BOTH reconciliation UCs (no CQT hardcode)."""
+    skill_types and a connected DAG — for BOTH reconciliation UCs (no CQT hardcode)."""
     team, graph, specs, definition = _build_full(analysis)
-    agents = team["agents"]
+    skills = team["skills"]
 
-    # ≥4 personas, each = one archetype = one job, each named "An …".
-    assert len(agents) >= 4, f"[{label}] expected ≥4 personas, got {len(agents)}"
-    for a in agents:
+    # ≥4 personas, each = one skill_type = one job, each named "An …".
+    assert len(skills) >= 4, f"[{label}] expected ≥4 personas, got {len(skills)}"
+    for a in skills:
         assert a["name"].startswith("An "), f"[{label}] persona name not 'An …': {a['name']}"
-        assert a["archetype"] in _VALID_ARCHETYPES, \
-            f"[{label}] archetype {a['archetype']!r} not in the 13-type taxonomy"
+        assert a["skill_type"] in _VALID_SKILL_TYPES, \
+            f"[{label}] skill_type {a['skill_type']!r} not in the 13-type taxonomy"
 
     # The reconciliation shape: at least one fetch (a source reader), exactly the
     # reconcile persona, and a report persona — matching the builtin_usecase*_team shape.
-    kinds = [a["archetype"] for a in agents]
+    kinds = [a["skill_type"] for a in skills]
     assert kinds.count("reconcile") >= 1, f"[{label}] no reconcile persona: {kinds}"
     assert "fetch" in kinds, f"[{label}] no fetch persona: {kinds}"
     assert "report" in kinds, f"[{label}] no report persona: {kinds}"
 
     # The reconcile persona compares TWO distinct sources (the two it was bound to).
-    recon = next(a for a in agents if a["archetype"] == "reconcile")
+    recon = next(a for a in skills if a["skill_type"] == "reconcile")
     assert len(recon.get("sources") or []) >= 2, \
         f"[{label}] reconcile persona must bind two sources, got {recon.get('sources')}"
 
     # Graph is a connected DAG: every edge endpoint is a real node; no orphan nodes.
     node_ids = {n["id"] for n in graph["nodes"]}
-    assert len(node_ids) == len(agents)
+    assert len(node_ids) == len(skills)
     for e in graph["edges"]:
         assert e["source"] in node_ids and e["target"] in node_ids, f"[{label}] dangling edge {e}"
     touched = {e["source"] for e in graph["edges"]} | {e["target"] for e in graph["edges"]}
@@ -149,12 +149,12 @@ def test_generic_flow_builds_multi_agent_reconciliation_team(analysis, label):
 
     # teams-wizard-coherence P6a: the reconcile's display NAME is a deterministic PERSONAL
     # name (NOT the role title "An Đối Soát", NOT a random LLM name); its ROLE survives on
-    # archetype == 'reconcile' (the Tổ bridge). Its op still carries lineage provenance
+    # skill_type == 'reconcile' (the Tổ bridge). Its op still carries lineage provenance
     # entry_mode='analysis' (the classic ingestion lane).
     assert recon["name"].startswith("An ") and recon["name"] != "An Đối Soát", \
         f"[{label}] reconcile not personal-named: {recon['name']}"
-    assert recon["archetype"] == "reconcile", f"[{label}] reconcile Tổ changed: {recon['archetype']}"
-    recon_spec = next(s for s in specs if s["archetype"] == "reconcile")
+    assert recon["skill_type"] == "reconcile", f"[{label}] reconcile Tổ changed: {recon['skill_type']}"
+    recon_spec = next(s for s in specs if s["skill_type"] == "reconcile")
     recon_op = recon_spec["operations"][0]
     assert recon_op.get("provenance", {}).get("entry_mode") == "analysis", \
         f"[{label}] reconcile op missing analysis provenance: {recon_op.get('provenance')}"
@@ -171,18 +171,18 @@ def test_generic_flow_compiles_runnable_definition(analysis, label):
     steps = definition.get("steps") or definition.get("nodes") or []
     assert steps, f"[{label}] definition has no steps"
 
-    # Data-processing agents (NOT approval/notify gates) each get an agent_spec with ops.
-    from services.runtime.ai.spec_generator import _NON_OP_ARCHETYPES
-    data_agents = [a for a in team["agents"] if a["archetype"] not in _NON_OP_ARCHETYPES]
-    assert specs, f"[{label}] no agent_specs produced for {len(data_agents)} data agents"
-    assert len(specs) <= len(data_agents), \
-        f"[{label}] more specs ({len(specs)}) than data agents ({len(data_agents)})"
+    # Data-processing skills (NOT approval/notify gates) each get a skill_spec with ops.
+    from services.runtime.ai.spec_generator import _NON_OP_SKILL_TYPES
+    data_skills = [a for a in team["skills"] if a["skill_type"] not in _NON_OP_SKILL_TYPES]
+    assert specs, f"[{label}] no skill_specs produced for {len(data_skills)} data skills"
+    assert len(specs) <= len(data_skills), \
+        f"[{label}] more specs ({len(specs)}) than data skills ({len(data_skills)})"
     # The fetch + transform + reconcile + report core personas must each be specced.
-    spec_archetypes = {s["archetype"] for s in specs}
+    spec_skill_types = {s["skill_type"] for s in specs}
     for core in ("fetch", "reconcile", "report"):
-        assert core in spec_archetypes, f"[{label}] core persona {core!r} not specced: {spec_archetypes}"
+        assert core in spec_skill_types, f"[{label}] core persona {core!r} not specced: {spec_skill_types}"
     for s in specs:
-        assert s.get("operations"), f"[{label}] spec {s.get('agent_id')} has no operations"
+        assert s.get("operations"), f"[{label}] spec {s.get('skill_id')} has no operations"
 
 
 def test_reconcile_op_is_editable_placeholder_scaffold():
@@ -191,7 +191,7 @@ def test_reconcile_op_is_editable_placeholder_scaffold():
     key/compare_fields are generic defaults (not a hardcoded CQT MAP). This asserts the
     scaffold is present + valid + two-sided, NOT that it already equals the golden."""
     team, graph, specs, definition = _build_full(CQT_ANALYSIS)
-    recon_spec = next(s for s in specs if s["archetype"] == "reconcile")
+    recon_spec = next(s for s in specs if s["skill_type"] == "reconcile")
     recon_ops = [o for o in recon_spec["operations"] if o["kind"] == "reconcile"]
     assert recon_ops, "reconcile spec must carry a reconcile op"
     p = recon_ops[0]["params"]

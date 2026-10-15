@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://ho-agentops.fpt/templates/_schema/policy-dsl.v1.json",
+  "$id": "https://ho-agentos.fpt/templates/_schema/policy-dsl.v1.json",
   "title": "AgentOps Policy DSL v1",
   "description": "Declarative policy spec evaluated by the runtime PolicyEngine (Phase 4C, T8). A policy declares a name, version, a boolean `when` condition, and an effect (allow | deny | require_human). The evaluator returns the effect with the matched rules and an evaluation trace.",
   "type": "object",

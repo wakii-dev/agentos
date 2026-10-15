@@ -2,7 +2,7 @@
 
 Identity lives in Keycloak (there is no DB ``users`` table), so this router talks
 to the Keycloak Admin REST API through ``KeycloakAdminClient`` (confidential
-service-account ``agentops-admin``). It powers the ``/admin/users`` page: list
+service-account ``agentos-admin``). It powers the ``/admin/users`` page: list
 users + their app-roles/tenant, create a user, reconcile multi-role mappings, and
 enable/disable (soft-delete) a user.
 

@@ -18,9 +18,9 @@ from fastapi.testclient import TestClient
 @pytest.fixture(autouse=True)
 def _env_setup(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_MOCK", "1")
-    monkeypatch.setenv("AGENTOPS_DEV_AUTH", "1")
+    monkeypatch.setenv("AGENTOS_DEV_AUTH", "1")
     monkeypatch.setenv("TEAMS_UPLOAD_DIR", str(tmp_path / "uploads"))
-    monkeypatch.setenv("AGENT_TYPE_PROPOSALS_PATH", str(tmp_path / "proposals.json"))
+    monkeypatch.setenv("SKILL_TYPE_PROPOSALS_PATH", str(tmp_path / "proposals.json"))
 
 
 @pytest.fixture
@@ -61,7 +61,7 @@ def flag_on(monkeypatch):
 def _new_session(client: TestClient, headers: dict) -> str:
     """Create a team session and return its session_id."""
     resp = client.post(
-        "/v1/teams/from-requirement",
+        "/teams/from-requirement",
         data={"description": "Test delete sample file", "name": "Delete test"},
         headers=headers,
     )
@@ -115,7 +115,7 @@ def _delete_sample(
     if filename:
         params["filename"] = filename
     resp = client.delete(
-        f"/v1/teams/{session_id}/intake/sample-columns",
+        f"/teams/{session_id}/intake/sample-columns",
         params=params,
         headers=headers,
     )
@@ -166,7 +166,7 @@ class TestDeleteSampleFileRemovesLastFile:
         assert result["slot"] is None  # slot removed
 
         # Verify via GET /intake that the slot is really gone
-        resp = client.get(f"/v1/teams/{sid}/intake", headers=auth_headers)
+        resp = client.get(f"/teams/{sid}/intake", headers=auth_headers)
         assert resp.status_code == 200
         data = resp.json()["data"]
         sample_cols = data.get("sample_columns") or {}

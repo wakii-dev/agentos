@@ -52,7 +52,7 @@ from . import kb_scope as scope_mod
 from .injection_defense import defended_prompt
 from .llm_service import LLMService
 
-logger = logging.getLogger("agentops.runtime.ai.kb_rewrite")
+logger = logging.getLogger("agentos.runtime.ai.kb_rewrite")
 
 #: Feature key for ``ai_invocations`` / cost attribution — separate from
 #: ``kb_answer`` so the rewrite's share of KB spend is measurable on its own.
@@ -129,18 +129,18 @@ _GATE_DEICTIC = re.compile(
     r"tuong tu|cung vay|cung the|no|ho|chung)\b")
 
 REWRITE_LATENCY = Histogram(
-    "agentops_kb_rewrite_seconds",
+    "agentos_kb_rewrite_seconds",
     "Latency of the KB follow-up rewrite stage, by outcome",
     ["outcome"],
     buckets=[0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10],
 )
 REWRITE_TOTAL = Counter(
-    "agentops_kb_rewrite_total",
+    "agentos_kb_rewrite_total",
     "KB follow-up rewrite stage outcomes",
     ["outcome"],
 )
 REWRITE_ERRORS = Counter(
-    "agentops_kb_rewrite_errors_total",
+    "agentos_kb_rewrite_errors_total",
     "Errors raised while rewriting a KB follow-up, by exception class",
     ["code"],
 )

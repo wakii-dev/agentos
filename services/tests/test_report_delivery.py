@@ -17,7 +17,7 @@ from services.runtime.report_delivery import (
     supported_formats,
 )
 from services.runtime.specs.expr_engine import ExprEngine
-from services.runtime.specs.run_agent_spec_exec import _materialize_report_artifacts
+from services.runtime.specs.run_skill_spec_exec import _materialize_report_artifacts
 
 
 def _run(params: dict, data):
@@ -227,10 +227,10 @@ def test_bundle_materializer_uploads_downloads_and_keeps_inline_in_public_output
 
     store = Store()
     written = _materialize_report_artifacts(
-        {"report": artifact}, run_id="run-1", step_id="agent-1", store=store
+        {"report": artifact}, run_id="run-1", step_id="skill-1", store=store
     )
     assert written == ["result.txt"]
-    assert uploaded[0][1] == "runs/run-1/agent-1/result.txt"
+    assert uploaded[0][1] == "runs/run-1/skill-1/result.txt"
     assert store.items[0][1]["content_type"] == "text/plain; charset=utf-8"
     assert artifact.public_dict()["text"].startswith("Dữ liệu xác định được")
 
@@ -296,7 +296,7 @@ def test_attachment_materializer_registers_existing_object_by_reference(monkeypa
         lambda *_args, **_kwargs: pytest.fail("attachment must not be uploaded"),
     )
     written = _materialize_report_artifacts(
-        {"report": artifact}, run_id="run-1", step_id="agent-1", store=store
+        {"report": artifact}, run_id="run-1", step_id="skill-1", store=store
     )
     assert written == ["meeting.mp3"]
     assert store.items == [(('run-1', 'meeting.mp3', 'tenants/t1/runs/source/voice.mp3'), {
@@ -316,5 +316,5 @@ def test_attachment_materializer_rejects_mismatched_artifact_reference():
 
     with pytest.raises(ValueError, match="does not match"):
         _materialize_report_artifacts(
-            {"report": artifact}, run_id="run-1", step_id="agent-1", store=Store()
+            {"report": artifact}, run_id="run-1", step_id="skill-1", store=Store()
         )

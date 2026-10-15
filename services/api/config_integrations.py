@@ -24,44 +24,44 @@ import os
 
 
 def get_bi_base_url(default: str = "https://bi.fptshop.com.vn") -> str:
-    """BI portal base URL (``AGENTOPS_BI_BASE_URL``)."""
-    return os.environ.get("AGENTOPS_BI_BASE_URL", default)
+    """BI portal base URL (``AGENTOS_BI_BASE_URL``)."""
+    return os.environ.get("AGENTOS_BI_BASE_URL", default)
 
 
 def get_bi_report_path(default: str = "/MIS/FAF/FAF001.aspx") -> str:
-    """BI FAF report path (``AGENTOPS_BI_REPORT_PATH``)."""
-    return os.environ.get("AGENTOPS_BI_REPORT_PATH", default)
+    """BI FAF report path (``AGENTOS_BI_REPORT_PATH``)."""
+    return os.environ.get("AGENTOS_BI_REPORT_PATH", default)
 
 
 def get_bi_export_timeout_ms(default: int = 3600000) -> int:
-    """BI export wait ceiling in ms (``AGENTOPS_BI_EXPORT_TIMEOUT_MS``)."""
-    return int(os.environ.get("AGENTOPS_BI_EXPORT_TIMEOUT_MS", str(default)))
+    """BI export wait ceiling in ms (``AGENTOS_BI_EXPORT_TIMEOUT_MS``)."""
+    return int(os.environ.get("AGENTOS_BI_EXPORT_TIMEOUT_MS", str(default)))
 
 
 def get_fptshop_bi_url(
     default: str = "https://bi.fptshop.com.vn/MIS/FAF/FAF001.aspx",
 ) -> str:
-    """FPTShop BI report URL (``AGENTOPS_FPTSHOP_BI_URL``)."""
-    return os.environ.get("AGENTOPS_FPTSHOP_BI_URL", default)
+    """FPTShop BI report URL (``AGENTOS_FPTSHOP_BI_URL``)."""
+    return os.environ.get("AGENTOS_FPTSHOP_BI_URL", default)
 
 
 def get_longchau_bi_url(
     default: str = "https://bi.longchau.com.vn/MIS/FAF/FAF001.aspx",
 ) -> str:
-    """Long Châu BI report URL (``AGENTOPS_LONGCHAU_BI_URL``)."""
-    return os.environ.get("AGENTOPS_LONGCHAU_BI_URL", default)
+    """Long Châu BI report URL (``AGENTOS_LONGCHAU_BI_URL``)."""
+    return os.environ.get("AGENTOS_LONGCHAU_BI_URL", default)
 
 
 def get_cqt_base_url(default: str = "https://hoadondientu.gdt.gov.vn") -> str:
-    """Tax authority (CQT) portal base URL (``AGENTOPS_CQT_BASE_URL``). NOTE: the
+    """Tax authority (CQT) portal base URL (``AGENTOS_CQT_BASE_URL``). NOTE: the
     chain configs historically defaulted with a trailing slash — they pass their
     own ``default`` so this accessor preserves each caller's exact prior literal."""
-    return os.environ.get("AGENTOPS_CQT_BASE_URL", default)
+    return os.environ.get("AGENTOS_CQT_BASE_URL", default)
 
 
 def get_einvoice_portal_origin(default: str = "https://einvoice-app.frt.vn") -> str:
-    """E-invoice portal origin (``AGENTOPS_EINVOICE_PORTAL_ORIGIN``)."""
-    return os.environ.get("AGENTOPS_EINVOICE_PORTAL_ORIGIN", default)
+    """E-invoice portal origin (``AGENTOS_EINVOICE_PORTAL_ORIGIN``)."""
+    return os.environ.get("AGENTOS_EINVOICE_PORTAL_ORIGIN", default)
 
 
 # ── Per-tenant integration URLs (sot-closeout A1, §3 Part A) ─────────────────

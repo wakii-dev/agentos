@@ -1,11 +1,11 @@
-"""Materialize report outputs emitted by generated-agent specifications."""
+"""Materialize report outputs emitted by generated-skill specifications."""
 from __future__ import annotations
 
 import logging
 from pathlib import Path
 from typing import Any
 
-logger = logging.getLogger("agentops.specs.run_agent_spec_exec")
+logger = logging.getLogger("agentos.specs.run_skill_spec_exec")
 
 
 def materialize_report_artifacts(

@@ -76,9 +76,9 @@ def quota_message(where: str) -> str:
     return (f"HTTP 429 at {where}: the shared quota (R-8) throttled the check, so "
             f"any number measured now would come from a truncated sample. Re-run "
             f"with a quota-exempt user, raise the limit for the run "
-            f"(AGENTOPS_QUOTA_USER_RPM, default 20/min per user; "
-            f"AGENTOPS_QUOTA_TENANT_RPM, default 3000/min), or set "
-            f"AGENTOPS_QUOTA_ENABLED=0. This check never retries.")
+            f"(AGENTOS_QUOTA_USER_RPM, default 20/min per user; "
+            f"AGENTOS_QUOTA_TENANT_RPM, default 3000/min), or set "
+            f"AGENTOS_QUOTA_ENABLED=0. This check never retries.")
 
 
 class QuotaRejected(RuntimeError):

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://ho-agentops/dsl/v2.json",
+  "$id": "https://ho-agentos/dsl/v2.json",
   "title": "AgentOps Workflow DSL v2",
   "description": "Extends v1 with cross-domain orchestration: domains array, cross_domain_aggregate step type, entity-resolution hints. Backwards-compatible: workflows declaring version 1 still parse via v1 schema.",
   "type": "object",

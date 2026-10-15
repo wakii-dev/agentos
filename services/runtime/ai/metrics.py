@@ -48,7 +48,7 @@ LLM_LEFTOVER_BLOCKED = Counter(
 # ``stage`` ∈ content_json (parsed from the message content) | retry (one
 # schema-in-prompt retry) | failed (both exhausted → caller keeps None).
 STRUCTURED_OUTPUT_FALLBACK = Counter(
-    "agentops_llm_structured_output_fallback_total",
+    "agentos_llm_structured_output_fallback_total",
     "Forced-tool structured-output recoveries on openai_compat, by stage (TD-0310)",
     ["feature", "stage"],
 )
@@ -57,23 +57,23 @@ STRUCTURED_OUTPUT_FALLBACK = Counter(
 # Every guard decision (input + output) is counted so the admin dashboard can
 # show block rates by surface/category and so an error spike pages. Label
 # cardinality is bounded BY CONSTRUCTION: ``surface`` ∈ the fixed set of
-# conversational surfaces (kb | teams_chat | chat_agent | …), ``direction`` ∈
+# conversational surfaces (kb | teams_chat | chat_worker | …), ``direction`` ∈
 # {input, output}, ``category`` ∈ the 9 policy groups (+ none), ``action`` ∈
 # {allow, block, escalate}, ``code`` ∈ exception class names / "parse_error".
 # NEVER the message text or a tenant id (unbounded / PII).
 GUARD_DECISIONS = Counter(
-    "agentops_guard_decision_total",
+    "agentos_guard_decision_total",
     "Content-guard decisions by surface, direction, category and action",
     ["surface", "direction", "category", "action"],
 )
 GUARD_SECONDS = Histogram(
-    "agentops_guard_seconds",
+    "agentos_guard_seconds",
     "Wall time of one guard check (fast-path/cache/model), by direction",
     ["direction"],
     buckets=[0.001, 0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10],
 )
 GUARD_ERRORS = Counter(
-    "agentops_guard_errors_total",
+    "agentos_guard_errors_total",
     "Guard checks that failed (endpoint/parse error → fail-closed), by code",
     ["code"],
 )
@@ -89,13 +89,13 @@ GUARD_ERRORS = Counter(
 # decision call sites (evidence_gate | intent_router | …), ``code`` ∈ exception
 # class names / a small set of protocol failures. Never tenant or question text.
 DECISION_LATENCY = Histogram(
-    "agentops_llm_decision_seconds",
+    "agentos_llm_decision_seconds",
     "Latency of one decision-tier (logprobs) call",
     ["feature"],
     buckets=[0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10],
 )
 DECISION_ERRORS = Counter(
-    "agentops_llm_decision_errors_total",
+    "agentos_llm_decision_errors_total",
     "Decision-tier calls that failed, by call site and error code",
     ["feature", "code"],
 )

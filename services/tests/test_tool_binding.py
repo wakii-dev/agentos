@@ -27,19 +27,19 @@ class TestCatalog:
 
 class TestResolveAllowedTools:
     def test_explicit_wins(self):
-        assert resolve_allowed_tools({"archetype": "fetch", "allowed_tools": ["db_query"]}) == ["db_query"]
+        assert resolve_allowed_tools({"skill_type": "fetch", "allowed_tools": ["db_query"]}) == ["db_query"]
 
     def test_explicit_empty_is_deny_all(self):
-        assert resolve_allowed_tools({"archetype": "fetch", "allowed_tools": []}) == []
+        assert resolve_allowed_tools({"skill_type": "fetch", "allowed_tools": []}) == []
 
-    def test_inherits_archetype_defaults(self):
-        assert resolve_allowed_tools({"archetype": "fetch"}) == ["http_fetch"]
+    def test_inherits_skill_type_defaults(self):
+        assert resolve_allowed_tools({"skill_type": "fetch"}) == ["http_fetch"]
 
-    def test_archetype_without_defaults(self):
-        assert resolve_allowed_tools({"archetype": "transform"}) == []
+    def test_skill_type_without_defaults(self):
+        assert resolve_allowed_tools({"skill_type": "transform"}) == []
 
-    def test_unknown_archetype_is_deny_all(self):
-        assert resolve_allowed_tools({"archetype": "orchestrate"}) == []
+    def test_unknown_skill_type_is_deny_all(self):
+        assert resolve_allowed_tools({"skill_type": "orchestrate"}) == []
 
 
 class TestPermitTool:
@@ -69,7 +69,7 @@ class TestDelegationGate:
         assert ("fetch", "http_fetch") in DELEGATION_OVERRIDES
         assert check_tool_delegation("fetch", "http_fetch") is None
 
-    def test_unknown_archetype_not_gated(self):
+    def test_unknown_skill_type_not_gated(self):
         assert check_tool_delegation("orchestrate", "http_fetch") is None
 
     def test_unknown_tool_not_gated_here(self):

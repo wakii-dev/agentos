@@ -222,13 +222,13 @@ def test_collect_recording_session_keys_resolves_from_recordings():
             return contextlib.nullcontext()
 
         def _fetchall(self, c, sql, params):
-            assert "agent_recordings" in sql and "tenant_id" in sql and params == (["rec_x"], "t1")
+            assert "skill_recordings" in sql and "tenant_id" in sql and params == (["rec_x"], "t1")
             return [{"session_ref": "sess_A"}, {"session_ref": None}]
 
         def _row(self, r):
             return r
 
-    defn = {"steps": [{"id": "report", "config": {"agent_spec": {"operations": [
+    defn = {"steps": [{"id": "report", "config": {"skill_spec": {"operations": [
         {"kind": "fetch", "params": {"recording_id": "rec_x", "access_method": "browser_recording"}}]}}}]}
     assert collect_recording_session_keys(defn, FakeStore(), "t1") == {"sess_A"}
 

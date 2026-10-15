@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 
 
 def get_db_url() -> str:
-    return os.environ.get("AGENTOPS_DB_URL", "")
+    return os.environ.get("AGENTOS_DB_URL", "")  # guardrail-ignore: standalone operator CLI, runs outside the app (no Settings import) — TD-0366
 
 
 def generate_report(db_url: str, weeks: int = 1) -> str:
@@ -24,7 +24,7 @@ def generate_report(db_url: str, weeks: int = 1) -> str:
     period_start = now - timedelta(weeks=weeks)
 
     lines = [
-        "# AgentOps Weekly Outcome Report",
+        "# AgentOS Weekly Outcome Report",
         "",
         f"**Period:** {period_start.strftime('%Y-%m-%d')} → {period_end.strftime('%Y-%m-%d')}",
         f"**Generated:** {now.isoformat()}",

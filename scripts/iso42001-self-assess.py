@@ -51,7 +51,7 @@ def _assess() -> list[tuple[str, str, float]]:
     clauses.append(("A.5", "Assessing AI Risk", score))
 
     # A.6 Human Oversight
-    has_delegation = _file_exists("services/runtime/agent_types/__init__.py")
+    has_delegation = _file_exists("services/runtime/skill_types/__init__.py")
     has_rai = _file_exists("services/runtime/ai/responsible_ai_check.py")
     score = 1.0 if (has_delegation and has_rai) else (0.5 if has_delegation else 0.0)
     clauses.append(("A.6", "Human Oversight", score))
@@ -90,7 +90,7 @@ def _assess() -> list[tuple[str, str, float]]:
     clauses.append(("A.12", "AI Transparency", score))
 
     # A.13 AI System Documentation
-    has_arch = _file_exists("docs/architecture/agentops-casan-roadmap-to-level-5.html")
+    has_arch = _file_exists("docs/architecture/agentos-casan-roadmap-to-level-5.html")
     has_adrs = len(list((ROOT / "docs/roadmap/decisions").glob("*.md"))) >= 5
     score = 0.5 if (has_arch and has_adrs) else 0.0  # partial — no formal system desc
     clauses.append(("A.13", "AI System Documentation", score))
@@ -125,7 +125,7 @@ def main() -> None:
         print(json.dumps(result, indent=2))
     else:
         print("=" * 60)
-        print("ISO 42001 Self-Assessment — AgentOps AIMS")
+        print("ISO 42001 Self-Assessment — AgentOS AIMS")
         print("=" * 60)
         for clause_id, title, score in clauses:
             status = "✅" if score == 1.0 else ("⚠️" if score == 0.5 else "❌")

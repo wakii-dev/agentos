@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from .auth import Principal, current_principal, login
 
-logger = logging.getLogger("agentops.api")
+logger = logging.getLogger("agentos.api")
 
 router = APIRouter(tags=["auth"])
 

@@ -1,7 +1,7 @@
-"""Contract trial runner (agent-fidelity spec, R-07).
+"""Contract trial runner (skill-fidelity spec, R-07).
 
-Replaces the false-green ``_simulate_agent_mock`` for agents that have a real
-``agent_spec``: it runs the spec through the SAME interpreter as production on a
+Replaces the false-green ``_simulate_skill_mock`` for workers that have a real
+``skill_spec``: it runs the spec through the SAME interpreter as production on a
 sample fixture, then evaluates the acceptance criteria. The result is honest:
 
 - ``pass``      — executed AND every acceptance criterion met (advisory ones noted);
@@ -75,23 +75,23 @@ def _error_meta(exc: Exception, *, include_resolution_hints: bool = False) -> di
 
 
 async def contract_trial_runner(
-    agent_spec: dict,
+    skill_spec: dict,
     fixture_inputs: dict[str, Any],
     *,
     expr: ExprEngine | None = None,
     extra: dict[str, Any] | None = None,
     fetch_data: dict[str, Any] | None = None,
 ) -> dict:
-    """Execute ``agent_spec`` on ``fixture_inputs`` and evaluate acceptance.
+    """Execute ``skill_spec`` on ``fixture_inputs`` and evaluate acceptance.
 
     ``fetch_data`` (R-11 D2 / Mode B) is the REAL data downloaded by replaying a
     taught browser recording — ``{op_id: DataFrame}``, produced by
     ``resolve_browser_recording_fetch_data`` exactly as the production
-    ``run_agent_spec`` activity does (workflow.py:791). When supplied, the
+    ``run_skill_spec`` activity does (workflow.py:791). When supplied, the
     interpreter's ``fetch`` op returns that downloaded frame instead of raising
-    ``FetchNotAvailable`` — so the recording-backed agent executes for REAL and
+    ``FetchNotAvailable`` — so the recording-backed skill executes for REAL and
     earns a genuine pass/fail, never a "simulated". When NOT supplied (Mode A, or a
-    Mode-B agent whose recording/session is missing), a recording fetch op has no
+    Mode-B skill whose recording/session is missing), a recording fetch op has no
     data and the op honestly fail-closes to ``FetchNotAvailable`` → status
     ``simulated`` (never a false green).
     """
@@ -118,7 +118,7 @@ async def contract_trial_runner(
     llm_simulated: list[str] = []
     trial_extra["_llm_simulated"] = llm_simulated
     try:
-        result = await interp.run_agent_spec(agent_spec, fixture_inputs, extra=trial_extra)
+        result = await interp.run_skill_spec(skill_spec, fixture_inputs, extra=trial_extra)
     except FetchNotAvailable as exc:
         return {
             "status": "simulated",
@@ -138,7 +138,7 @@ async def contract_trial_runner(
             "acceptance": [],
         }
 
-    report = evaluate_acceptance(agent_spec, result.outputs, expr_engine=interp.expr)
+    report = evaluate_acceptance(skill_spec, result.outputs, expr_engine=interp.expr)
     status = "pass" if report.passed else "fail"
     mode = "executed"
     acceptance = [
@@ -165,8 +165,8 @@ async def contract_trial_runner(
         "output_summary": summary,
         "acceptance": acceptance,
         # The raw produced frames ({output_name: DataFrame}) — the trial runner threads
-        # these to downstream agents so a multi-agent trial CHAINS real outputs (the
-        # production blackboard ${ref} behaviour) instead of running each agent on an
+        # these to downstream workers so a multi-skill trial CHAINS real outputs (the
+        # production blackboard ${ref} behaviour) instead of running each skill on an
         # independent synthetic fixture (which mismatched upstream-produced columns/types).
         # NOT JSON-serializable → the runner must consume + drop these before persisting.
         "outputs": result.outputs,

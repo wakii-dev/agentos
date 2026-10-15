@@ -271,10 +271,10 @@ def test_oversize_increments_bounded_error_metric():
     from services.runtime.document_content import materialize_document
 
     labels = {"phase": "parse", "format": "html", "reason": "oversize"}
-    before = REGISTRY.get_sample_value("agentops_document_fetch_errors_total", labels) or 0.0
+    before = REGISTRY.get_sample_value("agentos_document_fetch_errors_total", labels) or 0.0
     with pytest.raises(OperationError):
         materialize_document(b"a" * (settings.doc_limit_html_bytes + 1), format_id="html")
-    after = REGISTRY.get_sample_value("agentops_document_fetch_errors_total", labels) or 0.0
+    after = REGISTRY.get_sample_value("agentos_document_fetch_errors_total", labels) or 0.0
     assert after == before + 1
 
 
@@ -289,7 +289,7 @@ def test_legacy_empty_document_url_is_healed_to_required_run_input():
     from services.runtime.ai.document_url_inputs import ensure_document_url_run_inputs
 
     definition = {"steps": [{"id": "reader", "type": "ai_generated", "inputs": {}, "config": {
-        "agent_spec": {"agent_id": "reader", "inputs": [], "outputs": [], "operations": [{
+        "skill_spec": {"skill_id": "reader", "inputs": [], "outputs": [], "operations": [{
             "id": "fetch", "kind": "fetch",
             "params": {"source": "url", "url": "", "content_kind": "document"},
         }]},
@@ -297,7 +297,7 @@ def test_legacy_empty_document_url_is_healed_to_required_run_input():
     healed = ensure_document_url_run_inputs(definition)
     assert definition["inputs"] == []
     assert healed["inputs"][0]["name"] == "reader_url"
-    assert healed["steps"][0]["config"]["agent_spec"]["operations"][0]["params"]["url"] == "${reader_url}"
+    assert healed["steps"][0]["config"]["skill_spec"]["operations"][0]["params"]["url"] == "${reader_url}"
 
 
 @pytest.mark.asyncio

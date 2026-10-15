@@ -112,7 +112,7 @@ async def test_password_prompt_signal_reads_the_locator_count():
 @pytest.mark.asyncio
 async def test_password_prompt_signal_survives_a_locator_error(caplog):
     """Best-effort DOM reads expose only exception type, never exception URL content."""
-    caplog.set_level(logging.DEBUG, logger="agentops.runtime.session_probe")
+    caplog.set_level(logging.DEBUG, logger="agentos.runtime.session_probe")
     clock = FakeProbeClock()
     page = ScriptedPage(clock, [Phase(0, "https://id.example.com/login")])
     sensitive_url = (
@@ -131,7 +131,7 @@ async def test_password_prompt_signal_survives_a_locator_error(caplog):
 
 @pytest.mark.asyncio
 async def test_context_cleanup_error_does_not_log_exception_url(caplog):
-    caplog.set_level(logging.DEBUG, logger="agentops.runtime.session_probe")
+    caplog.set_level(logging.DEBUG, logger="agentos.runtime.session_probe")
     sensitive_url = (
         "https://userinfo-secret@portal.example.test/report?query-secret=1#fragment-secret"
     )

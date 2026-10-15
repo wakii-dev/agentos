@@ -21,7 +21,7 @@ def _steps(value: Any) -> Any:
 
 
 def _recording_ops(step: dict) -> list[dict]:
-    spec = (step.get("config") or {}).get("agent_spec") or {}
+    spec = (step.get("config") or {}).get("skill_spec") or {}
     return [
         op for op in (spec.get("operations") or []) if op.get("kind") == "fetch"
         and (op.get("params") or {}).get("source") == "recording"
@@ -60,7 +60,7 @@ def coverage_policy_issues(definition: dict, store: Any, tenant_id: str) -> list
         with store._conn() as connection:  # noqa: SLF001 - shared tenant-scoped store
             row = store._fetchone(  # noqa: SLF001
                 connection,
-                "SELECT recorded_steps FROM agent_recordings WHERE id=? AND tenant_id=?",
+                "SELECT recorded_steps FROM skill_recordings WHERE id=? AND tenant_id=?",
                 (recording_id, tenant_id),
             )
         if not row:

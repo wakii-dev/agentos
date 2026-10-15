@@ -23,7 +23,7 @@ import pytest
 
 
 def _make_store(tmp_path=None, name="gov.db"):
-    # PG-only: the conftest per-test isolation fixture points AGENTOPS_DB_URL at a
+    # PG-only: the conftest per-test isolation fixture points AGENTOS_DB_URL at a
     # fresh migrated PG clone for each test; Store() (no arg) binds to it. The
     # tmp_path/name params are kept for call-site compatibility — no SQLite file is
     # created.
@@ -41,7 +41,7 @@ def _create_run(store):
     # Seed the workflows FK parent (runs.workflow_id REFERENCES workflows(id)).
     with store._conn() as c:
         store._exec(c, "INSERT INTO workflows (id, name, status) VALUES (?, ?, ?) "
-                    "ON CONFLICT (id) DO NOTHING", ("wf.test", "wf.test", "active"))
+                    "ON CONFLICT (id) DO NOTHING", ("wf.test", "wf.test", "published"))
     return store.create_run(workflow_id="wf.test", workflow_version="1.0.0",
                             inputs={}, workspace="/tmp/t", initiator="tester")
 
@@ -351,7 +351,7 @@ def _seed_wf(store, wf_id: str = "wf.test") -> None:
             c,
             "INSERT INTO workflows (id, name, status) VALUES (?, ?, ?) "
             "ON CONFLICT (id) DO NOTHING",
-            (wf_id, wf_id, "active"),
+            (wf_id, wf_id, "published"),
         )
 
 

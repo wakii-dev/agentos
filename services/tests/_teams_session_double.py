@@ -47,7 +47,7 @@ class InMemoryTeamsSessionStore:
             "analysis": None,
             "team_proposal": None,
             "current_graph": None,
-            "agent_specs": None,
+            "skill_specs": None,
             "uploaded_file_path": None,
             "uploaded_file_name": None,
             "uploaded_file_key": None,

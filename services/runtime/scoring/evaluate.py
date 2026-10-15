@@ -169,7 +169,7 @@ def _build_user_prompt(text: str, rubric: RubricConfig, intent: str | None,
         lines.append(
             "- QUY TẮC: nếu KH đã tự cung cấp thông tin (địa chỉ/SĐT/PT giao/PT thanh toán) HOẶC "
             "hội thoại chưa tới bước đó (KH không phản hồi) → các bước xác nhận địa chỉ/giao/"
-            "thanh toán/tổng hợp đơn AUTO-PASS, KHÔNG trừ điểm (không bắt agent hỏi lại)."
+            "thanh toán/tổng hợp đơn AUTO-PASS, KHÔNG trừ điểm (không bắt worker hỏi lại)."
         )
 
     lines.append("")

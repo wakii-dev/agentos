@@ -1,4 +1,4 @@
-"""Tests for ``agentops-pack submit-for-review`` CLI (honest-gaps closeout R-D2).
+"""Tests for ``agentos-pack submit-for-review`` CLI (honest-gaps closeout R-D2).
 
 Asserts the validate-then-POST flow with the correct payload, that the server's
 review id is printed on success, and that the CLI exits non-zero on a validation
@@ -62,7 +62,7 @@ def test_validate_then_post_with_correct_payload(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli.urllib.request, "urlopen", _fake_urlopen)
     monkeypatch.setattr(
         "sys.argv",
-        ["agentops-pack", "submit-for-review", str(pack_dir),
+        ["agentos-pack", "submit-for-review", str(pack_dir),
          "--api-url", "http://api.test", "--token", "tok-abc"],
     )
 
@@ -86,7 +86,7 @@ def test_validation_error_exits_nonzero_offline(tmp_path, monkeypatch, capsys):
         raise AssertionError("network must not be touched on a validation error")
 
     monkeypatch.setattr(cli.urllib.request, "urlopen", _must_not_call)
-    monkeypatch.setattr("sys.argv", ["agentops-pack", "submit-for-review", str(pack_dir)])
+    monkeypatch.setattr("sys.argv", ["agentos-pack", "submit-for-review", str(pack_dir)])
 
     with pytest.raises(SystemExit) as exc:
         cli.main()
@@ -101,7 +101,7 @@ def test_network_error_exits_nonzero(tmp_path, monkeypatch, capsys):
         raise urllib.error.URLError("connection refused")
 
     monkeypatch.setattr(cli.urllib.request, "urlopen", _fake_urlopen)
-    monkeypatch.setattr("sys.argv", ["agentops-pack", "submit-for-review", str(pack_dir)])
+    monkeypatch.setattr("sys.argv", ["agentos-pack", "submit-for-review", str(pack_dir)])
 
     with pytest.raises(SystemExit) as exc:
         cli.main()
@@ -122,7 +122,7 @@ def test_http_4xx_exits_nonzero(tmp_path, monkeypatch, capsys):
         )
 
     monkeypatch.setattr(cli.urllib.request, "urlopen", _fake_urlopen)
-    monkeypatch.setattr("sys.argv", ["agentops-pack", "submit-for-review", str(pack_dir)])
+    monkeypatch.setattr("sys.argv", ["agentos-pack", "submit-for-review", str(pack_dir)])
 
     with pytest.raises(SystemExit) as exc:
         cli.main()
@@ -143,9 +143,9 @@ def test_env_api_url_and_token_used(tmp_path, monkeypatch):
         return _FakeResp({"id": "dpr_env"})
 
     monkeypatch.setattr(cli.urllib.request, "urlopen", _fake_urlopen)
-    monkeypatch.setenv("AGENTOPS_API_URL", "http://env.test")
-    monkeypatch.setenv("AGENTOPS_TOKEN", "env-tok")
-    monkeypatch.setattr("sys.argv", ["agentops-pack", "submit-for-review", str(pack_dir)])
+    monkeypatch.setenv("AGENTOS_API_URL", "http://env.test")
+    monkeypatch.setenv("AGENTOS_TOKEN", "env-tok")
+    monkeypatch.setattr("sys.argv", ["agentos-pack", "submit-for-review", str(pack_dir)])
 
     cli.main()
     assert captured["url"] == "http://env.test/domain-packs/review"

@@ -33,7 +33,7 @@ from services.runtime.operations import llm_generate
 from services.runtime.operations.base import OpContext
 from services.runtime.specs.expr_engine import ExprEngine
 from services.runtime.specs.interpreter import Interpreter
-from services.runtime.specs.validator import validate_agent_spec
+from services.runtime.specs.validator import validate_skill_spec
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────
@@ -91,9 +91,9 @@ def test_llm_generate_in_builder_palette():
 
 def _spec(op_params):
     return {
-        "agent_id": "an_tom_luoc",
+        "skill_id": "an_tom_luoc",
         "name": "An Tóm Lược",
-        "archetype": "narrative",
+        "skill_type": "narrative",
         "version": 1,
         "inputs": [{"name": "doc", "type": "text"}],
         "outputs": [{"name": "summary", "type": "text"}],
@@ -105,26 +105,26 @@ def _spec(op_params):
 
 def test_schema_validates_llm_generate_step():
     spec = _spec({"prompt": "Tóm tắt: ${doc}", "max_tokens": 256, "model_tier": "light"})
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert result.ok, [str(e) for e in result.errors]
 
 
 def test_schema_rejects_missing_prompt():
     # `prompt` is required by params_llm_generate.
     spec = _spec({"max_tokens": 256})
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert not result.ok
 
 
 def test_schema_rejects_unknown_param():
     spec = _spec({"prompt": "hi", "temperature": 0.9})  # additionalProperties:false
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert not result.ok
 
 
 def test_schema_rejects_bad_model_tier():
     spec = _spec({"prompt": "hi", "model_tier": "ultra"})  # not in enum
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert not result.ok
 
 
@@ -284,7 +284,7 @@ def test_interpreter_runs_llm_generate_op(monkeypatch):
     calls = _patch_complete(monkeypatch, text="bản tóm tắt cuối")
     spec = _spec({"prompt": "Tóm tắt: ${doc}"})
     interp = Interpreter()
-    result = asyncio.run(interp.run_agent_spec(spec, {"doc": "nội dung dài"}))
+    result = asyncio.run(interp.run_skill_spec(spec, {"doc": "nội dung dài"}))
     assert result.outputs["summary"] == "bản tóm tắt cuối"
     assert calls[0]["user_prompt"] == "Tóm tắt: nội dung dài"
 

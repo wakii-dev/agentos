@@ -32,7 +32,7 @@ def _client():
 
 
 def upload_to_s3(key: str, data: bytes | str) -> None:
-    """Upload data (bytes) or file (str path) to the agentops bucket.
+    """Upload data (bytes) or file (str path) to the agentos bucket.
 
     Best-effort by design (it is called on the WRITE path after a source is
     already in hand): a transient S3 hiccup logs a warning rather than failing

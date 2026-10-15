@@ -17,7 +17,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-logger = logging.getLogger("agentops.api.routes_intake")
+logger = logging.getLogger("agentos.api.routes_intake")
 
 # Tabular sources only — CSV/XLSX headers are what the pickers need.
 SAMPLE_ALLOWED_EXTENSIONS = {".csv", ".tsv", ".txt", ".xlsx", ".xls"}

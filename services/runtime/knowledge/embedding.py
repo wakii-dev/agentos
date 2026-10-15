@@ -121,7 +121,7 @@ def _model_dim(model: object) -> int:
             return int(getter())
     raise RuntimeError(
         "sentence-transformers model exposes neither get_embedding_dimension() nor "
-        "get_sentence_embedding_dimension(); cannot verify AGENTOPS_EMBEDDING_DIM"
+        "get_sentence_embedding_dimension(); cannot verify AGENTOS_EMBEDDING_DIM"
     )
 
 
@@ -152,14 +152,14 @@ class LocalSTProvider:
                 raise RuntimeError(
                     "embedding_backend='local' requires the 'sentence-transformers' "
                     "package. Install it in the runtime image, or set "
-                    "AGENTOPS_EMBEDDING_BACKEND=mock for tests/CI."
+                    "AGENTOS_EMBEDDING_BACKEND=mock for tests/CI."
                 ) from exc
             model = SentenceTransformer(self.model_id, revision=self.revision)
             got = _model_dim(model)
             if got != self.dim:
                 raise RuntimeError(
                     f"configured embedding_dim={self.dim} != model "
-                    f"'{self.model_id}' native dim={got}; fix AGENTOPS_EMBEDDING_DIM"
+                    f"'{self.model_id}' native dim={got}; fix AGENTOS_EMBEDDING_DIM"
                 )
             self._model = model
             return self._model

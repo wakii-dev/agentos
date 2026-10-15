@@ -14,7 +14,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-logger = logging.getLogger("agentops.finetuning.ab_router")
+logger = logging.getLogger("agentos.finetuning.ab_router")
 
 
 @dataclass(frozen=True)

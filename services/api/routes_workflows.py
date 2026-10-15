@@ -31,7 +31,7 @@ from services.runtime.text_utils import slugify_vi
 from ._dataset_read_access import assert_workflow_definition_mutable, stamp_raw_dataset_grant
 from .auth import Principal, current_principal, tenant_of
 from .errors import canonical_errors
-logger = logging.getLogger("agentops.api.routes_workflows")
+logger = logging.getLogger("agentos.api.routes_workflows")
 router = APIRouter(prefix="/workflows", tags=["workflows"])
 def _get_store():
     from .app import get_store
@@ -167,18 +167,18 @@ def _workflow_definition(result: dict) -> dict:
 
 
 def _recording_steps_loader(store, tenant_id: str):
-    """A tenant-scoped ``(recording_id, agent_id) -> recorded_steps | None`` loader for
-    ``enrich_inputs_with_recording_params``. Reads the ``agent_recordings`` row in the
+    """A tenant-scoped ``(recording_id, skill_id) -> recorded_steps | None`` loader for
+    ``enrich_inputs_with_recording_params``. Reads the ``skill_recordings`` row in the
     CALLER'S tenant so a recording's runtime params surface on the run form. Returns
     None on any miss (pending/absent recording, cross-tenant, malformed) so enrichment
     fail-opens — the replay still fail-closes on a genuinely missing value at run."""
-    def _load(recording_id, agent_id):
+    def _load(recording_id, skill_id):
         if not recording_id:
             return None
         with store._conn() as c:
             row = store._fetchone(
                 c,
-                "SELECT recorded_steps FROM agent_recordings "
+                "SELECT recorded_steps FROM skill_recordings "
                 "WHERE id=%s AND tenant_id=%s",
                 (recording_id, tenant_id),
             )
@@ -195,12 +195,12 @@ def _recording_steps_loader(store, tenant_id: str):
 
 
 def _recording_bindings_for_session(session_id, tenant_id: str) -> dict[str, str]:
-    """BUG-v3: ``{agent → real recording id}`` for a published workflow's originating
+    """BUG-v3: ``{skill → real recording id}`` for a published workflow's originating
     teams session (its ``activated_by_session``) → the session's ``team_proposal`` →
-    each agent's ``config_draft.recording_id``.
+    each skill's ``config_draft.recording_id``.
 
     A published team-built workflow's spec op may still carry the ``rec_pending`` sentinel
-    even though the originating session's proposal agent was taught a real recording (the
+    even though the originating session's proposal skill was taught a real recording (the
     binding lives in ``config_draft.recording_id``, never re-written into the spec at build
     time for already-published rows). This loads that real binding so the read path can
     resolve the served definition (``resolve_pending_recording_ops`` stays I/O-free —
@@ -219,14 +219,14 @@ def _recording_bindings_for_session(session_id, tenant_id: str) -> dict[str, str
             return {}
         tp = sess.get("team_proposal") or {}
         # The session's team_proposal is a snapshot frozen at PROPOSE time — a recording
-        # taught afterwards is written to agents.config_json, NOT back into the snapshot, so
+        # taught afterwards is written to skills.config_json, NOT back into the snapshot, so
         # the raw stored config_draft lacks the real recording_id. Hydrate it from the
-        # authoritative agents.config_json first (same read-time reconciliation the teams API
+        # authoritative skills.config_json first (same read-time reconciliation the teams API
         # does), THEN extract the binding — otherwise we'd resolve nothing for an
         # already-published workflow whose recording was taught after activation.
         from services.api.routes_teams import _hydrate_recording_bindings
         _hydrate_recording_bindings(tp)
-        return recording_bindings_from_proposal(tp.get("agents"))
+        return recording_bindings_from_proposal(tp.get("skills"))
     except Exception:  # noqa: BLE001 — read-path resolution is best-effort, fail-open
         logger.warning(
             "recording-binding read-path resolution failed for session %s", session_id,
@@ -273,7 +273,7 @@ async def get_workflow(wf_id: str, p: Principal = Depends(current_principal)) ->
     _stored_defn = _defn
     _defn = ensure_document_url_run_inputs(_defn)
     # BUG-v3: an ALREADY-PUBLISHED team-built workflow may carry a recording-fetch op
-    # still holding the rec_pending sentinel even though the originating session's agent
+    # still holding the rec_pending sentinel even though the originating session's skill
     # was taught a real recording (config_draft.recording_id). Resolve the served
     # definition against that binding (via activated_by_session, TENANT-SCOPED) BEFORE
     # deriving inputs + the pending list, so no FALSE "cần dạy" banner shows. Fail-open —
@@ -320,12 +320,12 @@ async def get_workflow(wf_id: str, p: Principal = Depends(current_principal)) ->
     # Surface the RUN-LEVEL inputs the run form must collect. Prefer the definition's
     # explicit ``inputs`` (builtin templates declare them); for a legacy team-built
     # workflow whose top-level ``inputs`` was never populated, DERIVE them from the
-    # steps so an upload-source fetch agent's file input (and dates/enums) render +
+    # steps so an upload-source fetch skill's file input (and dates/enums) render +
     # are required — instead of "no parameters needed" followed by a run-time
     # "missing input" failure. Set at the top level (RunNew reads ``inputs`` first).
     _declared = _defn.get("inputs")
     _inputs = _declared if _declared else derive_run_inputs_from_definition(_defn)
-    # BUG-v2: a browser-recording FETCH agent composed by teams/new wrongly minted a
+    # BUG-v2: a browser-recording FETCH skill composed by teams/new wrongly minted a
     # user-upload input (a "table" named after the source description) and pointed the
     # recording op's input_ref at it — e.g. wf_fc501dcd01c5's
     # inputs=[{name:"h_th_ng_bi_fptshop",type:"table",source:"user"}]. A recording fetch's
@@ -352,14 +352,14 @@ async def get_workflow(wf_id: str, p: Principal = Depends(current_principal)) ->
     # Upload input render-type fix: the intake builder types a single-file upload
     # source ``table`` (runtime frame shape) — which the run form (RunNew) drew as a
     # TEXT FIELD instead of a FileDrop (a folder correctly became ``file[]``). Cross-
-    # reference the embedded agent_specs and coerce any ``source:"upload"`` run input's
+    # reference the embedded skill_specs and coerce any ``source:"upload"`` run input's
     # type to ``file``/``file[]`` (+ stamp ``source``) so the form renders the upload
     # affordance. Fixes an ALREADY-STORED definition without re-activation; the
-    # agent_spec type (runtime coercion) is left untouched. Pure + fail-open.
+    # skill_spec type (runtime coercion) is left untouched. Pure + fail-open.
     result["inputs"] = normalize_upload_input_types(_defn, result["inputs"])
     # BUG-v2: surface which steps carry an UNTAUGHT recording (recording_id starts
     # "rec_pending") so RunNew can show "cần dạy" + a "Dạy" link. Contract:
-    # pending_recordings = [{step_id, agent_id, recording_id}].
+    # pending_recordings = [{step_id, skill_id, recording_id}].
     result["pending_recordings"] = pending_recordings_from_definition(_defn)
     # R-4 (Issue 4): is_scheduled = an ENABLED auto schedule row exists. A manual
     # (or paused/disabled) workflow is FALSE → the UI shows "Chỉ chạy thủ công"
@@ -522,14 +522,14 @@ async def publish_workflow(wf_id: str, p: Principal = Depends(current_principal)
     version = wf.get("version", "1.0.0")
     ver_id = f"wfv_{uuid4().hex[:12]}"
     with store._conn() as c:
-        store._exec(c, "UPDATE workflows SET status='active', definition_json=%s, "
+        store._exec(c, "UPDATE workflows SET status='published', definition_json=%s, "
                      "published_at=%s, updated_at=%s WHERE id=%s",
                      (store._json(definition), now, now, wf_id))
         store._exec(c,
             "INSERT INTO workflow_versions (id, workflow_id, version, definition_json, published_by, published_at) "
             "VALUES (%s,%s,%s,%s,%s,%s)",
             (ver_id, wf_id, version, store._json(definition), p.username, now))
-    return {"id": wf_id, "status": "active", "version_id": ver_id}
+    return {"id": wf_id, "status": "published", "version_id": ver_id}
 
 def _assert_owned(store, wf_id: str, tenant_id: str) -> None:
     """404 unless the workflow exists AND belongs to ``tenant_id``.

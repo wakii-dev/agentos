@@ -13,24 +13,24 @@ from services.runtime.builder_dsl import validate_dsl
 
 def _linear_team(n: int = 3) -> dict:
     """Linear chain: A → B → C."""
-    agents = [
-        {"id": "agent_a", "name": "Fetcher", "archetype": "fetch"},
-        {"id": "agent_b", "name": "Transformer", "archetype": "transform"},
-        {"id": "agent_c", "name": "Reporter", "archetype": "report"},
+    skills = [
+        {"id": "skill_a", "name": "Fetcher", "skill_type": "fetch"},
+        {"id": "skill_b", "name": "Transformer", "skill_type": "transform"},
+        {"id": "skill_c", "name": "Reporter", "skill_type": "report"},
     ][:n]
-    ids = [a["id"] for a in agents]
+    ids = [a["id"] for a in skills]
     edges = [{"from": ids[i], "to": ids[i + 1]} for i in range(len(ids) - 1)]
-    return {"agents": agents, "orchestration": {"edges": edges}}
+    return {"skills": skills, "orchestration": {"edges": edges}}
 
 
 def _branching_team() -> dict:
     """Fan-out: A → B, A → C, B → D, C → D, D → E (diamond with extra)."""
-    agents = [
-        {"id": "a", "name": "Ingest", "archetype": "fetch"},
-        {"id": "b", "name": "Transform1", "archetype": "transform"},
-        {"id": "c", "name": "Transform2", "archetype": "reconcile"},
-        {"id": "d", "name": "Merge", "archetype": "mapping"},
-        {"id": "e", "name": "Output", "archetype": "report"},
+    skills = [
+        {"id": "a", "name": "Ingest", "skill_type": "fetch"},
+        {"id": "b", "name": "Transform1", "skill_type": "transform"},
+        {"id": "c", "name": "Transform2", "skill_type": "reconcile"},
+        {"id": "d", "name": "Merge", "skill_type": "mapping"},
+        {"id": "e", "name": "Output", "skill_type": "report"},
     ]
     edges = [
         {"from": "a", "to": "b"},
@@ -39,16 +39,16 @@ def _branching_team() -> dict:
         {"from": "c", "to": "d"},
         {"from": "d", "to": "e"},
     ]
-    return {"agents": agents, "orchestration": {"edges": edges}}
+    return {"skills": skills, "orchestration": {"edges": edges}}
 
 
 def _diamond_team() -> dict:
     """Diamond: A → B, A → C, B → D, C → D."""
-    agents = [
-        {"id": "src", "name": "Source", "archetype": "fetch"},
-        {"id": "left", "name": "Left", "archetype": "transform"},
-        {"id": "right", "name": "Right", "archetype": "reconcile"},
-        {"id": "sink", "name": "Sink", "archetype": "report"},
+    skills = [
+        {"id": "src", "name": "Source", "skill_type": "fetch"},
+        {"id": "left", "name": "Left", "skill_type": "transform"},
+        {"id": "right", "name": "Right", "skill_type": "reconcile"},
+        {"id": "sink", "name": "Sink", "skill_type": "report"},
     ]
     edges = [
         {"from": "src", "to": "left"},
@@ -56,7 +56,7 @@ def _diamond_team() -> dict:
         {"from": "left", "to": "sink"},
         {"from": "right", "to": "sink"},
     ]
-    return {"agents": agents, "orchestration": {"edges": edges}}
+    return {"skills": skills, "orchestration": {"edges": edges}}
 
 
 class TestLinearTeam:
@@ -104,10 +104,10 @@ class TestBranchingTeam:
 class TestCycleDetection:
     def test_cycle_returns_error(self):
         team = {
-            "agents": [
-                {"id": "x", "name": "X", "archetype": "transform"},
-                {"id": "y", "name": "Y", "archetype": "transform"},
-                {"id": "z", "name": "Z", "archetype": "transform"},
+            "skills": [
+                {"id": "x", "name": "X", "skill_type": "transform"},
+                {"id": "y", "name": "Y", "skill_type": "transform"},
+                {"id": "z", "name": "Z", "skill_type": "transform"},
             ],
             "orchestration": {
                 "edges": [
@@ -124,11 +124,11 @@ class TestCycleDetection:
 
 class TestEmptyTeam:
     def test_empty_returns_error(self):
-        result = design_orchestration({"agents": []}, mock=True)
+        result = design_orchestration({"skills": []}, mock=True)
         assert result["ok"] is False
         assert result["error"] == "EMPTY_TEAM"
 
-    def test_missing_agents_key(self):
+    def test_missing_skills_key(self):
         result = design_orchestration({}, mock=True)
         assert result["ok"] is False
         assert result["error"] == "EMPTY_TEAM"
@@ -151,11 +151,11 @@ class TestDiamondTeam:
 
 
 class TestStepKindMapping:
-    def test_known_archetypes_map_correctly(self):
+    def test_known_skill_types_map_correctly(self):
         team = {
-            "agents": [
-                {"id": "a", "name": "A", "archetype": "fetch"},
-                {"id": "b", "name": "B", "archetype": "notify"},
+            "skills": [
+                {"id": "a", "name": "A", "skill_type": "fetch"},
+                {"id": "b", "name": "B", "skill_type": "notify"},
             ],
             "orchestration": {"edges": [{"from": "a", "to": "b"}]},
         }
@@ -165,10 +165,10 @@ class TestStepKindMapping:
         assert nodes[0]["type"] == "fetch"
         assert nodes[1]["type"] == "notify"
 
-    def test_unknown_archetype_falls_back_to_transform_with_warning(self):
+    def test_unknown_skill_type_falls_back_to_transform_with_warning(self):
         team = {
-            "agents": [
-                {"id": "a", "name": "A", "archetype": "unknown_thing"},
+            "skills": [
+                {"id": "a", "name": "A", "skill_type": "unknown_thing"},
             ],
             "orchestration": {"edges": []},
         }

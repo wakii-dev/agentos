@@ -16,7 +16,7 @@ Contract preserved exactly:
     an instance method so tests can monkeypatch it on an instance (the marketplace
     persistence test does exactly this).
   * ``select_backend(pg_factory, mem_factory)`` — reads ``config.get_db_url()``
-    LAZILY on every call (so monkeypatching ``AGENTOPS_DB_URL`` between tests is
+    LAZILY on every call (so monkeypatching ``AGENTOS_DB_URL`` between tests is
     honoured) and returns ``pg_factory(dsn)`` for a Postgres URL, else
     ``mem_factory()``. Each store keeps its own module-level ``_store`` global and
     a thin ``_get_store()`` that calls this — so ``_get_store`` and ``_store``
@@ -75,7 +75,7 @@ def paginate_query(
     params: "list[Any] | tuple[Any, ...]" = (),
 ) -> tuple[list[Any], int]:
     """Run the shared COUNT(*)-then-SELECT…LIMIT/OFFSET pagination for the list
-    pages (Phase 1: /runs, /workflows, /v1/teams, /audit).
+    pages (Phase 1: /runs, /workflows, /teams, /audit).
 
     This is the single DRY home for the COUNT-then-LIMIT block that
     ``repos/tasks.py`` and ``repos/policy_decisions.py`` hand-rolled; all four
@@ -108,7 +108,7 @@ def paginate_query(
       ``total`` is the exact post-filter COUNT(*) as an ``int``.
 
     Phase 2 (NOT done here — deliberately deferred): the secondary list endpoints
-    (/inbox approvals, /sessions, /agents, agent-type proposals, recordings) are
+    (/inbox approvals, /sessions, /workers, worker-type proposals, recordings) are
     still unpaginated. When they migrate they should call THIS helper too (same
     envelope, same tenant-in-both-COUNT-and-page rule) — do not re-invent it.
     """
@@ -139,7 +139,7 @@ def select_backend(
     pg_factory: Callable[[str], _S],
     mem_factory: Callable[[], _S],
 ) -> _S:
-    """Pick the store backend from the live ``AGENTOPS_DB_URL`` — FAIL-CLOSED.
+    """Pick the store backend from the live ``AGENTOS_DB_URL`` — FAIL-CLOSED.
 
     Reads ``config.get_db_url()`` on every call (lazy / dynamic — monkeypatch-safe
     between tests). Returns ``pg_factory(dsn)`` for a Postgres URL. Otherwise:
@@ -161,7 +161,7 @@ def select_backend(
     if is_test_mode():
         return mem_factory()
     raise RuntimeError(
-        "AGENTOPS_DB_URL must be a postgresql:// URL for the registry stores "
+        "AGENTOS_DB_URL must be a postgresql:// URL for the registry stores "
         "(refusing to fall back to the in-memory backend outside test mode — it "
         "would silently serve ephemeral seed data). "
         f"Got: {db_url!r}. Format: postgresql://<user>:<pass>@<host>:5432/<db>"

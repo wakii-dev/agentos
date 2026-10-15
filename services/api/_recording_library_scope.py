@@ -7,18 +7,18 @@ from fastapi import HTTPException
 
 def _resolve_owner_key(store, *, key: str, recording_id: str, tid: str,
                        allow_provisional: bool) -> str:
-    """Resolve a v2 source key to its reconciled agent; v1 never enters this path."""
+    """Resolve a v2 source key to its reconciled skill; v1 never enters this path."""
     if allow_provisional is not True:
         return key
     with store._conn() as c:
         row = store._fetchone(
-            c, "SELECT agent_id, source_key FROM agent_recordings WHERE id=%s "
-               "AND tenant_id=%s AND (agent_id=%s OR source_key=%s)",
+            c, "SELECT skill_id, source_key FROM skill_recordings WHERE id=%s "
+               "AND tenant_id=%s AND (skill_id=%s OR source_key=%s)",
             (recording_id, tid, key, key),
         )
     if not row:
         raise HTTPException(404, "recording not found")
-    return dict(row).get("agent_id") or key
+    return dict(row).get("skill_id") or key
 
 
 def _content_disposition(filename: str) -> str:

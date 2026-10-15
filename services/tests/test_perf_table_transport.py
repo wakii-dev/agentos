@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 
 from services.runtime.perf import table_transport as tt
-from services.runtime.specs import run_agent_spec_exec as rx
+from services.runtime.specs import run_skill_spec_exec as rx
 from services.runtime.specs import interpreter as interp
 
 
@@ -235,7 +235,7 @@ def test_frame_from_envelope_rebuilds_columns():
 def test_jsonsafe_runpath_empty_frame_preserves_columns(fake_s3):
     """Core round-trip on the production (S3-available) path: a 0-row frame WITH
     columns goes producer→boundary→consumer and arrives as a frame WITH the SAME
-    columns (rows=0). BOTH consumer seams (run_agent_spec_exec + interpreter)
+    columns (rows=0). BOTH consumer seams (run_skill_spec_exec + interpreter)
     converge on a frame WITH columns."""
     empty = pd.DataFrame(columns=["a", "b", "c"])
     assert len(empty) == 0 and list(empty.columns) == ["a", "b", "c"]

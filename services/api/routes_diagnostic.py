@@ -81,12 +81,12 @@ AXIS_RECOMMENDATIONS = {
         4: "Thêm ML-based anomaly detection, auto-quarantine, và freshness SLA.",
         5: "Duy trì data excellence; contribute data standards cho industry.",
     },
-    "Agent & Tool": {
-        1: "Thiết lập agent registry và bắt đầu document agent capabilities.",
+    "Worker & Tool": {
+        1: "Thiết lập worker registry và bắt đầu document worker capabilities.",
         2: "Implement tool calling framework với basic permissions và audit logging.",
-        3: "Thêm agent memory system, multi-agent patterns, và eval framework.",
+        3: "Thêm worker memory system, multi-worker patterns, và eval framework.",
         4: "Implement sandbox isolation, dynamic capability negotiation, và cost optimization.",
-        5: "Self-evolving agents với continuous learning và marketplace.",
+        5: "Self-evolving workers với continuous learning và marketplace.",
     },
     "Orchestration": {
         1: "Chuyển từ cron jobs sang durable workflow engine (Temporal/tương đương).",
@@ -103,7 +103,7 @@ AXIS_RECOMMENDATIONS = {
         5: "Adaptive governance per industry vertical; contribute to standards bodies.",
     },
     "Roles": {
-        1: "Identify và recruit AI-specialized roles (AgentOps Engineer, Validator).",
+        1: "Identify và recruit AI-specialized roles (AgentOS Engineer, Validator).",
         2: "Define RBAC matrix và bắt đầu training program.",
         3: "Implement BMAD model, certification tracks, và internal audit capability.",
         4: "Full team với career paths, quarterly drills, và continuous learning.",

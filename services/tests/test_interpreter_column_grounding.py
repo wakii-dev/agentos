@@ -94,7 +94,7 @@ def test_ambiguous_ref_fails_loud():
 
 
 def test_no_input_columns_is_noop():
-    # a fetch agent runs before any frame exists → nothing to ground, ops returned as-is.
+    # a fetch skill runs before any frame exists → nothing to ground, ops returned as-is.
     ops = [{"id": "f1", "kind": "fetch", "params": {"source": "recording"}}]
     assert _ground_operations(ops, {}) is ops
 

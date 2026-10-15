@@ -1,4 +1,4 @@
-"""Propagate trusted fetch metadata alongside an agent's business outputs."""
+"""Propagate trusted fetch metadata alongside a skill's business outputs."""
 from __future__ import annotations
 
 from typing import Any

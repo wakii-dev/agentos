@@ -3,7 +3,7 @@
 PostgreSQL ONLY (MR394 Stage 18 / Package 3B): one ``team_sessions`` row per
 draft, the whole draft held in the ``data`` JSONB column. There is no in-memory
 runtime backend and no selector — a non-PostgreSQL DSN fails loud at construction
-(see ``_teams_session_backend``). DSN from AGENTOPS_DB_URL through
+(see ``_teams_session_backend``). DSN from AGENTOS_DB_URL through
 ``services.api.config.get_db_url``.
 
 Ownership map:
@@ -92,7 +92,7 @@ class TeamsSessionStore:
             "analysis": None,
             "team_proposal": None,
             "current_graph": None,
-            "agent_specs": None,
+            "skill_specs": None,
             "uploaded_file_path": None,
             "uploaded_file_name": None,
             "uploaded_file_key": None,

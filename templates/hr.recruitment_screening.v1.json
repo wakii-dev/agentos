@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ho-agentops/dsl/v2.json",
+  "$schema": "https://ho-agentos/dsl/v2.json",
   "id": "hr.recruitment_screening.v1",
   "name": "HR Recruitment Screening",
   "description": "Screen candidates against job requirements: skills match, experience, salary budget.",

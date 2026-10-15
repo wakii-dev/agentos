@@ -208,7 +208,7 @@ class TestWriteDoorCompareAndSet:
         store.update(sid, trial_status={
             "mode_a": {"real_pass": False}, "mode_b": {"real_pass": True},
             "latest": {"real_pass": True},
-        }, trial_results=[{"agent_id": "a"}])
+        }, trial_results=[{"skill_id": "a"}])
         store.update(sid, trial_status={"latest": {"real_pass": False}})
         blob = store.get(sid)
         assert blob["trial_status"] == {"latest": {"real_pass": False}}
@@ -227,7 +227,7 @@ class TestWriteDoorCompareAndSet:
         store_b = _store()
         sid = store_a.create_session(TENANT, owner=OWNER, name="n")
         store_a.update(sid, trial_status={"latest": {"run": "base"}},
-                       trial_results=[{"agent_id": "base"}])
+                       trial_results=[{"skill_id": "base"}])
 
         seen_by_a = dict(store_a.get(sid)["trial_status"])
         seen_by_b = dict(store_b.get(sid)["trial_status"])
@@ -236,9 +236,9 @@ class TestWriteDoorCompareAndSet:
         seen_by_a["mode_a"] = {"run": "A"}
         seen_by_b["mode_b"] = {"run": "B"}
         store_a.update(sid, trial_status=seen_by_a,
-                       trial_results=[{"agent_id": "A"}])
+                       trial_results=[{"skill_id": "A"}])
         store_b.update(sid, trial_status=seen_by_b,
-                       trial_results=[{"agent_id": "B"}])
+                       trial_results=[{"skill_id": "B"}])
 
         final = store_a.get(sid)["trial_status"]
         assert "mode_b" in final, "the last writer wins on the generic door"
@@ -305,9 +305,9 @@ class TestExistingConditionalWrites:
             ({"trial_results": []}, {"trial_status": {}, "trial_results": []}),
             # both halves explicit with a real verdict → caller intent wins
             ({"trial_status": {"latest": {"real_pass": True}},
-              "trial_results": [{"agent_id": "a"}]},
+              "trial_results": [{"skill_id": "a"}]},
              {"trial_status": {"latest": {"real_pass": True}},
-              "trial_results": [{"agent_id": "a"}]}),
+              "trial_results": [{"skill_id": "a"}]}),
         )
         pg = _store()
         memory = InMemoryTeamsSessionStore()

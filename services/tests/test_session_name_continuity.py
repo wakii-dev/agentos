@@ -8,7 +8,7 @@ Covers:
         capture ONLY when it was CUSTOM (name_source != 'auto'); an auto-named old
         session is NOT carried. Response returns name_inherited; audit on carry.
 
-Route tests use AGENTOPS_DEV_AUTH=1 + in-process TestClient with the conftest
+Route tests use AGENTOS_DEV_AUTH=1 + in-process TestClient with the conftest
 in-memory SessionVault double (no network, no DB). The audit assertion needs real
 PG (pg_store) because audit_events lives in the store.
 
@@ -187,7 +187,7 @@ class TestSupersedeAtomic:
         assert response.status_code == 200, response.text
         assert set(response.json()) == {
             "status", "session_id", "old_session_id", "name_inherited",
-            "recordings", "workflow_bindings", "agent_bindings",
+            "recordings", "workflow_bindings", "worker_bindings",
         }
         assert _meta(old).get("revoked") is True
         assert _meta(new).get("revoked") is False
@@ -322,8 +322,8 @@ class TestNameInheritedAudit:
     def test_audit_emitted_on_carry(self, pg_store):
         store = pg_store
         env = {
-            "AGENTOPS_DB_URL": store.dsn,
-            "AGENTOPS_DEV_AUTH": "1",
+            "AGENTOS_DB_URL": store.dsn,
+            "AGENTOS_DEV_AUTH": "1",
             "AGENTOPS_VAULT_KEY": "",
         }
         with patch.dict(os.environ, env, clear=False):

@@ -12,7 +12,7 @@
 #
 # Apply: scripts/deploy-fast.sh --helm api   (the -f wiring lives in that script)
 # Verify: helm template infra/helm/agentops-api -f infra/helm/agentops-api/values-local.yaml \
-#           | grep AGENTOPS_RECORDING_ISOLATION_ENABLED   → "true"
+#           | grep AGENTOS_RECORDING_ISOLATION_ENABLED   → "true"
 # ── Multi-replica on single-node kind (E2-int, Stage 2): PROVE cross-pod SSE ──
 # The base chart is multi-replica (replicaCount=2 + HPA) because the SSE bus is now
 # Redis-backed (T-1/R-7). hostNetwork is FALSE in the base chart now, so BOTH API
@@ -35,8 +35,8 @@ recording:
 # (services/api/_kb_db.py::kb_turn_connection), so this is a rarely-hit ceiling. Set
 # via dbPool.maxSize (NOT env:) because templates/configmap.yaml renders this key
 # explicitly AFTER the env range, so an env entry would be overridden by it. Rendered
-# AGENTOPS_DB_POOL_MAX_SIZE=20. Verify: helm template … -f values-local.yaml | grep
-# AGENTOPS_DB_POOL_MAX_SIZE → "20".
+# AGENTOS_DB_POOL_MAX_SIZE=20. Verify: helm template … -f values-local.yaml | grep
+# AGENTOS_DB_POOL_MAX_SIZE → "20".
 dbPool:
   maxSize: 20
 
@@ -46,16 +46,16 @@ env:
   # pod A must reach a subscriber on pod B. mode=redis FAILS LOUD at startup if the
   # bus is unreachable (app.py re-raise) — never a silent single-pod degrade on a
   # multi-replica deployment (R-7, "no compromise").
-  AGENTOPS_SSE_BUS_MODE: "redis"
+  AGENTOS_SSE_BUS_MODE: "redis"
   # The SSE pub/sub transport is a plain-URL client (NOT sentinel-aware), so pin it to
   # the HA master pod-0 by its stable StatefulSet DNS. BOTH the api (listener) and the
   # worker (publisher) point here, so worker→api lifecycle events fan out on the same
   # instance. (sse_bus_redis.resolve_url reads this; cache/lock use Sentinel below.)
-  AGENTOPS_REDIS_PUBSUB_URL: "redis://redis-ha-0.redis-ha.ho-agentops-infra.svc.cluster.local:6379/0"
+  AGENTOS_REDIS_PUBSUB_URL: "redis://redis-ha-0.redis-ha.ho-agentops-infra.svc.cluster.local:6379/0"
   # Cache + lock clients are Sentinel-aware (R-11): a Redis failover is followed by
   # master re-discovery instead of pinning a dead node. 3 sentinels, quorum 2.
-  AGENTOPS_REDIS_SENTINELS: "redis-sentinel.ho-agentops-infra.svc.cluster.local:26379"
-  AGENTOPS_REDIS_SENTINEL_MASTER: "mymaster"
+  AGENTOS_REDIS_SENTINELS: "redis-sentinel.ho-agentops-infra.svc.cluster.local:26379"
+  AGENTOS_REDIS_SENTINEL_MASTER: "mymaster"
   # ── LLM tiers → self-hosted open-weight model (ADR-0057). KB composer
   # (standard), follow-up rewrite + FAQ derivation (light) and vision all run on
   # Gemma 4 26B-A4B served by the developer's ollama, reached through the

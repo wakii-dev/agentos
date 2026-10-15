@@ -7,7 +7,7 @@ from .config import self_pod_addr
 from ._owner_proxy import is_proxied
 
 async def maybe_proxy_control_to_owner(
-    request: Request, *, agent_id: str, recording_id: str, tid: str, action: str,
+    request: Request, *, skill_id: str, recording_id: str, tid: str, action: str,
     allow_provisional: bool = False,
 ):
     """Owner-pod routing for the ``/stop`` and ``/discard`` control calls.
@@ -43,8 +43,8 @@ async def maybe_proxy_control_to_owner(
         return None
     from ._owner_proxy import proxy_http_to_owner, OwnerUnreachable
 
-    prefix = "/v2/setup/agents" if allow_provisional else "/v1/agents"
-    path = f"{prefix}/{agent_id}/recordings/{recording_id}/{action}"
+    prefix = "/v2/setup/workers" if allow_provisional else "/skills"
+    path = f"{prefix}/{skill_id}/recordings/{recording_id}/{action}"
     try:
         status, body = await proxy_http_to_owner(
             owner,

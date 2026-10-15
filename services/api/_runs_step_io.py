@@ -10,9 +10,9 @@ from __future__ import annotations
 
 def _summarize_step_outputs(outputs):
     """Derive a (summary_line, output_ref) pair from a run_steps ``outputs_json``
-    payload so an ``ai_generated`` node — whose ``agent_invocations`` overlay is
-    empty (its node id isn't a registered agent, so the FK rejects the row) —
-    still surfaces its REAL output on the run-page AgentDetailPanel instead of the
+    payload so an ``ai_generated`` node — whose ``worker_invocations`` overlay is
+    empty (its node id isn't a registered worker, so the FK rejects the row) —
+    still surfaces its REAL output on the run-page WorkerDetailPanel instead of the
     misleading "Chưa có kết quả" (no result).
 
     ``outputs_json`` is the authoritative per-step output: a dict of named outputs
@@ -20,7 +20,7 @@ def _summarize_step_outputs(outputs):
     This builds:
       * ``summary`` — one short human line (output keys + row counts), e.g.
         "reconciled: 128 dòng · report" — shown in the Overview tab;
-      * ``output_ref`` — an ``AgentRef``-shaped ``{"type": "payload", "ref": …}``
+      * ``output_ref`` — an ``WorkerRef``-shaped ``{"type": "payload", "ref": …}``
         whose ``ref`` is a COMPACT json string (capped) so the Output tab renders
         the real result without dumping megabytes.
 
@@ -90,14 +90,14 @@ def _summarize_step_outputs(outputs):
 # server-authoritative chain, the trace channel).
 _PRIVATE_INPUT_KEYS = frozenset({
     "_step_config", "_inputs", "_trace", "_warnings", "_run_id", "_task_id",
-    "_capability", "_session_agent_map", "_run_chain", "chain",
+    "_capability", "_session_worker_map", "_run_chain", "chain",
 })
 
 
 def _summarize_step_inputs(inputs):
     """Derive an ``input_ref`` ({"type":"payload","ref": compact-capped-json}) from a
     run_steps ``inputs_json`` payload — the RESOLVED inputs the step received (the
-    ``${ref}`` values pulled from the blackboard = upstream agents' outputs).
+    ``${ref}`` values pulled from the blackboard = upstream workers' outputs).
 
     Symmetric to ``_summarize_step_outputs`` (same preview/cap so it never dumps a
     megabyte frame) but returns ONLY the ref, and drops internal wiring keys.
@@ -143,7 +143,7 @@ def _summarize_step_inputs(inputs):
 
 def _step_log_entries(log):
     """Parse a run_steps ``log_json`` payload into the per-op trace list for the
-    AgentDetailPanel Log tab. Returns ``None`` for a legacy/absent row."""
+    WorkerDetailPanel Log tab. Returns ``None`` for a legacy/absent row."""
     import json as _json
 
     if isinstance(log, str):

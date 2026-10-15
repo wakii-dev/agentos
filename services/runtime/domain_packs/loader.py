@@ -18,7 +18,7 @@ from typing import Any
 
 from .schema import DomainPack
 
-logger = logging.getLogger("agentops.domain_packs")
+logger = logging.getLogger("agentos.domain_packs")
 
 _UPDATED_BY_PREFIX = "domain_pack:"
 

@@ -16,10 +16,10 @@ Three things live here and nowhere else:
    that is a cross-tenant read primitive ("give me tenant B's key"), so
    :func:`assert_ref_for_tenant` refuses any ref outside this tenant's prefix BEFORE
    it is stored. The vault's own tenant gate is the second line of defence.
-3. **Service-caller identity** — a sync run has no agent; it reads as the fixed
-   service principal :data:`KB_SYNC_AGENT_ID`, which is what
+3. **Service-caller identity** — a sync run has no worker; it reads as the fixed
+   service principal :data:`KB_SYNC_WORKER_ID`, which is what
    :func:`put_source_secret` binds the key to. A key provisioned for a different
-   agent therefore cannot be read by the sync path (fail-closed), which is the point.
+   worker therefore cannot be read by the sync path (fail-closed), which is the point.
 """
 from __future__ import annotations
 
@@ -28,9 +28,9 @@ from typing import Any
 from .base import ConnectorError
 
 #: Service principal a KB source sync reads the vault as. The provisioning endpoint
-#: binds the key to THIS id (``vault.bind_agent``), so the sync path can read it and
-#: an unrelated agent cannot.
-KB_SYNC_AGENT_ID = "kb-source-sync"
+#: binds the key to THIS id (``vault.bind_worker``), so the sync path can read it and
+#: an unrelated worker cannot.
+KB_SYNC_WORKER_ID = "kb-source-sync"
 
 #: ``auth.kind`` (connector config) → vault secret kind (``api_credentials``).
 #: ``api_key_header`` and ``bearer`` both store a single opaque value ⇒ ``token``.
@@ -96,7 +96,7 @@ def put_source_secret(
 ) -> str:
     """Encrypt + store a source credential; return its vault key (the ref).
 
-    Binds the key to :data:`KB_SYNC_AGENT_ID` so the sync service principal — and
+    Binds the key to :data:`KB_SYNC_WORKER_ID` so the sync service principal — and
     only it — may read the value back. The raw secret never leaves this call.
     """
     from services.runtime.api_credentials import put_api_secret
@@ -104,7 +104,7 @@ def put_source_secret(
     return put_api_secret(
         vault, tenant_id=tenant_id, op_ref=source_op_ref(source_id),
         kind=vault_kind_for(auth_kind), secret=secret,
-        agent_id=KB_SYNC_AGENT_ID, actor=actor,
+        worker_id=KB_SYNC_WORKER_ID, actor=actor,
     )
 
 
@@ -119,7 +119,7 @@ def load_source_secret(vault: Any, ref: str, *, tenant_id: str) -> str:
     assert_ref_for_tenant(ref, tenant_id)
     try:
         blob = vault.get(ref, tenant_id=tenant_id, caller_kind="service",
-                         caller_agent_id=KB_SYNC_AGENT_ID)
+                         caller_worker_id=KB_SYNC_WORKER_ID)
     except PermissionError as exc:
         raise ConnectorError(
             f"Không đọc được bí mật của nguồn (vault từ chối: {exc}). Lưu lại thông tin "
@@ -132,6 +132,6 @@ def load_source_secret(vault: Any, ref: str, *, tenant_id: str) -> str:
 
 
 __all__ = [
-    "KB_SYNC_AGENT_ID", "VAULT_KIND_BY_AUTH", "assert_ref_for_tenant",
+    "KB_SYNC_WORKER_ID", "VAULT_KIND_BY_AUTH", "assert_ref_for_tenant",
     "load_source_secret", "put_source_secret", "source_op_ref", "tenant_ref_prefix",
 ]

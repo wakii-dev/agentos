@@ -41,7 +41,7 @@ def _append_n(store, n, session_id="ts_sess1", tenant_id="fptshop", **kw):
 class TestInMemoryTeamsChatStore:
 
     def test_singleton_resolves_in_memory_under_test_harness(self, monkeypatch):
-        # The PG-only test harness pins AGENTOPS_DB_URL to a postgresql:// DSN, so
+        # The PG-only test harness pins AGENTOS_DB_URL to a postgresql:// DSN, so
         # get_teams_chat_store() resolves to the PG-backed TeamsChatStore. This
         # asserts the FALLBACK contract instead: a non-postgres DB URL → InMemory.
         # Force a non-PG url + reset the singleton so the fallback branch resolves.
@@ -60,12 +60,12 @@ class TestInMemoryTeamsChatStore:
         store.append_message("ts_s1", "fptshop", "user", "hello", "recruit", "t1")
         store.append_message(
             "ts_s1", "fptshop", "assistant", "hi there", "recruit", "t1",
-            tool_calls=[{"name": "list_agents", "summary_vi": "Xem danh sách agent"}],
+            tool_calls=[{"name": "list_workers", "summary_vi": "Xem danh sách nhân viên số"}],
         )
         msgs = store.list_messages("ts_s1", "fptshop")
         assert [m["role"] for m in msgs] == ["user", "assistant"]
         assert msgs[0]["content"] == "hello"
-        assert msgs[1]["tool_calls"] == [{"name": "list_agents", "summary_vi": "Xem danh sách agent"}]
+        assert msgs[1]["tool_calls"] == [{"name": "list_workers", "summary_vi": "Xem danh sách nhân viên số"}]
         assert all(m["phase"] == "recruit" and m["turn_id"] == "t1" for m in msgs)
         assert all(m["ts"] for m in msgs)
 

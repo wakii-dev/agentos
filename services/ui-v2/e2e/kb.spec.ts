@@ -11,7 +11,7 @@ import {
  * (spec kb-policy-chatbot T-9 · R-01, R-02, R-06, R-07, R-09, R-17, R-24, R-28..R-32).
  *
  * Chạy:
- *   kubectl port-forward -n ho-agentops svc/agentops-ui-v2 8088:80
+ *   kubectl port-forward -n agentos svc/agentos-ui-v2 8088:80
  *   npm run e2e:kb
  *
  * NGUYÊN TẮC DỮ LIỆU: kho KB trên cluster có cả văn bản HR THẬT. Mọi assertion

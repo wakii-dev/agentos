@@ -11,7 +11,7 @@ values, never prose. **Validation** — the inferred op-chain is RUN on samples 
 expected (``_intake_from_example_verify``), so trust is verify-on-expected, not "the LLM said so" (R-4).
 
 R-01 INVARIANT (never composed by the LLM): inference REUSES ``extract_intake`` — the CONSTRAINED
-extractor whose LLM call can ONLY fill the fixed ``INTAKE_TOOL_SCHEMA`` (never a graph/agents/edges),
+extractor whose LLM call can ONLY fill the fixed ``INTAKE_TOOL_SCHEMA`` (never a graph/skills/edges),
 so we inherit its R-10 PII redaction, injection defense, fail-loud ``validate_intake`` gate +
 retry-on-miss for free. We ADD only: (1) a deterministic grounded-text builder, (2) a per-output-
 column projection (understanding table, R-3), (3) the verify-on-expected wiring.
@@ -38,7 +38,7 @@ from ._intake_from_example_verify import (
     verify_on_expected,
 )
 
-logger = logging.getLogger("agentops.runtime.intake_from_example")
+logger = logging.getLogger("agentos.runtime.intake_from_example")
 
 _DEFAULT_WORKFLOW_NAME = "Quy trình từ dữ liệu mẫu"
 _MAX_SAMPLE_VALUES = 8  # sample values echoed per column in the grounded text (bounded prompt)
@@ -228,7 +228,7 @@ def project_columns(
 ) -> list[dict[str, Any]]:
     """Deterministic understanding table (R-3): one entry per EXPECTED output column with its
     ``{output_col, sources[], description, formula?}`` — a friendly PROJECTION of the intake's
-    transforms/output, NEVER an op-chain/agent/DAG surface. ``verified``/``sample_*`` are added
+    transforms/output, NEVER an op-chain/skill/DAG surface. ``verified``/``sample_*`` are added
     by the caller after verify-on-expected. Pure/deterministic.
     """
     producers = _derive_producers(intake)
