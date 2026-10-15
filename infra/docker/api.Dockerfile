@@ -32,8 +32,8 @@ RUN python -c "import sys; from sentence_transformers import SentenceTransformer
         "$EMBEDDING_MODEL" "$EMBEDDING_MODEL_REVISION" \
     && chmod -R a+rX /opt/hf
 ENV HF_HUB_OFFLINE=1 \
-    AGENTOPS_EMBEDDING_MODEL=$EMBEDDING_MODEL \
-    AGENTOPS_EMBEDDING_MODEL_REVISION=$EMBEDDING_MODEL_REVISION
+    AGENTOS_EMBEDDING_MODEL=$EMBEDDING_MODEL \
+    AGENTOS_EMBEDDING_MODEL_REVISION=$EMBEDDING_MODEL_REVISION
 
 # Presidio NER requires a spaCy language model (baked in to avoid runtime download)
 RUN python -m spacy download en_core_web_sm

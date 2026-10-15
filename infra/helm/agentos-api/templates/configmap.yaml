@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-config
+data:
+{{- range $k, $v := .Values.env }}
+  {{ $k }}: {{ $v | quote }}
+{{- end }}
+  # psycopg connection-pool knobs (chart defaults = code defaults). Defined
+  # outside the `.Values.env` range so they survive overlays that replace `env`.
+  AGENTOS_DB_POOL_ENABLED: {{ .Values.dbPool.enabled | quote }}
+  AGENTOS_DB_POOL_MAX_SIZE: {{ .Values.dbPool.maxSize | quote }}
+  AGENTOS_DB_POOL_TIMEOUT_S: {{ .Values.dbPool.timeoutS | quote }}
+  # Browser-server pool (spec browser-record-multiuser-isolation). The endpoint is
+  # the in-cluster pool Service (agentos-worker chart, same namespace). The flag is
+  # OPT-IN (default OFF, R-7) — record/replay stay in-process until it's turned on,
+  # then browsers run on the pool so N users record concurrently.
+  AGENTOS_RECORDING_ISOLATION_ENABLED: {{ .Values.recording.isolationEnabled | quote }}
+  AGENTOS_BROWSER_POOL_WS_ENDPOINT: {{ .Values.recording.poolWsEndpoint | quote }}

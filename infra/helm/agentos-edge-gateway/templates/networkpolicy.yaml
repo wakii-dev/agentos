@@ -1,0 +1,39 @@
+{{- if .Values.networkPolicy.enabled }}
+# Default-DENY for this pod.
+#
+# Ingress: only the ingress controller namespace, only the service port — so the
+#   WSS surface has exactly one way in. /metrics stays in-cluster (a scraper
+#   needs a rule added here, deliberately).
+# Egress: cluster DNS only. The skeleton makes no outbound call; T-7 adds the
+#   Redis lease store. Starting from deny means that addition is a visible,
+#   reviewable line rather than something that silently already worked.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  podSelector:
+    matchLabels:
+      app: {{ .Release.Name }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressControllerNamespace }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.service.port }}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+{{- end }}

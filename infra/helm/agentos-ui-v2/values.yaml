@@ -1,0 +1,27 @@
+replicaCount: 1
+image:
+  repository: agentos-ui-v2
+  tag: dev
+  pullPolicy: Never
+service:
+  type: ClusterIP
+  port: 80
+ingress:
+  enabled: true
+  className: nginx
+  host: agentos.test
+# Runtime endpoint config inject vào FE lúc container start (window.__APP_CONFIG__).
+# Để trống = same-origin "/api" (browser gọi agentos.test/api → nginx v2 proxy
+# sang agentos-api, same-origin → không cần CORS). Set khi API/WS là host riêng.
+endpoints:
+  # In-cluster API Service host[:port] the v2 nginx proxies /api to. CI exposes the
+  # api Service on 80; the local kind chart uses 8000 (values-local.yaml overrides).
+  apiUpstream: "agentos-api.agentos.svc.cluster.local"
+  apiBase: ""
+  wsBase: ""
+resources:
+  requests:
+    cpu: 25m
+    memory: 32Mi
+  limits:
+    memory: 128Mi

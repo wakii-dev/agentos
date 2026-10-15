@@ -259,6 +259,90 @@ fe-checks:
     - npm run check:fe
     - npm run test
 
+# BFF conformance (services/bff — Fastify token handler, ADR-0068).
+# Separate job from fe-checks on purpose: it is a different package with its own
+# lockfile and its own `check` script, so one `npm ci` cannot serve both, and a
+# failure must name which tier broke.
+# `npm run check` = tsc --noEmit && eslint --max-warnings=0 && vitest run.
+# `npm run build` is run too: the image builds `dist/` and a type-only emit
+# failure must not be discovered first at pod start.
+bff-checks:
+  stage: test
+  image: node:20
+  script:
+    - cd services/bff
+    - npm ci
+    - npm run check
+    - npm run build
+    - npm audit --omit=dev
+  rules:
+    # Explicit opt-in: without this rule the gate would silently not exist on a
+    # non-default branch, i.e. an absent job could be mistaken for a passed gate.
+    - if: '$RUN_CI == "true"'
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - services/bff/**/*
+        - contracts/generated/ts/**/*
+        - infra/docker/bff.Dockerfile
+        - .gitlab-ci.yml
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# Rust conformance (services/edge-gateway — device WSS fan-out, ADR-0066).
+# fmt + clippy -D warnings + tests, the same three gates the crate's own exit
+# gate uses, so local and CI cannot disagree.
+#
+# SCOPE NOTE (deliberate, not an oversight): apps/cowork/src-tauri is NOT built
+# here. A Tauri desktop crate needs the GTK/WebKit system libraries on Linux to
+# even `cargo check`, and this job must not guess at that dependency list. The
+# pre-commit hook DOES run fmt+clippy for apps/cowork/src-tauri on the
+# developer's machine. Closing the CI side is tracked as TD-0423 and belongs to
+# the cowork owner, who knows the real dep set.
+#
+# musl-dev: the C toolchain the build scripts need on alpine (same base the
+# release image uses, infra/docker/edge-gateway.Dockerfile).
+rust-checks:
+  stage: test
+  image: rust:1-alpine
+  before_script:
+    - apk add --no-cache musl-dev
+  script:
+    - cd services/edge-gateway
+    - cargo fmt --check
+    - cargo clippy --all-targets --locked -- -D warnings
+    - cargo test --locked
+  rules:
+    - if: '$RUN_CI == "true"'
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - services/edge-gateway/**/*
+        - contracts/generated/rust/**/*
+        - infra/docker/edge-gateway.Dockerfile
+        - .gitlab-ci.yml
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# Contract codegen drift (contracts/ is the source of truth; the TS/Python/Rust
+# clients under contracts/generated/ are machine-written and committed).
+# `make contracts-check` regenerates and fails if the tree moved — i.e. a schema
+# edit whose generated clients were not staged in the same commit. That is a
+# boundary change that only half-landed, which is exactly the silent-wrong class
+# this gate exists to catch. Mirrors step G of .githooks/pre-commit.
+contracts-check:
+  stage: test
+  image: python:3.12-slim
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends git make curl nodejs npm && rm -rf /var/lib/apt/lists/*
+    - bash scripts/contracts/install.sh
+  script:
+    - make contracts-check
+  rules:
+    - if: '$RUN_CI == "true"'
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - contracts/**/*
+        - scripts/contracts/**/*
+        - .gitlab-ci.yml
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Roadmap Reset W4.1 — CONFORMANCE GATE (mandatory; was warn-only in W2.2)
 # Reference: docs/plans/roadmap-reset-master-plan.html §6 W4.1

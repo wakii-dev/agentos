@@ -1,0 +1,13 @@
+# kind-only overrides for the `agentos` cluster (auto-applied by
+# scripts/deploy-fast.sh --helm and infra/helm/bootstrap/install-all.sh).
+#
+# The committed values.yaml is already dev-sized; this file exists so the local
+# overlay path is identical across every agentos-* chart (one mechanism, no
+# special case) and so a local operator has one obvious place to shrink things.
+resources:
+  requests:
+    cpu: 25m
+    memory: 80Mi
+  limits:
+    cpu: 500m
+    memory: 320Mi

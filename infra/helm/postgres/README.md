@@ -9,13 +9,13 @@ Two tracks, by how each environment runs Postgres:
 | Environment | Postgres | Track | Wiring |
 |---|---|---|---|
 | local (kind) | Bitnami chart | A | `infra/helm/bootstrap/values/postgres.values.yaml` (already applied + live) |
-| on-prem | Bitnami chart (`postgres.agentops`) | A | `values-on-prem.yaml` |
-| fpt-cloud | Bitnami chart (`postgres.agentops`) | A | `values-fpt-cloud.yaml` |
-| fpt-ai-factory | Bitnami chart (`postgres-ha.agentops-infra`, standalone†) | A | `values-fpt-ai-factory.yaml` |
-| region eu | Bitnami chart (`postgres-eu.agentops`) | A | `values-eu.yaml` |
-| region us | Bitnami chart (`postgres-us.agentops`) | A | `values-us.yaml` |
-| region vn | Bitnami chart (`postgres-vn.agentops`) | A | `values-vn.yaml` |
-| region jp | Bitnami chart (`postgres-jp.agentops`) | A | `values-jp.yaml` |
+| on-prem | Bitnami chart (`postgres.agentos`) | A | `values-on-prem.yaml` |
+| fpt-cloud | Bitnami chart (`postgres.agentos`) | A | `values-fpt-cloud.yaml` |
+| fpt-ai-factory | Bitnami chart (`postgres-ha.agentos-infra`, standalone†) | A | `values-fpt-ai-factory.yaml` |
+| region eu | Bitnami chart (`postgres-eu.agentos`) | A | `values-eu.yaml` |
+| region us | Bitnami chart (`postgres-us.agentos`) | A | `values-us.yaml` |
+| region vn | Bitnami chart (`postgres-vn.agentos`) | A | `values-vn.yaml` |
+| region jp | Bitnami chart (`postgres-jp.agentos`) | A | `values-jp.yaml` |
 | hyperscaler-aws | **managed RDS** | B | `enable-pgvector.sql` (run once) |
 | hyperscaler-gcp | **managed CloudSQL** | B | `enable-pgvector.sql` (run once) |
 
@@ -29,14 +29,14 @@ Bitnami `architecture: replication` would rename the R/W service to
    `image.registry`/`repository` point at it; pin by `@sha256` digest in prod):
    ```sh
    docker build -f infra/postgres/pgvector.Dockerfile \
-     -t <env-registry>/agentops/postgresql-pgvector:16.4-pgvector0.8.2 infra/postgres
-   docker push <env-registry>/agentops/postgresql-pgvector:16.4-pgvector0.8.2
+     -t <env-registry>/agentos/postgresql-pgvector:16.4-pgvector0.8.2 infra/postgres
+   docker push <env-registry>/agentos/postgresql-pgvector:16.4-pgvector0.8.2
    ```
-2. Create the auth secret the base values expects (`agentops-postgres-secret`
+2. Create the auth secret the base values expects (`agentos-postgres-secret`
    with keys `postgres-password` + `password`).
 3. Apply the chart with the base + the env overlay (note each env's namespace):
    ```sh
-   helm upgrade --install postgres bitnami/postgresql -n agentops \
+   helm upgrade --install postgres bitnami/postgresql -n agentos \
      -f infra/helm/postgres/pgvector.base.values.yaml \
      -f infra/helm/postgres/values-on-prem.yaml
    ```

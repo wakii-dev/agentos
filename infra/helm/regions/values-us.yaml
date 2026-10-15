@@ -1,5 +1,5 @@
 # Region: US (Virginia) — Optional
-# Usage: helm upgrade agentops-api infra/helm/agentops-api -f infra/helm/regions/values-us.yaml
+# Usage: helm upgrade agentos-api infra/helm/agentos-api -f infra/helm/regions/values-us.yaml
 region:
   code: us
   name: US (Virginia)
@@ -12,7 +12,7 @@ region:
     - hipaa
 
 image:
-  repository: us-east4-docker.pkg.dev/agentops-prod/agentops/agentops-api
+  repository: us-east4-docker.pkg.dev/agentos-prod/agentos/agentos-api
   tag: latest
   pullPolicy: IfNotPresent
 
@@ -29,36 +29,36 @@ replicaCount: 1
 env:
   AGENTOS_REGION: "us"
   AGENTOS_DATA_RESIDENCY: "us"
-  AGENTOS_DB_URL: "postgresql://agentops:INJECT-VIA-SECRET@postgres-us.agentops.svc.cluster.local:5432/agentops"
-  AGENTOS_TEMPORAL_HOST: "temporal-frontend-us.agentops.svc.cluster.local:7233"
-  AGENTOS_TEMPORAL_NAMESPACE: "agentops-us"
-  AGENTOS_S3_ENDPOINT: "https://minio-us.agentops.svc.cluster.local:9000"
-  AGENTOS_S3_BUCKET: "agentops-artifacts-us"
-  AGENTOS_REDIS_URL: "redis://redis-sentinel-us.agentops.svc.cluster.local:26379/0"
+  AGENTOS_DB_URL: "postgresql://agentos:INJECT-VIA-SECRET@postgres-us.agentos.svc.cluster.local:5432/agentos"
+  AGENTOS_TEMPORAL_HOST: "temporal-frontend-us.agentos.svc.cluster.local:7233"
+  AGENTOS_TEMPORAL_NAMESPACE: "agentos-us"
+  AGENTOS_S3_ENDPOINT: "https://minio-us.agentos.svc.cluster.local:9000"
+  AGENTOS_S3_BUCKET: "agentos-artifacts-us"
+  AGENTOS_REDIS_URL: "redis://redis-sentinel-us.agentos.svc.cluster.local:26379/0"
   AGENTOS_KMS_REGION: "us-east-1"
-  AGENTOS_KMS_KEY_ID: "alias/agentops-us-master"
+  AGENTOS_KMS_KEY_ID: "alias/agentos-us-master"
   AGENTOS_ENVIRONMENT: "production"
   # PROD must fail loud if Temporal is unreachable — no non-durable in-process
   # fallback (services/api/config.get_require_temporal). Base chart default is
   # false so dev/local keeps the fallback; only prod overlays flip this true.
   AGENTOS_REQUIRE_TEMPORAL: "true"
   # Company Keycloak (non-secret URLs/identifiers). CI overrides issuer/jwks per env.
-  AGENTOS_KEYCLOAK_ISSUER: "https://<company-keycloak>/realms/agentops"
-  AGENTOS_KEYCLOAK_JWKS_URL: "https://<company-keycloak>/realms/agentops/protocol/openid-connect/certs"
-  AGENTOS_KEYCLOAK_AUDIENCE: "agentops-api"
+  AGENTOS_KEYCLOAK_ISSUER: "https://<company-keycloak>/realms/agentos"
+  AGENTOS_KEYCLOAK_JWKS_URL: "https://<company-keycloak>/realms/agentos/protocol/openid-connect/certs"
+  AGENTOS_KEYCLOAK_AUDIENCE: "agentos-api"
 
 ingress:
   enabled: true
   className: nginx
-  host: api.agentops.us
+  host: api.agentos.us
   tls:
     enabled: true
-    secretName: agentops-us-tls
+    secretName: agentos-us-tls
 
 edgeCache:
   enabled: true
   provider: cloudflare
-  zone: agentops.us
+  zone: agentos.us
   ttlSeconds: 300
   bypassPaths:
     - /api/v1/runs

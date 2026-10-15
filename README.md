@@ -14,22 +14,43 @@
 
 ## Quick start · Khởi động nhanh
 
-Bring up the whole stack on a local **kind** cluster (idempotent — creates the cluster, installs Postgres/Keycloak/Temporal/MinIO + the app):
+AgentOS v3 runs on its **own** kind cluster named `agentos` — completely separate
+from AgentOps v2 (cluster `ho-agentops`), which keeps host ports 80/443. This one
+listens on **8080/8443**, so both can run side by side on one machine.
 
-Dựng toàn bộ stack trên cluster **kind** local (idempotent — tạo cluster, cài Postgres/Keycloak/Temporal/MinIO + app):
+AgentOS v3 chạy trên cluster kind **riêng** tên `agentos` — tách hoàn toàn khỏi
+AgentOps v2 (cluster `ho-agentops`, giữ cổng 80/443). Cluster này dùng
+**8080/8443** nên hai hệ chạy song song được trên cùng một máy.
 
 ```bash
-bash infra/helm/bootstrap/install-all.sh
+bash infra/helm/bootstrap/install-all.sh     # idempotent: cluster + infra + apps
 
-kubectl get pods -n ho-agentops          # api / ui / worker
-kubectl get pods -n ho-agentops-infra    # backing services
+kubectl --context kind-agentos get pods -n agentos         # api · ui-v2 · worker(+browser) · bff · edge-gateway
+kubectl --context kind-agentos get pods -n agentos-infra   # Postgres(pgvector) · Keycloak · Temporal · MinIO · Redis · OTel
 ```
 
-Open the app at **https://agentops.test** (the bootstrap adds the `/etc/hosts` entry).
-Log in with any seed user — password `demo` (e.g. `finance.lead`).
+Reach it **without editing `/etc/hosts`** (the bootstrap deliberately needs no `sudo`):
 
-Mở app tại **https://agentops.test** (bootstrap tự thêm `/etc/hosts`).
-Đăng nhập bằng user mẫu — mật khẩu `demo` (vd `finance.lead`).
+Truy cập **không cần sửa `/etc/hosts`** (bootstrap cố ý không dùng `sudo`):
+
+```bash
+curl -sk --resolve agentos.test:8443:127.0.0.1 https://agentos.test:8443/api/healthz   # {"status":"ok"}
+curl -sk --resolve agentos.test:8443:127.0.0.1 https://agentos.test:8443/              # portal
+curl -sk --resolve agentos.test:8443:127.0.0.1 https://agentos.test:8443/bff/healthz   # BFF
+```
+
+For a browser, add the hosts entry yourself: `127.0.0.1 agentos.test`, then open
+**https://agentos.test:8443** (self-signed cert → accept the warning).
+
+Muốn mở bằng browser thì tự thêm `127.0.0.1 agentos.test` vào `/etc/hosts`, rồi vào
+**https://agentos.test:8443** (chứng chỉ tự ký → bấm chấp nhận).
+
+> `/api/metrics` and `/bff/metrics` return **403 at the ingress** by design — metrics
+> are unauthenticated for in-cluster scrapers only. The realm `agentos` ships **no seed
+> users** (identity comes from the v2→v3 ETL, ADR-0069 §4), so there is no demo login yet.
+>
+> `/api/metrics` và `/bff/metrics` **403 ở ingress** (có chủ đích). Realm `agentos`
+> **chưa có user mẫu** — danh tính đến từ ETL v2→v3 (ADR-0069 §4).
 
 ### Lighter loop (no kind) · Vòng lặp nhẹ (không kind)
 
@@ -43,17 +64,35 @@ make help          # all targets
 ### Redeploy a change · Triển khai thay đổi
 
 ```bash
-./scripts/deploy-fast.sh api ui-v2 # rebuild image + roll pods (~30s)
+./scripts/deploy-fast.sh                      # all 5 services in parallel
+./scripts/deploy-fast.sh api ui-v2            # rebuild image + roll pods
+./scripts/deploy-fast.sh --helm bff           # when values/templates changed
+FAST_NO_BUILD=1 ./scripts/deploy-fast.sh api  # just restart pods
 ```
+
+Targets: `api · ui-v2 · worker · bff · edge-gateway · all` (`worker` rolls the
+Temporal worker **and** the browser pool). The script refuses to run against any
+cluster/namespace/context whose name contains `agentops` — v2 is never a target.
+
+Mục tiêu: `api · ui-v2 · worker · bff · edge-gateway · all`. Script **từ chối chạy**
+nếu cluster/namespace/context có chữ `agentops` — không bao giờ chạm v2.
 
 ---
 
 ## Tests · Kiểm thử
 
 ```bash
-.venv/bin/python -m pytest services -x -ra        # backend (use the Python 3.12 venv)
-cd services/ui-v2 && npm run test                 # frontend unit (vitest)
-cd services/ui-v2 && npm run e2e:kb               # KB golden E2E (playwright)
+# Backend — PostgreSQL only, there is no SQLite path. Point the harness at the
+# agentos cluster's Postgres (AGENTOPS_TEST_PG_URL keeps its v2 name on purpose:
+# ADR-0069 §6 carve-out #2 — it is the harness's variable, not app config).
+kubectl --context kind-agentos port-forward -n agentos-infra pod/postgres-postgresql-0 5433:5432 &
+AGENTOPS_TEST_PG_URL=postgresql://agentos:agentos@127.0.0.1:5433/agentos \
+  .venv/bin/python -m pytest services -x -ra
+
+cd services/ui-v2 && npm run check:fe && npm run test   # portal: lint + types + vitest
+cd services/bff   && npm run check                      # BFF: tsc + eslint + vitest
+cd services/edge-gateway && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+cd services/ui-v2 && npm run e2e:kb                     # KB golden E2E (playwright)
 ```
 
 ---
@@ -65,6 +104,10 @@ cd services/ui-v2 && npm run e2e:kb               # KB golden E2E (playwright)
 | `services/api` | FastAPI server (routes, auth, config) |
 | `services/runtime` | Temporal worker, browser record/replay, session vault, AI, DB migrations |
 | `services/ui-v2` | Portal frontend — Vite + React + TS + Tailwind v4 (the only FE tree) |
+| `services/bff` | BFF — Fastify token handler / data-shaping tier (ADR-0068) |
+| `services/edge-gateway` | Edge Gateway — device WSS fan-out, Rust/axum (ADR-0066) |
+| `apps/cowork` · `apps/cowork-extension` | RAI Cowork desktop client (Tauri) · Chrome extension |
+| `contracts/` | Contract-first schemas + generated TS/Python/Rust clients |
 | `services/domain` · `services/tests` | Domain logic · backend tests |
 | `infra/` | kind config, Helm bootstrap, docker-compose, Keycloak realm |
 | `scripts/` | Deploy, lint guardrails, ops scripts |

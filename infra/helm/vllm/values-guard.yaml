@@ -1,7 +1,7 @@
 # Guard release — Gemma 4 E4B (serves the `guard` tier: input/output content safety).
 # Separate release so guard QPS never contends with composer latency (R-13 / ADR-0057
 # OQ-5). E4B is small — a MIG slice or a small GPU is enough (runbook sizing).
-#   helm install agentops-vllm-guard infra/helm/vllm -n ho-agentops-infra \
+#   helm install agentos-vllm-guard infra/helm/vllm -n agentos-infra \
 #     -f infra/helm/vllm/values-guard.yaml --set persistence.storageClass=<gpu-sc>
 
 model:

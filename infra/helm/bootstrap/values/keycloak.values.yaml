@@ -1,13 +1,20 @@
+# Keycloak for AgentOS v3 (ns `agentos-infra`) — its OWN realm + its OWN database.
+#
+# Realm `agentos` is imported from the ConfigMap `keycloak-realm`, which
+# install-all.sh renders from infra/keycloak/agentos-realm.template.json through
+# envsubst (client secrets come from the environment, never from git).
 auth:
+  # LOCAL DEV admin credentials only.
   adminUser: admin
   adminPassword: admin
 production: false
 proxy: edge
-# Keycloak is Quarkus/JVM — needs comfortable headroom. Balanced sizing.
+# Quarkus/JVM — needs real headroom or it fails liveness during realm import.
+# Request kept small for scheduling; limit is the number that prevents OOMKill.
 resources:
   requests:
-    cpu: 250m
-    memory: 512Mi
+    cpu: 200m
+    memory: 384Mi
   limits:
     memory: 1Gi
 tls:
@@ -22,8 +29,8 @@ extraVolumeMounts:
     mountPath: /opt/bitnami/keycloak/data/import
     readOnly: true
 # Bitnami removed versioned tags from docker.io/bitnami (2025-08 catalog change);
-# the same images now live under docker.io/bitnamilegacy. Chart >=16.3 refuses
-# non-Bitnami repos unless allowInsecureImages is set.
+# the same images now live under docker.io/bitnamilegacy, and chart >=16.3
+# refuses a non-Bitnami repository unless allowInsecureImages is set.
 global:
   security:
     allowInsecureImages: true
@@ -37,15 +44,19 @@ postgresql:
   image:
     repository: bitnamilegacy/postgresql
   auth:
+    # LOCAL DEV credentials only.
     postgresPassword: keycloak
     username: keycloak
     password: keycloak
     database: keycloak
   primary:
+    persistence:
+      enabled: true
+      size: 1Gi
     resources:
       requests:
-        cpu: 100m
-        memory: 128Mi
+        cpu: 50m
+        memory: 96Mi
       limits:
         memory: 256Mi
 service:

@@ -231,7 +231,7 @@
     {
       "clientId": "agentos-admin",
       "name": "AgentOS Admin (Keycloak Admin REST service account)",
-      "description": "Confidential service-account client used by the API /admin/users feature to call the Keycloak Admin REST API (list users, manage realm role-mappings, create/enable users). Its service account MUST hold the realm-management roles view-users + manage-users + query-users; provision-keycloak.sh grants them idempotently. The secret is set out-of-band via env (KC_AGENTOS_ADMIN_SECRET) — this prod template deliberately carries NO secret (no-secrets prod template convention).",
+      "description": "Service-account client for the API /admin/users feature (Keycloak Admin REST). Needs realm-management view-users+manage-users+query-users (granted by provision-keycloak.sh). Secret via env KC_AGENTOS_ADMIN_SECRET. See infra/keycloak/README.md.",
       "enabled": true,
       "publicClient": false,
       "clientAuthenticatorType": "client-secret",

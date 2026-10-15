@@ -41,7 +41,13 @@ def seed_workflows(conn, dialect: str) -> int:
                 cur.execute(
                     "INSERT INTO workflows (id, name, description, version, domain, owner_role, "
                     "definition_json, status, created_by) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s, 'active', 'seed') "
+                    # 'published', NOT v2's 'active': the v3 workflow lifecycle is
+                    # draft·tested·published·deprecated·archived (ONE owner:
+                    # services/runtime/migrations/_status_vocab.py, which renders
+                    # chk_workflows_status). 'active' violated that CHECK and left the
+                    # api pod in Init:Error on a fresh database. The v2→v3 ETL performs
+                    # the same 'active'→'published' mapping (_core_ddl_lifecycle.py).
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, 'published', 'seed') "
                     "ON CONFLICT (id) DO UPDATE SET "
                     "name=EXCLUDED.name, description=EXCLUDED.description, "
                     "version=EXCLUDED.version, definition_json=EXCLUDED.definition_json, "
@@ -52,7 +58,7 @@ def seed_workflows(conn, dialect: str) -> int:
             conn.execute(
                 "INSERT INTO workflows (id, name, description, version, domain, owner_role, "
                 "definition_json, status, created_by) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, 'active', 'seed') "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, 'published', 'seed') "
                 "ON CONFLICT(id) DO UPDATE SET "
                 "name=excluded.name, description=excluded.description, "
                 "version=excluded.version, definition_json=excluded.definition_json",

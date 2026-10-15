@@ -1,0 +1,66 @@
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}
+  annotations:
+    # Strip the public prefix: /bff/healthz → /healthz in the pod. The BFF
+    # registers bare routes (docs/_handoff/…-stage-0d-bff-done.md §5), exactly
+    # like the core api behind /api.
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+    # T-36 relays SSE through this tier; the ingress default (60s) would cut a
+    # live stream, so allow a long read.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
+    # SSE must not be buffered by nginx or events arrive in batches at the end.
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  rules:
+    - host: {{ .Values.ingress.host }}
+      http:
+        paths:
+          - path: {{ .Values.ingress.path }}(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: {{ .Release.Name }}
+                port:
+                  number: {{ .Values.service.port }}
+{{- end }}
+{{- if and .Values.ingress.enabled .Values.ingress.blockMetrics }}
+---
+# Deny {{ .Values.ingress.path }}/metrics from outside the cluster. Same reasoning and same
+# mechanism as infra/helm/agentos-api/templates/ingress-metrics-deny.yaml:
+# per-ingress `denylist-source-range` renders `deny` in THIS ingress's locations
+# only, an Exact path outranks every regex location in nginx, and the longer
+# regex covers the trailing-slash forms the rewrite above would otherwise pass
+# through. In-cluster scrapers still read {{ .Release.Name }}:{{ .Values.service.port }}/metrics.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}-metrics-deny
+  annotations:
+    nginx.ingress.kubernetes.io/denylist-source-range: "0.0.0.0/0"
+    nginx.ingress.kubernetes.io/use-regex: "true"
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  rules:
+    - host: {{ .Values.ingress.host }}
+      http:
+        paths:
+          - path: {{ .Values.ingress.path }}/metrics
+            pathType: Exact
+            backend:
+              service:
+                name: {{ .Release.Name }}
+                port:
+                  number: {{ .Values.service.port }}
+          - path: {{ .Values.ingress.path }}/metrics(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: {{ .Release.Name }}
+                port:
+                  number: {{ .Values.service.port }}
+{{- end }}

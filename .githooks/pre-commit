@@ -7,16 +7,18 @@
 #
 # Steps (fast-failing; each blocks the commit on a hard finding):
 #   A. ALWAYS  — scripts/secret-scan.sh on the staged diff (secrets + PII).
-#   B. FE      — when staged UI source (.ts/.tsx/.js/.jsx) files exist: eslint
-#                --quiet on JUST those files (errors-only, diff-scoped). The gate
-#                scopes to YOUR work, so a pre-existing lint error in an unrelated
-#                file never blocks your commit. Repo-wide FE conformance for
-#                services/ui-v2 (lint + check:ts + check:e2e, the --max-warnings
-#                budget) is enforced in CI via `npm run check:fe`, NOT here.
-#                The v1-only token/PWA scanners died with services/ui (TD-0407);
-#                a ui-v2 token ratchet is still owed (see TD-0410).
-#   C. PY      — when .py files are staged: scripts/lint-guardrails.sh --staged.
-#   D. PROTO   — when docs/prototypes/* is staged: node scripts/check-proto-drift.mjs.
+#   B. JS/TS   — eslint --quiet on JUST the staged files, per app tree
+#                (services/ui-v2, services/bff, apps/cowork-extension). Errors
+#                only, diff-scoped: a pre-existing lint error in an unrelated
+#                file never blocks your commit. Repo-wide conformance (warning
+#                budgets, check:ts) is a CI concern.
+#   C. PY/TS   — scripts/lint-guardrails.sh --staged (code-health).
+#   D. RUST    — cargo fmt --check + clippy -D warnings for each Rust crate with
+#                staged .rs files (services/edge-gateway, apps/cowork/src-tauri).
+#   E. PROTO   — docs/prototypes/* staged → node scripts/check-proto-drift.mjs.
+#   F. ERRORS  — structured error-contract baseline (no new raw render risks).
+#   G. CONTRACT— contracts/ staged → `make contracts-check` (generated clients
+#                must not drift from the schemas in the same commit).
 #
 # Install: git config core.hooksPath .githooks   (run `bash scripts/install-pre-commit.sh`)
 # Bypass once: git commit --no-verify  — STRONGLY discouraged; the secret scan
@@ -38,6 +40,7 @@ warn() { printf '  \033[33m!\033[0m %s\n' "$*"; }
 err()  { printf '  \033[31m✗\033[0m %s\n' "$*"; }
 
 FAIL=0
+staged() { git diff --cached --name-only --diff-filter=ACMR; }
 
 # ── A. Secret + PII scan (ALWAYS) ────────────────────────────────────────────
 bold "[A] secret + PII scan (staged diff)"
@@ -53,32 +56,41 @@ else
   FAIL=1
 fi
 
-# ── B. FE lint (when UI source staged) — diff-scoped, errors-only ────────────
-# Lint ONLY the staged UI source files, reporting errors (not warnings). Scoping
-# to your work means a pre-existing lint error / token violation in an unrelated
-# file never blocks your commit (that whole-repo conformance is a CI concern,
-# enforced via `npm run check:fe`). Warnings stay informational locally.
-STAGED_UI_CODE="$(git diff --cached --name-only --diff-filter=ACMR | grep -E '^services/ui-v2/src/.*\.(ts|tsx|js|jsx)$' || true)"
-if [ -n "$STAGED_UI_CODE" ]; then
-  if [ -d services/ui-v2 ] && [ -f services/ui-v2/package.json ]; then
-    bold "[B] eslint — staged UI files (errors-only, diff-scoped)"
-    # paths are repo-relative; eslint runs from services/ui-v2 so strip the prefix.
-    REL_UI="$(printf '%s\n' "$STAGED_UI_CODE" | sed 's#^services/ui-v2/##')"
-    if (cd services/ui-v2 && npx eslint $REL_UI --quiet); then
-      ok "eslint clean (no errors) in staged UI files"
-    else
-      err "eslint found error(s) in your staged UI files — fix them above."
-      FAIL=1
-    fi
-  else
-    warn "services/ui-v2 not present locally — FE lint skipped."
+# ── B. JS/TS lint per app tree (diff-scoped, errors-only) ────────────────────
+# One loop over every JS/TS tree in the repo, so a new tree is one line here
+# instead of a copied block. Each entry is "<tree>:<lint-subdir>"; the lint
+# subdir is what that package's own `lint` script targets (ui-v2 lints src/,
+# bff lints the whole package).
+bold "[B] eslint — staged JS/TS files (errors-only, diff-scoped)"
+JS_TREES="services/ui-v2 services/bff apps/cowork-extension"
+ANY_JS=0
+for tree in $JS_TREES; do
+  STAGED_JS="$(staged | grep -E "^${tree}/.*\.(ts|tsx|js|jsx|mjs)$" || true)"
+  [ -z "$STAGED_JS" ] && continue
+  ANY_JS=1
+  if [ ! -f "$tree/package.json" ]; then
+    warn "$tree: staged JS/TS but no package.json — skipped."
+    continue
   fi
-else
-  ok "[B] No staged UI source files — FE lint skipped."
-fi
+  # No eslint config ⇒ say so out loud. Silently skipping is how a tree ends up
+  # with no lint coverage that nobody notices (apps/cowork-extension today —
+  # tracked as TD-0422; the cowork owner adds eslint.config.js).
+  if ! ls "$tree"/eslint.config.* >/dev/null 2>&1; then
+    warn "$tree: staged JS/TS but NO eslint config — NOT linted (see TD-0422)."
+    continue
+  fi
+  REL="$(printf '%s\n' "$STAGED_JS" | sed "s#^${tree}/##")"
+  if (cd "$tree" && npx eslint $REL --quiet); then
+    ok "$tree: eslint clean (no errors) in staged files"
+  else
+    err "$tree: eslint found error(s) in your staged files — fix them above."
+    FAIL=1
+  fi
+done
+[ "$ANY_JS" -eq 0 ] && ok "No staged JS/TS files — eslint skipped."
 
 # ── C. Code-health (when guarded source is staged) ───────────────────────────
-STAGED_GUARDED="$(git diff --cached --name-only --diff-filter=ACMR | grep -E '\.(py|ts|tsx)$' || true)"
+STAGED_GUARDED="$(staged | grep -E '\.(py|ts|tsx)$' || true)"
 if [ -n "$STAGED_GUARDED" ]; then
   bold "[C] scripts/lint-guardrails.sh --staged (code-health)"
   if [ -x scripts/lint-guardrails.sh ]; then
@@ -96,10 +108,43 @@ else
   ok "[C] No staged .py/.ts/.tsx files — code-health gate skipped."
 fi
 
-# ── D. Prototype drift (when prototypes touched) ─────────────────────────────
-STAGED_PROTO="$(git diff --cached --name-only --diff-filter=ACMR | grep -E '^docs/prototypes/' || true)"
+# ── D. Rust gate (per crate with staged .rs) ─────────────────────────────────
+# Same shape as B: a list of crate roots, so adding a crate is one word.
+# `cargo` is on PATH only after the rustup shim is sourced on some setups, so
+# fall back to ~/.cargo/bin explicitly before giving up.
+bold "[D] cargo fmt + clippy — crates with staged .rs"
+RUST_CRATES="services/edge-gateway apps/cowork/src-tauri"
+ANY_RS=0
+CARGO_BIN="$(command -v cargo || true)"
+[ -z "$CARGO_BIN" ] && [ -x "$HOME/.cargo/bin/cargo" ] && CARGO_BIN="$HOME/.cargo/bin/cargo"
+for crate in $RUST_CRATES; do
+  # Staged .rs anywhere under the crate's parent tree (src-tauri sources live
+  # under apps/cowork/src-tauri, but a .rs added at apps/cowork/ should still
+  # trigger the crate that owns it).
+  STAGED_RS="$(staged | grep -E "^${crate}/.*\.rs$" || true)"
+  [ -z "$STAGED_RS" ] && continue
+  ANY_RS=1
+  if [ -z "$CARGO_BIN" ]; then
+    err "$crate: staged .rs but cargo not found (PATH or ~/.cargo/bin) — cannot verify."
+    FAIL=1
+    continue
+  fi
+  if ! (cd "$crate" && "$CARGO_BIN" fmt --check); then
+    err "$crate: cargo fmt --check failed — run 'cargo fmt' in $crate."
+    FAIL=1
+  elif ! (cd "$crate" && "$CARGO_BIN" clippy --all-targets -- -D warnings); then
+    err "$crate: cargo clippy reported warnings/errors (treated as errors)."
+    FAIL=1
+  else
+    ok "$crate: fmt + clippy clean"
+  fi
+done
+[ "$ANY_RS" -eq 0 ] && ok "No staged .rs files — Rust gate skipped."
+
+# ── E. Prototype drift (when prototypes touched) ─────────────────────────────
+STAGED_PROTO="$(staged | grep -E '^docs/prototypes/' || true)"
 if [ -n "$STAGED_PROTO" ]; then
-  bold "[D] prototype drift (SHA-256)"
+  bold "[E] prototype drift (SHA-256)"
   if node scripts/check-proto-drift.mjs; then
     ok "Prototype baseline matches"
   else
@@ -107,21 +152,20 @@ if [ -n "$STAGED_PROTO" ]; then
     FAIL=1
   fi
 else
-  ok "[D] No prototype changes staged — drift check skipped."
+  ok "[E] No prototype changes staged — drift check skipped."
 fi
 
-# ── E. Structured error contract baseline ──
-bold "[E] structured error contract baseline"
-# Interpreter resolution (TD-0066): this step used to invoke a bare `python`, which does
-# not exist on a stock macOS or a modern Linux without an activated venv — the hook then
-# exited 127 and BLOCKED every commit for a reason unrelated to the change. Prefer the
-# repo venv, fall back to python3, then to python; fail loudly if none exists.
+# ── F. Structured error contract baseline ────────────────────────────────────
+bold "[F] structured error contract baseline"
+# Interpreter resolution (TD-0066): this step used to invoke a bare `python`, which
+# does not exist on a stock macOS or a modern Linux without an activated venv — the
+# hook then exited 127 and BLOCKED every commit for an unrelated reason. Prefer the
+# repo venv, fall back to python3, then python; fail loudly if none exists.
 if [ -x .venv/bin/python ]; then
   HOOK_PY=".venv/bin/python"
 elif [ -x .venv/Scripts/python.exe ]; then
-  # Windows venv layout (git-bash): the interpreter lives under Scripts/, not bin/.
-  # Prefer it BEFORE python3/python so the WindowsApps `python3.exe` App-execution-alias
-  # stub (prints "Python was not found" and exits non-zero) can never shadow the real venv.
+  # Windows venv layout (git-bash): prefer it BEFORE python3 so the WindowsApps
+  # `python3.exe` App-execution-alias stub cannot shadow the real venv.
   HOOK_PY=".venv/Scripts/python.exe"
 elif command -v python3 >/dev/null 2>&1; then
   HOOK_PY="python3"
@@ -137,6 +181,24 @@ if [ -n "$HOOK_PY" ] && "$HOOK_PY" scripts/error_contract_inventory.py --check-b
 else
   err "Structured error contract baseline regressed."
   FAIL=1
+fi
+
+# ── G. Contract codegen drift (when contracts/ touched) ──────────────────────
+# contracts/ is the source of truth for the HTTP API and the device/BFF frames;
+# the TS/Python/Rust clients under contracts/generated/ are machine-written and
+# committed. A schema edit without its regenerated clients is a boundary change
+# that only half-lands — exactly the silent-wrong class this gate exists for.
+STAGED_CONTRACTS="$(staged | grep -E '^contracts/' || true)"
+if [ -n "$STAGED_CONTRACTS" ]; then
+  bold "[G] contracts codegen drift (make contracts-check)"
+  if make contracts-check; then
+    ok "contracts/generated matches contracts/ sources"
+  else
+    err "contracts/generated drifted — run 'make contracts-gen' and stage the result."
+    FAIL=1
+  fi
+else
+  ok "[G] No contracts/ changes staged — codegen drift check skipped."
 fi
 
 echo ""

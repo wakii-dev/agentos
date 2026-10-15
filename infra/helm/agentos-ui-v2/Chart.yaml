@@ -1,0 +1,6 @@
+apiVersion: v2
+name: agentos-ui-v2
+description: HO AgentOS web UI v2 (experience layer, tầng E) — chạy song song v1
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

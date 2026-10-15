@@ -1,7 +1,10 @@
+# MinIO for AgentOS v3 (ns `agentos-infra`) — its OWN bucket.
+# ADR-0069 §1: no object store is shared with v2 (v2 keeps its own agentops-artifacts).
 auth:
+  # LOCAL DEV credentials only.
   rootUser: minioadmin
   rootPassword: minioadmin12345
-defaultBuckets: "agentops-artifacts"
+defaultBuckets: "agentos-artifacts"
 persistence:
   enabled: true
   size: 2Gi
@@ -10,8 +13,8 @@ service:
 mode: standalone
 resources:
   requests:
-    cpu: 100m
-    memory: 256Mi
+    cpu: 50m
+    memory: 192Mi
   limits:
     memory: 512Mi
 # Bitnami removed versioned tags from docker.io/bitnami (2025-08); use bitnamilegacy.
@@ -23,5 +26,8 @@ image:
 clientImage:
   repository: bitnamilegacy/minio-client
 console:
+  # The web console is not needed for the app to work; keep it off on a dev
+  # cluster so it does not cost a second container's RAM.
+  enabled: false
   image:
     repository: bitnamilegacy/minio-object-browser

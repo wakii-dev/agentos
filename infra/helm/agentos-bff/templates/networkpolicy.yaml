@@ -1,0 +1,48 @@
+{{- if .Values.networkPolicy.enabled }}
+# Default-DENY for this pod, with an explicit allowlist.
+#
+# Ingress: only the ingress controller namespace may reach the HTTP port.
+#   (/metrics is reachable in-cluster on purpose — see the metrics-deny Ingress
+#   for why that is safe, and note a scraper would need a rule added here.)
+# Egress: DNS + the core API only. A token handler that can open arbitrary
+#   outbound connections is the shape of an SSRF/exfiltration bug, so the
+#   allowlist is the point, not boilerplate. T-36 adds Redis/Keycloak here.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  podSelector:
+    matchLabels:
+      app: {{ .Release.Name }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressControllerNamespace }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.service.port }}
+  egress:
+    # Cluster DNS
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Core API, in this namespace
+    - to:
+        - podSelector:
+            matchLabels:
+              app: agentos-api
+      ports:
+        - protocol: TCP
+          port: 8000
+{{- end }}

@@ -25,7 +25,7 @@ v3 = **AgentOS**, repo riêng (GitLab `frt-public-projects/aix-bo/agentos`), **k
 ### 1. Hai hệ chạy song song (MUST)
 
 - **AgentOS v3 = deployment mới**, **không** dùng chung DB / bucket / realm / namespace với v2.
-- **Local (kind):** dùng **chung cluster `ho-agentops`** (không tạo cluster thứ hai), thêm **namespace `agentos`** (app) + **`agentos-infra`** (PostgreSQL · Keycloak · Temporal · MinIO **riêng**), host **`agentos.test`** trên **cùng ingress-nginx** đã có. v2 giữ nguyên: ns `ho-agentops` / `ho-agentops-infra`, host `agentops.test`. *(Mô hình "thêm host + namespace trên cùng cluster" theo cách `frt-data` đang làm — ghi theo SoT/board review, M **chưa verify** cấu hình của dự án đó.)*
+- **Local (kind) — sửa 2026-10-15 (B):** **kind cluster riêng `agentos`** (`infra/kind/cluster.yaml`), ingress hostPort **8080/8443** (v2 giữ 80/443 trên `ho-agentops`), host **`agentos.test`** → `https://agentos.test:8443`; namespace **`agentos`** (app) + **`agentos-infra`** (PostgreSQL · Keycloak · Temporal · MinIO riêng). Lý do đổi: 2026-10-15 Docker VM dùng chung cạn RAM (load ~290) làm API server `ho-agentops` timeout cho cả v2 lẫn v3; cluster riêng cho phép `kind delete cluster --name agentos` mà không chạm dữ liệu v2, và `scripts/deploy-fast.sh` có guard từ chối mọi context/ns/image `agentops`. *(Bản gốc 2026-10-14: dùng chung cluster `ho-agentops` — đã thay.)*
 - **Prod:** cluster/namespace riêng theo DevOps GitOps; domain AgentOS do DevOps cấp. v2 tiếp tục phục vụ tới khi tắt (§4).
 - Brand hạ tầng: chart/image/deployment/namespace đặt **`agentos-*`** (`agentos-api`, `agentos-ui`, `agentos-worker`, `agentos-bff`, `agentos-edge-gateway`).
 
@@ -90,7 +90,7 @@ v3 = **AgentOS**, repo riêng (GitLab `frt-public-projects/aix-bo/agentos`), **k
 - **Không có cửa sổ bảo trì, không có migration rename**: hai hệ chạy song song, user chuyển theo bộ phận, lỗi của một bộ phận không hạ cả công ty (B-P0-1 và OQ-23 biến mất).
 - Schema/API/từ vựng **sạch từ ngày đầu** ⇒ không nợ compat-view, không alias phải xoá sau, không hai từ vựng trong cùng một DB.
 - v2 vẫn là nguồn tra cứu lịch sử (chỉ-đọc) trong suốt quá trình ⇒ rủi ro mất dữ liệu thấp; ETL chạy lại được nên sai một lượt không phải thảm hoạ.
-- Namespace/host riêng trên cùng cluster kind ⇒ dev chạy được **cả hai** hệ để so sánh, không cần máy thứ hai.
+- Cluster kind riêng (`agentos`, cổng 8080/8443) ⇒ dev chạy được **cả hai** hệ song song trên một máy mà không giành ingress/API server của nhau (sửa 2026-10-15).
 
 ### Negative
 - **Chi phí vận hành kép trong giai đoạn chuyển**: 2 DB, 2 Keycloak, 2 Temporal, 2 MinIO/bucket, 2 bộ dashboard/alert, 2 bộ chart — cùng người vận hành.
@@ -114,7 +114,7 @@ v3 = **AgentOS**, repo riêng (GitLab `frt-public-projects/aix-bo/agentos`), **k
 | A5 | **Chuyển toàn bộ lịch sử run** (không cắt 90 ngày) | Khối lượng lớn nhất, giá trị thấp nhất (run cũ hầu như chỉ tra cứu); v2 chỉ-đọc phục vụ được nhu cầu đó. |
 | A6 | **Giữ env prefix `AGENTOPS_*`** trong deployment mới | Hai hệ chạy song song mà cùng tên biến ⇒ lẫn cấu hình (đúng lớp sự cố drift `env.ci` đã gặp); lẫn thương hiệu. Đánh đổi đã ghi ở §6. |
 | A7 | **API có tiền tố version** (`/v3/...`) + alias | Version trong path là nợ vĩnh viễn khi đã có hệ mới hoàn toàn; alias làm hai đường cùng tồn tại (trái "một canonical path"). |
-| A8 | **Cluster kind thứ hai cho local** | Tốn RAM/CPU máy dev gấp đôi mà không thêm cách ly cần thiết; namespace + host riêng đã đủ (ingress chung đã có). |
+| A8 | **Cluster kind thứ hai cho local** | ~~Rejected 2026-10-14~~ → **CHỌN 2026-10-15 (B)**: chung cluster làm v2 và v3 cản nhau khi Docker VM cạn RAM (API server timeout); chi phí RAM đo được chấp nhận (VM 24 GB: used 10,1 GB / available 13,8 GB với cả hai cluster). |
 
 ## Implementation Tasks
 

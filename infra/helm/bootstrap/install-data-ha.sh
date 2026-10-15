@@ -14,13 +14,13 @@
 #   bash infra/helm/bootstrap/install-data-ha.sh          # full install (Stage 2)
 #   bash infra/helm/bootstrap/install-data-ha.sh check    # validate manifests only (no mutation)
 #
-# PREREQ: the kind cluster + ns ho-agentops-infra + the primary postgres-postgresql-0 are up
+# PREREQ: the kind cluster + ns agentos-infra + the primary postgres-postgresql-0 are up
 # (infra/helm/bootstrap/install-all.sh). Runbook: docs/runbook/data-ha-local.md.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 K8S_LOCAL="$REPO_ROOT/infra/k8s/local"
-INFRA_NS="ho-agentops-infra"
+INFRA_NS="agentos-infra"
 PRIMARY_POD="postgres-postgresql-0"
 PRIMARY_SECRET="postgres-postgresql"
 HBA_FILE="/opt/bitnami/postgresql/conf/pg_hba.conf"
@@ -75,7 +75,7 @@ DO \$do\$ BEGIN
 END \$do\$;
 -- Keep the TD-0315 idle-in-transaction guard effective BEHIND the pooler (where the
 -- app's libpq ``options`` startup param is ignored). Role-level default, server-side.
-ALTER ROLE agentops SET idle_in_transaction_session_timeout = '60000';
+ALTER ROLE agentos SET idle_in_transaction_session_timeout = '60000';
 SQL
 
 # ── 3. pg_hba replication rule + reload (idempotent) ──────────────────────────
@@ -93,10 +93,10 @@ kubectl create secret generic postgres-replica-auth -n "$INFRA_NS" \
   --dry-run=client -o yaml | kubectl apply -f -
 
 say "Apply Secret pgbouncer-userlist (SCRAM verifier copied from pg_authid — pass-through)"
-VERIFIER="$(pg_super -tAc "SELECT rolpassword FROM pg_authid WHERE rolname='agentops';")"
-[ -n "$VERIFIER" ] || die "could not read agentops SCRAM verifier from pg_authid"
+VERIFIER="$(pg_super -tAc "SELECT rolpassword FROM pg_authid WHERE rolname='agentos';")"
+[ -n "$VERIFIER" ] || die "could not read agentos SCRAM verifier from pg_authid"
 kubectl create secret generic pgbouncer-userlist -n "$INFRA_NS" \
-  --from-literal=userlist.txt="\"agentops\" \"${VERIFIER}\"" \
+  --from-literal=userlist.txt="\"agentos\" \"${VERIFIER}\"" \
   --dry-run=client -o yaml | kubectl apply -f -
 
 # ── 5. apply manifests ────────────────────────────────────────────────────────
@@ -122,6 +122,6 @@ kubectl exec -n "$INFRA_NS" "$SENTINEL_POD" -- redis-cli -p 26379 \
 
 say "DONE. Stage 2 switches app config (host 'pgbouncer' is auto-detected — NO ?pgbouncer=true"
 say "marker needed; keeps the DSN valid for direct consumers like migrate.py):"
-say "  AGENTOS_DB_URL      → pgbouncer.$INFRA_NS.svc.cluster.local:6432/agentops"
-say "  AGENTOS_DB_READ_URL → postgres-replica.$INFRA_NS.svc.cluster.local:5432/agentops"
+say "  AGENTOS_DB_URL      → pgbouncer.$INFRA_NS.svc.cluster.local:6432/agentos"
+say "  AGENTOS_DB_READ_URL → postgres-replica.$INFRA_NS.svc.cluster.local:5432/agentos"
 say "  AGENTOS_REDIS_SENTINELS → redis-sentinel.$INFRA_NS.svc.cluster.local:26379 (master mymaster)"
