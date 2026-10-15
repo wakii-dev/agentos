@@ -75,8 +75,10 @@ def test_trial_readiness_gate_blocks_unsupported_report_format(monkeypatch):
 
 # ── Package 3A.4: producer-side key sets consumed by the typed FE trial API ──────
 # These pin WHICH keys each POST /teams/{session_id}/trial branch emits, because the
-# FE mapping (services/ui/src/lib/trialApi.ts) distinguishes an ABSENT field from one
-# present-but-empty. Pure functions only — no store, no DB, no HTTP.
+# FE mapping distinguishes an ABSENT field from one present-but-empty. The typed
+# consumer that motivated the pin lived in the legacy v2 FE app, deleted by TD-0407;
+# the pin stays because it guards the WIRE shape for whichever client reads it next.
+# Pure functions only — no store, no DB, no HTTP.
 
 # The key set BOTH refusal branches emit (routes_teams_trial.py:71-80 and :83-97).
 REFUSAL_KEYS = {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Quick redeploy script for AgentOS on kind cluster.
-# Usage: ./scripts/deploy.sh [api|ui|worker|all]
+# Usage: ./scripts/deploy.sh [api|ui-v2|worker|all]
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -51,18 +51,6 @@ deploy_api() {
   say "API deployed ✅"
 }
 
-deploy_ui() {
-  say "Build agentos-ui:dev"
-  docker build -t agentos-ui:dev -f "$REPO_ROOT/infra/docker/ui.Dockerfile" "$REPO_ROOT" -q
-  say "Load into kind"
-  docker exec ${CLUSTER_NAME}-control-plane crictl rmi docker.io/library/agentos-ui:dev 2>/dev/null || true
-  kind load docker-image agentos-ui:dev --name "$CLUSTER_NAME"
-  say "Helm upgrade"
-  helm upgrade --install agentos-ui "$REPO_ROOT/infra/helm/agentos-ui" \
-    -n "$APP_NS" --wait --timeout 2m
-  say "UI deployed ✅"
-}
-
 deploy_ui_v2() {
   say "Build agentos-ui-v2:dev"
   docker build -t agentos-ui-v2:dev -f "$REPO_ROOT/infra/docker/ui-v2.Dockerfile" "$REPO_ROOT" -q
@@ -104,11 +92,10 @@ deploy_worker() {
 TARGET="${1:-all}"
 case "$TARGET" in
   api)    deploy_api ;;
-  ui)     deploy_ui ;;
   ui-v2)  deploy_ui_v2 ;;
   worker) deploy_worker ;;
-  all)    deploy_api; deploy_ui; deploy_ui_v2; deploy_worker ;;
-  *)      echo "Usage: $0 [api|ui|ui-v2|worker|all]"; exit 1 ;;
+  all)    deploy_api; deploy_ui_v2; deploy_worker ;;
+  *)      echo "Usage: $0 [api|ui-v2|worker|all]"; exit 1 ;;
 esac
 
 say "Done! Pods:"

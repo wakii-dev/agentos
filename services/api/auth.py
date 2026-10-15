@@ -26,8 +26,8 @@ from .config import (DEV_AUTH, JWT_DEV_SECRET, KEYCLOAK_AUDIENCE,
 # This MUST be the authoritative source: every role string accepted by
 # ``require_role(...)`` is validated against this set at decorator-construction
 # time. The Keycloak realm export (``infra/keycloak/realm-export.json``) MUST
-# carry the exact same role list. FE checks (``services/ui/src/hooks/
-# useBuilderRBAC.ts`` etc.) MUST use these exact strings.
+# carry the exact same role list. Any FE permission check MUST use these exact
+# strings (the legacy v2 FE's RBAC hooks did; that tree was deleted by TD-0407).
 #
 # Added in Wave 3 (Stream C, Option C2 — see
 # ``docs/plans/rbac-sse-gap-closure-plan.html`` §2.4 + §3): ``workflow.publish``

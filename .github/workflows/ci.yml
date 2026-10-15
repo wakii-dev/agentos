@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: "24"
           cache: npm
-          cache-dependency-path: services/ui/package-lock.json
+          cache-dependency-path: services/ui-v2/package-lock.json
       - name: Install Python packages
         run: |
           python -m pip install --upgrade pip
@@ -33,18 +33,6 @@ jobs:
         run: python -m services.runtime.ai.eval.run_corpus --all
       - name: Retrieval eval gate (recall@k + nDCG@k, all domains)
         run: python -m services.runtime.ai.eval.run_retrieval_eval --all
-      - name: UI install
-        run: npm --prefix services/ui install
-      - name: UI lint
-        run: npm --prefix services/ui run lint
-      - name: UI check:fe (tokens + prototype)
-        run: npm --prefix services/ui run check:fe
-      - name: UI tests
-        run: npm --prefix services/ui run test:fe
-      - name: UI coverage gate
-        run: npm --prefix services/ui run test:fe:coverage
-      - name: UI build
-        run: npm --prefix services/ui run build
       - name: UI-v2 install
         run: npm --prefix services/ui-v2 install
       - name: UI-v2 check:fe (lint + check:ts)

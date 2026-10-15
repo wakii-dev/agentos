@@ -3,16 +3,12 @@
 # Adding to this file: prefer broad patterns over narrow ones; smaller context = faster build.
 
 # ── Frontend artifacts that don't belong in API/Worker images ──────────────
-services/ui/node_modules
-services/ui/dist
-services/ui/test-results
-services/ui/playwright-report
-services/ui/.vite
-services/ui/coverage
 services/ui-v2/node_modules
 services/ui-v2/dist
 services/ui-v2/test-results
+services/ui-v2/playwright-report
 services/ui-v2/.vite
+services/ui-v2/coverage
 
 # ── Python runtime caches & compiled bytecode ──────────────────────────────
 **/__pycache__

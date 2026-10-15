@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "cowork-approval",
+  "description": "Approval window (B-P0-5): host-owned, never loads remote content, and shares no capability with the main window. It may receive the host's event payload and close itself — nothing else. The decision itself is taken by the host, not by this webview.",
+  "windows": ["approval"],
+  "permissions": ["core:event:default", "core:window:allow-close"]
+}

@@ -1,0 +1,45 @@
+[package]
+name = "agentos-edge-gateway"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "AgentOS Edge Gateway — outbound device channel. Skeleton: health, metrics, contract types."
+publish = false
+
+[lib]
+name = "edge_gateway"
+path = "src/lib.rs"
+
+[[bin]]
+name = "edge-gateway"
+path = "src/main.rs"
+
+# Versions are pinned to the latest stable resolved on 2026-10-15 (`cargo search`),
+# and locked in Cargo.lock. See README.md "Dependencies" for why each one is here.
+[dependencies]
+# HTTP surface. Default features are kept on purpose: `tokio` powers `axum::serve`
+# and `matched-path` is what keeps the metric route label a bounded set.
+axum = "0.8.9"
+tokio = { version = "1.53.3", features = ["macros", "net", "rt-multi-thread", "signal", "time"] }
+
+# /metrics. `default-features = false` drops the protobuf encoder; the text
+# exposition format is all a Prometheus scrape needs.
+prometheus = { version = "0.14.0", default-features = false }
+
+# Required by contracts/generated/rust/schemas.rs — see src/contracts.rs.
+chrono = { version = "0.4.45", features = ["serde"] }
+regress = "0.12.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+
+thiserror = "2.0.21"
+tracing = "0.1.44"
+tracing-subscriber = "0.3.23"
+
+[dev-dependencies]
+# `ServiceExt::oneshot` drives the router in-process; the lifecycle test uses a
+# real TCP listener instead, so no HTTP client dependency is needed.
+tower = { version = "0.5.3", features = ["util"] }
+# Reading and writing a raw socket in tests/server_lifecycle.rs. Declared here
+# only, so the shipped binary does not gain io helpers it never calls.
+tokio = { version = "1.53.3", features = ["io-util"] }

@@ -4,8 +4,8 @@
 # Usage:
 #   ./scripts/deploy-fast.sh                 # all services in parallel
 #   ./scripts/deploy-fast.sh api             # API only
-#   ./scripts/deploy-fast.sh api ui          # API + UI
-#   ./scripts/deploy-fast.sh ui-v2           # UI v2 only
+#   ./scripts/deploy-fast.sh api ui-v2       # API + Portal (ui-v2)
+#   ./scripts/deploy-fast.sh ui-v2           # Portal only
 #   ./scripts/deploy-fast.sh --helm api      # force helm upgrade (instead of rollout restart)
 #   FAST_NO_BUILD=1 ./scripts/deploy-fast.sh # skip docker build (just restart pods)
 #
@@ -19,7 +19,7 @@
 #
 # Pre-requisites:
 #   - kind cluster `ho-agentos` running (see infra/kind/cluster.yaml)
-#   - helm releases `agentos-{api,ui,ui-v2,worker}` already installed at least once
+#   - helm releases `agentos-{api,ui-v2,worker}` already installed at least once
 #   - a `.dockerignore` at repo root (this is what keeps images slim)
 
 set -euo pipefail
@@ -59,12 +59,12 @@ for arg in "$@"; do
   case "$arg" in
     --helm)              USE_HELM=1 ;;
     --no-build)          NO_BUILD=1 ;;
-    api|ui|ui-v2|worker|all)   TARGETS+=("$arg") ;;
+    api|ui-v2|worker|all)   TARGETS+=("$arg") ;;
     *) err "unknown arg: $arg"; exit 1 ;;
   esac
 done
 if [ ${#TARGETS[@]} -eq 0 ] || [[ " ${TARGETS[*]} " == *" all "* ]]; then
-  TARGETS=(api ui ui-v2 worker)
+  TARGETS=(api ui-v2 worker)
 fi
 
 # ─── pre-flight ──────────────────────────────────────────────────────────────
@@ -153,7 +153,6 @@ rollout() {
   local deps=()
   case "$svc" in
     api)    deps=(deployment/agentos-api) ;;
-    ui)     deps=(deployment/agentos-ui) ;;
     ui-v2)  deps=(deployment/agentos-ui-v2) ;;
     worker) deps=(deployment/agentos-worker deployment/agentos-worker-browser) ;;
   esac

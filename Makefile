@@ -11,8 +11,8 @@ help:
 	@echo "  infra-down    Stop the above"
 	@echo "  api-up        Start FastAPI service on :8080"
 	@echo "  worker-up     Start Temporal worker (requires temporal SDK)"
-	@echo "  ui-install    Install React UI deps"
-	@echo "  ui-up         Start Vite dev server on :5173"
+	@echo "  ui-install    Install Portal (services/ui-v2) deps"
+	@echo "  ui-up         Start Vite dev server on :5173 (services/ui-v2)"
 	@echo "  sample-data   Generate sample CQT + BI fixtures under sample_data/"
 	@echo "  demo          Run end-to-end demo (covers all 6 acceptance criteria)"
 	@echo "  test          Run all pytest suites"
@@ -33,10 +33,10 @@ worker-up:
 	$(PY) -m services.runtime.worker
 
 ui-install:
-	cd services/ui && npm install
+	cd services/ui-v2 && npm install
 
 ui-up:
-	cd services/ui && npm run dev
+	cd services/ui-v2 && npm run dev
 
 sample-data:
 	$(PY) scripts/generate_sample_data.py
@@ -77,5 +77,5 @@ ci:
 	$(PIP) install -r services/requirements.txt
 	$(PIP) install pytest pytest-asyncio
 	pytest -ra
-	npm --prefix services/ui install
-	npm --prefix services/ui run build
+	npm --prefix services/ui-v2 install
+	npm --prefix services/ui-v2 run build

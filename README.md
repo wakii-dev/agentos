@@ -43,7 +43,7 @@ make help          # all targets
 ### Redeploy a change · Triển khai thay đổi
 
 ```bash
-./scripts/deploy-fast.sh api ui    # rebuild image + roll pods (~30s)
+./scripts/deploy-fast.sh api ui-v2 # rebuild image + roll pods (~30s)
 ```
 
 ---
@@ -52,8 +52,8 @@ make help          # all targets
 
 ```bash
 .venv/bin/python -m pytest services -x -ra        # backend (use the Python 3.12 venv)
-cd services/ui && npx vitest run                  # frontend unit
-cd services/ui && npx playwright test --project=smoke   # E2E smoke
+cd services/ui-v2 && npm run test                 # frontend unit (vitest)
+cd services/ui-v2 && npm run e2e:kb               # KB golden E2E (playwright)
 ```
 
 ---
@@ -64,7 +64,7 @@ cd services/ui && npx playwright test --project=smoke   # E2E smoke
 |------|------|
 | `services/api` | FastAPI server (routes, auth, config) |
 | `services/runtime` | Temporal worker, browser record/replay, session vault, AI, DB migrations |
-| `services/ui` | React 19 + Vite + Tailwind frontend |
+| `services/ui-v2` | Portal frontend — Vite + React + TS + Tailwind v4 (the only FE tree) |
 | `services/domain` · `services/tests` | Domain logic · backend tests |
 | `infra/` | kind config, Helm bootstrap, docker-compose, Keycloak realm |
 | `scripts/` | Deploy, lint guardrails, ops scripts |

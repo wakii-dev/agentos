@@ -1,0 +1,42 @@
+[package]
+name = "cowork"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "RAI Cowork host — Tauri 2 shell. Skeleton: strict CSP, per-window capability, read-only IPC surface."
+publish = false
+
+[lib]
+# The library holds everything testable (IPC surface, config facts) so `cargo test`
+# does not have to boot a webview. `main.rs` is a thin entry point.
+name = "cowork"
+path = "src/lib.rs"
+
+[[bin]]
+name = "cowork"
+path = "src/main.rs"
+
+# Versions are the latest stable resolved on 2026-10-15 (crates.io API: `tauri`
+# max_stable 2.12.4, `tauri-build` 2.7.3, `tauri-plugin-deep-link` 2.6.2 — the bare
+# `cargo search` entries are 3.0.0-alpha pre-releases and ADR-0059 mandates Tauri 2)
+# and locked in Cargo.lock.
+[build-dependencies]
+# Validates tauri.conf.json at compile time and emits the build-time command
+# allowlist (ADR-0059 §5: limit the IPC surface at build time, not at runtime).
+tauri-build = { version = "2.7.3", features = [] }
+
+[dependencies]
+tauri = { version = "2.12.4", features = [] }
+# Deep link `rai-cowork://` (ADR-0066 pairing). Registered here so the scheme and
+# the capability that grants it exist from the first build; the pairing handler
+# itself is T-8.
+tauri-plugin-deep-link = "2.6.2"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+thiserror = "2.0.21"
+
+[features]
+# `tauri build` turns this on; it switches the webview from the dev server to the
+# embedded assets. Keep the default list empty so debug builds need no frontend
+# bundle on disk.
+custom-protocol = ["tauri/custom-protocol"]

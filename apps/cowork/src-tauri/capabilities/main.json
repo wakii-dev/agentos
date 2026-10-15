@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "cowork-main",
+  "description": "Main window: read-only status + deep-link pairing. Carries NO write-effect command — approving an effect happens in a native host window (B-P0-5), so an XSS in rendered markdown has nothing to call.",
+  "windows": ["main"],
+  "permissions": ["core:default", "deep-link:default", "allow-device-status"]
+}

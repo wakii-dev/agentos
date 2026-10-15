@@ -945,23 +945,8 @@ def test_r08_flag_registered_in_admin_flags_default_off(monkeypatch):
     assert flag.default_source_resolver() == "default"
 
 
-def test_r08_flag_i18n_labels_present_both_locales():
-    """The flag's label + description i18n keys MUST exist in BOTH locale bundles
-    (en + vi) so the admin Settings page can render it — a missing translation key
-    would surface the raw key string in the UI."""
-    import json
-    from pathlib import Path
-
-    from services.runtime.admin_flags import get_flag
-
-    flag = get_flag("intake.mask_open")
-    assert flag is not None
-    root = Path(__file__).resolve().parents[1] / "ui" / "src" / "i18n"
-    for locale in ("en.json", "vi.json"):
-        bundle = json.loads((root / locale).read_text(encoding="utf-8"))
-        assert flag.label_i18n_key in bundle, f"missing {flag.label_i18n_key} in {locale}"
-        assert flag.description_i18n_key in bundle, (
-            f"missing {flag.description_i18n_key} in {locale}"
-        )
-        assert bundle[flag.label_i18n_key].strip(), f"empty label in {locale}"
-        assert bundle[flag.description_i18n_key].strip(), f"empty desc in {locale}"
+# NOTE (TD-0407, 2026-10-15): the FE-parity check that lived here read the legacy v2
+# FE app's i18n bundles (en.json + vi.json). That tree was deleted from this repo and
+# `services/ui-v2` has NO i18n bundles at all (no react-intl; Vietnamese copy is inline
+# via lib/labels.ts), so there is no equivalent contract to re-point the assertion at.
+# The check was REMOVED, NOT weakened — it must come back when ui-v2 gains i18n (TD-0410).

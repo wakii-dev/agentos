@@ -1,0 +1,4 @@
+# Bundled output (`dist/` is already ignored repo-wide; explicit here so the
+# extension stays loadable-but-never-committed).
+dist/
+node_modules/

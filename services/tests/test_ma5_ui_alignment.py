@@ -1,4 +1,4 @@
-"""MA-5 alignment tests — verify stale names removed and UI panels wired.
+"""MA-5 alignment tests — verify stale worker display names stay removed.
 
 The multi-worker conversion plan was archived under ``docs/plans/_archive/ma/``
 at commit ``b301921`` (W3.1 — roadmap reset). The plan is no longer the
@@ -20,10 +20,12 @@ _PLAN = os.path.join(
 )
 # Same reason: the docs directory keeps its v2 name on disk.
 _PLAYBOOK = os.path.join(_ROOT, "docs", "agents", "onboarding-playbook.html")  # naming-ignore
-# RunDetail.tsx is the canonical V2 implementation (formerly RunDetail.v2.tsx,
-# merged in UI/UX Refactor v2). The 5 RunDetail/* panels + useWorkerWork hook
-# are imported directly by RunDetail.tsx.
-_RUN_DETAIL = os.path.join(_ROOT, "services", "ui", "src", "pages-next", "RunDetail.tsx")
+# NOTE (TD-0407, 2026-10-15): this module used to also assert that the legacy FE's
+# RunDetail screen imported the multi-worker panels + the work hook. That tree
+# (the v2 `ui` app) was deleted from this repo — v3 ships only the Portal
+# (`services/ui-v2`), which has no RunDetail screen and no equivalent contract to
+# re-point the assertion at. The check was REMOVED rather than weakened; the Portal
+# needs its own wiring test when the run-detail experience lands there (TD-0411).
 
 
 def test_no_stale_an_tam_in_plan():
@@ -44,27 +46,3 @@ def test_no_stale_names_in_playbook():
     # Line 52 example and line 55 example should now say An Trung / An Long
     assert "An Tam policy/governance" not in text
     assert "An Phuc e-invoice resubmit" not in text
-
-
-def test_ui_run_detail_imports_all_panels():
-    """Verify RunDetail.tsx wires the multi-worker UX components.
-
-    Updated in UI Parity Pass-1 Phase A4 — the legacy "Tổng quan / Multi-worker"
-    tab split was retired (decision D11 in
-    ``docs/plans/run-detail-multi-worker-ux-plan.html`` §4). The new single
-    canonical view composes the RunDetail/* components below + the
-    ``useWorkerWork`` hook for SSE-driven live updates.
-
-    Updated again in UI/UX Refactor v2 — `RunHeaderCard` deprecated by
-    `HeroGradient` header (foundation), so it's no longer required to be
-    imported by `RunDetail.v2.tsx`. The other 4 panels + hook remain.
-    """
-    text = open(_RUN_DETAIL, encoding="utf-8").read()
-    for component in (
-        "AgentWorkDAG",      # naming-ignore: legacy services/ui name on disk
-        "AgentDetailPanel",  # naming-ignore: legacy services/ui name on disk
-        "TrustSignalsBanner",
-        "RerunAgentModal",   # naming-ignore: legacy services/ui name on disk
-        "useAgentWork",      # naming-ignore: legacy services/ui name on disk
-    ):
-        assert "import" in text and component in text, f"Missing import for {component}"

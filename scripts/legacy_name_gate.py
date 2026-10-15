@@ -19,9 +19,11 @@ What is allowed (and why each exists)
 -------------------------------------
 * every ``keep`` token + ``env_carve_out`` + ``metric_carve_out`` from the map
   (``user_agent``, ``AgentCard``, ``agentic_enrich``, ``AGENTOPS_VAULT_KEY``, …);
-* every tree in the map's ``exclude_paths`` (``services/ui/**`` legacy,
-  ``services/runtime/migrations*`` DDL, ``services/runtime/etl_v2/**`` whose SOURCE
-  names are v2 by definition, ``docs/**``);
+* every tree in the map's ``exclude_paths``
+  (``services/runtime/migrations*`` DDL, ``services/runtime/etl_v2/**`` whose SOURCE
+  names are v2 by definition, ``docs/**``). The legacy FE tree was also excluded
+  there until TD-0407 deleted it from this repo; the now-inert glob stays in
+  ``contracts/naming-map.json`` until that map is pruned (TD-0412).
 * vendored / generated / cache trees (``node_modules``, ``.venv``, ``dist``,
   ``__pycache__``, lock files, ``contracts/generated``);
 * Markdown — prose, same rationale as the map's ``docs/**`` exclusion;

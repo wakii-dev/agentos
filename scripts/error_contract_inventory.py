@@ -321,14 +321,14 @@ def build_report(root: Path = ROOT) -> dict[str, Any]:
     backend, backend_files, protocol_errors, canonical_errors = scan_backend(
         root / "services/api", root
     )
-    frontend = scan_frontend(root / "services/ui/src", root)
+    frontend = scan_frontend(root / "services/ui-v2/src", root)
     canonical = sum(1 for item in backend if item.body_shape == "object" and item.code)
     raw_ui = sum(1 for item in frontend if item.category in {
         "raw_error_message", "stringified_error", "raw_error_property",
     })
     return {
         "schema_version": 1,
-        "scope": {"backend": "services/api/**/*.py", "frontend": "services/ui/src/**/*.{ts,tsx}"},
+        "scope": {"backend": "services/api/**/*.py", "frontend": "services/ui-v2/src/**/*.{ts,tsx}"},
         "summary": {
             "backend_files": len(backend_files),
             "backend_parse_errors": sum(1 for item in backend_files if item["status"] != "classified"),

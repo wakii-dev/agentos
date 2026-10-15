@@ -9,10 +9,12 @@
 #   A. ALWAYS  — scripts/secret-scan.sh on the staged diff (secrets + PII).
 #   B. FE      — when staged UI source (.ts/.tsx/.js/.jsx) files exist: eslint
 #                --quiet on JUST those files (errors-only, diff-scoped). The gate
-#                scopes to YOUR work, so a pre-existing lint error / token
-#                violation in an unrelated file never blocks your commit. Repo-wide
-#                FE conformance (check:tokens, proto, pwa, the --max-warnings
+#                scopes to YOUR work, so a pre-existing lint error in an unrelated
+#                file never blocks your commit. Repo-wide FE conformance for
+#                services/ui-v2 (lint + check:ts + check:e2e, the --max-warnings
 #                budget) is enforced in CI via `npm run check:fe`, NOT here.
+#                The v1-only token/PWA scanners died with services/ui (TD-0407);
+#                a ui-v2 token ratchet is still owed (see TD-0410).
 #   C. PY      — when .py files are staged: scripts/lint-guardrails.sh --staged.
 #   D. PROTO   — when docs/prototypes/* is staged: node scripts/check-proto-drift.mjs.
 #
@@ -56,20 +58,20 @@ fi
 # to your work means a pre-existing lint error / token violation in an unrelated
 # file never blocks your commit (that whole-repo conformance is a CI concern,
 # enforced via `npm run check:fe`). Warnings stay informational locally.
-STAGED_UI_CODE="$(git diff --cached --name-only --diff-filter=ACMR | grep -E '^services/ui/(src|public)/.*\.(ts|tsx|js|jsx)$' || true)"
+STAGED_UI_CODE="$(git diff --cached --name-only --diff-filter=ACMR | grep -E '^services/ui-v2/src/.*\.(ts|tsx|js|jsx)$' || true)"
 if [ -n "$STAGED_UI_CODE" ]; then
-  if [ -d services/ui ] && [ -f services/ui/package.json ]; then
+  if [ -d services/ui-v2 ] && [ -f services/ui-v2/package.json ]; then
     bold "[B] eslint — staged UI files (errors-only, diff-scoped)"
-    # paths are repo-relative; eslint runs from services/ui so strip the prefix.
-    REL_UI="$(printf '%s\n' "$STAGED_UI_CODE" | sed 's#^services/ui/##')"
-    if (cd services/ui && npx eslint $REL_UI --quiet); then
+    # paths are repo-relative; eslint runs from services/ui-v2 so strip the prefix.
+    REL_UI="$(printf '%s\n' "$STAGED_UI_CODE" | sed 's#^services/ui-v2/##')"
+    if (cd services/ui-v2 && npx eslint $REL_UI --quiet); then
       ok "eslint clean (no errors) in staged UI files"
     else
       err "eslint found error(s) in your staged UI files — fix them above."
       FAIL=1
     fi
   else
-    warn "services/ui not present locally — FE lint skipped."
+    warn "services/ui-v2 not present locally — FE lint skipped."
   fi
 else
   ok "[B] No staged UI source files — FE lint skipped."

@@ -13,8 +13,9 @@ DDL list applied via ``apply_postgres(conn)`` and wired into
 Seed: the canonical slugs MATCH the JWT ``chain`` claim values carried by the
 dev users in ``auth.py`` (``fptshop`` / ``long_chau``) plus the ``frt`` hub. The
 FE historically used ``longchau`` — the canonical slug is the BE chain value
-``long_chau`` (the FE must adopt it). Metadata mirrors the previous hardcoded
-``services/ui/src/lib/tenant.tsx`` ``TENANT_META``.
+``long_chau`` (the FE must adopt it). Metadata mirrors the ``TENANT_META`` table
+that used to be hardcoded in the legacy v2 FE app; that tree was deleted from this
+repo (TD-0407), so this table is now the only source.
 """
 from __future__ import annotations
 

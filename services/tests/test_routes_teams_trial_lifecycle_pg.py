@@ -5,8 +5,10 @@ MR394 Stage 18. The store-level state machine is proved in
 ``test_teams_trial_concurrency_pg.py``. THIS file traces one value across the
 producer→consumer boundary the frontend reads: a stale green plus stale failed rows
 are seeded, ``POST /teams/{id}/trial`` refuses as not-ready, and
-``GET /teams/{id}`` is then asserted key-by-key — that projection is exactly what
-``services/ui/src/lib/trialApi.ts::mapTeamDetailTrial`` consumes.
+``GET /teams/{id}`` is then asserted key-by-key — that projection is exactly what the
+typed FE trial mapper consumes. (That mapper lived in the legacy v2 FE app, which
+TD-0407 deleted from this repo; the key-by-key assertions are unchanged and keep
+pinning the wire projection for the next consumer.)
 
 Package 3B does NOT change the wire KEY SET. It changes the VALUES the not-ready
 branch leaves behind: before 3B the refusal wrote ``trial_status`` alone, so GET

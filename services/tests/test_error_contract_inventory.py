@@ -124,7 +124,7 @@ def test_backend_inventory_counts_canonical_app_exception(tmp_path: Path) -> Non
 
 
 def test_frontend_inventory_finds_shared_and_raw_handlers(tmp_path: Path) -> None:
-    ui = tmp_path / "services" / "ui" / "src"
+    ui = tmp_path / "services" / "ui-v2" / "src"
     team_creation = ui / "pages-next" / "teamCreation"
     team_creation.mkdir(parents=True)
     (team_creation / "UploadSourceConfig.tsx").write_text(
@@ -198,17 +198,17 @@ def test_baseline_guard_rejects_only_new_production_raw_error_risks() -> None:
     report = {
         "frontend_findings": [
             {
-                "file": "services/ui/src/pages/Workflow.tsx",
+                "file": "services/ui-v2/src/pages/Workflow.tsx",
                 "category": "raw_error_message",
                 "excerpt": "toast.error(error.message)",
             },
             {
-                "file": "services/ui/src/pages/Workflow.tsx",
+                "file": "services/ui-v2/src/pages/Workflow.tsx",
                 "category": "raw_error_property",
                 "excerpt": "setError(error.body)",
             },
             {
-                "file": "services/ui/src/pages/Workflow.test.tsx",
+                "file": "services/ui-v2/src/pages/Workflow.test.tsx",
                 "category": "raw_error_message",
                 "excerpt": "expect(error.message)",
             },
@@ -216,6 +216,6 @@ def test_baseline_guard_rejects_only_new_production_raw_error_risks() -> None:
     }
 
     assert inventory.new_raw_ui_risks(report, baseline) == {
-        ("services/ui/src/pages/Workflow.tsx", "raw_error_message", "toast.error(error.message)"),
-        ("services/ui/src/pages/Workflow.tsx", "raw_error_property", "setError(error.body)"),
+        ("services/ui-v2/src/pages/Workflow.tsx", "raw_error_message", "toast.error(error.message)"),
+        ("services/ui-v2/src/pages/Workflow.tsx", "raw_error_property", "setError(error.body)"),
     }

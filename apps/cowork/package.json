@@ -1,0 +1,21 @@
+{
+  "name": "cowork-webview",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "RAI Cowork webview — minimal shell. T-8 replaces this with the services/ui-v2 build output (build.frontendDist).",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.12.4"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.3",
+    "typescript": "7.0.2",
+    "vite": "8.3.4"
+  }
+}

@@ -2,9 +2,6 @@
 from __future__ import annotations
 
 import math
-import json
-from pathlib import Path
-from string import Formatter
 
 import pytest
 from fastapi.testclient import TestClient
@@ -172,34 +169,11 @@ def test_bounded_golden_contract_remains_bounded_after_classification():
     assert out["unclassified_count"] == 0
 
 
-def test_message_catalog_placeholders_match_evidence_contract():
-    root = Path(__file__).parents[1] / "ui" / "src" / "i18n"
-    catalogs = [json.loads((root / f"{locale}.json").read_text(encoding="utf-8"))
-                for locale in ("en", "vi")]
-    ratio_and_unmatched = _golden((99, 100), (198, 200), (297, 300))
-    ratio_and_unmatched["missing"] = [{"id": "missing"}]
-    clusters = classify_discrepancies(ratio_and_unmatched)["clusters"]
-    clusters += classify_discrepancies(
-        _golden((10.15, 10), (20.12, 20), (30.18, 30), tolerance=0.1)
-    )["clusters"]
-    assert {cluster["reason_code"] for cluster in clusters} == {
-        "systematic_ratio", "unmatched_key", "tolerance",
-    }
-    for cluster in clusters:
-        placeholders = {
-            field_name
-            for _, field_name, _, _ in Formatter().parse(catalogs[0][cluster["message_key"]])
-            if field_name
-        }
-        assert placeholders == set(cluster["evidence"]) & placeholders
-        assert all(
-            {
-                field_name
-                for _, field_name, _, _ in Formatter().parse(catalog[cluster["message_key"]])
-                if field_name
-            } == placeholders
-            for catalog in catalogs[1:]
-        )
+# NOTE (TD-0407, 2026-10-15): the FE-parity check that lived here read the legacy v2
+# FE app's i18n bundles (en.json + vi.json). That tree was deleted from this repo and
+# `services/ui-v2` has NO i18n bundles at all (no react-intl; Vietnamese copy is inline
+# via lib/labels.ts), so there is no equivalent contract to re-point the assertion at.
+# The check was REMOVED, NOT weakened — it must come back when ui-v2 gains i18n (TD-0410).
 
 
 def test_default_wrapper_does_not_call_classifier_or_change_shape(monkeypatch):

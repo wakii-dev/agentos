@@ -58,7 +58,7 @@ class SelectionTests(unittest.TestCase):
         return assurance.select_requirements(paths, manifest or self.manifest)
 
     def test_frontend_class(self) -> None:
-        result = self.select("services/ui/src/App.tsx")
+        result = self.select("services/ui-v2/src/App.tsx")
         self.assertEqual(result["selected_path_classes"], ["frontend"])
         self.assertEqual(result["required_jobs"], FE_JOBS)
         self.assertEqual(result["required_evidence"], [])
@@ -148,7 +148,7 @@ class SelectionTests(unittest.TestCase):
                 )
 
     def test_docs_do_not_add_a_fallback_class_to_mixed_primary_diff(self) -> None:
-        result = self.select("docs/readme.md", "services/ui/src/App.tsx")
+        result = self.select("docs/readme.md", "services/ui-v2/src/App.tsx")
         self.assertFalse(result["docs_fallback_applied"])
         self.assertEqual(result["selected_path_classes"], ["frontend"])
         docs = next(
@@ -159,7 +159,7 @@ class SelectionTests(unittest.TestCase):
 
     def test_mixed_union_is_deduplicated_and_canonical(self) -> None:
         result = self.select(
-            "services/ui/src/App.tsx",
+            "services/ui-v2/src/App.tsx",
             "services/api/app.py",
             "services/domain/bank_reconciliation/pack.py",
             ".gitlab-ci.yml",
@@ -176,10 +176,10 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(len(result["required_jobs"]), len(set(result["required_jobs"])))
 
     def test_input_order_and_duplicates_do_not_change_output(self) -> None:
-        first = self.select("services/ui/src/App.tsx", "services/api/app.py")
+        first = self.select("services/ui-v2/src/App.tsx", "services/api/app.py")
         second = self.select(
             "services/api/app.py",
-            "./services/ui//src/App.tsx",
+            "./services/ui-v2//src/App.tsx",
             "services/api/app.py",
         )
         self.assertEqual(first, second)
@@ -187,9 +187,9 @@ class SelectionTests(unittest.TestCase):
     def test_one_path_can_contribute_multiple_primary_classes(self) -> None:
         manifest = copy.deepcopy(self.manifest)
         manifest["path_classes"][1]["matchers"].append(
-            {"kind": "prefix", "value": "services/ui/"}
+            {"kind": "prefix", "value": "services/ui-v2/"}
         )
-        result = self.select("services/ui/src/App.tsx", manifest=manifest)
+        result = self.select("services/ui-v2/src/App.tsx", manifest=manifest)
         self.assertEqual(
             result["selected_path_classes"], ["frontend", "backend_runtime_store"]
         )
@@ -209,8 +209,8 @@ class SelectionTests(unittest.TestCase):
         )
 
     def test_safe_relative_path_normalization(self) -> None:
-        result = self.select(r".\services\ui\src\App.tsx")
-        self.assertEqual(result["changed_paths"], ["services/ui/src/App.tsx"])
+        result = self.select(r".\services\ui-v2\src\App.tsx")
+        self.assertEqual(result["changed_paths"], ["services/ui-v2/src/App.tsx"])
 
     def test_root_markdown_is_classified_by_the_docs_fallback(self) -> None:
         for path in ("README.md", "CLAUDE.md"):
@@ -253,7 +253,7 @@ class SelectionTests(unittest.TestCase):
 
     def test_unknown_path_fails_closed_even_in_mixed_diff(self) -> None:
         with self.assertRaisesRegex(assurance.AssuranceError, "unknown changed path"):
-            self.select("services/ui/src/App.tsx", "vendor/unclassified/thing.bin")
+            self.select("services/ui-v2/src/App.tsx", "vendor/unclassified/thing.bin")
         with self.assertRaisesRegex(assurance.AssuranceError, "unknown changed path"):
             self.select("README.md", "docs/readme.md", "totally/unknown/path.txt")
 
@@ -272,8 +272,8 @@ class SelectionTests(unittest.TestCase):
 
     def test_path_traversal_fails(self) -> None:
         for path in (
-            "../services/ui/App.tsx",
-            "services/ui/../api/app.py",
+            "../services/ui-v2/App.tsx",
+            "services/ui-v2/../api/app.py",
             r"services\ui\..\api\app.py",
         ):
             with self.subTest(path=path):
@@ -282,7 +282,7 @@ class SelectionTests(unittest.TestCase):
 
     def test_absolute_paths_fail_on_posix_and_windows(self) -> None:
         for path in (
-            "/services/ui/App.tsx",
+            "/services/ui-v2/App.tsx",
             r"C:\repo\services\ui\App.tsx",
             r"\\server\share\App.tsx",
         ):
@@ -294,7 +294,7 @@ class SelectionTests(unittest.TestCase):
         with self.assertRaisesRegex(
             assurance.AssuranceError, "control or format character"
         ):
-            self.select("services/ui/src/safe\u202eevil.tsx")
+            self.select("services/ui-v2/src/safe\u202eevil.tsx")
 
     def test_root_dockerfile_matcher_does_not_match_nested_file(self) -> None:
         with self.assertRaisesRegex(assurance.AssuranceError, "unknown changed path"):
@@ -361,7 +361,7 @@ class CliTests(unittest.TestCase):
         )
 
     def test_select_cli_emits_machine_readable_json(self) -> None:
-        process = self.run_cli("select", "services/ui/src/App.tsx")
+        process = self.run_cli("select", "services/ui-v2/src/App.tsx")
         self.assertEqual(process.returncode, 0, process.stderr)
         payload = json.loads(process.stdout)
         self.assertTrue(payload["ok"])
@@ -377,7 +377,7 @@ class CliTests(unittest.TestCase):
     def test_select_cli_exits_2_for_unknown_paths_isolated_and_mixed(self) -> None:
         for args in (
             ("select", "vendor/unclassified/thing.bin"),
-            ("select", "services/ui/src/App.tsx", "vendor/unclassified/thing.bin"),
+            ("select", "services/ui-v2/src/App.tsx", "vendor/unclassified/thing.bin"),
             ("select", "README.md", "totally/unknown/path.txt"),
         ):
             with self.subTest(args=args):
