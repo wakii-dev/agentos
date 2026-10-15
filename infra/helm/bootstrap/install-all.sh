@@ -211,6 +211,21 @@ until kc run "kc-probe-$$" --rm -i --restart=Never -n "$INFRA_NS" \
   sleep 10
 done
 
+# 7b. Seed LOCAL demo users into the realm (TD-0424)
+# The realm template ships `users: []` on purpose (that file is also the PROD
+# artifact), so without this step the cluster has no way to log in: no browser
+# login, no Playwright, no golden run through the ingress. The seeder clones the
+# demo roster from infra/keycloak/realm-export.json via the Keycloak Admin REST API
+# (idempotent upsert — a re-run updates, never duplicates) and refuses to run
+# outside this sandbox. LOCAL ONLY: it sets the dev password `demo`, so it must
+# never run against a real Keycloak — its own guards enforce that, and nothing in
+# scripts/deploy/** calls it.
+# Fail-loud on purpose: a bootstrap that "succeeds" with an unloggable realm is the
+# exact failure TD-0424 recorded.
+say "Seed LOCAL demo users into realm '$KC_REALM' (dev password; local sandbox only)"
+python3 "$REPO_ROOT/infra/keycloak/seed-local-users.py" \
+  --apply --context "$KCTX" --namespace "$INFRA_NS" --realm "$KC_REALM"
+
 # 8. Build images
 say "Build docker images (agentos-<svc>:dev)"
 for svc in $APP_SERVICES; do

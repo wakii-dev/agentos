@@ -28,7 +28,7 @@
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "sum by (worker_skill_type) (increase(traces_spanmetrics_calls_total{service_name=\"ho-agentops-api\", worker_skill_type!=\"\", tenant_id=~\"$tenant\", worker_skill_family=~\"$worker_skill_family\"}[5m]))",
+          "expr": "sum by (worker_skill_type) (increase(traces_spanmetrics_calls_total{service_name=\"agentos-api\", worker_skill_type!=\"\", tenant_id=~\"$tenant\", worker_skill_family=~\"$worker_skill_family\"}[5m]))",
           "legendFormat": "{{worker_skill_type}}",
           "refId": "A"
         }
@@ -52,7 +52,7 @@
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum by (le, worker_skill_family) (rate(traces_spanmetrics_latency_bucket{service_name=\"ho-agentops-api\", worker_skill_family!=\"\", tenant_id=~\"$tenant\", worker_skill_family=~\"$worker_skill_family\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le, worker_skill_family) (rate(traces_spanmetrics_latency_bucket{service_name=\"agentos-api\", worker_skill_family!=\"\", tenant_id=~\"$tenant\", worker_skill_family=~\"$worker_skill_family\"}[5m])))",
           "legendFormat": "{{worker_skill_family}}",
           "refId": "A"
         }
@@ -76,7 +76,7 @@
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "sum by (policy_decision_effect) (increase(traces_spanmetrics_calls_total{service_name=\"ho-agentops-api\", policy_decision_effect!=\"\", tenant_id=~\"$tenant\"}[$__range]))",
+          "expr": "sum by (policy_decision_effect) (increase(traces_spanmetrics_calls_total{service_name=\"agentos-api\", policy_decision_effect!=\"\", tenant_id=~\"$tenant\"}[$__range]))",
           "legendFormat": "{{policy_decision_effect}}",
           "refId": "A"
         }
@@ -102,7 +102,7 @@
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "sum by (worker_id) (rate(traces_spanmetrics_calls_total{service_name=\"ho-agentops-api\", status_code=\"STATUS_CODE_ERROR\", worker_id!=\"\", tenant_id=~\"$tenant\", worker_skill_family=~\"$worker_skill_family\"}[5m])) / clamp_min(sum by (worker_id) (rate(traces_spanmetrics_calls_total{service_name=\"ho-agentops-api\", worker_id!=\"\", tenant_id=~\"$tenant\", worker_skill_family=~\"$worker_skill_family\"}[5m])), 0.0001)",
+          "expr": "sum by (worker_id) (rate(traces_spanmetrics_calls_total{service_name=\"agentos-api\", status_code=\"STATUS_CODE_ERROR\", worker_id!=\"\", tenant_id=~\"$tenant\", worker_skill_family=~\"$worker_skill_family\"}[5m])) / clamp_min(sum by (worker_id) (rate(traces_spanmetrics_calls_total{service_name=\"agentos-api\", worker_id!=\"\", tenant_id=~\"$tenant\", worker_skill_family=~\"$worker_skill_family\"}[5m])), 0.0001)",
           "legendFormat": "{{worker_id}}",
           "refId": "A"
         }
@@ -172,7 +172,7 @@
       "targets": [
         {
           "queryType": "traceql",
-          "query": "{ resource.service.name = \"ho-agentops-api\" && span.worker.risk_level = \"risky_action\" } | select(span.worker.id, span.policy.decision.effect, span.run_id) | limit 50",
+          "query": "{ resource.service.name = \"agentos-api\" && span.worker.risk_level = \"risky_action\" } | select(span.worker.id, span.policy.decision.effect, span.run_id) | limit 50",
           "refId": "A"
         }
       ],
@@ -190,7 +190,7 @@
       {
         "current": { "selected": false, "text": "All", "value": "$__all" },
         "datasource": { "type": "prometheus", "uid": "mimir" },
-        "definition": "label_values(traces_spanmetrics_calls_total{service_name=\"ho-agentops-api\"}, tenant_id)",
+        "definition": "label_values(traces_spanmetrics_calls_total{service_name=\"agentos-api\"}, tenant_id)",
         "hide": 0,
         "includeAll": true,
         "label": "Tenant",
@@ -198,7 +198,7 @@
         "name": "tenant",
         "options": [],
         "query": {
-          "query": "label_values(traces_spanmetrics_calls_total{service_name=\"ho-agentops-api\"}, tenant_id)",
+          "query": "label_values(traces_spanmetrics_calls_total{service_name=\"agentos-api\"}, tenant_id)",
           "refId": "Mimir-tenant"
         },
         "refresh": 2,
@@ -210,7 +210,7 @@
       {
         "current": { "selected": false, "text": "All", "value": "$__all" },
         "datasource": { "type": "prometheus", "uid": "mimir" },
-        "definition": "label_values(traces_spanmetrics_calls_total{service_name=\"ho-agentops-api\", worker_skill_family!=\"\"}, worker_skill_family)",
+        "definition": "label_values(traces_spanmetrics_calls_total{service_name=\"agentos-api\", worker_skill_family!=\"\"}, worker_skill_family)",
         "hide": 0,
         "includeAll": true,
         "label": "Skill family",
@@ -218,7 +218,7 @@
         "name": "worker_skill_family",
         "options": [],
         "query": {
-          "query": "label_values(traces_spanmetrics_calls_total{service_name=\"ho-agentops-api\", worker_skill_family!=\"\"}, worker_skill_family)",
+          "query": "label_values(traces_spanmetrics_calls_total{service_name=\"agentos-api\", worker_skill_family!=\"\"}, worker_skill_family)",
           "refId": "Mimir-worker-skill-family"
         },
         "refresh": 2,

@@ -13,6 +13,7 @@ real production deploy. That asymmetry is asserted here so nobody "tidies" it aw
 """
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -20,10 +21,12 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-# naming-ignore: chart DIRECTORY names are deployment coordinates (release/service/
-# namespace/host move together) and T-35 owns that rename — ``infra/helm`` still
-# ships v2-named chart dirs, while the KEYS inside them are already AGENTOS_*.
-CHARTS = ("agentops-api", "agentops-worker")  # naming-ignore: chart dir names (T-35)
+# Chart DIRECTORY names are deployment coordinates (release/service/namespace/host
+# move together) and T-35 did that rename: ``infra/helm/agentos-{api,worker}``. The
+# v2-named dirs no longer exist, so the previous list pointed at paths that are gone
+# and every render here failed — invisible in CI because this module is skipped when
+# helm is absent from the image (see ``pytestmark`` below).
+CHARTS = ("agentos-api", "agentos-worker")
 
 pytestmark = pytest.mark.skipif(
     shutil.which("helm") is None, reason="helm is not installed in this environment"
@@ -90,5 +93,15 @@ def test_the_local_bootstrap_supplies_a_dsn() -> None:
     script = (ROOT / "infra" / "helm" / "bootstrap" / "install-all.sh").read_text(encoding="utf-8")
     assert "secrets.AGENTOS_DB_URL=" in script
     # …and a chart-local (gitignored) secret.yaml must still win over that fallback.
-    assert 'infra/helm/$1/secret.yaml' in script
-    assert '-f "$secret_file"' in script
+    # Asserted on BEHAVIOUR, not on the script's variable names: T-35 rewrote this
+    # script and the previous literals (`infra/helm/$1/secret.yaml`, `-f "$secret_file"`)
+    # stopped existing while the guarantee itself did not change. Pinning the
+    # implementation made this module red at HEAD without anything being wrong —
+    # and silently so, because it is skipped wherever helm is not installed.
+    secret_file_arg = re.search(r'-f\s+"?\$?\{?[A-Za-z_][A-Za-z0-9_]*\}?/secret\.yaml"?', script)
+    assert secret_file_arg, "install-all.sh must pass a chart-local secret.yaml with -f"
+    fallback = script.index("secrets.AGENTOS_DB_URL=")
+    assert secret_file_arg.start() < fallback, (
+        "the chart-local secret.yaml branch must be tried BEFORE the --set-string DSN "
+        "fallback, otherwise the fallback wins and a real secret file is ignored"
+    )

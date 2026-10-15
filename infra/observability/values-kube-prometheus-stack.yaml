@@ -22,7 +22,7 @@ grafana:
   sidecar:
     dashboards:
       enabled: true
-      # Pick up the AgentOps SLO dashboard ConfigMap wherever it is applied.
+      # Pick up the AgentOS SLO dashboard ConfigMap wherever it is applied.
       searchNamespace: ALL
       label: grafana_dashboard
     datasources:
@@ -41,8 +41,8 @@ prometheus:
     retentionSize: 4GB
     scrapeInterval: 30s
     evaluationInterval: 30s
-    # Discover the AgentOps ServiceMonitors / PodMonitors / PrometheusRules that live
-    # in OTHER namespaces (ho-agentops, ho-agentops-infra) regardless of the release
+    # Discover the AgentOS ServiceMonitors / PodMonitors / PrometheusRules that live
+    # in OTHER namespaces (agentos, agentos-infra) regardless of the release
     # label. Setting the *SelectorNilUsesHelmValues flags false makes the selectors
     # nil = match-all; the namespace selectors stay {} = all namespaces.
     serviceMonitorSelectorNilUsesHelmValues: false

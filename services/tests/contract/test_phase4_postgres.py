@@ -53,8 +53,22 @@ def pg_conn():
 
 @pytest.fixture(scope="session", autouse=True)
 def bootstrap_schema(pg_conn):
-    """Create Phase 4A objects inside the worker-owned empty schema."""
+    """Build the worker-owned schema through the canonical DDL owners.
+
+    ``phase4/postgres.sql`` is no longer self-contained: v3 moved ``workers``,
+    ``capabilities``, ``worker_capabilities``, ``worker_invocations``, ``runs``
+    and ``run_steps`` to the single DDL owner ``migrations/agentos_core.py``
+    (SDD ch.2.3 / B-P1-06), and that file now only *references* them (its
+    ``trg_workers_updated_at`` block fails with ``UndefinedTable`` on an empty
+    schema). So apply the owner first, in the same order both real apply paths
+    use, instead of re-declaring those tables here — a second copy of the DDL is
+    exactly what the single-owner rule exists to prevent.
+    """
     import pathlib
+
+    from services.runtime.migrations import agentos_core
+
+    agentos_core.apply_postgres(pg_conn)
     sql_path = pathlib.Path(__file__).parents[2] / "runtime" / "migrations" / "phase4" / "postgres.sql"
     sql = sql_path.read_text(encoding="utf-8")
     with pg_conn.cursor() as cur:
@@ -92,11 +106,26 @@ class TestACR1SchemaBootstrap:
             "AND indexname LIKE 'idx_%'"
         )
         indexes = {r["indexname"] for r in cur.fetchall()}
-        assert "idx_workers_skill_type" in indexes
+        # v2 → v3 mapping of the SAME access paths, names taken from the DDL
+        # owners (``_core_ddl_workforce`` / ``phase4/postgres.sql``), not guessed.
+        # The v2 names below are a deliberate historical reference so the change is
+        # traceable (naming-ignore: documenting which v2 index each v3 one replaces):
+        #   idx_agents_archetype     → idx_workers_job_role  (naming-ignore: v2 name;
+        #     there is no such column in v3 — a worker's skill types come from
+        #     ``job_roles.default_skill_types``, so "look a worker up by its type"
+        #     is now "look it up by its job role" — ADR-0058 §6 / OQ-22)
+        #   idx_agents_status          → idx_workers_status        (naming-ignore: v2 name)
+        #   idx_contributions_agent_id → idx_contributions_worker  (naming-ignore: v2 name)
+        #   idx_contributions_run_id   → idx_contributions_run
+        assert "idx_workers_job_role" in indexes
         assert "idx_workers_status" in indexes
-        assert "idx_contributions_worker_id" in indexes
-        assert "idx_contributions_run_id" in indexes
+        assert "idx_contributions_worker" in indexes
+        assert "idx_contributions_run" in indexes
         assert "idx_idempotency_keys_expires" in indexes
+        # The FK child-side index on ``worker_invocations.worker_id`` has exactly
+        # one owner (``_core_ddl_workforce``); ``audit_core_fk`` must reuse that
+        # name instead of creating a second btree on the same column.
+        assert "idx_worker_invocations_worker" in indexes
 
     def test_check_constraint(self, conn):
         with pytest.raises(psycopg.errors.CheckViolation):
@@ -413,7 +442,7 @@ class TestACR8FKIntegrity:
             ("cap_fk_test",),
         )
         conn.execute(
-            "INSERT INTO worker_capabilities (worker_id, capability_name, priority) "
+            "INSERT INTO worker_capabilities (worker_id, capability, priority) "
             "VALUES (%s, %s, %s)",
             (aid, "cap_fk_test", 0),
         )

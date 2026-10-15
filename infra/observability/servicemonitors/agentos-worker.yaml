@@ -1,24 +1,24 @@
-# PodMonitor for agentops-worker /metrics (spec enterprise-scale-25k R-14 / T-8).
+# PodMonitor for agentos-worker /metrics (spec enterprise-scale-25k R-14 / T-8).
 #
 # The Temporal worker exposes a dedicated internal Prometheus listener on the pod's
-# NAMED port `metrics` (9100, AGENTOPS_WORKER_METRICS_PORT) via prometheus_client
+# NAMED port `metrics` (9100, AGENTOS_WORKER_METRICS_PORT) via prometheus_client
 # start_http_server. A PodMonitor scrapes the pod directly by that port name; the
-# browser pool pod (app: agentops-worker-browser) is a different label and is not
+# browser pool pod (app: agentos-worker-browser) is a different label and is not
 # matched here.
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
 metadata:
-  name: agentops-worker
-  namespace: ho-agentops
+  name: agentos-worker
+  namespace: agentos
   labels:
     release: kube-prometheus-stack
-    app.kubernetes.io/part-of: agentops
+    app.kubernetes.io/part-of: agentos
 spec:
   namespaceSelector:
-    matchNames: [ho-agentops]
+    matchNames: [agentos]
   selector:
     matchLabels:
-      app: agentops-worker
+      app: agentos-worker
   podMetricsEndpoints:
     - port: metrics
       path: /metrics

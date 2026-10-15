@@ -1,7 +1,7 @@
-# AgentOps observability — SLO monitoring (enterprise-scale-25k R-14 / T-8)
+# AgentOS observability — SLO monitoring (enterprise-scale-25k R-14 / T-8)
 
 Minimal **kube-prometheus-stack** (Prometheus + Grafana, **no Alertmanager
-receivers**) plus the AgentOps **ServiceMonitors/PodMonitors**, **SLO recording
+receivers**) plus the AgentOS **ServiceMonitors/PodMonitors**, **SLO recording
 rules**, **multi-window burn-rate alerts**, and a **Grafana dashboard** for the 6
 SLOs (spec `docs/specs/enterprise-scale-25k.html` R-1…R-6).
 
@@ -12,11 +12,11 @@ SLOs (spec `docs/specs/enterprise-scale-25k.html` R-1…R-6).
 
 ```
 infra/observability/
-├── install-kube-prometheus-stack.sh      # explicit installer (ns ho-agentops-obs)
+├── install-kube-prometheus-stack.sh      # explicit installer (ns agentos-obs)
 ├── values-kube-prometheus-stack.yaml      # minimal values: prom+grafana, AM off
 ├── servicemonitors/
-│   ├── agentops-api.yaml                   # PodMonitor → api :8000 /metrics
-│   ├── agentops-worker.yaml                # PodMonitor → worker :9100 /metrics
+│   ├── agentos-api.yaml                   # PodMonitor → api :8000 /metrics
+│   ├── agentos-worker.yaml                # PodMonitor → worker :9100 /metrics
 │   └── vllm.yaml                           # ServiceMonitor → vLLM composer+guard
 ├── rules/
 │   ├── slo-recording-rules.yaml            # SLIs (availability/TTFT/full) + p95
@@ -29,12 +29,12 @@ infra/observability/
 
 ```bash
 bash infra/observability/install-kube-prometheus-stack.sh      # ~pins chart 92.3.0
-# Grafana:    kubectl -n ho-agentops-obs port-forward svc/kube-prometheus-stack-grafana 3000:80   # admin/admin
-# Prometheus: kubectl -n ho-agentops-obs port-forward svc/kube-prometheus-stack-prometheus 9090:9090
+# Grafana:    kubectl -n agentos-obs port-forward svc/kube-prometheus-stack-grafana 3000:80   # admin/admin
+# Prometheus: kubectl -n agentos-obs port-forward svc/kube-prometheus-stack-prometheus 9090:9090
 ```
 
 The stack's Prometheus is configured (`*SelectorNilUsesHelmValues: false`,
-`*NamespaceSelector: {}`) to discover the AgentOps monitors/rules in **any**
+`*NamespaceSelector: {}`) to discover the AgentOS monitors/rules in **any**
 namespace; the CRs also carry `release: kube-prometheus-stack` so discovery works
 either way.
 
@@ -42,12 +42,12 @@ either way.
 
 | SLO | Requirement | Source metric (API, SSE boundary) | Rule / panel |
 |-----|-------------|------------------------------------|--------------|
-| R-1 | TTFT p95 (cache/FAQ ≤1s, T2 ≤2s) | `agentops_kb_first_frame_seconds{tenant,tier}` | `slo:kb_ttft:*`, `tenant:kb_ttft_seconds:p95_5m` |
-| R-2 | full answer p95 (FAQ ≤3s, T2 ≤8s) | `agentops_kb_turn_seconds{tenant,tier}` | `slo:kb_full:*`, `tenant:kb_turn_seconds:p95_5m` |
-| R-3 | availability ≥99.9% | `agentops_kb_turn_errors_total` + `_turn_seconds_count` | `slo:kb_availability:*` |
+| R-1 | TTFT p95 (cache/FAQ ≤1s, T2 ≤2s) | `agentos_kb_first_frame_seconds{tenant,tier}` | `slo:kb_ttft:*`, `tenant:kb_ttft_seconds:p95_5m` |
+| R-2 | full answer p95 (FAQ ≤3s, T2 ≤8s) | `agentos_kb_turn_seconds{tenant,tier}` | `slo:kb_full:*`, `tenant:kb_turn_seconds:p95_5m` |
+| R-3 | availability ≥99.9% | `agentos_kb_turn_errors_total` + `_turn_seconds_count` | `slo:kb_availability:*` |
 | R-4 | error rate <0.5% | same | `KbErrorRateHigh` |
 | R-5 | tenant fairness | per-tenant p95 recording rules | dashboard panels 4/5 (legend by tenant) |
-| R-6 | backpressure "busy" <1% | `agentops_llm_concurrency_rejected_total` | `slo:kb_backpressure:*`, `KbBackpressureBusyHigh` |
+| R-6 | backpressure "busy" <1% | `agentos_llm_concurrency_rejected_total` | `slo:kb_backpressure:*`, `KbBackpressureBusyHigh` |
 
 Burn-rate alerts follow the Google SRE Workbook multi-window pattern: a **fast-burn
 page** (5m AND 1h windows at 14.4× budget) and a **slow-burn ticket** (30m AND 6h at
@@ -62,17 +62,17 @@ owning agent names them differently, update the panel expr (one line each):
 
 | Panel | Expected metric | Owner |
 |-------|-----------------|-------|
-| Admission queue (R-13) | `agentops_admission_queue_depth`, `agentops_admission_wait_seconds_bucket` | E1-bp / T-7 |
-| Redis errors (R-11/R-17) | `agentops_redis_errors_total{op}` | E1-redis / T-15 |
+| Admission queue (R-13) | `agentos_admission_queue_depth`, `agentos_admission_wait_seconds_bucket` | E1-bp / T-7 |
+| Redis errors (R-11/R-17) | `agentos_redis_errors_total{op}` | E1-redis / T-15 |
 
 Everything else references metrics that already exist on the API `/metrics` registry
-(`agentops_kb_*`, `agentops_llm_*`, `agentops_db_pool_*`).
+(`agentos_kb_*`, `agentos_llm_*`, `agentos_db_pool_*`).
 
 ## vLLM scraping caveat
 
 vLLM serves `/metrics` on the **same port** as inference, and its NetworkPolicy only
 admits api/worker. To let Prometheus scrape it, deploy the vLLM chart with
-`networkPolicy.monitoring.enabled=true` and `networkPolicy.monitoring.namespace=ho-agentops-obs`.
+`networkPolicy.monitoring.enabled=true` and `networkPolicy.monitoring.namespace=agentos-obs`.
 
 ## Validate without installing
 

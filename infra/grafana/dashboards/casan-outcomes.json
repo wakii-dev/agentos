@@ -28,7 +28,7 @@
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "sum(increase(traces_spanmetrics_calls_total{service_name=\"ho-agentops-api\", tenant_id=~\"$tenant\"}[1d]))",
+          "expr": "sum(increase(traces_spanmetrics_calls_total{service_name=\"agentos-api\", tenant_id=~\"$tenant\"}[1d]))",
           "legendFormat": "runs/day",
           "refId": "A"
         }
@@ -43,7 +43,7 @@
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(traces_spanmetrics_latency_bucket{service_name=\"ho-agentops-api\", tenant_id=~\"$tenant\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(traces_spanmetrics_latency_bucket{service_name=\"agentos-api\", tenant_id=~\"$tenant\"}[5m])))",
           "legendFormat": "p95",
           "refId": "A"
         }
@@ -58,7 +58,7 @@
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "sum(rate(traces_spanmetrics_calls_total{service_name=\"ho-agentops-api\", status_code=\"STATUS_CODE_ERROR\", tenant_id=~\"$tenant\"}[5m])) / sum(rate(traces_spanmetrics_calls_total{service_name=\"ho-agentops-api\", tenant_id=~\"$tenant\"}[5m]))",
+          "expr": "sum(rate(traces_spanmetrics_calls_total{service_name=\"agentos-api\", status_code=\"STATUS_CODE_ERROR\", tenant_id=~\"$tenant\"}[5m])) / sum(rate(traces_spanmetrics_calls_total{service_name=\"agentos-api\", tenant_id=~\"$tenant\"}[5m]))",
           "legendFormat": "error_rate",
           "refId": "A"
         }
@@ -133,7 +133,7 @@
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "sum(rate(agentos_ai_tokens_total{tenant_id=~\"$tenant\"}[5m])) / sum(rate(traces_spanmetrics_calls_total{service_name=\"ho-agentops-api\", tenant_id=~\"$tenant\"}[5m]))",
+          "expr": "sum(rate(agentos_ai_tokens_total{tenant_id=~\"$tenant\"}[5m])) / sum(rate(traces_spanmetrics_calls_total{service_name=\"agentos-api\", tenant_id=~\"$tenant\"}[5m]))",
           "legendFormat": "tokens/run",
           "refId": "A"
         }
@@ -148,7 +148,7 @@
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "sum(rate(agentos_ai_cost_usd_total{tenant_id=~\"$tenant\"}[5m])) / sum(rate(traces_spanmetrics_calls_total{service_name=\"ho-agentops-api\", tenant_id=~\"$tenant\"}[5m]))",
+          "expr": "sum(rate(agentos_ai_cost_usd_total{tenant_id=~\"$tenant\"}[5m])) / sum(rate(traces_spanmetrics_calls_total{service_name=\"agentos-api\", tenant_id=~\"$tenant\"}[5m]))",
           "legendFormat": "$/txn",
           "refId": "A"
         }
@@ -195,7 +195,7 @@
         "name": "tenant",
         "type": "query",
         "datasource": { "type": "prometheus", "uid": "mimir" },
-        "query": "label_values(traces_spanmetrics_calls_total{service_name=\"ho-agentops-api\"}, tenant_id)",
+        "query": "label_values(traces_spanmetrics_calls_total{service_name=\"agentos-api\"}, tenant_id)",
         "includeAll": true,
         "allValue": ".*",
         "current": { "text": "All", "value": "$__all" }

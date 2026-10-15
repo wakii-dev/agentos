@@ -12,6 +12,10 @@
 #                only, diff-scoped: a pre-existing lint error in an unrelated
 #                file never blocks your commit. Repo-wide conformance (warning
 #                budgets, check:ts) is a CI concern.
+#   B2. FE COPY — scripts/lint-copy-jargon.mjs on staged services/ui-v2/src
+#                files (R-1: no "agent"/"archetype"/"op-chain"/"trợ lý" in a
+#                display string; banned terms + allowlist come from
+#                contracts/naming-map.json, one source).
 #   C. PY/TS   — scripts/lint-guardrails.sh --staged (code-health).
 #   D. RUST    — cargo fmt --check + clippy -D warnings for each Rust crate with
 #                staged .rs files (services/edge-gateway, apps/cowork/src-tauri).
@@ -88,6 +92,24 @@ for tree in $JS_TREES; do
   fi
 done
 [ "$ANY_JS" -eq 0 ] && ok "No staged JS/TS files — eslint skipped."
+
+# ── B2. FE copy jargon (R-1) ─────────────────────────────────────────────────
+# R-1's acceptance is "0 display strings containing agent / archetype / op-chain
+# / trợ lý". That gate existed as a script from stage 0a but nothing ran it, so
+# a new jargon string could land silently; the tree is clean today (0 findings),
+# which is exactly when the gate becomes cheap to enforce. Diff-scoped like B.
+STAGED_COPY="$(staged | grep -E '^services/ui-v2/src/.*\.(ts|tsx)$' || true)"
+if [ -n "$STAGED_COPY" ]; then
+  bold "[B2] scripts/lint-copy-jargon.mjs — staged ui-v2 copy (R-1)"
+  if node scripts/lint-copy-jargon.mjs $STAGED_COPY; then
+    ok "FE copy clean (no banned jargon in display strings)"
+  else
+    err "FE copy contains banned jargon — use the glossary term (docs/conventions/digital-workforce-glossary.md)."
+    FAIL=1
+  fi
+else
+  ok "[B2] No staged ui-v2 copy — jargon gate skipped."
+fi
 
 # ── C. Code-health (when guarded source is staged) ───────────────────────────
 STAGED_GUARDED="$(staged | grep -E '\.(py|ts|tsx)$' || true)"

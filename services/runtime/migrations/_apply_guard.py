@@ -49,7 +49,7 @@ import threading
 from contextlib import nullcontext
 from typing import Any, Callable, ContextManager, Iterator
 
-logger = logging.getLogger("agentops.runtime.migrations.guard")
+logger = logging.getLogger("agentos.runtime.migrations.guard")
 
 # DSNs whose schema apply COMPLETED in this process. Never logged (credentials).
 _applied: set[str] = set()

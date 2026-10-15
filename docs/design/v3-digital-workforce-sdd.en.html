@@ -142,6 +142,7 @@
       <li><a href="#ch9">Golden use cases 1 &amp; 2 (R-16, R-17) — E2E test scenarios</a></li>
       <li><a href="#ch10">Work-split plan (DAG), product metrics, quality gates, risks</a></li>
       <li><a href="#ch11">Polyglot architecture &amp; BFF (ADR-0067 · ADR-0068 · ADR-0069)</a></li>
+      <li><a href="#ch12">Serving layer — external apps &amp; systems (R-39…R-44 · ADR-0070)</a></li>
     </ol>
   </section>
 
@@ -3169,6 +3170,477 @@ cd services/ui-v2 &amp;&amp; npx playwright test --project=bff-auth</pre>
   </table></div>
 </section>
 
+
+  <!-- ch12 -->
+<h2 id="ch12">12 · Serving layer — external apps &amp; systems (R-39…R-44 · ADR-0070)</h2>
+
+<section class="card">
+  <p class="muted"><b>Sources:</b> B's brief 2026-10-15 (needs a/b/c) · architecture §14 (drawing <b>D13</b>, flows F5/F6/F7 — this chapter <b>does not redraw</b> it) · spec R-39…R-44, T-47…T-52, OQ-43…OQ-46 · ADR-0070 · research <code>scratchpad/serving/11-bigtech.md</code> (OpenAI/Anthropic/AWS/Google/MS/Salesforce/LangGraph/Temporal) and <code>12-oss.md</code> (licences + versions). <b>Verification:</b> repo symbols grep-verified 2026-10-15; <span class="pill p-new">new</span> = does not exist in code yet; <span class="pill p-ext">modify</span> = existing file; <span class="pill p-keep">keep</span> = used as is.</p>
+  <h3>12.1 Goals &amp; scope</h3>
+  <ul>
+    <li><b>Three needs, one surface.</b> (a) the KB chatbot embedded in company apps (mRSA Long Châu, Vaccine, FPTShop app) — multi-tenant, streaming, end-user identity coming from the app; (b) an FRT system calls an API to run a workflow / Digital Worker and gets the result back (sync when short, async when long); (c) a finished run pushes its result into another system's API.</li>
+    <li><b>No new business logic.</b> A8 only calls B1 guard/redactor, B2 Intent Gateway, B4 Temporal, C2 KB cascade — <i>exactly like the BFF</i> (ch.11.2). A3 FPT Chat webhook (deferred) and A4 A2A/MCP keep their own doors (B5/B6, ch.7–8). No second LLM/DB/HTTP path is opened.</li>
+    <li><b>Harness components (§0):</b> A8/A9 = channels (outside the harness); external-client auth = Security; scopes/quota/subscriptions = Governance (policy = DATA); outbox/dispatcher = Orchestration; delivery ledger + SLOs = AgentOps; guard/verifier <b>unchanged</b> = Validation.</li>
+    <li><b>Path rule:</b> resource paths, <b>no version prefix</b> (B's rule, like <code>/mcp</code> in ch.7.3); the dated header <code>AgentOS-Version: YYYY-MM-DD</code> (Stripe-style) is <i>reserved</i>, not required in v3 (OQ-45). Kong route <code>/agentos/*</code> maps 1:1 onto core paths.</li>
+    <li><b>Out of scope:</b> WebSocket/voice (later), system→system mTLS (later), CloudEvents for the internal bus, AsyncAPI docs, Temporal Nexus (self-hosted still experimental) — recorded under "later" in ADR-0070.</li>
+  </ul>
+</section>
+
+<section class="card">
+  <h3>12.2 Components &amp; code home</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Id (D13)</th><th>Component</th><th>Code home</th><th>Status</th><th>Reuse (ADR-0070)</th></tr></thead>
+    <tbody>
+      <tr><td><b>A8</b></td><td>Serving API — <code>/sessions</code>, <code>/runs</code>, <code>/subscriptions</code>; RFC 9457; SSE</td><td><code>services/api/routes_serving_sessions.py</code>, <code>routes_serving_runs.py</code>, <code>routes_serving_subscriptions.py</code>, <code>services/api/serving_auth.py</code>, <code>services/api/problem.py</code></td><td><span class="pill p-new">new</span></td><td>Template <code>routes_runs.py:109</code> (<code>RunRequest</code>, <code>require_permission("runs.trigger")</code>, <code>tenant_of</code>), <code>routes_kb_chat.py:187–191</code> (<code>quota_guard</code>), <code>routes_streams.py:38–57</code> (<code>EventSourceResponse</code>, <code>Last-Event-ID</code>)</td></tr>
+      <tr><td><b>A9</b></td><td>Embeddable chat SDK — web (React) + React Native; Flutter thin client later</td><td><code>packages/agentos-chat-sdk/</code> (<code>src/{client,stream,cards}.ts</code>, <code>react/</code>, <code>react-native/</code>)</td><td><span class="pill p-new">new</span></td><td>EXTRACT the AI SDK UI message stream (wire) + ADOPT <code>@assistant-ui/react</code> 0.15.x (MIT) for the web widget; RN via the AI SDK client (<code>ai</code> 7.0.x Apache-2.0)</td></tr>
+      <tr><td><b>D8</b></td><td>Result delivery — PG outbox + Temporal dispatcher + Standard Webhooks signing + sink push</td><td><code>services/runtime/serving/outbox.py</code>, <code>serving/signing.py</code>, <code>services/runtime/activities/webhook_dispatch.py</code>, <code>activities/sink_push.py</code></td><td><span class="pill p-new">new</span></td><td><code>standardwebhooks</code> PyPI 1.1.0 (MIT); Svix retry schedule (EXTRACT); outbound HTTP <b>only</b> through <code>services/runtime/tools/http_gateway.py:40</code> (<code>fetch</code>, SSRF pin)</td></tr>
+      <tr><td><b>E10</b></td><td>Tables <code>api_clients</code>, <code>api_subscriptions</code>, <code>webhook_deliveries</code>, <code>idempotency_keys</code></td><td><code>services/runtime/migrations/serving.py</code> + registered in <code>services/runtime/migrate.py:29</code></td><td><span class="pill p-new">new</span></td><td>Template <code>migrations/human_tasks.py</code> (idempotent, TIMESTAMPTZ, JSONB, named CHECK via <code>_status_vocab.check_clause</code>)</td></tr>
+      <tr><td><b>B4</b></td><td>Temporal <code>RunWorkflow</code> — workflow id = Idempotency-Key; Update-with-Start for sync ≤ 10 s</td><td><code>services/runtime/workflow.py:682</code> (<code>set_run_status</code>), <code>services/runtime/store.py:314</code></td><td><span class="pill p-ext">modify</span></td><td><code>temporalio</code> currently pinned at <b>1.30</b> (<code>services/requirements.txt:45</code>) → needs ≥ 1.34 + server ≥ 1.28 (T-26 pin, risk R-3)</td></tr>
+      <tr><td><b>X-KONG</b></td><td>Kong OSS 3.9 — <code>key-auth</code>, <code>rate-limiting</code>, <code>correlation-id</code>, <code>request-transformer</code></td><td><code>infra/kong/serving.yaml</code> (declarative config) + <code>infra/helm/agentos-api/templates/networkpolicy-serving.yaml</code></td><td><span class="pill p-new">new</span></td><td>Bundled OSS plugins (verified in <code>kong/constants.lua</code>); OSS <code>jwt</code> has no JWKS, <code>openid-connect</code> is Enterprise ⇒ JWT stays in FastAPI (fact-fix #26 ch.7.6)</td></tr>
+      <tr><td><b>B1/B2/C2</b></td><td>guard + redactor · Intent Gateway · KB cascade</td><td><code>services/runtime/ai/guard/</code>, <code>ai/redactor.py</code>, <code>ai/kb_answer.py</code></td><td><span class="pill p-keep">keep</span></td><td>A8 calls them exactly as <code>/kb/chat</code> does — no new prompt, no new verifier</td></tr>
+      <tr><td><b>X2</b></td><td>Observability · per-client audit</td><td><code>services/runtime/serving/metrics.py</code> (<code>agentos_serving_*</code>) · <code>services/infra/metrics.py</code></td><td><span class="pill p-new">new</span> / <span class="pill p-keep">keep</span></td><td><code>X-Request-Id</code> + W3C <code>traceparent</code> Kong → A8 → Temporal (the trace is continued, never restarted — ch.11.6)</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h3>12.3 API contract (A8)</h3>
+  <p>Single contract source: <code>contracts/openapi/serving.yaml</code> <span class="pill p-new">new</span> (ch.11.3 contract-first; TS types generated for A9). Condensed sketch — every error is <code>application/problem+json</code>; no path carries a version prefix; <code>tenant_id</code> comes only from the token.</p>
+<pre>openapi: 3.1.0
+info: { title: AgentOS Serving API, version: "2026-10-15" }     # the date = reserved AgentOS-Version (OQ-45)
+paths:
+  /sessions:
+    post:   # (a) open a chat session for the app's end user; Idempotency-Key required
+      parameters: [ {name: Idempotency-Key, in: header, required: true, schema: {type: string, maxLength: 128}} ]
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/SessionCreate" } } } }
+      responses: { "201": {description: Session}, "409": {description: multitask_strategy=reject · session busy},
+                   "422": {description: same key, different fingerprint} }
+  /sessions/{id}/messages:
+    post:   # one chat turn → SSE typed cards (12.8); only the session owner (sub) may send
+      responses: { "200": {description: text/event-stream (x-vercel-ai-ui-message-stream: v1)},
+                   "409": {description: previous turn still running (reject)}, "429": {description: quota (RateLimit + Retry-After)} }
+  /runs:
+    post:   # (b) run a workflow / Digital Worker; Idempotency-Key required (stored 24 h with fingerprint)
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/RunCreate" } } } }
+      responses: { "200": {description: wait=true and finished within ≤ 10 s → Run},
+                   "202": {description: accepted → Location: /runs/{id} · Retry-After: 5},
+                   "409": {description: same key still in flight}, "422": {description: same key, different fingerprint} }
+    get:    # reconciliation: ?since=&lt;RFC3339&gt;&amp;status=&amp;cursor= (webhooks are not a durable log)
+      responses: { "200": {description: "{items: Run[], next_cursor}"} }
+  /runs/{id}:
+    get:    { responses: { "200": {description: Run (Retry-After while not terminal)}, "404": {description: other tenant ⇒ 404} } }
+  /runs/{id}/cancel:
+    post:   { responses: { "200": {description: idempotent; may race completion ⇒ returns the final state} } }
+  /subscriptions:
+    post:   # (c) register a webhook; the whsec_ secret is shown ONCE in the 201 response
+      responses: { "201": {description: "{id, url, events[], secret}"} }
+    get:    { responses: { "200": {description: "list (without secrets)"} } }
+  /subscriptions/{id}:
+    delete: { responses: { "204": {description: soft-delete status=revoked} } }
+  /subscriptions/{id}/rotate:
+    post:   { responses: { "200": {description: "new secret; the old one keeps co-signing for 24 h"} } }</pre>
+<pre>components:
+  schemas:
+    SessionCreate: { type: object, required: [external_session_key], properties: {
+        external_session_key: {type: string, maxLength: 128}, multitask_strategy: {enum: [reject, enqueue], default: reject},
+        locale: {type: string, default: vi}, metadata: {type: object, maxProperties: 20} } }
+    RunCreate: { type: object, required: [inputs], properties: {
+        workflow_id: {type: string}, worker_id: {type: string},          # exactly one of the two
+        inputs: {type: object}, wait: {type: boolean, default: false}, callback_url: {type: string, format: uri} } }
+    Run: { type: object, required: [id, status, created_at], properties: {
+        id: {type: string}, status: {$ref: "#/components/schemas/RunStatus"}, workflow_id: {type: string},
+        output: {type: object, description: "inline ≤ 256 KB"}, output_url: {type: string, description: "presigned S3 ≤ 15 min"},
+        error: {$ref: "#/components/schemas/Problem"}, trace_id: {type: string},
+        created_at: {type: string, format: date-time}, finished_at: {type: string, format: date-time}, expires_at: {type: string, format: date-time} } }
+    RunStatus: { enum: [queued, running, requires_action, completed, failed, cancelled, expired] }
+webhooks:   # OpenAPI 3.1 — the outbound contract (12.7)
+  run.completed: { post: { requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/WebhookEnvelope" } } } } } }</pre>
+  <p><b>Status mapping.</b> The external enum (<code>RunStatus</code>) is a stable <i>façade</i> for partners; the internal enum of the <code>runs</code> table (ch.2, <code>chk_runs_status</code>) is untouched. The mapping is one pure function <code>to_external_status()</code> in <code>routes_serving_runs.py</code>, with a full table test (every internal value → exactly one external value).</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th><code>runs.status</code> (internal)</th><th><code>RunStatus</code> (external)</th><th>Note</th></tr></thead>
+    <tbody>
+      <tr><td><code>pending</code></td><td><code>queued</code></td><td>run row written, Temporal has not picked it up yet</td></tr>
+      <tr><td><code>running</code></td><td><code>running</code></td><td>—</td></tr>
+      <tr><td><code>awaiting_approval</code></td><td><code>requires_action</code></td><td>HITL (ADR-0053); webhook <code>run.requires_action</code> fires once</td></tr>
+      <tr><td><code>degraded</code></td><td><code>completed</code> + <code>warnings[]</code> ≠ []</td><td>finished with resolvable steps; never "silent-wrong"</td></tr>
+      <tr><td><code>succeeded</code></td><td><code>completed</code></td><td><code>output</code> or <code>output_url</code></td></tr>
+      <tr><td><code>failed</code> / <code>cancelled</code></td><td><code>failed</code> / <code>cancelled</code></td><td><code>error</code> = Problem</td></tr>
+      <tr><td>(none)</td><td><code>expired</code></td><td>A8-only: a <code>queued</code>/<code>requires_action</code> run past the tenant TTL (default 24 h; the Temporal execution timeout uses the same value)</td></tr>
+    </tbody>
+  </table></div>
+  <p><b>RFC 9457 errors</b> — one function <code>problem(status, type, detail, **ext)</code> in <code>services/api/problem.py</code> <span class="pill p-new">new</span>; <code>type</code> is a stable URI under <code>https://agentos.test/problems/</code>; extensions <code>tenant_id</code>, <code>run_id</code>, <code>request_id</code>. Example — same key, different payload:</p>
+<pre>HTTP/1.1 422 Unprocessable Content
+Content-Type: application/problem+json
+RateLimit: "default";r=118;t=43
+X-Request-Id: 7f3a1c2e-serving
+
+{ "type": "https://agentos.test/problems/idempotency-key-mismatch",
+  "title": "Idempotency-Key already used for a different request",
+  "status": 422,
+  "detail": "Key 'po-2026-10-15-0007' is bound to fingerprint sha256:9a1f… (different workflow_id). Use a new key or resend the original payload.",
+  "instance": "/runs",
+  "request_id": "7f3a1c2e-serving",
+  "tenant_id": "long_chau" }</pre>
+  <ul>
+    <li><b>Error type catalogue:</b> <code>idempotency-key-missing</code> (400) · <code>idempotency-key-mismatch</code> (422) · <code>idempotency-in-flight</code> (409) · <code>session-busy</code> (409) · <code>not-via-gateway</code> (401) · <code>audience-mismatch</code> (401) · <code>scope-missing</code> (403) · <code>run-not-found</code> (404, including other tenants) · <code>quota-exceeded</code> (429, with <code>Retry-After</code>) · <code>workflow-not-runnable</code> (409, from the existing <code>assert_workflow_runnable</code>) · <code>webhook-url-rejected</code> (422, SSRF).</li>
+    <li><b>Sizes:</b> body ≤ 1 MB; <code>inputs</code> validated against the workflow's <code>input_schema</code> (already in <code>workflow_versions.definition</code>); <code>output</code> &gt; 256 KB ⇒ written to MinIO, returned as <code>output_url</code> (presigned GET ≤ 15 min, re-issued on every GET).</li>
+  </ul>
+</section>
+
+<section class="card">
+  <h3>12.4 Detailed flows F5 / F6 / F7 (numbered to match D13 1–14)</h3>
+  <p><b>F5 — embedded chat (a)</b></p>
+  <ol>
+    <li>The company app embeds A9; the <b>app backend</b> (not the app binary) exchanges the end-user token via RFC 8693 (12.6) → short-lived token with <code>aud=agentos-api</code>, <code>sub</code>, <code>tenant_id</code>, <code>act.client_id</code>.</li>
+    <li>A9 calls <code>POST /sessions</code> through Kong (<code>key-auth</code> per app, <code>rate-limiting</code> per client + per <code>sub</code>, <code>correlation-id</code>, gateway header). A8 verifies the JWT (JWKS, <code>_decode_keycloak</code>), checks the gateway header (12.6), writes <code>sessions</code> with <code>external_session_key</code> + <code>sub</code>; a duplicate key returns the existing session (idempotent).</li>
+    <li><code>POST /sessions/{id}/messages</code>: the turn enters <b>the same path</b> as <code>/kb/chat</code> — <code>quota_guard</code> → <code>guard.check_input</code> → <code>Redactor.redact</code> → Intent Gateway (principal = the app's end user, tenant from the token) → KB cascade C2 → verifier → <code>guard.check_output</code>.</li>
+    <li>A8 streams typed cards over SSE (12.8): <code>id:</code> = monotonically increasing <code>seq</code>, frames buffered in a Redis Stream per <code>session_id</code> (TTL 10 min) so <code>Last-Event-ID</code> can resume; the server cuts the stream at 10 min and the client reconnects. Text that has not passed the verifier is <b>never</b> streamed (R-11/§4.6 unchanged).</li>
+    <li>A9 renders the cards; it holds no secret; on token expiry the app backend mints a new token and A9 retries once.</li>
+  </ol>
+  <p><b>F6 — a system calls a run (b)</b></p>
+  <ol start="6">
+    <li>The FRT system obtains a client-credentials token (one client per tenant-app, scope <code>runs:write</code>) → <code>POST /runs {workflow_id | worker_id, inputs, wait, callback_url}</code> + <code>Idempotency-Key</code> (required; missing ⇒ 400).</li>
+    <li>A8 UPSERTs <code>idempotency_keys(key, fingerprint)</code> <i>before</i> anything else: hit with the same fingerprint ⇒ replay the stored response (or 409 while still in flight); different fingerprint ⇒ 422. Temporal workflow id = <code>sha256(tenant_id, key)</code> ⇒ a retry at Kong/mobile <b>never</b> creates a second run (Temporal id-reuse policy <code>REJECT_DUPLICATE</code>).</li>
+    <li><code>wait=true</code>: <code>execute_update_with_start_workflow</code> blocks ≤ 10 s (client deadline) → 200 + terminal Run; past the deadline ⇒ 202 + <code>Location</code> (the run keeps going, it is not cancelled). <code>wait=false</code>: <code>start_workflow</code> → 202 + <code>Location: /runs/{id}</code> + <code>Retry-After: 5</code>.</li>
+    <li>The system polls <code>GET /runs/{id}</code> (gets <code>Retry-After</code> while not terminal; <code>expires_at</code> per TTL) or waits for the webhook (F7). <code>GET /runs?since=</code> reconciles whenever a webhook is lost.</li>
+  </ol>
+  <p><b>F7 — result delivery (c)</b></p>
+  <ol start="10">
+    <li>The worker calls <code>set_run_status(run_id, terminal)</code> (<code>store.py:314</code>) — <b>in the same transaction</b> it inserts one <code>serving_outbox(event_type, run_id, tenant_id)</code> row; there is no detached "write then send" (a lost row = silent-wrong).</li>
+    <li>The dispatcher is a Temporal activity <code>webhook_dispatch</code> (Temporal retry policy for infrastructure errors; the business retry schedule of 12.7 lives in <code>webhook_deliveries.next_at</code>); it reads the tenant/client's <code>api_subscriptions</code> whose <code>events[]</code> match.</li>
+    <li>One <code>webhook_deliveries</code> row per subscription (attempt 1, <code>status=pending</code>); thin payload <code>{type, id, timestamp, data:{run_id, tenant_id}}</code>, signed per Standard Webhooks (<code>webhook-id</code>, <code>webhook-timestamp</code>, <code>webhook-signature</code>).</li>
+    <li>POST through <code>http_gateway.fetch</code> (SSRF pin, 30 s timeout, byte cap): 2xx ⇒ <code>delivered</code>; 3xx/4xx/5xx/timeout ⇒ <code>attempt+1</code>, <code>next_at</code> per schedule; schedule exhausted ⇒ <code>dead_lettered_at</code> + metric + a "webhook dead" human task for the tenant admin. The receiving system calls <code>GET /runs/{id}</code> for the actual result (the webhook carries no output).</li>
+    <li><b>Sink push</b> (when the workflow has a <code>deliver</code> step): activity <code>sink_push</code> POSTs into the target system's API through the same <code>http_gateway</code> with <code>Idempotency-Key = run_id</code>; a timeout/5xx with unknown outcome ("in-doubt") is <b>never</b> blindly retried — it creates a <code>human_tasks</code> row (<code>task_type="sink_in_doubt"</code>), the same rule as MCP in ch.7.4.</li>
+  </ol>
+</section>
+
+<section class="card">
+  <h3>12.5 Data (E10)</h3>
+  <p>File <code>services/runtime/migrations/serving.py</code> <span class="pill p-new">new</span> follows the <code>human_tasks.py</code> template: a list of idempotent DDL, named CHECKs via <code>_status_vocab.check_clause</code>, <code>apply_postgres(conn)</code>, registered in <code>migrate.py</code> next to the existing <code>migrations</code>; runs twice without error. RLS by <code>tenant_id</code> like every v3 table.</p>
+<pre>-- services/runtime/migrations/serving.py (new) — idempotent · TIMESTAMPTZ · JSONB · named CHECKs
+CREATE TABLE IF NOT EXISTS api_clients (            -- one row = one Keycloak client (tenant-app or system)
+  client_id      TEXT PRIMARY KEY,                  -- = azp in the token (e.g. 'app-mrsa', 'sys-erp')
+  tenant_id      TEXT NOT NULL,
+  display_name   TEXT NOT NULL,
+  kind           TEXT NOT NULL CONSTRAINT chk_api_clients_kind CHECK (kind IN ('app','system')),
+  scopes         JSONB NOT NULL DEFAULT '[]'::jsonb, -- ['runs:write','chat','webhooks:manage'] — policy = DATA
+  quota          JSONB NOT NULL DEFAULT '{}'::jsonb, -- {rpm, sessions_per_user, runs_in_flight} → quota_guard/RateLimiter
+  kong_consumer  TEXT,                              -- consumer id on the Kong side (key-auth); the api key is NOT stored here
+  status         TEXT NOT NULL DEFAULT 'active' CONSTRAINT chk_api_clients_status CHECK (status IN ('active','disabled','revoked')),
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_api_clients_tenant ON api_clients(tenant_id, status);
+
+CREATE TABLE IF NOT EXISTS api_subscriptions (      -- a client's webhook endpoint
+  id             TEXT PRIMARY KEY,                  -- 'sub_' + ULID
+  tenant_id      TEXT NOT NULL,
+  client_id      TEXT NOT NULL REFERENCES api_clients(client_id),
+  url            TEXT NOT NULL,                     -- https only; SSRF-checked on create AND on every send
+  events         JSONB NOT NULL DEFAULT '["run.completed","run.failed","run.requires_action"]'::jsonb,
+  secret_hash    TEXT NOT NULL,                     -- sha256(whsec) for comparison; the signing copy is secret_enc
+  secret_enc     BYTEA NOT NULL,                    -- whsec encrypted with AGENTOS_VAULT_KEY (session_vault), NEVER plaintext
+  prev_secret_enc BYTEA, prev_secret_until TIMESTAMPTZ,   -- rotation: co-sign with 2 keys until the deadline
+  status         TEXT NOT NULL DEFAULT 'active' CONSTRAINT chk_api_subscriptions_status CHECK (status IN ('active','disabled','revoked')),
+  fail_streak_since TIMESTAMPTZ,                    -- failing continuously ≥ 5 days ⇒ status=disabled + notify (Svix)
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_api_subscriptions_tenant ON api_subscriptions(tenant_id, status);</pre>
+<pre>CREATE TABLE IF NOT EXISTS serving_outbox (         -- written in the SAME transaction as set_run_status (12.7)
+  id             BIGSERIAL PRIMARY KEY,
+  tenant_id      TEXT NOT NULL, run_id TEXT NOT NULL REFERENCES runs(run_id),
+  event_type     TEXT NOT NULL CONSTRAINT chk_serving_outbox_event CHECK (event_type IN ('run.completed','run.failed','run.requires_action','run.expired')),
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(), claimed_at TIMESTAMPTZ, done_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_serving_outbox_pending ON serving_outbox(created_at) WHERE done_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS webhook_deliveries (     -- delivery ledger: one row = one (outbox event, subscription)
+  id             TEXT PRIMARY KEY,                  -- = the webhook-id sent ('msg_' + ULID) — the receiver's dedupe key
+  tenant_id      TEXT NOT NULL,
+  subscription_id TEXT NOT NULL REFERENCES api_subscriptions(id),
+  outbox_id      BIGINT NOT NULL REFERENCES serving_outbox(id),
+  event_type     TEXT NOT NULL, run_id TEXT NOT NULL,
+  attempt        INTEGER NOT NULL DEFAULT 0,
+  status         TEXT NOT NULL DEFAULT 'pending' CONSTRAINT chk_webhook_deliveries_status CHECK (status IN ('pending','delivered','failed','dead_lettered')),
+  next_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_status_code INTEGER, last_error TEXT,        -- last_error is redacted, ≤ 1 KB
+  delivered_at   TIMESTAMPTZ, dead_lettered_at TIMESTAMPTZ,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_due ON webhook_deliveries(next_at) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_run ON webhook_deliveries(run_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_webhook_deliveries_once ON webhook_deliveries(outbox_id, subscription_id);
+
+CREATE TABLE IF NOT EXISTS idempotency_keys (       -- Idempotency-Key for POST /runs and POST /sessions
+  tenant_id      TEXT NOT NULL, client_id TEXT NOT NULL, key TEXT NOT NULL,
+  fingerprint    TEXT NOT NULL,                     -- sha256(method, path, canonical_json(body))
+  run_id         TEXT, session_id TEXT,
+  response_status INTEGER, response_body JSONB,     -- stored copy replayed verbatim (≤ 64 KB; larger ⇒ ids only)
+  state          TEXT NOT NULL DEFAULT 'in_flight' CONSTRAINT chk_idempotency_keys_state CHECK (state IN ('in_flight','done')),
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at     TIMESTAMPTZ NOT NULL DEFAULT NOW() + INTERVAL '24 hours',
+  PRIMARY KEY (tenant_id, client_id, key)
+);
+CREATE INDEX IF NOT EXISTS idx_idempotency_keys_expires ON idempotency_keys(expires_at);</pre>
+  <ul>
+    <li><b>Retention (daily job, same place as the ch.2 retention, fact-fix #40):</b> <code>idempotency_keys</code> deleted when <code>expires_at &lt; NOW()</code> (24 h); <code>webhook_deliveries</code> kept 30 days (reconciliation + support), <code>dead_lettered</code> kept 90 days; <code>serving_outbox</code> deleted 7 days after <code>done_at</code> is set; external <code>sessions</code>: closed after 15 min idle, 8 h maximum (as AgentCore), rows kept 30 days.</li>
+    <li><b>No secret stored in readable form:</b> the Kong api key lives only in Kong; <code>whsec</code> is encrypted with the vault key (the same <code>AGENTOS_VAULT_KEY</code> as <code>session_vault.py</code>), hashed for comparison; logs/evidence never contain it.</li>
+    <li><b>The idempotency primary key includes <code>client_id</code>:</b> two clients of the same tenant using the same key do not collide; the same client resending ⇒ the same run.</li>
+  </ul>
+</section>
+
+<section class="card">
+  <h3>12.6 Auth &amp; Kong</h3>
+  <p><b>Two identities, one token.</b> App/system = a Keycloak <i>confidential client</i> per tenant-app (<code>app-mrsa</code>, <code>app-vaccine</code>, <code>app-fptshop</code>, <code>sys-erp</code>…), <code>aud=agentos-api</code>, scopes <code>runs:write | chat | webhooks:manage</code>, a <code>tenant_id</code> mapper from a client attribute (never from the body). The app's end user = <b>RFC 8693 token exchange</b> (Keycloak standard token exchange, available since 26.2; verified in 12-oss.md §5): subject = the user's access token inside the app, actor = the app client ⇒ a short-lived token (≤ 15 min) with <code>sub</code>, <code>tenant_id</code>, <code>act.client_id</code>. <code>_principal_kind</code> (<code>auth.py:386</code>) is extended: an <code>act.client_id</code> ⇒ kind <code>app_user</code>; an <code>azp</code> found in <code>api_clients</code> with kind <code>system</code> ⇒ <code>system</code> (additive, the <code>agentos-runtime-*</code> branch is unchanged).</p>
+<pre># Token exchange performed by the app BACKEND (the client secret never reaches the mobile app)
+POST https://sso.frt.vn/realms/agentos/protocol/openid-connect/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=urn:ietf:params:oauth:grant-type:token-exchange
+&amp;client_id=app-mrsa&amp;client_secret=&lt;from the app's vault&gt;
+&amp;subject_token=&lt;the user's access token inside mRSA&gt;
+&amp;subject_token_type=urn:ietf:params:oauth:token-type:access_token
+&amp;requested_token_type=urn:ietf:params:oauth:token-type:access_token
+&amp;audience=agentos-api
+&amp;scope=chat
+
+# Claims in the returned token (decoded, illustrative — not a real JWT)
+{ "iss": "https://sso.frt.vn/realms/agentos", "aud": "agentos-api", "azp": "app-mrsa",
+  "sub": "u-9f2c…",  "tenant_id": "long_chau", "scope": "chat",
+  "act": { "client_id": "app-mrsa" }, "exp": 1760517900 }
+
+# Client credentials for a system (b) — no end user
+grant_type=client_credentials&amp;client_id=sys-erp&amp;client_secret=&lt;vault&gt;&amp;scope=runs:write</pre>
+  <p><b>Provisioning</b> — extend <code>infra/keycloak/provision-keycloak.sh</code> <span class="pill p-ext">modify</span> (function <code>upsert_clients</code> line 164, per-resource upsert, no partialImport): add the serving client array with <code>serviceAccountsEnabled=true</code>, <code>standardTokenExchangeEnabled=true</code>, a <code>tenant_id</code> protocol mapper (hardcoded claim from a client attribute) + an audience mapper <code>agentos-api</code>; the prod template carries no secrets and no users. Each client gets one <code>api_clients</code> row (idempotent seed alongside the migration).</p>
+  <p><b>Kong OSS</b> — route <code>/agentos/*</code> → service <code>agentos-api</code> at the matching path; declarative config <code>infra/kong/serving.yaml</code> <span class="pill p-new">new</span> (who owns the company Kong = OQ-44):</p>
+<pre>_format_version: "3.0"
+services:
+- name: agentos-serving
+  url: http://agentos-api.ho-agentos.svc.cluster.local:8080
+  routes:
+  - name: agentos-serving
+    paths: ["/agentos"]            # /agentos/runs → /runs (strip_path), 1:1 with core paths, no version
+    strip_path: true
+  plugins:
+  - name: key-auth                 # api key per app = Kong consumer (kong_consumer in api_clients)
+    config: { key_names: ["apikey"], hide_credentials: true }
+  - name: rate-limiting            # OSS: fixed window, redis policy; emits RateLimit + Retry-After
+    config: { minute: 600, policy: redis, redis: { host: redis.ho-agentos-infra.svc.cluster.local },
+              limit_by: consumer, error_code: 429, error_message: "quota (see Retry-After)" }
+  - name: correlation-id
+    config: { header_name: X-Request-Id, generator: uuid, echo_downstream: true }
+  - name: request-transformer      # the "came through the gateway" header — core rejects when missing/wrong (below)
+    config: { add: { headers: ["X-AgentOS-Gateway: ${GATEWAY_SHARED_TOKEN}"] },
+              remove: { headers: ["X-AgentOS-Gateway"] } }   # remove before add: a client cannot set it itself
+consumers:
+- username: app-mrsa
+  keyauth_credentials: [ { key: "&lt;generated at onboarding; stored only in Kong&gt;" } ]</pre>
+<pre># services/api/serving_auth.py (new) — gateway-only ingress + aud + scope, fail-closed
+from fastapi import Depends, Request
+from .auth import current_principal, Principal, _decode_keycloak
+from .problem import problem
+from .config import settings            # serving_gateway_token, serving_audience declared in config.py (§6.3 allowlist)
+
+def require_via_gateway(request: Request) -&gt; None:
+    got = request.headers.get("X-AgentOS-Gateway", "")
+    if not settings.serving_gateway_token or not hmac.compare_digest(got, settings.serving_gateway_token):
+        raise problem(401, "not-via-gateway", "The Serving API only accepts requests through Kong")   # NetworkPolicy is layer 2
+
+def require_scope(scope: str):
+    def _dep(request: Request, p: Principal = Depends(current_principal), _=Depends(require_via_gateway)) -&gt; Principal:
+        claims = request.state.claims                 # set by current_principal after _decode_keycloak (aud+iss already checked)
+        if settings.serving_audience not in _as_list(claims.get("aud")):
+            raise problem(401, "audience-mismatch", "aud must be agentos-api")
+        if scope not in (claims.get("scope") or "").split():
+            raise problem(403, "scope-missing", f"missing scope {scope}")
+        return p
+    return _dep
+# routes: @router.post("/runs") async def create_run(req: RunCreate, p = Depends(require_scope("runs:write")))</pre>
+  <ul>
+    <li><b>Two "gateway-only" layers:</b> (1) a shared header added by <code>request-transformer</code> (secret in a K8s Secret, rotated periodically); (2) a <code>NetworkPolicy</code> <code>networkpolicy-serving.yaml</code> allowing ingress to the API port only from the Kong pods for the serving paths (template <code>infra/helm/agentos-codegen-sandbox/templates/networkpolicy.yaml</code>). If one layer is missing the other still holds.</li>
+    <li><b>JWT in core, not in Kong:</b> Kong OSS <code>jwt</code> needs a static RSA key per consumer (no JWKS, no <code>aud</code> check) — <code>_decode_keycloak</code> (JWKS cache 300 s) stays the single validator (fact-fix #26). Kong only does key-auth, rate-limit, correlation, header.</li>
+    <li><b>Two-tier rate limiting:</b> Kong per consumer (and per <code>sub</code> when <code>limit_by: header</code> on an <code>X-End-User</code> header that A8 does not trust — it only splits quota, never authorizes); core: <code>quota_guard</code> (<code>rate_limit_redis.py:274</code>, per-user + per-tenant rpm) for chat, <code>RateLimiter</code> (<code>middleware/rate_limiter.py:51</code>) for <code>runs_in_flight</code> per tenant read from <code>api_clients.quota</code>. A8 emits <code>RateLimit</code>/<code>RateLimit-Policy</code> (draft-11) alongside Kong's <code>X-RateLimit-*</code>.</li>
+    <li><b>Secret custody:</b> the Keycloak client secret lives in the app's vault (not in AgentOS); the Kong api key only in Kong; <code>whsec</code> encrypted (12.5). Rotation: <code>POST /subscriptions/{id}/rotate</code> ⇒ 24 h of co-signing with both keys (Standard Webhooks allows several space-separated signatures).</li>
+  </ul>
+</section>
+
+<section class="card">
+  <h3>12.7 Result delivery (D8)</h3>
+  <p><b>Outbox in the same transaction.</b> <code>PgStore.set_run_status</code> (<code>store.py:314</code>) <span class="pill p-ext">modify</span>: after the terminal-guarded UPDATE of <code>runs</code>, inside the <b>same</b> <code>with conn.transaction()</code>, INSERT into <code>serving_outbox</code> when the new status ∈ {succeeded, degraded, failed, cancelled, awaiting_approval}; chat has no separate outbox (chat has no webhooks). The pure function <code>outbox.event_for(status) → event_type | None</code> in <code>services/runtime/serving/outbox.py</code> <span class="pill p-new">new</span> has a table test.</p>
+<pre># services/runtime/store.py::set_run_status (modified — the added part, condensed)
+with conn.transaction():
+    cur.execute("UPDATE runs SET status=%s, outputs_json=%s, error=%s, finished_at=NOW() "
+                "WHERE run_id=%s AND status NOT IN ('succeeded','failed','cancelled') RETURNING tenant_id",
+                (status, self._json(outputs), error, run_id))
+    row = cur.fetchone()
+    if row and (evt := outbox.event_for(status)):
+        cur.execute("INSERT INTO serving_outbox(tenant_id, run_id, event_type) VALUES (%s,%s,%s)",
+                    (row["tenant_id"], run_id, evt))
+# Dispatcher: Temporal activity webhook_dispatch(outbox_id) — schedule_to_close 72 h,
+# retry_policy=RetryPolicy(initial_interval=5s, backoff=2.0, maximum_interval=10h, maximum_attempts=0)
+# started by RunWorkflow right after set_run_status (same workflow ⇒ durable; no separate poller needed).
+# Rows left with claimed_at IS NULL for more than 60 s (crash mid-way) ⇒ a 5-minute sweeper workflow picks them up.</pre>
+  <p><b>Business retry schedule</b> (EXTRACT Svix / Standard Webhooks; ±10 % jitter; the receiver's <code>Retry-After</code> is honoured when larger; consecutive 502/504 ⇒ throttle one extra step):</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Attempt</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>After 9</th></tr></thead>
+    <tbody>
+      <tr><td>Wait before sending</td><td>0 (immediate)</td><td>5 s</td><td>5 min</td><td>30 min</td><td>2 h</td><td>5 h</td><td>10 h</td><td>10 h</td><td>10 h</td><td><code>dead_lettered_at</code> ≈ 1.6 days; configurable per tenant up to 72 h (extra steps 14 h, 20 h, 24 h)</td></tr>
+      <tr><td>Cumulative</td><td>0</td><td>5 s</td><td>5 m</td><td>35 m</td><td>2 h 35</td><td>7 h 35</td><td>17 h 35</td><td>27 h 35</td><td>37 h 35</td><td>alert + human task for the tenant admin; an endpoint failing continuously ≥ 5 days ⇒ <code>status=disabled</code></td></tr>
+    </tbody>
+  </table></div>
+  <p><b>Standard Webhooks signing</b> — <code>services/runtime/serving/signing.py</code> <span class="pill p-new">new</span> wraps <code>standardwebhooks.Webhook(secret).sign(msg_id, timestamp, body)</code> (PyPI 1.1.0, MIT). A <b>genuinely computed</b> example with a test secret whose decoded bytes are the ASCII string <code>example-key-do-not-use-0123456789</code> (a real secret = <code>whsec_</code> + base64 of 32 random bytes, shown once at subscription creation):</p>
+<pre>POST https://erp.frt.internal/hooks/agentos          # the subscription url (https only, SSRF-checked)
+Content-Type: application/json
+webhook-id: msg_01J9ZQ3M8K2V7X4R
+webhook-timestamp: 1760517012
+webhook-signature: v1,3iG85uP8yK7eoJdZ1VtRpSS3Vk5txSmya2I9ftbS5+0=
+X-Request-Id: 7f3a1c2e-serving
+
+{"type":"run.completed","id":"msg_01J9ZQ3M8K2V7X4R","timestamp":"2026-10-15T08:30:12Z","data":{"run_id":"run_01J9ZQ2YH6T3","tenant_id":"long_chau"}}
+
+# How it is computed (the receiver verifies identically — the standardwebhooks Python/TS/Go/Java libs all ship verify()):
+#   signed = f"{webhook-id}.{webhook-timestamp}.{raw body}"          # the RAW body, never re-serialised
+#   sig    = base64( HMAC-SHA256( base64decode(secret without 'whsec_'), signed ) )
+#   header = "v1," + sig  [+ " v1," + sig_with_old_key for 24 h after a rotation]
+# Receiver: |now - webhook-timestamp| ≤ 5 min · dedupe on webhook-id · reply 2xx within 30 s · 3xx = failure
+#   · response header "webhook-delivery: abort-message" ⇒ stop retrying this message.</pre>
+  <ul>
+    <li><b>Thin payload — no PII, no output:</b> the body only carries <code>type, id, timestamp, data.run_id, data.tenant_id</code>; the receiver calls <code>GET /runs/{id}</code> (authenticated, RLS-scoped) for the result. A retry never delivers stale data; webhook logs contain no business data.</li>
+    <li><b>Stream event names = webhook event names</b> (Anthropic's lesson): <code>run.completed | run.failed | run.requires_action | run.expired</code> are shared by the existing SSE <code>/runs/{id}/events</code> and the webhooks.</li>
+    <li><b>At-least-once, unordered, not a durable log:</b> stated in the contract; partners reconcile with <code>GET /runs?since=</code> (cursor on <code>finished_at, run_id</code>).</li>
+    <li><b>Sink push</b> (<code>activities/sink_push.py</code> <span class="pill p-new">new</span>, template <code>activities/api_fetch.py</code>): a <code>deliver</code> step in the workflow definition declares <code>{url, method, auth_ref, body_template}</code>; sent through <code>http_gateway.fetch</code> with <code>Idempotency-Key = run_id</code> + the tenant's <code>allowed_hosts</code>; 2xx ⇒ <code>steps.deliver.output = {status_code, response_redacted}</code>; 4xx ⇒ step failed resolvable; timeout/5xx/unknown ⇒ <b>in-doubt</b> ⇒ <code>human_tasks(task_type="sink_in_doubt")</code> with "resend / already received" buttons — no automatic retry (writing twice into the ERP is an irreversible error).</li>
+  </ul>
+</section>
+
+<section class="card">
+  <h3>12.8 Embeddable chat SDK (A9)</h3>
+  <p><b>Wire = AI SDK UI message stream</b> (EXTRACT; header <code>x-vercel-ai-ui-message-stream: v1</code>) — A8 emits it from FastAPI via <code>EventSourceResponse</code> (<code>sse-starlette</code> already in <code>requirements.txt:3</code>); AgentOS typed cards (<code>contracts/schemas/chat_card.schema.json</code> <span class="pill p-new">new</span>, shared with the BFF, ch.11 D0 step 13) ride in a <b>data part</b> <code>type: "data-chat_card"</code>; the answer text travels in <code>text-*</code> parts so any AI SDK/assistant-ui client renders it even before it understands cards.</p>
+<pre>HTTP/1.1 200
+Content-Type: text/event-stream
+x-vercel-ai-ui-message-stream: v1
+Cache-Control: no-store
+
+id: 1
+data: {"type":"start","messageId":"msg_01J9ZR0C"}
+id: 2
+data: {"type":"data-chat_card","id":"c1","data":{"card":"thinking","text":"Looking up the policy…"}}
+id: 3
+data: {"type":"text-start","id":"t1"}
+id: 4
+data: {"type":"text-delta","id":"t1","delta":"Under the 2026 Leave Policy, "}
+id: 5
+data: {"type":"text-delta","id":"t1","delta":"you have 12 days of annual leave left."}
+id: 6
+data: {"type":"text-end","id":"t1"}
+id: 7
+data: {"type":"data-chat_card","id":"c2","data":{"card":"citation","doc_id":"kb_7f1","title":"Leave Policy 2026","section":"Article 4"}}
+id: 8
+data: {"type":"data-chat_card","id":"c3","data":{"card":"next_steps","options":[{"id":"leave_request","label":"Request leave"}]}}
+id: 9
+data: {"type":"finish","finishReason":"stop"}
+data: [DONE]
+
+# Error / held: data: {"type":"error","errorText":"held: verifier rejected"}  (the "held" copy, never unverified content)
+# Resume: GET /sessions/{id}/messages/{msg}/stream  with header Last-Event-ID: 5  ⇒ replays from id 6 (Redis buffer 10 min)</pre>
+  <ul>
+    <li><b>Cards (<code>card</code>) in v3:</b> <code>thinking · answer_meta · citation · clarify · next_steps · run_progress · run_result · held</code> — closed schema (<code>additionalProperties: false</code>); a client that does not know a card type skips it and still has the text. All text has passed the verifier + <code>check_output</code> before becoming a <code>text-delta</code> (hold unverified text, §4.6).</li>
+    <li><b>Resume:</b> <code>id:</code> = <code>seq</code> within the session; A8 buffers frames in the Redis Stream <code>serving:sess:{id}</code> (TTL 10 min, <code>MAXLEN ~ 2000</code>); <code>Last-Event-ID</code> ⇒ replay the rest; past the TTL ⇒ 410 and the client calls <code>GET /sessions/{id}/messages?after=</code> for the stored copy. The server cuts the stream at 10 min (Google's ceiling), the client reconnects.</li>
+    <li><b>Tokens minted by the app backend:</b> A9 receives a <code>getToken(): Promise&lt;string&gt;</code> function from the app; it stores no secret and never refreshes with a client secret; on 401 it calls <code>getToken()</code> once more and then stops. RN/Flutter have no <code>EventSource</code> ⇒ fetch streaming (<code>react-native-sse</code> or <code>fetch</code> + reader), frames stay plain JSON.</li>
+    <li><b>Package:</b> <code>packages/agentos-chat-sdk</code> (TS, internal MIT; ESM + CJS build; peer <code>react ≥ 18</code>); web widget = <code>@assistant-ui/react</code> with a runtime adapter reading the stream above; RN binding = AI SDK hooks (<code>@ai-sdk/react</code>) + a fetch-streaming transport; Flutter = a thin Dart client later (OQ-43 picks the first app).</li>
+    <li><b>No business logic in the SDK:</b> the SDK only renders cards, sends turns and resumes; "request leave" from <code>next_steps</code> is a new chat turn (handled by the Intent Gateway), not a separate API call from the SDK.</li>
+  </ul>
+</section>
+
+<section class="card">
+  <h3>12.9 Security &amp; compliance</h3>
+  <ul>
+    <li><b>Gateway-only ingress</b> (12.6): shared header + NetworkPolicy; test: calling the API service directly inside the cluster, bypassing Kong ⇒ 401 <code>not-via-gateway</code>.</li>
+    <li><b>SSRF for webhook/sink urls:</b> at subscription <b>creation</b> and at every <b>send</b>: https required; resolve DNS then <b>pin the IP</b> for that hop; reject private/loopback/link-local/IPv4-mapped-IPv6/metadata (169.254.169.254); <code>follow_redirects=False</code> (3xx = failure per Standard Webhooks); port 443 (or a tenant allow-list); <code>allowed_hosts</code> per tenant in an <code>api_clients.quota</code>-style policy JSON. All of this is already the behaviour of <code>http_gateway.fetch</code> (<code>http_gateway.py:40–61</code>) — A8 only calls it, no new HTTP client.</li>
+    <li><b>PII:</b> chat turns go through <code>Redactor.redact</code> before the LLM like every surface (§4.6); the thin webhook carries no PII; run <code>inputs</code> are stored in <code>inputs_json</code> like internal runs (tenant RLS); <code>last_error</code> in the delivery ledger is redacted + cut at 1 KB; structured logs carry no token/apikey/full body (ch.11.6).</li>
+    <li><b>Guard on every conversational surface (§4.5):</b> <code>POST /sessions/{id}/messages</code> is registered in <code>CONVERSATIONAL_SURFACES</code> (<code>services/runtime/ai/guard/</code>) under the key <code>serving_chat</code> ⇒ the contract test <code>test_guard_surfaces.py</code> forces the <code>check_input</code> call — the new surface cannot bypass the guard. Fail-closed.</li>
+    <li><b>Quota = policy data:</b> <code>api_clients.scopes/quota</code> edited through admin (the <code>/admin/tenants</code> screen extended, no new route); changing quota = changing data, cached by <code>updated_at</code> (the <code>sot_cache</code> pattern of <code>RateLimiter</code>).</li>
+    <li><b>Secrets:</b> <code>whsec</code> encrypted at rest, shown once, rotated with overlap; the Kong api key only in Kong; token exchange only in the app backend; <code>secret-scan.sh</code> already has the <code>whsec_</code> pattern (<code>RE_STRIPE_WH</code>) ⇒ docs/tests use placeholders only.</li>
+    <li><b>DPIA / ISO 42001:</b> a new surface = a channel to end users outside the portal ⇒ update the DPIA (data: employee/customer questions, the app <code>sub</code>, no content stored outside the existing <code>kb_conversations</code>); per-client audit (<code>ai_invocations.feature="serving.*"</code>, additive <code>client_id</code> column); RAI L3 checklist before the first app goes live (§11).</li>
+  </ul>
+  <p><b>SLOs &amp; metrics</b> (<code>services/runtime/serving/metrics.py</code> <span class="pill p-new">new</span>, template <code>services/runtime/ai/metrics.py</code>; every counter labelled <code>tenant_id, client_id</code>):</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Metric</th><th>Type · labels</th><th>SLO / alert</th></tr></thead>
+    <tbody>
+      <tr><td><code>agentos_serving_requests_total</code></td><td>counter · <code>route, status_class, client_id</code></td><td>A8 availability 99.9 % (5xx/total over 30 days); alert when 5xx &gt; 1 % for 5 min per client</td></tr>
+      <tr><td><code>agentos_serving_request_seconds</code></td><td>histogram · <code>route</code></td><td><code>POST /runs</code> (202) p95 ≤ 300 ms; chat TTFF p95 ≤ 1.4 s (same threshold as R-37)</td></tr>
+      <tr><td><code>agentos_serving_delivery_seconds</code></td><td>histogram · <code>event_type</code> (from <code>outbox.created_at</code> to 2xx)</td><td><b>p95 ≤ 60 s</b> (attempts 1–2); alert when p95 &gt; 5 min for 15 min</td></tr>
+      <tr><td><code>agentos_serving_delivery_attempts_total</code></td><td>counter · <code>result=delivered|retry|dead_lettered</code></td><td><code>dead_lettered</code> &gt; 0 ⇒ tenant-admin ticket (the human task is already created)</td></tr>
+      <tr><td><code>agentos_serving_dead_letter_open</code></td><td>gauge · <code>tenant_id</code></td><td>&gt; 0 for over 24 h ⇒ P2 alert</td></tr>
+      <tr><td><code>agentos_serving_idempotency_total</code></td><td>counter · <code>outcome=new|replay|conflict|mismatch</code></td><td>a spike in <code>mismatch</code> ⇒ a client misuses keys — notify the partner</td></tr>
+      <tr><td><code>agentos_serving_stream_resume_total</code></td><td>counter · <code>outcome=ok|gone</code></td><td><code>gone</code>/total &gt; 5 % ⇒ raise the buffer TTL or lower the ceiling</td></tr>
+      <tr><td><code>agentos_serving_sink_in_doubt_total</code></td><td>counter · <code>tenant_id</code></td><td>every increment ⇒ a human task already exists; the dashboard shows its age</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h3>12.10 Golden 3 — E2E through the kind ingress (R-44)</h3>
+  <p>Scenario: a Long Châu employee asks the chatbot inside <b>mRSA</b> ("how many leave days do I have left?") → the ERP calls <code>POST /runs</code> for a reconciliation workflow (sync, then async) → the run finishes, a signed webhook reaches the mock ERP + the mock calls <code>GET /runs/{id}</code> + a sink push. In-cluster mocks <code>infra/kind/serving-mocks.yaml</code> <span class="pill p-new">new</span> (template <code>infra/kind/llm-sim.yaml</code>): <b>mock-mrsa-backend</b> (exchanges tokens against the real in-cluster Keycloak, serves the web page embedding A9), <b>mock-receiver</b> (stores every webhook received + verifies the signature with <code>standardwebhooks</code>, has a mode returning 500 N times then 200, and a sink endpoint with a "time out after writing" mode to produce in-doubt). Kong OSS runs in-cluster from the official chart with the 12.6 declarative config.</p>
+  <ol>
+    <li><b>Deploy:</b> <code>./scripts/deploy-fast.sh --helm api worker</code> (values carry <code>SERVING_*</code>) + <code>kubectl apply -f infra/kind/serving-mocks.yaml</code> + <code>helm upgrade --install kong kong/kong -f infra/kong/values-local.yaml</code>; <code>bash infra/keycloak/provision-keycloak.sh</code> creates <code>app-mrsa</code>, <code>sys-erp</code>.</li>
+    <li><b>Chat (F5):</b> Playwright opens the mock-mrsa page (<code>https://mrsa.agentos.test</code>), logs in as a seed Keycloak user, the A9 widget asks "how many leave days do I have left?" ⇒ receives <code>text-delta</code> + a <code>citation</code> card; the network is cut mid-stream (route abort) ⇒ the SDK reconnects with <code>Last-Event-ID</code>, no lost/duplicated frame; a second turn while the first is running ⇒ 409 <code>session-busy</code> rendered correctly; 0 PII in the api pod log (grep).</li>
+    <li><b>Sync run (F6):</b> <code>POST /agentos/runs</code> with <code>wait=true</code>, a short workflow (≤ 10 s) ⇒ 200 + <code>status=completed</code>; resend with the <b>same</b> key + same body ⇒ identical 200, <b>exactly 1</b> <code>runs</code> row; same key, different body ⇒ 422 problem+json.</li>
+    <li><b>Async run (F6):</b> a long workflow (with an <code>approval</code> step) ⇒ 202 + <code>Location</code>; poll ⇒ <code>requires_action</code>; approve in the portal ⇒ <code>completed</code> with a presigned <code>output_url</code> (downloadable, expires after 15 min ⇒ 403 from MinIO); <code>GET /runs?since=</code> lists exactly 2 runs.</li>
+    <li><b>Webhook (F7):</b> mock-receiver in "500 ×2 then 200" mode ⇒ <code>webhook_deliveries.attempt=3</code>, <code>delivered</code>, signature verified, no duplicate <code>webhook-id</code>; "always 500" mode with a shortened schedule (test env) ⇒ <code>dead_lettered_at</code> + human task + metric; <code>GET /runs/{id}</code> with a <code>sys-erp</code> token of another tenant ⇒ 404.</li>
+    <li><b>Sink in-doubt:</b> a <code>deliver</code> step against the "time out after writing" sink ⇒ run <code>completed</code> + warnings, an open <code>sink_in_doubt</code> human task; clicking "already received" ⇒ closed; <b>no</b> second POST to the sink (mock count = 1).</li>
+    <li><b>Gateway-only + quota:</b> curl straight at the API service from a debug pod ⇒ 401; through Kong without apikey ⇒ Kong's 401; above 600 rpm ⇒ 429 with <code>Retry-After</code> + <code>RateLimit</code>.</li>
+  </ol>
+<pre># Test gate (run after deploy-fast; everything through the kind ingress, no uvicorn/port-forward)
+AGENTOPS_TEST_PG_URL=postgresql://${PGUSER}:${PGPASSWORD}@127.0.0.1:5433/agentos .venv/bin/python -m pytest \
+  services/tests/test_serving_migration.py services/tests/test_serving_runs.py services/tests/test_serving_delivery.py -x -ra
+.venv/bin/python -m services.runtime.migrate &amp;&amp; .venv/bin/python -m services.runtime.migrate      # twice, 0 errors
+TOKEN=$(bash scripts/e2e/kc-token.sh sys-erp runs:write)                                             # client credentials (new)
+curl -sk -X POST https://agentos.test/agentos/runs -H "apikey: $MRSA_KEY" -H "Authorization: Bearer $TOKEN" \
+  -H "Idempotency-Key: g3-$(date +%s)" -H "Content-Type: application/json" \
+  -d '{"workflow_id":"wf_golden3_short","inputs":{"period":"2026-10"},"wait":true}' -o /dev/stdout -w '\n%{http_code}\n'   # 200
+curl -sk https://agentos.test/agentos/runs?since=2026-10-15T00:00:00Z -H "apikey: $MRSA_KEY" -H "Authorization: Bearer $TOKEN" | jq '.items|length'
+kubectl -n ho-agentos exec deploy/agentos-api -- curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/runs        # 401 (not via Kong)
+kubectl -n ho-agentos logs deploy/mock-receiver | grep -c '"verified": true'                                            # ≥ 1
+cd services/ui-v2 &amp;&amp; npx playwright test --project=serving-golden3                                                      # F5 + F6 + F7 UI
+grep -rn "sk-\|whsec_[A-Za-z0-9]" services/tests/fixtures/serving/ | wc -l                                                # = 0</pre>
+</section>
+
+<section class="card">
+  <h3>12.11 Risks &amp; open questions</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>#</th><th>Risk</th><th>Level</th><th>Mitigation</th></tr></thead>
+    <tbody>
+      <tr><td>R-1</td><td>A8 grows into a "second core" (app-specific business logic, an mRSA-specific prompt)</td><td>P1</td><td>Rule 12.1: A8 only calls B1/B2/B4/C2; grep gate: <code>routes_serving_*</code> imports no LLM SDK / no business SQL; the §8 review asks question (d)</td></tr>
+      <tr><td>R-2</td><td>Outbox written outside the transaction (someone "optimises" the INSERT apart) ⇒ silently lost webhooks</td><td>P0</td><td>Red-when-reverted test: inject a failure after the UPDATE ⇒ no outbox row AND no terminal run; the 5-minute sweeper is the second net</td></tr>
+      <tr><td>R-3</td><td><code>temporalio==1.30</code> has no stable Update-with-Start; the kind server may be &lt; 1.28</td><td>P1</td><td>T-26 pins ≥ 1.34 + server ≥ 1.28 (Context7 verify first); interim fallback: <code>wait=true</code> = start + internal poll ≤ 10 s (same external contract)</td></tr>
+      <tr><td>R-4</td><td>The company Kong does not allow <code>rate-limiting</code>/<code>request-transformer</code>, or another team owns the route (OQ-44)</td><td>P1</td><td>Core still enforces quota itself (<code>quota_guard</code>/<code>RateLimiter</code>) and checks the header itself; without the header ⇒ NetworkPolicy + internal mTLS instead (minor ADR)</td></tr>
+      <tr><td>R-5</td><td>Token exchange needs Keycloak ≥ 26.2 enabled per client; the company Keycloak may be older</td><td>P1</td><td>1-week spike on the local realm (already 26.8.1 per 12-oss); fallback: the app backend calls with client-credentials + an app-signed <code>end_user_sub</code> claim (weaker — interim only, ledgered)</td></tr>
+      <tr><td>R-6</td><td>Partners treat webhooks as a durable log ⇒ events lost at dead-letter</td><td>P2</td><td>The contract states at-least-once + <code>GET /runs?since=</code>; dead-letter alerts on both sides</td></tr>
+      <tr><td>R-7</td><td>SSE buffered or cut early by Kong/CDN (proxy-read-timeout)</td><td>P2</td><td>Kong serving route: <code>read_timeout 600000</code>; ping every 15 s; client resume via <code>Last-Event-ID</code>; measure <code>stream_resume_total{gone}</code></td></tr>
+      <tr><td>R-8</td><td>Sink push duplicates records in the ERP on a flaky network</td><td>P1</td><td>Outgoing <code>Idempotency-Key = run_id</code> + in-doubt ⇒ human task, no auto-retry; the mock test counts POST = 1</td></tr>
+      <tr><td>R-9</td><td>Webhook secret leaks through logs/evidence/handoffs</td><td>P0</td><td>Encrypted at rest, shown once, redacted logs; <code>secret-scan.sh</code> has <code>RE_STRIPE_WH</code>; test fixtures use placeholders only</td></tr>
+      <tr><td>OQ-43</td><td>First apps/systems (mRSA, Vaccine, FPTShop app; which system calls runs) and who owns their Keycloak clients</td><td>—</td><td>B decides before T-50; golden 3 uses mock-mrsa until then</td></tr>
+      <tr><td>OQ-44</td><td>Kong route owner + whether the <code>standard-webhooks</code>/<code>rate-limiting</code> plugins may be enabled on our route</td><td>—</td><td>Ask the DevOps/Kong team; the design tolerates both branches (R-4)</td></tr>
+      <tr><td>OQ-45</td><td>Version policy: dated header now, or only when the first breaking change arrives</td><td>—</td><td>Default: reserved, not required; revisit at ≥ 2 external partners</td></tr>
+      <tr><td>OQ-46</td><td>Run Svix/Outpost beside us when partners &gt; ~10, or keep the PG outbox</td><td>—</td><td>Keep PG up to the threshold; the Standard Webhooks contract is identical, so swapping the dispatcher does not change partners</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h3>12.12 Tasks T-47…T-52 (leg 1b — parallel with leg 1; depends on T-34 contracts, T-36 BFF pattern, T-26 pin)</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Id</th><th>Deliverable</th><th>Files to write</th><th>Exit gate (command)</th></tr></thead>
+    <tbody>
+      <tr><td><b>T-47</b></td><td>Contract + data: serving OpenAPI, card schema, E10 migration, retention, status mapping</td><td><code>contracts/openapi/serving.yaml</code>, <code>contracts/schemas/chat_card.schema.json</code>, <code>services/runtime/migrations/serving.py</code>, <code>services/runtime/migrate.py</code> (modify), <code>services/tests/test_serving_migration.py</code></td><td><code>pytest services/tests/test_serving_migration.py -x</code> (migrate twice; 5 tables; named CHECKs) · <code>bash scripts/codegen/check.sh</code> (TS types generated from OpenAPI, diff = 0)</td></tr>
+      <tr><td><b>T-48</b></td><td>A8 routes: sessions/messages SSE, runs (Idempotency-Key, wait, 200/202, GET, ?since=, cancel), subscriptions (+rotate), RFC 9457, status mapping</td><td><code>services/api/routes_serving_sessions.py</code>, <code>routes_serving_runs.py</code>, <code>routes_serving_subscriptions.py</code>, <code>services/api/serving_auth.py</code>, <code>services/api/problem.py</code>, <code>services/api/config.py</code> (modify), <code>services/api/app.py</code> (modify — include router), <code>services/runtime/ai/guard/__init__.py</code> (modify — surface <code>serving_chat</code>), <code>services/tests/test_serving_runs.py</code>, <code>test_serving_sessions.py</code></td><td><code>pytest services/tests/test_serving_runs.py services/tests/test_serving_sessions.py -x</code> (422/409/200/202, resume, 401 not-via-gateway, 404 other tenant) · <code>pytest services/tests/test_guard_surfaces.py</code> (the new surface calls <code>check_input</code>)</td></tr>
+      <tr><td><b>T-49</b></td><td>D8: outbox in the same transaction, dispatcher activity + retry schedule + dead-letter + human task, Standard Webhooks signing, in-doubt sink push</td><td><code>services/runtime/serving/{outbox,signing}.py</code>, <code>services/runtime/activities/{webhook_dispatch,sink_push}.py</code>, <code>services/runtime/store.py</code> (modify <code>set_run_status</code>), <code>services/runtime/workflow.py</code> (modify — start the activity after terminal), <code>services/requirements.txt</code> (modify — <code>standardwebhooks==1.1.0</code>), <code>services/tests/test_serving_delivery.py</code></td><td><code>pytest services/tests/test_serving_delivery.py -x</code> (red-when-reverted outbox; 9-step schedule; verified with <code>standardwebhooks.Webhook.verify</code>; in-doubt ⇒ human task, 1 POST) · <code>pip index versions standardwebhooks</code> recorded in §Design</td></tr>
+      <tr><td><b>T-50</b></td><td>Auth &amp; Kong: client per tenant-app + token exchange, Kong declarative config, NetworkPolicy, quota = data</td><td><code>infra/keycloak/provision-keycloak.sh</code> (modify), <code>infra/kong/{serving.yaml,values-local.yaml}</code>, <code>infra/helm/agentos-api/templates/networkpolicy-serving.yaml</code>, <code>infra/helm/agentos-api/values-local.yaml</code> (modify — <code>SERVING_*</code>), <code>scripts/e2e/kc-token.sh</code></td><td><code>bash infra/keycloak/provision-keycloak.sh &amp;&amp; bash scripts/e2e/kc-token.sh app-mrsa chat --exchange</code> (token carries <code>act.client_id</code>, <code>tenant_id</code>) · <code>curl -sk https://agentos.test/agentos/runs</code> without apikey ⇒ 401; 601 requests/min ⇒ 429 + <code>RateLimit</code> · direct exec into the pod ⇒ 401</td></tr>
+      <tr><td><b>T-51</b></td><td>A9 SDK: client + stream parser + cards + resume; web widget (assistant-ui); RN binding; embedded mock-mrsa page</td><td><code>packages/agentos-chat-sdk/**</code>, <code>infra/kind/serving-mocks.yaml</code> (mock-mrsa-backend part), root <code>package.json</code> (modify — workspace)</td><td><code>npm -w packages/agentos-chat-sdk test</code> (AI SDK frame parser; unknown cards skipped; resume from <code>Last-Event-ID</code>; 401 ⇒ <code>getToken()</code> once) · <code>npm -w packages/agentos-chat-sdk run build</code> · <code>npx tsc --noEmit</code></td></tr>
+      <tr><td><b>T-52</b></td><td>Golden 3 E2E + observability: mock-receiver, Playwright <code>serving-golden3</code>, <code>agentos_serving_*</code> metrics, dashboard + 3 alerts, DPIA/RAI checklist</td><td><code>infra/kind/serving-mocks.yaml</code> (mock-receiver part), <code>services/runtime/serving/metrics.py</code>, <code>services/ui-v2/e2e/serving-golden3.spec.ts</code>, <code>services/ui-v2/playwright.config.ts</code> (modify — project), <code>infra/grafana/dashboards/serving.json</code>, <code>docs/governance/dpia-serving.md</code></td><td><code>cd services/ui-v2 &amp;&amp; npx playwright test --project=serving-golden3</code> (the 7 steps of 12.10 green through the kind ingress) · <code>curl -sk https://agentos.test/api/metrics | grep -c agentos_serving_</code> ≥ 8 · <code>bash scripts/secret-scan.sh</code> CLEAN</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted">Order: T-47 → (T-48 ∥ T-49 ∥ T-50 ∥ T-51) → T-52. No two agents in the same stage touch the same file (the table above lists enough to run the §2 conflict check). Every task goes through §13.1 (read the module + its callers + one example as the template) before writing.</p>
+</section>
 
 </div>
 </body>

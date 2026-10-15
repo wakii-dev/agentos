@@ -142,6 +142,7 @@
       <li><a href="#ch9">Golden use case 1 &amp; 2 (R-16, R-17) — kịch bản kiểm thử E2E</a></li>
       <li><a href="#ch10">Kế hoạch chia việc (DAG), số đo sản phẩm, cổng chất lượng, rủi ro</a></li>
       <li><a href="#ch11">Kiến trúc đa ngôn ngữ &amp; BFF (ADR-0067 · ADR-0068 · ADR-0069)</a></li>
+      <li><a href="#ch12">Tầng Serving — app &amp; hệ thống ngoài (R-39…R-44 · ADR-0070)</a></li>
     </ol>
   </section>
 
@@ -3169,6 +3170,477 @@ cd services/ui-v2 &amp;&amp; npx playwright test --project=bff-auth</pre>
   </table></div>
 </section>
 
+
+  <!-- ch12 -->
+<h2 id="ch12">12 · Tầng Serving — app &amp; hệ thống ngoài (R-39…R-44 · ADR-0070)</h2>
+
+<section class="card">
+  <p class="muted"><b>Nguồn:</b> brief B 2026-10-15 (nhu cầu a/b/c) · kiến trúc §14 (bản vẽ <b>D13</b>, luồng F5/F6/F7 — chương này <b>không vẽ lại</b>) · spec R-39…R-44, T-47…T-52, OQ-43…OQ-46 · ADR-0070 · nghiên cứu <code>scratchpad/serving/11-bigtech.md</code> (OpenAI/Anthropic/AWS/Google/MS/Salesforce/LangGraph/Temporal) và <code>12-oss.md</code> (license + version). <b>Verify:</b> symbol repo grep-verified 2026-10-15; mục <span class="pill p-new">mới</span> = chưa tồn tại trong code; <span class="pill p-ext">sửa</span> = file đã có; <span class="pill p-keep">giữ</span> = dùng nguyên.</p>
+  <h3>12.1 Mục tiêu &amp; phạm vi</h3>
+  <ul>
+    <li><b>Ba nhu cầu, một bề mặt.</b> (a) chatbot KB nhúng trong app công ty (mRSA Long Châu, Vaccine, FPTShop app) — đa tenant, streaming, danh tính end-user đến từ app; (b) hệ thống FRT gọi API chạy một quy trình / Nhân viên số và nhận kết quả (đồng bộ nếu ngắn, bất đồng bộ nếu dài); (c) run xong đẩy kết quả vào API của hệ thống khác.</li>
+    <li><b>Không có nghiệp vụ mới.</b> A8 chỉ gọi B1 guard/redactor, B2 Cổng ý định, B4 Temporal, C2 cascade KB — <i>đúng như BFF</i> (ch.11.2). A3 FPT Chat webhook (hoãn) và A4 A2A/MCP giữ cửa riêng (B5/B6, ch.7–8). Không mở đường LLM/DB/HTTP thứ hai.</li>
+    <li><b>Thành phần harness (§0):</b> A8/A9 = kênh (ngoài harness); auth client ngoài = Security; scope/quota/subscription = Governance (policy = DATA); outbox/dispatcher = Orchestration; sổ giao hàng + SLO = AgentOps; guard/verifier <b>không đổi</b> = Validation.</li>
+    <li><b>Luật đường dẫn:</b> resource path, <b>không tiền tố version</b> (luật B, như <code>/mcp</code> ch.7.3); header ngày <code>AgentOS-Version: YYYY-MM-DD</code> (kiểu Stripe) <i>dành chỗ</i>, chưa bắt buộc ở v3 (OQ-45). Route Kong <code>/agentos/*</code> map 1:1 sang path core.</li>
+    <li><b>Ngoài phạm vi:</b> WebSocket/voice (sau), mTLS hệ thống→hệ thống (sau), CloudEvents cho bus nội bộ, AsyncAPI docs, Temporal Nexus (self-host còn experimental) — ghi ở ADR-0070 "later".</li>
+  </ul>
+</section>
+
+<section class="card">
+  <h3>12.2 Thành phần &amp; code home</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Id (D13)</th><th>Thành phần</th><th>Code home</th><th>Trạng thái</th><th>Tái dùng (ADR-0070)</th></tr></thead>
+    <tbody>
+      <tr><td><b>A8</b></td><td>Serving API — <code>/sessions</code>, <code>/runs</code>, <code>/subscriptions</code>; RFC 9457; SSE</td><td><code>services/api/routes_serving_sessions.py</code>, <code>routes_serving_runs.py</code>, <code>routes_serving_subscriptions.py</code>, <code>services/api/serving_auth.py</code>, <code>services/api/problem.py</code></td><td><span class="pill p-new">mới</span></td><td>Khuôn <code>routes_runs.py:109</code> (<code>RunRequest</code>, <code>require_permission("runs.trigger")</code>, <code>tenant_of</code>), <code>routes_kb_chat.py:187–191</code> (<code>quota_guard</code>), <code>routes_streams.py:38–57</code> (<code>EventSourceResponse</code>, <code>Last-Event-ID</code>)</td></tr>
+      <tr><td><b>A9</b></td><td>SDK chat nhúng — web (React) + React Native; Flutter thin client sau</td><td><code>packages/agentos-chat-sdk/</code> (<code>src/{client,stream,cards}.ts</code>, <code>react/</code>, <code>react-native/</code>)</td><td><span class="pill p-new">mới</span></td><td>EXTRACT AI SDK UI message stream (wire) + ADOPT <code>@assistant-ui/react</code> 0.15.x (MIT) cho widget web; RN qua client AI SDK (<code>ai</code> 7.0.x Apache-2.0)</td></tr>
+      <tr><td><b>D8</b></td><td>Giao kết quả — outbox PG + dispatcher Temporal + ký Standard Webhooks + đẩy sink</td><td><code>services/runtime/serving/outbox.py</code>, <code>serving/signing.py</code>, <code>services/runtime/activities/webhook_dispatch.py</code>, <code>activities/sink_push.py</code></td><td><span class="pill p-new">mới</span></td><td><code>standardwebhooks</code> PyPI 1.1.0 (MIT); lịch retry Svix (EXTRACT); HTTP ra ngoài <b>chỉ</b> qua <code>services/runtime/tools/http_gateway.py:40</code> (<code>fetch</code>, SSRF pin)</td></tr>
+      <tr><td><b>E10</b></td><td>Bảng <code>api_clients</code>, <code>api_subscriptions</code>, <code>webhook_deliveries</code>, <code>idempotency_keys</code></td><td><code>services/runtime/migrations/serving.py</code> + đăng ký trong <code>services/runtime/migrate.py:29</code></td><td><span class="pill p-new">mới</span></td><td>Khuôn <code>migrations/human_tasks.py</code> (idempotent, TIMESTAMPTZ, JSONB, CHECK có tên qua <code>_status_vocab.check_clause</code>)</td></tr>
+      <tr><td><b>B4</b></td><td>Temporal <code>RunWorkflow</code> — workflow id = Idempotency-Key; Update-with-Start cho sync ≤ 10 s</td><td><code>services/runtime/workflow.py:682</code> (<code>set_run_status</code>), <code>services/runtime/store.py:314</code></td><td><span class="pill p-ext">sửa</span></td><td><code>temporalio</code> pin hiện <b>1.30</b> (<code>services/requirements.txt:45</code>) → cần ≥ 1.34 + server ≥ 1.28 (T-26 pin, rủi ro R-3)</td></tr>
+      <tr><td><b>X-KONG</b></td><td>Kong OSS 3.9 — <code>key-auth</code>, <code>rate-limiting</code>, <code>correlation-id</code>, <code>request-transformer</code></td><td><code>infra/kong/serving.yaml</code> (decl config) + <code>infra/helm/agentos-api/templates/networkpolicy-serving.yaml</code></td><td><span class="pill p-new">mới</span></td><td>Plugin bundled OSS (verified <code>kong/constants.lua</code>); OSS <code>jwt</code> không JWKS, <code>openid-connect</code> = Enterprise ⇒ JWT ở FastAPI (fact-fix #26 ch.7.6)</td></tr>
+      <tr><td><b>B1/B2/C2</b></td><td>guard + redactor · Cổng ý định · cascade KB</td><td><code>services/runtime/ai/guard/</code>, <code>ai/redactor.py</code>, <code>ai/kb_answer.py</code></td><td><span class="pill p-keep">giữ</span></td><td>A8 gọi y hệt <code>/kb/chat</code> — không prompt mới, không verifier mới</td></tr>
+      <tr><td><b>X2</b></td><td>Quan sát · audit per client</td><td><code>services/runtime/serving/metrics.py</code> (<code>agentos_serving_*</code>) · <code>services/infra/metrics.py</code></td><td><span class="pill p-new">mới</span> / <span class="pill p-keep">giữ</span></td><td><code>X-Request-Id</code> + W3C <code>traceparent</code> Kong → A8 → Temporal (nối trace, không tạo mới — ch.11.6)</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h3>12.3 Hợp đồng API (A8)</h3>
+  <p>Nguồn hợp đồng duy nhất: <code>contracts/openapi/serving.yaml</code> <span class="pill p-new">mới</span> (ch.11.3 contract-first; sinh type TS cho A9). Sketch rút gọn — mọi lỗi là <code>application/problem+json</code>; mọi path <b>không</b> có tiền tố version; <code>tenant_id</code> chỉ lấy từ token.</p>
+<pre>openapi: 3.1.0
+info: { title: AgentOS Serving API, version: "2026-10-15" }     # ngày = AgentOS-Version dành chỗ (OQ-45)
+paths:
+  /sessions:
+    post:   # (a) mở phiên chat cho end-user của app; Idempotency-Key bắt buộc
+      parameters: [ {name: Idempotency-Key, in: header, required: true, schema: {type: string, maxLength: 128}} ]
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/SessionCreate" } } } }
+      responses: { "201": {description: Session}, "409": {description: multitask_strategy=reject · phiên đang bận},
+                   "422": {description: cùng key khác fingerprint} }
+  /sessions/{id}/messages:
+    post:   # một lượt chat → SSE thẻ typed (12.8); chỉ chủ phiên (sub) mới gửi được
+      responses: { "200": {description: text/event-stream (x-vercel-ai-ui-message-stream: v1)},
+                   "409": {description: lượt trước chưa xong (reject)}, "429": {description: quota (RateLimit + Retry-After)} }
+  /runs:
+    post:   # (b) chạy quy trình / Nhân viên số; Idempotency-Key bắt buộc (lưu 24 h cùng fingerprint)
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/RunCreate" } } } }
+      responses: { "200": {description: wait=true và xong trong ≤ 10 s → Run},
+                   "202": {description: đã nhận → Location: /runs/{id} · Retry-After: 5},
+                   "409": {description: cùng key đang in-flight}, "422": {description: cùng key khác fingerprint} }
+    get:    # đối soát: ?since=&lt;RFC3339&gt;&amp;status=&amp;cursor= (webhook không phải log bền)
+      responses: { "200": {description: "{items: Run[], next_cursor}"} }
+  /runs/{id}:
+    get:    { responses: { "200": {description: Run (Retry-After khi chưa terminal)}, "404": {description: khác tenant ⇒ 404} } }
+  /runs/{id}/cancel:
+    post:   { responses: { "200": {description: idempotent; có thể đua với completed ⇒ trả trạng thái cuối} } }
+  /subscriptions:
+    post:   # (c) đăng ký webhook; secret whsec_ chỉ hiện MỘT lần trong response 201
+      responses: { "201": {description: "{id, url, events[], secret}"} }
+    get:    { responses: { "200": {description: "danh sách (không có secret)"} } }
+  /subscriptions/{id}:
+    delete: { responses: { "204": {description: soft-delete status=revoked} } }
+  /subscriptions/{id}/rotate:
+    post:   { responses: { "200": {description: "secret mới; secret cũ còn ký song song 24 h"} } }</pre>
+<pre>components:
+  schemas:
+    SessionCreate: { type: object, required: [external_session_key], properties: {
+        external_session_key: {type: string, maxLength: 128}, multitask_strategy: {enum: [reject, enqueue], default: reject},
+        locale: {type: string, default: vi}, metadata: {type: object, maxProperties: 20} } }
+    RunCreate: { type: object, required: [inputs], properties: {
+        workflow_id: {type: string}, worker_id: {type: string},          # đúng một trong hai
+        inputs: {type: object}, wait: {type: boolean, default: false}, callback_url: {type: string, format: uri} } }
+    Run: { type: object, required: [id, status, created_at], properties: {
+        id: {type: string}, status: {$ref: "#/components/schemas/RunStatus"}, workflow_id: {type: string},
+        output: {type: object, description: "inline ≤ 256 KB"}, output_url: {type: string, description: "presigned S3 ≤ 15 phút"},
+        error: {$ref: "#/components/schemas/Problem"}, trace_id: {type: string},
+        created_at: {type: string, format: date-time}, finished_at: {type: string, format: date-time}, expires_at: {type: string, format: date-time} } }
+    RunStatus: { enum: [queued, running, requires_action, completed, failed, cancelled, expired] }
+webhooks:   # OpenAPI 3.1 — hợp đồng ra ngoài (12.7)
+  run.completed: { post: { requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/WebhookEnvelope" } } } } } }</pre>
+  <p><b>Ánh xạ trạng thái.</b> Enum ngoài (<code>RunStatus</code>) là <i>façade</i> ổn định cho đối tác; enum trong của bảng <code>runs</code> (ch.2, <code>chk_runs_status</code>) giữ nguyên. Ánh xạ là một hàm thuần <code>to_external_status()</code> trong <code>routes_serving_runs.py</code>, có test bảng đầy đủ (mọi giá trị trong → đúng một giá trị ngoài).</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th><code>runs.status</code> (trong)</th><th><code>RunStatus</code> (ngoài)</th><th>Ghi chú</th></tr></thead>
+    <tbody>
+      <tr><td><code>pending</code></td><td><code>queued</code></td><td>đã ghi run, Temporal chưa nhận</td></tr>
+      <tr><td><code>running</code></td><td><code>running</code></td><td>—</td></tr>
+      <tr><td><code>awaiting_approval</code></td><td><code>requires_action</code></td><td>HITL (ADR-0053); webhook <code>run.requires_action</code> phát một lần</td></tr>
+      <tr><td><code>degraded</code></td><td><code>completed</code> + <code>warnings[]</code> ≠ []</td><td>xong nhưng có bước resolvable; không bao giờ "silent-wrong"</td></tr>
+      <tr><td><code>succeeded</code></td><td><code>completed</code></td><td><code>output</code> hoặc <code>output_url</code></td></tr>
+      <tr><td><code>failed</code> / <code>cancelled</code></td><td><code>failed</code> / <code>cancelled</code></td><td><code>error</code> = Problem</td></tr>
+      <tr><td>(không có)</td><td><code>expired</code></td><td>chỉ ở A8: run <code>queued</code>/<code>requires_action</code> quá TTL tenant (mặc định 24 h; Temporal execution timeout cùng giá trị)</td></tr>
+    </tbody>
+  </table></div>
+  <p><b>Lỗi RFC 9457</b> — một hàm <code>problem(status, type, detail, **ext)</code> trong <code>services/api/problem.py</code> <span class="pill p-new">mới</span>; <code>type</code> là URI ổn định dưới <code>https://agentos.test/problems/</code>; mở rộng <code>tenant_id</code>, <code>run_id</code>, <code>request_id</code>. Ví dụ cùng key, khác payload:</p>
+<pre>HTTP/1.1 422 Unprocessable Content
+Content-Type: application/problem+json
+RateLimit: "default";r=118;t=43
+X-Request-Id: 7f3a1c2e-serving
+
+{ "type": "https://agentos.test/problems/idempotency-key-mismatch",
+  "title": "Idempotency-Key đã dùng cho một request khác",
+  "status": 422,
+  "detail": "Key 'po-2026-10-15-0007' đã gắn với fingerprint sha256:9a1f… (workflow_id khác). Dùng key mới hoặc gửi lại đúng payload cũ.",
+  "instance": "/runs",
+  "request_id": "7f3a1c2e-serving",
+  "tenant_id": "long_chau" }</pre>
+  <ul>
+    <li><b>Bảng mã lỗi (type):</b> <code>idempotency-key-missing</code> (400) · <code>idempotency-key-mismatch</code> (422) · <code>idempotency-in-flight</code> (409) · <code>session-busy</code> (409) · <code>not-via-gateway</code> (401) · <code>audience-mismatch</code> (401) · <code>scope-missing</code> (403) · <code>run-not-found</code> (404, cả khác tenant) · <code>quota-exceeded</code> (429, kèm <code>Retry-After</code>) · <code>workflow-not-runnable</code> (409, từ <code>assert_workflow_runnable</code> hiện có) · <code>webhook-url-rejected</code> (422, SSRF).</li>
+    <li><b>Kích thước:</b> body ≤ 1 MB; <code>inputs</code> validate theo <code>input_schema</code> của quy trình (schema đã có trong <code>workflow_versions.definition</code>); <code>output</code> &gt; 256 KB ⇒ ghi MinIO, trả <code>output_url</code> (presigned GET ≤ 15 phút, cấp lại mỗi lần GET).</li>
+  </ul>
+</section>
+
+<section class="card">
+  <h3>12.4 Luồng chi tiết F5 / F6 / F7 (đánh số khớp D13 1–14)</h3>
+  <p><b>F5 — chat nhúng (a)</b></p>
+  <ol>
+    <li>App công ty nhúng A9; <b>backend app</b> (không phải app binary) đổi token end-user bằng RFC 8693 (12.6) → token ngắn hạn <code>aud=agentos-api</code>, <code>sub</code>, <code>tenant_id</code>, <code>act.client_id</code>.</li>
+    <li>A9 gọi <code>POST /sessions</code> qua Kong (<code>key-auth</code> per app, <code>rate-limiting</code> per client + per <code>sub</code>, <code>correlation-id</code>, header gateway). A8 kiểm JWT (JWKS, <code>_decode_keycloak</code>), kiểm header gateway (12.6), ghi <code>sessions</code> với <code>external_session_key</code> + <code>sub</code>; trùng key ⇒ trả phiên cũ (idempotent).</li>
+    <li><code>POST /sessions/{id}/messages</code>: lượt vào <b>đúng đường</b> <code>/kb/chat</code> — <code>quota_guard</code> → <code>guard.check_input</code> → <code>Redactor.redact</code> → Cổng ý định (principal = end-user của app, tenant từ token) → cascade KB C2 → verifier → <code>guard.check_output</code>.</li>
+    <li>A8 phát SSE thẻ typed (12.8): <code>id:</code> = <code>seq</code> tăng dần, frame đệm Redis Stream theo <code>session_id</code> (TTL 10 phút) để <code>Last-Event-ID</code> nối lại; server cắt stream ở 10 phút, client tự reconnect. Chữ chưa qua verifier <b>không</b> stream ra (R-11/§4.6 giữ nguyên).</li>
+    <li>A9 render thẻ; không giữ secret nào trong app; token hết hạn ⇒ app backend đổi token mới, A9 retry một lần.</li>
+  </ol>
+  <p><b>F6 — hệ thống gọi run (b)</b></p>
+  <ol start="6">
+    <li>Hệ thống FRT lấy token client-credentials (client riêng per tenant-app, scope <code>runs:write</code>) → <code>POST /runs {workflow_id | worker_id, inputs, wait, callback_url}</code> + <code>Idempotency-Key</code> (bắt buộc; thiếu ⇒ 400).</li>
+    <li>A8 UPSERT <code>idempotency_keys(key, fingerprint)</code> <i>trước</i> khi làm gì khác: hit cùng fingerprint ⇒ trả lại response đã lưu (hoặc 409 nếu còn in-flight); khác fingerprint ⇒ 422. Workflow id Temporal = <code>sha256(tenant_id, key)</code> ⇒ retry ở Kong/mobile <b>không</b> tạo run thứ hai (Temporal id-reuse policy <code>REJECT_DUPLICATE</code>).</li>
+    <li><code>wait=true</code>: <code>execute_update_with_start_workflow</code> chờ ≤ 10 s (deadline client) → 200 + Run terminal; quá hạn ⇒ 202 + <code>Location</code> (run vẫn chạy, không huỷ). <code>wait=false</code>: <code>start_workflow</code> → 202 + <code>Location: /runs/{id}</code> + <code>Retry-After: 5</code>.</li>
+    <li>Hệ thống poll <code>GET /runs/{id}</code> (nhận <code>Retry-After</code> khi chưa terminal; <code>expires_at</code> theo TTL) hoặc chờ webhook (F7). <code>GET /runs?since=</code> để đối soát khi mất webhook.</li>
+  </ol>
+  <p><b>F7 — giao kết quả (c)</b></p>
+  <ol start="10">
+    <li>Worker gọi <code>set_run_status(run_id, terminal)</code> (<code>store.py:314</code>) — <b>cùng transaction</b> ghi một dòng <code>serving_outbox(event_type, run_id, tenant_id)</code>; không có "ghi rồi gửi" tách rời (mất hàng = silent-wrong).</li>
+    <li>Dispatcher = activity Temporal <code>webhook_dispatch</code> (retry policy Temporal cho lỗi hạ tầng; lịch retry nghiệp vụ 12.7 ghi ở <code>webhook_deliveries.next_at</code>); đọc <code>api_subscriptions</code> của tenant/client khớp <code>events[]</code>.</li>
+    <li>Mỗi subscription một dòng <code>webhook_deliveries</code> (attempt 1, <code>status=pending</code>); payload thin <code>{type, id, timestamp, data:{run_id, tenant_id}}</code>, ký Standard Webhooks (<code>webhook-id</code>, <code>webhook-timestamp</code>, <code>webhook-signature</code>).</li>
+    <li>POST qua <code>http_gateway.fetch</code> (SSRF pin, timeout 30 s, cap bytes): 2xx ⇒ <code>delivered</code>; 3xx/4xx/5xx/timeout ⇒ <code>attempt+1</code>, <code>next_at</code> theo lịch; hết lịch ⇒ <code>dead_lettered_at</code> + metric + human task "webhook chết" cho admin tenant. Hệ thống nhận <code>GET /runs/{id}</code> để lấy kết quả thật (webhook không mang output).</li>
+    <li><b>Đẩy sink</b> (khi quy trình có bước <code>deliver</code>): activity <code>sink_push</code> POST vào API hệ thống đích qua cùng <code>http_gateway</code> với <code>Idempotency-Key = run_id</code>; timeout/5xx không rõ kết quả ("in-doubt") ⇒ <b>không</b> tự gửi lại mù — tạo <code>human_tasks</code> (<code>task_type="sink_in_doubt"</code>) như luật MCP ch.7.4.</li>
+  </ol>
+</section>
+
+<section class="card">
+  <h3>12.5 Dữ liệu (E10)</h3>
+  <p>File <code>services/runtime/migrations/serving.py</code> <span class="pill p-new">mới</span> theo khuôn <code>human_tasks.py</code>: list DDL idempotent, CHECK có tên qua <code>_status_vocab.check_clause</code>, <code>apply_postgres(conn)</code>, đăng ký trong <code>migrate.py</code> cạnh <code>migrations</code> hiện có; chạy 2 lần không lỗi. RLS theo <code>tenant_id</code> như mọi bảng v3.</p>
+<pre>-- services/runtime/migrations/serving.py (mới) — idempotent · TIMESTAMPTZ · JSONB · CHECK có tên
+CREATE TABLE IF NOT EXISTS api_clients (            -- một dòng = một Keycloak client (tenant-app hoặc hệ thống)
+  client_id      TEXT PRIMARY KEY,                  -- = azp trong token (vd 'app-mrsa', 'sys-erp')
+  tenant_id      TEXT NOT NULL,
+  display_name   TEXT NOT NULL,
+  kind           TEXT NOT NULL CONSTRAINT chk_api_clients_kind CHECK (kind IN ('app','system')),
+  scopes         JSONB NOT NULL DEFAULT '[]'::jsonb, -- ['runs:write','chat','webhooks:manage'] — policy = DATA
+  quota          JSONB NOT NULL DEFAULT '{}'::jsonb, -- {rpm, sessions_per_user, runs_in_flight} → quota_guard/RateLimiter
+  kong_consumer  TEXT,                              -- consumer id bên Kong (key-auth); KHÔNG lưu api key
+  status         TEXT NOT NULL DEFAULT 'active' CONSTRAINT chk_api_clients_status CHECK (status IN ('active','disabled','revoked')),
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_api_clients_tenant ON api_clients(tenant_id, status);
+
+CREATE TABLE IF NOT EXISTS api_subscriptions (      -- webhook endpoint của một client
+  id             TEXT PRIMARY KEY,                  -- 'sub_' + ULID
+  tenant_id      TEXT NOT NULL,
+  client_id      TEXT NOT NULL REFERENCES api_clients(client_id),
+  url            TEXT NOT NULL,                     -- https only; đã qua SSRF check lúc tạo VÀ lúc gửi
+  events         JSONB NOT NULL DEFAULT '["run.completed","run.failed","run.requires_action"]'::jsonb,
+  secret_hash    TEXT NOT NULL,                     -- sha256(whsec) để đối chiếu; bản ký nằm ở secret_enc
+  secret_enc     BYTEA NOT NULL,                    -- whsec mã hoá bằng AGENTOS_VAULT_KEY (session_vault), KHÔNG plaintext
+  prev_secret_enc BYTEA, prev_secret_until TIMESTAMPTZ,   -- rotate: ký song song 2 key tới hạn
+  status         TEXT NOT NULL DEFAULT 'active' CONSTRAINT chk_api_subscriptions_status CHECK (status IN ('active','disabled','revoked')),
+  fail_streak_since TIMESTAMPTZ,                    -- liên tục fail ≥ 5 ngày ⇒ status=disabled + thông báo (Svix)
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_api_subscriptions_tenant ON api_subscriptions(tenant_id, status);</pre>
+<pre>CREATE TABLE IF NOT EXISTS serving_outbox (         -- ghi CÙNG transaction với set_run_status (12.7)
+  id             BIGSERIAL PRIMARY KEY,
+  tenant_id      TEXT NOT NULL, run_id TEXT NOT NULL REFERENCES runs(run_id),
+  event_type     TEXT NOT NULL CONSTRAINT chk_serving_outbox_event CHECK (event_type IN ('run.completed','run.failed','run.requires_action','run.expired')),
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(), claimed_at TIMESTAMPTZ, done_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_serving_outbox_pending ON serving_outbox(created_at) WHERE done_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS webhook_deliveries (     -- sổ giao hàng: một dòng = một (outbox event, subscription)
+  id             TEXT PRIMARY KEY,                  -- = webhook-id gửi đi ('msg_' + ULID) — khoá dedupe phía nhận
+  tenant_id      TEXT NOT NULL,
+  subscription_id TEXT NOT NULL REFERENCES api_subscriptions(id),
+  outbox_id      BIGINT NOT NULL REFERENCES serving_outbox(id),
+  event_type     TEXT NOT NULL, run_id TEXT NOT NULL,
+  attempt        INTEGER NOT NULL DEFAULT 0,
+  status         TEXT NOT NULL DEFAULT 'pending' CONSTRAINT chk_webhook_deliveries_status CHECK (status IN ('pending','delivered','failed','dead_lettered')),
+  next_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_status_code INTEGER, last_error TEXT,        -- last_error đã redact, ≤ 1 KB
+  delivered_at   TIMESTAMPTZ, dead_lettered_at TIMESTAMPTZ,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_due ON webhook_deliveries(next_at) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_run ON webhook_deliveries(run_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_webhook_deliveries_once ON webhook_deliveries(outbox_id, subscription_id);
+
+CREATE TABLE IF NOT EXISTS idempotency_keys (       -- Idempotency-Key cho POST /runs và POST /sessions
+  tenant_id      TEXT NOT NULL, client_id TEXT NOT NULL, key TEXT NOT NULL,
+  fingerprint    TEXT NOT NULL,                     -- sha256(method, path, canonical_json(body))
+  run_id         TEXT, session_id TEXT,
+  response_status INTEGER, response_body JSONB,     -- bản lưu để trả lại y hệt (≤ 64 KB; lớn hơn ⇒ chỉ lưu id)
+  state          TEXT NOT NULL DEFAULT 'in_flight' CONSTRAINT chk_idempotency_keys_state CHECK (state IN ('in_flight','done')),
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at     TIMESTAMPTZ NOT NULL DEFAULT NOW() + INTERVAL '24 hours',
+  PRIMARY KEY (tenant_id, client_id, key)
+);
+CREATE INDEX IF NOT EXISTS idx_idempotency_keys_expires ON idempotency_keys(expires_at);</pre>
+  <ul>
+    <li><b>Retention (job dọn hằng ngày, cùng chỗ với retention ch.2 fact-fix #40):</b> <code>idempotency_keys</code> xoá khi <code>expires_at &lt; NOW()</code> (24 h); <code>webhook_deliveries</code> giữ 30 ngày (đối soát + hỗ trợ), <code>dead_lettered</code> giữ 90 ngày; <code>serving_outbox</code> xoá sau 7 ngày khi <code>done_at</code> có giá trị; <code>sessions</code> ngoài: idle 15 phút đóng, tối đa 8 giờ (theo AgentCore), bản ghi giữ 30 ngày.</li>
+    <li><b>Không lưu bí mật ở dạng đọc được:</b> api key Kong chỉ ở Kong; <code>whsec</code> mã hoá bằng khoá vault (cùng <code>AGENTOS_VAULT_KEY</code> của <code>session_vault.py</code>), hash để đối chiếu; log/evidence không chứa.</li>
+    <li><b>Khoá chính idempotency gồm <code>client_id</code>:</b> hai client cùng tenant dùng trùng key không đụng nhau; cùng client gửi lại ⇒ cùng run.</li>
+  </ul>
+</section>
+
+<section class="card">
+  <h3>12.6 Auth &amp; Kong</h3>
+  <p><b>Hai danh tính, một token.</b> App/hệ thống = Keycloak <i>confidential client</i> per tenant-app (<code>app-mrsa</code>, <code>app-vaccine</code>, <code>app-fptshop</code>, <code>sys-erp</code>…), <code>aud=agentos-api</code>, scope <code>runs:write | chat | webhooks:manage</code>, mapper <code>tenant_id</code> từ client attribute (không từ body). End-user của app = <b>RFC 8693 token exchange</b> (Keycloak standard token exchange, có từ 26.2; verified 12-oss.md §5): subject = access token của user trong app, actor = client app ⇒ token ngắn hạn (≤ 15 phút) có <code>sub</code>, <code>tenant_id</code>, <code>act.client_id</code>. <code>_principal_kind</code> (<code>auth.py:386</code>) mở rộng: có <code>act.client_id</code> ⇒ kind <code>app_user</code>; <code>azp</code> thuộc <code>api_clients</code> kind <code>system</code> ⇒ <code>system</code> (additive, không đổi nhánh <code>agentos-runtime-*</code>).</p>
+<pre># Token exchange do BACKEND app thực hiện (secret client không bao giờ vào mobile)
+POST https://sso.frt.vn/realms/agentos/protocol/openid-connect/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=urn:ietf:params:oauth:grant-type:token-exchange
+&amp;client_id=app-mrsa&amp;client_secret=&lt;từ vault của app&gt;
+&amp;subject_token=&lt;access token của user trong mRSA&gt;
+&amp;subject_token_type=urn:ietf:params:oauth:token-type:access_token
+&amp;requested_token_type=urn:ietf:params:oauth:token-type:access_token
+&amp;audience=agentos-api
+&amp;scope=chat
+
+# Claims trong token trả về (decode, minh hoạ — không phải JWT thật)
+{ "iss": "https://sso.frt.vn/realms/agentos", "aud": "agentos-api", "azp": "app-mrsa",
+  "sub": "u-9f2c…",  "tenant_id": "long_chau", "scope": "chat",
+  "act": { "client_id": "app-mrsa" }, "exp": 1760517900 }
+
+# Client-credentials cho hệ thống (b) — không có end-user
+grant_type=client_credentials&amp;client_id=sys-erp&amp;client_secret=&lt;vault&gt;&amp;scope=runs:write</pre>
+  <p><b>Provisioning</b> — mở rộng <code>infra/keycloak/provision-keycloak.sh</code> <span class="pill p-ext">sửa</span> (hàm <code>upsert_clients</code> dòng 164, per-resource upsert, không partialImport): thêm mảng client serving với <code>serviceAccountsEnabled=true</code>, <code>standardTokenExchangeEnabled=true</code>, protocol mapper <code>tenant_id</code> (hardcoded-claim từ attribute client) + audience mapper <code>agentos-api</code>; prod template không secret, không user. Mỗi client thêm một dòng <code>api_clients</code> (seed idempotent cùng migration).</p>
+  <p><b>Kong OSS</b> — route <code>/agentos/*</code> → service <code>agentos-api</code> path tương ứng; decl config <code>infra/kong/serving.yaml</code> <span class="pill p-new">mới</span> (ai sở hữu Kong công ty = OQ-44):</p>
+<pre>_format_version: "3.0"
+services:
+- name: agentos-serving
+  url: http://agentos-api.ho-agentos.svc.cluster.local:8080
+  routes:
+  - name: agentos-serving
+    paths: ["/agentos"]            # /agentos/runs → /runs (strip_path), 1:1 với path core, không version
+    strip_path: true
+  plugins:
+  - name: key-auth                 # api key per app = consumer Kong (kong_consumer trong api_clients)
+    config: { key_names: ["apikey"], hide_credentials: true }
+  - name: rate-limiting            # OSS: fixed window, policy redis; phát RateLimit + Retry-After
+    config: { minute: 600, policy: redis, redis: { host: redis.ho-agentos-infra.svc.cluster.local },
+              limit_by: consumer, error_code: 429, error_message: "quota (xem Retry-After)" }
+  - name: correlation-id
+    config: { header_name: X-Request-Id, generator: uuid, echo_downstream: true }
+  - name: request-transformer      # header "đã qua gateway" — core từ chối nếu thiếu/sai (dưới)
+    config: { add: { headers: ["X-AgentOS-Gateway: ${GATEWAY_SHARED_TOKEN}"] },
+              remove: { headers: ["X-AgentOS-Gateway"] } }   # remove trước add: client không tự đặt được
+consumers:
+- username: app-mrsa
+  keyauth_credentials: [ { key: "&lt;sinh khi onboard; chỉ lưu ở Kong&gt;" } ]</pre>
+<pre># services/api/serving_auth.py (mới) — gateway-only ingress + aud + scope, fail-closed
+from fastapi import Depends, Request
+from .auth import current_principal, Principal, _decode_keycloak
+from .problem import problem
+from .config import settings            # serving_gateway_token, serving_audience khai ở config.py (§6.3 allowlist)
+
+def require_via_gateway(request: Request) -&gt; None:
+    got = request.headers.get("X-AgentOS-Gateway", "")
+    if not settings.serving_gateway_token or not hmac.compare_digest(got, settings.serving_gateway_token):
+        raise problem(401, "not-via-gateway", "Serving API chỉ nhận request qua Kong")   # NetworkPolicy là lớp 2
+
+def require_scope(scope: str):
+    def _dep(request: Request, p: Principal = Depends(current_principal), _=Depends(require_via_gateway)) -&gt; Principal:
+        claims = request.state.claims                 # đặt bởi current_principal sau _decode_keycloak (aud+iss đã kiểm)
+        if settings.serving_audience not in _as_list(claims.get("aud")):
+            raise problem(401, "audience-mismatch", "aud phải là agentos-api")
+        if scope not in (claims.get("scope") or "").split():
+            raise problem(403, "scope-missing", f"thiếu scope {scope}")
+        return p
+    return _dep
+# routes: @router.post("/runs") async def create_run(req: RunCreate, p = Depends(require_scope("runs:write")))</pre>
+  <ul>
+    <li><b>Hai lớp "chỉ qua gateway":</b> (1) header chia sẻ do <code>request-transformer</code> thêm (secret trong K8s Secret, xoay định kỳ); (2) <code>NetworkPolicy</code> <code>networkpolicy-serving.yaml</code> chỉ cho ingress tới port API từ pod Kong cho path serving (khuôn <code>infra/helm/agentos-codegen-sandbox/templates/networkpolicy.yaml</code>). Thiếu một lớp ⇒ vẫn còn lớp kia.</li>
+    <li><b>JWT ở core, không ở Kong:</b> Kong OSS <code>jwt</code> cần RSA key tĩnh per consumer (không JWKS, không kiểm <code>aud</code>) — giữ <code>_decode_keycloak</code> (JWKS cache 300 s) là validator duy nhất (fact-fix #26). Kong chỉ: key-auth, rate-limit, correlation, header.</li>
+    <li><b>Rate limit hai tầng:</b> Kong per consumer (và per <code>sub</code> khi dùng <code>limit_by: header</code> trên header <code>X-End-User</code> do A8 không tin — chỉ để chia quota, không để authz); core: <code>quota_guard</code> (<code>rate_limit_redis.py:274</code>, per-user + per-tenant rpm) cho chat, <code>RateLimiter</code> (<code>middleware/rate_limiter.py:51</code>) cho <code>runs_in_flight</code> per tenant đọc từ <code>api_clients.quota</code>. A8 phát <code>RateLimit</code>/<code>RateLimit-Policy</code> (draft-11) song song <code>X-RateLimit-*</code> của Kong.</li>
+    <li><b>Khoá secret:</b> client secret Keycloak nằm ở vault của app (không ở AgentOS); api key Kong chỉ ở Kong; <code>whsec</code> mã hoá (12.5). Xoay: <code>POST /subscriptions/{id}/rotate</code> ⇒ 24 h ký song song hai key (Standard Webhooks cho phép nhiều chữ ký cách nhau bằng dấu cách).</li>
+  </ul>
+</section>
+
+<section class="card">
+  <h3>12.7 Giao kết quả (D8)</h3>
+  <p><b>Outbox cùng transaction.</b> <code>PgStore.set_run_status</code> (<code>store.py:314</code>) <span class="pill p-ext">sửa</span>: sau UPDATE <code>runs</code> có guard terminal, trong <b>cùng</b> <code>with conn.transaction()</code>, INSERT <code>serving_outbox</code> nếu status mới ∈ {succeeded, degraded, failed, cancelled, awaiting_approval}; không có outbox riêng cho chat (chat không có webhook). Hàm thuần <code>outbox.event_for(status) → event_type | None</code> trong <code>services/runtime/serving/outbox.py</code> <span class="pill p-new">mới</span> có test bảng.</p>
+<pre># services/runtime/store.py::set_run_status (sửa — phần thêm, rút gọn)
+with conn.transaction():
+    cur.execute("UPDATE runs SET status=%s, outputs_json=%s, error=%s, finished_at=NOW() "
+                "WHERE run_id=%s AND status NOT IN ('succeeded','failed','cancelled') RETURNING tenant_id",
+                (status, self._json(outputs), error, run_id))
+    row = cur.fetchone()
+    if row and (evt := outbox.event_for(status)):
+        cur.execute("INSERT INTO serving_outbox(tenant_id, run_id, event_type) VALUES (%s,%s,%s)",
+                    (row["tenant_id"], run_id, evt))
+# Dispatcher: activity Temporal webhook_dispatch(outbox_id) — schedule_to_close 72 h,
+# retry_policy=RetryPolicy(initial_interval=5s, backoff=2.0, maximum_interval=10h, maximum_attempts=0)
+# được start bởi RunWorkflow ngay sau set_run_status (cùng workflow ⇒ durable; không cần poller riêng).
+# Nếu outbox còn dòng claimed_at IS NULL quá 60 s (crash giữa chừng) ⇒ workflow sweeper 5 phút/lần nhặt lại.</pre>
+  <p><b>Lịch retry nghiệp vụ</b> (EXTRACT Svix / Standard Webhooks; cộng jitter ±10 %; tôn trọng <code>Retry-After</code> của bên nhận nếu lớn hơn; 502/504 liên tiếp ⇒ throttle thêm 1 bậc):</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Attempt</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>Sau 9</th></tr></thead>
+    <tbody>
+      <tr><td>Chờ trước khi gửi</td><td>0 (ngay)</td><td>5 s</td><td>5 phút</td><td>30 phút</td><td>2 h</td><td>5 h</td><td>10 h</td><td>10 h</td><td>10 h</td><td><code>dead_lettered_at</code> ≈ 1,6 ngày; cấu hình per tenant tới 72 h (thêm bậc 14 h, 20 h, 24 h)</td></tr>
+      <tr><td>Tổng tích luỹ</td><td>0</td><td>5 s</td><td>5 m</td><td>35 m</td><td>2 h 35</td><td>7 h 35</td><td>17 h 35</td><td>27 h 35</td><td>37 h 35</td><td>alert + human task cho admin tenant; endpoint fail liên tục ≥ 5 ngày ⇒ <code>status=disabled</code></td></tr>
+    </tbody>
+  </table></div>
+  <p><b>Ký Standard Webhooks</b> — <code>services/runtime/serving/signing.py</code> <span class="pill p-new">mới</span> bọc <code>standardwebhooks.Webhook(secret).sign(msg_id, timestamp, body)</code> (PyPI 1.1.0, MIT). Ví dụ <b>tính thật</b> với secret thử nghiệm có bytes giải mã là chuỗi ASCII <code>example-key-do-not-use-0123456789</code> (secret thật = <code>whsec_</code> + base64 của 32 byte ngẫu nhiên, chỉ hiện một lần khi tạo subscription):</p>
+<pre>POST https://erp.frt.internal/hooks/agentos          # url của subscription (https only, đã SSRF-check)
+Content-Type: application/json
+webhook-id: msg_01J9ZQ3M8K2V7X4R
+webhook-timestamp: 1760517012
+webhook-signature: v1,3iG85uP8yK7eoJdZ1VtRpSS3Vk5txSmya2I9ftbS5+0=
+X-Request-Id: 7f3a1c2e-serving
+
+{"type":"run.completed","id":"msg_01J9ZQ3M8K2V7X4R","timestamp":"2026-10-15T08:30:12Z","data":{"run_id":"run_01J9ZQ2YH6T3","tenant_id":"long_chau"}}
+
+# Cách tính (bên nhận kiểm y hệt — thư viện standardwebhooks Python/TS/Go/Java đều có verify()):
+#   signed = f"{webhook-id}.{webhook-timestamp}.{raw body}"          # body NGUYÊN VĂN, không parse lại
+#   sig    = base64( HMAC-SHA256( base64decode(secret bỏ 'whsec_'), signed ) )
+#   header = "v1," + sig  [+ " v1," + sig_key_cũ trong 24 h sau rotate]
+# Bên nhận: |now - webhook-timestamp| ≤ 5 phút · dedupe theo webhook-id · trả 2xx trong 30 s · 3xx = fail
+#   · header response "webhook-delivery: abort-message" ⇒ dừng retry cho message này.</pre>
+  <ul>
+    <li><b>Thin payload — không PII, không output:</b> body chỉ có <code>type, id, timestamp, data.run_id, data.tenant_id</code>; bên nhận <code>GET /runs/{id}</code> (có auth, có RLS) lấy kết quả. Retry không bao giờ giao dữ liệu cũ; log webhook không chứa dữ liệu nghiệp vụ.</li>
+    <li><b>Tên sự kiện stream = tên sự kiện webhook</b> (bài học Anthropic): <code>run.completed | run.failed | run.requires_action | run.expired</code> dùng chung cho SSE <code>/runs/{id}/events</code> hiện có và webhook.</li>
+    <li><b>At-least-once, không thứ tự, không phải log bền:</b> ghi rõ trong hợp đồng; đối tác đối soát bằng <code>GET /runs?since=</code> (cursor theo <code>finished_at, run_id</code>).</li>
+    <li><b>Đẩy sink</b> (<code>activities/sink_push.py</code> <span class="pill p-new">mới</span>, khuôn <code>activities/api_fetch.py</code>): bước <code>deliver</code> trong định nghĩa quy trình khai <code>{url, method, auth_ref, body_template}</code>; gửi qua <code>http_gateway.fetch</code> với <code>Idempotency-Key = run_id</code> + <code>allowed_hosts</code> của tenant; 2xx ⇒ <code>steps.deliver.output = {status_code, response_redacted}</code>; 4xx ⇒ step failed resolvable; timeout/5xx/không rõ ⇒ <b>in-doubt</b> ⇒ <code>human_tasks(task_type="sink_in_doubt")</code> với nút "gửi lại / đã nhận" — không tự retry (ghi hai lần vào ERP là lỗi không đảo được).</li>
+  </ul>
+</section>
+
+<section class="card">
+  <h3>12.8 SDK chat nhúng (A9)</h3>
+  <p><b>Wire = AI SDK UI message stream</b> (EXTRACT; header <code>x-vercel-ai-ui-message-stream: v1</code>) — A8 phát từ FastAPI qua <code>EventSourceResponse</code> (<code>sse-starlette</code> đã có trong <code>requirements.txt:3</code>); thẻ typed của AgentOS (<code>contracts/schemas/chat_card.schema.json</code> <span class="pill p-new">mới</span>, dùng chung với BFF ch.11 D0 bước 13) đi trong <b>data part</b> <code>type: "data-chat_card"</code>; text của câu trả lời đi trong <code>text-*</code> để mọi client AI SDK/assistant-ui render được ngay cả khi chưa hiểu thẻ.</p>
+<pre>HTTP/1.1 200
+Content-Type: text/event-stream
+x-vercel-ai-ui-message-stream: v1
+Cache-Control: no-store
+
+id: 1
+data: {"type":"start","messageId":"msg_01J9ZR0C"}
+id: 2
+data: {"type":"data-chat_card","id":"c1","data":{"card":"thinking","text":"Đang tra quy định…"}}
+id: 3
+data: {"type":"text-start","id":"t1"}
+id: 4
+data: {"type":"text-delta","id":"t1","delta":"Theo Quy chế nghỉ phép 2026, "}
+id: 5
+data: {"type":"text-delta","id":"t1","delta":"anh chị còn 12 ngày phép năm."}
+id: 6
+data: {"type":"text-end","id":"t1"}
+id: 7
+data: {"type":"data-chat_card","id":"c2","data":{"card":"citation","doc_id":"kb_7f1","title":"Quy chế nghỉ phép 2026","section":"Điều 4"}}
+id: 8
+data: {"type":"data-chat_card","id":"c3","data":{"card":"next_steps","options":[{"id":"leave_request","label":"Xin nghỉ phép"}]}}
+id: 9
+data: {"type":"finish","finishReason":"stop"}
+data: [DONE]
+
+# Lỗi / giữ lại: data: {"type":"error","errorText":"held: verifier rejected"}  (copy "giữ lại", không nội dung chưa kiểm)
+# Nối lại: GET /sessions/{id}/messages/{msg}/stream  với header Last-Event-ID: 5  ⇒ phát lại từ id 6 (đệm Redis 10 phút)</pre>
+  <ul>
+    <li><b>Thẻ (<code>card</code>) v3:</b> <code>thinking · answer_meta · citation · clarify · next_steps · run_progress · run_result · held</code> — schema đóng (<code>additionalProperties: false</code>), client không biết loại thẻ ⇒ bỏ qua thẻ, vẫn có text. Mọi text đã qua verifier + <code>check_output</code> trước khi thành <code>text-delta</code> (giữ chữ, §4.6).</li>
+    <li><b>Resume:</b> <code>id:</code> = <code>seq</code> trong phiên; A8 đệm frame vào Redis Stream <code>serving:sess:{id}</code> (TTL 10 phút, <code>MAXLEN ~ 2000</code>); <code>Last-Event-ID</code> ⇒ phát lại phần sau; quá TTL ⇒ 410 và client gọi <code>GET /sessions/{id}/messages?after=</code> lấy bản đã lưu. Server cắt stream ở 10 phút (ceiling Google), client reconnect.</li>
+    <li><b>Token do backend app đúc:</b> A9 nhận hàm <code>getToken(): Promise&lt;string&gt;</code> từ app; không lưu secret, không refresh bằng client secret; 401 ⇒ gọi <code>getToken()</code> lại một lần rồi dừng. RN/Flutter không có <code>EventSource</code> ⇒ dùng fetch streaming (<code>react-native-sse</code> hoặc <code>fetch</code> + reader), frame giữ nguyên JSON.</li>
+    <li><b>Gói:</b> <code>packages/agentos-chat-sdk</code> (TS, MIT nội bộ; build ESM + CJS; peer <code>react ≥ 18</code>); widget web = <code>@assistant-ui/react</code> với runtime adapter đọc stream trên; RN binding = hooks AI SDK (<code>@ai-sdk/react</code>) + transport fetch-streaming; Flutter = thin client Dart sau (OQ-43 chọn app đầu).</li>
+    <li><b>Không có logic nghiệp vụ trong SDK:</b> SDK chỉ render thẻ + gửi lượt + resume; "xin nghỉ phép" từ <code>next_steps</code> là một lượt chat mới (Cổng ý định xử lý), không phải call API riêng từ SDK.</li>
+  </ul>
+</section>
+
+<section class="card">
+  <h3>12.9 Bảo mật &amp; tuân thủ</h3>
+  <ul>
+    <li><b>Gateway-only ingress</b> (12.6): header chia sẻ + NetworkPolicy; test: gọi thẳng service API trong cluster không qua Kong ⇒ 401 <code>not-via-gateway</code>.</li>
+    <li><b>SSRF cho url webhook/sink:</b> lúc <b>tạo</b> subscription và lúc <b>gửi</b>: https bắt buộc; resolve DNS rồi <b>pin IP</b> cho đúng hop đó; từ chối private/loopback/link-local/IPv4-mapped-IPv6/metadata (169.254.169.254); <code>follow_redirects=False</code> (3xx = fail theo Standard Webhooks); port 443 (hoặc allow-list tenant); <code>allowed_hosts</code> per tenant trong <code>api_clients.quota</code>-style policy JSON. Tất cả đã là hành vi của <code>http_gateway.fetch</code> (<code>http_gateway.py:40–61</code>) — A8 chỉ gọi, không viết client HTTP mới.</li>
+    <li><b>PII:</b> lượt chat qua <code>Redactor.redact</code> trước LLM như mọi bề mặt (§4.6); webhook thin không chứa PII; <code>inputs</code> của run lưu <code>inputs_json</code> như run nội bộ (RLS tenant); <code>last_error</code> trong sổ giao hàng redact + cắt 1 KB; log structured không có token/apikey/body đầy đủ (ch.11.6).</li>
+    <li><b>Guard mọi bề mặt hội thoại (§4.5):</b> <code>POST /sessions/{id}/messages</code> đăng ký vào <code>CONVERSATIONAL_SURFACES</code> (<code>services/runtime/ai/guard/</code>) với key <code>serving_chat</code> ⇒ test hợp đồng <code>test_guard_surfaces.py</code> ép gọi <code>check_input</code> — bề mặt mới không lách được guard. Fail-closed.</li>
+    <li><b>Quota = policy data:</b> <code>api_clients.scopes/quota</code> sửa qua admin (màn <code>/admin/tenants</code> mở rộng, không route mới); đổi quota = đổi dữ liệu, cache theo <code>updated_at</code> (khuôn <code>sot_cache</code> của <code>RateLimiter</code>).</li>
+    <li><b>Secret:</b> <code>whsec</code> mã hoá at-rest, hiện một lần, xoay có overlap; Kong api key chỉ ở Kong; token exchange chỉ ở backend app; scan <code>secret-scan.sh</code> đã có pattern <code>whsec_</code> (<code>RE_STRIPE_WH</code>) ⇒ ví dụ trong doc/test chỉ dùng placeholder.</li>
+    <li><b>DPIA / ISO 42001:</b> bề mặt mới = kênh ra end-user ngoài portal ⇒ cập nhật DPIA (dữ liệu: câu hỏi nhân viên/khách, <code>sub</code> app, không lưu nội dung ngoài <code>kb_conversations</code> hiện có); audit per client (<code>ai_invocations.feature="serving.*"</code>, cột <code>client_id</code> additive); checklist RAI L3 trước khi mở app đầu tiên (§11).</li>
+  </ul>
+  <p><b>SLO &amp; metric</b> (<code>services/runtime/serving/metrics.py</code> <span class="pill p-new">mới</span>, khuôn <code>services/runtime/ai/metrics.py</code>; mọi counter có nhãn <code>tenant_id, client_id</code>):</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Metric</th><th>Kiểu · nhãn</th><th>SLO / alert</th></tr></thead>
+    <tbody>
+      <tr><td><code>agentos_serving_requests_total</code></td><td>counter · <code>route, status_class, client_id</code></td><td>A8 availability 99,9 % (5xx/total theo 30 ngày); alert 5xx &gt; 1 % trong 5 phút per client</td></tr>
+      <tr><td><code>agentos_serving_request_seconds</code></td><td>histogram · <code>route</code></td><td><code>POST /runs</code> (202) p95 ≤ 300 ms; chat TTFF p95 ≤ 1,4 s (cùng ngưỡng R-37)</td></tr>
+      <tr><td><code>agentos_serving_delivery_seconds</code></td><td>histogram · <code>event_type</code> (từ <code>outbox.created_at</code> tới 2xx)</td><td><b>p95 ≤ 60 s</b> (attempt 1–2); alert khi p95 &gt; 5 phút 15 phút liền</td></tr>
+      <tr><td><code>agentos_serving_delivery_attempts_total</code></td><td>counter · <code>result=delivered|retry|dead_lettered</code></td><td><code>dead_lettered</code> &gt; 0 ⇒ ticket admin tenant (human task đã tạo)</td></tr>
+      <tr><td><code>agentos_serving_dead_letter_open</code></td><td>gauge · <code>tenant_id</code></td><td>&gt; 0 quá 24 h ⇒ alert P2</td></tr>
+      <tr><td><code>agentos_serving_idempotency_total</code></td><td>counter · <code>outcome=new|replay|conflict|mismatch</code></td><td><code>mismatch</code> tăng đột biến ⇒ client dùng key sai — thông báo đối tác</td></tr>
+      <tr><td><code>agentos_serving_stream_resume_total</code></td><td>counter · <code>outcome=ok|gone</code></td><td><code>gone</code>/tổng &gt; 5 % ⇒ tăng TTL đệm hoặc giảm ceiling</td></tr>
+      <tr><td><code>agentos_serving_sink_in_doubt_total</code></td><td>counter · <code>tenant_id</code></td><td>mọi tăng ⇒ human task đã có; dashboard hiển thị tuổi</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h3>12.10 Golden 3 — E2E qua ingress kind (R-44)</h3>
+  <p>Kịch bản: nhân viên Long Châu hỏi chatbot trong <b>mRSA</b> ("còn bao nhiêu ngày phép?") → ERP gọi <code>POST /runs</code> chạy quy trình đối soát (sync rồi async) → run xong, webhook ký tới mock ERP + mock nhận <code>GET /runs/{id}</code> + đẩy sink. Mock in-cluster <code>infra/kind/serving-mocks.yaml</code> <span class="pill p-new">mới</span> (khuôn <code>infra/kind/llm-sim.yaml</code>): <b>mock-mrsa-backend</b> (đổi token qua Keycloak thật trong cluster, phục vụ trang web nhúng A9), <b>mock-receiver</b> (lưu mọi webhook nhận được + verify chữ ký bằng <code>standardwebhooks</code>, có chế độ trả 500 N lần rồi 200, và endpoint sink có chế độ "timeout sau khi đã ghi" để tạo in-doubt). Kong OSS chạy in-cluster bằng chart chính thức với decl config 12.6.</p>
+  <ol>
+    <li><b>Deploy:</b> <code>./scripts/deploy-fast.sh --helm api worker</code> (values có <code>SERVING_*</code>) + <code>kubectl apply -f infra/kind/serving-mocks.yaml</code> + <code>helm upgrade --install kong kong/kong -f infra/kong/values-local.yaml</code>; <code>bash infra/keycloak/provision-keycloak.sh</code> tạo <code>app-mrsa</code>, <code>sys-erp</code>.</li>
+    <li><b>Chat (F5):</b> Playwright mở trang mock-mrsa (<code>https://mrsa.agentos.test</code>), đăng nhập user mẫu Keycloak, widget A9 hỏi "còn bao nhiêu ngày phép?" ⇒ nhận <code>text-delta</code> + thẻ <code>citation</code>; cắt mạng giữa chừng (route abort) ⇒ SDK reconnect với <code>Last-Event-ID</code>, không mất/không trùng frame; gửi lượt thứ hai khi lượt một đang chạy ⇒ 409 <code>session-busy</code> hiển thị đúng; 0 PII trong log pod api (grep).</li>
+    <li><b>Run sync (F6):</b> <code>POST /agentos/runs</code> với <code>wait=true</code>, quy trình ngắn (≤ 10 s) ⇒ 200 + <code>status=completed</code>; gửi lại <b>cùng</b> key + cùng body ⇒ 200 y hệt, <b>đúng 1</b> dòng <code>runs</code>; cùng key khác body ⇒ 422 problem+json.</li>
+    <li><b>Run async (F6):</b> quy trình dài (có bước <code>approval</code>) ⇒ 202 + <code>Location</code>; poll ⇒ <code>requires_action</code>; duyệt trên portal ⇒ <code>completed</code> với <code>output_url</code> presigned (tải được, hết hạn sau 15 phút ⇒ 403 từ MinIO); <code>GET /runs?since=</code> liệt kê đúng 2 run.</li>
+    <li><b>Webhook (F7):</b> mock-receiver chế độ "500 ×2 rồi 200" ⇒ <code>webhook_deliveries.attempt=3</code>, <code>delivered</code>, chữ ký verify OK, <code>webhook-id</code> không trùng; chế độ "luôn 500" với lịch rút ngắn (env test) ⇒ <code>dead_lettered_at</code> + human task + metric; <code>GET /runs/{id}</code> bằng token <code>sys-erp</code> của tenant khác ⇒ 404.</li>
+    <li><b>Sink in-doubt:</b> bước <code>deliver</code> tới sink "timeout sau khi ghi" ⇒ run <code>completed</code> + warnings, human task <code>sink_in_doubt</code> mở; bấm "đã nhận" ⇒ đóng; <b>không</b> có POST thứ hai tới sink (mock đếm = 1).</li>
+    <li><b>Gateway-only + quota:</b> curl thẳng service API từ pod debug ⇒ 401; qua Kong thiếu apikey ⇒ 401 của Kong; vượt 600 rpm ⇒ 429 có <code>Retry-After</code> + <code>RateLimit</code>.</li>
+  </ol>
+<pre># Cổng kiểm thử (chạy sau deploy-fast; mọi thứ qua ingress kind, không uvicorn/port-forward)
+AGENTOPS_TEST_PG_URL=postgresql://${PGUSER}:${PGPASSWORD}@127.0.0.1:5433/agentos .venv/bin/python -m pytest \
+  services/tests/test_serving_migration.py services/tests/test_serving_runs.py services/tests/test_serving_delivery.py -x -ra
+.venv/bin/python -m services.runtime.migrate &amp;&amp; .venv/bin/python -m services.runtime.migrate      # 2 lần, 0 lỗi
+TOKEN=$(bash scripts/e2e/kc-token.sh sys-erp runs:write)                                             # client-credentials (mới)
+curl -sk -X POST https://agentos.test/agentos/runs -H "apikey: $MRSA_KEY" -H "Authorization: Bearer $TOKEN" \
+  -H "Idempotency-Key: g3-$(date +%s)" -H "Content-Type: application/json" \
+  -d '{"workflow_id":"wf_golden3_short","inputs":{"period":"2026-10"},"wait":true}' -o /dev/stdout -w '\n%{http_code}\n'   # 200
+curl -sk https://agentos.test/agentos/runs?since=2026-10-15T00:00:00Z -H "apikey: $MRSA_KEY" -H "Authorization: Bearer $TOKEN" | jq '.items|length'
+kubectl -n ho-agentos exec deploy/agentos-api -- curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/runs        # 401 (không qua Kong)
+kubectl -n ho-agentos logs deploy/mock-receiver | grep -c '"verified": true'                                            # ≥ 1
+cd services/ui-v2 &amp;&amp; npx playwright test --project=serving-golden3                                                      # F5 + F6 + F7 UI
+grep -rn "sk-\|whsec_[A-Za-z0-9]" services/tests/fixtures/serving/ | wc -l                                                # = 0</pre>
+</section>
+
+<section class="card">
+  <h3>12.11 Rủi ro &amp; câu hỏi mở</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>#</th><th>Rủi ro</th><th>Mức</th><th>Giảm thiểu</th></tr></thead>
+    <tbody>
+      <tr><td>R-1</td><td>A8 phình thành "core thứ hai" (nghiệp vụ riêng cho app, prompt riêng cho mRSA)</td><td>P1</td><td>Luật 12.1: A8 chỉ gọi B1/B2/B4/C2; grep gate <code>routes_serving_*</code> không import LLM SDK / không SQL nghiệp vụ; review §8 hỏi câu (d)</td></tr>
+      <tr><td>R-2</td><td>Outbox ghi ngoài transaction (ai đó "tối ưu" tách INSERT) ⇒ mất webhook im lặng</td><td>P0</td><td>Test red-when-reverted: giả lập lỗi sau UPDATE ⇒ không có dòng outbox VÀ không có run terminal; sweeper 5 phút là lưới thứ hai</td></tr>
+      <tr><td>R-3</td><td><code>temporalio==1.30</code> chưa có Update-with-Start ổn định; server kind có thể &lt; 1.28</td><td>P1</td><td>T-26 pin lên ≥ 1.34 + server ≥ 1.28 (Context7 verify trước); fallback tạm: <code>wait=true</code> = start + poll nội bộ ≤ 10 s (cùng hợp đồng ngoài)</td></tr>
+      <tr><td>R-4</td><td>Kong công ty không cho bật <code>rate-limiting</code>/<code>request-transformer</code> hoặc route do đội khác sở hữu (OQ-44)</td><td>P1</td><td>Core vẫn tự quota (<code>quota_guard</code>/<code>RateLimiter</code>) và tự kiểm header; nếu không có header ⇒ NetworkPolicy + mTLS nội bộ thay thế (ghi ADR phụ)</td></tr>
+      <tr><td>R-5</td><td>Token exchange cần Keycloak ≥ 26.2 và bật per-client; Keycloak công ty có thể cũ hơn</td><td>P1</td><td>Spike 1 tuần trên realm local (đã 26.8.1 theo 12-oss); fallback: app backend gọi bằng client-credentials + claim <code>end_user_sub</code> do app ký (yếu hơn — chỉ tạm, ghi ledger)</td></tr>
+      <tr><td>R-6</td><td>Đối tác coi webhook là log bền ⇒ mất sự kiện khi dead-letter</td><td>P2</td><td>Hợp đồng ghi rõ at-least-once + <code>GET /runs?since=</code>; alert dead-letter về cả hai phía</td></tr>
+      <tr><td>R-7</td><td>SSE qua Kong/CDN bị buffer hoặc cắt sớm (proxy-read-timeout)</td><td>P2</td><td>Kong route serving: <code>read_timeout 600000</code>; ping 15 s; client resume bằng <code>Last-Event-ID</code>; đo <code>stream_resume_total{gone}</code></td></tr>
+      <tr><td>R-8</td><td>Sink push nhân đôi bản ghi ở ERP khi mạng chập chờn</td><td>P1</td><td><code>Idempotency-Key = run_id</code> gửi đi + in-doubt ⇒ human task, không auto-retry; test mock đếm POST = 1</td></tr>
+      <tr><td>R-9</td><td>Secret webhook lộ qua log/evidence/handoff</td><td>P0</td><td>Mã hoá at-rest, hiện một lần, redact log; <code>secret-scan.sh</code> có <code>RE_STRIPE_WH</code>; fixture test chỉ placeholder</td></tr>
+      <tr><td>OQ-43</td><td>App/hệ thống đầu tiên (mRSA, Vaccine, FPTShop app; hệ thống nào gọi runs) và ai sở hữu client Keycloak của họ</td><td>—</td><td>B chốt trước T-50; golden 3 dùng mock-mrsa tới lúc đó</td></tr>
+      <tr><td>OQ-44</td><td>Chủ route Kong + có được bật plugin <code>standard-webhooks</code>/<code>rate-limiting</code> trên route của ta không</td><td>—</td><td>Hỏi đội DevOps/Kong; thiết kế chịu được cả hai nhánh (R-4)</td></tr>
+      <tr><td>OQ-45</td><td>Chính sách version: header ngày ngay bây giờ hay chỉ khi có breaking change đầu tiên</td><td>—</td><td>Mặc định: dành chỗ, không bắt buộc; đổi khi có ≥ 2 đối tác ngoài</td></tr>
+      <tr><td>OQ-46</td><td>Chạy cạnh Svix/Outpost khi đối tác &gt; ~10 hay giữ outbox PG</td><td>—</td><td>Giữ PG tới ngưỡng; hợp đồng Standard Webhooks giống nhau nên đổi dispatcher không đổi đối tác</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h3>12.12 Tasks T-47…T-52 (chặng 1b — song song chặng 1; phụ thuộc T-34 hợp đồng, T-36 khuôn BFF, T-26 pin)</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Id</th><th>Deliverable</th><th>Files to write</th><th>Exit gate (lệnh)</th></tr></thead>
+    <tbody>
+      <tr><td><b>T-47</b></td><td>Hợp đồng + dữ liệu: OpenAPI serving, schema thẻ, migration E10, retention, ánh xạ trạng thái</td><td><code>contracts/openapi/serving.yaml</code>, <code>contracts/schemas/chat_card.schema.json</code>, <code>services/runtime/migrations/serving.py</code>, <code>services/runtime/migrate.py</code> (sửa), <code>services/tests/test_serving_migration.py</code></td><td><code>pytest services/tests/test_serving_migration.py -x</code> (migrate 2 lần; 5 bảng; CHECK có tên) · <code>bash scripts/codegen/check.sh</code> (type TS sinh từ OpenAPI, diff = 0)</td></tr>
+      <tr><td><b>T-48</b></td><td>A8 routes: sessions/messages SSE, runs (Idempotency-Key, wait, 200/202, GET, ?since=, cancel), subscriptions (+rotate), RFC 9457, ánh xạ status</td><td><code>services/api/routes_serving_sessions.py</code>, <code>routes_serving_runs.py</code>, <code>routes_serving_subscriptions.py</code>, <code>services/api/serving_auth.py</code>, <code>services/api/problem.py</code>, <code>services/api/config.py</code> (sửa), <code>services/api/app.py</code> (sửa — include router), <code>services/runtime/ai/guard/__init__.py</code> (sửa — surface <code>serving_chat</code>), <code>services/tests/test_serving_runs.py</code>, <code>test_serving_sessions.py</code></td><td><code>pytest services/tests/test_serving_runs.py services/tests/test_serving_sessions.py -x</code> (422/409/200/202, resume, 401 not-via-gateway, 404 khác tenant) · <code>pytest services/tests/test_guard_surfaces.py</code> (surface mới gọi <code>check_input</code>)</td></tr>
+      <tr><td><b>T-49</b></td><td>D8: outbox cùng transaction, activity dispatcher + lịch retry + dead-letter + human task, ký Standard Webhooks, sink push in-doubt</td><td><code>services/runtime/serving/{outbox,signing}.py</code>, <code>services/runtime/activities/{webhook_dispatch,sink_push}.py</code>, <code>services/runtime/store.py</code> (sửa <code>set_run_status</code>), <code>services/runtime/workflow.py</code> (sửa — start activity sau terminal), <code>services/requirements.txt</code> (sửa — <code>standardwebhooks==1.1.0</code>), <code>services/tests/test_serving_delivery.py</code></td><td><code>pytest services/tests/test_serving_delivery.py -x</code> (red-when-reverted outbox; lịch 9 bậc; verify bằng <code>standardwebhooks.Webhook.verify</code>; in-doubt ⇒ human task, 1 POST) · <code>pip index versions standardwebhooks</code> ghi §Design</td></tr>
+      <tr><td><b>T-50</b></td><td>Auth &amp; Kong: client per tenant-app + token exchange, decl config Kong, NetworkPolicy, quota = data</td><td><code>infra/keycloak/provision-keycloak.sh</code> (sửa), <code>infra/kong/{serving.yaml,values-local.yaml}</code>, <code>infra/helm/agentos-api/templates/networkpolicy-serving.yaml</code>, <code>infra/helm/agentos-api/values-local.yaml</code> (sửa — <code>SERVING_*</code>), <code>scripts/e2e/kc-token.sh</code></td><td><code>bash infra/keycloak/provision-keycloak.sh &amp;&amp; bash scripts/e2e/kc-token.sh app-mrsa chat --exchange</code> (token có <code>act.client_id</code>, <code>tenant_id</code>) · <code>curl -sk https://agentos.test/agentos/runs</code> không apikey ⇒ 401; 601 request/phút ⇒ 429 + <code>RateLimit</code> · exec thẳng pod ⇒ 401</td></tr>
+      <tr><td><b>T-51</b></td><td>A9 SDK: client + stream parser + thẻ + resume; widget web (assistant-ui); binding RN; trang mock-mrsa nhúng</td><td><code>packages/agentos-chat-sdk/**</code>, <code>infra/kind/serving-mocks.yaml</code> (phần mock-mrsa-backend), <code>package.json</code> gốc (sửa — workspace)</td><td><code>npm -w packages/agentos-chat-sdk test</code> (parser frame AI SDK; thẻ lạ bị bỏ qua; resume từ <code>Last-Event-ID</code>; 401 ⇒ <code>getToken()</code> 1 lần) · <code>npm -w packages/agentos-chat-sdk run build</code> · <code>npx tsc --noEmit</code></td></tr>
+      <tr><td><b>T-52</b></td><td>Golden 3 E2E + quan sát: mock-receiver, Playwright <code>serving-golden3</code>, metric <code>agentos_serving_*</code>, dashboard + 3 alert, DPIA/RAI checklist</td><td><code>infra/kind/serving-mocks.yaml</code> (phần mock-receiver), <code>services/runtime/serving/metrics.py</code>, <code>services/ui-v2/e2e/serving-golden3.spec.ts</code>, <code>services/ui-v2/playwright.config.ts</code> (sửa — project), <code>infra/grafana/dashboards/serving.json</code>, <code>docs/governance/dpia-serving.md</code></td><td><code>cd services/ui-v2 &amp;&amp; npx playwright test --project=serving-golden3</code> (7 bước 12.10 xanh qua ingress kind) · <code>curl -sk https://agentos.test/api/metrics | grep -c agentos_serving_</code> ≥ 8 · <code>bash scripts/secret-scan.sh</code> CLEAN</td></tr>
+    </tbody>
+  </table></div>
+  <p class="muted">Thứ tự: T-47 → (T-48 ∥ T-49 ∥ T-50 ∥ T-51) → T-52. Không agent nào trong cùng stage sửa chung file (bảng trên liệt kê đủ để kiểm conflict §2). Mỗi task đi qua §13.1 (đọc module + nơi gọi + một ví dụ làm khuôn) trước khi viết.</p>
+</section>
 
 </div>
 </body>

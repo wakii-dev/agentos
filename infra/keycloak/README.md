@@ -14,12 +14,97 @@ Spec: `docs/specs/keycloak-realm-rbac-bootstrap.html`.
 
 | Artifact | Where | Users | Secrets |
 | --- | --- | --- | --- |
-| `realm-export.json` (local realm `ho-agentops`) | kind via `--import-realm` | dev users (`demo` password) | committed local-only (rotate) |
-| `agentos-realm.template.json` (prod) | company Keycloak via `provision-keycloak.sh` | **none** | `${...}` placeholders, CI-injected |
+| `realm-export.json` (local realm `ho-agentops`, **v2**) | kind via `--import-realm` | dev users (`demo` password) | committed local-only (rotate) |
+| `agentos-realm.template.json` (prod + the v3 kind realm `agentos`) | company Keycloak via `provision-keycloak.sh`; kind via the bootstrap ConfigMap | **none** | `${...}` placeholders, CI-injected |
+| `seed-local-users.py` (**v3 kind only**) | `infra/helm/bootstrap/install-all.sh` step 7b | clones the v2 demo roster (`demo` password) | none — admin password read from the cluster Secret |
 
 ---
 
-## (a) Local — kind / dev
+## (a-v3) Local — kind cluster `agentos` (v3): `seed-local-users.py`
+
+The v3 realm comes from `agentos-realm.template.json`, which ships **`users: []`** on
+purpose: that file is also the PROD artifact, so a dev password in it would ship to
+prod, and identity reaches v3 through ETL rather than git. The consequence was
+TD-0424 — a freshly bootstrapped v3 cluster had **no way to log in**: no browser
+login, no Playwright, no golden run through the ingress.
+
+`seed-local-users.py` closes that for the local sandbox by **cloning** the demo
+roster (B decision 2026-10-15: *clone*, do not share v2's Keycloak). It reads
+`realm-export.json` (username / email / names / realm roles / groups / `chain` +
+`departments`), passes role names and attribute keys through
+`contracts/naming-map.json` (which renames neither today, so the roster lands
+unchanged), and upserts through the Keycloak Admin REST API.
+
+```bash
+python3 infra/keycloak/seed-local-users.py --dry-run   # plan only, no writes
+python3 infra/keycloak/seed-local-users.py --apply     # idempotent upsert
+```
+
+Why Admin REST and not `users:` in a realm file: `--import-realm` runs only on a
+Keycloak's **first** boot, so realm-file users drift on a long-running cluster (the
+TD-0211 failure mode). An upsert reconciles on every run — run 1 creates 7, run 2
+updates 7, and the user count is asserted to stay exactly 7.
+
+**Guards (fail-closed, before any write).** AgentOS v2 is live on the same machine,
+so the script refuses to run unless: the kube context is exactly `kind-agentos` and
+resolves to cluster `kind-agentos`; no target name (context / namespace / realm)
+contains the token `agentops`; and the Keycloak URL provably belongs to this sandbox
+— either the script's own port-forward to `svc/keycloak -n agentos-infra` (the
+default) or an explicit `--url` on `*.agentos-infra.svc.cluster.local` /
+`agentos.test`. A hand-passed loopback `--url` is **refused**: a tunnel the script
+did not open cannot be verified. The admin password comes from env `KC_ADMIN_PASS`
+or the `keycloak` Secret in `agentos-infra` and is never printed.
+
+**Humans only — no `worker_id`.** Seeded users are people, so the `worker_id`
+attribute is dropped if a source user ever carries it:
+`services/api/auth.py::_principal_kind` classifies any token with that claim as a
+**service** principal, so a human holding it would be silently reclassified. The
+service-account user in the export is skipped (Keycloak owns it). Verified on a real
+token: `worker_id` is absent while `chain` and `departments` are present.
+
+### Accounts (v3 kind — identical roster to §(a), password `demo`)
+
+`finance.lead` · `finance.approver` · `finance.auditor` · `admin.platform` ·
+`workflow.publisher` · `builder.finance` · `builder.tax` — see the table in §(a) for
+what each one unlocks; the v3 seeder reproduces that table from the same file, so it
+is not duplicated here.
+
+### Two gotchas this path hit (keep them in mind)
+
+1. **`unmanagedAttributePolicy` must be ENABLED or `chain`/`departments` vanish.**
+   Both realm files declare it as a realm *attribute* (`kc.user.profile.config`), but
+   Keycloak 26 reads the user profile from the `declarative-user-profile`
+   **component** — so on 26.3.3 the effective policy stayed `DISABLED` (the default),
+   users were created fine and read back with `attributes = None`, and every request
+   would have failed `tenant_of()` with 403 `NO_TENANT`. The seeder now reconciles the
+   policy through `GET`/`PUT /admin/realms/{realm}/users/profile` before writing any
+   user, and fails loudly if it does not stick. **The prod path has the same gap** —
+   `provision-keycloak.sh` upserts the same JSON and never touches `/users/profile`
+   → **TD-0425**. (Note: `DISABLED` is not a writable enum value; the default is the
+   field being absent.)
+2. **`firstName`/`lastName` are REQUIRED** (TD-0211). Keycloak's declarative user
+   profile reports *"Account is not fully set up"* and ROPC returns `invalid_grant`
+   without both. The seeder refuses to create such a user instead of seeding a broken
+   account — fix the source export.
+
+### Logging in through the ingress (no `/etc/hosts` edit)
+
+```bash
+R="--resolve agentos.test:8443:127.0.0.1"
+curl -sk $R -X POST https://agentos.test:8443/api/auth/login \
+  -H 'Content-Type: application/json' -d '{"username":"finance.lead","password":"demo"}'
+# → 200 {"access_token": "<RS256 Keycloak token>", ...}   (ROPC via the public client agentos-web)
+curl -sk $R https://agentos.test:8443/api/auth/me -H "Authorization: Bearer <token>"
+# → 200 {"username":"finance.lead","roles":[...],"capabilities":[... 35 keys ...]}
+```
+
+`AGENTOS_DEV_AUTH` stays `0` — this is a real Keycloak token, verified via JWKS.
+If `/api/auth/me` returns `401 invalid token: Invalid issuer`, the realm's
+`frontendUrl` and the api chart's `AGENTOS_KEYCLOAK_ISSUER` disagree → **TD-0426**.
+
+---
+
+## (a) Local — kind / dev (v2 realm `ho-agentops`)
 
 `realm-export.json` is imported into a Bitnami Keycloak on kind via
 `--import-realm`. It carries demo users (`finance.lead`, `admin.platform`, …)

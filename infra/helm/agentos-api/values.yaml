@@ -89,7 +89,14 @@ env:
   # else falls back to REDIS_URL above.
   AGENTOS_SSE_BUS_MODE: "auto"
   AGENTOS_TEMPORAL_HOST: "temporal-frontend.agentos-infra.svc.cluster.local:7233"
-  AGENTOS_KEYCLOAK_ISSUER: "http://keycloak.test/realms/agentos"
+  # Issuer MUST equal the `iss` the realm actually mints. The bootstrap sets
+  # KC_FRONTEND_URL=http://keycloak.<infra-ns>.svc.cluster.local/ (install-all.sh),
+  # so that svc DNS is the issuer — the same string the worker chart already uses.
+  # The old `keycloak.test` host is a v2 leftover and resolves nowhere on this
+  # cluster: it made EVERY authenticated endpoint answer
+  # `401 invalid token: Invalid issuer` while /healthz and / stayed 200, which is
+  # why it survived until the first real login (TD-0426).
+  AGENTOS_KEYCLOAK_ISSUER: "http://keycloak.agentos-infra.svc.cluster.local/realms/agentos"
   AGENTOS_KEYCLOAK_INTERNAL_URL: "http://keycloak.agentos-infra.svc.cluster.local/realms/agentos"
   AGENTOS_KEYCLOAK_JWKS_URL: "http://keycloak.agentos-infra.svc.cluster.local/realms/agentos/protocol/openid-connect/certs"
   AGENTOS_S3_ENDPOINT: "http://minio.agentos-infra.svc.cluster.local:9000"

@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import logging
 
-logger = logging.getLogger("agentops.runtime.migrations.audit_core_fk")
+logger = logging.getLogger("agentos.runtime.migrations.audit_core_fk")
 
 
 def _scalar(row) -> int:
@@ -189,6 +189,12 @@ def apply_postgres(conn) -> None:
             index_name="idx_worker_invocations_run",
         )
         # worker_invocations.worker_id → workers.worker_id  (REGISTRY ref → RESTRICT).
+        # The child-side index is already declared by the DDL owner
+        # (``_core_ddl_workforce``: ``idx_worker_invocations_worker``), so pass
+        # THAT name: a different name here would make ``CREATE INDEX IF NOT
+        # EXISTS`` build a second btree on the same column (double write cost)
+        # under a v2 identifier the T-20 gate cannot see, because it lives in a
+        # live DB object rather than in source.
         _add_fk_conditional(
             cur,
             constraint="worker_invocations_worker_id_fkey",
@@ -198,7 +204,7 @@ def apply_postgres(conn) -> None:
             parent_col="worker_id",
             on_delete="RESTRICT",
             orphan_sql=_ORPHAN_WI_WORKER,
-            index_name="idx_worker_invocations_agent",
+            index_name="idx_worker_invocations_worker",
         )
         # contributions.run_id → runs.run_id  (AUDIT ref → SET NULL).
         _add_fk_conditional(
