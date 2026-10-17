@@ -98,6 +98,7 @@ inclusion: always
 7. **E2E thật** — qua **kind cluster** (deploy-fast TRƯỚC), gọi qua **ingress**; **Playwright** cho UI flow; **golden-gate qua ingress** cho AI. KHÔNG E2E bằng `uvicorn`/`pytest` đơn lẻ (bypass ingress/SSE/Temporal/MinIO/auth → false-pass). (Cơ chế E2E-on-kind → §5.8; eval golden → §7.1.)
 8. **Senior review loop** — spawn reviewer (role senior architect, **model cao nhất đang có**), tự patch, rerun test, lặp đến khi 0 finding `[P0]`–`[P3]` (chi tiết → §8).
 9. **Scan bảo mật → commit** — scan secret/PII toàn diff TRƯỚC commit (chi tiết → §9). **Push CHỈ khi được yêu cầu.**
+10. **Cập nhật bảng theo dõi dự án** `docs/project/tracker.md` trong **cùng commit** mỗi khi trạng thái đổi (task xong/dở, bug mở/đóng, phát bản, chốt quyết định) + 1 dòng Nhật ký. File này là bảng điều phối (trạng thái + bằng chứng + link); chi tiết vẫn ở spec §Tasks, `TECHDEBT.md`, handoff — KHÔNG chép nội dung sang.
 
 **Autonomous.** Duyệt spec = ủy quyền chạy liên tục: implement → test → fix → scope → E2E → review → patch → scan → commit, **KHÔNG dừng hỏi giữa chừng**. Ambiguity nhỏ → chọn option an toàn nhất, ghi vào §Design mục "Autonomous Decisions". Chỉ **DỪNG** ở 2 trường hợp: (a) scan bảo mật **[BLOCK]** (secret/PII — người phải rotate/remove); (b) **đổi scope lớn** ngoài plan (cần B re-approve).
 
