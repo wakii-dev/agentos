@@ -41,7 +41,10 @@
 | 4 | TD-0470 — 2 test intake builder đỏ do hành vi | ⬜ | cần chốt: report `json` có hỗ trợ không; đếm bước cụt |
 | 5 | T-3 FE `/workforce`, T-4 wizard "Dạy việc" | ⬜ | khối lớn tiếp theo của chặng 1 |
 
-### Phiên tiếp theo — quyết định B 2026-10-17 (chờ spec `v3-teach-byot`)
+### Phiên tiếp theo — 2 spec song song, theo outcome end-to-end (chờ duyệt)
+- [`v3-teach-byot`](../specs/v3-teach-byot.html): 7 outcome — dạy việc bằng chat (Portal + Cowork), wizard dự phòng, người được giao cho nhân viên số, duyệt theo người, BYOT, danh tính dịch vụ có cấp phép, đổi tên teams→teach.
+- [`v3-device-execution`](../specs/v3-device-execution.html): 7 outcome — liên kết máy, dạy thao tác trên trình duyệt của mình, bước chạy trên máy (CQT cần OTP), hỏi OTP khi cần, lịch chạy với bước máy, an toàn trên máy, chạy trên máy công ty.
+
 - Tạo quy trình = **Dạy việc** (T-4): chọn/tạo nhân viên số trước → dạy quy trình → kích hoạt **bắt buộc gán chủ**; route `/teams/new` → `/workflows/new`.
 - **Phân quyền người ↔ nhân viên số**: `worker_members` (quản lý · người dùng · người duyệt) + giao theo bộ phận; kiểm lúc chạy (`POST /runs`, chat Cowork), lọc danh sách quy trình / nhãn ý định.
 - **BYOT** (Bring Your Own Token): mọi kỹ năng gọi hệ thống công ty chạy bằng **token / phiên của chính người giao việc**, quyền không vượt quyền sẵn có của họ trong hệ thống đó.
@@ -152,7 +155,8 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
-| 2026-10-17 | B chốt: Dạy việc + phân quyền người↔nhân viên số + BYOT cho phiên tiếp | xem commit này |
+| 2026-10-17 | 2 spec `v3-teach-byot` + `v3-device-execution` (theo outcome, song song) — chờ duyệt | xem commit này |
+| 2026-10-17 | B chốt: Dạy việc + phân quyền người↔nhân viên số + BYOT cho phiên tiếp | `467d481` |
 | 2026-10-17 | Full backend test so baseline: 0 đỏ mới, 8 đỏ cũ hết | `86af6b5` |
 | 2026-10-17 | Big-bang P-7/P-8: 17 màn hình v2 trên ui-v2, `/admin/users` 503→200, tri thức KB dẫn xuất, E2E toàn bộ | `63f4deb` |
 | 2026-10-17 | Big-bang P-2…P-6: bộ dịch v2 → pack, KB thật, recording, parity 3/3 PASS | `5765ab6` |

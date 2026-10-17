@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>v3-device-execution</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body><div class="wrap">
+<h1>Chạy việc trên máy người dùng — hệ thống cần OTP (CQT) và chỉ mở được từ máy</h1>
+<div class="sub">Spec slug <code>v3-device-execution</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-17 · Song song với <code>v3-teach-byot</code> · Gộp T-42, T-6, T-7, T-9, T-10, T-11, T-43</div>
+
+<h2>Changelog</h2>
+<section class="card"><table><tr><th>Date</th><th>Change</th></tr>
+<tr><td>2026-10-17</td><td>Bản đầu. B: máy thật không phải lo; làm theo outcome end-to-end, song song với <code>v3-teach-byot</code>. <span class="gate">CHỜ <code>approve spec v3-device-execution</code></span></td></tr></table></section>
+
+<h2>Context</h2>
+<section class="card"><ul>
+<li>Cổng thông tin cơ quan thuế (CQT) và một số portal nội bộ cần <b>đăng nhập có OTP</b> ⇒ không thể đăng nhập tự động trên server; phiên chỉ có trên máy người dùng.</li>
+<li>Hiện recording ghi và replay trên <b>trình duyệt server</b> (<code>agentos-worker-browser</code>); Cowork chưa có runtime cục bộ. Đã có schema <code>edge_devices</code>/<code>edge_jobs</code> (T-33), Edge Gateway Rust mới là khung (T-35), extension MV3 mới là khung.</li>
+<li>BYOT tự nhiên: cookie/phiên <b>không rời máy</b>, chỉ kết quả đi lên.</li></ul></section>
+
+<h2>Requirements — theo OUTCOME</h2>
+<section class="card"><table><tr><th>Outcome</th><th>Người dùng làm được gì</th><th>Chứng minh</th></tr>
+<tr><td><b>O-1 · Máy được liên kết</b></td><td>Cài Cowork → đăng nhập → bấm "Liên kết máy này" → máy hiện trong Portal (tên, trạng thái online), thu hồi được</td><td>E2E: liên kết, thấy online qua WSS, thu hồi ⇒ mất kết nối ≤ 5 s, job mới bị từ chối</td></tr>
+<tr><td><b>O-2 · Dạy thao tác trên trình duyệt của chính mình</b></td><td>Trong Cowork (hoặc khi dạy việc bằng chat): "ghi thao tác tải bảng kê từ CQT" → extension mở tab trong Chrome/Edge đang đăng nhập (người dùng tự nhập OTP) → ghi thao tác → recording lưu lên server làm kỹ năng của nhân viên số</td><td>E2E trên máy thật: ghi một lần tải báo cáo từ portal cần đăng nhập; recording xuất hiện trong Recording studio</td></tr>
+<tr><td><b>O-3 · Quy trình có bước chạy trên máy</b></td><td>Quy trình "Đối soát thuế" có bước "tải bảng kê CQT" chạy <b>trên máy người dùng</b>, các bước còn lại chạy server; kết quả cuối giống chạy tay</td><td>E2E: chạy từ Cowork ⇒ bước máy replay trong phiên người dùng ⇒ file lên S3 qua presigned ⇒ đối soát server ⇒ báo cáo</td></tr>
+<tr><td><b>O-4 · Cần OTP thì hỏi, không đoán</b></td><td>Phiên hết hạn ⇒ ca làm dừng ở <code>awaiting_login</code>, Cowork bật thông báo "cần đăng nhập CQT" → người dùng nhập OTP → ca làm chạy tiếp</td><td>E2E: xoá cookie giữa chừng ⇒ trạng thái chờ ⇒ đăng nhập ⇒ succeeded, không chạy lại các bước đã xong</td></tr>
+<tr><td><b>O-5 · Lịch chạy với bước máy</b></td><td>Lịch 7h sáng: máy online + phiên còn ⇒ chạy; máy tắt ⇒ "chờ khi tôi mở máy", mở máy là chạy</td><td>E2E: tắt Cowork khi tới giờ ⇒ chờ; mở ⇒ chạy và báo kết quả</td></tr>
+<tr><td><b>O-6 · An toàn trên máy</b></td><td>Chỉ thư mục được cấp mới đọc/ghi được; mỗi thao tác máy có audit; thu hồi máy huỷ mọi job đang chờ</td><td>test: đọc ngoài grant ⇒ từ chối; audit đủ; revoke ⇒ huỷ</td></tr>
+<tr><td><b>O-7 · Chạy được trên máy công ty</b></td><td>Cài và chạy trên Windows + macOS của công ty (AV/EDR, proxy, GPO) — gate T-42</td><td>báo cáo spike: cài, liên kết, replay 1 recording, WSS + presigned qua proxy</td></tr>
+</table></section>
+
+<h2>Design</h2>
+<section class="card">
+<div class="flow">
+<div class="fnode"><span class="t">Server: bước placement=device</span><span class="d">Temporal activity tạo edge_job</span></div><span class="farrow">→</span>
+<div class="fnode act"><span class="t">Edge Gateway (Rust)</span><span class="d">WSS, lease, outbox per-device</span></div><span class="farrow">→</span>
+<div class="fnode act"><span class="t">Cowork local runtime</span><span class="d">Rust, policy enforcer, grant thư mục</span></div><span class="farrow">→</span>
+<div class="fnode"><span class="t">Extension Chrome/Edge</span><span class="d">replay trong phiên người dùng</span></div><span class="farrow">→</span>
+<div class="fnode good"><span class="t">Kết quả</span><span class="d">presigned PUT S3 → signal edge_job_update</span></div></div>
+<ul>
+<li>Định tuyến job theo <b>người chạy</b>: job tới thiết bị của chính <code>run.initiator</code> (BYOT); không có thiết bị online ⇒ <code>awaiting_device</code>.</li>
+<li>Dùng lại: schema <code>edge_devices</code>/<code>edge_jobs</code> có sẵn, khung Edge Gateway + extension có sẵn, recording format hiện tại (replay cùng định dạng với server).</li>
+<li>Phiên/cookie không bao giờ gửi lên server; extension chỉ trả file + trạng thái.</li></ul></section>
+
+<h2>Tasks (lát dọc theo outcome)</h2>
+<section class="card"><table><tr><th>ID</th><th>Lát</th><th>TT</th></tr>
+<tr><td>DE-1</td><td>O-7 spike trên máy thật (song song với các lát dưới, chặn phát hành pilot không chặn dev)</td><td>⬜</td></tr>
+<tr><td>DE-2</td><td>O-1: <code>routes_devices.py</code> + Edge Gateway WSS + màn Thiết bị (Portal) + "Liên kết máy" (Cowork)</td><td>⬜</td></tr>
+<tr><td>DE-3</td><td>O-2: extension ghi thao tác + native messaging + lưu recording</td><td>⬜</td></tr>
+<tr><td>DE-4</td><td>O-3 + O-4: placement=device, dispatch, replay trong phiên người dùng, presigned, awaiting_login</td><td>⬜</td></tr>
+<tr><td>DE-5</td><td>O-5 + O-6: lịch chạy với bước máy, grant thư mục, audit, revoke</td><td>⬜</td></tr>
+<tr><td>DE-6</td><td>E2E toàn bộ trên máy thật + senior review + scan + tracker</td><td>⬜</td></tr></table></section>
+
+<h2>Verification</h2>
+<section class="card"><ul><li>Cột "Chứng minh" của từng outcome = exit gate, chạy trên máy thật + cụm kind qua ingress.</li><li>Không thoái lui các luồng server hiện có.</li></ul></section>
+
+<h2>Open Questions</h2>
+<section class="card"><table><tr><th>ID</th><th>Câu hỏi</th><th>Đang chạy theo</th></tr>
+<tr><td>OQ-1</td><td>Portal nào đi đầu cho bước máy (CQT, hoá đơn điện tử, ngân hàng)?</td><td>CQT (tải bảng kê) theo yêu cầu B</td></tr>
+<tr><td>OQ-2</td><td>Chế độ A (profile trình duyệt riêng) có cần trong lần này?</td><td>chỉ chế độ B (phiên đang dùng)</td></tr></table></section>
+
+<h2>References</h2>
+<section class="card"><ul><li>ADR-0059 (Cowork), ADR-0066 (Edge Gateway) · <code>docs/specs/v3-digital-workforce.html</code> T-42/T-6/T-7/T-9/T-10/T-11/T-43 · <code>docs/specs/v3-teach-byot.html</code></li></ul></section>
+<h2>Reviewer Log</h2><section class="card"><p class="muted">Chưa có lượt review.</p></section>
+</div></body></html>
