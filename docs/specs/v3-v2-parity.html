@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>v3-v2-parity — Big-bang: chuyển toàn bộ use case v2 sang mô hình nhân viên số v3</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body><div class="wrap">
+<h1>Big-bang v2 → v3: dạy lại toàn bộ use case v2 theo mô hình nhân viên số</h1>
+<div class="sub">Spec slug <code>v3-v2-parity</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-17 · Liên quan: <code>v3-digital-workforce</code> (T-41, T-3, T-4, T-24), ADR-0058, ADR-0069</div>
+
+<h2>Changelog</h2>
+<section class="card"><table><tr><th>Date</th><th>Change</th></tr>
+<tr><td>2026-10-17</td><td>Bản đầu. Quyết định B 2026-10-17: <b>big-bang</b>, làm lại quy trình theo mô hình nhân viên số thật một lần, không chuyển 1–1; v2 ít người dùng ⇒ bỏ v2, chuyển hẳn sang v3. <span class="gate">CHỜ <code>approve spec v3-v2-parity</code></span></td></tr></table></section>
+
+<h2>Context</h2>
+<section class="card">
+<p><b>Dữ liệu thật đã lấy về (chỉ đọc)</b> từ CI v2 (<code>fke-ci-finops-agent</code>, ns <code>ho-agentops</code>) — snapshot <code>~/.agentos/ci-snapshot/</code> (ngoài repo, bỏ dữ liệu bảng hội thoại/log), dựng thành <code>agentos-v2-ci</code> (pg17, <code>127.0.0.1:5440</code>). Báo cáo gap: <code>docs/project/v2-v3-gap.md</code>.</p>
+<table><tr><th>Thực thể v2</th><th>Số</th><th>Ghi chú đo được</th></tr>
+<tr><td>Workflow</td><td>74 (48 active · 26 archived)</td><td>FPTShop 61 · Long Châu 13. ~20 workflow <code>[TEST-…]</code> / bản trùng</td></tr>
+<tr><td>Agent</td><td>48</td><td><b>Mỗi bước workflow mang một persona riêng</b> — "Đối soát sổ phụ MB" 11 bước = 11 tên (An Bảo, An Nhi, An Trung…). 4 agent hệ thống, ~15 agent "cổng" chỉ là kết nối hệ thống (report.frt.vn, Inside, CQT…)</td></tr>
+<tr><td>Recording</td><td>43</td><td>0 mồ côi</td></tr>
+<tr><td>KB</td><td>279 văn bản · 3.934 chunk · 3.788 FAQ</td><td>không trùng collection khi gộp <code>frt</code>→<code>ho</code></td></tr>
+<tr><td>Ca làm</td><td>106 (41 workflow đã chạy)</td><td>gần nhất 2026-10-16</td></tr></table>
+<p><b>Vấn đề:</b> ETL hiện có (<code>services/runtime/etl_v2/plan_workforce.py</code>) chuyển <b>1 agent ⇒ 1 worker + 1 skill</b>, tức mang nguyên mô hình "mỗi bước một nhân viên" của v2 sang — sai ADR-0058 (persona ở tầng nhân viên số; kỹ năng không mang tên người). B chọn làm lại một lần cho đúng.</p>
+</section>
+
+<h2>Requirements</h2>
+<section class="card"><table><tr><th>ID</th><th>Yêu cầu</th><th>Đo bằng</th></tr>
+<tr><td>R-1</td><td><b>Mọi use case v2 thật</b> (danh sách §Design D-1, đã loại test/bản trùng theo quyết định B) có mặt trên v3 dưới dạng <b>quy trình do một nhân viên số sở hữu</b>; các bước là <b>kỹ năng không tên người</b>.</td><td>bảng đối chiếu: 100 % use case giữ ⇒ có workflow v3 published + worker chủ</td></tr>
+<tr><td>R-2</td><td>Nhân viên số được gộp theo <b>tenant × bộ phận × chức danh</b> (bảng gộp D-2 do B duyệt), mỗi nhân viên số một persona, làm nhiều quy trình.</td><td>số worker v3 = số dòng bảng D-2; 0 workflow không có chủ</td></tr>
+<tr><td>R-3</td><td>Agent "cổng" v2 (kết nối hệ thống) trở thành <b>kết nối / tool</b> trong registry (loại kỹ năng <code>fetch</code> + server/credential), không phải nhân viên số.</td><td>0 worker v3 có tên dạng hệ thống</td></tr>
+<tr><td>R-4</td><td>4 agent hệ thống v2 ⇒ <b>nhân viên số hệ thống</b> của nền tảng, không tạo kỹ năng.</td><td>ETL không còn dừng ở <code>skills</code></td></tr>
+<tr><td>R-5</td><td>Recording, KB (văn bản · chunk · FAQ · audience) và file gốc trên object store chuyển nguyên vẹn, đối soát số dòng + checksum.</td><td>báo cáo reconcile ok, 0 lệch</td></tr>
+<tr><td>R-6</td><td><b>Mỗi use case chạy được trên v3</b> với dữ liệu mẫu của ca làm gần nhất trên v2, kết quả khớp.</td><td><code>scripts/v2-parity-run.sh</code>: 1 dòng PASS/FAIL mỗi use case, mục tiêu 100 % PASS</td></tr>
+<tr><td>R-7</td><td>17 màn hình v2 còn thiếu có trên <code>ui-v2</code> (danh sách trong <code>v2-v3-gap.md</code> §2), dùng API v3.</td><td>Playwright mỗi màn ≥ 1 luồng chính, qua ingress</td></tr>
+<tr><td>R-8</td><td>Sửa hành vi v2 gãy trên v3: TD-0372…0375, <code>/admin/users</code> 503, các test kế thừa đỏ (phân nhóm theo tính năng).</td><td>full <code>pytest services</code> 0 đỏ ngoài danh sách B chấp nhận</td></tr>
+<tr><td>R-9</td><td>Không có code/hàm production mang tên use case (§3.2): chuyển đổi là <b>một bộ dịch generic</b> v2 → pack v3, use case chỉ tồn tại dưới dạng DATA (pack JSON).</td><td><code>grep</code> tên use case trong production = 0</td></tr>
+<tr><td>R-10</td><td>Cắt v2: sau khi R-1…R-8 xanh và B xác nhận, v2 CI chỉ-đọc rồi tắt.</td><td>checklist cutover ký</td></tr>
+</table></section>
+
+<h2>Design</h2>
+<section class="card">
+<h3>Luồng</h3>
+<div class="flow">
+<div class="fnode"><span class="t">Snapshot v2 CI</span><span class="d">pg_dump chỉ-đọc + object store</span></div><span class="farrow">→</span>
+<div class="fnode act"><span class="t">Bộ dịch v2 → pack</span><span class="d">generic, sinh pack JSON theo bảng gộp D-2</span></div><span class="farrow">→</span>
+<div class="fnode"><span class="t">B duyệt pack</span><span class="d">diff đọc được, sửa tay nếu cần</span></div><span class="farrow">→</span>
+<div class="fnode act"><span class="t">seed_worker_pack</span><span class="d">đường chuẩn có sẵn (Golden 2)</span></div><span class="farrow">→</span>
+<div class="fnode good"><span class="t">Chạy lại + đối chiếu</span><span class="d">v2-parity-run: PASS/FAIL mỗi use case</span></div></div>
+
+<h3>D-1 · Phân loại 48 agent v2 (luật, không per-case)</h3>
+<table><tr><th>Loại agent v2</th><th>Nhận biết</th><th>Thành gì ở v3</th></tr>
+<tr><td>Hệ thống</td><td><code>__governance__</code>, <code>workflow_runtime*</code>, <code>enterprise_orchestrator_default</code></td><td>nhân viên số hệ thống, không kỹ năng (R-4)</td></tr>
+<tr><td>Cổng / kết nối</td><td>archetype <code>fetch</code> + id dạng hệ thống (<code>report_frt_vn</code>, <code>inside_*</code>, <code>cong_*</code>, <code>automation_*_browser</code>)</td><td>kết nối trong tool registry + kỹ năng loại <code>fetch</code> dùng lại (R-3)</td></tr>
+<tr><td>Bước của quy trình</td><td>persona gắn vào node (<code>ai_generated</code> step có tên "An X")</td><td><b>kỹ năng</b> theo <code>skill_type</code> = archetype/op kind; tên người bị bỏ</td></tr>
+<tr><td>Duyệt người</td><td><code>human_approver</code>, <code>governance_*_v1</code></td><td>bước <code>approval</code> (barrier) + vai trò duyệt — không phải nhân viên số</td></tr></table>
+
+<h3>D-2 · Bảng gộp nhân viên số (ĐỀ XUẤT — B duyệt/sửa)</h3>
+<table><tr><th>Tenant</th><th>Bộ phận</th><th>Nhân viên số (persona)</th><th>Quy trình sở hữu (thật, đã loại test)</th></tr>
+<tr><td>FPTShop</td><td>Tài chính — đối soát</td><td>An Đối Soát</td><td>Đối soát sổ phụ MB · ĐS thanh toán online L4/L6 · Bank Reconciliation</td></tr>
+<tr><td>FPTShop</td><td>Tài chính — thuế</td><td>An Thuế</td><td>Finance Tax Reconciliation · (einvoice resubmit)</td></tr>
+<tr><td>FPTShop</td><td>Tài chính — phân tích</td><td>An Phân Tích</td><td>Usecase 1–7 (giá, tỷ giá, tồn kho, chất lượng dữ liệu, tải báo cáo)</td></tr>
+<tr><td>FPTShop</td><td>Nhân sự</td><td>An Công</td><td>Ghi nhận giờ công tăng ca · Sắp ca · Payroll anomaly · Performance review · Recruitment screening</td></tr>
+<tr><td>FPTShop</td><td>Nhân sự</td><td>An Phép</td><td>Xin nghỉ phép (đã có từ Golden 2)</td></tr>
+<tr><td>FPTShop</td><td>Pháp chế</td><td>An Pháp Chế</td><td>Contract review</td></tr>
+<tr><td>FPTShop</td><td>Vận hành / CSKH</td><td>An Vận Hành</td><td>Loss detection · Customer support tier-1 · KPI</td></tr>
+<tr><td>FPTShop</td><td>Marketing</td><td>An Nội Dung</td><td>Đăng bài · biên tập · lịch nội dung · đo tương tác</td></tr>
+<tr><td>Long Châu</td><td>Tài chính — đối soát</td><td>An Đối Soát LC</td><td>ĐS doanh thu giá vốn · tiền mặt BRV/BCQ · thuế · COD Xanh SM · ví điện tử</td></tr>
+<tr><td>Long Châu</td><td>Nhân sự / KD</td><td>An Ca LC</td><td>Sắp ca Sale Chat · Tính KPI B2B</td></tr></table>
+<p class="muted">Bước làm: bộ dịch gom workflow theo (tenant, domain/department) rồi tra bảng này — bảng là DATA (<code>services/runtime/workforce_seed/v2_mapping.json</code>), không phải code.</p>
+
+<h3>D-3 · Bộ dịch generic</h3>
+<ul>
+<li>Vị trí: <code>services/runtime/workforce_seed/v2_import/</code> (mới) — đọc DB v2 snapshot, xuất pack theo <b>đúng schema pack</b> mà <code>loader.seed_worker_pack</code> đang đọc (khuôn: <code>packs/hr-leave-request.json</code>).</li>
+<li>Step v2 <code>ai_generated</code> (kèm skill spec inline) ⇒ step v3 cùng op, không tên người; edges giữ nguyên; recording ⇒ <code>skill_recordings</code> của kỹ năng tương ứng.</li>
+<li>Fail-loud: step/op mà v3 không có ⇒ dừng kèm danh sách, không đoán (§0).</li>
+<li>Thay nhóm <code>workforce</code> của ETL hiện tại; nhóm <code>knowledge</code>, artifacts giữ ETL hiện có (đã reconcile được).</li>
+</ul>
+
+<h3>D-4 · Chạy lại để chứng minh (R-6)</h3>
+<p>Với mỗi use case có ca làm trên v2: lấy input của ca gần nhất (file từ object store), chạy workflow v3 qua ingress kind, so output (số dòng, cột, checksum báo cáo) với artifact của ca v2. Không có ca làm ⇒ chạy dry-run + golden schema.</p>
+
+<h3>Autonomous Decisions</h3>
+<ul><li>AD-1: workflow <code>[TEST-…]</code>, bản "Claude test", bản trùng tên ⇒ <b>không chuyển</b> (lưu danh sách trong báo cáo). B bác ⇒ chuyển dạng archived.</li>
+<li>AD-2: dữ liệu hội thoại/log (câu hỏi người dùng) <b>không chuyển</b> — PII, không cần cho chạy quy trình.</li>
+<li>AD-3: Context7 cho thư viện mới: không thêm thư viện mới (dùng psycopg, pack loader có sẵn).</li></ul>
+</section>
+
+<h2>Tasks</h2>
+<section class="card"><table><tr><th>ID</th><th>Việc</th><th>Phụ thuộc</th><th>Trạng thái</th></tr>
+<tr><td>P-1</td><td>Lấy object store v2 CI (file recording, văn bản KB gốc, artifact ca làm) về local, chỉ-đọc</td><td>—</td><td>⬜</td></tr>
+<tr><td>P-2</td><td><code>v2_mapping.json</code> (bảng D-2 sau khi B duyệt) + luật phân loại D-1</td><td>approve</td><td>⬜</td></tr>
+<tr><td>P-3</td><td>Bộ dịch generic v2 → pack + test (đỏ-khi-gỡ, fixture tổng hợp)</td><td>P-2</td><td>⬜</td></tr>
+<tr><td>P-4</td><td>Sinh pack cho toàn bộ use case, B duyệt pack</td><td>P-3</td><td>⬜</td></tr>
+<tr><td>P-5</td><td>ETL knowledge + artifacts vào v3 local, reconcile</td><td>P-1</td><td>⬜</td></tr>
+<tr><td>P-6</td><td><code>v2-parity-run.sh</code> + chạy lại mọi use case, sửa theo nhóm lỗi (§13.3)</td><td>P-4, P-5</td><td>⬜</td></tr>
+<tr><td>P-7</td><td>Sửa TD-0372…0375, <code>/admin/users</code> 503, test kế thừa đỏ</td><td>—</td><td>⬜</td></tr>
+<tr><td>P-8</td><td>17 màn hình v2 trên ui-v2 (chia lát theo nhóm: nhân viên số/tổ chức · duyệt/việc chờ/audit · builder/recording · templates · insights/value · settings · 7 admin)</td><td>P-4</td><td>⬜</td></tr>
+<tr><td>P-9</td><td>Senior review · scan · cập nhật tracker</td><td>P-6…P-8</td><td>⬜</td></tr>
+<tr><td>P-10</td><td>Cutover: v2 CI chỉ-đọc → tắt (cần B ký + DevOps)</td><td>P-9</td><td>⬜</td></tr></table></section>
+
+<h2>Verification</h2>
+<section class="card"><ul>
+<li><code>scripts/v2-parity-run.sh</code> exit 0 — 100 % use case giữ PASS qua ingress kind.</li>
+<li>ETL reconcile knowledge/artifacts: 0 lệch số dòng + checksum.</li>
+<li>Playwright mỗi màn P-8; full <code>pytest services</code> theo R-8.</li>
+<li><code>grep</code> tên use case trong production = 0; scan secret/PII CLEAN; snapshot không vào repo.</li></ul></section>
+
+<h2>Open Questions</h2>
+<section class="card"><table><tr><th>ID</th><th>Câu hỏi</th><th>Phương án đang chạy</th></tr>
+<tr><td>OQ-1</td><td>Bảng gộp D-2: tên persona, ranh giới bộ phận đúng chưa?</td><td>như bảng đề xuất</td></tr>
+<tr><td>OQ-2</td><td>Bỏ hẳn ~20 workflow test/trùng (AD-1)?</td><td>bỏ, giữ danh sách</td></tr>
+<tr><td>OQ-3</td><td>Cutover: v2 CI tắt ngay sau khi parity xanh, hay giữ chỉ-đọc 30 ngày?</td><td>chỉ-đọc 30 ngày</td></tr>
+<tr><td>OQ-4</td><td>v3 lên cluster CI/prod nào, ai ở DevOps phụ trách?</td><td>chạy kind local tới khi có</td></tr></table></section>
+
+<h2>References</h2>
+<section class="card"><ul><li><code>docs/project/v2-v3-gap.md</code> · <code>docs/runbook/etl-v2-to-v3.md</code> · ADR-0058 · <code>docs/conventions/digital-workforce-glossary.md</code> · <code>services/runtime/workforce_seed/</code></li></ul></section>
+
+<h2>Reviewer Log</h2>
+<section class="card"><p class="muted">Chưa có lượt review.</p></section>
+</div></body></html>

@@ -40,6 +40,7 @@ tr.blocked{background:color-mix(in srgb,var(--blocked) 7%,transparent)}
 </tbody></table></div>
 <h2>2. Đang làm / Việc tiếp theo</h2>
 <div class="tw"><table><thead><tr><th>Ưu tiên</th><th>Việc</th><th>Trạng thái</th><th>Ghi chú</th></tr></thead><tbody>
+<tr class=""><td>0</td><td><strong>Big-bang v2 → v3</strong> (spec <code>v3-v2-parity</code>) — dạy lại toàn bộ use case v2 theo mô hình nhân viên số, bỏ v2</td><td>⏳ chờ <code>approve spec v3-v2-parity</code></td><td>quyết định B 2026-10-17</td></tr>
 <tr class="todo"><td>1</td><td>Mở MR <code>feat/v3-golden2-leave-cowork</code> → <code>ci</code></td><td>⬜</td><td>branch đã push; cần senior review độc lập (sub-agent lỗi khi chạy)</td></tr>
 <tr class="todo"><td>2</td><td>Hộp &quot;Phiếu chờ duyệt&quot; chỉ hiện cho người có quyền duyệt</td><td>⬜</td><td>hiện người xin vẫn thấy nút Duyệt (bị chặn 403 + lời giải thích)</td></tr>
 <tr class="todo"><td>3</td><td>TD-0471 — 33 test vitest ui-v2 đỏ sẵn</td><td>⬜</td><td><code>apiAuth.test.ts</code>, <code>authToken.test.ts</code> theo hợp đồng auth cũ</td></tr>
@@ -139,7 +140,8 @@ tr.blocked{background:color-mix(in srgb,var(--blocked) 7%,transparent)}
 </tbody></table></div>
 <h2>6. Nhật ký (mới nhất ở trên)</h2>
 <div class="tw"><table><thead><tr><th>Ngày</th><th>Việc</th><th>Commit / bằng chứng</th></tr></thead><tbody>
-<tr class=""><td>2026-10-17</td><td>Lấy snapshot dữ liệu v2 từ CI về local + ETL rehearsal (dừng ở 4 agent hệ thống — chờ quyết định)</td><td>xem commit này</td></tr>
+<tr class=""><td>2026-10-17</td><td>Spec <code>v3-v2-parity</code> (big-bang, bỏ v2) — chờ duyệt</td><td>xem commit này</td></tr>
+<tr class=""><td>2026-10-17</td><td>Lấy snapshot dữ liệu v2 từ CI về local + ETL rehearsal (dừng ở 4 agent hệ thống — chờ quyết định)</td><td><code>8358ae4</code></td></tr>
 <tr class=""><td>2026-10-17</td><td>Báo cáo gap v2 → v3 (<code>v2-v3-gap.md</code>)</td><td><code>f651a3e</code></td></tr>
 <tr class=""><td>2026-10-17</td><td>Cowork 0.1.8 — hết popup keychain liên tục (cache refresh token + ký chứng chỉ cố định)</td><td><code>837fd2d</code></td></tr>
 <tr class=""><td>2026-10-17</td><td>Bảng theo dõi có bản HTML (<code>tracker.html</code>, sinh từ .md)</td><td><code>759b4ca</code></td></tr>

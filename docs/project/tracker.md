@@ -34,6 +34,7 @@
 
 | Ưu tiên | Việc | Trạng thái | Ghi chú |
 |---|---|---|---|
+| 0 | **Big-bang v2 → v3** (spec `v3-v2-parity`) — dạy lại toàn bộ use case v2 theo mô hình nhân viên số, bỏ v2 | ⏳ chờ `approve spec v3-v2-parity` | quyết định B 2026-10-17 |
 | 1 | Mở MR `feat/v3-golden2-leave-cowork` → `ci` | ⬜ | branch đã push; cần senior review độc lập (sub-agent lỗi khi chạy) |
 | 2 | Hộp "Phiếu chờ duyệt" chỉ hiện cho người có quyền duyệt | ⬜ | hiện người xin vẫn thấy nút Duyệt (bị chặn 403 + lời giải thích) |
 | 3 | TD-0471 — 33 test vitest ui-v2 đỏ sẵn | ⬜ | `apiAuth.test.ts`, `authToken.test.ts` theo hợp đồng auth cũ |
@@ -146,7 +147,8 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
-| 2026-10-17 | Lấy snapshot dữ liệu v2 từ CI về local + ETL rehearsal (dừng ở 4 agent hệ thống — chờ quyết định) | xem commit này |
+| 2026-10-17 | Spec `v3-v2-parity` (big-bang, bỏ v2) — chờ duyệt | xem commit này |
+| 2026-10-17 | Lấy snapshot dữ liệu v2 từ CI về local + ETL rehearsal (dừng ở 4 agent hệ thống — chờ quyết định) | `8358ae4` |
 | 2026-10-17 | Báo cáo gap v2 → v3 (`v2-v3-gap.md`) | `f651a3e` |
 | 2026-10-17 | Cowork 0.1.8 — hết popup keychain liên tục (cache refresh token + ký chứng chỉ cố định) | `837fd2d` |
 | 2026-10-17 | Bảng theo dõi có bản HTML (`tracker.html`, sinh từ .md) | `759b4ca` |
