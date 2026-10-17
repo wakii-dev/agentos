@@ -254,10 +254,17 @@ EOF
 # ─── build ────────────────────────────────────────────────────────────────────
 
 build_app() {
-  say "Building RAI Cowork (release, ad-hoc signed)"
-  # `-` is the documented ad-hoc pseudo-identity; Apple Silicon requires some
-  # signature for an app to launch. Override by exporting a real identity.
+  # Prefer the stable local identity "RAI Cowork Local Signing" (self-signed,
+  # created once in the login keychain). Ad-hoc (`-`) gives every build a new
+  # cdhash, and macOS keychain ACLs trust the designated requirement — so with
+  # ad-hoc each update re-asked for the keychain password. A fixed certificate
+  # keeps "Always Allow" valid across updates. Falls back to `-` when absent.
+  if [ -z "${APPLE_SIGNING_IDENTITY:-}" ] && \
+     security find-identity -p codesigning 2>/dev/null | grep -q '"RAI Cowork Local Signing"'; then
+    APPLE_SIGNING_IDENTITY="RAI Cowork Local Signing"
+  fi
   export APPLE_SIGNING_IDENTITY="${APPLE_SIGNING_IDENTITY:--}"
+  say "Building RAI Cowork (release, signed with: $APPLE_SIGNING_IDENTITY)"
   [ -d "$APP_DIR/node_modules" ] || (cd "$APP_DIR" && npm install --no-audit --no-fund)
   (cd "$APP_DIR" && npx tauri build)
 }

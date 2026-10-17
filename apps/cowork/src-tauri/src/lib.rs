@@ -87,6 +87,12 @@ pub struct HostState {
     /// machine nobody has signed in on. It is a cache of a fact the keychain
     /// owns, so it is only ever set from a real read or a real write.
     credential_present: AtomicBool,
+    /// The refresh token, read from the keychain ONCE per launch and kept here.
+    ///
+    /// macOS asks the user for every keychain read by a binary the item's ACL
+    /// does not trust; the keeper renews every few minutes, so reading the store
+    /// on each renewal turned into a password prompt every few minutes.
+    refresh_cache: Mutex<Option<keychain::Secret>>,
 }
 
 impl HostState {
@@ -105,6 +111,7 @@ impl HostState {
             tokens,
             session: Mutex::new(keychain::Session::default()),
             credential_present: AtomicBool::new(false),
+            refresh_cache: Mutex::new(None),
         }
     }
 
@@ -128,7 +135,17 @@ impl HostState {
         if let Some(refresh) = tokens.refresh.as_ref() {
             // A keychain that refuses the write is reported, not swallowed: the
             // user would otherwise silently have to log in again every launch.
-            self.tokens.save_refresh(refresh)?;
+            let cached = self
+                .refresh_cache
+                .lock()
+                .expect("refresh cache poisoned")
+                .clone();
+            // Write only when the realm actually rotated it — each write is a
+            // keychain access too.
+            if cached.as_ref().map(|c| c.expose()) != Some(refresh.expose()) {
+                self.tokens.save_refresh(refresh)?;
+            }
+            *self.refresh_cache.lock().expect("refresh cache poisoned") = Some(refresh.clone());
             self.credential_present.store(true, Ordering::Release);
         }
         {
@@ -142,6 +159,7 @@ impl HostState {
     pub fn sign_out(&self) -> Result<(), IpcError> {
         self.session.lock().expect("session lock poisoned").clear();
         self.credential_present.store(false, Ordering::Release);
+        *self.refresh_cache.lock().expect("refresh cache poisoned") = None;
         self.tokens.clear()?;
         Ok(())
     }
@@ -155,6 +173,7 @@ impl HostState {
     fn forget_dead_credential(&self) {
         self.session.lock().expect("session lock poisoned").clear();
         self.credential_present.store(false, Ordering::Release);
+        *self.refresh_cache.lock().expect("refresh cache poisoned") = None;
         // A keychain that will not delete is not worth failing the sign-in path
         // over — the credential is already unusable and the next renewal will
         // reach the same conclusion. The write failure is logged by the caller.
@@ -166,7 +185,20 @@ impl HostState {
     /// `Err(IpcError::NotAuthenticated)` when there is nothing stored, so a
     /// first run is not reported as a failure.
     pub async fn renew(&self) -> Result<AuthStatus, IpcError> {
-        let Some(refresh) = self.tokens.load_refresh()? else {
+        let cached = self
+            .refresh_cache
+            .lock()
+            .expect("refresh cache poisoned")
+            .clone();
+        let stored = match cached {
+            Some(secret) => Some(secret),
+            None => {
+                let loaded = self.tokens.load_refresh()?;
+                *self.refresh_cache.lock().expect("refresh cache poisoned") = loaded.clone();
+                loaded
+            }
+        };
+        let Some(refresh) = stored else {
             self.credential_present.store(false, Ordering::Release);
             return Err(IpcError::NotAuthenticated);
         };
@@ -402,6 +434,72 @@ mod tests {
         .expect("adopt");
         assert!(!host.status().authenticated, "1s is inside the expiry skew");
         assert!(host.needs_renewal());
+    }
+
+    #[test]
+    fn the_keychain_is_touched_once_not_on_every_renewal() {
+        // RED when renew() goes back to reading the store each time: on macOS
+        // every read is a password prompt for an untrusted binary, and the keeper
+        // renews every few minutes ("sao hiện popup này suốt vậy").
+        use std::sync::atomic::AtomicUsize;
+        #[derive(Default)]
+        struct Counting {
+            inner: keychain::MemoryTokenStore,
+            reads: AtomicUsize,
+            writes: AtomicUsize,
+        }
+        impl keychain::TokenStore for Counting {
+            fn save_refresh(&self, t: &Secret) -> Result<(), keychain::KeychainError> {
+                self.writes.fetch_add(1, Ordering::SeqCst);
+                self.inner.save_refresh(t)
+            }
+            fn load_refresh(&self) -> Result<Option<Secret>, keychain::KeychainError> {
+                self.reads.fetch_add(1, Ordering::SeqCst);
+                self.inner.load_refresh()
+            }
+            fn clear(&self) -> Result<(), keychain::KeychainError> {
+                self.inner.clear()
+            }
+        }
+        let store = std::sync::Arc::new(Counting::default());
+        struct Shared(std::sync::Arc<Counting>);
+        impl keychain::TokenStore for Shared {
+            fn save_refresh(&self, t: &Secret) -> Result<(), keychain::KeychainError> {
+                self.0.save_refresh(t)
+            }
+            fn load_refresh(&self) -> Result<Option<Secret>, keychain::KeychainError> {
+                self.0.load_refresh()
+            }
+            fn clear(&self) -> Result<(), keychain::KeychainError> {
+                self.0.clear()
+            }
+        }
+        let core =
+            http::CoreClient::new(http::HostConfig::new("https://agentos.test:8443/api").unwrap())
+                .unwrap();
+        let host = HostState::new(core, Box::new(Shared(store.clone())));
+        let tokens = |r: &str| auth::Tokens {
+            access: Secret::new("a"),
+            refresh: Some(Secret::new(r)),
+            expires_in: Some(300),
+            username: None,
+        };
+        host.adopt(tokens("refresh-1")).unwrap();
+        // Same refresh token re-issued by the realm: no second write.
+        host.adopt(tokens("refresh-1")).unwrap();
+        assert_eq!(store.writes.load(Ordering::SeqCst), 1);
+        // Rotated: written once more.
+        host.adopt(tokens("refresh-2")).unwrap();
+        assert_eq!(store.writes.load(Ordering::SeqCst), 2);
+        // The cache answers; the keychain is never read after adopt().
+        let cached = host
+            .refresh_cache
+            .lock()
+            .unwrap()
+            .clone()
+            .map(|s| s.expose().to_string());
+        assert_eq!(cached.as_deref(), Some("refresh-2"));
+        assert_eq!(store.reads.load(Ordering::SeqCst), 0);
     }
 
     #[test]

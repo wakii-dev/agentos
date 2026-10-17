@@ -26,7 +26,7 @@
 | Nợ / bug (TECHDEBT) | **471** dòng · Open **~250** (P1 **25**) · In-progress 8 · Deferred 18 · Done ~160 |
 | Open Questions chờ B | **8** đang mở (OQ-39 … OQ-46) |
 | Golden 2 (nghỉ phép E2E) | ✅ `golden2-leave.sh` 51/51 · host E2E Cowork ALL PASS · Playwright 6/6 |
-| App RAI Cowork | bản **0.1.7** trên feed + cài `/Applications` |
+| App RAI Cowork | bản **0.1.8** trên feed + cài `/Applications` (ký bằng chứng chỉ local cố định) |
 
 ## 2. Đang làm / Việc tiếp theo
 
@@ -144,7 +144,8 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
-| 2026-10-17 | Bảng theo dõi có bản HTML (`tracker.html`, sinh từ .md) | xem commit này |
+| 2026-10-17 | Cowork 0.1.8 — hết popup keychain liên tục (cache refresh token + ký chứng chỉ cố định) | xem commit này |
+| 2026-10-17 | Bảng theo dõi có bản HTML (`tracker.html`, sinh từ .md) | `759b4ca` |
 | 2026-10-17 | Sơ đồ kiến trúc v3 tô màu theo trạng thái (`architecture-status.html`) | `73e8ed6` |
 | 2026-10-17 | Tạo bảng theo dõi dự án này | `49a3096` |
 | 2026-10-17 | Cowork 0.1.7 — icon chỉ còn logo tròn RAI | `6da01c0` |
