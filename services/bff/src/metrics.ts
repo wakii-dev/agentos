@@ -30,26 +30,43 @@ export const METRIC_PREFIX = 'agentos_bff_';
 export const UNMATCHED_ROUTE = '__unmatched__';
 
 type HttpLabel = 'method' | 'route' | 'status_code';
+type CoreLabel = 'method' | 'status_class';
+type SessionLabel = 'event';
+type RejectionLabel = 'reason';
 
 /** Buckets (giây) cho latency HTTP nội bộ — đủ mịn ở dải 5ms..10s. */
 const DURATION_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
+
+/** Vòng đời phiên — nhãn cố định, không nhận giá trị từ request. */
+export type SessionEvent = 'login' | 'logout' | 'expired' | 'invalid' | 'store_error';
 
 export interface BffMetrics {
   readonly registry: Registry;
   /** Đếm request tới chính BFF, theo route đã khớp. */
   readonly httpRequestsTotal: Counter<HttpLabel>;
-  /** Latency của chính BFF (không phải latency của core — đó là T-36). */
+  /** Latency của chính BFF (không phải latency của core — xem coreLatencySeconds). */
   readonly httpRequestDurationSeconds: Histogram<HttpLabel>;
+  /** Đếm lượt BFF gọi core, theo nhóm status (`error` = không gọi được). */
+  readonly coreRequestsTotal: Counter<CoreLabel>;
+  /** Latency của biên BFF↔core. */
+  readonly coreLatencySeconds: Histogram<'method'>;
+  /** Vòng đời phiên: đăng nhập / đăng xuất / hết hạn / không hợp lệ. */
+  readonly sessionTotal: Counter<SessionLabel>;
+  /**
+   * Request bị từ chối ở cổng auth/CSRF, theo lý do. Đây là series để cảnh
+   * báo: `csrf_token_mismatch` tăng vọt nghĩa là đang bị thử CSRF (hoặc FE
+   * vừa deploy sai) — cả hai đều cần biết ngay.
+   */
+  readonly authRejectionsTotal: Counter<RejectionLabel>;
 }
 
 /**
  * Tạo registry + các series của một instance BFF.
  *
- * Series của biên BFF↔core (`agentos_bff_requests_total{screen,status}`,
- * `agentos_bff_core_latency_seconds{endpoint}`,
- * `agentos_bff_session_total{event}` — SDD ch.11.6) **chưa** khai ở đây:
- * chúng thuộc T-36, nơi có screen/session thật. Khai sớm sẽ chốt label trước
- * khi biết hình, và một series luôn bằng 0 thì tệ hơn là không có.
+ * Nhãn của biên BFF↔core cố ý **không** mang path: path do client gửi, nên
+ * dùng nó làm label value là mở đường cho nổ cardinality (SDD ch.11.6 ghi
+ * `{endpoint}`; ở đây là `{method,status_class}` — cùng mục đích, có chặn
+ * trên số series. Ghi trong handoff là một Autonomous Decision).
  */
 export function createMetrics(): BffMetrics {
   const registry = new Registry();
@@ -71,5 +88,42 @@ export function createMetrics(): BffMetrics {
     registers: [registry],
   });
 
-  return { registry, httpRequestsTotal, httpRequestDurationSeconds };
+  const coreRequestsTotal = new Counter<CoreLabel>({
+    name: `${METRIC_PREFIX}core_requests_total`,
+    help: 'Số lượt BFF gọi core API, theo nhóm status (2xx/3xx/4xx/5xx/error).',
+    labelNames: ['method', 'status_class'],
+    registers: [registry],
+  });
+
+  const coreLatencySeconds = new Histogram<'method'>({
+    name: `${METRIC_PREFIX}core_latency_seconds`,
+    help: 'Thời gian một lượt gọi core API, tính bằng giây.',
+    labelNames: ['method'],
+    buckets: DURATION_BUCKETS,
+    registers: [registry],
+  });
+
+  const sessionTotal = new Counter<SessionLabel>({
+    name: `${METRIC_PREFIX}session_total`,
+    help: 'Sự kiện vòng đời phiên web (login/logout/expired/invalid/store_error).',
+    labelNames: ['event'],
+    registers: [registry],
+  });
+
+  const authRejectionsTotal = new Counter<RejectionLabel>({
+    name: `${METRIC_PREFIX}auth_rejections_total`,
+    help: 'Request bị cổng auth/CSRF từ chối, theo lý do.',
+    labelNames: ['reason'],
+    registers: [registry],
+  });
+
+  return {
+    registry,
+    httpRequestsTotal,
+    httpRequestDurationSeconds,
+    coreRequestsTotal,
+    coreLatencySeconds,
+    sessionTotal,
+    authRejectionsTotal,
+  };
 }

@@ -20,6 +20,8 @@ pub struct AgentosContracts {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub bff_frame: ::std::option::Option<BffFrame>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub chat_card: ::std::option::Option<ChatCard>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub edge_frame: ::std::option::Option<EdgeFrame>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub edge_job: ::std::option::Option<EdgeJob>,
@@ -152,6 +154,824 @@ impl<'de> ::serde::Deserialize<'de> for BffFrameRunId {
             .map_err(|e: self::error::ConversionError| {
                 <D::Error as ::serde::de::Error>::custom(e.to_string())
             })
+    }
+}
+#[doc = "A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(tag = "card", deny_unknown_fields)]
+pub enum ChatCard {
+    #[serde(rename = "thinking")]
+    Thinking { text: ::std::string::String },
+    #[serde(rename = "citation")]
+    Citation {
+        doc_id: ::std::string::String,
+        section: ::std::string::String,
+        title: ::std::string::String,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        url: ::std::option::Option<::std::string::String>,
+    },
+    #[serde(rename = "clarify")]
+    Clarify {
+        allow_free_text: bool,
+        options: ::std::vec::Vec<ChatCardOptionsItem>,
+        question: ::std::string::String,
+        reason: ChatCardReason,
+        turn_id: ::std::string::String,
+    },
+    #[serde(rename = "next_steps")]
+    NextSteps {
+        options: ::std::vec::Vec<ChatCardOptionsItem>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        turn_id: ::std::option::Option<::std::string::String>,
+    },
+    #[serde(rename = "form")]
+    Form {
+        advanced: ::std::vec::Vec<ChatCardAdvancedItem>,
+        fields: ::std::vec::Vec<ChatCardFieldsItem>,
+        form_id: ::std::string::String,
+        plan_hash: ::std::string::String,
+        submit_label: ::std::string::String,
+        title: ::std::string::String,
+        turn_id: ::std::string::String,
+    },
+    #[serde(rename = "confirm")]
+    Confirm {
+        cancel_label: ::std::string::String,
+        confirm_label: ::std::string::String,
+        delegation_level: ChatCardDelegationLevel,
+        effects: ChatCardEffects,
+        plan_hash: ::std::string::String,
+        rows: ::std::vec::Vec<ChatCardRowsItem>,
+        title: ::std::string::String,
+        turn_id: ::std::string::String,
+    },
+    #[serde(rename = "run_status")]
+    RunStatus {
+        artifacts: ::std::vec::Vec<::std::string::String>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        degraded_reason: ::std::option::Option<::std::string::String>,
+        phase: ChatCardPhase,
+        run_id: ::std::string::String,
+        status_text: ::std::string::String,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        step_id: ::std::option::Option<::std::string::String>,
+        step_index: u64,
+        steps_total: u64,
+        workflow_id: ::std::string::String,
+    },
+    #[serde(rename = "approval")]
+    Approval {
+        approval_id: ::std::string::String,
+        approver_display: ::std::string::String,
+        approver_role: ::std::string::String,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        comment: ::std::option::Option<::std::string::String>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        decided_at: ::std::option::Option<::std::string::String>,
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        decided_by: ::std::option::Option<::std::string::String>,
+        manager_source: ChatCardManagerSource,
+        requested_at: ::std::string::String,
+        run_id: ::std::string::String,
+        state: ChatCardState,
+    },
+    #[serde(rename = "held")]
+    Held {
+        reason: ChatCardReason,
+        text: ::std::string::String,
+    },
+}
+#[doc = "`ChatCardAdvancedItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardAdvancedItem {
+    pub label: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub max: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_length: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub min: ::std::option::Option<i64>,
+    pub name: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub note: ::std::option::Option<::std::string::String>,
+    pub required: bool,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub source: ::std::option::Option<ChatCardAdvancedItemSource>,
+    #[serde(rename = "type")]
+    pub type_: ChatCardAdvancedItemType,
+    pub value: ChatCardAdvancedItemValue,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub values: ::std::vec::Vec<::std::string::String>,
+}
+#[doc = "`ChatCardAdvancedItemSource`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardAdvancedItemSource {
+    #[serde(rename = "derived")]
+    Derived,
+    #[serde(rename = "user")]
+    User,
+    #[serde(rename = "default")]
+    Default,
+}
+impl ::std::fmt::Display for ChatCardAdvancedItemSource {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Derived => f.write_str("derived"),
+            Self::User => f.write_str("user"),
+            Self::Default => f.write_str("default"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardAdvancedItemSource {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "derived" => Ok(Self::Derived),
+            "user" => Ok(Self::User),
+            "default" => Ok(Self::Default),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardAdvancedItemSource {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardAdvancedItemSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardAdvancedItemType`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardAdvancedItemType {
+    #[serde(rename = "text")]
+    Text,
+    #[serde(rename = "integer")]
+    Integer,
+    #[serde(rename = "date")]
+    Date,
+    #[serde(rename = "enum")]
+    Enum,
+    #[serde(rename = "boolean")]
+    Boolean,
+}
+impl ::std::fmt::Display for ChatCardAdvancedItemType {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Text => f.write_str("text"),
+            Self::Integer => f.write_str("integer"),
+            Self::Date => f.write_str("date"),
+            Self::Enum => f.write_str("enum"),
+            Self::Boolean => f.write_str("boolean"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardAdvancedItemType {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "text" => Ok(Self::Text),
+            "integer" => Ok(Self::Integer),
+            "date" => Ok(Self::Date),
+            "enum" => Ok(Self::Enum),
+            "boolean" => Ok(Self::Boolean),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardAdvancedItemType {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardAdvancedItemType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardAdvancedItemValue`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum ChatCardAdvancedItemValue {
+    Null,
+    Boolean(bool),
+    Integer(i64),
+    String(::std::string::String),
+}
+impl ::std::convert::From<bool> for ChatCardAdvancedItemValue {
+    fn from(value: bool) -> Self {
+        Self::Boolean(value)
+    }
+}
+impl ::std::convert::From<i64> for ChatCardAdvancedItemValue {
+    fn from(value: i64) -> Self {
+        Self::Integer(value)
+    }
+}
+#[doc = "`ChatCardDelegationLevel`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ChatCardDelegationLevel(::std::string::String);
+impl ::std::ops::Deref for ChatCardDelegationLevel {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ChatCardDelegationLevel> for ::std::string::String {
+    fn from(value: ChatCardDelegationLevel) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ChatCardDelegationLevel {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^L[0-5]$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^L[0-5]$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardDelegationLevel {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardDelegationLevel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ChatCardDelegationLevel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ChatCardEffects`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardEffects {
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "write")]
+    Write,
+    #[serde(rename = "irreversible_external")]
+    IrreversibleExternal,
+}
+impl ::std::fmt::Display for ChatCardEffects {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Read => f.write_str("read"),
+            Self::Write => f.write_str("write"),
+            Self::IrreversibleExternal => f.write_str("irreversible_external"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardEffects {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "read" => Ok(Self::Read),
+            "write" => Ok(Self::Write),
+            "irreversible_external" => Ok(Self::IrreversibleExternal),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardEffects {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardEffects {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardFieldsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardFieldsItem {
+    pub label: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub max: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_length: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub min: ::std::option::Option<i64>,
+    pub name: ::std::string::String,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub note: ::std::option::Option<::std::string::String>,
+    pub required: bool,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub source: ::std::option::Option<ChatCardFieldsItemSource>,
+    #[serde(rename = "type")]
+    pub type_: ChatCardFieldsItemType,
+    pub value: ChatCardFieldsItemValue,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub values: ::std::vec::Vec<::std::string::String>,
+}
+#[doc = "`ChatCardFieldsItemSource`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardFieldsItemSource {
+    #[serde(rename = "derived")]
+    Derived,
+    #[serde(rename = "user")]
+    User,
+    #[serde(rename = "default")]
+    Default,
+}
+impl ::std::fmt::Display for ChatCardFieldsItemSource {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Derived => f.write_str("derived"),
+            Self::User => f.write_str("user"),
+            Self::Default => f.write_str("default"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardFieldsItemSource {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "derived" => Ok(Self::Derived),
+            "user" => Ok(Self::User),
+            "default" => Ok(Self::Default),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardFieldsItemSource {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardFieldsItemSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardFieldsItemType`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardFieldsItemType {
+    #[serde(rename = "text")]
+    Text,
+    #[serde(rename = "integer")]
+    Integer,
+    #[serde(rename = "date")]
+    Date,
+    #[serde(rename = "enum")]
+    Enum,
+    #[serde(rename = "boolean")]
+    Boolean,
+}
+impl ::std::fmt::Display for ChatCardFieldsItemType {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Text => f.write_str("text"),
+            Self::Integer => f.write_str("integer"),
+            Self::Date => f.write_str("date"),
+            Self::Enum => f.write_str("enum"),
+            Self::Boolean => f.write_str("boolean"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardFieldsItemType {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "text" => Ok(Self::Text),
+            "integer" => Ok(Self::Integer),
+            "date" => Ok(Self::Date),
+            "enum" => Ok(Self::Enum),
+            "boolean" => Ok(Self::Boolean),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardFieldsItemType {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardFieldsItemType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardFieldsItemValue`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum ChatCardFieldsItemValue {
+    Null,
+    Boolean(bool),
+    Integer(i64),
+    String(::std::string::String),
+}
+impl ::std::convert::From<bool> for ChatCardFieldsItemValue {
+    fn from(value: bool) -> Self {
+        Self::Boolean(value)
+    }
+}
+impl ::std::convert::From<i64> for ChatCardFieldsItemValue {
+    fn from(value: i64) -> Self {
+        Self::Integer(value)
+    }
+}
+#[doc = "`ChatCardManagerSource`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardManagerSource {
+    #[serde(rename = "keycloak")]
+    Keycloak,
+    #[serde(rename = "hrm")]
+    Hrm,
+    #[serde(rename = "user_override")]
+    UserOverride,
+}
+impl ::std::fmt::Display for ChatCardManagerSource {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Keycloak => f.write_str("keycloak"),
+            Self::Hrm => f.write_str("hrm"),
+            Self::UserOverride => f.write_str("user_override"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardManagerSource {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "keycloak" => Ok(Self::Keycloak),
+            "hrm" => Ok(Self::Hrm),
+            "user_override" => Ok(Self::UserOverride),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardManagerSource {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardManagerSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardOptionsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardOptionsItem {
+    pub label: ::std::string::String,
+    pub p: f64,
+    pub title: ::std::string::String,
+}
+#[doc = "`ChatCardOptionsItemKind`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardOptionsItemKind {
+    #[serde(rename = "chip")]
+    Chip,
+    #[serde(rename = "link")]
+    Link,
+}
+impl ::std::fmt::Display for ChatCardOptionsItemKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Chip => f.write_str("chip"),
+            Self::Link => f.write_str("link"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardOptionsItemKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "chip" => Ok(Self::Chip),
+            "link" => Ok(Self::Link),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardOptionsItemKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardOptionsItemKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardPhase`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardPhase {
+    #[serde(rename = "pending")]
+    Pending,
+    #[serde(rename = "running")]
+    Running,
+    #[serde(rename = "awaiting_approval")]
+    AwaitingApproval,
+    #[serde(rename = "degraded")]
+    Degraded,
+    #[serde(rename = "succeeded")]
+    Succeeded,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "cancelled")]
+    Cancelled,
+}
+impl ::std::fmt::Display for ChatCardPhase {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Pending => f.write_str("pending"),
+            Self::Running => f.write_str("running"),
+            Self::AwaitingApproval => f.write_str("awaiting_approval"),
+            Self::Degraded => f.write_str("degraded"),
+            Self::Succeeded => f.write_str("succeeded"),
+            Self::Failed => f.write_str("failed"),
+            Self::Cancelled => f.write_str("cancelled"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardPhase {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "pending" => Ok(Self::Pending),
+            "running" => Ok(Self::Running),
+            "awaiting_approval" => Ok(Self::AwaitingApproval),
+            "degraded" => Ok(Self::Degraded),
+            "succeeded" => Ok(Self::Succeeded),
+            "failed" => Ok(Self::Failed),
+            "cancelled" => Ok(Self::Cancelled),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardPhase {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardPhase {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardReason`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardReason {
+    #[serde(rename = "ambiguous")]
+    Ambiguous,
+    #[serde(rename = "low_confidence")]
+    LowConfidence,
+    #[serde(rename = "missing_params")]
+    MissingParams,
+    #[serde(rename = "tier_unavailable")]
+    TierUnavailable,
+}
+impl ::std::fmt::Display for ChatCardReason {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Ambiguous => f.write_str("ambiguous"),
+            Self::LowConfidence => f.write_str("low_confidence"),
+            Self::MissingParams => f.write_str("missing_params"),
+            Self::TierUnavailable => f.write_str("tier_unavailable"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardReason {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "ambiguous" => Ok(Self::Ambiguous),
+            "low_confidence" => Ok(Self::LowConfidence),
+            "missing_params" => Ok(Self::MissingParams),
+            "tier_unavailable" => Ok(Self::TierUnavailable),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardReason {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardReason {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardRowsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardRowsItem {
+    pub label: ::std::string::String,
+    pub value: ::std::string::String,
+}
+#[doc = "`ChatCardState`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardState {
+    #[serde(rename = "pending")]
+    Pending,
+    #[serde(rename = "approved")]
+    Approved,
+    #[serde(rename = "rejected")]
+    Rejected,
+}
+impl ::std::fmt::Display for ChatCardState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Pending => f.write_str("pending"),
+            Self::Approved => f.write_str("approved"),
+            Self::Rejected => f.write_str("rejected"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardState {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "pending" => Ok(Self::Pending),
+            "approved" => Ok(Self::Approved),
+            "rejected" => Ok(Self::Rejected),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardState {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
     }
 }
 #[doc = "Every message on the device channel — the outbound WebSocket and its long-poll fallback — between the Edge Gateway (Rust) and the Cowork host (Rust). One schema for all ten frame types (B-P1-03), and the job and policy-pack bodies are referenced from their own files rather than copied, so there is exactly one shape per concept. Unknown members are rejected on purpose: a frame the other side does not understand fails loudly instead of being silently half-applied. The machine always dials out; the server never opens a port into a user's machine."]

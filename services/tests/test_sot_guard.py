@@ -95,6 +95,20 @@ _ENV_ALLOWLIST_SUBSTRINGS = (
     "/services/sdk/",
     "/services/runtime/perf/benchmark_harness.py",
     "/services/runtime/ai/eval/kb_release_check.py",
+    # ETL v2→v3 (T-33): this file IS the ETL's config home and owns every read of
+    # the SOURCE side — the v2 database DSN and the v2 object-store credentials.
+    # Those belong to a one-off migration job, not to the serving platform, so
+    # routing them through app Settings would permanently add v2 migration secrets
+    # to the production config surface (the same argument as kb_release_check
+    # above). It is already registered as a config file in
+    # ``scripts/lint-guardrails.sh`` (``is_config_file`` matches ``*config.py``);
+    # the omission HERE is the same class of slip as config_flags_extra.py.
+    "/services/runtime/etl_v2/config.py",
+    # Intent golden eval CLIs (T-15), same class as kb_release_check: each reads an
+    # endpoint / model / api-key / test DSN once in ``main()`` so a run can target an
+    # arbitrary endpoint from the shell, and nothing here is served by the API.
+    "/services/runtime/ai/eval/intent_golden_generate.py",
+    "/services/runtime/ai/eval/intent_golden_run.py",
 )
 
 # Real attribute access on the os env API (``os.environ`` / ``os.getenv`` /

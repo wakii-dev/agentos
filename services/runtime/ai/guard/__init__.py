@@ -28,6 +28,12 @@ SURFACE_KB_CHAT = "kb_chat"
 #: ``CHAT_FEATURE`` is ``"teams_chat"``) — ONE engine serving both the "teams chat"
 #: route and what the spec calls the ``chat_worker`` surface (R-1).
 SURFACE_TEAMS_CHAT = "teams_chat"
+#: The RAI Cowork desktop client's chat turn (``POST /chat``). Its guard calls
+#: live in the surface adapter ``services.runtime.ai.surface_cowork``, which
+#: wraps BOTH directions: ``check_input`` on the person's verbatim text (before
+#: redaction, so the guard sees what was really said) and ``check_output`` on the
+#: answer the turn is about to stream.
+SURFACE_COWORK = "cowork"
 
 #: The registry of conversational surfaces that MUST run the input guard (R-1,
 #: rules.md §4.5: topic safety lives in ONE layer every surface calls, never
@@ -40,11 +46,13 @@ SURFACE_TEAMS_CHAT = "teams_chat"
 CONVERSATIONAL_SURFACES: dict[str, str] = {
     SURFACE_KB_CHAT: "services.runtime.ai.kb_answer",
     SURFACE_TEAMS_CHAT: "services.runtime.ai.chat_worker_guard",
+    SURFACE_COWORK: "services.runtime.ai.surface_cowork",
 }
 
 __all__ = [
     "CONVERSATIONAL_SURFACES",
     "GuardVerdict",
+    "SURFACE_COWORK",
     "SURFACE_KB_CHAT",
     "SURFACE_TEAMS_CHAT",
     "check_input",

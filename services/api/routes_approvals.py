@@ -38,6 +38,30 @@ class ApprovalDecision(BaseModel):
     reason_note: str | None = None
 
 
+def _assert_not_initiator(store, run_id: str, p: Principal, approval_id: str) -> None:
+    """Separation of duties (TD-0465): the person who STARTED a run may not decide
+    its approval barrier. Role-based routing alone let ``platform.admin`` — which
+    holds both ``runs.trigger`` and ``approvals.decide`` — open a request and then
+    approve it. Fail-closed, no bypass flag, admin included. Also guards the
+    terminal re-delivery path: a requester must not be able to write a decision row
+    there either. A run with no recorded initiator (legacy/system-started) has no
+    requester to separate from, so it keeps the role-based behaviour.
+    """
+    run = store.get_run(run_id) or {}
+    initiator = str(run.get("initiator") or "").strip()
+    if initiator and initiator == str(p.username or "").strip():
+        from .errors import workflow_problem
+        raise workflow_problem(
+            "APPROVAL_SELF_DECISION",
+            detail="Bạn là người tạo yêu cầu này nên không thể tự duyệt.",
+            detail_en="You started this request, so you cannot decide its approval.",
+            resolution="Nhờ người duyệt khác trong đơn vị xử lý phiếu này.",
+            resolution_en="Ask another approver in your unit to decide it.",
+            scope="approvals", phase="approval",
+            resource_id=approval_id,
+            extensions={"reason": "self_approval_forbidden"})
+
+
 @router.post("/approvals/{approval_id}/decide")
 async def decide(approval_id: str, body: ApprovalDecision,
     p: Principal = Depends(require_permission("approvals.decide"))) -> dict:
@@ -55,6 +79,7 @@ async def decide(approval_id: str, body: ApprovalDecision,
     from .routes_runs import _get_store as _runs_get_store
     if appr.get("run_id"):  # always set by create_approval; legacy run-less rows
         _assert_run_tenant(_runs_get_store(), appr["run_id"], p)  # cannot be isolated
+        _assert_not_initiator(_runs_get_store(), appr["run_id"], p, approval_id)
     combined_comment = body.comment
     if body.reason_category or body.reason_note:
         prefix = f"[{body.reason_category}] " if body.reason_category else ""

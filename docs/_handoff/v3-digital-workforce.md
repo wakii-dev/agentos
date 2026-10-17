@@ -44,3 +44,22 @@ Agent trả thiếu ⇒ chạy lại phần thiếu · hạ tầng chết ⇒ re
 
 ## FINAL EXIT
 R/T 100% ✅ (trừ phần bị chặn bởi OQ-39…42, ghi rõ) · E2E/golden đạt ngưỡng · review 0 P0–P1 · scan CLEAN · commit.
+
+## CHẶNG 1 — kế hoạch wave (ghi 2026-10-16, resume sau khi wave 1 bị ngắt)
+Trạng thái lúc resume (đã kiểm bằng `git status` + đọc handoff): workforce-be / etl / bff-auth IN-PROGRESS (code dở trong working tree); T-39 có diff `requirements.txt` + `api.Dockerfile` (CMD bị lặp 2 lần) nhưng không handoff; T-26/27/28/29/15/40 chỉ có bản viết nhầm ở `_backup-v3-misplaced-20261016-0110` (tham khảo, không copy).
+Luật chung mọi agent: `docs/_handoff/v3-chang1-wave1-brief.md`. KHÔNG ai sửa `docs/architecture/**` (việc khác đang dở).
+
+| Stage | Agent | T | FILES TO WRITE (không trùng) |
+|---|---|---|---|
+| A | workforce-be | T-1 T-2 T-23 | routes_workers.py, routes_org_chart.py, departments_store.py, _worker_skill_type.py (xoá), services/runtime/workers/**, test_workforce_* / test_org_chart.py |
+| A | bff-auth | T-36 | services/bff/**, infra/helm/agentos-bff/**, ui-v2 src/lib/{authToken,http,sse,api}.ts + pages/Login.tsx |
+| A | etl | T-41 | services/runtime/etl_v2/**, scripts/etl/**, docs/runbook/etl-v2-to-v3.md, test_etl_v2_* |
+| A | perf | T-39 | infra/docker/api.Dockerfile, services/requirements.txt, infra/helm/agentos-api/values*.yaml |
+| A | pin | T-26 | services/runtime/workflow_versions/**, workflow.py, store.py (phần workflow), routes_runs.py, worker_activities.py, test_version_pin_* |
+| A | skills | T-27 T-31 | services/runtime/skills/**, routes_skills*.py, _skills_access.py, routes_recording_versions.py, routes_recording_library.py, skill_types proposals, test_skills_* test_recording_lifecycle_* |
+| A | metrics | T-40 | services/runtime/metrics/product_funnel*.py, scripts/measure-product-funnel.py, test_product_funnel_* |
+| B (đọc A) | lifecycle | T-28 T-29 | routes_workflows.py, _workflows_lifecycle.py, services/runtime/issues/**, routes_issues.py, test_workflow_lifecycle_* test_issues_* |
+| B (đọc A) | intent | T-15 | services/runtime/intent/**, routes_intent*.py, eval intent golden, test_intent_* |
+| C | integration | — | app.py, permissions.py, migrations/**, contracts/**, nav — áp mọi INTEGRATION REQUESTS; pytest PG; deploy-fast; E2E kind |
+| D | review | — | senior review §8 + scan §9 · KHÔNG commit (chờ B test xác nhận) |
+FE (T-3, T-4, T-32, T-37) + T-16, T-30, T-38 = wave 2 (phụ thuộc wave 1).

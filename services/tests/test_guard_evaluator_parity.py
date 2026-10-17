@@ -9,7 +9,9 @@ from __future__ import annotations
 import pytest
 
 from services.runtime.executor import _eval_guard as _executor_guard
-from services.runtime.specs.guard import eval_guard
+from services.runtime.specs.guard import (
+    GUARD_STRICT_PATCH, SHARED_GUARD_PATCH, eval_guard, select_guard,
+)
 from services.runtime.workflow import _eval_guard as _shared_guard
 from services.runtime.workflow import _legacy_eval_guard
 
@@ -71,19 +73,72 @@ def test_empty_guard_uses_caller_default():
     assert _executor_guard(None, {}) is True
 
 
-def test_malformed_guard_fails_safe():
-    """A malformed guard returns the caller default (never raises into the engine)."""
+def test_malformed_guard_returns_the_caller_default():
+    """``eval_guard`` itself still answers with the caller's default — that is the
+    right contract for an OPTIONAL branch, which is what asks for a default."""
     assert eval_guard("a > ", {"a": 1}, default=False) is False
     assert eval_guard("a > ", {"a": 1}, default=True) is True
-    # both engine wrappers fail safe (workflow→False, executor→False on eval error)
-    assert _shared_guard("a > ", {"a": 1}) is False
+    # The dev executor keeps the default (non-durable path; see the divergence note
+    # on test_the_durable_engine_refuses_to_guess_on_an_effectful_step).
     assert _executor_guard("a > ", {"a": 1}) is False
+
+
+def _guard_for(*on: str):
+    """The evaluator a run gets, given which ``workflow.patched`` ids its history
+    carries. Mirrors ``RunWorkflow.run`` exactly (it calls this same selector)."""
+    from temporalio.exceptions import ApplicationError
+
+    return select_guard(lambda pid: pid in on, shared=_shared_guard,
+                        legacy=_legacy_eval_guard, raise_with=ApplicationError)
+
+
+def test_the_durable_engine_refuses_to_guess_on_an_effectful_step():
+    """The Temporal engine RAISES on an unevaluable guard instead of skipping.
+
+    This replaces an earlier expectation that it "fails safe" to False. That was
+    not safe: Golden 2 showed a sandbox-blocked lazy import turning every guard
+    into False, so the step that files the company ticket was skipped and the run
+    reported a business reason ("not enough balance") that was false. Silently
+    not doing the work is the worst answer available; a terminal failure a human
+    can see is the right one (rules.md §0: fail loud or degrade to resolvable).
+    """
+    guard = _guard_for(GUARD_STRICT_PATCH, SHARED_GUARD_PATCH)
+    for expr in ("a > ", "a & b"):
+        with pytest.raises(Exception) as err:
+            guard(expr, {"a": 1, "b": "B"})
+        assert "GUARD_UNEVALUABLE" in str(err.value)
+    # …and it still answers normally on an evaluable guard.
+    assert guard("a > 0 and b < 5", {"a": 3, "b": 2}) is True
+
+
+def test_the_fail_loud_verdict_is_patch_gated_so_a_replay_cannot_diverge():
+    """A run already in flight must replay the verdict ITS history recorded.
+
+    Turning "unevaluable ⇒ skip" into "unevaluable ⇒ raise" changes the command
+    stream: a step the run had skipped would now raise mid-replay, which is a
+    non-deterministic replay (the run fails for a reason that has nothing to do
+    with the business). So the new verdict is gated exactly like every other
+    engine behaviour change (``shared-guard-evaluator-v1``,
+    ``fail-loud-missing-ref-v1``, ``barrier-guard-failclosed-v1``,
+    ``run-degraded-on-declared-skip-v1``). Red if the gate is removed.
+    """
+    # Replay WITHOUT the new gate but WITH the shared one: lenient, never raises.
+    replayed = _guard_for(SHARED_GUARD_PATCH)
+    assert replayed is _shared_guard
+    assert replayed("a > ", {"a": 1}) is False
+    # A pre-P1-11 history still replays the legacy evaluator.
+    assert _guard_for() is _legacy_eval_guard
+    # The newest gate is asked FIRST, so a history carrying it wins.
+    assert _guard_for(GUARD_STRICT_PATCH) is not _shared_guard
+    # And the lenient entry point itself keeps the silent-skip verdict, so the
+    # module-scope binding fix did not smuggle the raise into the replay path.
+    assert _shared_guard("a & b", {"a": "A", "b": "B"}) is False
 
 
 def test_excel_concat_cannot_silently_act_as_boolean_guard():
     assert eval_guard("a & b", {"a": "A", "b": "B"}, default=False) is False
-    assert _shared_guard("a & b", {"a": "A", "b": "B"}) is False
     assert _executor_guard("a & b", {"a": "A", "b": "B"}) is False
+    # The durable engine raises instead (previous test).
 
 
 # ── TD-0159 fail-CLOSED tri-state evaluator for control barriers ─────────────

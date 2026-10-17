@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { authToken } from "@/lib/authToken";
 import { safeV2DownloadUrl } from "@/lib/v2ResourceUrl";
 import { Card, Button, Badge, Spinner } from "@/components/ui";
 import type { FullValidateMismatchRow, FullValidateResult, FullValidateStatus } from "@/lib/types";
@@ -85,7 +84,7 @@ function FullResult({ result, onRerun, rerunning }: { result: FullValidateResult
   const preview = result.output_preview ?? [];
   const mismatches = result.mismatch_preview ?? [];
   const cols = preview.length > 0 ? Object.keys(preview[0]) : [];
-  const downloadUrl = safeV2DownloadUrl(result.output_artifact?.download_url, authToken());
+  const downloadUrl = safeV2DownloadUrl(result.output_artifact?.download_url);
   return (
     <div className="flex flex-col gap-4">
       {s && (

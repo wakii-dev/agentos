@@ -28,7 +28,9 @@ from .config import (
 )
 from ._app_bootstrap import (
     bootstrap_store,
+    include_v3_routers,
     init_otel,
+    install_funnel_metrics,
     seed_registries,
     signal_reconciler_loop,
     sort_routes_static_first,
@@ -484,11 +486,15 @@ app.include_router(routes_kb_chat.router)
 app.include_router(routes_kb_admin.router)
 app.include_router(routes_kb_faq.router)
 include_tail_routers(app)
-
+# v3 chặng 1 — skills (T-27) · issues (T-29) · intent (T-15); in _app_bootstrap
+# for the app.py LOC budget, like include_tail_routers above.
+include_v3_routers(app)
 # Post-include boot seeds (tool catalog, base-skill_type metadata overlay, worker
 # roster) — extracted to ``_app_bootstrap.seed_registries`` in P7a. Same ordering
 # (after the routers are registered), same fail-safe semantics.
 seed_registries(_store)
+# Product-funnel series on /metrics (R-29 / T-40) — queried behind a TTL cache.
+install_funnel_metrics(get_store)
 
 # Route ordering: static paths before parameterised ones (helper in _app_bootstrap).
 sort_routes_static_first(app)

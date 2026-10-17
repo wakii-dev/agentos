@@ -2,10 +2,18 @@
 //!
 //! The things asserted here are *configuration*, which is exactly the kind of
 //! fact that regresses without anyone noticing: a CSP relaxed "just to debug", a
-//! `withGlobalTauri` flipped to true to make a console session easier, an
-//! approval command added to the handler. Each assertion below is red when the
-//! corresponding line is removed from `tauri.conf.json`, `capabilities/*.json`
-//! or `build.rs`.
+//! `withGlobalTauri` flipped to true to make a console session easier, a decision
+//! command handed to the main window. Each assertion below is red when the
+//! corresponding line is removed from `tauri.conf.json`, `capabilities/*.json` or
+//! `build.rs`.
+//!
+//! Changed in the Golden 2 slice (plan G-25): the surface grew from one read-only
+//! command to nine, and the decision (`approvals_decide_native`) now exists — so
+//! "the approval window holds no app command" became "the approval window holds
+//! EXACTLY the decision, the main window holds none of it". That is a sharper
+//! invariant than before, not a looser one: previously nothing asserted which
+//! commands the main window may hold, and now the two capability files must match
+//! `cowork::ipc`'s two command sets exactly.
 //!
 //! Scope note: this reads the shipped config files rather than a Tauri runtime —
 //! the runtime behaviour (XSS fixture cannot reach IPC) is the Playwright gate
@@ -39,11 +47,31 @@ fn build_time_commands() -> Vec<String> {
         .find("commands(&[")
         .expect("build.rs must pin the IPC surface via AppManifest::commands");
     let rest = &text[start + "commands(&[".len()..];
-    let end = rest.find(']').expect("unterminated commands(&[…]) in build.rs");
+    let end = rest
+        .find(']')
+        .expect("unterminated commands(&[…]) in build.rs");
     rest[..end]
         .split(',')
         .map(|part| part.trim().trim_matches('"').to_string())
         .filter(|part| !part.is_empty())
+        .collect()
+}
+
+/// `approvals_decide_native` → `allow-approvals-decide-native`, the permission
+/// name tauri-build generates for a command.
+fn allow_permission(command: &str) -> String {
+    format!("allow-{}", command.replace('_', "-"))
+}
+
+/// App-level permissions a capability grants (the unprefixed `allow-…`/`deny-…`).
+fn app_permissions(capability: &Value) -> Vec<String> {
+    capability["permissions"]
+        .as_array()
+        .expect("capability must list permissions")
+        .iter()
+        .filter_map(|p| p.as_str())
+        .filter(|p| p.starts_with("allow-") || p.starts_with("deny-"))
+        .map(|p| p.to_string())
         .collect()
 }
 
@@ -74,7 +102,10 @@ fn global_tauri_injection_is_off() {
 fn csp_allows_no_inline_and_no_remote_script() {
     let config = read_json("tauri.conf.json");
     let csp = &config["app"]["security"]["csp"];
-    assert!(csp.is_object(), "CSP must be configured, not left to default");
+    assert!(
+        csp.is_object(),
+        "CSP must be configured, not left to default"
+    );
 
     let script_src = csp["script-src"]
         .as_str()
@@ -94,8 +125,8 @@ fn csp_allows_no_inline_and_no_remote_script() {
     assert!(connect_src.contains("ipc:"), "connect-src must keep ipc:");
     assert!(
         !connect_src.contains("https://") && !connect_src.contains("wss://"),
-        "the webview must not reach the network directly; the host owns the WSS \
-         channel (ADR-0066) so a token never has to live in the webview"
+        "the webview must not reach the network directly; the host owns the \
+         bearer (plan §2.9) so a token never has to live in the webview"
     );
 }
 
@@ -123,9 +154,9 @@ fn each_window_gets_its_own_capability() {
         .collect();
     assert!(windows.contains(&"main"));
     assert!(
-        windows.contains(&"approval"),
-        "approval is a separate host-owned window, not a modal inside the main \
-         webview (B-P0-5)"
+        windows.contains(&cowork::APPROVAL_WINDOW),
+        "the decision happens in a separate host-owned window, not a modal \
+         inside the main webview (B-P0-5)"
     );
 
     let declared: Vec<&str> = config["app"]["security"]["capabilities"]
@@ -145,28 +176,267 @@ fn each_window_gets_its_own_capability() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|w| w == "approval"),
+            .any(|w| w == cowork::APPROVAL_WINDOW),
         "a shared capability would let one window borrow the other's permissions"
     );
+}
 
-    // The approval window exists to show a decision, so it must not carry any
-    // app command at all (app-level permissions are the unprefixed `allow-…`).
-    let approval_permissions: Vec<&str> = approval["permissions"]
+#[test]
+fn the_decision_window_renders_its_own_view() {
+    let config = read_json("tauri.conf.json");
+    let approval = config["app"]["windows"]
         .as_array()
-        .expect("approval capability must list permissions")
+        .expect("windows must be declared")
         .iter()
-        .map(|p| p.as_str().unwrap_or_default())
+        .find(|w| w["label"] == cowork::APPROVAL_WINDOW)
+        .expect("approval window must be declared");
+    let url = approval["url"].as_str().unwrap_or_default();
+    assert!(
+        url.contains("window=approval"),
+        "the decision window must load its own view, not the chat view that \
+         renders knowledge-base text; got {url:?}"
+    );
+    assert!(
+        !url.starts_with("http://") && !url.starts_with("https://"),
+        "the decision window must never load remote content; got {url:?}"
+    );
+    assert_eq!(
+        approval["visible"],
+        Value::Bool(false),
+        "it is shown by the host when there is something to decide"
+    );
+}
+
+#[test]
+fn capability_grants_match_the_two_command_sets_exactly() {
+    let main_granted = app_permissions(&read_json("capabilities/main.json"));
+    let approval_granted = app_permissions(&read_json("capabilities/approval.json"));
+
+    let main_expected: Vec<String> = cowork::ipc::MAIN_WINDOW_COMMANDS
+        .iter()
+        .map(|c| allow_permission(c))
         .collect();
-    for permission in &approval_permissions {
+    let approval_expected: Vec<String> = cowork::ipc::APPROVAL_WINDOW_COMMANDS
+        .iter()
+        .map(|c| allow_permission(c))
+        .collect();
+
+    assert_eq!(
+        main_granted, main_expected,
+        "capabilities/main.json and ipc::MAIN_WINDOW_COMMANDS are two halves of \
+         one decision about what the chat window may do"
+    );
+    assert_eq!(approval_granted, approval_expected);
+}
+
+#[test]
+fn the_main_window_cannot_take_a_decision() {
+    let main_granted = app_permissions(&read_json("capabilities/main.json"));
+    let decision = allow_permission("approvals_decide_native");
+    assert!(
+        !main_granted.contains(&decision),
+        "the window that renders knowledge-base text must not be able to approve \
+         a write effect (B-P0-5); granted = {main_granted:?}"
+    );
+    // And the reverse: the decision window gets nothing else to play with.
+    let approval_granted = app_permissions(&read_json("capabilities/approval.json"));
+    assert_eq!(approval_granted, vec![decision]);
+}
+
+#[test]
+fn neither_window_can_reach_the_network_or_the_disk_itself() {
+    // The host owns every outbound call and the token with it. A plugin
+    // permission here (http/fs/opener/shell) would be a second path out, with
+    // the webview choosing the destination.
+    for capability in ["capabilities/main.json", "capabilities/approval.json"] {
+        let permissions: Vec<String> = read_json(capability)["permissions"]
+            .as_array()
+            .expect("capability must list permissions")
+            .iter()
+            .filter_map(|p| p.as_str().map(|s| s.to_string()))
+            .collect();
+        for forbidden in ["http:", "fs:", "shell:", "opener:", "store:"] {
+            assert!(
+                !permissions.iter().any(|p| p.starts_with(forbidden)),
+                "{capability} grants {forbidden}… — the host must stay the only \
+                 way out; granted = {permissions:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_bundle_produces_an_installable_mac_app() {
+    // Golden 2 shipped with bundling OFF (only a bare binary). B asked for the
+    // app to be installed on this machine, so `.app` + `.dmg` must be produced.
+    let bundle = &read_json("tauri.conf.json")["bundle"];
+    assert_eq!(
+        bundle["active"],
+        Value::Bool(true),
+        "bundle.active=false yields a bare binary, not something a user installs"
+    );
+    let targets: Vec<&str> = bundle["targets"]
+        .as_array()
+        .expect("targets must be listed explicitly, not \"all\"")
+        .iter()
+        .map(|t| t.as_str().expect("targets are strings"))
+        .collect();
+    assert!(targets.contains(&"app"), "got {targets:?}");
+    assert!(targets.contains(&"dmg"), "got {targets:?}");
+}
+
+#[test]
+fn the_mac_app_is_ad_hoc_signed_because_apple_signing_is_a_later_task() {
+    // T-21 (Apple Developer ID + notarisation) is out of scope. Ad-hoc keeps the
+    // bundle launchable on this arm64 machine; the pseudo-identity "-" is the
+    // documented way to ask for it. If this ever becomes a real Team ID the
+    // assertion should be updated deliberately, not discovered in a build log.
+    let macos = &read_json("tauri.conf.json")["bundle"]["macOS"];
+    assert_eq!(
+        macos["signingIdentity"].as_str(),
+        Some("-"),
+        "ad-hoc signature expected until T-21 provides an Apple identity"
+    );
+}
+
+#[test]
+fn updater_artifacts_are_produced_and_signature_checked() {
+    let config = read_json("tauri.conf.json");
+    assert_eq!(
+        config["bundle"]["createUpdaterArtifacts"],
+        Value::Bool(true),
+        "without this there is no .app.tar.gz + .sig to publish, so the updater \
+         has nothing to install"
+    );
+
+    let updater = &config["plugins"]["updater"];
+    let pubkey = updater["pubkey"]
+        .as_str()
+        .expect("plugins.updater.pubkey must be set — verification is not optional (ADR-0059)");
+    assert!(
+        pubkey.len() > 80,
+        "pubkey looks truncated: {} chars",
+        pubkey.len()
+    );
+    for placeholder in ["CONTENT FROM", "your", "change-me", "TODO", "replace"] {
         assert!(
-            !permission.starts_with("allow-") && !permission.starts_with("deny-"),
-            "approval window must hold no app command permission, found {permission}"
+            !pubkey
+                .to_ascii_lowercase()
+                .contains(&placeholder.to_ascii_lowercase()),
+            "pubkey is still a placeholder: {pubkey}"
+        );
+    }
+    // The private half must never be in the repo. Asserted here because the one
+    // way this design fails catastrophically is a committed signing key.
+    assert!(
+        !pubkey.contains("untrusted comment: minisign encrypted secret key"),
+        "that is a PRIVATE key, not a public one"
+    );
+}
+
+#[test]
+fn the_update_feed_is_https_on_the_agreed_path() {
+    let endpoints = read_json("tauri.conf.json")["plugins"]["updater"]["endpoints"]
+        .as_array()
+        .expect("at least one endpoint must be configured")
+        .iter()
+        .map(|e| e.as_str().expect("endpoints are strings").to_string())
+        .collect::<Vec<_>>();
+    assert!(!endpoints.is_empty());
+    for endpoint in &endpoints {
+        assert!(
+            endpoint.starts_with("https://"),
+            "a plain-http feed would let anyone choose which package is offered; \
+             the signature check still applies, but the version does not: {endpoint}"
+        );
+    }
+    assert_eq!(
+        endpoints[0], "https://agentos.test:8443/cowork/updates/latest.json",
+        "the path the update feed serves (handoff contract)"
+    );
+    // The Rust side reads this same value to decide the network policy; keep the
+    // two in agreement.
+    assert_eq!(
+        cowork::updater::primary_host(&endpoints).as_deref(),
+        Some("agentos.test")
+    );
+}
+
+#[test]
+fn the_webview_gets_no_updater_plugin_permission() {
+    // The host drives the updater; the webview only has the host's own three
+    // commands. A `updater:default` grant here would let an injected script
+    // reach the plugin API directly, choosing when the bundle gets replaced.
+    for capability in ["capabilities/main.json", "capabilities/approval.json"] {
+        let permissions: Vec<String> = read_json(capability)["permissions"]
+            .as_array()
+            .expect("capability must list permissions")
+            .iter()
+            .filter_map(|p| p.as_str().map(|s| s.to_string()))
+            .collect();
+        assert!(
+            !permissions.iter().any(|p| p.starts_with("updater:")),
+            "{capability} grants the updater plugin directly: {permissions:?}"
         );
     }
 }
 
 #[test]
-fn no_approval_command_exists_anywhere_in_the_ipc_surface() {
+fn every_configured_icon_exists_on_disk() {
+    // `tauri build` fails late and confusingly when an icon path is wrong, and
+    // the icons are generated (never hand-edited) so a stale path is easy to
+    // leave behind.
+    let icons = read_json("tauri.conf.json")["bundle"]["icon"]
+        .as_array()
+        .expect("bundle.icon must be listed")
+        .iter()
+        .map(|i| i.as_str().expect("icon paths are strings").to_string())
+        .collect::<Vec<_>>();
+    assert!(
+        icons.iter().any(|i| i.ends_with(".icns")),
+        "macOS needs .icns"
+    );
+    for icon in &icons {
+        let path = manifest_dir().join(icon);
+        assert!(path.is_file(), "missing icon {}", path.display());
+    }
+    // And the SVG they are generated FROM is tracked, so the mark can be
+    // regenerated rather than reverse-engineered from a PNG.
+    let source = manifest_dir().join("icons/source/rai.svg");
+    assert!(source.is_file(), "missing icon source {}", source.display());
+    // Comments are stripped first: the file explains *why* it avoids <text>, and
+    // matching the prose instead of the markup would make this assertion fire on
+    // its own documentation.
+    let markup = strip_xml_comments(&read_text("icons/source/rai.svg"));
+    assert!(
+        !markup.contains("<text"),
+        "letterforms must be geometry, not <text>: a missing font would render \
+         the mark blank on another machine"
+    );
+    assert!(
+        markup.contains("<path"),
+        "the mark must be drawn with paths"
+    );
+}
+
+/// Removes `<!-- … -->` blocks so an assertion inspects markup, not prose.
+fn strip_xml_comments(xml: &str) -> String {
+    let mut out = String::with_capacity(xml.len());
+    let mut rest = xml;
+    while let Some(start) = rest.find("<!--") {
+        out.push_str(&rest[..start]);
+        match rest[start..].find("-->") {
+            Some(end) => rest = &rest[start + end + 3..],
+            // Unterminated comment: everything after it is comment.
+            None => return out,
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+#[test]
+fn no_decision_shortcut_exists_anywhere_in_the_ipc_surface() {
     for forbidden in cowork::FORBIDDEN_IPC_COMMANDS {
         assert!(
             !cowork::IPC_COMMANDS.contains(forbidden),
@@ -182,8 +452,8 @@ fn no_approval_command_exists_anywhere_in_the_ipc_surface() {
             let text = fs::read_to_string(&entry).unwrap_or_default();
             assert!(
                 !text.contains(&format!("fn {forbidden}")),
-                "{} declares {forbidden}; approval belongs to the host's native \
-                 window, never to an IPC command",
+                "{} declares {forbidden}; the decision belongs to the host's \
+                 native window, never to a command the chat view can call",
                 entry.display()
             );
         }

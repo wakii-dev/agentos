@@ -97,6 +97,10 @@ class RunRequest(BaseModel):
     workflow_id: str
     inputs: dict[str, Any]
     execution_options: RunExecutionOptions = Field(default_factory=RunExecutionOptions)
+    # R-21/T-26 — contract ``RunCreate.workflow_version_id``: a caller may pin an EXACT
+    # version (rerun an old shift, fixed-pin schedule). Optional while the FE still omits
+    # it (wave 2); an UNKNOWN id is 404, never a silent "latest".
+    workflow_version_id: str | None = None
 
 
 class RerunWorkerBody(BaseModel):
@@ -183,14 +187,33 @@ async def start_run(
         execution_options=req.execution_options.model_dump(mode="json"),
     )
 
+    # R-21/T-26: pin BEFORE dispatch — an unknown explicit version ⇒ 404 with NO run
+    # row, and the response names the exact version this shift runs (contract
+    # ``Run.workflow_version_id``, "never null").
+    from ..runtime.workflow_versions.store import VersionNotFound, pin_for_request
+    try:
+        with store._conn() as _c:
+            version_id, _ = pin_for_request(_c.cursor(), req.workflow_id,
+                                            req.workflow_version_id)
+    except VersionNotFound as exc:
+        raise workflow_problem(
+            "WORKFLOW_NOT_FOUND",
+            detail=f"Không tìm thấy phiên bản {exc} của quy trình này.",
+            detail_en=f"Version {exc} of this workflow was not found.",
+            resolution="Chọn lại phiên bản trong danh sách phiên bản của quy trình.",
+            resolution_en="Pick a version from the workflow's version list.",
+            scope="workflow", resource_id=req.workflow_id)
     client = await _get_temporal_client()
     if client is not None:
+        # No version string invented here: ``create_run`` stamps BOTH run columns from
+        # the pinned row (the old hardcoded "1.0.0" made runs claim an unexecuted version).
         run_id = store.create_run(
             workflow_id=req.workflow_id,
-            workflow_version="1.0.0",
+            workflow_version="",
             inputs=record_inputs,
             workspace=str(WORKSPACE_DIR / "temporal"),
             initiator=p.username,
+            workflow_version_id=version_id,
         )
         await dispatch_service.persist_sources_or_fail(store, run_id, run_inputs)
         workflow_inputs = {**run_inputs, "initiator": p.username, "run_id": run_id}
@@ -204,7 +227,7 @@ async def start_run(
         except Exception as exc:
             store.set_run_status(run_id, "failed", error=str(exc))
             raise HTTPException(500, f"failed to start workflow: {exc}")
-        return {"run_id": run_id}
+        return {"run_id": run_id, "workflow_version_id": version_id}
 
     # client is None — Temporal unavailable: fail loud in prod (raises), otherwise
     # warn and fall through to the NON-DURABLE in-process executor (dev only).
@@ -217,7 +240,10 @@ async def start_run(
         workflow_id=req.workflow_id,
         initiator=p.username,
     )
-    return {"run_id": run_id}
+    # The dev lane mints its run inside the executor (which pins per policy); read the
+    # pin back so BOTH lanes return the SAME response shape.
+    return {"run_id": run_id,
+            "workflow_version_id": (store.get_run(run_id) or {}).get("workflow_version_id")}
 
 
 @router.get("/runs")

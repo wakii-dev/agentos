@@ -1,14 +1,15 @@
 [package]
 name = "cowork"
-version = "0.1.0"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.85"
-description = "RAI Cowork host — Tauri 2 shell. Skeleton: strict CSP, per-window capability, read-only IPC surface."
+description = "RAI Cowork host — Tauri 2 shell. Owns login (PKCE), token custody, every call to the core, and the approval decision window."
 publish = false
 
 [lib]
-# The library holds everything testable (IPC surface, config facts) so `cargo test`
-# does not have to boot a webview. `main.rs` is a thin entry point.
+# The library holds everything testable (IPC surface, validation, PKCE, token
+# custody) so `cargo test` does not have to boot a webview. `main.rs` is a thin
+# entry point.
 name = "cowork"
 path = "src/lib.rs"
 
@@ -16,10 +17,10 @@ path = "src/lib.rs"
 name = "cowork"
 path = "src/main.rs"
 
-# Versions are the latest stable resolved on 2026-10-15 (crates.io API: `tauri`
-# max_stable 2.12.4, `tauri-build` 2.7.3, `tauri-plugin-deep-link` 2.6.2 — the bare
-# `cargo search` entries are 3.0.0-alpha pre-releases and ADR-0059 mandates Tauri 2)
-# and locked in Cargo.lock.
+# Versions are the latest STABLE resolved against the crates.io API on
+# 2026-10-16 (`max_stable_version`, not `cargo search`, which reports 3.0.0-alpha
+# pre-releases for the tauri family — and ADR-0059 mandates Tauri 2), then locked
+# in Cargo.lock.
 [build-dependencies]
 # Validates tauri.conf.json at compile time and emits the build-time command
 # allowlist (ADR-0059 §5: limit the IPC surface at build time, not at runtime).
@@ -31,12 +32,44 @@ tauri = { version = "2.12.4", features = [] }
 # the capability that grants it exist from the first build; the pairing handler
 # itself is T-8.
 tauri-plugin-deep-link = "2.6.2"
+# Opens the authorization URL in the SYSTEM browser, so the user sees the real
+# URL bar and the webview never touches the Keycloak session (ADR-0059 §1).
+tauri-plugin-opener = "2.7.2"
+# Signed update: minisign/Ed25519 verification is not optional in this plugin
+# (ADR-0059 §1). Pinned to a minor version because `UpdaterBuilder::configure_client`
+# hands out `reqwest`'s builder, which the plugin may bump in a minor release —
+# and this crate uses the SAME reqwest 0.13.x, so the two must stay aligned.
+tauri-plugin-updater = "2.14.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 thiserror = "2.0.21"
+# The host's only HTTP client. `rustls` (not the system stack) so the TLS posture
+# is the same on every OS; `stream` for the SSE relay.
+reqwest = { version = "0.13.5", default-features = false, features = ["form", "json", "query", "stream", "rustls"] }
+# `spawn_blocking` for the blocking loopback listener; `time` for the two timers
+# this host owns (session renewal lead, 15-minute update check).
+tokio = { version = "1.53.3", features = ["rt", "time"] }
+futures-util = { version = "0.3.31", default-features = false }
+# Refresh/offline token custody. Default feature `v1` selects the platform store
+# per target (Keychain Services / Credential Manager / Secret Service) — verified
+# in keyring 4.2.0's Cargo.toml, so no per-OS feature wiring is needed here.
+keyring = "4.2.0"
+# One-shot loopback listener for the PKCE redirect (RFC 8252 §7.3). Chosen over a
+# second async server because it is 127.0.0.1-only, tiny, and runs on one
+# blocking task.
+tiny_http = "0.12.0"
+sha2 = "0.11.1"
+base64 = "0.23.1"
+rand = "0.10.3"
+url = "2.5.8"
 
 [features]
 # `tauri build` turns this on; it switches the webview from the dev server to the
 # embedded assets. Keep the default list empty so debug builds need no frontend
 # bundle on disk.
 custom-protocol = ["tauri/custom-protocol"]
+
+[dev-dependencies]
+# `#[tokio::test]` for the async parts of the session keeper. Test-only, so the
+# proc-macro does not enter the shipped build.
+tokio = { version = "1.53.3", features = ["rt", "macros"] }

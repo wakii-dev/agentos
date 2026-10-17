@@ -31,6 +31,12 @@ spec:
             - name: {{ $k }}
               value: {{ $v | quote }}
             {{- end }}
+          # Giá trị bí mật (secret ký cookie, client secret OIDC) vào qua
+          # Secret, KHÔNG phải env literal: một env literal nằm trong
+          # Deployment spec và hiện ra với bất kỳ ai `kubectl get deploy -o yaml`.
+          envFrom:
+            - secretRef:
+                name: {{ .Release.Name }}-secret
           ports:
             - name: http
               containerPort: {{ .Values.service.port }}

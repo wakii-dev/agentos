@@ -240,15 +240,31 @@ def approve_proposal(
             cat = p.get("suggested_category")
             if cat not in CATEGORIES:
                 cat = "transform"
+            registration = {
+                "display_name": p["proposed_id"].replace("_", " ").title(),
+                "description": p["reason"],
+                "config_schema": p["suggested_config_schema"],
+                "delegation_level": int(DelegationLevel.L1),
+                "execution_mode": mode,
+                "category": cat,
+            }
             register_skill_type(
                 p["proposed_id"],
-                display_name=p["proposed_id"].replace("_", " ").title(),
-                description=p["reason"],
-                config_schema=p["suggested_config_schema"],
+                display_name=registration["display_name"],
+                description=registration["description"],
+                config_schema=registration["config_schema"],
                 delegation_level=DelegationLevel.L1,
                 execution_mode=mode,
                 category=cat,
             )
+            # T-31: and PERSIST it. ``register_skill_type`` alone only mutates an
+            # in-process dict, so before this the approved type was lost on restart
+            # and absent on every other replica. ``skill_types`` is the durable
+            # result; ``seed_and_load_registry`` re-registers it at boot.
+            from .skill_type_store import record_approved
+            record_approved(p["proposed_id"], registration=registration,
+                            approved_by=approved_by,
+                            tenant_id=p.get("tenant_id") or None)
         return p
 
 

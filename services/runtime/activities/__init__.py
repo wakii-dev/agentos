@@ -43,6 +43,11 @@ from . import kb_derive as _kb_derive  # noqa: F401,E402
 # Multisource ingest (spec T-15/T-16, ADR-0055 §1/§2): list + stage changes from a
 # declarative connector, then report. The ingest itself reuses KbIngestWorkflow.
 from . import kb_sync as _kb_sync  # noqa: F401,E402
+# MCP tool call (T-16): reach a company system through the tool registry —
+# policy-gated, schema-validated both ways, idempotent per (run_id, step_id).
+# Speaks plain HTTP through tools/http_gateway, so the `mcp` SDK is NOT a
+# dependency of this image (see the stage-1 handoff fact-fix F-1).
+from . import mcp_call as _mcp_call  # noqa: F401,E402
 
 # Register the dataset_sink skill_type next to its activities (same feature). Kept out
 # of skill_types/__init__ so that file stays within its code-health size ceiling.

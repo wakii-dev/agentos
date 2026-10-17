@@ -105,6 +105,14 @@ from .domain_period_dataset import apply_postgres as _apply_domain_period_datase
 from .dataset_completeness import apply_postgres as _apply_dataset_completeness
 from .guard_tables import apply_postgres as _apply_guard_tables_postgres
 from .kb_entity_layer import apply_postgres as _apply_kb_entity_layer_postgres
+# v3 chặng 1 wave 1 — intent gateway (T-15), head-office read policy (T-23),
+# ETL v2→v3 bookkeeping (T-33).
+from .intent_gateway import apply_postgres as _apply_intent_gateway_postgres
+from .mcp_hub import apply_postgres as _apply_mcp_hub_postgres
+from .cross_tenant_policies import (
+    apply_postgres as _apply_cross_tenant_policies_postgres,
+)
+from .etl_bookkeeping import apply_postgres as _apply_etl_bookkeeping_postgres
 
 # Fixed key for the migration advisory lock ("AGOP"). Serializes DDL across
 # replicas so concurrent pod boots don't deadlock.
@@ -449,3 +457,21 @@ def _apply_all(conn) -> None:
     # guard_event (RLS, soft-delete) + seed the default content-safety policy from
     # the tracked fixture. Standalone tenant tables, so applied last.
     _apply_guard_tables_postgres(conn)
+    # ── v3 chặng 1 wave 1 ────────────────────────────────────────────────────
+    # Intent gateway (T-15): intent_example (pgvector kNN corpus) + intent_event
+    # (every decision, also read by the product-funnel exporter). AFTER the
+    # knowledge layer, which owns the pgvector baseline both share.
+    _apply_intent_gateway_postgres(conn)
+    # MCP tool hub (T-16): mcp_servers + mcp_server_tools (schema snapshot +
+    # per-tool policy) + tool_invocations (the idempotency ledger that makes a
+    # Temporal retry unable to double-file a company ticket) +
+    # user_manager_override (the manager directory's third source). No pgvector
+    # dependency; placed next to the intent gateway so the "v3 wave 1" group
+    # stays together.
+    _apply_mcp_hub_postgres(conn)
+    # Head-office cross-tenant read policy as DATA (T-23). No row is seeded —
+    # absent row = the reviewed code default in runtime/workers/ho_access.
+    _apply_cross_tenant_policies_postgres(conn)
+    # ETL v2→v3 bookkeeping (T-33): the id bridge + the per-entity watermark that
+    # make a second pass idempotent and a failed window resumable.
+    _apply_etl_bookkeeping_postgres(conn)

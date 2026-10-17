@@ -1,0 +1,257 @@
+"""DDL for the MCP tool hub (T-16) — ONE source of the text.
+
+Why the statements live here instead of ``services/runtime/migrations/``: the
+wave-1 file boundaries give ``migrations/**`` to the integration stage only
+(``docs/_handoff/v3-chang1-wave1-brief.md``). So this module owns the DDL TEXT
+and the handoff carries the INTEGRATION REQUEST: add
+``migrations/mcp_hub.py`` whose ``apply_postgres(conn)`` is
+
+    from services.runtime.tools.mcp_schema_ddl import statements
+    for sql in statements():
+        cur.execute(sql)
+
+so the migration and the tests apply the SAME text — no second schema path.
+Shape copied from the sibling :mod:`services.runtime.intent.schema_ddl`, including
+its choice to own its vocabulary tuples + NAMED check constraints locally rather
+than editing ``migrations/_status_vocab.py`` (which this slice may not touch).
+
+Properties the statements must keep (rules.md §5.3):
+  * idempotent — every statement is ``IF NOT EXISTS``, so two passes are a no-op;
+  * ``TIMESTAMPTZ`` for time, ``JSONB`` for flexible payloads;
+  * soft lifecycle (``enabled`` / ``status``) instead of deletes;
+  * explicit NAMED ``CONSTRAINT … CHECK`` (never a server-generated name), so a
+    future vocabulary change is a visible, greppable edit;
+  * no ``ALTER … RENAME`` / ``to_regclass`` guessing — the v3 DB is NEW.
+
+THE FOUR TABLES
+===============
+
+``mcp_servers``
+    The operator-provisioned registry of reachable MCP servers, keyed by a short
+    ``server_key`` (``inside`` / ``ssc``). A workflow step references the KEY,
+    never a URL (``docs/_handoff/v3-golden2-leave.md`` §2.8) — which is what makes
+    the egress allow-list sound: ``base_url`` can only ever be a value an operator
+    wrote here, so a hostile step cannot point the fetcher at a new host.
+
+``mcp_server_tools``
+    The per-tool snapshot: JSON Schemas (validated at call time, because MCP SDK
+    v2 dropped automatic jsonschema validation), ``effects``, the tool's own
+    ``delegation_level``, and its idempotency class. This is the PLATFORM-DEFAULT
+    layer of the two-layer policy (see :mod:`services.runtime.tools.mcp_policy`).
+
+``tool_invocations``
+    The idempotency ledger AND the audit row, in that order of importance. The
+    PRIMARY KEY *is* the idempotency key, so "insert before calling" is what makes
+    a Temporal retry (or a double-click) collapse to one outbound call — the
+    uniqueness is enforced by the database, not by a read-then-write race.
+
+``user_manager_override``
+    The last resort of the manager directory (``directory/manager_lookup.py``):
+    an explicitly maintained "who approves for whom" row, used only when neither
+    the token claim nor the HR system answers.
+"""
+from __future__ import annotations
+
+TABLE_SERVERS = "mcp_servers"
+TABLE_SERVER_TOOLS = "mcp_server_tools"
+TABLE_INVOCATIONS = "tool_invocations"
+TABLE_MANAGER_OVERRIDE = "user_manager_override"
+
+#: How the hub obtains the credential it presents to the MCP server.
+#: ``user`` = the requesting person's own token is passed through (so the upstream
+#: system applies ITS authorisation to the real human — fact-fix #27 / R-8b, still
+#: ``unverified`` pending the company SSO metadata, OQ-8); ``client_credentials``
+#: = a service identity minted for the platform.
+TOKEN_STRATEGIES: tuple[str, ...] = ("user", "client_credentials")
+
+#: CASAN delegation levels, as TEXT — the same representation ``tool_catalog``
+#: already stores (``_VALID_DELEGATION`` in ``tool_catalog_store``), so one
+#: vocabulary spans both catalogues.
+DELEGATION_LEVELS: tuple[str, ...] = ("L0", "L1", "L2", "L3", "L4", "L5")
+
+#: Does the tool change state upstream? Drives the gate (``write`` ⇒ confirmation
+#: + approval ancestry) and whether an idempotency key is mandatory.
+TOOL_EFFECTS: tuple[str, ...] = ("read", "write")
+
+#: ``run_step`` = the key is ``sha256(run_id, step_id)``, so the same step of the
+#: same run can only ever produce ONE upstream call. ``none`` is permitted ONLY
+#: for ``effects='read'`` tools (enforced by a table CHECK, not by convention).
+IDEMPOTENCY_CLASSES: tuple[str, ...] = ("run_step", "none")
+
+#: ``running`` is written BEFORE the outbound call; it is the row that makes a
+#: concurrent duplicate lose the PK race. ``failed`` keeps a resolvable record of
+#: a refusal/timeout instead of deleting the row (which would re-open the window).
+INVOCATION_STATUSES: tuple[str, ...] = ("running", "succeeded", "failed")
+
+#: Where a ``ManagerRef`` came from — recorded so an approval can always answer
+#: "why was THIS person asked?" (§2.7).
+MANAGER_SOURCES: tuple[str, ...] = ("keycloak", "hrm", "user_override")
+
+
+def _in_list(values: tuple[str, ...]) -> str:
+    """SQL value list. Values are code-controlled identifiers from this module —
+    never user input — so literal interpolation is safe here (and unavoidable:
+    DDL cannot be parameterised)."""
+    return ", ".join("'" + v + "'" for v in values)
+
+
+def _chk(table: str, column: str, values: tuple[str, ...]) -> str:
+    """Inline ``CREATE TABLE`` fragment: a NAMED CHECK over the full value set."""
+    return (
+        f"CONSTRAINT chk_{table}_{column} "
+        f"CHECK ({column} IN ({_in_list(values)}))"
+    )
+
+
+def statements() -> tuple[str, ...]:
+    """Every DDL statement for the MCP hub, in dependency order.
+
+    Takes no arguments on purpose: unlike the intent gateway there is no embedding
+    dimension (or any other config) in this schema, so the text is fully static and
+    a caller cannot accidentally apply two different shapes.
+    """
+    return (
+        # ── mcp_servers: the operator-provisioned egress allow-list ──────────
+        # ``allow_tools`` is the TENANT layer of the policy: NULL = "operator did
+        # not narrow this server" (inherit the tool catalogue as-is), a JSON array
+        # = the only tools this tenant may call, and ``[]`` = deny-all. It is a
+        # column rather than a 5th table because the row is already tenant-scoped,
+        # so the override has exactly one natural home and needs no resolution
+        # join (cf. guard_policy, which needs a table only because its scope is
+        # (tenant × surface)).
+        f"""
+        CREATE TABLE IF NOT EXISTS {TABLE_SERVERS} (
+            id             TEXT PRIMARY KEY,
+            tenant_id      TEXT NOT NULL,
+            server_key     TEXT NOT NULL,
+            display_name   TEXT NOT NULL DEFAULT '',
+            base_url       TEXT NOT NULL,
+            token_strategy TEXT NOT NULL DEFAULT 'user'
+                {_chk(TABLE_SERVERS, 'token_strategy', TOKEN_STRATEGIES)},
+            delegation_level TEXT NOT NULL DEFAULT 'L3'
+                {_chk(TABLE_SERVERS, 'delegation_level', DELEGATION_LEVELS)},
+            allow_tools    JSONB,
+            timeout_s      INTEGER NOT NULL DEFAULT 30
+                CONSTRAINT chk_mcp_servers_timeout CHECK (timeout_s BETWEEN 1 AND 300),
+            enabled        BOOLEAN NOT NULL DEFAULT TRUE,
+            updated_by     TEXT NOT NULL DEFAULT 'seed',
+            created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+        """,
+        # The UNIQUE is also the FK target for mcp_server_tools, so a tool row can
+        # never reference a server of a DIFFERENT tenant (the composite key carries
+        # the tenant, instead of trusting two independent tenant columns to agree).
+        f"CREATE UNIQUE INDEX IF NOT EXISTS uq_mcp_servers_key ON "
+        f"{TABLE_SERVERS} (tenant_id, server_key)",
+        # ── mcp_server_tools: schemas + per-tool policy (platform layer) ─────
+        f"""
+        CREATE TABLE IF NOT EXISTS {TABLE_SERVER_TOOLS} (
+            id             TEXT PRIMARY KEY,
+            tenant_id      TEXT NOT NULL,
+            server_key     TEXT NOT NULL,
+            tool_name      TEXT NOT NULL,
+            description    TEXT NOT NULL DEFAULT '',
+            input_schema   JSONB NOT NULL DEFAULT '{{}}'::jsonb,
+            output_schema  JSONB NOT NULL DEFAULT '{{}}'::jsonb,
+            effects        TEXT NOT NULL DEFAULT 'read'
+                {_chk(TABLE_SERVER_TOOLS, 'effects', TOOL_EFFECTS)},
+            delegation_level TEXT NOT NULL DEFAULT 'L3'
+                {_chk(TABLE_SERVER_TOOLS, 'delegation_level', DELEGATION_LEVELS)},
+            idempotency    TEXT NOT NULL DEFAULT 'run_step'
+                {_chk(TABLE_SERVER_TOOLS, 'idempotency', IDEMPOTENCY_CLASSES)},
+            enabled        BOOLEAN NOT NULL DEFAULT TRUE,
+            schema_hash    TEXT NOT NULL DEFAULT '',
+            updated_by     TEXT NOT NULL DEFAULT 'seed',
+            created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            -- A write tool may NOT opt out of idempotency. Without this the
+            -- "insert before calling" ledger would be bypassable per-row by
+            -- data alone, i.e. one seed typo could let a retry file two tickets.
+            CONSTRAINT chk_mcp_server_tools_write_idempotent
+                CHECK (effects = 'read' OR idempotency = 'run_step'),
+            CONSTRAINT fk_mcp_server_tools_server
+                FOREIGN KEY (tenant_id, server_key)
+                REFERENCES {TABLE_SERVERS} (tenant_id, server_key) ON DELETE CASCADE
+        )
+        """,
+        f"CREATE UNIQUE INDEX IF NOT EXISTS uq_mcp_server_tools_name ON "
+        f"{TABLE_SERVER_TOOLS} (tenant_id, server_key, tool_name)",
+        # ── tool_invocations: idempotency ledger first, audit row second ─────
+        # The PK is the idempotency key, so "UPSERT before the call" is enforced by
+        # the database. ``run_id`` deliberately carries NO foreign key to ``runs``:
+        # a tool call is also legitimate outside a run (a dry-run/trial), and an FK
+        # here would make the ledger unusable for exactly the paths that most need
+        # a duplicate-suppression guarantee.
+        f"""
+        CREATE TABLE IF NOT EXISTS {TABLE_INVOCATIONS} (
+            idempotency_key   TEXT PRIMARY KEY,
+            tenant_id         TEXT NOT NULL,
+            run_id            TEXT,
+            step_id           TEXT,
+            server_key        TEXT NOT NULL,
+            tool_name         TEXT NOT NULL,
+            status            TEXT NOT NULL DEFAULT 'running'
+                {_chk(TABLE_INVOCATIONS, 'status', INVOCATION_STATUSES)},
+            attempts          INTEGER NOT NULL DEFAULT 1,
+            request_redacted  JSONB,
+            response_redacted JSONB,
+            error_reason      TEXT,
+            latency_ms        INTEGER,
+            principal_sub     TEXT,
+            started_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            finished_at       TIMESTAMPTZ
+        )
+        """,
+        f"CREATE INDEX IF NOT EXISTS idx_tool_invocations_run ON "
+        f"{TABLE_INVOCATIONS} (tenant_id, run_id)",
+        f"CREATE INDEX IF NOT EXISTS idx_tool_invocations_tool_time ON "
+        f"{TABLE_INVOCATIONS} (tenant_id, server_key, tool_name, started_at DESC)",
+        # ── user_manager_override: the manager directory's last resort ───────
+        f"""
+        CREATE TABLE IF NOT EXISTS {TABLE_MANAGER_OVERRIDE} (
+            id                   TEXT PRIMARY KEY,
+            tenant_id            TEXT NOT NULL,
+            user_username        TEXT NOT NULL,
+            manager_username     TEXT NOT NULL,
+            manager_email        TEXT,
+            manager_display_name TEXT,
+            enabled              BOOLEAN NOT NULL DEFAULT TRUE,
+            updated_by           TEXT NOT NULL DEFAULT 'seed',
+            created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            -- Self-approval is not an approval. Rejected in the schema so no
+            -- caller can grant it by writing a row.
+            CONSTRAINT chk_user_manager_override_not_self
+                CHECK (manager_username <> user_username)
+        )
+        """,
+        f"CREATE UNIQUE INDEX IF NOT EXISTS uq_user_manager_override_user ON "
+        f"{TABLE_MANAGER_OVERRIDE} (tenant_id, user_username)",
+    )
+
+
+def apply_to(conn) -> None:
+    """Execute :func:`statements` on ``conn`` (used by the tests and the seed CLI
+    until the migration INTEGRATION REQUEST lands). Idempotent, so calling it
+    twice is safe — which is exactly what the migrate-twice gate asserts."""
+    with conn.cursor() as cur:
+        for sql in statements():
+            cur.execute(sql)
+    conn.commit()
+
+
+__all__ = [
+    "DELEGATION_LEVELS",
+    "IDEMPOTENCY_CLASSES",
+    "INVOCATION_STATUSES",
+    "MANAGER_SOURCES",
+    "TABLE_INVOCATIONS",
+    "TABLE_MANAGER_OVERRIDE",
+    "TABLE_SERVERS",
+    "TABLE_SERVER_TOOLS",
+    "TOKEN_STRATEGIES",
+    "TOOL_EFFECTS",
+    "apply_to",
+    "statements",
+]

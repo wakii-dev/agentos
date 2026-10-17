@@ -29,7 +29,9 @@ from services.runtime.ai.spec_inputs import (
 from services.runtime.text_utils import slugify_vi
 
 from ._dataset_read_access import assert_workflow_definition_mutable, stamp_raw_dataset_grant
-from .auth import Principal, current_principal, tenant_of
+from ._lifecycle_permissions import has_lifecycle_permission, require_lifecycle_permission
+from ._workflows_lifecycle_state import needs_approver
+from .auth import Principal, tenant_of
 from .errors import canonical_errors
 logger = logging.getLogger("agentos.api.routes_workflows")
 router = APIRouter(prefix="/workflows", tags=["workflows"])
@@ -63,7 +65,7 @@ async def list_workflows(
     created_after: str | None = Query(None, description="ISO cutoff; only workflows created on/after"),
     trigger: str | None = Query(None, description="'manual' | 'scheduled' — filter by run trigger"),
     sort: str | None = Query(None, description="name_asc | name_desc (else recency)"),
-    p: Principal = Depends(current_principal),
+    p: Principal = Depends(require_lifecycle_permission("workflow.read")),
 ) -> dict:
     """List the CALLER'S tenant's non-archived workflows (paginated + filtered).
 
@@ -256,7 +258,10 @@ def _load_owned_workflow(store, wf_id: str, tenant_id: str, *, json_cols=None,
 
 
 @router.get("/{wf_id}")
-async def get_workflow(wf_id: str, p: Principal = Depends(current_principal)) -> dict:
+async def get_workflow(
+    wf_id: str,
+    p: Principal = Depends(require_lifecycle_permission("workflow.read")),
+) -> dict:
     store = _get_store()
     result = _load_owned_workflow(store, wf_id, tenant_of(p), json_cols=["definition_json"], is_admin=p.is_admin)
     if not result:
@@ -377,7 +382,10 @@ async def get_workflow(wf_id: str, p: Principal = Depends(current_principal)) ->
 
 
 @router.post("")
-async def create_workflow(body: WorkflowCreateBody, p: Principal = Depends(current_principal)) -> dict:
+async def create_workflow(
+    body: WorkflowCreateBody,
+    p: Principal = Depends(require_lifecycle_permission("workflow.create")),
+) -> dict:
     store = _get_store()
     if len(body.name) > 200:
         from .errors import workflow_problem
@@ -399,31 +407,38 @@ async def create_workflow(body: WorkflowCreateBody, p: Principal = Depends(curre
     with store._conn() as c:
         store._exec(c,
             "INSERT INTO workflows (id, name, description, version, domain, owner_role, "
-            "definition_json, status, created_by, created_at, updated_at, tenant_id) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            "definition_json, status, created_by, created_at, updated_at, tenant_id, "
+            "owner_sub, visibility) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
             (wf_id, body.name, body.description, "1.0.0", body.domain,
              body.owner_role, store._json(definition), "draft", p.username, now, now,
-             tenant_id))
+             tenant_id,
+             # R-22: ownership is the PRIMARY mutation control on the lifecycle verbs
+             # (_workflows_lifecycle_state.can_write). Stamping it here is what makes
+             # "only the owner may deprecate/transfer this" true for new rows; rows
+             # created before this task fall back to created_by (see that module).
+             p.username, "personal"))
     return {"id": wf_id, "name": body.name, "status": "draft"}
 
 
 @router.put("/{wf_id}")
 async def update_workflow(wf_id: str, body: WorkflowUpdateBody,
-                          p: Principal = Depends(current_principal)) -> dict:
+                          p: Principal = Depends(
+                              require_lifecycle_permission("workflow.edit"))) -> dict:
     store = _get_store()
-    with store._conn() as c:
-        row = store._fetchone(c, "SELECT id FROM workflows WHERE id=%s AND tenant_id=%s",
-                              (wf_id, tenant_of(p)))
-    if not row:
+    # IR-L7: PUT was permission-gated + tenant-scoped but NOT owner-scoped, so a
+    # colleague could rename someone else's process. ``load_for_write`` is the same
+    # check every other lifecycle verb uses (404 in your own tenant before any 403).
+    from ._workflows_lifecycle_state import WorkflowNotFound, load_for_write
+    try:
+        load_for_write(store, tenant_of(p), wf_id, actor_sub=p.username, is_admin=p.is_admin)
+    except (WorkflowNotFound, PermissionError) as exc:
         from .errors import workflow_problem
+        mine = not isinstance(exc, WorkflowNotFound)
         raise workflow_problem(
-            "WORKFLOW_NOT_FOUND",
-            detail=f"Không tìm thấy quy trình {wf_id}",
-            detail_en=f"Workflow {wf_id} not found",
-            resolution="Kiểm tra lại mã quy trình hoặc tải lại danh sách quy trình.",
-            resolution_en="Check the workflow ID or reload the workflow list.",
-            scope="workflow", resource_id=wf_id,
-        )
+            "PERMISSION_DENIED" if mine else "WORKFLOW_NOT_FOUND",
+            detail=str(exc) if mine else f"Không tìm thấy quy trình {wf_id}",
+            scope="workflow", resource_id=wf_id) from None
     sets, params = [], []
     if body.name is not None:
         sets.append("name=%s")
@@ -461,54 +476,26 @@ async def update_workflow(wf_id: str, body: WorkflowUpdateBody,
     return {"id": wf_id, "updated": True}
 
 
-@router.post("/{wf_id}/clone")
-async def clone_workflow(wf_id: str, body: dict, p: Principal = Depends(current_principal)) -> dict:
-    """Clone a workflow with a new name and ID — within the caller's tenant."""
-    store = _get_store()
-    tenant_id = tenant_of(p)
-    source = _load_owned_workflow(store, wf_id, tenant_id, json_cols=["definition_json"])
-    if not source:
-        from .errors import workflow_problem
-        raise workflow_problem(
-            "WORKFLOW_NOT_FOUND",
-            detail=f"Không tìm thấy quy trình {wf_id}",
-            detail_en=f"Workflow {wf_id} not found",
-            resolution="Kiểm tra lại mã quy trình hoặc tải lại danh sách quy trình.",
-            resolution_en="Check the workflow ID or reload the workflow list.",
-            scope="workflow", resource_id=wf_id,
-        )
-    new_name = (body.get("name") or f"{source.get('name', '')} (copy)").strip()
-    if len(new_name) > 200:
-        from .errors import workflow_problem
-        raise workflow_problem(
-            "VALIDATION_ERROR",
-            detail="Tên quy trình quá dài (tối đa 200 ký tự)",
-            detail_en="Workflow name too long (max 200 characters)",
-            resolution="Rút ngắn tên quy trình xuống tối đa 200 ký tự.",
-            resolution_en="Shorten the workflow name to at most 200 characters.",
-            scope="workflow", field="name",
-        )
-    safe_slug = slugify_vi(new_name)[:60]  # BUG #1: accent-aware (see create_workflow)
-    domain = source.get("domain", "custom")
-    new_id = f"{domain}.{safe_slug}_{uuid4().hex[:6]}"
-    now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
-    definition = stamp_raw_dataset_grant(p, source.get("definition", source.get("definition_json", {})))
-    with store._conn() as c:
-        store._exec(c,
-            "INSERT INTO workflows (id, name, description, version, domain, owner_role, "
-            "definition_json, status, based_on, created_by, created_at, updated_at, tenant_id) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-            (new_id, new_name, source.get("description", ""), "1.0.0",
-             domain, source.get("owner_role", ""), store._json(definition), "draft",
-             wf_id, p.username, now, now, tenant_id))
-    return {"id": new_id, "name": new_name}
 @router.post("/{wf_id}/publish")
-@canonical_errors("WORKFLOW_NOT_FOUND", "PERMISSION_DENIED")
-async def publish_workflow(wf_id: str, p: Principal = Depends(current_principal)) -> dict:
+@canonical_errors("WORKFLOW_NOT_FOUND", "PERMISSION_DENIED", "RESOURCE_CONFLICT")
+async def publish_workflow(
+    wf_id: str,
+    p: Principal = Depends(require_lifecycle_permission("workflow.publish")),
+) -> dict:
+    """Publish the live definition as the next immutable version.
+
+    Numbering + the quality gate go through ``workflow_versions.publish_version``
+    (the ONE insert path, T-26) — this route used to INSERT with a hardcoded
+    ``'1.0.0'``, so publishing twice re-used the same number and "activate" was
+    never vN+1 (pin handoff IR-1). ``require_gate`` stays False until the trial
+    task can MINT a signature: a present signature is always verified, an absent
+    one is not yet mandatory.
+    """
+    from services.runtime.workflow_versions import PublishRefused, publish_version
+    from .errors import workflow_problem
     store = _get_store()
     wf = _load_owned_workflow(store, wf_id, tenant_of(p), json_cols=["definition_json"])
     if not wf:
-        from .errors import workflow_problem
         raise workflow_problem(
             "WORKFLOW_NOT_FOUND",
             detail=f"Không tìm thấy quy trình {wf_id}",
@@ -517,19 +504,38 @@ async def publish_workflow(wf_id: str, p: Principal = Depends(current_principal)
             resolution_en="Check the workflow ID or reload the workflow list.",
             scope="workflow", resource_id=wf_id,
         )
+    # Publishing at department scope or wider is an approval decision (SDD §1.4),
+    # resolved through the RBAC matrix rather than a role tuple hardcoded here.
+    if needs_approver(wf.get("visibility")) and \
+            not has_lifecycle_permission(p, "workflow.publish_wide"):
+        raise workflow_problem(
+            "PERMISSION_DENIED", scope="workflow", resource_id=wf_id,
+            detail=f"Publish ở phạm vi {wf.get('visibility')} cần người duyệt "
+                   "(quyền workflow.publish_wide)")
     definition = stamp_raw_dataset_grant(p, wf.get("definition", wf.get("definition_json", {})))
     now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
-    version = wf.get("version", "1.0.0")
-    ver_id = f"wfv_{uuid4().hex[:12]}"
-    with store._conn() as c:
-        store._exec(c, "UPDATE workflows SET status='published', definition_json=%s, "
-                     "published_at=%s, updated_at=%s WHERE id=%s",
-                     (store._json(definition), now, now, wf_id))
-        store._exec(c,
-            "INSERT INTO workflow_versions (id, workflow_id, version, definition_json, published_by, published_at) "
-            "VALUES (%s,%s,%s,%s,%s,%s)",
-            (ver_id, wf_id, version, store._json(definition), p.username, now))
-    return {"id": wf_id, "status": "published", "version_id": ver_id}
+    try:
+        with store._conn() as c:
+            with c.cursor() as cur:
+                out = publish_version(
+                    cur, wf_id, definition, published_by=p.username,
+                    tenant_id=wf.get("tenant_id") or tenant_of(p))
+            store._exec(c, "UPDATE workflows SET status='published', definition_json=%s, "
+                         "version=%s, current_version_id=%s, published_at=%s, updated_at=%s "
+                         "WHERE id=%s",
+                         (store._json(definition), out["version"], out["version_id"],
+                          now, now, wf_id))
+    except PublishRefused as exc:
+        raise workflow_problem(
+            "RESOURCE_CONFLICT", scope="workflow", resource_id=wf_id,
+            detail=f"Publish bị từ chối: {exc.reason}") from exc
+    store.audit(event_type="workflow.published", actor=p.username,
+                tenant_id=wf.get("tenant_id") or "",
+                payload={"workflow_id": wf_id, "version_id": out["version_id"],
+                         "version": out["version"],
+                         "definition_hash": out["definition_hash"]})
+    return {"id": wf_id, "status": "published", "version_id": out["version_id"],
+            "version": out["version"]}
 
 def _assert_owned(store, wf_id: str, tenant_id: str) -> None:
     """404 unless the workflow exists AND belongs to ``tenant_id``.
@@ -552,27 +558,22 @@ def _assert_owned(store, wf_id: str, tenant_id: str) -> None:
         )
 
 
-@router.get("/{wf_id}/versions")
-async def list_workflow_versions(wf_id: str, p: Principal = Depends(current_principal)) -> list[dict]:
-    store = _get_store()
-    _assert_owned(store, wf_id, tenant_of(p))
-    with store._conn() as c:
-        rows = store._fetchall(
-            c, "SELECT * FROM workflow_versions WHERE workflow_id=%s ORDER BY published_at DESC",
-            (wf_id,))
-    return [store._row(r, json_cols=["definition_json"]) or {} for r in rows]
+# T-28: the lifecycle verbs (versions get/diff/restore, deprecate, archive,
+# unarchive, transfer, clone, DELETE) live in ONE module because they are ONE state
+# machine — and this file sits at its legacy LOC ceiling. Mounted into THIS router
+# so they register under the same /workflows prefix with no app.py edit; the three
+# handlers moved out of this file are re-exported below so
+# ``routes_workflows.<symbol>`` keeps resolving for existing callers/tests.
+from ._workflows_lifecycle_routes import (  # noqa: E402
+    router as _lifecycle_router,
+    clone_workflow, delete_workflow, list_workflow_versions,  # noqa: F401
+    ArchiveBody, DeprecateBody, RestoreBody, TransferBody, UnarchiveBody,  # noqa: F401
+    archive_workflow_route, deprecate_workflow_route, diff_workflow_versions,  # noqa: F401
+    get_workflow_version, restore_workflow_version, transfer_workflow_route,  # noqa: F401
+    unarchive_workflow_route,  # noqa: F401
+)
 
-
-@router.delete("/{wf_id}")
-async def delete_workflow(wf_id: str, p: Principal = Depends(current_principal)) -> dict:
-    """Soft-delete via the shared lifecycle service: archive the workflow, cancel +
-    remove its Temporal schedules, and deactivate the originating team session if it
-    still exists. Delegating to :func:`archive_workflow` keeps this symmetric with
-    the /teams delete and fixes the KeyError-500 when the session was already gone
-    (the old inline ``session_store.update`` raised on a missing session)."""
-    from ._workflow_lifecycle import archive_workflow
-    await archive_workflow(wf_id, tenant_id=tenant_of(p))
-    return {"id": wf_id, "status": "archived"}
+router.include_router(_lifecycle_router)
 
 
 from .routes_workflows_schedule import (  # noqa: F401,E402 — re-exported after the TD-0041 schedule split so services.api.routes_workflows.<symbol> keeps resolving

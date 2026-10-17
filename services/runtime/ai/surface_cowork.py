@@ -1,0 +1,381 @@
+"""The ``cowork`` conversational surface: guard calls + gateway entry (G-20).
+
+Harness component: **Security** (guard in / guard out) + **Orchestration** (one
+door into the Intent Gateway).
+
+This is the module ``guard.CONVERSATIONAL_SURFACES["cowork"]`` points at
+(INTEGRATION REQUEST — ``ai/guard/__init__.py`` belongs to the integration
+stage), so the contract test ``services/tests/test_guard_surfaces.py`` can prove
+by AST walk that the Cowork surface really runs the platform guard on BOTH
+directions. One module owns every guard call this surface makes:
+
+* :func:`route_turn` — the message text goes through the gateway, whose S0 stage
+  already calls the ONE shared ``guard.check_input`` before anything else
+  (``intent/gateway.py::_guard_and_redact``). It is NOT re-guarded here: judging
+  the same string twice would double the latency and double-count
+  ``agentos_guard_decision_total`` while adding no safety.
+* :func:`guard_form_values` — free text the surface collects OUTSIDE a message
+  (a form field such as "lý do") never passes through S0, so it is guarded
+  HERE. That is the gap this module closes: without it, a person could put
+  anything into a form field and it would travel into a workflow input, an
+  external ticket and the audit trail unjudged.
+* :func:`guard_answer` — the composed answer, before any ``text-delta`` leaves
+  the server (rules.md §4.6: hold the text until the verifier AND the output
+  guard have passed).
+
+**Fail-closed** (R-11): Cowork is an end-user surface, so a guard endpoint fault
+or an unparseable verdict blocks. The guard engine already returns
+``action='block', source='error'`` under a fail-closed policy; this module adds
+the second half — an EXCEPTION from the guard layer (pool down, import error) is
+also a block here, instead of the "allow and log" an internal tool can afford.
+"""
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Any, Mapping, Sequence
+
+from prometheus_client import Counter
+
+from . import chat_cards as cards
+from .guard import check_input, check_output
+
+logger = logging.getLogger("agentos.runtime.ai.surface_cowork")
+
+#: Surface id — the same string in ``intent.gateway.INTENT_SURFACES``, in the
+#: guard policy table and in ``guard_event.surface``. Spelled once.
+SURFACE_COWORK = "cowork"
+
+#: Copy for a refusal. Tím's voice (the platform persona, ``kb_persona``) — this
+#: is an end-user surface, not the internal builder, so it refuses the way the
+#: assistant speaks everywhere else.
+REFUSAL_INPUT = ("Em xin phép không trao đổi nội dung này. Anh chị cần hỗ trợ "
+                 "về quy định hay quy trình nội bộ thì em giúp ngay nhé.")
+REFUSAL_OUTPUT = ("Em giữ lại câu trả lời này vì chưa bảo đảm an toàn nội dung. "
+                  "Anh chị hỏi lại theo hướng khác giúp em nhé.")
+
+#: Guard outcomes AT THIS SURFACE (the engine has its own per-category metric;
+#: this one answers "how often does Cowork refuse, and on which leg?").
+COWORK_GUARD = Counter(
+    "agentos_chat_surface_guard_total",
+    "Cowork surface guard decisions",
+    ["direction", "action"],
+)
+
+#: Form field names are not guarded; their VALUES are, and only the free-text
+#: ones (a date or an integer cannot carry a topic).
+_FREE_TEXT_TYPES = ("text", "string", "str", "textarea")
+
+
+def _blocked(verdict: Any) -> bool:
+    return str(getattr(verdict, "action", "allow") or "allow") != "allow"
+
+
+def route_turn(
+    conn: Any, *, principal: Any, text: str, tenant_id: str,
+    turn_id: str | None = None, chosen_label: str | None = None,
+    inputs: Mapping[str, Any] | None = None, allowed: Any = None,
+) -> Any:
+    """One Cowork turn into the Intent Gateway (S0–S5 + S7).
+
+    A thin, named door rather than letting the route call ``gateway_turn``
+    directly: it pins ``surface="cowork"`` (so the guard policy, the audit row
+    and the metric label can never disagree) and gives the guard contract test
+    one module to inspect.
+    """
+    from services.runtime.intent.gateway import gateway_turn
+
+    return gateway_turn(
+        conn, principal=principal, surface=SURFACE_COWORK, text=text,
+        tenant_id=tenant_id, turn_id=turn_id, chosen_label=chosen_label,
+        inputs=inputs, allowed=allowed)
+
+
+def guard_form_values(
+    conn: Any, *, values: Mapping[str, Any], fields: Sequence[Mapping[str, Any]],
+    tenant_id: str, turn_id: str,
+) -> str | None:
+    """Judge the free-text values of a submitted form. ``None`` ⇒ allow.
+
+    Returns the refusal copy when any value is blocked, so the caller emits a
+    ``held`` card and dispatches nothing. Values are judged TOGETHER (one guard
+    call for the whole submission) because a form is one utterance by the user
+    and one call keeps the surface inside its latency budget.
+    """
+    types = {str(f.get("name")): str(f.get("type") or "text")
+             for f in fields or () if f.get("name")}
+    parts = [str(value).strip() for name, value in (values or {}).items()
+             if isinstance(value, str) and str(value).strip()
+             and types.get(str(name), "text").lower() in _FREE_TEXT_TYPES]
+    if not parts:
+        return None
+    text = "\n".join(parts)
+    try:
+        verdict = check_input(text, conn=conn, surface=SURFACE_COWORK,
+                              tenant_id=tenant_id, turn_id=turn_id)
+    except Exception as exc:  # noqa: BLE001 — end-user surface ⇒ fail CLOSED
+        logger.warning("cowork turn %s: input guard unavailable, blocking: %s",
+                       turn_id, exc)
+        COWORK_GUARD.labels(direction="input", action="block").inc()
+        return REFUSAL_INPUT
+    action = str(getattr(verdict, "action", "allow") or "allow")
+    COWORK_GUARD.labels(direction="input", action=action).inc()
+    if _blocked(verdict):
+        logger.info("cowork turn %s: form values blocked (%s)", turn_id,
+                    getattr(verdict, "category", ""))
+        return REFUSAL_INPUT
+    return None
+
+
+def guard_answer(
+    conn: Any, *, question: str, answer: str, tenant_id: str, turn_id: str,
+) -> str | None:
+    """Judge the ANSWER before a single ``text-delta`` is written.
+
+    ``None`` ⇒ the text may go out. A string ⇒ that copy goes out instead, in a
+    ``held`` card, and the answer never reaches the person (rules.md §4.6). An
+    empty answer is nothing to judge.
+    """
+    if not str(answer or "").strip():
+        return None
+    try:
+        verdict = check_output(str(question or ""), str(answer),
+                               conn=conn, surface=SURFACE_COWORK,
+                               tenant_id=tenant_id, turn_id=turn_id)
+    except Exception as exc:  # noqa: BLE001 — end-user surface ⇒ fail CLOSED
+        logger.warning("cowork turn %s: output guard unavailable, holding: %s",
+                       turn_id, exc)
+        COWORK_GUARD.labels(direction="output", action="block").inc()
+        return REFUSAL_OUTPUT
+    action = str(getattr(verdict, "action", "allow") or "allow")
+    COWORK_GUARD.labels(direction="output", action=action).inc()
+    if _blocked(verdict):
+        logger.warning("cowork turn %s: answer blocked on output (%s)", turn_id,
+                       getattr(verdict, "category", ""))
+        return REFUSAL_OUTPUT
+    return None
+
+
+# ── one turn: text / chip / form → text + cards ──────────────────────────────
+
+@dataclass(frozen=True)
+class TurnResult:
+    """What a turn produced. ``text`` is already cleared for the wire."""
+
+    turn_id: str
+    text: str = ""
+    #: Cards emitted AFTER the text (citations, chips, form, confirm, held).
+    cards: tuple[dict[str, Any], ...] = field(default_factory=tuple)
+    #: Set when the turn parked a confirmation (plan §2.5), for the audit log.
+    confirm_task_id: str | None = None
+
+
+def definition_of(conn: Any, label: str, tenant_id: str) -> dict[str, Any]:
+    """``workflows.definition_json`` + name + owning worker for a label.
+
+    Reads the same row ``intent/plan.py::_workflow_schema`` reads, so the form,
+    the plan and the run all describe one definition. Empty dict for a label
+    that is not a workflow (nothing to render a form from).
+    """
+    from services.runtime.intent.labels import kind_of, ref_of
+
+    if kind_of(label) != "run_workflow":
+        return {}
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT id, name, worker_id, definition_json FROM workflows "
+            "WHERE id = %s AND tenant_id = %s", (ref_of(label), tenant_id))
+        row = cur.fetchone()
+    if row is None:
+        return {}
+    definition = row["definition_json"] or {}
+    return {"workflow_id": row["id"], "name": row["name"],
+            "worker_id": row["worker_id"],
+            "definition": definition if isinstance(definition, dict) else {}}
+
+
+def _kb_answer(
+    conn: Any, *, principal: Any, tenant_id: str, question: str, turn_id: str,
+) -> tuple[str, str, list[dict[str, Any]]]:
+    """Run the KB cascade for a ``kb:*`` plan → ``(reply, verdict, citations)``.
+
+    The cascade is the canonical answerer (ADR-0048) and it is NOT re-implemented
+    here: this only drives its generator and keeps the AUTHORITATIVE ``done``
+    frame. Streamed deltas are deliberately DISCARDED — on this surface the text
+    is held until the verifier has spoken (rules.md §4.6), and ``done.data.reply``
+    is the text that survived the verifier.
+
+    A fresh ``kb_conversation`` per turn: the Cowork ``conversation_id`` is the
+    client's thread id and there is no column mapping it to a KB conversation, so
+    pinning one would mean inventing storage. Consequence (recorded in the
+    handoff): the KB follow-up rewrite (R-29) does not see earlier Cowork turns
+    yet.
+    """
+    from services.runtime.ai import kb_answer_store as store
+    from services.runtime.ai.kb_answer import run_kb_turn
+
+    conversation_id = store.create_conversation(
+        conn, tenant_id, str(getattr(principal, "username", "")), title=question)
+    reply, verdict, citations = "", "", []
+    events = run_kb_turn(
+        conn, tenant_id=tenant_id,
+        user_sub=str(getattr(principal, "username", "")),
+        conversation_id=conversation_id, question=question,
+        groups=list(getattr(principal, "groups", []) or []),
+        roles=list(getattr(principal, "roles", []) or []),
+        department_codes=list(getattr(principal, "departments", []) or []),
+        turn_id=turn_id)
+    for event in events:
+        name = str(event.get("event") or "")
+        data = event.get("data") or {}
+        if name == "done":
+            reply = str(data.get("reply") or "")
+            verdict = str(data.get("verdict") or "")
+            citations = list(data.get("citations") or [])
+        elif name == "error":
+            raise RuntimeError(str(data.get("message_vi")
+                                   or data.get("error") or "kb turn failed"))
+    return reply, verdict, citations
+
+
+def run_turn(
+    conn: Any, *, principal: Any, tenant_id: str, kind: str, text: str = "",
+    label: str | None = None, values: Mapping[str, Any] | None = None,
+    today: date, turn_id: str | None = None,
+) -> TurnResult:
+    """One Cowork turn → the text and cards the stream should emit.
+
+    ``label`` is the intent label a chip or a form posted back (``None`` for a
+    free-text turn); it is validated by the gateway against the caller's own
+    allowed set, so a tampered chip cannot widen access.
+
+    The five outcomes, in the order they are decided:
+
+    ``blocked``   guard or policy refused ⇒ a ``held`` card, no text.
+    ``clarify``   the gateway asked. ``missing_params`` with a workflow target
+                  renders the typed FORM (plan §2.4) — that is the resolvable
+                  shape of "I need more"; any other reason renders the choices.
+    ``kb_answer`` the KB cascade answers, the verifier decides whether the text
+                  may be shown, and the chips come from the turn's own ranked
+                  candidates.
+    ``gate=ask``  an effectful plan ⇒ park a confirmation bound to
+                  ``plan_hash`` and show the confirm card. Nothing runs here.
+    other         an effectful kind this slice cannot start from chat (a tool
+                  call belongs to T-16) ⇒ a ``held`` card, never a confirm card
+                  the server could not honour.
+    """
+    from services.runtime.ai import chat_confirm
+    from services.runtime.intent.context import allowed_labels
+    from services.runtime.intent.gateway import (
+        OUTCOME_BLOCKED, OUTCOME_CLARIFY, new_turn_id,
+    )
+    from services.runtime.intent.plan import GATE_ALLOW
+
+    turn = turn_id or new_turn_id()
+    allowed = allowed_labels(conn, principal, tenant_id=tenant_id)
+    context = definition_of(conn, label, tenant_id) if label else {}
+    definition = context.get("definition") or {}
+
+    if kind == "form" and values:
+        refusal = guard_form_values(
+            conn, values=values, fields=definition.get("inputs") or (),
+            tenant_id=tenant_id, turn_id=turn)
+        if refusal:
+            return TurnResult(turn, cards=(
+                cards.held("guard_blocked", refusal),))
+
+    outcome = route_turn(
+        conn, principal=principal, text=text or allowed.title_of(label or ""),
+        tenant_id=tenant_id, turn_id=turn, chosen_label=label,
+        inputs=dict(values or {}) or None, allowed=allowed)
+    plan = outcome.plan
+
+    # The definition must come from the plan the ROUTER produced, not only from a
+    # label the client happened to send: on a plain `text` turn there IS no
+    # chosen label (discovering the target is the router's whole job), so looking
+    # it up from the request alone left `definition` empty — and the
+    # `missing_params` branch below then degraded to a formless clarify with zero
+    # options instead of the typed form that collects exactly what is missing.
+    # One lookup keyed on `plan.target` covers text / chip / form identically;
+    # a non-workflow plan (`kb:*`) yields {} and keeps whatever we already had.
+    if plan is not None and plan.target and plan.target != label:
+        resolved = definition_of(conn, plan.target, tenant_id)
+        if resolved:
+            context = resolved
+            definition = resolved.get("definition") or definition
+
+    if outcome.outcome == OUTCOME_BLOCKED:
+        copy = (REFUSAL_INPUT if not plan
+                else "Em chưa được phép làm việc này giúp anh chị.")
+        reason = "guard_blocked" if not plan else "policy_denied"
+        return TurnResult(outcome.turn_id or turn,
+                          cards=(cards.held(reason, copy),))
+
+    if outcome.outcome == OUTCOME_CLARIFY:
+        if outcome.reason == "missing_params" and plan is not None and definition:
+            form = cards.form_from_definition(
+                definition, form_id=plan.target, turn_id=outcome.turn_id,
+                plan_hash=plan.plan_hash,
+                title=str(context.get("name") or plan.target),
+                params=plan.params, text=text, today=today)
+            return TurnResult(outcome.turn_id, text=outcome.question,
+                              cards=(form,))
+        return TurnResult(outcome.turn_id, text=outcome.question, cards=(
+            cards.clarify(turn_id=outcome.turn_id, reason=outcome.reason,
+                          question=outcome.question,
+                          options=outcome.options),))
+
+    if plan is None:  # defensive: a plan outcome always carries a plan
+        return TurnResult(outcome.turn_id or turn, cards=(
+            cards.held("policy_denied", REFUSAL_OUTPUT),))
+
+    if plan.kind == "kb_answer":
+        question = text or allowed.title_of(plan.target)
+        reply, verdict, citations = _kb_answer(
+            conn, principal=principal, tenant_id=tenant_id, question=question,
+            turn_id=outcome.turn_id)
+        if verdict != "answered":
+            return TurnResult(outcome.turn_id, cards=(
+                cards.held("verify_failed", reply or REFUSAL_OUTPUT),))
+        refusal = guard_answer(conn, question=question, answer=reply,
+                               tenant_id=tenant_id, turn_id=outcome.turn_id)
+        if refusal:
+            return TurnResult(outcome.turn_id, cards=(
+                cards.held("guard_blocked", refusal),))
+        after: list[dict[str, Any]] = list(cards.citations_from_kb(citations))
+        chips = cards.next_steps_from_candidates(
+            outcome.t0_top, titles=allowed.titles, allowed=allowed.labels,
+            exclude=(plan.target,), turn_id=outcome.turn_id)
+        if chips:
+            after.append(chips)
+        return TurnResult(outcome.turn_id, text=reply, cards=tuple(after))
+
+    if plan.kind not in chat_confirm.RUN_KINDS:
+        return TurnResult(outcome.turn_id, cards=(cards.held(
+            "policy_denied",
+            "Việc này cần công cụ chưa mở trên kênh chat — em chưa làm được."),))
+
+    # Effectful and startable. ``gate == allow`` cannot happen for a run kind
+    # (``intent/gate.py`` makes every workflow a write), but if it ever did,
+    # asking a human is the fail-safe direction, not starting silently.
+    if plan.gate == GATE_ALLOW:
+        logger.warning("cowork turn %s: run plan arrived pre-allowed — asking "
+                       "for confirmation anyway", outcome.turn_id)
+    task_id = chat_confirm.create_confirmation(
+        conn, tenant_id=tenant_id, plan=plan,
+        principal_sub=str(getattr(principal, "username", "")),
+        title=f"Xác nhận: {context.get('name') or plan.target}",
+        worker_id=context.get("worker_id"),
+        workflow_id=context.get("workflow_id"))
+    return TurnResult(outcome.turn_id, cards=(cards.confirm_from_plan(
+        plan, definition=definition,
+        title=f"Xác nhận {str(context.get('name') or plan.target).lower()}"),),
+        confirm_task_id=task_id)
+
+
+__all__ = [
+    "COWORK_GUARD", "REFUSAL_INPUT", "REFUSAL_OUTPUT", "SURFACE_COWORK",
+    "TurnResult", "definition_of", "guard_answer", "guard_form_values",
+    "route_turn", "run_turn",
+]

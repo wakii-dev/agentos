@@ -141,12 +141,22 @@ def test_definition_mutation_reauthorizes_and_removing_capability_invalidates_gr
 
 
 class _WorkflowStore:
-    def __init__(self, *, status="draft", has_enabled_schedule=False, definition=None):
+    def __init__(self, *, status="draft", has_enabled_schedule=False, definition=None,
+                 owner_sub="user"):
         self.writes = []
         self.workflow = {
             "id": "wf", "status": status,
             "has_enabled_schedule": has_enabled_schedule,
             "definition_json": definition or {"steps": []},
+            # IR-L7: PUT now runs the same ownership check as the other lifecycle
+            # verbs (``_workflows_lifecycle_state.load_for_write`` → ``owner_of``,
+            # which reads owner_sub and falls back to the legacy created_by), so the
+            # stub row has to carry an owner. The default matches ``_principal``'s
+            # default username: the subject of these cases is the AUTHORIZATION
+            # GRANT stamping, so each one authenticates as the row's owner and a
+            # test that uses a different username passes it explicitly.
+            "owner_sub": owner_sub,
+            "created_by": owner_sub,
         }
 
     @contextmanager
@@ -174,7 +184,7 @@ class _WorkflowStore:
 def test_create_and_draft_update_routes_never_persist_client_grants(monkeypatch):
     from services.api import routes_workflows
     _stub_authorize(monkeypatch)
-    store = _WorkflowStore()
+    store = _WorkflowStore(owner_sub="authenticated-user")
     monkeypatch.setattr(routes_workflows, "_get_store", lambda: store)
     forged = {
         "steps": [{"activity": "dataset_read"}],

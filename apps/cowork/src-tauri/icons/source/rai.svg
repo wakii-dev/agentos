@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  RAI Cowork — app icon source.
+
+  Why this file exists: the repo carries no RAI logo (grepped: no svg/png/ai
+  asset under apps/, services/ui-v2/public or docs/ that renders the mark), so
+  the icon is drawn here rather than guessed from a screenshot. `npx tauri icon
+  src-tauri/icons/source/rai.svg` rasterizes THIS file into every platform size,
+  which makes it the single source of truth for the mark — regenerate, never
+  hand-edit a PNG.
+
+  Deliberate choices, and the reason for each:
+
+  * **1024x1024 canvas, 824x824 squircle inset by 100px.** That is the macOS 11+
+    icon grid, so the Dock/Finder mask lands on the artwork instead of clipping
+    it. The margin is transparent, which `tauri icon` requires.
+  * **Letterforms are stroked geometry, not <text>.** A <text> element would
+    depend on a font being present in the rasterizer (resvg loads system fonts),
+    so the same SVG could render differently — or blank — on another machine. The
+    strokes below are resolution-independent and font-free.
+  * **Indigo -> violet gradient** (#4F46E5 -> #7C3AED): the brand purple/indigo
+    asked for, dark enough that white letterforms keep contrast at 16px.
+  * Geometry is written as absolute numbers with the derivation in comments, so a
+    later edit does not have to re-measure: cap height 280, stroke 64, letter
+    block 617 wide, centred by translate(203.5, 652) => spans x 203.5..820.5 and
+    y 372..652, i.e. centred on (512, 512) inside the squircle.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="rai-bg" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#6366F1"/>
+      <stop offset="0.45" stop-color="#4F46E5"/>
+      <stop offset="1" stop-color="#7C3AED"/>
+    </linearGradient>
+    <linearGradient id="rai-sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Squircle body. rx 185 is the macOS 11+ corner radius for an 824px tile. -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#rai-bg)"/>
+  <!-- Top sheen: keeps the tile from reading flat at large sizes; invisible at 16px. -->
+  <rect x="100" y="100" width="824" height="412" rx="185" fill="url(#rai-sheen)"/>
+
+  <!--
+    "RAI". Local origin = baseline, cap height 280 (y -280..0), stroke 64.
+    R  stem  x 0..64        bowl to x 144      leg ends x ~198
+    A  feet  x ~230..~513   apex x 371.5       crossbar y -92
+    I  stem  x 553..617
+  -->
+  <g transform="translate(203.5 652)" fill="none" stroke="#FFFFFF" stroke-width="64"
+     stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4">
+    <path d="M 32 0 V -280"/>
+    <path d="M 32 -280 H 112 A 76 76 0 0 1 112 -128 H 32"/>
+    <path d="M 72 -128 L 164 0"/>
+    <path d="M 264 0 L 371.5 -280 L 479 0"/>
+    <path d="M 306 -92 H 437"/>
+    <path d="M 585 0 V -280"/>
+  </g>
+</svg>

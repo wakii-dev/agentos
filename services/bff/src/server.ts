@@ -1,11 +1,11 @@
 /**
- * Khung HTTP của BFF (Fastify 5).
+ * Khung HTTP của BFF (Fastify 5) + token-handler (T-36, ADR-0068).
  *
- * Phạm vi của file này là **khung chạy được**: `/healthz`, `/metrics`, logger
- * đã bịt token/cookie, và đo mỗi request. Toàn bộ token-handler — PKCE với
- * Keycloak qua `openid-client`, cookie `__Host-` HttpOnly/Secure/SameSite,
- * CSRF double-submit + kiểm `Origin`, session Redis, endpoint ghép dữ liệu
- * theo màn hình, relay SSE — là **T-36** (ADR-0068). Đừng thêm vào đây trước.
+ * Gồm: `/healthz`, `/metrics`, logger đã bịt token/cookie, đo mỗi request,
+ * và đường phiên — cookie `__Host-` HttpOnly/Secure/SameSite (`cookies.ts`),
+ * CSRF double-submit + kiểm `Origin` (`csrf.ts`), session store Redis/memory
+ * (`session.ts`), PKCE với Keycloak (`oidc.ts`), proxy `/api/*` gắn Bearer
+ * server-side + relay SSE (`proxy.ts`).
  *
  * Ranh giới không được vượt (ADR-0068 §5, SDD ch.11.2): BFF không có logic
  * nghiệp vụ, không gọi LLM, không tự quyết quyền, không có DB nghiệp vụ.
@@ -16,10 +16,16 @@
  * `test/server.test.ts` chốt việc không có header `Access-Control-Allow-*`.
  */
 
+import cookie from '@fastify/cookie';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Writable } from 'node:stream';
 
+import { registerAuthRoutes } from './authRoutes.js';
 import { BFF_SERVICE_NAME, type BffConfig } from './config.js';
+import { createCoreClient, type CoreClient } from './coreClient.js';
+import { maybeCreateOidcService, type OidcService } from './oidc.js';
+import { registerProxyRoutes } from './proxy.js';
+import { createSessionStore, type SessionStore } from './session.js';
 import { UNMATCHED_ROUTE, createMetrics, type BffMetrics } from './metrics.js';
 
 /**
@@ -79,6 +85,15 @@ export interface CreateServerOptions {
   readonly logStream?: Writable;
   /** Cho phép test/host chia sẻ một registry; mặc định mỗi app một registry. */
   readonly metrics?: BffMetrics;
+  /** Mặc định theo `config.sessionStore`; test tiêm bản memory/giả. */
+  readonly sessionStore?: SessionStore;
+  /** Mặc định gọi core thật; test tiêm `fetch` giả qua đây. */
+  readonly coreClient?: CoreClient;
+  /**
+   * Mặc định theo `config.oidc` (undefined ⇒ không đăng ký route OIDC). Test
+   * tiêm bản giả để kiểm PKCE mà không cần Keycloak.
+   */
+  readonly oidcService?: OidcService;
 }
 
 export interface HealthzResponse {
@@ -118,8 +133,30 @@ export function createServer(config: BffConfig, options: CreateServerOptions = {
       ...(options.logStream === undefined ? {} : { stream: options.logStream }),
     },
     // Thân request lớn không phải việc của BFF (upload đi thẳng tới core /
-    // presigned URL). 1 MiB đủ cho payload ghép dữ liệu.
+    // presigned URL). 1 MiB đủ cho payload ghép dữ liệu. Proxy `/api/*` KHÔNG
+    // bị giới hạn này vì nó không đọc body (stream đi qua — xem proxy.ts).
     bodyLimit: 1024 * 1024,
+    // `cookieSecure: 'auto'` so `request.protocol === 'https'`; sau ingress
+    // TLS-terminating pod chỉ thấy HTTP, nên không đọc `X-Forwarded-Proto` thì
+    // cookie `__Host-` không bao giờ có `Secure` và bị trình duyệt loại.
+    trustProxy: config.trustProxy,
+  });
+
+  // Cookie: secret để ký cookie phiên (`signed: true`). `parseOptions` để
+  // trống có chủ đích — thuộc tính bảo mật của từng cookie sống ở `cookies.ts`
+  // (một chỗ duy nhất), không rải vào default của plugin.
+  app.register(cookie, { secret: config.cookieSecret });
+
+  const store = options.sessionStore ?? createSessionStore(config, {
+    onError: (error) => app.log.error({ err: error }, 'session store (redis) lỗi'),
+  });
+  const core = options.coreClient ?? createCoreClient(config, metrics);
+  const oidc = options.oidcService ?? maybeCreateOidcService(config);
+
+  // Đóng store khi app đóng — nếu không, process không thoát (kết nối Redis
+  // còn mở) và `vitest` treo ở cuối file test.
+  app.addHook('onClose', async () => {
+    await store.close();
   });
 
   app.addHook('onResponse', async (request, reply) => {
@@ -145,6 +182,12 @@ export function createServer(config: BffConfig, options: CreateServerOptions = {
     const body = await metrics.registry.metrics();
     return reply.header('content-type', metrics.registry.contentType).send(body);
   });
+
+  // Đường phiên + proxy. Thứ tự đăng ký không quan trọng (path rời nhau):
+  // `/auth/*` do BFF sở hữu, `/api/*` chuyển tiếp sang core.
+  const routeDeps = { config, store, metrics, core };
+  registerAuthRoutes(app, { ...routeDeps, oidc });
+  registerProxyRoutes(app, routeDeps);
 
   return app;
 }

@@ -18,6 +18,133 @@
  */
 export type BffFrameEventName = string;
 /**
+ * A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ChatCard".
+ */
+export type ChatCard =
+  | {
+      card: "thinking";
+      text: string;
+    }
+  | {
+      card: "citation";
+      doc_id: string;
+      title: string;
+      section: string;
+      url: string | null;
+    }
+  | {
+      card: "clarify";
+      turn_id: string;
+      reason: "ambiguous" | "low_confidence" | "missing_params" | "tier_unavailable";
+      question: string;
+      allow_free_text: boolean;
+      options: {
+        label: string;
+        title: string;
+        p: number;
+      }[];
+    }
+  | {
+      card: "next_steps";
+      turn_id?: string | null;
+      /**
+       * @minItems 1
+       */
+      options: [
+        {
+          id: string;
+          label: string;
+          kind: "chip" | "link";
+        },
+        ...{
+          id: string;
+          label: string;
+          kind: "chip" | "link";
+        }[]
+      ];
+    }
+  | {
+      card: "form";
+      form_id: string;
+      turn_id: string;
+      plan_hash: string;
+      title: string;
+      submit_label: string;
+      fields: {
+        name: string;
+        type: "text" | "integer" | "date" | "enum" | "boolean";
+        label: string;
+        required: boolean;
+        value: string | number | boolean | null;
+        source?: "derived" | "user" | "default";
+        note?: string | null;
+        min?: number | null;
+        max?: number | null;
+        max_length?: number | null;
+        values?: string[];
+      }[];
+      advanced: {
+        name: string;
+        type: "text" | "integer" | "date" | "enum" | "boolean";
+        label: string;
+        required: boolean;
+        value: string | number | boolean | null;
+        source?: "derived" | "user" | "default";
+        note?: string | null;
+        min?: number | null;
+        max?: number | null;
+        max_length?: number | null;
+        values?: string[];
+      }[];
+    }
+  | {
+      card: "confirm";
+      turn_id: string;
+      plan_hash: string;
+      title: string;
+      effects: "read" | "write" | "irreversible_external";
+      delegation_level: string;
+      rows: {
+        label: string;
+        value: string;
+      }[];
+      confirm_label: string;
+      cancel_label: string;
+    }
+  | {
+      card: "run_status";
+      run_id: string;
+      workflow_id: string;
+      phase: "pending" | "running" | "awaiting_approval" | "degraded" | "succeeded" | "failed" | "cancelled";
+      step_index: number;
+      steps_total: number;
+      step_id: string | null;
+      status_text: string;
+      degraded_reason: string | null;
+      artifacts: string[];
+    }
+  | {
+      card: "approval";
+      approval_id: string;
+      run_id: string;
+      state: "pending" | "approved" | "rejected";
+      approver_role: string;
+      approver_display: string;
+      manager_source: "keycloak" | "hrm" | "user_override";
+      requested_at: string;
+      decided_by: string | null;
+      decided_at: string | null;
+      comment: string | null;
+    }
+  | {
+      card: "held";
+      reason: "verify_failed" | "guard_blocked" | "policy_denied";
+      text: string;
+    };
+/**
  * Every message on the device channel — the outbound WebSocket and its long-poll fallback — between the Edge Gateway (Rust) and the Cowork host (Rust). One schema for all ten frame types (B-P1-03), and the job and policy-pack bodies are referenced from their own files rather than copied, so there is exactly one shape per concept. Unknown members are rejected on purpose: a frame the other side does not understand fails loudly instead of being silently half-applied. The machine always dials out; the server never opens a port into a user's machine.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -132,6 +259,7 @@ export type EdgeFrameType =
  */
 export interface AgentosContracts {
   bff_frame?: BffFrame;
+  chat_card?: ChatCard;
   edge_frame?: EdgeFrame;
   edge_job?: EdgeJob;
   policy_pack?: PolicyPack;

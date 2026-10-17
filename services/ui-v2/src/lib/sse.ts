@@ -3,15 +3,19 @@
  * dùng được cho stream. Module này là cửa DUY NHẤT để đọc `text/event-stream`
  * (rules.md §3.7: cấm raw fetch trong page/component — gọi qua lib).
  *
- * Vì sao POST + fetch chứ không `EventSource`: `EventSource` chỉ GET và không gắn
- * được header `Authorization`, còn POST /kb/chat cần body + bearer.
+ * Vì sao POST + fetch chứ không `EventSource`: `EventSource` chỉ GET và không
+ * gắn được header, còn POST /kb/chat cần body + header CSRF.
+ *
+ * T-36 (ADR-0068): stream đi qua **BFF** (`BASE` = `/bff`), xác thực bằng
+ * cookie `HttpOnly` + header CSRF — không còn bearer trong trình duyệt. BFF
+ * relay nguyên văn từ core nên hợp đồng frame không đổi.
  *
  * Hợp đồng frame giống `routes_kb_chat._sse_frame`: `event: <name>\ndata: <json>\n\n`.
  * Cho phép NHIỀU dòng `data:` trong một frame (gộp bằng "\n" theo spec SSE) và
  * frame bị cắt ngang giữa hai chunk mạng (buffer tới khi thấy dòng trống).
  */
-import { ApiError, BASE } from "@/lib/http";
-import { authToken, LOCALE_KEY } from "@/lib/authToken";
+import { ApiError, BASE, needsCsrf } from "@/lib/http";
+import { CSRF_HEADER, csrfToken, locale } from "@/lib/authToken";
 
 /** Một frame SSE đã parse. `data` là JSON đã decode, hoặc chuỗi thô nếu không phải JSON. */
 export interface SseEvent {
@@ -82,10 +86,12 @@ export async function streamSse(path: string, opts: SseStreamOptions): Promise<v
   const { method = "POST", body, signal, onEvent } = opts;
   const headers: Record<string, string> = {
     Accept: "text/event-stream",
-    "Accept-Language": localStorage.getItem(LOCALE_KEY) || "vi",
+    "Accept-Language": locale(),
   };
-  const token = authToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (needsCsrf(method)) {
+    const token = csrfToken();
+    if (token) headers[CSRF_HEADER] = token;
+  }
   let payload: string | undefined;
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
@@ -94,7 +100,13 @@ export async function streamSse(path: string, opts: SseStreamOptions): Promise<v
 
   let res: Response;
   try {
-    res = await fetch(`${BASE}${path}`, { method, headers, body: payload, signal });
+    res = await fetch(`${BASE}${path}`, {
+      method,
+      headers,
+      body: payload,
+      signal,
+      credentials: "include",
+    });
   } catch (err) {
     if (isAbort(err)) return;
     throw err;

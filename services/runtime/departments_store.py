@@ -138,43 +138,39 @@ class _InMemoryDepartmentStore:
 
 
 class _PgDepartmentStore(PgConnMixin):
-    #: Pre-T-1 bridge, set once per process after the platform rows are ensured.
-    _seeded = False
+    """Postgres backend over the untagged (platform) ``org_units`` rows.
 
-    def _ensure_seeded(self) -> None:
-        """Materialise the in-code platform catalog into ``org_units`` ONCE.
+    Reads NEVER write. v3 used to materialise the in-code catalog lazily from
+    inside ``list_departments``/``get``/``insert`` (``_ensure_seeded``, TD-0374):
+    a WRITE hidden in a READ path, run once per process, needed only because
+    nothing else created the rows.
 
-        v2's migration seeded the ``departments`` table, so the admin edit surface
-        always had rows to edit. v3 deliberately does NOT seed ``org_units`` from a
-        migration ("a migration that invents organisation data would fight the real
-        seed" — ``migrations/agentos_core``); the real organisation tree is T-1. Without
-        this, a fresh database leaves the catalog EMPTY: reads degrade to the in-code
-        fail-safe but every admin write 404s, which is a silent half-working surface.
-        Idempotent (``ON CONFLICT (tenant_id, slug) DO NOTHING``) and removable the
-        moment T-1 seeds the tree.
+    Now: the rows are seeded at boot by
+    ``runtime/workers/org_seed.seed_platform_catalog`` (the ONE owner of
+    organisation rows, called from ``workers/worker_seed.seed_and_load_registry``,
+    which both the API and the Temporal worker run). A context that never boots
+    that path (a store built directly in a test, a fresh DB) is handled WITHOUT a
+    hidden write:
+
+      * READS degrade to the in-code seed when the table has no platform rows
+        (``_load_departments`` / ``get_department``) — the same fail-safe they
+        already had for a DB error, extended to "not seeded yet".
+      * WRITES materialise the catalog first (:meth:`_ensure_catalog`), because an
+        admin edit must land on a real row and a duplicate must still conflict.
+        A write path writing is not the smell TD-0374 was about.
+    """
+
+    def _ensure_catalog(self) -> None:
+        """Materialise the platform catalog before a WRITE (idempotent).
+
+        Delegates to the single seeder in ``org_seed`` — this module does not own
+        a second copy of the catalog INSERT.
         """
-        if type(self)._seeded:
-            return
-        from psycopg.types.json import Json
+        from .workers.org_seed import seed_platform_catalog
 
-        with self._conn() as conn:
-            with conn.cursor() as cur:
-                for row in _seed_rows():
-                    cur.execute(
-                        "INSERT INTO org_units "
-                        "(id, tenant_id, slug, name, domain, domain_filters, icon, "
-                        " display_order, enabled) "
-                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
-                        "ON CONFLICT (tenant_id, slug) DO NOTHING",
-                        (_new_org_unit_id(), _PLATFORM_TENANT, row["slug"], row["name"],
-                         row["domain"], Json(row["domain_filters"]), row["icon"],
-                         row["display_order"], row["enabled"]),
-                    )
-            conn.commit()
-        type(self)._seeded = True
+        seed_platform_catalog(_StoreAdapter(self))
 
     def list_departments(self, *, enabled_only: bool) -> list[dict[str, Any]]:
-        self._ensure_seeded()
         sql = "SELECT * FROM org_units WHERE tenant_id = %s"
         params: tuple = (_PLATFORM_TENANT,)
         if enabled_only:
@@ -187,7 +183,6 @@ class _PgDepartmentStore(PgConnMixin):
         return [_serialize_pg_row(r) for r in rows]
 
     def get(self, slug: str) -> dict[str, Any] | None:
-        self._ensure_seeded()
         with self._conn() as conn, conn.cursor() as cur:
             cur.execute("SELECT * FROM org_units WHERE tenant_id = %s AND slug = %s",
                         (_PLATFORM_TENANT, slug))
@@ -195,7 +190,7 @@ class _PgDepartmentStore(PgConnMixin):
         return _serialize_pg_row(row) if row else None
 
     def insert(self, row: dict[str, Any]) -> None:
-        self._ensure_seeded()
+        self._ensure_catalog()
         from psycopg.types.json import Json
         with self._conn() as conn:
             with conn.cursor() as cur:
@@ -217,7 +212,7 @@ class _PgDepartmentStore(PgConnMixin):
                 f"department {row['slug']!r} already exists")
 
     def update_fields(self, slug: str, fields: dict[str, Any]) -> dict[str, Any]:
-        self._ensure_seeded()
+        self._ensure_catalog()
         from psycopg.types.json import Json
         cols: list[str] = []
         params: list[Any] = []
@@ -239,6 +234,23 @@ class _PgDepartmentStore(PgConnMixin):
         if row is None:
             raise DepartmentNotFoundError(f"department {slug!r} not found")
         return _serialize_pg_row(row)
+
+
+class _StoreAdapter:
+    """Expose this store's connection with the ``Store`` helper names ``org_seed``
+    expects (``_conn`` / ``_exec``), so the seeder has ONE implementation instead
+    of one per caller shape."""
+
+    def __init__(self, backend: PgConnMixin) -> None:
+        self._backend = backend
+
+    def _conn(self):  # noqa: D401 - thin passthrough
+        return self._backend._conn()
+
+    def _exec(self, con: Any, sql: str, params: tuple = ()) -> Any:
+        cur = con.cursor()
+        cur.execute(sql.replace("?", "%s"), params)
+        return cur
 
 
 def _serialize_pg_row(row: dict[str, Any]) -> dict[str, Any]:
@@ -270,32 +282,36 @@ def reset_store() -> None:
     global _store
     with _lock:
         _store = None
-        _PgDepartmentStore._seeded = False
     _invalidate_caches()
 
 
 # ── Public API ───────────────────────────────────────────────────────────────
 
 def _load_departments(enabled_only: bool) -> list[dict[str, Any]]:
-    """Durable list of org units. FAIL-SAFE: on any DB error, fall back to the
-    in-code seed (DepartmentError still propagates — it is a programmer/validation
-    error, not a transient DB fault, and must not be cached).
+    """Durable list of org units. FAIL-SAFE: on a DB error OR a catalog that has
+    not been seeded yet, fall back to the in-code seed (DepartmentError still
+    propagates — it is a programmer/validation error, not a transient DB fault,
+    and must not be cached).
 
-    The platform rows themselves are materialised by
-    ``_PgDepartmentStore._ensure_seeded`` (the pre-T-1 bridge), so reads and admin
-    WRITES see the same catalog — a read-only fallback would have left every write
-    404ing against an empty table.
+    The platform rows are seeded at boot by
+    ``runtime/workers/org_seed.seed_platform_catalog`` from the SAME in-code list
+    used as the fallback here, so reads and writes can never drift. Reads never
+    write (TD-0374): an empty table degrades to the in-code list instead of
+    materialising rows from a read path.
     """
     try:
-        return _get_store().list_departments(enabled_only=enabled_only)
+        rows = _get_store().list_departments(enabled_only=enabled_only)
+        if rows:
+            return rows
     except DepartmentError:
         raise
     except Exception:  # noqa: BLE001 - fail-safe: DB unreachable → in-code seed
-        rows = _seed_rows()
-        return sorted(
-            (r for r in rows if not enabled_only or r["enabled"]),
-            key=lambda r: (r["display_order"], r["slug"]),
-        )
+        pass
+    rows = _seed_rows()
+    return sorted(
+        (r for r in rows if not enabled_only or r["enabled"]),
+        key=lambda r: (r["display_order"], r["slug"]),
+    )
 
 
 def list_departments(enabled_only: bool = True) -> list[dict[str, Any]]:
@@ -309,17 +325,25 @@ def list_departments(enabled_only: bool = True) -> list[dict[str, Any]]:
 
 
 def get_department(slug: str) -> dict[str, Any] | None:
-    """Fetch one department by slug, or None. FAIL-SAFE: DB error → in-code seed."""
+    """Fetch one department by slug, or None.
+
+    FAIL-SAFE: a DB error OR a row that is simply not seeded yet degrades to the
+    in-code seed, so a fresh database still answers the dept→domain lookup the FE
+    depends on. Reads never write (TD-0374).
+    """
     norm = normalize_slug(slug)
     try:
-        return _get_store().get(norm)
+        row = _get_store().get(norm)
+        if row is not None:
+            return row
     except DepartmentError:
         raise
     except Exception:  # noqa: BLE001 - fail-safe fallback to seed
-        for r in _seed_rows():
-            if r["slug"] == norm:
-                return r
-        return None
+        pass
+    for r in _seed_rows():
+        if r["slug"] == norm:
+            return r
+    return None
 
 
 def domain_for(slug: str) -> str | None:

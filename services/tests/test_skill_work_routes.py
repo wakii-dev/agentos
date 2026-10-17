@@ -121,16 +121,23 @@ def test_workers_catalog_no_prefix(client_finance):
     client, headers, _, _ = client_finance
     resp = client.get("/workers", headers=headers)
     assert resp.status_code == 200
-    assert isinstance(resp.json(), list)
+    # T-2: ``WorkerPage`` envelope (cursor paging), not a bare list.
+    page = resp.json()
+    assert set(page) == {"items", "next_cursor", "has_more"}
+    assert isinstance(page["items"], list)
 
 
 def test_worker_by_id_no_prefix(client_finance):
+    """The carried v2 persona ids keep working; only the response SHAPE moved to
+    the ``Worker`` schema (T-2). ``tenant_id`` is '' on these rows until the
+    identity ETL stamps them, which the roster treats as visible-to-all."""
     client, headers, _, _ = client_finance
     resp = client.get("/workers/automation_cqt_browser", headers=headers)
-    assert resp.status_code == 200
+    assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["worker_id"] == "automation_cqt_browser"
     assert body["display_name"] == "An Quang"
+    assert body["visibility"] in ("personal", "department", "tenant", "ho")
 
 
 # ── Augmented worker-work response ───────────────────────────────────────────

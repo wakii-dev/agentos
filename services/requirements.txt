@@ -1,6 +1,22 @@
 fastapi>=0.110
 starlette>=0.37.2,<0.39
 sse-starlette>=2.1.3,<3.0
+# ASGI server for the core HTTP surface (R-37 / T-39, ADR-0067 §2.6).
+# Granian replaces uvicorn as the api image entrypoint: its Rust HTTP/connection
+# layer removes the per-request Python overhead, and `--workers N` gives N real
+# interpreter PROCESSES, which is the only way past the measured ceiling of ONE
+# uvicorn event loop pegging one core (~5.3 rps/pod — see
+# docs/_handoff/enterprise-scale-25k-stage-2-perf-done.md).
+# Version VERIFIED on the index 2026-10-15 (`pip index versions granian` → 2.8.4);
+# this closes the `unverified` row in ADR-0067 §3, which recorded 2.8.4 from the
+# SoT but could only read 2.5.7 from the dev machine's stale index.
+# Pinned exact: the entrypoint of every api pod — an unattended minor bump must
+# not change process/worker semantics under us.
+granian==2.8.4
+# uvicorn is KEPT (not removed) on purpose even though the image no longer uses it:
+# tools/llm_sim still runs on it, and `TestClient`/local `uvicorn` dev loops remain
+# valid for unit work. R-37's gate is `grep -c uvicorn infra/docker/api.Dockerfile`
+# = 0 (the image entrypoint), not "uninstall uvicorn".
 uvicorn[standard]>=0.27
 python-multipart>=0.0.9
 pyjwt[crypto]>=2.8
@@ -27,6 +43,22 @@ pyarrow>=15.0
 # an openpyxl fallback; this line makes that fast path actually present. Needs pandas>=2.2.
 python-calamine>=0.2.3
 httpx>=0.27
+# Hot-path serialisation + profiler (R-37 / T-39, ADR-0067 §2.5 optimisation order:
+# measure with py-spy FIRST, then workers, then msgspec/orjson/polars, then algorithms).
+# Versions VERIFIED on the index 2026-10-15 — closes three `unverified` rows in
+# ADR-0067 §3 (`pip index versions`): msgspec 0.22.0, orjson 3.13.0, py-spy 0.4.2.
+# The SoT numbers were right; the dev machine had read a stale index (0.20.0/3.11.5).
+#
+# These are PINNED BUT NOT YET WIRED into a hot path. ADR-0067 forbids guessing:
+# a serialiser swap only lands where a py-spy flamegraph shows JSON encode/decode
+# actually on the critical path. Declaring them here is what makes the profiling
+# run (and a later, evidence-backed swap) possible inside the image.
+msgspec==0.22.0
+orjson==3.13.0
+# py-spy attaches to a running interpreter and samples native+Python frames without
+# patching the app, so the before/after flamegraphs R-37 demands come from the REAL
+# pod under the REAL load scenario (no instrumentation skew, no app restart).
+py-spy==0.4.2
 # EXACT pin (not a range): the SSE cross-pod bus holds a long-lived blocking
 # PubSub read, and the meaning of "blocking" changed inside the 5.x→8.x range.
 # 8.1.0 hands ``math.inf`` to ``Connection.read_response``, which maps it to "no

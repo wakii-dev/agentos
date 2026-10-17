@@ -1,0 +1,341 @@
+//! Where tokens live — and where they must never live.
+//!
+//! * **Refresh / offline token → OS keychain.** `keyring` v1 picks the platform
+//!   store (Keychain Services on macOS, Credential Manager on Windows, Secret
+//!   Service on *nix) — ADR-0059 §1 "refresh/offline token chỉ trong keychain OS".
+//! * **Access token → memory of the host process only.** Never written to disk,
+//!   never returned over IPC.
+//! * **Neither ever reaches the webview.** There is no IPC command that returns
+//!   one ([`AuthStatus`] is what the webview gets), and [`Secret`]'s `Debug` is
+//!   hand-written so a stray `{:?}` in a log line cannot leak the value.
+//!
+//! [`TokenStore`] is a trait with an in-memory implementation because a unit test
+//! must not touch the real keychain (it would prompt, and on a headless runner it
+//! would fail for reasons that have nothing to do with the code under test).
+
+use std::fmt;
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime};
+
+use serde::Serialize;
+
+/// Keychain service name. Same string as the Tauri bundle identifier, so the
+/// credential is attributable to this app in the OS UI.
+pub const KEYCHAIN_SERVICE: &str = "vn.frt.raicowork";
+
+/// Keychain account holding the refresh/offline token.
+pub const REFRESH_TOKEN_ACCOUNT: &str = "refresh-token";
+
+/// Treat an access token as expired this long before its real expiry, so a call
+/// does not start with a token that dies mid-flight.
+const EXPIRY_SKEW: Duration = Duration::from_secs(30);
+
+/// A string that must never be printed. Wraps every token in this host.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Secret(String);
+
+impl Secret {
+    pub fn new(value: impl Into<String>) -> Self {
+        Self(value.into())
+    }
+
+    /// The only way to read the value. Named so that every call site is greppable.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl fmt::Debug for Secret {
+    /// Prints the length, never the value — enough to debug "empty vs present"
+    /// without putting a bearer in a log file.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Secret(<redacted {} chars>)", self.0.len())
+    }
+}
+
+/// Failures of the credential store. Carries no secret material.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum KeychainError {
+    /// The platform store could not be opened (locked keychain, no Secret
+    /// Service, unsupported platform).
+    #[error("keychain_unavailable:{0}")]
+    Unavailable(String),
+    #[error("keychain_write_failed:{0}")]
+    Write(String),
+    #[error("keychain_read_failed:{0}")]
+    Read(String),
+}
+
+impl KeychainError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Unavailable(_) => "keychain_unavailable",
+            Self::Write(_) => "keychain_write_failed",
+            Self::Read(_) => "keychain_read_failed",
+        }
+    }
+}
+
+/// Durable custody of the refresh token.
+pub trait TokenStore: Send + Sync {
+    fn save_refresh(&self, token: &Secret) -> Result<(), KeychainError>;
+    /// `Ok(None)` = no credential stored yet (a first run), which is not an error.
+    fn load_refresh(&self) -> Result<Option<Secret>, KeychainError>;
+    fn clear(&self) -> Result<(), KeychainError>;
+}
+
+/// The real OS keychain.
+pub struct OsKeychain {
+    service: String,
+    account: String,
+}
+
+impl OsKeychain {
+    pub fn new() -> Self {
+        Self {
+            service: KEYCHAIN_SERVICE.to_string(),
+            account: REFRESH_TOKEN_ACCOUNT.to_string(),
+        }
+    }
+
+    fn entry(&self) -> Result<keyring::Entry, KeychainError> {
+        keyring::Entry::new(&self.service, &self.account)
+            .map_err(|e| KeychainError::Unavailable(describe(&e)))
+    }
+}
+
+impl Default for OsKeychain {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl TokenStore for OsKeychain {
+    fn save_refresh(&self, token: &Secret) -> Result<(), KeychainError> {
+        self.entry()?
+            .set_password(token.expose())
+            .map_err(|e| KeychainError::Write(describe(&e)))
+    }
+
+    fn load_refresh(&self) -> Result<Option<Secret>, KeychainError> {
+        match self.entry()?.get_password() {
+            Ok(value) => Ok(Some(Secret::new(value))),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(e) => Err(KeychainError::Read(describe(&e))),
+        }
+    }
+
+    fn clear(&self) -> Result<(), KeychainError> {
+        match self.entry()?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(KeychainError::Write(describe(&e))),
+        }
+    }
+}
+
+/// Short, secret-free description of a `keyring` error.
+///
+/// Uses `Display` (truncated) rather than matching each variant: the crate's
+/// error payloads carry platform detail, never the stored password, and matching
+/// variant shapes would couple this host to the crate's internals for no gain.
+fn describe(err: &keyring::Error) -> String {
+    err.to_string().chars().take(120).collect()
+}
+
+/// In-memory store for tests. Never used by the shipped host.
+#[derive(Default)]
+pub struct MemoryTokenStore {
+    inner: Mutex<Option<Secret>>,
+}
+
+impl TokenStore for MemoryTokenStore {
+    fn save_refresh(&self, token: &Secret) -> Result<(), KeychainError> {
+        *self.inner.lock().expect("memory store poisoned") = Some(token.clone());
+        Ok(())
+    }
+
+    fn load_refresh(&self) -> Result<Option<Secret>, KeychainError> {
+        Ok(self.inner.lock().expect("memory store poisoned").clone())
+    }
+
+    fn clear(&self) -> Result<(), KeychainError> {
+        *self.inner.lock().expect("memory store poisoned") = None;
+        Ok(())
+    }
+}
+
+/// The live session: the access token and who it belongs to, in host memory.
+#[derive(Debug, Default)]
+pub struct Session {
+    access: Option<Secret>,
+    username: Option<String>,
+    expires_at: Option<SystemTime>,
+}
+
+impl Session {
+    /// Replaces the session after a successful token exchange.
+    pub fn set(&mut self, access: Secret, username: Option<String>, expires_in: Option<u64>) {
+        self.expires_at = expires_in.map(|s| SystemTime::now() + Duration::from_secs(s));
+        self.access = Some(access);
+        self.username = username;
+    }
+
+    pub fn clear(&mut self) {
+        self.access = None;
+        self.username = None;
+        self.expires_at = None;
+    }
+
+    /// `true` when there is a token that is not within [`EXPIRY_SKEW`] of expiry.
+    pub fn is_live(&self) -> bool {
+        if self.access.is_none() {
+            return false;
+        }
+        match self.expires_at {
+            // No expiry claim: trust the token until a 401 says otherwise.
+            None => true,
+            Some(at) => SystemTime::now() + EXPIRY_SKEW < at,
+        }
+    }
+
+    /// The bearer, or `None` when there is nothing usable. Callers clone the
+    /// string out because the lock must not be held across an await.
+    pub fn bearer(&self) -> Option<String> {
+        if !self.is_live() {
+            return None;
+        }
+        self.access.as_ref().map(|s| s.expose().to_string())
+    }
+
+    pub fn username(&self) -> Option<&str> {
+        self.username.as_deref()
+    }
+
+    fn expires_in_s(&self) -> Option<u64> {
+        let at = self.expires_at?;
+        at.duration_since(SystemTime::now())
+            .ok()
+            .map(|d| d.as_secs())
+    }
+
+    /// What the webview is allowed to know about the session.
+    pub fn status(&self, flow: &'static str) -> AuthStatus {
+        AuthStatus {
+            authenticated: self.is_live(),
+            username: self.username.clone(),
+            expires_in_s: self.expires_in_s(),
+            flow,
+        }
+    }
+}
+
+/// The webview's view of the session. Carries **no** token, by construction:
+/// adding one here is the single change that would break the invariant, so
+/// `auth_status_payload_never_carries_a_token` pins the serialized shape.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AuthStatus {
+    pub authenticated: bool,
+    pub username: Option<String>,
+    pub expires_in_s: Option<u64>,
+    /// How the session was obtained — `pkce` or `none`.
+    pub flow: &'static str,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn secret_debug_redacts_the_value() {
+        let value = "eyJhbGciOiJSUzI1NiJ9.super-secret";
+        let secret = Secret::new(value);
+        let rendered = format!("{secret:?}");
+        assert!(!rendered.contains("super-secret"), "{rendered}");
+        // Length is computed, not hand-counted: the point of the assertion is
+        // "shape, no value", and a wrong literal would make it fail for the
+        // wrong reason.
+        assert_eq!(
+            rendered,
+            format!("Secret(<redacted {} chars>)", value.len())
+        );
+    }
+
+    #[test]
+    fn memory_store_round_trips_and_clears() {
+        let store = MemoryTokenStore::default();
+        assert_eq!(store.load_refresh().unwrap(), None);
+        store.save_refresh(&Secret::new("refresh-abc")).unwrap();
+        assert_eq!(
+            store
+                .load_refresh()
+                .unwrap()
+                .map(|s| s.expose().to_string()),
+            Some("refresh-abc".to_string())
+        );
+        store.clear().unwrap();
+        assert_eq!(store.load_refresh().unwrap(), None);
+    }
+
+    #[test]
+    fn a_fresh_session_is_not_authenticated() {
+        let session = Session::default();
+        assert!(!session.is_live());
+        assert_eq!(session.bearer(), None);
+        assert!(!session.status("none").authenticated);
+    }
+
+    #[test]
+    fn session_holds_a_live_token_and_drops_an_expired_one() {
+        let mut session = Session::default();
+        session.set(
+            Secret::new("access-1"),
+            Some("finance.lead".into()),
+            Some(300),
+        );
+        assert!(session.is_live());
+        assert_eq!(session.bearer().as_deref(), Some("access-1"));
+        assert_eq!(session.username(), Some("finance.lead"));
+
+        // Inside the skew window ⇒ treated as already gone, so no call starts
+        // with a token that dies mid-flight.
+        session.set(Secret::new("access-2"), None, Some(5));
+        assert!(!session.is_live());
+        assert_eq!(session.bearer(), None);
+    }
+
+    #[test]
+    fn clearing_a_session_removes_the_token_and_the_identity() {
+        let mut session = Session::default();
+        session.set(
+            Secret::new("access-1"),
+            Some("finance.lead".into()),
+            Some(300),
+        );
+        session.clear();
+        assert!(!session.is_live());
+        assert_eq!(session.username(), None);
+    }
+
+    #[test]
+    fn session_debug_cannot_print_the_token() {
+        let mut session = Session::default();
+        session.set(Secret::new("access-token-value"), None, Some(300));
+        let rendered = format!("{session:?}");
+        assert!(!rendered.contains("access-token-value"), "{rendered}");
+    }
+
+    #[test]
+    fn auth_status_payload_never_carries_a_token() {
+        let mut session = Session::default();
+        session.set(Secret::new("access-1"), Some("finance.lead".into()), None);
+        let json = serde_json::to_string(&session.status("pkce")).unwrap();
+        assert_eq!(
+            json,
+            r#"{"authenticated":true,"username":"finance.lead","expires_in_s":null,"flow":"pkce"}"#
+        );
+    }
+}

@@ -1,31 +1,12 @@
-import { Writable } from 'node:stream';
-
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { type BffConfig } from '../src/config.js';
 import { METRIC_PREFIX, UNMATCHED_ROUTE } from '../src/metrics.js';
 import { LOG_CENSOR, createServer } from '../src/server.js';
+import { logCollector, testConfig } from './helpers.js';
 
-const TEST_CONFIG: BffConfig = {
-  environment: 'test',
-  host: '127.0.0.1',
-  port: 0,
-  logLevel: 'info',
-  coreBaseUrl: 'http://localhost:8080',
-};
-
-/** Thu log pino vào mảng để kiểm chính xác những gì được ghi. */
-function logCollector(): { readonly lines: string[]; readonly stream: Writable } {
-  const lines: string[] = [];
-  const stream = new Writable({
-    write(chunk, _encoding, callback) {
-      lines.push(String(chunk));
-      callback();
-    },
-  });
-  return { lines, stream };
-}
+// `logLevel: 'info'` để các test logger bên dưới có dòng để soi.
+const TEST_CONFIG = testConfig({ logLevel: 'info' });
 
 /** Nhường một lượt event loop để pino ghi xong trước khi assert. */
 async function flush(): Promise<void> {

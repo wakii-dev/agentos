@@ -97,7 +97,21 @@ if [ -f "$KC_ENV_FILE" ]; then
   set -a; . "$KC_ENV_FILE"; set +a
 fi
 export KC_REALM
-export KC_FRONTEND_URL="${KC_FRONTEND_URL:-http://keycloak.${INFRA_NS}.svc.cluster.local/}"
+# PUBLIC base of Keycloak as a BROWSER on this machine sees it (B decision
+# 2026-10-17, closes OQ-2). Same host as everything else, under /auth — the ingress
+# in infra/k8s/local/keycloak-ingress.yaml strips that prefix, while Keycloak keeps
+# serving on the root context path INSIDE the cluster, so every in-cluster URL in the
+# app charts (JWKS, ROPC token endpoint) is unchanged.
+#
+# This one value decides the `iss` claim of every token — Cowork's PKCE login, the
+# core's ROPC /api/auth/login and the BFF all end up with the SAME issuer:
+#   https://agentos.test:8443/auth/realms/agentos
+# which is what AGENTOS_KEYCLOAK_ISSUER must equal in the api/worker local overlays.
+# If those two ever disagree, every endpoint answers 401 "Invalid issuer" — TD-0426.
+# The previous default here was the in-cluster URL, which no browser can resolve, so
+# the PKCE flow could not even start.
+KC_PUBLIC_BASE="${KC_PUBLIC_BASE:-https://agentos.test:8443/auth}"
+export KC_FRONTEND_URL="${KC_FRONTEND_URL:-${KC_PUBLIC_BASE}/}"
 export WEB_ORIGIN="${WEB_ORIGIN:-https://agentos.test:8443}"
 export RUNTIME_SECRET="${RUNTIME_SECRET:-change-me-dev}"
 export RUNTIME_FPTSHOP_SECRET="${RUNTIME_FPTSHOP_SECRET:-change-me-dev}"
@@ -176,6 +190,14 @@ say "Install Keycloak"
 hlm upgrade --install keycloak bitnami/keycloak \
   -n "$INFRA_NS" -f "$VALUES_DIR/keycloak.values.yaml" --wait --timeout 15m
 
+# Browser-reachable Keycloak at $KC_PUBLIC_BASE (OQ-2). The chart's own ingress
+# cannot express this: it would need the host to carry :8443 (invalid in an Ingress
+# `host:`) and it derives KC_HOSTNAME from that host+path. So the Ingress is a plain
+# manifest, with an ALLOWLIST of the three path families a login flow needs — the
+# admin console and admin REST API stay off the LAN (kind publishes 0.0.0.0:8443).
+say "Apply Keycloak ingress (/auth on $KC_PUBLIC_BASE — login surface only)"
+kc apply -f "$REPO_ROOT/infra/k8s/local/keycloak-ingress.yaml"
+
 say "Ensure Temporal role on the agentos Postgres"
 kc exec -n "$INFRA_NS" postgres-postgresql-0 -- env PGPASSWORD=postgres \
   psql -U postgres -v ON_ERROR_STOP=1 -tAc \
@@ -226,6 +248,25 @@ say "Seed LOCAL demo users into realm '$KC_REALM' (dev password; local sandbox o
 python3 "$REPO_ROOT/infra/keycloak/seed-local-users.py" \
   --apply --context "$KCTX" --namespace "$INFRA_NS" --realm "$KC_REALM"
 
+# 7c. Reconcile realm-level settings into a LIVE realm (OQ-2)
+# `--import-realm` only applies on the FIRST boot, so on an existing cluster a
+# template edit changes nothing: the realm would keep serving the old issuer and the
+# 30-minute default SSO idle timeout. This reconciles exactly the realm fields the
+# template owns (attributes.frontendUrl + the session/token lifespans) from the SAME
+# rendered file applied above, so import-time and reconcile-time cannot drift. It is
+# idempotent (a second run reports "nothing to do") and fail-loud: it asserts the
+# realm really SERVES the expected issuer before returning.
+say "Reconcile realm settings (issuer=$KC_PUBLIC_BASE/realms/$KC_REALM + session lifespans)"
+KC_RENDERED_REALM="$RENDERED_REALM" python3 "$REPO_ROOT/infra/keycloak/provision-realm-settings.py" \
+  --apply --context "$KCTX" --namespace "$INFRA_NS" --realm "$KC_REALM"
+
+# 7d. The rai-cowork PKCE client (T-5, ADR-0059 §1)
+# Ships in the realm template too, so a fresh cluster imports it; this upsert is what
+# makes an ALREADY-RUNNING realm pick it up. Public client, no secret to print.
+say "Provision the rai-cowork PKCE client in realm '$KC_REALM'"
+python3 "$REPO_ROOT/infra/keycloak/provision-rai-cowork.py" \
+  --apply --context "$KCTX" --namespace "$INFRA_NS" --realm "$KC_REALM"
+
 # 8. Build images
 say "Build docker images (agentos-<svc>:dev)"
 for svc in $APP_SERVICES; do
@@ -273,6 +314,12 @@ for svc in $APP_SERVICES; do
     -n "$APP_NS" ${EXTRA[@]:+"${EXTRA[@]}"} --wait --timeout 6m
 done
 
+# 10b. RAI Cowork update feed — read-only front door to MinIO bucket
+# cowork-releases/updates (infra/k8s/local/cowork-updates.yaml). The bucket itself is
+# created by scripts/cowork-release.sh on the first release (mc runs inside the MinIO
+# pod, so root credentials never leave it).
+say "Apply Cowork update feed (/cowork/updates — GET/HEAD only)"
+kc apply -n "$APP_NS" -f "$REPO_ROOT/infra/k8s/local/cowork-updates.yaml"
 # 11. Done — verify without touching /etc/hosts
 say "READY. Verify (no sudo, no /etc/hosts edit needed):"
 cat <<EOF

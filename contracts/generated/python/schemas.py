@@ -34,6 +34,331 @@ class BffFrameEventName(RootModel[str]):
     """
 
 
+class Card(StrEnum):
+    thinking = 'thinking'
+
+
+class ChatCard1(BaseModel):
+    """
+    A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    card: Card
+    text: str
+
+
+class Card1(StrEnum):
+    citation = 'citation'
+
+
+class ChatCard2(BaseModel):
+    """
+    A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    card: Card1
+    doc_id: str
+    title: str
+    section: str
+    url: str | None
+
+
+class Card2(StrEnum):
+    clarify = 'clarify'
+
+
+class Reason(StrEnum):
+    ambiguous = 'ambiguous'
+    low_confidence = 'low_confidence'
+    missing_params = 'missing_params'
+    tier_unavailable = 'tier_unavailable'
+
+
+class Option(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    label: str
+    title: str
+    p: float
+
+
+class ChatCard3(BaseModel):
+    """
+    A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    card: Card2
+    turn_id: str
+    reason: Reason
+    question: str
+    allow_free_text: bool
+    options: list[Option]
+
+
+class Card3(StrEnum):
+    next_steps = 'next_steps'
+
+
+class Kind(StrEnum):
+    chip = 'chip'
+    link = 'link'
+
+
+class Option1(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: str
+    label: str
+    kind: Kind
+
+
+class ChatCard4(BaseModel):
+    """
+    A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    card: Card3
+    turn_id: str | None = None
+    options: Annotated[list[Option1], Field(min_length=1)]
+
+
+class Card4(StrEnum):
+    form = 'form'
+
+
+class Type(StrEnum):
+    text = 'text'
+    integer = 'integer'
+    date = 'date'
+    enum = 'enum'
+    boolean = 'boolean'
+
+
+class Source(StrEnum):
+    derived = 'derived'
+    user = 'user'
+    default = 'default'
+
+
+class FieldModel(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    type: Type
+    label: str
+    required: bool
+    value: str | int | bool | None
+    source: Source | None = None
+    note: str | None = None
+    min: int | None = None
+    max: int | None = None
+    max_length: int | None = None
+    values: list[str] | None = None
+
+
+class AdvancedItem(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    type: Type
+    label: str
+    required: bool
+    value: str | int | bool | None
+    source: Source | None = None
+    note: str | None = None
+    min: int | None = None
+    max: int | None = None
+    max_length: int | None = None
+    values: list[str] | None = None
+
+
+class ChatCard5(BaseModel):
+    """
+    A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    card: Card4
+    form_id: str
+    turn_id: str
+    plan_hash: str
+    title: str
+    submit_label: str
+    fields: list[FieldModel]
+    advanced: list[AdvancedItem]
+
+
+class Card5(StrEnum):
+    confirm = 'confirm'
+
+
+class Effects(StrEnum):
+    read = 'read'
+    write = 'write'
+    irreversible_external = 'irreversible_external'
+
+
+class Row(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    label: str
+    value: str
+
+
+class ChatCard6(BaseModel):
+    """
+    A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    card: Card5
+    turn_id: str
+    plan_hash: str
+    title: str
+    effects: Effects
+    delegation_level: Annotated[str, Field(pattern='^L[0-5]$')]
+    rows: list[Row]
+    confirm_label: str
+    cancel_label: str
+
+
+class Card6(StrEnum):
+    run_status = 'run_status'
+
+
+class Phase(StrEnum):
+    pending = 'pending'
+    running = 'running'
+    awaiting_approval = 'awaiting_approval'
+    degraded = 'degraded'
+    succeeded = 'succeeded'
+    failed = 'failed'
+    cancelled = 'cancelled'
+
+
+class ChatCard7(BaseModel):
+    """
+    A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    card: Card6
+    run_id: str
+    workflow_id: str
+    phase: Phase
+    step_index: Annotated[int, Field(ge=0)]
+    steps_total: Annotated[int, Field(ge=0)]
+    step_id: str | None
+    status_text: str
+    degraded_reason: str | None
+    artifacts: list[str]
+
+
+class Card7(StrEnum):
+    approval = 'approval'
+
+
+class State(StrEnum):
+    pending = 'pending'
+    approved = 'approved'
+    rejected = 'rejected'
+
+
+class ManagerSource(StrEnum):
+    keycloak = 'keycloak'
+    hrm = 'hrm'
+    user_override = 'user_override'
+
+
+class ChatCard8(BaseModel):
+    """
+    A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    card: Card7
+    approval_id: str
+    run_id: str
+    state: State
+    approver_role: str
+    approver_display: str
+    manager_source: ManagerSource
+    requested_at: str
+    decided_by: str | None
+    decided_at: str | None
+    comment: str | None
+
+
+class Card8(StrEnum):
+    held = 'held'
+
+
+class Reason1(StrEnum):
+    verify_failed = 'verify_failed'
+    guard_blocked = 'guard_blocked'
+    policy_denied = 'policy_denied'
+
+
+class ChatCard9(BaseModel):
+    """
+    A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    card: Card8
+    reason: Reason1
+    text: str
+
+
+class ChatCard(
+    RootModel[
+        ChatCard1
+        | ChatCard2
+        | ChatCard3
+        | ChatCard4
+        | ChatCard5
+        | ChatCard6
+        | ChatCard7
+        | ChatCard8
+        | ChatCard9
+    ]
+):
+    root: Annotated[
+        ChatCard1 | ChatCard2 | ChatCard3 | ChatCard4 | ChatCard5 | ChatCard6 | ChatCard7 | ChatCard8 | ChatCard9,
+        Field(title='ChatCard'),
+    ]
+    """
+    A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.
+    """
+
+
 class T(StrEnum):
     ack = 'ack'
 
@@ -897,6 +1222,7 @@ class AgentosContracts(BaseModel):
         extra='forbid',
     )
     bff_frame: BffFrame | None = None
+    chat_card: ChatCard | None = None
     edge_frame: EdgeFrame | None = None
     edge_job: EdgeJob | None = None
     policy_pack: PolicyPack | None = None

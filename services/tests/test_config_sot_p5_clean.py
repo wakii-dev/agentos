@@ -72,6 +72,14 @@ _ALLOWLIST_SUBSTRINGS = (
     "/services/sdk/",
     "/services/runtime/perf/benchmark_harness.py",
     "/services/runtime/ai/eval/kb_release_check.py",
+    # ETL v2→v3 (T-33) config home: owns the SOURCE-side reads (v2 DSN + v2 object
+    # store credentials). A one-off migration job's secrets must not be added to the
+    # serving platform's Settings surface. Mirrors services/tests/test_sot_guard.py.
+    "/services/runtime/etl_v2/config.py",
+    # Intent golden eval CLIs (T-15) — endpoint/model/api-key/test-DSN read once in
+    # main() so a run can target an arbitrary endpoint. Same class as kb_release_check.
+    "/services/runtime/ai/eval/intent_golden_generate.py",
+    "/services/runtime/ai/eval/intent_golden_run.py",
 )
 
 # Matches a real attribute access on the ``os`` module env API, e.g.

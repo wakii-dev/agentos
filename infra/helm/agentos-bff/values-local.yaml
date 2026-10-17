@@ -11,3 +11,7 @@ resources:
   limits:
     cpu: 500m
     memory: 320Mi
+
+# kind chạy một node: 1 replica là đủ và tiết kiệm. An toàn vì phiên nằm ở
+# Redis (không phải RAM của pod), nên tăng lại thành 2 không cần đổi gì khác.
+replicaCount: 1

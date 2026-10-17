@@ -111,11 +111,21 @@ def seed_and_load_registry(store, registry: WorkerRegistry | None = None) -> Wor
     DB is the source of truth. The hardcoded roster is only the SEED SOURCE and
     the fail-safe fallback:
 
+      * Seed the ORGANISATION first (``org_seed.seed_organisation``): the real
+        org-unit tree, the chức danh per unit, and the untagged functional catalog
+        the FE dropdown reads. It must precede the worker seed so a persona can be
+        given its unit/role in the same boot (T-1), and it is the ONE owner of
+        organisation rows — the department store no longer writes them from a read
+        path (TD-0374).
       * Idempotently upsert the hardcoded roster into the DB. This runs every
         boot (24 cheap ``ON CONFLICT`` upserts) so the canonical personas are
         guaranteed present even if the table was only partially populated (e.g.
         an admin previously created a custom worker) — it never duplicates and
         never clobbers admin-created workers outside the roster.
+      * Give those personas a real organisational home
+        (``org_seed.assign_bootstrap_personas``) — only while they still carry the
+        seed default (``org_unit_id IS NULL``), so an admin transfer is never
+        overwritten.
       * Then ``load_from_db`` so the LIVE registry mirrors the DB (SoT).
       * If ANY DB step raises, or the registry is still empty afterwards →
         register the hardcoded roster in-memory so the app never boots empty.
@@ -125,7 +135,9 @@ def seed_and_load_registry(store, registry: WorkerRegistry | None = None) -> Wor
     registry = registry or worker_registry
     registry.set_store(store)
     try:
+        seed_organisation_safely(store)
         seed_workers_to_db(store)
+        _assign_personas_safely(store)
         registry.load_from_db()
         if registry.list_all():
             logger.info(
@@ -146,3 +158,38 @@ def seed_and_load_registry(store, registry: WorkerRegistry | None = None) -> Wor
         )
     register_all_rosters(registry)
     return registry
+
+
+def seed_organisation_safely(store) -> dict[str, int]:
+    """Seed the organisation, never blocking boot on a seed fault.
+
+    A MALFORMED in-code tree still raises (``OrgSeedError`` is a programmer error
+    that must be loud), but a transient DB fault only degrades: the roster seed
+    and registry load still run, and the personas stay unplaced until the next
+    boot. Returns the seed counts (empty dict when it degraded).
+    """
+    from services.runtime.workers.org_seed import OrgSeedError, seed_organisation
+
+    try:
+        return seed_organisation(store)
+    except OrgSeedError:
+        raise
+    except Exception as exc:  # noqa: BLE001 — transient DB fault: degrade, don't block
+        logger.warning(
+            "Organisation seed failed (%s) — org chart/roster will be incomplete "
+            "until the next boot", exc)
+        return {}
+
+
+def _assign_personas_safely(store) -> int:
+    """Home the bootstrap personas; a fault here never blocks the registry load."""
+    from services.runtime.workers.org_seed import assign_bootstrap_personas
+
+    try:
+        placed = assign_bootstrap_personas(store)
+        if placed:
+            logger.info("Placed %d bootstrap personas into their org unit/role", placed)
+        return placed
+    except Exception as exc:  # noqa: BLE001 — cosmetic placement, not load-bearing
+        logger.warning("Bootstrap persona placement failed (%s)", exc)
+        return 0

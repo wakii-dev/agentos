@@ -14,7 +14,7 @@ from .bus import bus
 
 logger = logging.getLogger(__name__)
 
-TASK_TYPES = ("otp_input", "captcha_solve", "manual_data_entry", "confirmation")
+TASK_TYPES = ("otp_input", "captcha_solve", "manual_data_entry", "confirmation", "issue")
 
 
 async def create_task(
@@ -26,11 +26,26 @@ async def create_task(
     timeout_seconds: int = 300,
     tenant_id: str,
     worker_id: str,
+    skill_id: str | None = None,
+    workflow_id: str | None = None,
     recording_id: str | None = None,
     step_seq: int | None = None,
     store=None,
 ) -> str:
-    """Create a human task and persist to DB. Returns task_id."""
+    """Create a human task and persist to DB. Returns task_id.
+
+    ``skill_id`` / ``workflow_id`` say WHAT is waiting: a taught step (OTP,
+    captcha, manual entry — ``replay_engine``) carries the skill, a reported error
+    against a whole process (``runtime/issues/notify``) carries the workflow. Both
+    are optional and both are written to their OWN column — writing a workflow id
+    into ``skill_id`` would be silent-wrong, since no FK would complain and every
+    consumer joining ``skill_id → skills.id`` would then read it as a skill.
+
+    Before this, the INSERT listed neither column while the v3 schema declared
+    ``skill_id NOT NULL``, so EVERY call raised ``NotNullViolation`` — the whole
+    HITL inbox was down on v3 (handoff lifecycle IR-L3, P1). The column is
+    nullable now (``migrations/human_tasks``) and both ids are passed through.
+    """
     task_id = f"htask_{uuid4().hex[:12]}"
     now = datetime.now(timezone.utc)
     expires_at = now + timedelta(seconds=timeout_seconds)
@@ -41,10 +56,12 @@ async def create_task(
             store._exec(
                 c,
                 "INSERT INTO human_tasks (id, task_type, title, description, input_fields, "
-                "status, tenant_id, worker_id, recording_id, step_seq, created_at, expires_at) "
-                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                "status, tenant_id, skill_id, worker_id, workflow_id, recording_id, "
+                "step_seq, created_at, expires_at) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (task_id, task_type, title, description, Json(input_fields or []),
-                 "pending", tenant_id, worker_id, recording_id, step_seq, now, expires_at),
+                 "pending", tenant_id, skill_id, worker_id, workflow_id,
+                 recording_id, step_seq, now, expires_at),
             )
     return task_id
 

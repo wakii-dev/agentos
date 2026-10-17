@@ -22,6 +22,7 @@ from fastapi.responses import Response
 
 from services.time_utils import utc_now_iso as _iso_now
 
+from ..runtime.skills.recording_lifecycle import promote_tested
 from .auth import Principal, current_principal_or_token, require_permission
 from .config import settings
 from ._recording_shared import TestRunBody
@@ -128,6 +129,15 @@ def _attach_download_urls(skill_id: str, recording_id: str, result_dict: dict) -
 
 def _persist_test_result(store, *, skill_id: str, recording_id: str, tid: str, payload: dict,
                          allow_provisional: bool = False) -> None:
+    """Persist a test-run result AND promote the recording when it passed (T-31).
+
+    This is the ONE place both lanes (the background replay task and the inline
+    path) write ``test_result``, so the ``draft → tested`` promotion lives here
+    rather than in each caller — the carried code only ever wrote the blob, which
+    left "has this been proven?" with no durable answer and the publish gate with
+    nothing to read. ``promote_tested`` is monotonic and status-guarded in SQL: it
+    never demotes an ``active`` recording and a re-run cannot double-promote.
+    """
     with store._conn() as c:
         if allow_provisional is True:
             sql = ("UPDATE skill_recordings SET test_result=%s WHERE id=%s "
@@ -138,6 +148,8 @@ def _persist_test_result(store, *, skill_id: str, recording_id: str, tid: str, p
                    "AND skill_id=%s AND tenant_id=%s")
             params = (store._json(payload), recording_id, skill_id, tid)
         store._exec(c, sql, params)
+    promote_tested(store, recording_id=recording_id, tenant_id=tid, result=payload,
+                   actor=str((payload or {}).get("actor") or ""))
 
 
 def _capture_download_columns(store, result_dict: dict, tid: str) -> None:

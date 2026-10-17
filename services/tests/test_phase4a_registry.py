@@ -193,13 +193,18 @@ def test_get_api_workers_returns_seven_workers(isolated_bootstrap_registry):
 
     client = TestClient(app, raise_server_exceptions=False)
     token = make_dev_token("finance.lead")
-    r = client.get("/workers", headers={"Authorization": f"Bearer {token}"})
+    r = client.get("/workers", params={"limit": 200},
+                   headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200, r.text
-    body = r.json()
-    assert isinstance(body, list)
+    page = r.json()
+    # T-2: ``WorkerPage`` envelope; the per-item shape is the ``Worker`` schema, so
+    # the retired v2 keys (``skill_type``/``version``/``risk_level``) are gone —
+    # a worker's skill types come from its job role (OQ-22 / ADR-0058 §6).
+    assert set(page) == {"items", "next_cursor", "has_more"}
+    body = page["items"]
     assert len(body) >= 7
-    # Required keys per plan exit criterion 4.
-    required = {"worker_id", "skill_type", "display_name", "version", "status", "risk_level"}
+    required = {"worker_id", "display_name", "status", "visibility", "workplace",
+                "delegation_level", "job_role", "org_unit", "created_at"}
     for entry in body:
         missing = required - entry.keys()
         assert not missing, f"missing keys {missing} on {entry}"

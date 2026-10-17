@@ -33,6 +33,25 @@ env:
   AGENTOS_CORS_ALLOWED_ORIGINS: "https://agentos.test"
   AGENTOS_DEV_AUTH: "0"
   LLM_MOCK: "0"
+  # ── BLAS/OpenMP thread cap (T-39 perf IR-1) ─────────────────────────────────
+  # ONE source of truth for the thread count: THIS CHART ENV. Deliberately NOT
+  # `torch.set_num_threads()` in code, because (a) OpenMP/MKL read these variables at
+  # library LOAD time, so a Python call must beat the first import to be reliable and
+  # still only covers torch (numpy/BLAS keep their own pools), and (b) env keeps it
+  # config-not-code (rules.md §4.1/§5.1) — a pod with more CPU raises it in its own
+  # overlay, no rebuild. Pick one mechanism; do not add the code call too.
+  #
+  # WHY 1: torch sizes its pool from the HOST core count (15 on the dev box), not the
+  # pod's CPU limit, so a 1.5-core pod ran 15 compute threads and burned its quota on
+  # context switching — 87% of cgroup periods throttled (cpu.stat nr_throttled
+  # 2835/3248), system_usec > user_usec. Capping to 1 measured 3.5× rps and TTFF p95 ÷4
+  # (docs/_handoff/v3-chang1-w1-perf-done.md §5: arm `before` vs `after-*-omp1`).
+  # Request-path parallelism comes from PROCESSES (granian.workers, replicas) — each
+  # worker is its own interpreter, so 1 thread each does not serialise the service.
+  # The in-process embedding forward pass (~83% of per-turn CPU) is the workload this
+  # governs; it is single-request-latency work, not a batch matmul.
+  OMP_NUM_THREADS: "1"
+  MKL_NUM_THREADS: "1"
   # ── Provider-agnostic LLM tiers (config-only swap; services/api/config_infra.
   #    get_llm_tier_config). Each routing tier resolves to {provider, base_url,
   #    model}; the deploy flips ollama(local) → vLLM(prod) with NO code change by
@@ -110,6 +129,23 @@ env:
   AGENTOS_FPTCHAT_TIMEOUT_S: "10"
   AGENTOS_FPTCHAT_MAX_RETRIES: "3"
   AGENTOS_FPTCHAT_ESCALATION_EMAIL: "khoipd@fpt.com"
+  # ── v2→v3 ETL, non-secret half (ADR-0069 §4.4; ETL integration request #4) ──
+  # Read by scripts/etl/run_etl.py → services/runtime/etl_v2/config.py. Needed ONLY
+  # during a cutover window, so they ship COMMENTED: the ETL treats a non-empty
+  # endpoint/bucket as "source store configured", and a placeholder value would make
+  # the artifact step try to copy from a store that does not exist instead of reporting
+  # `skipped` with the key count (which is the designed, visible outcome).
+  # Uncomment for a migration run, mirror into the DevOps `env.ci` for the CI cluster
+  # (rules.md §5.10 — a live `kubectl patch` alone is reverted by the next redeploy),
+  # then remove them again.
+  # The credential half (_SOURCE_DB_URL, _SOURCE_S3_ACCESS_KEY, _SOURCE_S3_SECRET_KEY)
+  # NEVER goes here — Secret only (secrets-architecture.md §10; see secret.yaml.example).
+  # Defaults in code when unset: region us-east-1, report dir tmp/etl-reports.
+  # AGENTOS_ETL_SOURCE_S3_ENDPOINT: "http://<v2-minio-or-s3>:9000"
+  # AGENTOS_ETL_SOURCE_S3_BUCKET: "<v2-bucket>"
+  # AGENTOS_ETL_SOURCE_S3_REGION: "us-east-1"
+  # AGENTOS_ETL_RUN_WINDOW_DAYS: "90"
+  # AGENTOS_ETL_REPORT_DIR: "/tmp/etl-reports"   # must be writable: rootfs is read-only
 # Stream W1-E (2026-05-20): plaintext MinIO credentials removed.
 # MinIO credentials are now sourced from ExternalSecret (see templates/externalsecret-minio.yaml)
 # which syncs from Vault path kv/agentos/api/minio. See docs/devops-deployment/secrets-architecture.md.
@@ -149,6 +185,11 @@ secrets:
   # requires a bearer. PROD: Vault kv/agentos/llm (property api_key_<tier>) via
   # templates/externalsecret.yaml. Uncomment + fill via the gitignored secret.yaml:
   #   LLM_API_KEY_STANDARD: "REPLACE-ME-VLLM-BEARER"
+  # One key PER TIER, including the decision tier (ADR-0049/ADR-0063): the local
+  # overlay turns that tier on against the FPT Cloud marketplace endpoint, which
+  # requires a bearer, so a deploy that configures LLM_BASE_URL_DECISION must carry
+  # LLM_API_KEY_DECISION too or every logprobs call fails 401:
+  #   LLM_API_KEY_DECISION: "REPLACE-ME-VLLM-BEARER"
   # FPTChat external-bot token. PROD: Vault kv/agentos/fptchat (property
   # bot_token) via templates/externalsecret.yaml (secrets-architecture.md §3.1).
   AGENTOS_FPTCHAT_BOT_TOKEN: "REPLACE-ME-FPTCHAT-BOT-TOKEN"
@@ -198,16 +239,41 @@ recording:
   poolApp: "agentos-worker-browser"
   poolPort: 9333
 
-# The API runs a SINGLE uvicorn worker (one asyncio event loop) — multiple workers
-# would fork the in-process SSE bus + recording registry. Under concurrent
-# /runs/stream + /approvals/stream SSE load the one loop needs ~1 full core; at the
-# old 500m limit it was CPU-throttled, so /health timed out → the liveness probe
-# SIGKILL'd it (exit 137) → crash-loop, and the comprehensive E2E suite went red.
-# 1500m gives the loop a full core + headroom for the threadpool (blocking DB/file
-# work). Memory raised 2Gi → 3Gi (2026-06-14): under the comprehensive E2E suite
-# (multi-worker) the api spiked to the 2Gi ceiling and was OOMKilled (exit 137,
-# 6× in one run), causing 503 windows that timed out /runs + /audit specs. Idle
-# is ~130Mi; the 3Gi headroom absorbs concurrent large-export / xlsx-parse peaks.
+# HTTP server processes per pod (R-37 / T-39, ADR-0067 §2.6). The api image runs
+# Granian (infra/docker/api.Dockerfile); `GRANIAN_WORKERS` is granian's own env var
+# for `--workers`, so the process count is pure config — no image rebuild.
+#
+# DEFAULT 1 IS A FAIL-SAFE, NOT A PERFORMANCE CHOICE. Workers are separate
+# interpreter processes with no shared memory, and one api path still keeps
+# per-process state: `services/api/routes_recording.py` `_active_recordings` is a
+# module-level dict while the recording owner is stamped as `self_pod_addr()` = the
+# POD IP (`services/runtime/recording_live_store.py`). Every worker shares that IP,
+# so at N>1 a request for a recording owned by another worker reads "owner == me",
+# misses the local dict and takes the state-loss branch (4010/4012) instead of
+# proxying to the real owner. Raise this only where recording is unused, or after
+# the live registry becomes cross-process.
+#
+# Stateless/KB traffic (what the perf scenario drives) scales with workers: the
+# measured v2 ceiling was ONE event loop pegging ONE core
+# (docs/_handoff/enterprise-scale-25k-stage-2-perf-done.md, ~5.3 rps/pod), which is a
+# per-process limit — more processes per pod is the direct lever. Keep
+# workers × (per-worker CPU) within `resources.limits.cpu` below or the pod throttles.
+granian:
+  workers: 1
+
+# The API's HTTP server is Granian (R-37); before T-39 it was a single uvicorn
+# worker (one asyncio event loop), which is what the limits below were sized for.
+# At the old 500m limit that one loop was CPU-throttled under concurrent
+# /runs/stream + /approvals/stream SSE load, so /health timed out → the liveness
+# probe SIGKILL'd it (exit 137) → crash-loop, and the comprehensive E2E suite went
+# red. 1500m gives a full core + headroom for the threadpool (blocking DB/file
+# work); it is also the limit the 5.3 rps/pod baseline was measured at, so R-37's
+# before/after must keep it. Memory raised 2Gi → 3Gi (2026-06-14): under the
+# comprehensive E2E suite (multi-worker) the api spiked to the 2Gi ceiling and was
+# OOMKilled (exit 137, 6× in one run), causing 503 windows that timed out
+# /runs + /audit specs. Idle is ~130Mi; the 3Gi headroom absorbs concurrent
+# large-export / xlsx-parse peaks. NOTE: granian.workers > 1 multiplies the
+# resident-memory floor per pod — re-check these limits when raising it.
 resources:
   requests:
     cpu: 500m

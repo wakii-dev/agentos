@@ -96,7 +96,13 @@ def bootstrap_store(store) -> None:
         raise
 
     try:
-        from ..runtime.migrations_phase3 import seed_workflow_templates as _seed_templates
+        # pin/T-26 IR-2: the carried seeder was ``ON CONFLICT (id) DO UPDATE SET
+        # definition_json = EXCLUDED.definition_json``, so EVERY pod restart pulled
+        # a template-backed workflow back to its baked definition and silently
+        # discarded the user's edits (P1). ``workflow_versions.seed_workflow_templates``
+        # is the same signature ``(store) -> dict`` but leaves a row a human has
+        # touched alone (it reports them as ``skipped_user_*``).
+        from ..runtime.workflow_versions import seed_workflow_templates as _seed_templates
         _seed_templates(store)
     except (psycopg.errors.DuplicateTable, psycopg.errors.DuplicateColumn):
         logger.warning("Workflow template seeding skipped (already applied)")
@@ -173,6 +179,27 @@ def seed_registries(store) -> None:
         _seed_and_load_registry(store, _worker_registry)
     except Exception as exc:  # noqa: BLE001 — boot must not crash on registry seed
         logger.warning("worker registry seed/load failed (non-fatal): %s", exc)
+
+    # Golden 2 (R-17): install the tracked DEMO packs — a digital worker + its
+    # published process + its MCP tool registry (workforce pack), and the
+    # synthetic policy document + intent examples (KB pack). Both are DATA; the
+    # loaders know nothing about any particular use case (rules.md §3.2). OFF by
+    # default (``AGENTOS_SEED_DEMO_PACKS``) so no production tenant grows demo
+    # rows by accident, and FAIL-SAFE like every other seeder above: a bad pack
+    # logs and boot continues.
+    try:
+        from .config_flags import seed_demo_packs_enabled
+        if seed_demo_packs_enabled():
+            from ..runtime.workforce_seed import available_packs, seed_worker_pack
+            for pack_id in available_packs():
+                seed_worker_pack(store, pack_id)
+            from ..runtime.knowledge import kb_pack as _kb_pack
+            for path in sorted(_kb_pack.PACK_DIR.glob("*.json")):
+                pack = _kb_pack.load_pack(path)
+                with store._conn() as conn:
+                    _kb_pack.seed_kb_pack(conn, pack)
+    except Exception as exc:  # noqa: BLE001 — boot must survive a bad demo pack
+        logger.warning("demo pack seeding failed (non-fatal): %s", exc)
 
 
 async def signal_reconciler_loop() -> None:
@@ -259,6 +286,62 @@ async def signal_reconciler_loop() -> None:
             raise  # clean shutdown — propagate so the task ends
         except Exception as exc:  # noqa: BLE001 — never let the loop die on an unexpected error
             logger.warning("signal reconciler iteration error: %s", exc)
+
+
+def include_v3_routers(app: Any) -> None:
+    """Register the v3 chặng-1 routers on ``app`` (handoffs IR-S4 · IR-L2 · intent IR-3).
+
+    Registered HERE rather than inline in ``app.py`` for the same reason
+    ``_v2_bootstrap.include_tail_routers`` exists: ``app.py`` sits at its 500-LOC
+    code-health budget (§6.2), so each new surface would otherwise push it over.
+    Called BEFORE :func:`sort_routes_static_first`, so these paths take part in the
+    same specificity sort as every other router (``/skills/mine`` must win over
+    ``/skills/{skill_id}``).
+
+    ``/workers`` + ``/workforce/org-chart`` are NOT here — they were already
+    registered inline in ``app.py`` before this wave and stay where they are.
+    """
+    from . import (
+        routes_chat_gateway,
+        routes_intent,
+        routes_issues,
+        routes_skills,
+        routes_skills_lifecycle,
+    )
+
+    # T-27 — skill CRUD/versions + the lifecycle verbs (tested/archive/unarchive/
+    # clone/dependents). Two routers, one surface: included back-to-back so the
+    # registered-path set is identical to a single-router registration.
+    app.include_router(routes_skills.router)
+    app.include_router(routes_skills_lifecycle.router)
+    # T-29 — report-an-error inbox (/issues).
+    app.include_router(routes_issues.router)
+    # T-15 — intent gateway (/intent/route, /intent/confirm).
+    app.include_router(routes_intent.router)
+    # T-16 / R-17 — the ONE conversational door for the Cowork client (/chat):
+    # text | chip | form | confirm turns, answered as an AI-SDK UI message
+    # stream. It owns no intent logic of its own — it calls the same
+    # intent.gateway_turn as /intent/route, then dispatch.start_run.
+    app.include_router(routes_chat_gateway.router)
+
+
+def install_funnel_metrics(store_factory: Any) -> None:
+    """Expose the 6 product-funnel series on ``/metrics`` (R-29 / T-40, metrics IR #1).
+
+    The collector describes its series without touching the DB, so registering it at
+    boot costs nothing and cannot make the process depend on a reachable Postgres;
+    each scrape queries behind a TTL cache. Fail-safe by contract
+    (``install_product_funnel_collector`` returns ``None`` instead of raising when
+    prometheus_client is absent or the collector is already registered) — but it is
+    still wrapped, because observability must never be able to stop the boot.
+    """
+    try:
+        from ..runtime.metrics.product_funnel_exporter import (
+            install_product_funnel_collector,
+        )
+        install_product_funnel_collector(store_factory)
+    except Exception as exc:  # noqa: BLE001 — metrics must never break the app
+        logger.warning("product-funnel collector install failed (non-fatal): %s", exc)
 
 
 def sort_routes_static_first(app: Any) -> None:

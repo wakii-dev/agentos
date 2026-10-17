@@ -39,6 +39,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * One conversational turn from a client, answered as a UI message stream.
+         * @description The ONE door the RAI Cowork client uses (T-16 / R-17). Requires
+         *     `intent.route`; a `confirm` turn whose plan starts a run ALSO requires
+         *     `runs.trigger`, the same permission as `POST /runs`, so chat can never
+         *     become a second way to start work without RBAC.
+         *
+         *     The turn is not a free-form prompt: `message.kind` selects the shape
+         *     (`text` | `chip` | `form` | `confirm`) and every one of them goes through
+         *     the SAME intent gateway as `/intent/route` — guard, redact, allowed
+         *     labels, kNN, plan, gate. `confirm` consumes a one-shot `plan_hash`
+         *     (TOCTOU-safe single UPDATE) and then dispatches the run.
+         *
+         *     The response is an **AI SDK UI message stream** (`text/event-stream`,
+         *     header `x-vercel-ai-ui-message-stream: v1`, terminated by `[DONE]`).
+         *     Prose arrives as `text-delta` parts ONLY after the deterministic verifier
+         *     and the output guard pass; everything that is not prose (citations,
+         *     chips, forms, confirmations, run status, approvals) arrives as
+         *     `data-chat_card` parts whose `data` is a `chat_card`
+         *     (`contracts/schemas/chat-card.schema.json`). A client that does not know
+         *     a card MUST ignore that card and still render the text.
+         */
+        post: operations["chat_turn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/devices": {
         parameters: {
             query?: never;
@@ -130,6 +168,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/intent/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record the user's verdict on a routed turn, and learn from it.
+         * @description Requires `intent.confirm`. A confirmation only ever helps the person who
+         *     gave it: the learned example is OWNER-SCOPED, because one confirmation is
+         *     a weak signal. Promoting an example to the whole tenant needs several
+         *     distinct confirmations and a golden re-run, which is a periodic job — never
+         *     a request handler.
+         */
+        post: operations["confirm_intent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intent/route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Route one conversational turn to a plan, a question, or a refusal.
+         * @description Requires `intent.route`. The answer is one of: a `JobPlan` to dispatch, a
+         *     clarify `question` with `options`, or a refusal — never a guess. Labels are
+         *     open (`workflow:<id>`, `skill:<id>`, `kb:<scope>`, `action:<tool>`, …) and
+         *     the candidate set is filtered by the caller's permissions BEFORE the
+         *     nearest-neighbour search, so a turn can never be routed to something the
+         *     caller may not run.
+         */
+        post: operations["route_intent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/issues": {
         parameters: {
             query?: never;
@@ -176,6 +263,79 @@ export interface paths {
         patch: operations["update_issue"];
         trace?: never;
     };
+    "/issues/{issue_id}/open-in-wizard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                issue_id: components["parameters"]["IssueId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Deep-link an issue to the exact step that produced it, with its evidence.
+         * @description Requires `issue.triage`. R-23's "mở đúng bước": the owner lands on the
+         *     failing step with the run's inputs/outputs attached, instead of hunting
+         *     for it — which is what makes a report fixable rather than just filed.
+         */
+        get: operations["open_issue_in_wizard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/issues/{issue_id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                issue_id: components["parameters"]["IssueId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * What the reporter has been told about their report, and when.
+         * @description Requires `issue.report`. Each notification is a durable audit row
+         *     (`issue.reporter_notified`), not a fire-and-forget push — so "the loop was
+         *     closed" has evidence that survives a restart, and there is exactly one
+         *     source for it even after the out-of-app channel ships.
+         */
+        get: operations["get_issue_timeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/issues/regressions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reported errors as golden cases for a process.
+         * @description Requires `workflow.read`. A regression case is a pure PROJECTION of
+         *     `issues` (`case_id == issue_id`) — the issue already carries the inputs,
+         *     step, version, expectation and evidence, so no second table can drift
+         *     away from it. `verdict.ok` is false while any case is unproven, which is
+         *     the signal the publish gate will consume.
+         */
+        get: operations["list_issue_regressions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runs": {
         parameters: {
             query?: never;
@@ -188,9 +348,12 @@ export interface paths {
         put?: never;
         /**
          * Start a shift against a pinned workflow version.
-         * @description `workflow_version_id` is mandatory: a shift always pins the exact
-         *     definition it ran, so evidence stays reproducible. Omitting it is a
-         *     validation error, not a silent "latest".
+         * @description A shift ALWAYS pins the exact definition it ran, so evidence stays
+         *     reproducible — but the pin may come from the server: send
+         *     `workflow_version_id` to pick an exact version, omit it and the latest
+         *     published version is resolved and returned. The response echoes the pin
+         *     that was actually used (pin handoff IR-5), so a caller never has to guess
+         *     which definition its shift is running.
          */
         post: operations["create_run"];
         delete?: never;
@@ -287,11 +450,89 @@ export interface paths {
         get: operations["get_skill"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Hard-delete a never-published draft.
+         * @description Requires `skill.delete`. SDD §1.4: a personal draft that was never
+         *     published is a hard delete; anything published is a 409 and must be
+         *     deprecated then archived instead, so published evidence is never erased.
+         */
+        delete: operations["delete_skill"];
         options?: never;
         head?: never;
         /** Update a skill's metadata (owner or admin). */
         patch: operations["update_skill"];
+        trace?: never;
+    };
+    "/skills/{skill_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skill_id: components["parameters"]["SkillId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hide a deprecated skill from the catalog (soft — evidence is kept).
+         * @description Requires `skill.deprecate`. Refused while a published workflow version or
+         *     an active schedule still pins it, and until the grace window has run out.
+         *     An admin may `force` past both; the force is audited.
+         */
+        post: operations["archive_skill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/skills/{skill_id}/clone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skill_id: components["parameters"]["SkillId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fork a readable skill into a personal draft owned by the caller.
+         * @description Requires `skill.clone`. Lineage (`based_on` + `forked_from_version`) is
+         *     recorded on the COPY and the source is untouched. The copy starts as an
+         *     untested draft — a fork has not been trialled in its new context.
+         */
+        post: operations["clone_skill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/skills/{skill_id}/dependents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skill_id: components["parameters"]["SkillId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Who depends on this skill, plus the open upgrade offers.
+         * @description Requires `skill.read`. Read from `workflow_versions.skill_refs` — the
+         *     column the version-pin task writes — so there is no second, drifting
+         *     counter. `active_only=true` is exactly the set that blocks an archive.
+         */
+        get: operations["list_skill_dependents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/skills/{skill_id}/deprecate": {
@@ -331,6 +572,53 @@ export interface paths {
          *     checklist before the status flips to `published`.
          */
         post: operations["publish_skill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/skills/{skill_id}/tested": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skill_id: components["parameters"]["SkillId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record a PASSED trial for one version and open the publish gate.
+         * @description Requires `skill.edit`. `gate_signature` is the hash of the op-chain the
+         *     trial actually ran (`runtime.skills.versioning.gate_signature`) and is
+         *     RE-COMPUTED server-side: a green verdict produced by a different chain
+         *     cannot unlock publish.
+         */
+        post: operations["mark_skill_tested"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/skills/{skill_id}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skill_id: components["parameters"]["SkillId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bring an archived skill back into the catalog (admin + reason).
+         * @description Requires `skill.unarchive` (admin-class, admin floor).
+         */
+        post: operations["unarchive_skill"];
         delete?: never;
         options?: never;
         head?: never;
@@ -443,6 +731,385 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List processes visible to the caller.
+         * @description Requires `workflow.read`.
+         */
+        get: operations["list_workflows"];
+        put?: never;
+        /**
+         * Create a process (personal draft).
+         * @description Requires `workflow.create`. The caller is stamped as `owner_sub` and the
+         *     draft starts at `visibility=personal`, which is what makes "only the owner
+         *     may deprecate / transfer this" true for every row created from here on.
+         */
+        post: operations["create_workflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{wf_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read one process.
+         * @description Requires `workflow.read`.
+         */
+        get: operations["get_workflow"];
+        /**
+         * Edit a draft you own.
+         * @description Requires `workflow.edit` AND ownership. The definition of a published or
+         *     actively scheduled process cannot be mutated in place — publish a new
+         *     version instead, so a shift that pinned the old one keeps running it.
+         */
+        put: operations["update_workflow"];
+        post?: never;
+        /**
+         * Delete (archive) a process you own.
+         * @description Requires `workflow.delete` AND ownership. Soft by nature — the row and its
+         *     published versions survive, so evidence from past shifts stays readable.
+         *     The grace window and the "still referenced" refusal live on
+         *     `POST /workflows/{wf_id}/archive`.
+         */
+        delete: operations["delete_workflow"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{wf_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive a deprecated process (soft — evidence is kept).
+         * @description Requires `workflow.deprecate` AND ownership. Refused while something still
+         *     references it or the grace window is open; an admin may `force` past that,
+         *     and the force is audited. Enabled schedules are cancelled and counted.
+         */
+        post: operations["archive_workflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{wf_id}/clone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fork a readable process into a personal draft owned by the caller.
+         * @description Requires `workflow.clone`. Lineage (`based_on` + `forked_from_version`) is
+         *     recorded on the COPY; the source is untouched.
+         */
+        post: operations["clone_workflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{wf_id}/deprecate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw a process, with a reason and an optional replacement.
+         * @description Requires `workflow.deprecate` AND ownership. Starts the grace window
+         *     (`grace_until`) during which existing shifts keep working, so withdrawing
+         *     a process never breaks a running one. An unknown `replaced_by` is a 422
+         *     naming the field — not a 404, because the process being deprecated exists.
+         */
+        post: operations["deprecate_workflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{wf_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish the process as the next immutable version.
+         * @description Requires `workflow.publish`; publishing at `department` scope or wider, or
+         *     publishing an L3+ process, additionally requires `workflow.publish_wide`
+         *     (an approver). The version number is assigned by the server as vN+1 — it
+         *     is never supplied by the caller and never reused, so `version_id` always
+         *     identifies exactly one definition.
+         */
+        post: operations["publish_workflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{wf_id}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hand the process to another person.
+         * @description Requires `workflow.transfer` for your OWN process; re-homing someone
+         *     else's (the owner left the company) additionally requires
+         *     `workflow.transfer_any` (admin). This is also the escape hatch for a
+         *     carried row whose owner is unknown, which is otherwise admin-only.
+         */
+        post: operations["transfer_workflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{wf_id}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bring an archived process back (admin + reason).
+         * @description Requires `workflow.unarchive` (admin-class, admin floor). Returns to
+         *     `published` if it ever had a published version, otherwise to `draft`.
+         */
+        post: operations["unarchive_workflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{wf_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Every published version of a process, newest first.
+         * @description Requires `workflow.read`. This is the append-only history a shift pins to
+         *     (`Run.workflow_version_id`), which is why there is no second version list.
+         */
+        get: operations["list_workflow_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{wf_id}/versions/{version_ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A version id (`wfv_…`) OR a semver string (`1.3.0`) — both are stable handles. */
+                version_ref: string;
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read one immutable version.
+         * @description Requires `workflow.read`.
+         */
+        get: operations["get_workflow_version"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{wf_id}/versions/{version_ref}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_ref: string;
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore an older version by publishing it again.
+         * @description Requires `workflow.edit` AND ownership. Restoring does NOT rewrite the old
+         *     row — the version table is immutable and a shift pinned to v1 must keep
+         *     running v1 — so this publishes a NEW version whose definition equals the
+         *     old one, and says which one it came from.
+         */
+        post: operations["restore_workflow_version"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{wf_id}/versions/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * What changed between two versions of a process.
+         * @description Requires `workflow.read`. Both ends accept a version id or a semver string.
+         */
+        get: operations["diff_workflow_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workforce/org-chart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The organisation tree (Khối → Phòng → Bộ phận → Chức danh → Nhân viên số).
+         * @description Requires `workers.read`. This is ORGANISATION data — real divisions,
+         *     departments and job roles — not a grouping of skill types, and the digital
+         *     employees hang off the job role they hold. Recursive through `children`.
+         */
+        get: operations["get_org_chart"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -466,6 +1133,72 @@ export interface components {
         CatalogEntryKind: "workflow" | "skill" | "worker";
         CatalogPage: WithRequired<components["schemas"]["PageMeta"], "next_cursor" | "has_more"> & {
             items: components["schemas"]["CatalogEntry"][];
+        };
+        /**
+         * @description A tap on a chip the server offered. `chip_id` is the intent LABEL the
+         *     chip carried (`workflow:<id>`, `kb:<scope>`, …): round-trip-safe, and the
+         *     gateway re-checks it against the caller's allowed set, so a tampered chip
+         *     cannot widen access.
+         */
+        ChatChipMessage: {
+            chip_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "chip";
+            of_turn: string;
+        };
+        /**
+         * @description The verdict on a previewed plan. `plan_hash` binds the confirmation to
+         *     the EXACT plan that was shown (B-P0-4) and is consumed once: a mismatch
+         *     or a replay is a 409 and starts nothing.
+         */
+        ChatConfirmMessage: {
+            /** @enum {string} */
+            decision: "approve" | "cancel";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "confirm";
+            of_turn: string;
+            plan_hash: string;
+        };
+        ChatFormMessage: {
+            form_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "form";
+            of_turn: string;
+            /** @description Values the person filled in; validated against the pinned definition. */
+            values: {
+                [key: string]: unknown;
+            };
+        };
+        ChatTextMessage: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "text";
+            text: string;
+        };
+        /**
+         * @description One turn. `message` is a discriminated union on `kind`; unknown members
+         *     are rejected (422) rather than ignored, so a client cannot believe it
+         *     sent something the server honoured.
+         */
+        ChatTurnRequest: {
+            /** @description Client-minted thread id used to stitch turns together. */
+            conversation_id: string;
+            message: components["schemas"]["ChatTextMessage"] | components["schemas"]["ChatChipMessage"] | components["schemas"]["ChatFormMessage"] | components["schemas"]["ChatConfirmMessage"];
+            /** @description Closed set; an unknown surface is a 422 (e.g. `cowork`). */
+            surface: string;
+            /** @description Omit on a first turn; the server mints `turn_<hex12>`. */
+            turn_id?: string | null;
         };
         /**
          * @description L0–L5. L3 and above always require human approval before the effect
@@ -584,6 +1317,97 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * @description A reported error turned into a replayable case. A pure projection of
+         *     `issues` — `case_id` IS the issue id, so there is no second table to drift.
+         */
+        GoldenCase: {
+            case_id: components["schemas"]["IssueId"];
+            description?: string | null;
+            evidence_refs?: components["schemas"]["EvidenceRef"][];
+            expected: string;
+            /** @description Taken from the failing shift; null when the report had no shift. */
+            inputs?: {
+                [key: string]: unknown;
+            } | null;
+            kind: components["schemas"]["IssueKind"];
+            observed_on_version_id?: string | null;
+            /** @description True once a published version demonstrably fixed it. */
+            proven: boolean;
+            proven_on_version_id?: string | null;
+            /** @description False when the case has no inputs to replay (no shift behind it). */
+            replayable: boolean;
+            /** Format: date-time */
+            reported_at?: string | null;
+            reported_by?: string | null;
+            run_id?: string | null;
+            skill_id?: string | null;
+            /** @enum {string} */
+            source: "issue";
+            step_id?: string | null;
+            workflow_id: string;
+        };
+        IntentConfirmAck: {
+            label: string | null;
+            /** @description The example this confirmation created, if learning is enabled. */
+            learned_example_id?: string | number | null;
+            /** @description Always true — a single confirmation never becomes tenant-wide. */
+            owner_scoped: boolean;
+            turn_id: string;
+        };
+        IntentConfirmRequest: {
+            /** @description Null means "the route was right"; a different label is a correction. */
+            chosen_label?: string | null;
+            turn_id: string;
+        };
+        IntentOutcome: {
+            /**
+             * @description `missing` is NOT an error — the plan compiled and inputs are still
+             *     needed, which is the elicitation path.
+             * @enum {string}
+             */
+            decision: "route" | "clarify" | "fallback" | "blocked" | "missing";
+            /** @description Policy gate verdict (e.g. an approval is required first). */
+            gate?: string | null;
+            label: string | null;
+            /** @description Where the label came from (the user's choice, kNN, or the decision model). */
+            label_source: string | null;
+            options?: string[];
+            outcome: string;
+            plan?: components["schemas"]["JobPlan"] | null;
+            /** @description Present when `decision=clarify` — asked instead of guessing. */
+            question?: string | null;
+            reason?: string | null;
+            /** @description Top nearest-neighbour candidates, for measurement and debugging. */
+            t0_top?: {
+                [key: string]: unknown;
+            }[];
+            /** @description The single-token decision step, when it ran. */
+            t1?: {
+                [key: string]: unknown;
+            } | null;
+            turn_id: string;
+        };
+        IntentRouteRequest: {
+            /**
+             * @description Set when the user answered a clarify question. The answer IS the
+             *     decision, so the nearest-neighbour search and the model step are both
+             *     skipped.
+             */
+            chosen_label?: string | null;
+            /** @description Values the surface already collected (a picker, a form). */
+            inputs?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * @description Which conversational surface the turn came from. A closed set — an
+             *     unknown surface is a 422, never a silently accepted turn.
+             */
+            surface: string;
+            text: string;
+            /** @description Omit on a first turn; the server mints one and returns it. */
+            turn_id?: string | null;
+        };
         Issue: {
             assignee_sub?: string | null;
             /** Format: date-time */
@@ -621,6 +1445,21 @@ export interface components {
         IssueId: string;
         /** @enum {string} */
         IssueKind: "wrong_output" | "wrong_skill" | "outdated" | "other";
+        IssueNotification: {
+            /** Format: date-time */
+            at?: string | null;
+            /** @description `in_app` until the out-of-app push ships; the row says which it was. */
+            channel?: string;
+            /** @enum {string} */
+            event: "received" | "triaged" | "fixing" | "fixed" | "rejected" | "closed";
+            fixed_in_version_id?: string | null;
+            message: string;
+            reporter_sub: string;
+            status: string | null;
+            workflow_id?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         IssuePage: WithRequired<components["schemas"]["PageMeta"], "next_cursor" | "has_more"> & {
             items: components["schemas"]["Issue"][];
         };
@@ -631,11 +1470,107 @@ export interface components {
             note?: string;
             status?: components["schemas"]["IssueStatus"];
         };
+        IssueRegressions: {
+            cases: components["schemas"]["GoldenCase"][];
+            pending?: components["schemas"]["GoldenCase"][];
+            pending_count: number;
+            proven?: components["schemas"]["GoldenCase"][];
+            proven_count: number;
+            replayable_pending_count?: number;
+            total: number;
+            verdict: {
+                /** @description False while any case is unproven — the signal the publish gate consumes. */
+                ok: boolean;
+                open_count?: number;
+                open_statuses?: components["schemas"]["IssueStatus"][];
+                pending_case_ids?: string[];
+                pending_count?: number;
+            };
+            workflow_id: string;
+        };
         /** @enum {string} */
         IssueStatus: "open" | "triaged" | "fixing" | "fixed" | "rejected" | "closed";
+        IssueTimeline: {
+            issue_id: components["schemas"]["IssueId"];
+            notifications: components["schemas"]["IssueNotification"][];
+        } & {
+            [key: string]: unknown;
+        };
+        IssueWizardLink: {
+            /** @description The run and step payloads to show on arrival, plus evidence pointers. */
+            evidence?: {
+                [key: string]: unknown;
+            };
+            issue_id: components["schemas"]["IssueId"];
+            phase?: string | null;
+            run_id?: string | null;
+            session_id?: string | null;
+            skill_id?: string | null;
+            /** @description Wizard step index to land on. */
+            step?: number | null;
+            step_id?: string | null;
+            /** @description Relative in-app path — the deep link the owner follows. */
+            wizard_path: string;
+            workflow_id: string;
+            workflow_version_id?: string | null;
+        };
+        /** @description A typed plan. There is no "agentic" kind — everything dispatches through one executor. */
+        JobPlan: {
+            inputs?: {
+                [key: string]: unknown;
+            };
+            kind: string;
+            /** @description Required inputs still to be elicited before the plan can run. */
+            missing?: string[];
+            plan_hash?: string | null;
+            target: string;
+            /** @description Reserved for the work-mode preference task; null until then. */
+            work_mode?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         JobRoleRef: {
             id: string;
             name: string;
+        };
+        OrgChartJobRole: {
+            /** @description The skill types a person in this role starts their team from. */
+            default_skill_types: string[];
+            delegation_level: components["schemas"]["DelegationLevel"];
+            job_role_id: string;
+            name: string;
+            workers: components["schemas"]["OrgChartWorker"][];
+        };
+        OrgChartNode: {
+            children: components["schemas"]["OrgChartNode"][];
+            head_sub?: string | null;
+            job_roles: components["schemas"]["OrgChartJobRole"][];
+            /** @enum {string} */
+            kind: "division" | "department" | "unit";
+            name: string;
+            /** @description Null on the synthetic "not in any unit yet" bucket. */
+            org_unit_id: string | null;
+            slug: string;
+            tenant_id?: string | null;
+            worker_count: number;
+            /** @description Digital employees in this unit that hold no job role. */
+            workers: components["schemas"]["OrgChartWorker"][];
+        };
+        /** @description A digital employee as it appears under its job role in the tree. */
+        OrgChartWorker: {
+            delegation_level: components["schemas"]["DelegationLevel"];
+            display_name: string;
+            status: components["schemas"]["WorkerStatus"];
+            visibility: components["schemas"]["Visibility"];
+            /**
+             * @description Deliberately a plain string here, not `WorkerId`: the roster carries
+             *     digital employees migrated from v2 whose ids are words
+             *     (`reconcile_bi_cqt_v1`), while every NEW worker gets a `wk_…` id.
+             *     Tightening this to the `wk_` pattern is a decision about re-issuing
+             *     those carried ids (open question for the owner), not a doc change.
+             */
+            worker_id: string;
+            workplace: components["schemas"]["Workplace"];
         };
         OrgUnitRef: {
             id: string;
@@ -676,6 +1611,17 @@ export interface components {
             /** @description The exact version this shift ran. Never null. */
             workflow_version_id: string;
         };
+        /**
+         * @description What `POST /runs` returns: the shift id and the version it was pinned to.
+         *     Deliberately not the full `Run` — the shift has only just been accepted, so
+         *     status/timing are read back from `GET /runs/{run_id}` rather than guessed
+         *     here.
+         */
+        RunAccepted: {
+            run_id: components["schemas"]["RunId"];
+            /** @description The pin actually used — supplied by the caller or resolved by the server. */
+            workflow_version_id: string | null;
+        };
         RunCreate: {
             /** @description Repeating a request with the same key returns the first shift. */
             idempotency_key?: string | null;
@@ -684,7 +1630,14 @@ export interface components {
                 [key: string]: unknown;
             };
             workflow_id: string;
-            workflow_version_id: string;
+            /**
+             * @description Pin this shift to an EXACT workflow version. Optional (pin handoff
+             *     IR-5): omitted or null means the server resolves the pin itself — the
+             *     latest published version — and the resulting `Run.workflow_version_id`
+             *     is never null either way. It is a request-level choice, not a
+             *     requirement, which is why it is not in `required`.
+             */
+            workflow_version_id?: string | null;
         };
         /** @description Shift id ("Ca làm" in the UI). */
         RunId: string;
@@ -742,6 +1695,18 @@ export interface components {
             usage?: components["schemas"]["UsageStats"] | null;
             visibility: components["schemas"]["Visibility"];
         };
+        SkillArchive: {
+            /**
+             * @description Admin-only override of the "still referenced" / grace refusal; audited.
+             * @default false
+             */
+            force: boolean;
+            reason?: string;
+        };
+        SkillClone: {
+            name?: string | null;
+            visibility?: components["schemas"]["Visibility"];
+        };
         SkillCreate: {
             based_on?: string | null;
             description?: string;
@@ -749,6 +1714,28 @@ export interface components {
             org_unit_id?: string | null;
             skill_type: string;
             visibility?: components["schemas"]["Visibility"];
+        };
+        /** @description One published workflow version that pins this skill. */
+        SkillDependent: {
+            owner_sub?: string | null;
+            pinned_version?: string | null;
+            workflow_id: string;
+            workflow_name?: string | null;
+            workflow_status?: string | null;
+            workflow_version?: string | null;
+            workflow_version_id: string;
+        };
+        SkillDependents: {
+            /** @description Enabled schedules that would keep running this skill. */
+            active_schedules: {
+                [key: string]: unknown;
+            }[];
+            count: number;
+            dependents: components["schemas"]["SkillDependent"][];
+            /** @description Upgrade offers already made to the dependents. */
+            open_proposals: {
+                [key: string]: unknown;
+            }[];
         };
         SkillDeprecate: {
             reason: string;
@@ -776,6 +1763,17 @@ export interface components {
         };
         /** @enum {string} */
         SkillStatus: "draft" | "tested" | "published" | "deprecated" | "archived";
+        SkillTested: {
+            /**
+             * @description Hash of the op-chain the trial ran. Re-computed server-side and
+             *     compared, so a PASS from a different chain cannot open the gate.
+             */
+            gate_signature: string;
+            version: string;
+        };
+        SkillUnarchive: {
+            reason: string;
+        };
         SkillVersion: {
             changelog?: string;
             definition_hash: components["schemas"]["Sha256Hex"];
@@ -867,11 +1865,126 @@ export interface components {
         };
         /** @enum {string} */
         WorkerStatus: "active" | "disabled" | "deprecated" | "archived";
+        WorkflowArchive: {
+            /**
+             * @description Admin-only override of the "still referenced" / grace refusal; audited.
+             * @default false
+             */
+            force: boolean;
+            reason?: string;
+        };
+        WorkflowArchived: {
+            /** @description True when the call was a no-op — archiving is idempotent. */
+            already_archived: boolean;
+            forced: boolean;
+            schedules_cancelled: number;
+            /** @enum {string} */
+            status: "archived";
+            workflow_id: string;
+        };
+        WorkflowClone: {
+            name?: string | null;
+        };
+        WorkflowCloned: {
+            /** @description The process this copy was forked from. */
+            based_on: string;
+            forked_from_version: string | null;
+            id: string;
+            name: string;
+            owner_sub: string;
+        };
+        WorkflowCreate: {
+            /** @description The process definition (steps, inputs, wiring). */
+            definition?: {
+                [key: string]: unknown;
+            };
+            description?: string;
+            domain?: string | null;
+            name: string;
+            owner_role?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        WorkflowDeprecate: {
+            reason: string;
+            /** @description The process that supersedes this one. Unknown id → 422 on this field. */
+            replaced_by?: string | null;
+        };
+        WorkflowDeprecated: {
+            /**
+             * Format: date-time
+             * @description Existing shifts keep working until this moment.
+             */
+            grace_until: string | null;
+            replaced_by: string | null;
+            /** @enum {string} */
+            status: "deprecated";
+            workflow_id: string;
+        };
+        WorkflowPublished: {
+            id: string;
+            /** @enum {string} */
+            status: "published";
+            /** @description Semver assigned by the server. */
+            version: string;
+            /** @description The immutable version this publish created (vN+1, never reused). */
+            version_id: string;
+        };
         WorkflowRef: {
             id: string;
             name: string;
             status?: string | null;
             version?: string | null;
+        };
+        WorkflowRestore: {
+            changelog?: string;
+        };
+        WorkflowTransfer: {
+            new_owner_sub: string;
+            reason?: string;
+        };
+        WorkflowUnarchive: {
+            reason: string;
+        };
+        /** @description Every field optional — only what is sent is changed. */
+        WorkflowUpdate: {
+            definition?: {
+                [key: string]: unknown;
+            } | null;
+            description?: string | null;
+            name?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        WorkflowVersionDiff: {
+            diff: {
+                identical: boolean;
+                inputs_added: string[];
+                inputs_removed: string[];
+                steps_added: string[];
+                steps_changed: {
+                    changed_keys: string[];
+                    step_id: string;
+                }[];
+                steps_removed: string[];
+            };
+            from: components["schemas"]["WorkflowVersionRef"];
+            to: components["schemas"]["WorkflowVersionRef"];
+            workflow_id: string;
+        };
+        WorkflowVersionRef: {
+            version: string;
+            version_id: string;
+        };
+        WorkflowVersionRestored: {
+            definition_hash: string;
+            restored_from: components["schemas"]["WorkflowVersionRef"];
+            /** @enum {string} */
+            status: "published";
+            version: string;
+            /** @description A NEW version — the old row is immutable and stays as it was. */
+            version_id: string;
+            workflow_id: string;
         };
         /**
          * @description Where this worker's steps may run.
@@ -936,6 +2049,12 @@ export interface components {
         RunId: components["schemas"]["RunId"];
         SkillId: components["schemas"]["SkillId"];
         WorkerId: components["schemas"]["WorkerId"];
+        /**
+         * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+         *     processes are named by the people who own them and the name appears in
+         *     links, so it is part of the contract.
+         */
+        WorkflowId: string;
     };
     requestBodies: never;
     headers: never;
@@ -944,6 +2063,11 @@ export interface components {
 export type SchemaCatalogEntry = components['schemas']['CatalogEntry'];
 export type SchemaCatalogEntryKind = components['schemas']['CatalogEntryKind'];
 export type SchemaCatalogPage = components['schemas']['CatalogPage'];
+export type SchemaChatChipMessage = components['schemas']['ChatChipMessage'];
+export type SchemaChatConfirmMessage = components['schemas']['ChatConfirmMessage'];
+export type SchemaChatFormMessage = components['schemas']['ChatFormMessage'];
+export type SchemaChatTextMessage = components['schemas']['ChatTextMessage'];
+export type SchemaChatTurnRequest = components['schemas']['ChatTurnRequest'];
 export type SchemaDelegationLevel = components['schemas']['DelegationLevel'];
 export type SchemaDevice = components['schemas']['Device'];
 export type SchemaDeviceCapability = components['schemas']['DeviceCapability'];
@@ -959,19 +2083,33 @@ export type SchemaDeviceStatus = components['schemas']['DeviceStatus'];
 export type SchemaError = components['schemas']['Error'];
 export type SchemaEvidenceRef = components['schemas']['EvidenceRef'];
 export type SchemaFieldError = components['schemas']['FieldError'];
+export type SchemaGoldenCase = components['schemas']['GoldenCase'];
+export type SchemaIntentConfirmAck = components['schemas']['IntentConfirmAck'];
+export type SchemaIntentConfirmRequest = components['schemas']['IntentConfirmRequest'];
+export type SchemaIntentOutcome = components['schemas']['IntentOutcome'];
+export type SchemaIntentRouteRequest = components['schemas']['IntentRouteRequest'];
 export type SchemaIssue = components['schemas']['Issue'];
 export type SchemaIssueCreate = components['schemas']['IssueCreate'];
 export type SchemaIssueId = components['schemas']['IssueId'];
 export type SchemaIssueKind = components['schemas']['IssueKind'];
+export type SchemaIssueNotification = components['schemas']['IssueNotification'];
 export type SchemaIssuePage = components['schemas']['IssuePage'];
 export type SchemaIssuePatch = components['schemas']['IssuePatch'];
+export type SchemaIssueRegressions = components['schemas']['IssueRegressions'];
 export type SchemaIssueStatus = components['schemas']['IssueStatus'];
+export type SchemaIssueTimeline = components['schemas']['IssueTimeline'];
+export type SchemaIssueWizardLink = components['schemas']['IssueWizardLink'];
+export type SchemaJobPlan = components['schemas']['JobPlan'];
 export type SchemaJobRoleRef = components['schemas']['JobRoleRef'];
+export type SchemaOrgChartJobRole = components['schemas']['OrgChartJobRole'];
+export type SchemaOrgChartNode = components['schemas']['OrgChartNode'];
+export type SchemaOrgChartWorker = components['schemas']['OrgChartWorker'];
 export type SchemaOrgUnitRef = components['schemas']['OrgUnitRef'];
 export type SchemaOwnerTransfer = components['schemas']['OwnerTransfer'];
 export type SchemaPageMeta = components['schemas']['PageMeta'];
 export type SchemaReasonBody = components['schemas']['ReasonBody'];
 export type SchemaRun = components['schemas']['Run'];
+export type SchemaRunAccepted = components['schemas']['RunAccepted'];
 export type SchemaRunCreate = components['schemas']['RunCreate'];
 export type SchemaRunId = components['schemas']['RunId'];
 export type SchemaRunLifecycleAck = components['schemas']['RunLifecycleAck'];
@@ -981,7 +2119,11 @@ export type SchemaRunStep = components['schemas']['RunStep'];
 export type SchemaRunStepStatus = components['schemas']['RunStepStatus'];
 export type SchemaSha256Hex = components['schemas']['Sha256Hex'];
 export type SchemaSkill = components['schemas']['Skill'];
+export type SchemaSkillArchive = components['schemas']['SkillArchive'];
+export type SchemaSkillClone = components['schemas']['SkillClone'];
 export type SchemaSkillCreate = components['schemas']['SkillCreate'];
+export type SchemaSkillDependent = components['schemas']['SkillDependent'];
+export type SchemaSkillDependents = components['schemas']['SkillDependents'];
 export type SchemaSkillDeprecate = components['schemas']['SkillDeprecate'];
 export type SchemaSkillId = components['schemas']['SkillId'];
 export type SchemaSkillLifecycleAck = components['schemas']['SkillLifecycleAck'];
@@ -989,6 +2131,8 @@ export type SchemaSkillPage = components['schemas']['SkillPage'];
 export type SchemaSkillPatch = components['schemas']['SkillPatch'];
 export type SchemaSkillPublish = components['schemas']['SkillPublish'];
 export type SchemaSkillStatus = components['schemas']['SkillStatus'];
+export type SchemaSkillTested = components['schemas']['SkillTested'];
+export type SchemaSkillUnarchive = components['schemas']['SkillUnarchive'];
 export type SchemaSkillVersion = components['schemas']['SkillVersion'];
 export type SchemaSkillVersionCreate = components['schemas']['SkillVersionCreate'];
 export type SchemaUsageStats = components['schemas']['UsageStats'];
@@ -1000,7 +2144,22 @@ export type SchemaWorkerLifecycleAck = components['schemas']['WorkerLifecycleAck
 export type SchemaWorkerPage = components['schemas']['WorkerPage'];
 export type SchemaWorkerPatch = components['schemas']['WorkerPatch'];
 export type SchemaWorkerStatus = components['schemas']['WorkerStatus'];
+export type SchemaWorkflowArchive = components['schemas']['WorkflowArchive'];
+export type SchemaWorkflowArchived = components['schemas']['WorkflowArchived'];
+export type SchemaWorkflowClone = components['schemas']['WorkflowClone'];
+export type SchemaWorkflowCloned = components['schemas']['WorkflowCloned'];
+export type SchemaWorkflowCreate = components['schemas']['WorkflowCreate'];
+export type SchemaWorkflowDeprecate = components['schemas']['WorkflowDeprecate'];
+export type SchemaWorkflowDeprecated = components['schemas']['WorkflowDeprecated'];
+export type SchemaWorkflowPublished = components['schemas']['WorkflowPublished'];
 export type SchemaWorkflowRef = components['schemas']['WorkflowRef'];
+export type SchemaWorkflowRestore = components['schemas']['WorkflowRestore'];
+export type SchemaWorkflowTransfer = components['schemas']['WorkflowTransfer'];
+export type SchemaWorkflowUnarchive = components['schemas']['WorkflowUnarchive'];
+export type SchemaWorkflowUpdate = components['schemas']['WorkflowUpdate'];
+export type SchemaWorkflowVersionDiff = components['schemas']['WorkflowVersionDiff'];
+export type SchemaWorkflowVersionRef = components['schemas']['WorkflowVersionRef'];
+export type SchemaWorkflowVersionRestored = components['schemas']['WorkflowVersionRestored'];
 export type SchemaWorkplace = components['schemas']['Workplace'];
 export type ResponseConflict = components['responses']['Conflict'];
 export type ResponseForbidden = components['responses']['Forbidden'];
@@ -1014,6 +2173,7 @@ export type ParameterLimit = components['parameters']['Limit'];
 export type ParameterRunId = components['parameters']['RunId'];
 export type ParameterSkillId = components['parameters']['SkillId'];
 export type ParameterWorkerId = components['parameters']['WorkerId'];
+export type ParameterWorkflowId = components['parameters']['WorkflowId'];
 export type $defs = Record<string, never>;
 export interface operations {
     search_catalog: {
@@ -1048,6 +2208,46 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    chat_turn: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description REQUIRED when `message.kind` is `confirm` (max 128 chars) — it makes
+                 *     a double-tap on "Tạo đơn" one run, not two.
+                 */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatTurnRequest"];
+            };
+        };
+        responses: {
+            /**
+             * @description The turn, streamed. Parts: `start`, `text-start`/`text-delta`/
+             *     `text-end`, `data-chat_card`, `error`, `finish`.
+             */
+            200: {
+                headers: {
+                    /** @description Stream protocol version. */
+                    "x-vercel-ai-ui-message-stream"?: "v1";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     list_devices: {
@@ -1190,6 +2390,61 @@ export interface operations {
             422: components["responses"]["UnprocessableEntity"];
         };
     };
+    confirm_intent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntentConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description The recorded verdict. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntentConfirmAck"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    route_intent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntentRouteRequest"];
+            };
+        };
+        responses: {
+            /** @description The outcome of the turn. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntentOutcome"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
     list_issues: {
         parameters: {
             query?: {
@@ -1199,10 +2454,18 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
                 /** @description Only issues reported by the caller. */
                 mine?: boolean;
+                /**
+                 * @description Only issues that are still being worked (`open` / `triaged` /
+                 *     `fixing`) — the owner's real queue, which is why it is a flag rather
+                 *     than three repeated `status` values.
+                 */
+                open_only?: boolean;
                 /** @description Only issues assigned to the caller as owner. */
                 owner?: boolean;
                 run_id?: string;
                 status?: components["schemas"]["IssueStatus"];
+                /** @description Only issues reported against this process. */
+                workflow_id?: string;
             };
             header?: never;
             path?: never;
@@ -1306,6 +2569,81 @@ export interface operations {
             422: components["responses"]["UnprocessableEntity"];
         };
     };
+    open_issue_in_wizard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                issue_id: components["parameters"]["IssueId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where to go, and the evidence to show on arrival. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueWizardLink"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    get_issue_timeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                issue_id: components["parameters"]["IssueId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The notification history, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueTimeline"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    list_issue_regressions: {
+        parameters: {
+            query: {
+                workflow_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Golden cases plus the aggregate verdict. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueRegressions"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     list_runs: {
         parameters: {
             query?: {
@@ -1349,13 +2687,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The created shift. */
+            /** @description The accepted shift — its id and the version it was pinned to. */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Run"];
+                    "application/json": components["schemas"]["RunAccepted"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -1527,6 +2865,35 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    delete_skill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skill_id: components["parameters"]["SkillId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The draft was deleted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        deleted: boolean;
+                        skill_id: components["schemas"]["SkillId"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     update_skill: {
         parameters: {
             query?: never;
@@ -1555,6 +2922,95 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    archive_skill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skill_id: components["parameters"]["SkillId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillArchive"];
+            };
+        };
+        responses: {
+            /** @description Lifecycle acknowledgement. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillLifecycleAck"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    clone_skill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skill_id: components["parameters"]["SkillId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillClone"];
+            };
+        };
+        responses: {
+            /** @description The new draft. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Skill"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    list_skill_dependents: {
+        parameters: {
+            query?: {
+                /** @description Only dependents that are published / actively scheduled. */
+                active_only?: boolean;
+            };
+            header?: never;
+            path: {
+                skill_id: components["parameters"]["SkillId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dependents, active schedules and open upgrade proposals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillDependents"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     deprecate_skill: {
@@ -1615,6 +3071,74 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    mark_skill_tested: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skill_id: components["parameters"]["SkillId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillTested"];
+            };
+        };
+        responses: {
+            /** @description The version is now `tested`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        gate_signature: string;
+                        skill_id: components["schemas"]["SkillId"];
+                        /** @enum {string} */
+                        status: "tested";
+                        version: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    unarchive_skill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skill_id: components["parameters"]["SkillId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillUnarchive"];
+            };
+        };
+        responses: {
+            /** @description Lifecycle acknowledgement. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillLifecycleAck"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     list_skill_versions: {
@@ -1843,6 +3367,553 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    list_workflows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /**
+             * @description The carried v2-shaped listing. Deliberately NOT frozen field-by-field
+             *     yet: this route predates the contract and its shape is owned by the
+             *     workflow slice, so pinning it here from the outside would risk
+             *     documenting something different from what it returns. The lifecycle
+             *     verbs below ARE pinned.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    create_workflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowCreate"];
+            };
+        };
+        responses: {
+            /** @description The created draft. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: string;
+                        name: string;
+                        /** @enum {string} */
+                        status: "draft";
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    get_workflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The carried v2-shaped detail (see `list_workflows`). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    update_workflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowUpdate"];
+            };
+        };
+        responses: {
+            /** @description The updated process. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    delete_workflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deletion acknowledgement. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    archive_workflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowArchive"];
+            };
+        };
+        responses: {
+            /** @description Lifecycle acknowledgement. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowArchived"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    clone_workflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WorkflowClone"];
+            };
+        };
+        responses: {
+            /** @description The new draft and what it was forked from. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowCloned"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    deprecate_workflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowDeprecate"];
+            };
+        };
+        responses: {
+            /** @description Lifecycle acknowledgement. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDeprecated"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    publish_workflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The published version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowPublished"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    transfer_workflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowTransfer"];
+            };
+        };
+        responses: {
+            /** @description The new and previous owner. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        owner_sub: string;
+                        previous_owner_sub: string | null;
+                        workflow_id: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    unarchive_workflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowUnarchive"];
+            };
+        };
+        responses: {
+            /** @description Lifecycle acknowledgement. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "published" | "draft";
+                        workflow_id: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    list_workflow_versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Versions, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    get_workflow_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A version id (`wfv_…`) OR a semver string (`1.3.0`) — both are stable handles. */
+                version_ref: string;
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version, including its definition. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    restore_workflow_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version_ref: string;
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WorkflowRestore"];
+            };
+        };
+        responses: {
+            /** @description The newly published version and its source. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowVersionRestored"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    diff_workflow_versions: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The structural difference. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowVersionDiff"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    get_org_chart: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Only honoured for a cross-tenant (head-office) reader; anyone else is
+                 *     answered in their own tenant. Reading is the only cross-tenant mode.
+                 */
+                tenant?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Root org units, recursive through `children`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgChartNode"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
 }

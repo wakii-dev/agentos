@@ -115,6 +115,15 @@ class _InMemorySkillTypeStore:
             row["updated_at"] = now_iso()
             return dict(row)
 
+    def upsert_type(self, row: dict[str, Any]) -> dict[str, Any]:
+        with _lock:
+            stored = dict(self._rows.get(row["type_id"]) or {})
+            stored.update(row)
+            stored.setdefault("created_at", now_iso())
+            stored["updated_at"] = now_iso()
+            self._rows[row["type_id"]] = stored
+            return dict(stored)
+
 
 class _PgSkillTypeStore(PgConnMixin):
     def list_skill_types(self) -> list[dict[str, Any]]:
@@ -153,10 +162,44 @@ class _PgSkillTypeStore(PgConnMixin):
             raise SkillTypeNotFoundError(f"skill_type {type_id!r} not in catalog")
         return _serialize_pg_row(row)
 
+    def upsert_type(self, row: dict[str, Any]) -> dict[str, Any]:
+        """Durably store a skill type (``origin='proposal'`` for an approved one).
+
+        ``ON CONFLICT DO UPDATE`` so re-approving / re-seeding is idempotent, and so
+        a restart finds the type in the table instead of losing it with the process
+        (the v2 gap: approval only mutated an in-process dict).
+        """
+        from psycopg.types.json import Json
+        with self._conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO skill_types (type_id, tenant_id, spec_json, origin, "
+                    "approved_by, approved_at, label, label_en, delegation_level, "
+                    "default_tools, enabled, updated_by) "
+                    "VALUES (%s,%s,%s,%s,%s,NOW(),%s,%s,%s,%s,%s,%s) "
+                    "ON CONFLICT (type_id) DO UPDATE SET "
+                    "spec_json=EXCLUDED.spec_json, origin=EXCLUDED.origin, "
+                    "approved_by=EXCLUDED.approved_by, approved_at=EXCLUDED.approved_at, "
+                    "label=EXCLUDED.label, label_en=EXCLUDED.label_en, "
+                    "delegation_level=EXCLUDED.delegation_level, "
+                    "default_tools=EXCLUDED.default_tools, enabled=EXCLUDED.enabled, "
+                    "updated_by=EXCLUDED.updated_by, updated_at=NOW() RETURNING *",
+                    (row["type_id"], row.get("tenant_id"), Json(row.get("spec_json") or {}),
+                     row.get("origin") or "proposal", row.get("approved_by"),
+                     row.get("label") or "", row.get("label_en") or row.get("label") or "",
+                     int(row.get("delegation_level") or 0),
+                     Json(list(row.get("default_tools") or [])),
+                     bool(row.get("enabled", True)),
+                     row.get("updated_by") or row.get("approved_by") or "proposal"),
+                )
+                stored = cur.fetchone()
+            conn.commit()
+        return _serialize_pg_row(stored) if stored else dict(row)
+
 
 def _serialize_pg_row(row: dict[str, Any]) -> dict[str, Any]:
     out = dict(row)
-    for key in ("created_at", "updated_at"):
+    for key in ("created_at", "updated_at", "approved_at"):
         val = out.get(key)
         if val is not None and not isinstance(val, str):
             out[key] = val.isoformat()
@@ -250,6 +293,64 @@ def update_skill_type(type_id: str, *, updated_by: str, **fields: Any) -> dict[s
     return result
 
 
+def record_approved(type_id: str, *, registration: dict[str, Any], approved_by: str,
+                    tenant_id: str | None = None) -> dict[str, Any]:
+    """Persist an APPROVED skill type so it survives a restart (T-31).
+
+    The v2 gap this closes: approving a proposal only called
+    ``register_skill_type`` — a mutation of an in-process dict — so the type
+    vanished on restart and differed between replicas. The durable row
+    (``origin='proposal'``) is the result; the proposal queue is only the inbox.
+    ``registration`` is the full ``register_skill_type`` kwargs set, stored in
+    ``spec_json`` so :func:`seed_and_load_registry` can re-register it verbatim.
+
+    FAIL-SAFE on a DB that has not been migrated yet: logged as a warning and the
+    in-process registration still stands (the approval itself already committed).
+    Any other error propagates — a silent "approved but never stored" is exactly
+    the bug being fixed.
+    """
+    norm = normalize_type_id(type_id)
+    row = {
+        "type_id": norm,
+        "tenant_id": tenant_id or None,
+        "spec_json": dict(registration or {}),
+        "origin": "proposal",
+        "approved_by": approved_by,
+        "label": str(registration.get("display_name") or norm),
+        "label_en": str(registration.get("display_name_en")
+                        or registration.get("display_name") or norm),
+        "delegation_level": int(registration.get("delegation_level") or 0),
+        "default_tools": list(registration.get("default_tools") or []),
+        "enabled": True,
+        "updated_by": approved_by,
+    }
+    try:
+        with _lock:
+            stored = _get_store().upsert_type(row)
+    except Exception as exc:  # noqa: BLE001 — classified below, never swallowed blind
+        if _is_missing_table(exc):
+            logger.warning(
+                "skill_types table absent — approved type %r is registered in this "
+                "process only until the migration runs", norm)
+            return row
+        raise
+    _invalidate_caches()
+    return stored
+
+
+def _is_missing_table(exc: BaseException) -> bool:
+    """True only for "relation does not exist" (a database that is not migrated yet).
+
+    Narrow on purpose: every other DB error (constraint, permission, connection)
+    must surface, so "the type was approved but not stored" cannot pass silently.
+    """
+    try:
+        import psycopg
+    except Exception:  # noqa: BLE001 — psycopg absent ⇒ cannot be this error
+        return False
+    return isinstance(exc, psycopg.errors.UndefinedTable)
+
+
 def _invalidate_caches() -> None:
     """Bust the skill_types cache after a write (event-based). Best-effort."""
     try:
@@ -279,12 +380,17 @@ def seed_and_load_registry() -> None:
         return
     by_id = {r["type_id"]: r for r in rows}
     overlaid = 0
+    restored = 0
     with _lock:
         for type_id, meta in by_id.items():
             entry = _SKILL_TYPES.get(type_id)
             if entry is None:
-                # A DB row for a type the code does not register (e.g. an
-                # admin-proposed type) — skip; the proposal path owns those.
+                # A DURABLE row the code does not register — an APPROVED PROPOSAL
+                # (T-31). v2 lost these on restart because approval only mutated the
+                # in-process dict; re-registering them here is what makes the
+                # approval survive a restart and be identical on every replica.
+                if _register_persisted(type_id, meta):
+                    restored += 1
                 continue
             entry["display_name"] = meta["label"] or entry["display_name"]
             # R-7: overlay the editable EN (Tổ/Team) label onto the live registry.
@@ -294,4 +400,61 @@ def seed_and_load_registry() -> None:
             entry["delegation_level"] = DelegationLevel(int(meta["delegation_level"]))
             entry["default_tools"] = list(meta["default_tools"])
             overlaid += 1
-    logger.info("skill_types metadata overlaid onto %d types (DB = SoT)", overlaid)
+    logger.info("skill_types metadata overlaid onto %d types (DB = SoT); "
+                "%d approved type(s) restored from the catalog", overlaid, restored)
+
+
+def _register_persisted(type_id: str, meta: dict[str, Any]) -> bool:
+    """Re-register one persisted (proposal-approved) type into the live registry.
+
+    Returns True when the type was registered. Per-row fail-safe: a malformed
+    ``spec_json`` logs and is skipped, so one bad row can never empty the registry
+    or crash the boot — the same posture as the overlay around it.
+    """
+    from . import register_skill_type  # noqa: PLC0415 — avoid an import cycle at module load
+
+    spec = meta.get("spec_json")
+    if isinstance(spec, str):
+        import json
+        try:
+            spec = json.loads(spec)
+        except (json.JSONDecodeError, TypeError):
+            spec = None
+    if not isinstance(spec, dict) or not spec.get("config_schema"):
+        logger.warning("persisted skill_type %r has no usable spec_json — skipped",
+                       type_id)
+        return False
+    try:
+        register_skill_type(
+            type_id,
+            display_name=str(spec.get("display_name") or meta.get("label") or type_id),
+            description=str(spec.get("description") or ""),
+            config_schema=spec.get("config_schema") or {},
+            execution_mode=str(spec.get("execution_mode") or "deterministic"),
+            category=str(spec.get("category") or "transform"),
+            input_schema=spec.get("input_schema"),
+            output_schema=spec.get("output_schema"),
+            delegation_level=_delegation(meta.get("delegation_level"),
+                                         spec.get("delegation_level")),
+            default_tools=list(meta.get("default_tools")
+                               or spec.get("default_tools") or []),
+        )
+    except Exception as exc:  # noqa: BLE001 — one bad row must not break the registry
+        logger.warning("persisted skill_type %r could not be registered: %s",
+                       type_id, exc)
+        return False
+    return True
+
+
+def _delegation(*candidates: Any):
+    """First usable delegation level among ``candidates`` → ``DelegationLevel``."""
+    from . import DelegationLevel  # noqa: PLC0415 — same cycle guard as above
+
+    for value in candidates:
+        if value is None:
+            continue
+        try:
+            return DelegationLevel(_validate_delegation(value))
+        except (SkillTypeValidationError, ValueError):
+            continue
+    return DelegationLevel(0)

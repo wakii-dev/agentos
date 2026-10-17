@@ -263,6 +263,34 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /workforce/org-chart:
+    get:
+      operationId: get_org_chart
+      summary: The organisation tree (Khối → Phòng → Bộ phận → Chức danh → Nhân viên số).
+      description: |
+        Requires `workers.read`. This is ORGANISATION data — real divisions,
+        departments and job roles — not a grouping of skill types, and the digital
+        employees hang off the job role they hold. Recursive through `children`.
+      tags: [workers]
+      parameters:
+        - name: tenant
+          in: query
+          required: false
+          description: |
+            Only honoured for a cross-tenant (head-office) reader; anyone else is
+            answered in their own tenant. Reading is the only cross-tenant mode.
+          schema: { type: string }
+      responses:
+        '200':
+          description: Root org units, recursive through `children`.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/OrgChartNode' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   # ── skills ────────────────────────────────────────────────────────────────
   /skills:
     get:
@@ -358,6 +386,182 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
+    delete:
+      operationId: delete_skill
+      summary: Hard-delete a never-published draft.
+      description: |
+        Requires `skill.delete`. SDD §1.4: a personal draft that was never
+        published is a hard delete; anything published is a 409 and must be
+        deprecated then archived instead, so published evidence is never erased.
+      tags: [skills]
+      responses:
+        '200':
+          description: The draft was deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [skill_id, deleted]
+                properties:
+                  skill_id: { $ref: '#/components/schemas/SkillId' }
+                  deleted: { type: boolean }
+                additionalProperties: false
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /skills/{skill_id}/tested:
+    parameters:
+      - $ref: '#/components/parameters/SkillId'
+    post:
+      operationId: mark_skill_tested
+      summary: Record a PASSED trial for one version and open the publish gate.
+      description: |
+        Requires `skill.edit`. `gate_signature` is the hash of the op-chain the
+        trial actually ran (`runtime.skills.versioning.gate_signature`) and is
+        RE-COMPUTED server-side: a green verdict produced by a different chain
+        cannot unlock publish.
+      tags: [skills]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkillTested'
+      responses:
+        '200':
+          description: The version is now `tested`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [skill_id, version, status, gate_signature]
+                properties:
+                  skill_id: { $ref: '#/components/schemas/SkillId' }
+                  version: { type: string }
+                  status: { type: string, enum: [tested] }
+                  gate_signature: { type: string }
+                additionalProperties: false
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /skills/{skill_id}/archive:
+    parameters:
+      - $ref: '#/components/parameters/SkillId'
+    post:
+      operationId: archive_skill
+      summary: Hide a deprecated skill from the catalog (soft — evidence is kept).
+      description: |
+        Requires `skill.deprecate`. Refused while a published workflow version or
+        an active schedule still pins it, and until the grace window has run out.
+        An admin may `force` past both; the force is audited.
+      tags: [skills]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkillArchive'
+      responses:
+        '200':
+          description: Lifecycle acknowledgement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillLifecycleAck'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /skills/{skill_id}/unarchive:
+    parameters:
+      - $ref: '#/components/parameters/SkillId'
+    post:
+      operationId: unarchive_skill
+      summary: Bring an archived skill back into the catalog (admin + reason).
+      description: Requires `skill.unarchive` (admin-class, admin floor).
+      tags: [skills]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkillUnarchive'
+      responses:
+        '200':
+          description: Lifecycle acknowledgement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillLifecycleAck'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /skills/{skill_id}/clone:
+    parameters:
+      - $ref: '#/components/parameters/SkillId'
+    post:
+      operationId: clone_skill
+      summary: Fork a readable skill into a personal draft owned by the caller.
+      description: |
+        Requires `skill.clone`. Lineage (`based_on` + `forked_from_version`) is
+        recorded on the COPY and the source is untouched. The copy starts as an
+        untested draft — a fork has not been trialled in its new context.
+      tags: [skills]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkillClone'
+      responses:
+        '201':
+          description: The new draft.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Skill'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /skills/{skill_id}/dependents:
+    parameters:
+      - $ref: '#/components/parameters/SkillId'
+    get:
+      operationId: list_skill_dependents
+      summary: Who depends on this skill, plus the open upgrade offers.
+      description: |
+        Requires `skill.read`. Read from `workflow_versions.skill_refs` — the
+        column the version-pin task writes — so there is no second, drifting
+        counter. `active_only=true` is exactly the set that blocks an archive.
+      tags: [skills]
+      parameters:
+        - name: active_only
+          in: query
+          required: false
+          description: Only dependents that are published / actively scheduled.
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Dependents, active schedules and open upgrade proposals.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillDependents'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /skills/{skill_id}/versions:
     parameters:
@@ -459,6 +663,428 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
 
   # ── runs (shifts) ─────────────────────────────────────────────────────────
+  # ── workflows (processes) ─────────────────────────────────────────────────
+  # The lifecycle verbs (SDD §1.4): draft → tested → published → deprecated →
+  # archived, plus the append-only version history a shift pins to. Authoring is
+  # self-service; the real boundary on every verb below is row-level OWNERSHIP +
+  # tenant isolation, not the permission tuple (a colleague in the same tenant is
+  # a 403, a workflow in another tenant is a 404 — never a 403 that would confirm
+  # it exists).
+  /workflows:
+    get:
+      operationId: list_workflows
+      summary: List processes visible to the caller.
+      description: Requires `workflow.read`.
+      tags: [workflows]
+      responses:
+        '200':
+          description: |
+            The carried v2-shaped listing. Deliberately NOT frozen field-by-field
+            yet: this route predates the contract and its shape is owned by the
+            workflow slice, so pinning it here from the outside would risk
+            documenting something different from what it returns. The lifecycle
+            verbs below ARE pinned.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: create_workflow
+      summary: Create a process (personal draft).
+      description: |
+        Requires `workflow.create`. The caller is stamped as `owner_sub` and the
+        draft starts at `visibility=personal`, which is what makes "only the owner
+        may deprecate / transfer this" true for every row created from here on.
+      tags: [workflows]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowCreate'
+      responses:
+        '200':
+          description: The created draft.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name, status]
+                properties:
+                  id: { type: string }
+                  name: { type: string }
+                  status: { type: string, enum: [draft] }
+                additionalProperties: false
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /workflows/{wf_id}:
+    parameters:
+      - $ref: '#/components/parameters/WorkflowId'
+    get:
+      operationId: get_workflow
+      summary: Read one process.
+      description: Requires `workflow.read`.
+      tags: [workflows]
+      responses:
+        '200':
+          description: The carried v2-shaped detail (see `list_workflows`).
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: update_workflow
+      summary: Edit a draft you own.
+      description: |
+        Requires `workflow.edit` AND ownership. The definition of a published or
+        actively scheduled process cannot be mutated in place — publish a new
+        version instead, so a shift that pinned the old one keeps running it.
+      tags: [workflows]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowUpdate'
+      responses:
+        '200':
+          description: The updated process.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+    delete:
+      operationId: delete_workflow
+      summary: Delete (archive) a process you own.
+      description: |
+        Requires `workflow.delete` AND ownership. Soft by nature — the row and its
+        published versions survive, so evidence from past shifts stays readable.
+        The grace window and the "still referenced" refusal live on
+        `POST /workflows/{wf_id}/archive`.
+      tags: [workflows]
+      responses:
+        '200':
+          description: Deletion acknowledgement.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /workflows/{wf_id}/publish:
+    parameters:
+      - $ref: '#/components/parameters/WorkflowId'
+    post:
+      operationId: publish_workflow
+      summary: Publish the process as the next immutable version.
+      description: |
+        Requires `workflow.publish`; publishing at `department` scope or wider, or
+        publishing an L3+ process, additionally requires `workflow.publish_wide`
+        (an approver). The version number is assigned by the server as vN+1 — it
+        is never supplied by the caller and never reused, so `version_id` always
+        identifies exactly one definition.
+      tags: [workflows]
+      responses:
+        '200':
+          description: The published version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowPublished'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /workflows/{wf_id}/versions:
+    parameters:
+      - $ref: '#/components/parameters/WorkflowId'
+    get:
+      operationId: list_workflow_versions
+      summary: Every published version of a process, newest first.
+      description: |
+        Requires `workflow.read`. This is the append-only history a shift pins to
+        (`Run.workflow_version_id`), which is why there is no second version list.
+      tags: [workflows]
+      responses:
+        '200':
+          description: Versions, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /workflows/{wf_id}/versions/diff:
+    parameters:
+      - $ref: '#/components/parameters/WorkflowId'
+    get:
+      operationId: diff_workflow_versions
+      summary: What changed between two versions of a process.
+      description: Requires `workflow.read`. Both ends accept a version id or a semver string.
+      tags: [workflows]
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+        - name: to
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: The structural difference.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowVersionDiff'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /workflows/{wf_id}/versions/{version_ref}:
+    parameters:
+      - $ref: '#/components/parameters/WorkflowId'
+      - name: version_ref
+        in: path
+        required: true
+        description: A version id (`wfv_…`) OR a semver string (`1.3.0`) — both are stable handles.
+        schema: { type: string, minLength: 1 }
+    get:
+      operationId: get_workflow_version
+      summary: Read one immutable version.
+      description: Requires `workflow.read`.
+      tags: [workflows]
+      responses:
+        '200':
+          description: The version, including its definition.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /workflows/{wf_id}/versions/{version_ref}/restore:
+    parameters:
+      - $ref: '#/components/parameters/WorkflowId'
+      - name: version_ref
+        in: path
+        required: true
+        schema: { type: string, minLength: 1 }
+    post:
+      operationId: restore_workflow_version
+      summary: Restore an older version by publishing it again.
+      description: |
+        Requires `workflow.edit` AND ownership. Restoring does NOT rewrite the old
+        row — the version table is immutable and a shift pinned to v1 must keep
+        running v1 — so this publishes a NEW version whose definition equals the
+        old one, and says which one it came from.
+      tags: [workflows]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowRestore'
+      responses:
+        '200':
+          description: The newly published version and its source.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowVersionRestored'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /workflows/{wf_id}/deprecate:
+    parameters:
+      - $ref: '#/components/parameters/WorkflowId'
+    post:
+      operationId: deprecate_workflow
+      summary: Withdraw a process, with a reason and an optional replacement.
+      description: |
+        Requires `workflow.deprecate` AND ownership. Starts the grace window
+        (`grace_until`) during which existing shifts keep working, so withdrawing
+        a process never breaks a running one. An unknown `replaced_by` is a 422
+        naming the field — not a 404, because the process being deprecated exists.
+      tags: [workflows]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowDeprecate'
+      responses:
+        '200':
+          description: Lifecycle acknowledgement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowDeprecated'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /workflows/{wf_id}/archive:
+    parameters:
+      - $ref: '#/components/parameters/WorkflowId'
+    post:
+      operationId: archive_workflow
+      summary: Archive a deprecated process (soft — evidence is kept).
+      description: |
+        Requires `workflow.deprecate` AND ownership. Refused while something still
+        references it or the grace window is open; an admin may `force` past that,
+        and the force is audited. Enabled schedules are cancelled and counted.
+      tags: [workflows]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowArchive'
+      responses:
+        '200':
+          description: Lifecycle acknowledgement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowArchived'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /workflows/{wf_id}/unarchive:
+    parameters:
+      - $ref: '#/components/parameters/WorkflowId'
+    post:
+      operationId: unarchive_workflow
+      summary: Bring an archived process back (admin + reason).
+      description: |
+        Requires `workflow.unarchive` (admin-class, admin floor). Returns to
+        `published` if it ever had a published version, otherwise to `draft`.
+      tags: [workflows]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowUnarchive'
+      responses:
+        '200':
+          description: Lifecycle acknowledgement.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [workflow_id, status]
+                properties:
+                  workflow_id: { type: string }
+                  status: { type: string, enum: [published, draft] }
+                additionalProperties: false
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /workflows/{wf_id}/transfer:
+    parameters:
+      - $ref: '#/components/parameters/WorkflowId'
+    post:
+      operationId: transfer_workflow
+      summary: Hand the process to another person.
+      description: |
+        Requires `workflow.transfer` for your OWN process; re-homing someone
+        else's (the owner left the company) additionally requires
+        `workflow.transfer_any` (admin). This is also the escape hatch for a
+        carried row whose owner is unknown, which is otherwise admin-only.
+      tags: [workflows]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowTransfer'
+      responses:
+        '200':
+          description: The new and previous owner.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [workflow_id, owner_sub, previous_owner_sub]
+                properties:
+                  workflow_id: { type: string }
+                  owner_sub: { type: string }
+                  previous_owner_sub: { type: [string, 'null'] }
+                additionalProperties: false
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /workflows/{wf_id}/clone:
+    parameters:
+      - $ref: '#/components/parameters/WorkflowId'
+    post:
+      operationId: clone_workflow
+      summary: Fork a readable process into a personal draft owned by the caller.
+      description: |
+        Requires `workflow.clone`. Lineage (`based_on` + `forked_from_version`) is
+        recorded on the COPY; the source is untouched.
+      tags: [workflows]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowClone'
+      responses:
+        '200':
+          description: The new draft and what it was forked from.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowCloned'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
   /runs:
     get:
       operationId: list_runs
@@ -493,9 +1119,12 @@ paths:
       operationId: create_run
       summary: Start a shift against a pinned workflow version.
       description: |
-        `workflow_version_id` is mandatory: a shift always pins the exact
-        definition it ran, so evidence stays reproducible. Omitting it is a
-        validation error, not a silent "latest".
+        A shift ALWAYS pins the exact definition it ran, so evidence stays
+        reproducible — but the pin may come from the server: send
+        `workflow_version_id` to pick an exact version, omit it and the latest
+        published version is resolved and returned. The response echoes the pin
+        that was actually used (pin handoff IR-5), so a caller never has to guess
+        which definition its shift is running.
       tags: [runs]
       requestBody:
         required: true
@@ -505,11 +1134,11 @@ paths:
               $ref: '#/components/schemas/RunCreate'
       responses:
         '201':
-          description: The created shift.
+          description: The accepted shift — its id and the version it was pinned to.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Run'
+                $ref: '#/components/schemas/RunAccepted'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -732,6 +1361,19 @@ paths:
           in: query
           required: false
           schema: { type: string }
+        - name: workflow_id
+          in: query
+          required: false
+          description: Only issues reported against this process.
+          schema: { type: string }
+        - name: open_only
+          in: query
+          required: false
+          description: |
+            Only issues that are still being worked (`open` / `triaged` /
+            `fixing`) — the owner's real queue, which is why it is a flag rather
+            than three repeated `status` values.
+          schema: { type: boolean }
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
       responses:
@@ -809,6 +1451,201 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
 
+  /issues/{issue_id}/timeline:
+    parameters:
+      - $ref: '#/components/parameters/IssueId'
+    get:
+      operationId: get_issue_timeline
+      summary: What the reporter has been told about their report, and when.
+      description: |
+        Requires `issue.report`. Each notification is a durable audit row
+        (`issue.reporter_notified`), not a fire-and-forget push — so "the loop was
+        closed" has evidence that survives a restart, and there is exactly one
+        source for it even after the out-of-app channel ships.
+      tags: [issues]
+      responses:
+        '200':
+          description: The notification history, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueTimeline'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /issues/{issue_id}/open-in-wizard:
+    parameters:
+      - $ref: '#/components/parameters/IssueId'
+    get:
+      operationId: open_issue_in_wizard
+      summary: Deep-link an issue to the exact step that produced it, with its evidence.
+      description: |
+        Requires `issue.triage`. R-23's "mở đúng bước": the owner lands on the
+        failing step with the run's inputs/outputs attached, instead of hunting
+        for it — which is what makes a report fixable rather than just filed.
+      tags: [issues]
+      responses:
+        '200':
+          description: Where to go, and the evidence to show on arrival.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueWizardLink'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /issues/regressions:
+    get:
+      operationId: list_issue_regressions
+      summary: Reported errors as golden cases for a process.
+      description: |
+        Requires `workflow.read`. A regression case is a pure PROJECTION of
+        `issues` (`case_id == issue_id`) — the issue already carries the inputs,
+        step, version, expectation and evidence, so no second table can drift
+        away from it. `verdict.ok` is false while any case is unproven, which is
+        the signal the publish gate will consume.
+      tags: [issues]
+      parameters:
+        - name: workflow_id
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: Golden cases plus the aggregate verdict.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueRegressions'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ── intent gateway ────────────────────────────────────────────────────────
+  # One conversational turn in, one typed plan out. The gateway is deterministic
+  # around the model: redact → guard → kNN over tenant+RBAC-filtered examples →
+  # optional single-token decision → typed JobPlan → policy gate. Every turn is
+  # recorded in `intent_event`, so routing quality is measurable rather than
+  # anecdotal.
+  /chat:
+    post:
+      operationId: chat_turn
+      summary: One conversational turn from a client, answered as a UI message stream.
+      description: |
+        The ONE door the RAI Cowork client uses (T-16 / R-17). Requires
+        `intent.route`; a `confirm` turn whose plan starts a run ALSO requires
+        `runs.trigger`, the same permission as `POST /runs`, so chat can never
+        become a second way to start work without RBAC.
+
+        The turn is not a free-form prompt: `message.kind` selects the shape
+        (`text` | `chip` | `form` | `confirm`) and every one of them goes through
+        the SAME intent gateway as `/intent/route` — guard, redact, allowed
+        labels, kNN, plan, gate. `confirm` consumes a one-shot `plan_hash`
+        (TOCTOU-safe single UPDATE) and then dispatches the run.
+
+        The response is an **AI SDK UI message stream** (`text/event-stream`,
+        header `x-vercel-ai-ui-message-stream: v1`, terminated by `[DONE]`).
+        Prose arrives as `text-delta` parts ONLY after the deterministic verifier
+        and the output guard pass; everything that is not prose (citations,
+        chips, forms, confirmations, run status, approvals) arrives as
+        `data-chat_card` parts whose `data` is a `chat_card`
+        (`contracts/schemas/chat-card.schema.json`). A client that does not know
+        a card MUST ignore that card and still render the text.
+      tags: [intent]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: |
+            REQUIRED when `message.kind` is `confirm` (max 128 chars) — it makes
+            a double-tap on "Tạo đơn" one run, not two.
+          schema: { type: string, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatTurnRequest'
+      responses:
+        '200':
+          description: |
+            The turn, streamed. Parts: `start`, `text-start`/`text-delta`/
+            `text-end`, `data-chat_card`, `error`, `finish`.
+          headers:
+            x-vercel-ai-ui-message-stream:
+              description: Stream protocol version.
+              schema: { type: string, enum: ['v1'] }
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: SSE frames (`id:` + `data:` JSON), ending with `[DONE]`.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /intent/route:
+    post:
+      operationId: route_intent
+      summary: Route one conversational turn to a plan, a question, or a refusal.
+      description: |
+        Requires `intent.route`. The answer is one of: a `JobPlan` to dispatch, a
+        clarify `question` with `options`, or a refusal — never a guess. Labels are
+        open (`workflow:<id>`, `skill:<id>`, `kb:<scope>`, `action:<tool>`, …) and
+        the candidate set is filtered by the caller's permissions BEFORE the
+        nearest-neighbour search, so a turn can never be routed to something the
+        caller may not run.
+      tags: [intent]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IntentRouteRequest'
+      responses:
+        '200':
+          description: The outcome of the turn.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntentOutcome'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /intent/confirm:
+    post:
+      operationId: confirm_intent
+      summary: Record the user's verdict on a routed turn, and learn from it.
+      description: |
+        Requires `intent.confirm`. A confirmation only ever helps the person who
+        gave it: the learned example is OWNER-SCOPED, because one confirmation is
+        a weak signal. Promoting an example to the whole tenant needs several
+        distinct confirmations and a golden re-run, which is a periodic job — never
+        a request handler.
+      tags: [intent]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IntentConfirmRequest'
+      responses:
+        '200':
+          description: The recorded verdict.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntentConfirmAck'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -865,6 +1702,15 @@ components:
       required: true
       schema:
         $ref: '#/components/schemas/IssueId'
+    WorkflowId:
+      name: wf_id
+      in: path
+      required: true
+      description: |
+        The process id. A human-readable slug (`finance.recon`), not an opaque id:
+        processes are named by the people who own them and the name appears in
+        links, so it is part of the contract.
+      schema: { type: string, minLength: 1 }
 
   responses:
     Unauthorized:
@@ -1017,7 +1863,16 @@ components:
           type: [string, 'null']
           description: Cursor for the next page; null when the page is the last one.
         has_more: { type: boolean }
-      additionalProperties: false
+      # NO `additionalProperties: false` here — deliberately (handoff IR-W3).
+      # Every `*Page` (WorkerPage · SkillPage · RunPage · DevicePage · IssuePage ·
+      # CatalogPage) composes this through `allOf` and then adds `items`. JSON
+      # Schema evaluates each `allOf` branch INDEPENDENTLY, so `items` counted as
+      # an "additional property" of this branch and NO instance could validate —
+      # all six page schemas were unsatisfiable (verified: every one of the six
+      # composes PageMeta via allOf and none declares its own
+      # additionalProperties). The page envelopes are three known keys pinned by
+      # `required`, and the ITEM schemas keep `additionalProperties: false`, which
+      # is where field-tightness actually matters.
 
     # ── org references ────────────────────────────────────────────────────
     OrgUnitRef:
@@ -1279,10 +2134,18 @@ components:
       additionalProperties: false
     RunCreate:
       type: object
-      required: [workflow_id, workflow_version_id]
+      required: [workflow_id]
       properties:
         workflow_id: { type: string, minLength: 1 }
-        workflow_version_id: { type: string, minLength: 1 }
+        workflow_version_id:
+          type: [string, 'null']
+          minLength: 1
+          description: |
+            Pin this shift to an EXACT workflow version. Optional (pin handoff
+            IR-5): omitted or null means the server resolves the pin itself — the
+            latest published version — and the resulting `Run.workflow_version_id`
+            is never null either way. It is a request-level choice, not a
+            requirement, which is why it is not in `required`.
         inputs:
           type: object
           description: Resolved inputs for this shift.
@@ -1568,4 +2431,608 @@ components:
           type: string
           minLength: 1
           description: Keycloak `sub` of the new owner.
+      additionalProperties: false
+
+    # ── organisation chart (T-2) ──────────────────────────────────────────
+    OrgChartWorker:
+      type: object
+      description: A digital employee as it appears under its job role in the tree.
+      required: [worker_id, display_name, visibility, workplace, delegation_level, status]
+      properties:
+        worker_id:
+          type: string
+          description: |
+            Deliberately a plain string here, not `WorkerId`: the roster carries
+            digital employees migrated from v2 whose ids are words
+            (`reconcile_bi_cqt_v1`), while every NEW worker gets a `wk_…` id.
+            Tightening this to the `wk_` pattern is a decision about re-issuing
+            those carried ids (open question for the owner), not a doc change.
+        display_name: { type: string }
+        visibility: { $ref: '#/components/schemas/Visibility' }
+        workplace: { $ref: '#/components/schemas/Workplace' }
+        delegation_level: { $ref: '#/components/schemas/DelegationLevel' }
+        status: { $ref: '#/components/schemas/WorkerStatus' }
+      additionalProperties: false
+    OrgChartJobRole:
+      type: object
+      required: [job_role_id, name, default_skill_types, delegation_level, workers]
+      properties:
+        job_role_id: { type: string }
+        name: { type: string }
+        default_skill_types:
+          type: array
+          items: { type: string }
+          description: The skill types a person in this role starts their team from.
+        delegation_level: { $ref: '#/components/schemas/DelegationLevel' }
+        workers:
+          type: array
+          items: { $ref: '#/components/schemas/OrgChartWorker' }
+      additionalProperties: false
+    OrgChartNode:
+      type: object
+      required: [org_unit_id, slug, name, kind, job_roles, workers, children, worker_count]
+      properties:
+        org_unit_id:
+          type: [string, 'null']
+          description: Null on the synthetic "not in any unit yet" bucket.
+        tenant_id: { type: [string, 'null'] }
+        slug: { type: string }
+        name: { type: string }
+        kind: { type: string, enum: [division, department, unit] }
+        head_sub: { type: [string, 'null'] }
+        worker_count: { type: integer, minimum: 0 }
+        job_roles:
+          type: array
+          items: { $ref: '#/components/schemas/OrgChartJobRole' }
+        workers:
+          type: array
+          description: Digital employees in this unit that hold no job role.
+          items: { $ref: '#/components/schemas/OrgChartWorker' }
+        children:
+          type: array
+          items: { $ref: '#/components/schemas/OrgChartNode' }
+      additionalProperties: false
+
+    # ── skill lifecycle bodies (T-27) ─────────────────────────────────────
+    SkillTested:
+      type: object
+      required: [version, gate_signature]
+      properties:
+        version: { type: string, minLength: 1 }
+        gate_signature:
+          type: string
+          minLength: 1
+          description: |
+            Hash of the op-chain the trial ran. Re-computed server-side and
+            compared, so a PASS from a different chain cannot open the gate.
+      additionalProperties: false
+    SkillArchive:
+      type: object
+      properties:
+        reason: { type: string }
+        force:
+          type: boolean
+          default: false
+          description: Admin-only override of the "still referenced" / grace refusal; audited.
+      additionalProperties: false
+    SkillUnarchive:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1 }
+      additionalProperties: false
+    SkillClone:
+      type: object
+      properties:
+        name: { type: [string, 'null'], minLength: 1 }
+        visibility: { $ref: '#/components/schemas/Visibility' }
+      additionalProperties: false
+    SkillDependent:
+      type: object
+      description: One published workflow version that pins this skill.
+      required: [workflow_id, workflow_version_id]
+      properties:
+        workflow_id: { type: string }
+        workflow_version_id: { type: string }
+        workflow_version: { type: [string, 'null'] }
+        workflow_name: { type: [string, 'null'] }
+        workflow_status: { type: [string, 'null'] }
+        owner_sub: { type: [string, 'null'] }
+        pinned_version: { type: [string, 'null'] }
+      additionalProperties: false
+    SkillDependents:
+      type: object
+      required: [dependents, count, active_schedules, open_proposals]
+      properties:
+        dependents:
+          type: array
+          items: { $ref: '#/components/schemas/SkillDependent' }
+        count: { type: integer, minimum: 0 }
+        active_schedules:
+          type: array
+          description: Enabled schedules that would keep running this skill.
+          items:
+            type: object
+            additionalProperties: true
+        open_proposals:
+          type: array
+          description: Upgrade offers already made to the dependents.
+          items:
+            type: object
+            additionalProperties: true
+      additionalProperties: false
+
+    # ── workflow lifecycle (T-28) ─────────────────────────────────────────
+    WorkflowCreate:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1 }
+        description: { type: string }
+        domain: { type: [string, 'null'] }
+        owner_role: { type: [string, 'null'] }
+        definition:
+          type: object
+          description: The process definition (steps, inputs, wiring).
+          additionalProperties: true
+      additionalProperties: true
+    WorkflowUpdate:
+      type: object
+      description: Every field optional — only what is sent is changed.
+      properties:
+        name: { type: [string, 'null'], minLength: 1 }
+        description: { type: [string, 'null'] }
+        definition:
+          type: [object, 'null']
+          additionalProperties: true
+      additionalProperties: true
+    WorkflowPublished:
+      type: object
+      required: [id, status, version_id, version]
+      properties:
+        id: { type: string }
+        status: { type: string, enum: [published] }
+        version_id:
+          type: string
+          description: The immutable version this publish created (vN+1, never reused).
+        version: { type: string, description: Semver assigned by the server. }
+      additionalProperties: false
+    WorkflowVersionRef:
+      type: object
+      required: [version_id, version]
+      properties:
+        version_id: { type: string }
+        version: { type: string }
+      additionalProperties: false
+    WorkflowVersionDiff:
+      type: object
+      required: [workflow_id, from, to, diff]
+      properties:
+        workflow_id: { type: string }
+        from: { $ref: '#/components/schemas/WorkflowVersionRef' }
+        to: { $ref: '#/components/schemas/WorkflowVersionRef' }
+        diff:
+          type: object
+          required: [steps_added, steps_removed, steps_changed, inputs_added, inputs_removed, identical]
+          properties:
+            steps_added: { type: array, items: { type: string } }
+            steps_removed: { type: array, items: { type: string } }
+            steps_changed:
+              type: array
+              items:
+                type: object
+                required: [step_id, changed_keys]
+                properties:
+                  step_id: { type: string }
+                  changed_keys: { type: array, items: { type: string } }
+                additionalProperties: false
+            inputs_added: { type: array, items: { type: string } }
+            inputs_removed: { type: array, items: { type: string } }
+            identical: { type: boolean }
+          additionalProperties: false
+      additionalProperties: false
+    WorkflowRestore:
+      type: object
+      properties:
+        changelog: { type: string }
+      additionalProperties: false
+    WorkflowVersionRestored:
+      type: object
+      required: [workflow_id, status, restored_from, version_id, version, definition_hash]
+      properties:
+        workflow_id: { type: string }
+        status: { type: string, enum: [published] }
+        restored_from: { $ref: '#/components/schemas/WorkflowVersionRef' }
+        version_id:
+          type: string
+          description: A NEW version — the old row is immutable and stays as it was.
+        version: { type: string }
+        definition_hash: { type: string }
+      additionalProperties: false
+    WorkflowDeprecate:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1 }
+        replaced_by:
+          type: [string, 'null']
+          description: The process that supersedes this one. Unknown id → 422 on this field.
+      additionalProperties: false
+    WorkflowDeprecated:
+      type: object
+      required: [workflow_id, status, replaced_by, grace_until]
+      properties:
+        workflow_id: { type: string }
+        status: { type: string, enum: [deprecated] }
+        replaced_by: { type: [string, 'null'] }
+        grace_until:
+          type: [string, 'null']
+          format: date-time
+          description: Existing shifts keep working until this moment.
+      additionalProperties: false
+    WorkflowArchive:
+      type: object
+      properties:
+        reason: { type: string }
+        force:
+          type: boolean
+          default: false
+          description: Admin-only override of the "still referenced" / grace refusal; audited.
+      additionalProperties: false
+    WorkflowArchived:
+      type: object
+      required: [workflow_id, status, already_archived, schedules_cancelled, forced]
+      properties:
+        workflow_id: { type: string }
+        status: { type: string, enum: [archived] }
+        already_archived:
+          type: boolean
+          description: True when the call was a no-op — archiving is idempotent.
+        schedules_cancelled: { type: integer, minimum: 0 }
+        forced: { type: boolean }
+      additionalProperties: false
+    WorkflowUnarchive:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1 }
+      additionalProperties: false
+    WorkflowTransfer:
+      type: object
+      required: [new_owner_sub]
+      properties:
+        new_owner_sub: { type: string, minLength: 1 }
+        reason: { type: string }
+      additionalProperties: false
+    WorkflowClone:
+      type: object
+      properties:
+        name: { type: [string, 'null'], minLength: 1 }
+      additionalProperties: false
+    WorkflowCloned:
+      type: object
+      required: [id, name, based_on, forked_from_version, owner_sub]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        based_on: { type: string, description: The process this copy was forked from. }
+        forked_from_version: { type: [string, 'null'] }
+        owner_sub: { type: string }
+      additionalProperties: false
+
+    # ── issue follow-ups (T-29) ───────────────────────────────────────────
+    IssueNotification:
+      type: object
+      required: [event, reporter_sub, status, message]
+      properties:
+        event:
+          type: string
+          enum: [received, triaged, fixing, fixed, rejected, closed]
+        reporter_sub: { type: string }
+        status: { type: [string, 'null'] }
+        message: { type: string }
+        channel:
+          type: string
+          description: '`in_app` until the out-of-app push ships; the row says which it was.'
+        workflow_id: { type: [string, 'null'] }
+        fixed_in_version_id: { type: [string, 'null'] }
+        at: { type: [string, 'null'], format: date-time }
+      additionalProperties: true
+    IssueTimeline:
+      type: object
+      required: [issue_id, notifications]
+      properties:
+        issue_id: { $ref: '#/components/schemas/IssueId' }
+        notifications:
+          type: array
+          items: { $ref: '#/components/schemas/IssueNotification' }
+      additionalProperties: true
+    IssueWizardLink:
+      type: object
+      required: [issue_id, workflow_id, wizard_path]
+      properties:
+        issue_id: { $ref: '#/components/schemas/IssueId' }
+        workflow_id: { type: string }
+        workflow_version_id: { type: [string, 'null'] }
+        run_id: { type: [string, 'null'] }
+        step_id: { type: [string, 'null'] }
+        skill_id: { type: [string, 'null'] }
+        session_id: { type: [string, 'null'] }
+        step: { type: [integer, 'null'], description: Wizard step index to land on. }
+        phase: { type: [string, 'null'] }
+        wizard_path:
+          type: string
+          description: Relative in-app path — the deep link the owner follows.
+        evidence:
+          type: object
+          description: The run and step payloads to show on arrival, plus evidence pointers.
+          additionalProperties: true
+      additionalProperties: false
+    GoldenCase:
+      type: object
+      description: |
+        A reported error turned into a replayable case. A pure projection of
+        `issues` — `case_id` IS the issue id, so there is no second table to drift.
+      required: [case_id, source, kind, workflow_id, expected, proven, replayable]
+      properties:
+        case_id: { $ref: '#/components/schemas/IssueId' }
+        source: { type: string, enum: [issue] }
+        kind: { $ref: '#/components/schemas/IssueKind' }
+        workflow_id: { type: string }
+        skill_id: { type: [string, 'null'] }
+        step_id: { type: [string, 'null'] }
+        observed_on_version_id: { type: [string, 'null'] }
+        run_id: { type: [string, 'null'] }
+        inputs:
+          type: [object, 'null']
+          description: Taken from the failing shift; null when the report had no shift.
+          additionalProperties: true
+        expected: { type: string }
+        description: { type: [string, 'null'] }
+        evidence_refs:
+          type: array
+          items: { $ref: '#/components/schemas/EvidenceRef' }
+        reported_by: { type: [string, 'null'] }
+        reported_at: { type: [string, 'null'], format: date-time }
+        proven_on_version_id: { type: [string, 'null'] }
+        proven:
+          type: boolean
+          description: True once a published version demonstrably fixed it.
+        replayable:
+          type: boolean
+          description: False when the case has no inputs to replay (no shift behind it).
+      additionalProperties: false
+    IssueRegressions:
+      type: object
+      required: [workflow_id, total, proven_count, pending_count, cases, verdict]
+      properties:
+        workflow_id: { type: string }
+        total: { type: integer, minimum: 0 }
+        proven_count: { type: integer, minimum: 0 }
+        pending_count: { type: integer, minimum: 0 }
+        replayable_pending_count: { type: integer, minimum: 0 }
+        cases:
+          type: array
+          items: { $ref: '#/components/schemas/GoldenCase' }
+        proven:
+          type: array
+          items: { $ref: '#/components/schemas/GoldenCase' }
+        pending:
+          type: array
+          items: { $ref: '#/components/schemas/GoldenCase' }
+        verdict:
+          type: object
+          required: [ok]
+          properties:
+            ok:
+              type: boolean
+              description: False while any case is unproven — the signal the publish gate consumes.
+            pending_count: { type: integer, minimum: 0 }
+            open_count: { type: integer, minimum: 0 }
+            open_statuses:
+              type: array
+              items: { $ref: '#/components/schemas/IssueStatus' }
+            pending_case_ids:
+              type: array
+              items: { type: string }
+          additionalProperties: false
+      additionalProperties: false
+
+    # ── intent gateway (T-15) ─────────────────────────────────────────────
+    ChatTurnRequest:
+      type: object
+      required: [surface, conversation_id, message]
+      additionalProperties: false
+      description: |
+        One turn. `message` is a discriminated union on `kind`; unknown members
+        are rejected (422) rather than ignored, so a client cannot believe it
+        sent something the server honoured.
+      properties:
+        surface:
+          type: string
+          description: Closed set; an unknown surface is a 422 (e.g. `cowork`).
+        conversation_id:
+          type: string
+          maxLength: 64
+          description: Client-minted thread id used to stitch turns together.
+        turn_id:
+          type: [string, 'null']
+          description: Omit on a first turn; the server mints `turn_<hex12>`.
+        message:
+          oneOf:
+            - $ref: '#/components/schemas/ChatTextMessage'
+            - $ref: '#/components/schemas/ChatChipMessage'
+            - $ref: '#/components/schemas/ChatFormMessage'
+            - $ref: '#/components/schemas/ChatConfirmMessage'
+          discriminator:
+            propertyName: kind
+            mapping:
+              text: '#/components/schemas/ChatTextMessage'
+              chip: '#/components/schemas/ChatChipMessage'
+              form: '#/components/schemas/ChatFormMessage'
+              confirm: '#/components/schemas/ChatConfirmMessage'
+    ChatTextMessage:
+      type: object
+      required: [kind, text]
+      additionalProperties: false
+      properties:
+        kind: { type: string, enum: [text] }
+        text: { type: string, minLength: 1 }
+    ChatChipMessage:
+      type: object
+      required: [kind, of_turn, chip_id]
+      additionalProperties: false
+      description: |
+        A tap on a chip the server offered. `chip_id` is the intent LABEL the
+        chip carried (`workflow:<id>`, `kb:<scope>`, …): round-trip-safe, and the
+        gateway re-checks it against the caller's allowed set, so a tampered chip
+        cannot widen access.
+      properties:
+        kind: { type: string, enum: [chip] }
+        of_turn: { type: string, maxLength: 64 }
+        chip_id: { type: string, maxLength: 64 }
+    ChatFormMessage:
+      type: object
+      required: [kind, of_turn, form_id, values]
+      additionalProperties: false
+      properties:
+        kind: { type: string, enum: [form] }
+        of_turn: { type: string, maxLength: 64 }
+        form_id: { type: string, maxLength: 64 }
+        values:
+          type: object
+          additionalProperties: true
+          description: Values the person filled in; validated against the pinned definition.
+    ChatConfirmMessage:
+      type: object
+      required: [kind, of_turn, plan_hash, decision]
+      additionalProperties: false
+      description: |
+        The verdict on a previewed plan. `plan_hash` binds the confirmation to
+        the EXACT plan that was shown (B-P0-4) and is consumed once: a mismatch
+        or a replay is a 409 and starts nothing.
+      properties:
+        kind: { type: string, enum: [confirm] }
+        of_turn: { type: string, maxLength: 64 }
+        plan_hash: { type: string, maxLength: 128 }
+        decision: { type: string, enum: [approve, cancel] }
+
+    IntentRouteRequest:
+      type: object
+      required: [text, surface]
+      properties:
+        text: { type: string, minLength: 1 }
+        surface:
+          type: string
+          description: |
+            Which conversational surface the turn came from. A closed set — an
+            unknown surface is a 422, never a silently accepted turn.
+        turn_id:
+          type: [string, 'null']
+          description: Omit on a first turn; the server mints one and returns it.
+        chosen_label:
+          type: [string, 'null']
+          description: |
+            Set when the user answered a clarify question. The answer IS the
+            decision, so the nearest-neighbour search and the model step are both
+            skipped.
+        inputs:
+          type: [object, 'null']
+          description: Values the surface already collected (a picker, a form).
+          additionalProperties: true
+      additionalProperties: false
+    JobPlan:
+      type: object
+      description: A typed plan. There is no "agentic" kind — everything dispatches through one executor.
+      required: [kind, target]
+      properties:
+        kind: { type: string }
+        target: { type: string }
+        inputs:
+          type: object
+          additionalProperties: true
+        missing:
+          type: array
+          description: Required inputs still to be elicited before the plan can run.
+          items: { type: string }
+        work_mode:
+          type: [string, 'null']
+          description: Reserved for the work-mode preference task; null until then.
+        plan_hash: { type: [string, 'null'] }
+      additionalProperties: true
+    IntentOutcome:
+      type: object
+      required: [outcome, turn_id, label, label_source, decision]
+      properties:
+        outcome: { type: string }
+        turn_id: { type: string }
+        label: { type: [string, 'null'] }
+        label_source:
+          type: [string, 'null']
+          description: Where the label came from (the user's choice, kNN, or the decision model).
+        decision:
+          type: string
+          enum: [route, clarify, fallback, blocked, missing]
+          description: |
+            `missing` is NOT an error — the plan compiled and inputs are still
+            needed, which is the elicitation path.
+        reason: { type: [string, 'null'] }
+        question:
+          type: [string, 'null']
+          description: Present when `decision=clarify` — asked instead of guessing.
+        options:
+          type: array
+          items: { type: string }
+        plan: { oneOf: [{ $ref: '#/components/schemas/JobPlan' }, { type: 'null' }] }
+        gate:
+          type: [string, 'null']
+          description: Policy gate verdict (e.g. an approval is required first).
+        t0_top:
+          type: array
+          description: Top nearest-neighbour candidates, for measurement and debugging.
+          items:
+            type: object
+            additionalProperties: true
+        t1:
+          type: [object, 'null']
+          description: The single-token decision step, when it ran.
+          additionalProperties: true
+      additionalProperties: false
+    IntentConfirmRequest:
+      type: object
+      required: [turn_id]
+      properties:
+        turn_id: { type: string, minLength: 1 }
+        chosen_label:
+          type: [string, 'null']
+          description: Null means "the route was right"; a different label is a correction.
+      additionalProperties: false
+    IntentConfirmAck:
+      type: object
+      required: [turn_id, label, owner_scoped]
+      properties:
+        turn_id: { type: string }
+        label: { type: [string, 'null'] }
+        learned_example_id:
+          type: [string, integer, 'null']
+          description: The example this confirmation created, if learning is enabled.
+        owner_scoped:
+          type: boolean
+          description: Always true — a single confirmation never becomes tenant-wide.
+      additionalProperties: false
+
+    # ── run acknowledgement (T-26) ────────────────────────────────────────
+    RunAccepted:
+      type: object
+      description: |
+        What `POST /runs` returns: the shift id and the version it was pinned to.
+        Deliberately not the full `Run` — the shift has only just been accepted, so
+        status/timing are read back from `GET /runs/{run_id}` rather than guessed
+        here.
+      required: [run_id, workflow_version_id]
+      properties:
+        run_id: { $ref: '#/components/schemas/RunId' }
+        workflow_version_id:
+          type: [string, 'null']
+          description: The pin actually used — supplied by the caller or resolved by the server.
       additionalProperties: false

@@ -486,6 +486,19 @@ def cross_domain_enabled_source() -> str:
     set, else ``"default"`` (the FE source badge)."""
     return "env" if os.environ.get("AGENTOS_CROSS_DOMAIN_ENABLED") is not None else "default"
 
+
+def seed_demo_packs_enabled() -> bool:
+    """Seed the tracked demo packs (KB pack + workforce pack) at boot
+    (``AGENTOS_SEED_DEMO_PACKS``).
+
+    Default OFF: a production tenant must never grow synthetic policy text or a
+    demo worker by accident. The local kind overlay turns it on (Golden 2), and
+    the same flag gates BOTH seeders so one switch describes "this environment
+    carries demo data".
+    """
+    return os.environ.get("AGENTOS_SEED_DEMO_PACKS", "0").strip().lower() in (
+        "1", "true", "yes")
+
 from .config_flag_overrides import _tenant_flag_override, _tenant_str_override
 from .config_flags_extra import (
     ANALYZER_MODES, analyzer_mode, analyzer_mode_source,

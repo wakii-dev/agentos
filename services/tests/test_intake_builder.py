@@ -431,7 +431,12 @@ def test_join_derive_filter_chain_report_consumes_terminal_filter():
     report = steps["report_output"]
     report_op = _spec_of(report)["operations"][0]
     assert report_op["input_ref"] == "transform_2_filter_out"
-    assert report["inputs"] == {"transform_2_filter_out": "${transform_2_filter_out}"}
+    # Data input is exactly the terminal output; the only other key is the optional
+    # fetch-receipt pass-through that spec_workflow adds to every single-dep step.
+    assert report["inputs"] == {
+        "transform_2_filter_out": "${transform_2_filter_out}",
+        "_fetch_receipt": "${transform_2_filter.fetch_receipt?}",
+    }
 
     # The edge into the report comes from the filter node, and the filter is fed by derive
     # (the chain is linear + topologically coherent: join → derive → filter → report).
@@ -845,7 +850,10 @@ def test_three_outputs_build_three_wired_report_steps_all_consuming_terminal():
         # Every report consumes the SAME terminal transform output.
         assert op["kind"] == "report"
         assert op["input_ref"] == terminal_ref
-        assert step["inputs"] == {terminal_ref: "${" + terminal_ref + "}"}
+        assert step["inputs"] == {
+            terminal_ref: "${" + terminal_ref + "}",
+            "_fetch_receipt": "${transform_0_join.fetch_receipt?}",
+        }
         # And is wired by a real edge from the terminal node (a fan-out).
         assert {"source": "transform_0_join", "target": step["id"]} in definition["edges"]
         delivery = op["params"]["deliverables"][0]

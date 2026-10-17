@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { api } from "@/lib/api";
-import { authToken } from "@/lib/authToken";
 import { v2DownloadUrl } from "@/lib/v2ResourceUrl";
 import type { RecordingStep, TestRunStatus } from "@/lib/types";
 import { Button, Card, PageHeader, Spinner, ErrorNote, Badge, Field, TextInput } from "@/components/ui";
@@ -42,10 +41,11 @@ function defaultParamValue(key: string): string {
   return `${dd}/${mm}/${d.getFullYear()}`;
 }
 
-/** Link tải: download_url đã là path /v2 (BFF reshape) → thêm api-base + ?t= để <a> click
- * xác thực được (endpoint file nhận current_principal_or_token qua ?t=). */
+/** Link tải: download_url đã là path /v2 (BFF reshape) → thêm base `/bff/api` để
+ * <a> click xác thực được bằng **cookie phiên** (BFF gắn Bearer phía server,
+ * ADR-0068) — trình duyệt không còn token để nhét vào `?t=`. */
 function fileHref(downloadUrl: string): string {
-  return v2DownloadUrl(downloadUrl, authToken());
+  return v2DownloadUrl(downloadUrl);
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));

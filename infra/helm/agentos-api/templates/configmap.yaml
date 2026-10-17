@@ -6,6 +6,13 @@ data:
 {{- range $k, $v := .Values.env }}
   {{ $k }}: {{ $v | quote }}
 {{- end }}
+  # Granian worker PROCESSES per pod (R-37 / T-39, ADR-0067 §2.6). The image
+  # entrypoint sets no --workers, so this env var is the only control; granian reads
+  # it natively (`--workers … [env var: GRANIAN_WORKERS; default: 1]`, verified on
+  # granian 2.8.4). Rendered outside the `.Values.env` range for the same reason as
+  # the pool knobs: an overlay that replaces `env` wholesale must not silently drop
+  # the server's process count.
+  GRANIAN_WORKERS: {{ .Values.granian.workers | quote }}
   # psycopg connection-pool knobs (chart defaults = code defaults). Defined
   # outside the `.Values.env` range so they survive overlays that replace `env`.
   AGENTOS_DB_POOL_ENABLED: {{ .Values.dbPool.enabled | quote }}

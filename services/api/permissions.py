@@ -35,6 +35,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ._lifecycle_permissions import lifecycle_permissions
+from ._skill_permissions import skill_permissions
+from ._workforce_permissions import workforce_permissions
 from .auth import VALID_ROLES
 
 # Canonical finance read group (metrics / diagnosis / goals / inbox read / sse run
@@ -266,6 +269,32 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     Permission("guard.admin", _ADMIN_ONLY,
                "Quản trị an toàn nội dung (chính sách guard + sự kiện)",
                admin_floor=True),
+    # ── v3 chặng 1 wave 1 — the three slices' rows land HERE, in the ONE registry ──
+    # Each slice DECLARES its rows as data in a sibling module and this is the only
+    # place that registers them (no import-time mutation of PERMISSIONS: a sibling
+    # that did that made two callers see different dicts — see _workforce_permissions).
+    #
+    # workers.* (T-2, handoff workforce-be IR-W1) — digital-employee roster.
+    # read/write are open_to_all: seeing (or creating) YOUR OWN digital employee is
+    # not a finance capability. The real boundary is the row-level visibility
+    # predicate (runtime/workers/roster_store._scope_sql) + the ownership check in
+    # the handler. workers.publish is the narrow gate for SHARING one beyond
+    # yourself (department / tenant / head-office visibility).
+    *workforce_permissions(Permission, _ALL_ROLES),
+    # skill.* (T-27, handoff skills IR-S3) — teaching a skill is self-service;
+    # skill.publish_wide needs an approver, skill.unarchive is admin-floor.
+    *skill_permissions(Permission, _ALL_ROLES),
+    # workflow.* / issue.* (T-28 · T-29, handoff lifecycle IR-L1) — composing your
+    # OWN process is self-service; publish_wide needs an approver, transfer_any +
+    # unarchive are admin-floor.
+    *lifecycle_permissions(Permission, _ALL_ROLES),
+    # ── Intent gateway (T-15, handoff intent IR-2) ────────────────────────────
+    # Same audience + posture as kb.read, which these two currently borrow: asking a
+    # digital employee to do your job in chat is not a finance capability. _ALL_ROLES
+    # WITHOUT open_to_all (exactly as the IR specifies), so a tenant can still narrow
+    # routing through the matrix without touching the KB gate.
+    Permission("intent.route", _ALL_ROLES, "Giao việc cho nhân viên số qua hội thoại"),
+    Permission("intent.confirm", _ALL_ROLES, "Xác nhận ý định của lượt hội thoại"),
 )
 
 # Public registry: key → Permission. The authoritative code-default + seed source.

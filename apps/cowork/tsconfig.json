@@ -4,6 +4,9 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "bundler",
+    // Deliberately empty: `src` is webview code, so Node globals (`process.env`,
+    // `Buffer`) must not even be typed here — a config read belongs to the host.
+    // The e2e + config lane gets Node types from tsconfig.e2e.json.
     "types": [],
     "strict": true,
     "noUnusedLocals": true,
@@ -15,5 +18,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src"]
 }

@@ -49,8 +49,9 @@ with workflow.unsafe.imports_passed_through():
     # module. All three are deterministic + side-effect-free (stdlib + ast).
     import simpleeval  # noqa: F401 — pulled through; used transitively by expr_engine
     from .specs import expr_engine as _expr_engine  # noqa: F401 — transitive guard dep
-    from .specs.guard import eval_guard as _shared_eval_guard
-    from .specs.guard import eval_guard_tristate as _shared_eval_guard_tristate
+    from .specs.guard import (eval_guard as _shared_eval_guard, select_guard as _select_guard,
+                              eval_guard_tristate as _shared_eval_guard_tristate)
+    from .specs.run_terminal import DEGRADE_PATCH, terminal_run_status  # F-2 writer
 
 logger = logging.getLogger("agentos.workflow")
 
@@ -249,13 +250,14 @@ def _retry_policy_for(activity_name: str, worker_retry: dict | None = None) -> R
 # ── DSL-loader activity (lives here so it's always registered with the worker)
 @activity.defn(name="load_workflow_def")
 async def load_workflow_def(workflow_def_id: str) -> dict:
-    """Load workflow definition by id.
+    """Load the definition a run must execute.
 
-    Single source of truth is the `workflows` table in PostgreSQL.
-    Static templates on disk serve as seed data and are loaded into DB
-    at bootstrap; this activity reads DB first (canonical), then falls
-    back to disk scan for backward compatibility with templates not yet
-    migrated to DB.
+    R-21/T-26: the source of truth is the run's **pinned** ``workflow_versions`` row,
+    NOT the live ``workflows.definition_json`` an owner may be editing mid-run.
+    ``definition_for_activity`` resolves the run via ``activity.info().workflow_id``
+    (== ``run_id`` on both start paths), so the deterministic body AND this signature
+    are unchanged — in-flight runs replay byte-identically. Details + the no-pin
+    (pre-T-26) degrade path: ``workflow_versions/runtime_load``.
     """
     # MR-N / P1-9 (fetch-queue routing): the fetch queue NAME must reach the
     # DETERMINISTIC workflow body without reading ``os.environ`` there (the AST
@@ -281,25 +283,16 @@ async def load_workflow_def(workflow_def_id: str) -> dict:
 
     parallel_frontier_enabled = get_parallel_frontier_enabled()
 
-    # 1. Canonical source: DB
+    # 1. Canonical source: the PINNED version row, else the live workflows row.
     from .store import Store
+    from .workflow_versions.runtime_load import definition_for_activity
 
-    store = Store()
-    with store._conn() as c:
-        row = store._fetchone(
-            c,
-            "SELECT id, definition_json FROM workflows WHERE id=%s",
-            (workflow_def_id,),
-        )
-    if row:
-        defn = row["definition_json"]
-        if isinstance(defn, str):
-            defn = json.loads(defn)
-        if isinstance(defn, dict):
-            defn.setdefault("id", workflow_def_id)
-            defn["_fetch_task_queue"] = fetch_task_queue
-            defn["_parallel_frontier_enabled"] = parallel_frontier_enabled
-            return defn
+    defn, _source = definition_for_activity(Store(), workflow_def_id)
+    if isinstance(defn, dict) and defn:
+        defn.setdefault("id", workflow_def_id)
+        defn["_fetch_task_queue"] = fetch_task_queue
+        defn["_parallel_frontier_enabled"] = parallel_frontier_enabled
+        return defn
 
     # 2. Fallback: static templates on disk (legacy / seed data not yet in DB)
     tpl_dir = Path("/app/templates")
@@ -385,12 +378,12 @@ async def record_governed_approval_step(
     Returns ``{approval_id, auto_skip, auto_approved, required_approvers,
     escalated}``."""
     from .store import Store
+    from .directory.approval_payload import approval_payload
     from .governance_policy_store import evaluate
 
     store = Store()
     sid = store.step_started(run_id, step_id, "approval")
-    base_payload = dict(payload or {})
-    base_payload.setdefault("summary", summary)
+    base_payload = await approval_payload(store, run_id, payload, summary=summary)
 
     # MR-F / P1-8: this activity runs AT LEAST ONCE. step_started is UPSERT-
     # idempotent; reuse an existing approval for the step on a retry instead of
@@ -919,12 +912,19 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
         extra_keys=tuple(run_inputs.get("_session_worker_map") or ()),
     )
 
+    # R-21/T-26: a scheduled firing pins per ``workflow_schedules.pin_policy``
+    # (``latest_published`` default | ``pinned``); ``None`` (no schedule / nothing
+    # published) lets ``create_run`` pin — this lane never mints an unpinned run.
+    from .workflow_versions import resolve_pin_for_schedule
+    with store._conn() as c:
+        sched_version_id = resolve_pin_for_schedule(c.cursor(), workflow_def_id)
     run_id = store.create_run(
         workflow_id=workflow_def_id,
-        workflow_version="1.0.0",
+        workflow_version="",
         inputs=run_inputs,
         workspace=workspace,
         initiator="scheduler",
+        workflow_version_id=sched_version_id,
     )
     # The persisted run inputs already carry the authoritative chain; thread the
     # SAME inputs into the workflow start so RunWorkflow's vars_ match the manual
@@ -2151,9 +2151,9 @@ class RunWorkflow:
             # replays its ORIGINAL (legacy) guard verdict deterministically, while new
             # runs get the compound-correct shared evaluator (parity with the dev
             # executor). Decided once per run (deterministic).
-            _guard = (
-                _eval_guard if workflow.patched("shared-guard-evaluator-v1") else _legacy_eval_guard
-            )
+            _guard = _select_guard(workflow.patched, shared=_eval_guard,
+                                   legacy=_legacy_eval_guard,
+                                   raise_with=ApplicationError)
 
             # MR-M / P3-3 (fail-loud on a missing required ref). Decided ONCE per run
             # (deterministic) and gated by workflow.patched so an in-flight workflow
@@ -2287,7 +2287,7 @@ class RunWorkflow:
 
             await workflow.execute_activity(
                 "set_run_status",
-                args=[run_id, "succeeded", _json_safe(outputs)],
+                args=[run_id, *terminal_run_status(steps, _json_safe(outputs), degrade_enabled=workflow.patched(DEGRADE_PATCH))],
                 start_to_close_timeout=timedelta(seconds=30),
             )
             return outputs
@@ -2438,8 +2438,8 @@ def _resolve_amount(amount_expr: Any, vars_: dict) -> float | None:
 
 
 def _eval_guard(expr: str, vars_: dict) -> bool:
-    """Shared compound-correct guard (P1-11); ``default=False`` legacy verdict. MODULE-TOP
-    ``_shared_eval_guard`` (no lazy import) avoids the sandbox guard-hang P1."""
+    """Shared compound-correct guard (P1-11); ``default=False`` legacy verdict — the
+    PRE-``GUARD_STRICT_PATCH`` behaviour an in-flight run replays (``select_guard``)."""
     return _shared_eval_guard(expr, vars_, default=False)
 
 

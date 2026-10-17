@@ -4,6 +4,7 @@ import {
   BFF_SERVICE_NAME,
   BffConfigError,
   CONFIG_DEFAULTS,
+  COOKIE_SECRET_MIN_LENGTH,
   loadConfig,
   type EnvSource,
 } from '../src/config.js';
@@ -31,13 +32,30 @@ describe('loadConfig — default', () => {
   it('không có biến nào thì dùng default của development', () => {
     const config = loadConfig(env({}));
 
-    expect(config).toEqual({
+    expect(config).toMatchObject({
       environment: 'development',
       host: CONFIG_DEFAULTS.host,
       port: CONFIG_DEFAULTS.port,
       logLevel: CONFIG_DEFAULTS.logLevel,
       coreBaseUrl: CONFIG_DEFAULTS.coreBaseUrl,
+      // T-36: phiên trong RAM + không OIDC là mặc định hợp lý ở dev.
+      sessionStore: 'memory',
+      cookieHostPrefix: true,
+      cookieSecure: 'auto',
+      allowedOrigins: [],
+      publicBasePath: '/bff',
+      oidc: undefined,
+      trustProxy: true,
     });
+  });
+
+  it('dev không có AGENTOS_BFF_COOKIE_SECRET ⇒ sinh secret phù du, KHÔNG default cố định', () => {
+    const first = loadConfig(env({})).cookieSecret;
+    const second = loadConfig(env({})).cookieSecret;
+
+    // Một secret cố định trong source là secret của mọi người.
+    expect(first.length).toBeGreaterThanOrEqual(COOKIE_SECRET_MIN_LENGTH);
+    expect(first).not.toBe(second);
   });
 
   it('port mặc định là 8081 và tên service là agentos-bff', () => {
@@ -53,15 +71,20 @@ describe('loadConfig — default', () => {
         AGENTOS_BFF_PORT: '9000',
         AGENTOS_BFF_LOG_LEVEL: 'warn',
         AGENTOS_BFF_CORE_BASE_URL: 'https://agentos.test/api/',
+        // production ⇒ hai biến dưới là BẮT BUỘC (xem khối fail-loud).
+        AGENTOS_BFF_COOKIE_SECRET: 'x'.repeat(COOKIE_SECRET_MIN_LENGTH),
+        AGENTOS_BFF_REDIS_URL: 'redis://redis.agentos-infra.svc.cluster.local:6379/0',
       }),
     );
 
-    expect(config).toEqual({
+    expect(config).toMatchObject({
       environment: 'production',
       host: '127.0.0.1',
       port: 9000,
       logLevel: 'warn',
       coreBaseUrl: 'https://agentos.test/api',
+      // production mặc định dùng Redis (phiên phải chia sẻ giữa replica).
+      sessionStore: 'redis',
     });
   });
 

@@ -56,7 +56,12 @@ USD_PER_TURN = 0.006
 #: Hosts whose certificate is the local self-signed kind ingress cert. TLS
 #: verification is disabled ONLY for these; any other host keeps verification on,
 #: so pointing the runner at a shared environment can never silently downgrade.
-_SELF_SIGNED_HOSTS = frozenset({"agentops.test", "localhost", "127.0.0.1"})
+#: ``agentos.test`` is the v3 kind ingress (https://agentos.test:8443 — the host is
+#: matched without its port, so both the v2 :443 and the v3 :8443 ingress resolve
+#: here). It was missing until T-39, which made every v3 run die with
+#: CERTIFICATE_VERIFY_FAILED and forced an in-process shim in the perf driver
+#: (removed with this fix — docs/_handoff/v3-chang1-w1-perf-done.md IR-3).
+_SELF_SIGNED_HOSTS = frozenset({"agentops.test", "agentos.test", "localhost", "127.0.0.1"})
 
 _TERMINAL_EVENTS = frozenset({"done", "error"})
 

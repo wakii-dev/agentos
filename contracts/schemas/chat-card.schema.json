@@ -1,0 +1,613 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentos.frt/contracts/chat-card.schema.json",
+  "title": "ChatCard",
+  "description": "A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "card": {
+          "type": "string",
+          "enum": [
+            "thinking"
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "card",
+        "text"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "card": {
+          "type": "string",
+          "enum": [
+            "citation"
+          ]
+        },
+        "doc_id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "section": {
+          "type": "string"
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "card",
+        "doc_id",
+        "title",
+        "section",
+        "url"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "card": {
+          "type": "string",
+          "enum": [
+            "clarify"
+          ]
+        },
+        "turn_id": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "ambiguous",
+            "low_confidence",
+            "missing_params",
+            "tier_unavailable"
+          ]
+        },
+        "question": {
+          "type": "string"
+        },
+        "allow_free_text": {
+          "type": "boolean"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "p": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "label",
+              "title",
+              "p"
+            ]
+          }
+        }
+      },
+      "required": [
+        "card",
+        "turn_id",
+        "reason",
+        "question",
+        "allow_free_text",
+        "options"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "card": {
+          "type": "string",
+          "enum": [
+            "next_steps"
+          ]
+        },
+        "turn_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "chip",
+                  "link"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "kind"
+            ]
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "card",
+        "options"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "card": {
+          "type": "string",
+          "enum": [
+            "form"
+          ]
+        },
+        "form_id": {
+          "type": "string"
+        },
+        "turn_id": {
+          "type": "string"
+        },
+        "plan_hash": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "submit_label": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "text",
+                  "integer",
+                  "date",
+                  "enum",
+                  "boolean"
+                ]
+              },
+              "label": {
+                "type": "string"
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "integer",
+                  "boolean",
+                  "null"
+                ]
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "derived",
+                  "user",
+                  "default"
+                ]
+              },
+              "note": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "min": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "max": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "max_length": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "name",
+              "type",
+              "label",
+              "required",
+              "value"
+            ]
+          }
+        },
+        "advanced": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "text",
+                  "integer",
+                  "date",
+                  "enum",
+                  "boolean"
+                ]
+              },
+              "label": {
+                "type": "string"
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "integer",
+                  "boolean",
+                  "null"
+                ]
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "derived",
+                  "user",
+                  "default"
+                ]
+              },
+              "note": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "min": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "max": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "max_length": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "name",
+              "type",
+              "label",
+              "required",
+              "value"
+            ]
+          }
+        }
+      },
+      "required": [
+        "card",
+        "form_id",
+        "turn_id",
+        "plan_hash",
+        "title",
+        "submit_label",
+        "fields",
+        "advanced"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "card": {
+          "type": "string",
+          "enum": [
+            "confirm"
+          ]
+        },
+        "turn_id": {
+          "type": "string"
+        },
+        "plan_hash": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "effects": {
+          "type": "string",
+          "enum": [
+            "read",
+            "write",
+            "irreversible_external"
+          ]
+        },
+        "delegation_level": {
+          "type": "string",
+          "pattern": "^L[0-5]$"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "label",
+              "value"
+            ]
+          }
+        },
+        "confirm_label": {
+          "type": "string"
+        },
+        "cancel_label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "card",
+        "turn_id",
+        "plan_hash",
+        "title",
+        "effects",
+        "delegation_level",
+        "rows",
+        "confirm_label",
+        "cancel_label"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "card": {
+          "type": "string",
+          "enum": [
+            "run_status"
+          ]
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "workflow_id": {
+          "type": "string"
+        },
+        "phase": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "running",
+            "awaiting_approval",
+            "degraded",
+            "succeeded",
+            "failed",
+            "cancelled"
+          ]
+        },
+        "step_index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "steps_total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "step_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status_text": {
+          "type": "string"
+        },
+        "degraded_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "card",
+        "run_id",
+        "workflow_id",
+        "phase",
+        "step_index",
+        "steps_total",
+        "step_id",
+        "status_text",
+        "degraded_reason",
+        "artifacts"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "card": {
+          "type": "string",
+          "enum": [
+            "approval"
+          ]
+        },
+        "approval_id": {
+          "type": "string"
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "approved",
+            "rejected"
+          ]
+        },
+        "approver_role": {
+          "type": "string"
+        },
+        "approver_display": {
+          "type": "string"
+        },
+        "manager_source": {
+          "type": "string",
+          "enum": [
+            "keycloak",
+            "hrm",
+            "user_override"
+          ]
+        },
+        "requested_at": {
+          "type": "string"
+        },
+        "decided_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "decided_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "comment": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "card",
+        "approval_id",
+        "run_id",
+        "state",
+        "approver_role",
+        "approver_display",
+        "manager_source",
+        "requested_at",
+        "decided_by",
+        "decided_at",
+        "comment"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "card": {
+          "type": "string",
+          "enum": [
+            "held"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "verify_failed",
+            "guard_blocked",
+            "policy_denied"
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "card",
+        "reason",
+        "text"
+      ]
+    }
+  ]
+}

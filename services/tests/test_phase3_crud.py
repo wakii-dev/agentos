@@ -44,70 +44,58 @@ def client(pg_store):
 # ── Workers CRUD ─────────────────────────────────────────────────────────────
 
 class TestWorkersCRUD:
+    """``/workers`` through the dev-auth admin path (T-2 contract).
+
+    Ported from the v2 CRUD shape: ``skill_type``/``config`` are gone (a worker's
+    skill types come from its job role — OQ-22 / ADR-0058 §6), ids are ``wk_``
+    (``WorkerId`` pattern), ``POST`` answers 201, ``PATCH`` replaces ``PUT``, and
+    ``POST …/archive`` replaces ``DELETE``. Field-by-field schema comparison lives
+    in ``test_workforce_contract.py``; this class keeps the surface covered through
+    THIS fixture (reloaded app + ``admin.platform`` + dev auth), a different path
+    from ``test_workforce_workers_api.py``.
+    """
+
     def test_create_worker(self, client):
-        resp = client.post("/workers", json={
-            "display_name": "An Test",
-            "skill_type": "action",
-            "config": {"endpoint": "http://example.com", "method": "api_call"},
-        })
-        assert resp.status_code == 200
+        resp = client.post("/workers", json={"display_name": "An Test"})
+        assert resp.status_code == 201, resp.text
         data = resp.json()
-        assert data["worker_id"].startswith("worker_")
+        assert data["worker_id"].startswith("wk_")
         assert data["display_name"] == "An Test"
         assert data["status"] == "active"
+        assert data["visibility"] == "personal"
 
-    def test_create_worker_name_must_start_with_an(self, client):
+    def test_create_worker_rejects_the_retired_v2_fields(self, client):
+        """``WorkerCreate.additionalProperties`` is false, so the v2 body is a 422
+        rather than a silently-dropped payload."""
         resp = client.post("/workers", json={
-            "display_name": "Bad Name",
+            "display_name": "An Legacy",
             "skill_type": "action",
-            "config": {},
+            "config": {"endpoint": "http://example.com"},
         })
-        assert resp.status_code == 400
-        assert "An " in resp.json()["detail"]
+        assert resp.status_code == 422, resp.text
+
+    def test_create_worker_requires_a_display_name(self, client):
+        resp = client.post("/workers", json={"display_name": "   "})
+        assert resp.status_code == 422, resp.text
 
     def test_create_worker_unique_name(self, client):
-        client.post("/workers", json={
-            "display_name": "An Unique",
-            "skill_type": "action",
-            "config": {},
-        })
-        resp = client.post("/workers", json={
-            "display_name": "An Unique",
-            "skill_type": "action",
-            "config": {},
-        })
+        assert client.post("/workers", json={"display_name": "An Unique"}).status_code == 201
+        resp = client.post("/workers", json={"display_name": "An Unique"})
         assert resp.status_code == 409
-
-    def test_create_worker_validates_config(self, client):
-        # ``kind`` is the skill_type = the config-schema key (the vestigial
-        # ``type_id`` field was retired). Config is validated against the
-        # transform schema, whose ``filters`` MUST be an array.
-        resp = client.post("/workers", json={
-            "display_name": "An Invalid",
-            "skill_type": "transform",
-            "config": {"filters": "not_an_array"},  # should be array
-        })
-        assert resp.status_code == 400
-        assert resp.json()["code"] == "WORKER_CONFIG_INVALID"
+        assert resp.json()["code"] == "WORKER_DUPLICATE"
 
     def test_list_workers(self, client):
-        client.post("/workers", json={
-            "display_name": "An Listed",
-            "skill_type": "action",
-            "config": {},
-        })
+        client.post("/workers", json={"display_name": "An Listed"})
         resp = client.get("/workers")
         assert resp.status_code == 200
-        workers = resp.json()
-        assert any(a["display_name"] == "An Listed" for a in workers)
+        page = resp.json()
+        # WorkerPage envelope, not a bare list.
+        assert set(page) == {"items", "next_cursor", "has_more"}
+        assert any(w["display_name"] == "An Listed" for w in page["items"])
 
     def test_get_worker(self, client):
-        create_resp = client.post("/workers", json={
-            "display_name": "An GetMe",
-            "skill_type": "action",
-            "config": {"endpoint": "http://x.com", "method": "webhook"},
-        })
-        worker_id = create_resp.json()["worker_id"]
+        worker_id = client.post(
+            "/workers", json={"display_name": "An GetMe"}).json()["worker_id"]
         resp = client.get(f"/workers/{worker_id}")
         assert resp.status_code == 200
         assert resp.json()["display_name"] == "An GetMe"
@@ -116,45 +104,30 @@ class TestWorkersCRUD:
         resp = client.get("/workers/nonexistent")
         assert resp.status_code == 404
 
-    def test_update_worker(self, client):
-        create_resp = client.post("/workers", json={
-            "display_name": "An Update",
-            "skill_type": "action",
-            "config": {},
-        })
-        worker_id = create_resp.json()["worker_id"]
-        resp = client.put(f"/workers/{worker_id}", json={
-            "description": "Updated description",
-        })
-        assert resp.status_code == 200
-        assert resp.json()["updated"] is True
+    def test_patch_worker(self, client):
+        worker_id = client.post(
+            "/workers", json={"display_name": "An Update"}).json()["worker_id"]
+        resp = client.patch(f"/workers/{worker_id}",
+                            json={"workplace": "workstation"})
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["workplace"] == "workstation"
 
-    def test_update_worker_config(self, client):
-        create_resp = client.post("/workers", json={
-            "display_name": "An ConfigUpdate",
-            "skill_type": "action",
-            "config": {},
-        })
-        worker_id = create_resp.json()["worker_id"]
-        resp = client.put(f"/workers/{worker_id}/config", json={
-            "config": {"endpoint": "http://new.com", "method": "resubmit"},
-        })
-        assert resp.status_code == 200
-        assert resp.json()["config_updated"] is True
+    def test_transfer_worker(self, client):
+        worker_id = client.post(
+            "/workers", json={"display_name": "An Handover"}).json()["worker_id"]
+        resp = client.post(f"/workers/{worker_id}/transfer",
+                           json={"to_sub": "another.person"})
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["owner_sub"] == "another.person"
 
-    def test_delete_worker_soft(self, client):
-        create_resp = client.post("/workers", json={
-            "display_name": "An Delete",
-            "skill_type": "action",
-            "config": {},
-        })
-        worker_id = create_resp.json()["worker_id"]
-        resp = client.delete(f"/workers/{worker_id}")
+    def test_archive_worker_soft(self, client):
+        worker_id = client.post(
+            "/workers", json={"display_name": "An Delete"}).json()["worker_id"]
+        resp = client.post(f"/workers/{worker_id}/archive")
         assert resp.status_code == 200
-        assert resp.json()["status"] == "archived"
-        # Should not appear in list
-        list_resp = client.get("/workers")
-        assert not any(a["worker_id"] == worker_id for a in list_resp.json())
+        assert resp.json() == {"status": "archived", "worker_id": worker_id}
+        page = client.get("/workers").json()
+        assert not any(w["worker_id"] == worker_id for w in page["items"])
 
 
 # ── Workflows CRUD ──────────────────────────────────────────────────────────

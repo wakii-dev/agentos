@@ -1,19 +1,21 @@
 /**
- * Typed API layer cho UI-V2 — CHỈ gọi BFF /v2/* (spec R-2). Ngoại lệ: các route
- * identity `POST /auth/login` + `GET /auth/me` (lấy token / capabilities).
- * Kho văn bản (/kb/*) ở `lib/kbApi.ts`.
+ * Typed API layer cho UI-V2. Kho văn bản (/kb/*) ở `lib/kbApi.ts`.
  *
- * Tiền tố `/v2/` ở đây là namespace của portal-BFF (routes_v2_*.py), KHÔNG phải
- * version của API lõi: `contracts/naming-map.json` → `api_paths` chỉ bỏ `/v1/` và
- * `/v3/`. Họ route này được THAY THẾ nguyên khối bởi BFF Fastify (R-31 / T-36),
- * không phải đổi tên — nên giữ nguyên tiền tố tới khi T-36 chạy.
+ * T-36 (ADR-0068): mọi lời gọi đi qua **BFF Fastify**.
+ *   • phiên: `/auth/login`, `/auth/logout`, `/auth/session` là route của CHÍNH
+ *     BFF — chúng phát/huỷ cookie và **không bao giờ** trả token.
+ *   • dữ liệu: `/...` = proxy `/bff/api/*` → core, BFF gắn Bearer
+ *     ở phía server.
+ *
+ * Tiền tố `/v2/` trong các path dưới là namespace của họ route portal
+ * (`routes_v2_*.py`) ở core, KHÔNG phải version API lõi — giữ nguyên tới khi
+ * họ route đó được thay.
  */
 import { call, qs } from "@/lib/http";
-import { setAuthToken, clearAuthToken, authToken, AUTH_USER_KEY } from "@/lib/authToken";
+import { clearSessionHint, csrfToken, CSRF_HEADER, hasSessionHint } from "@/lib/authToken";
 import type {
   AnswersAcceptedResponse, AnswersRequest, ApplyFixBody, DeriveResponse, DescribeColumn, DescribeResponse, OutputConfig,
   DraftListItem, DryRunResponse,
-  LoginResponse,
   Paginated, PortalCatalogItem, ProbeOutcome, QuestionsResponse, ReconciliationResponse,
   RecordingColumnsResponse, RecordingDetail, RecordingDetectResult, RecordingParam,
   RecordingParamsResponse, RecordingStartResponse, RecordingStep, RecordingStreamTicket,
@@ -28,32 +30,78 @@ function uploadFileForm(form: FormData): Promise<Record<string, unknown>> {
   return call(`/v2/setup/uploads`, { method: "POST", body: form });
 }
 
+/**
+ * Hồ sơ người dùng đang đăng nhập, giữ **trong RAM** của tab.
+ *
+ * Trước T-36 nó nằm trong `localStorage` cùng token. Giờ nguồn sự thật là
+ * `GET /auth/me` qua BFF; bản sao trong RAM chỉ để `currentUser()` trả lời
+ * đồng bộ cho những chỗ đang gọi nó (`AppShell`, `Runs`). Mất khi F5 là đúng:
+ * lần render sau, query `["auth","me"]` nạp lại và component re-render.
+ */
+let cachedUser: User | null = null;
+
 export const api = {
-  // ── Auth (identity exception) ──────────────────────────────────────────────
-  async login(username: string, password: string): Promise<LoginResponse> {
-    clearAuthToken();
-    const r = await call<LoginResponse>("/auth/login", { method: "POST", body: { username, password } });
-    setAuthToken(r.access_token);
-    localStorage.setItem(AUTH_USER_KEY, JSON.stringify(r.user));
-    return r;
+  // ── Phiên (route của chính BFF — KHÔNG đi qua proxy /api) ──────────────────
+  /**
+   * Đăng nhập. BFF đổi mật khẩu → token ở phía server và trả về **chỉ hồ sơ**
+   * + cookie phiên (`HttpOnly`) và cookie CSRF. Không có token nào ở response
+   * — đó là điểm của ADR-0068.
+   */
+  async login(username: string, password: string): Promise<User> {
+    cachedUser = null;
+    const r = await call<{ user: User }>("/auth/login", {
+      method: "POST",
+      body: { username, password },
+      scope: "session",
+      // 401 ở ĐÂY nghĩa là "sai mật khẩu", không phải "phiên hết hạn": để nó
+      // rơi vào nhánh bounce-về-/login là lấy mất lỗi của form (và xoá cache
+      // của một phiên vốn chưa tồn tại). Trang gọi tự hiện chữ.
+      noAuthRedirect: true,
+    });
+    cachedUser = r.user;
+    return r.user;
   },
-  logout(): void {
-    clearAuthToken();
+  /** Huỷ phiên ở server + xoá cookie. `void` vì caller chỉ cần điều hướng. */
+  async logout(): Promise<void> {
+    cachedUser = null;
+    // Thứ tự ở đây là cố ý: bắt token CSRF **trước**, hạ dấu hiệu **sau**, rồi
+    // mới gửi kèm token đã bắt. Nếu hạ dấu hiệu trước khi `call` đọc cookie thì
+    // request đi không có header ⇒ BFF trả 403 ⇒ phiên ở server **vẫn sống**
+    // trong khi trình duyệt tưởng đã đăng xuất (hỏng âm thầm, đúng loại lỗi
+    // rules §0 cấm).
+    const csrf = csrfToken();
+    clearSessionHint();
+    try {
+      await call("/auth/logout", {
+        method: "POST",
+        noAuthRedirect: true,
+        scope: "session",
+        headers: csrf ? { [CSRF_HEADER]: csrf } : {},
+      });
+    } catch {
+      // Đã hết phiên / BFF không trả lời: cookie vẫn được BFF xoá ở nhánh
+      // idempotent, và người dùng vẫn phải về /login. Không chặn điều hướng.
+    }
   },
   /**
-   * Hồ sơ + `capabilities` do server tính (identity exception như /auth/login).
-   * Dùng để bật/tắt surface theo permission thay vì so khớp chuỗi role ở FE —
-   * RBAC matrix có thể remap permission trong DB mà không redeploy.
+   * Hồ sơ + `capabilities` do server tính. Dùng để bật/tắt surface theo
+   * permission thay vì so khớp chuỗi role ở FE — RBAC matrix có thể remap
+   * permission trong DB mà không redeploy.
    */
-  me(): Promise<User> {
-    return call(`/auth/me`);
+  async me(): Promise<User> {
+    const user = await call<User>(`/auth/me`);
+    cachedUser = user;
+    return user;
   },
+  /**
+   * Có dấu hiệu phiên hay không (cookie CSRF do BFF phát). KHÔNG phải lớp bảo
+   * vệ: quyết định truy cập ở BFF/core, đây chỉ để router không nháy.
+   */
   isAuthed(): boolean {
-    return !!authToken();
+    return hasSessionHint();
   },
   currentUser(): User | null {
-    const raw = localStorage.getItem(AUTH_USER_KEY);
-    return raw ? (JSON.parse(raw) as User) : null;
+    return cachedUser;
   },
 
   // ── Chạy quy trình (workflows) ──────────────────────────────────────────────

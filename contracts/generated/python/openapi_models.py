@@ -14,7 +14,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import AnyUrl, AwareDatetime, BaseModel, ConfigDict, Field, RootModel
 
@@ -171,9 +171,6 @@ class FieldError(BaseModel):
 
 
 class PageMeta(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
     next_cursor: str | None
     """
     Cursor for the next page; null when the page is the last one.
@@ -466,7 +463,15 @@ class RunCreate(BaseModel):
         extra='forbid',
     )
     workflow_id: Annotated[str, Field(min_length=1)]
-    workflow_version_id: Annotated[str, Field(min_length=1)]
+    workflow_version_id: Annotated[str | None, Field(min_length=1)] = None
+    """
+    Pin this shift to an EXACT workflow version. Optional (pin handoff
+    IR-5): omitted or null means the server resolves the pin itself — the
+    latest published version — and the resulting `Run.workflow_version_id`
+    is never null either way. It is a request-level choice, not a
+    requirement, which is why it is not in `required`.
+
+    """
     inputs: dict[str, Any] | None = None
     """
     Resolved inputs for this shift.
@@ -760,6 +765,699 @@ class OwnerTransfer(BaseModel):
     """
 
 
+class OrgChartWorker(BaseModel):
+    """
+    A digital employee as it appears under its job role in the tree.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    worker_id: str
+    """
+    Deliberately a plain string here, not `WorkerId`: the roster carries
+    digital employees migrated from v2 whose ids are words
+    (`reconcile_bi_cqt_v1`), while every NEW worker gets a `wk_…` id.
+    Tightening this to the `wk_` pattern is a decision about re-issuing
+    those carried ids (open question for the owner), not a doc change.
+
+    """
+    display_name: str
+    visibility: Visibility
+    workplace: Workplace
+    delegation_level: DelegationLevel
+    status: WorkerStatus
+
+
+class OrgChartJobRole(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    job_role_id: str
+    name: str
+    default_skill_types: list[str]
+    """
+    The skill types a person in this role starts their team from.
+    """
+    delegation_level: DelegationLevel
+    workers: list[OrgChartWorker]
+
+
+class Kind(StrEnum):
+    division = 'division'
+    department = 'department'
+    unit = 'unit'
+
+
+class OrgChartNode(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    org_unit_id: str | None
+    """
+    Null on the synthetic "not in any unit yet" bucket.
+    """
+    tenant_id: str | None = None
+    slug: str
+    name: str
+    kind: Kind
+    head_sub: str | None = None
+    worker_count: Annotated[int, Field(ge=0)]
+    job_roles: list[OrgChartJobRole]
+    workers: list[OrgChartWorker]
+    """
+    Digital employees in this unit that hold no job role.
+    """
+    children: list[OrgChartNode]
+
+
+class SkillTested(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    version: Annotated[str, Field(min_length=1)]
+    gate_signature: Annotated[str, Field(min_length=1)]
+    """
+    Hash of the op-chain the trial ran. Re-computed server-side and
+    compared, so a PASS from a different chain cannot open the gate.
+
+    """
+
+
+class SkillArchive(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    reason: str | None = None
+    force: bool | None = False
+    """
+    Admin-only override of the "still referenced" / grace refusal; audited.
+    """
+
+
+class SkillUnarchive(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    reason: Annotated[str, Field(min_length=1)]
+
+
+class SkillClone(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: Annotated[str | None, Field(min_length=1)] = None
+    visibility: Visibility | None = None
+
+
+class SkillDependent(BaseModel):
+    """
+    One published workflow version that pins this skill.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    workflow_id: str
+    workflow_version_id: str
+    workflow_version: str | None = None
+    workflow_name: str | None = None
+    workflow_status: str | None = None
+    owner_sub: str | None = None
+    pinned_version: str | None = None
+
+
+class SkillDependents(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    dependents: list[SkillDependent]
+    count: Annotated[int, Field(ge=0)]
+    active_schedules: list[dict[str, Any]]
+    """
+    Enabled schedules that would keep running this skill.
+    """
+    open_proposals: list[dict[str, Any]]
+    """
+    Upgrade offers already made to the dependents.
+    """
+
+
+class WorkflowCreate(BaseModel):
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    name: Annotated[str, Field(min_length=1)]
+    description: str | None = None
+    domain: str | None = None
+    owner_role: str | None = None
+    definition: dict[str, Any] | None = None
+    """
+    The process definition (steps, inputs, wiring).
+    """
+
+
+class WorkflowUpdate(BaseModel):
+    """
+    Every field optional — only what is sent is changed.
+    """
+
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    name: Annotated[str | None, Field(min_length=1)] = None
+    description: str | None = None
+    definition: dict[str, Any] | None = None
+
+
+class Status(StrEnum):
+    published = 'published'
+
+
+class WorkflowPublished(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: str
+    status: Status
+    version_id: str
+    """
+    The immutable version this publish created (vN+1, never reused).
+    """
+    version: str
+    """
+    Semver assigned by the server.
+    """
+
+
+class WorkflowVersionRef(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    version_id: str
+    version: str
+
+
+class StepsChangedItem(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    step_id: str
+    changed_keys: list[str]
+
+
+class Diff(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    steps_added: list[str]
+    steps_removed: list[str]
+    steps_changed: list[StepsChangedItem]
+    inputs_added: list[str]
+    inputs_removed: list[str]
+    identical: bool
+
+
+class WorkflowVersionDiff(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    workflow_id: str
+    from_: Annotated[WorkflowVersionRef, Field(alias='from')]
+    to: WorkflowVersionRef
+    diff: Diff
+
+
+class WorkflowRestore(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    changelog: str | None = None
+
+
+class WorkflowVersionRestored(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    workflow_id: str
+    status: Status
+    restored_from: WorkflowVersionRef
+    version_id: str
+    """
+    A NEW version — the old row is immutable and stays as it was.
+    """
+    version: str
+    definition_hash: str
+
+
+class WorkflowDeprecate(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    reason: Annotated[str, Field(min_length=1)]
+    replaced_by: str | None = None
+    """
+    The process that supersedes this one. Unknown id → 422 on this field.
+    """
+
+
+class Status2(StrEnum):
+    deprecated = 'deprecated'
+
+
+class WorkflowDeprecated(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    workflow_id: str
+    status: Status2
+    replaced_by: str | None
+    grace_until: AwareDatetime | None
+    """
+    Existing shifts keep working until this moment.
+    """
+
+
+class WorkflowArchive(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    reason: str | None = None
+    force: bool | None = False
+    """
+    Admin-only override of the "still referenced" / grace refusal; audited.
+    """
+
+
+class Status3(StrEnum):
+    archived = 'archived'
+
+
+class WorkflowArchived(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    workflow_id: str
+    status: Status3
+    already_archived: bool
+    """
+    True when the call was a no-op — archiving is idempotent.
+    """
+    schedules_cancelled: Annotated[int, Field(ge=0)]
+    forced: bool
+
+
+class WorkflowUnarchive(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    reason: Annotated[str, Field(min_length=1)]
+
+
+class WorkflowTransfer(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    new_owner_sub: Annotated[str, Field(min_length=1)]
+    reason: str | None = None
+
+
+class WorkflowClone(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: Annotated[str | None, Field(min_length=1)] = None
+
+
+class WorkflowCloned(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: str
+    name: str
+    based_on: str
+    """
+    The process this copy was forked from.
+    """
+    forked_from_version: str | None
+    owner_sub: str
+
+
+class Event(StrEnum):
+    received = 'received'
+    triaged = 'triaged'
+    fixing = 'fixing'
+    fixed = 'fixed'
+    rejected = 'rejected'
+    closed = 'closed'
+
+
+class IssueNotification(BaseModel):
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    event: Event
+    reporter_sub: str
+    status: str | None
+    message: str
+    channel: str | None = None
+    """
+    `in_app` until the out-of-app push ships; the row says which it was.
+    """
+    workflow_id: str | None = None
+    fixed_in_version_id: str | None = None
+    at: AwareDatetime | None = None
+
+
+class IssueTimeline(BaseModel):
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    issue_id: IssueId
+    notifications: list[IssueNotification]
+
+
+class IssueWizardLink(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    issue_id: IssueId
+    workflow_id: str
+    workflow_version_id: str | None = None
+    run_id: str | None = None
+    step_id: str | None = None
+    skill_id: str | None = None
+    session_id: str | None = None
+    step: int | None = None
+    """
+    Wizard step index to land on.
+    """
+    phase: str | None = None
+    wizard_path: str
+    """
+    Relative in-app path — the deep link the owner follows.
+    """
+    evidence: dict[str, Any] | None = None
+    """
+    The run and step payloads to show on arrival, plus evidence pointers.
+    """
+
+
+class Source(StrEnum):
+    issue = 'issue'
+
+
+class GoldenCase(BaseModel):
+    """
+    A reported error turned into a replayable case. A pure projection of
+    `issues` — `case_id` IS the issue id, so there is no second table to drift.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    case_id: IssueId
+    source: Source
+    kind: IssueKind
+    workflow_id: str
+    skill_id: str | None = None
+    step_id: str | None = None
+    observed_on_version_id: str | None = None
+    run_id: str | None = None
+    inputs: dict[str, Any] | None = None
+    """
+    Taken from the failing shift; null when the report had no shift.
+    """
+    expected: str
+    description: str | None = None
+    evidence_refs: list[EvidenceRef] | None = None
+    reported_by: str | None = None
+    reported_at: AwareDatetime | None = None
+    proven_on_version_id: str | None = None
+    proven: bool
+    """
+    True once a published version demonstrably fixed it.
+    """
+    replayable: bool
+    """
+    False when the case has no inputs to replay (no shift behind it).
+    """
+
+
+class Verdict(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    ok: bool
+    """
+    False while any case is unproven — the signal the publish gate consumes.
+    """
+    pending_count: Annotated[int | None, Field(ge=0)] = None
+    open_count: Annotated[int | None, Field(ge=0)] = None
+    open_statuses: list[IssueStatus] | None = None
+    pending_case_ids: list[str] | None = None
+
+
+class IssueRegressions(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    workflow_id: str
+    total: Annotated[int, Field(ge=0)]
+    proven_count: Annotated[int, Field(ge=0)]
+    pending_count: Annotated[int, Field(ge=0)]
+    replayable_pending_count: Annotated[int | None, Field(ge=0)] = None
+    cases: list[GoldenCase]
+    proven: list[GoldenCase] | None = None
+    pending: list[GoldenCase] | None = None
+    verdict: Verdict
+
+
+class Kind1(StrEnum):
+    text = 'text'
+
+
+class ChatTextMessage(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    kind: Literal['text']
+    text: Annotated[str, Field(min_length=1)]
+
+
+class Kind2(StrEnum):
+    chip = 'chip'
+
+
+class ChatChipMessage(BaseModel):
+    """
+    A tap on a chip the server offered. `chip_id` is the intent LABEL the
+    chip carried (`workflow:<id>`, `kb:<scope>`, …): round-trip-safe, and the
+    gateway re-checks it against the caller's allowed set, so a tampered chip
+    cannot widen access.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    kind: Literal['chip']
+    of_turn: Annotated[str, Field(max_length=64)]
+    chip_id: Annotated[str, Field(max_length=64)]
+
+
+class Kind3(StrEnum):
+    form = 'form'
+
+
+class ChatFormMessage(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    kind: Literal['form']
+    of_turn: Annotated[str, Field(max_length=64)]
+    form_id: Annotated[str, Field(max_length=64)]
+    values: dict[str, Any]
+    """
+    Values the person filled in; validated against the pinned definition.
+    """
+
+
+class Kind4(StrEnum):
+    confirm = 'confirm'
+
+
+class Decision(StrEnum):
+    approve = 'approve'
+    cancel = 'cancel'
+
+
+class ChatConfirmMessage(BaseModel):
+    """
+    The verdict on a previewed plan. `plan_hash` binds the confirmation to
+    the EXACT plan that was shown (B-P0-4) and is consumed once: a mismatch
+    or a replay is a 409 and starts nothing.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    kind: Literal['confirm']
+    of_turn: Annotated[str, Field(max_length=64)]
+    plan_hash: Annotated[str, Field(max_length=128)]
+    decision: Decision
+
+
+class IntentRouteRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    text: Annotated[str, Field(min_length=1)]
+    surface: str
+    """
+    Which conversational surface the turn came from. A closed set — an
+    unknown surface is a 422, never a silently accepted turn.
+
+    """
+    turn_id: str | None = None
+    """
+    Omit on a first turn; the server mints one and returns it.
+    """
+    chosen_label: str | None = None
+    """
+    Set when the user answered a clarify question. The answer IS the
+    decision, so the nearest-neighbour search and the model step are both
+    skipped.
+
+    """
+    inputs: dict[str, Any] | None = None
+    """
+    Values the surface already collected (a picker, a form).
+    """
+
+
+class JobPlan(BaseModel):
+    """
+    A typed plan. There is no "agentic" kind — everything dispatches through one executor.
+    """
+
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    kind: str
+    target: str
+    inputs: dict[str, Any] | None = None
+    missing: list[str] | None = None
+    """
+    Required inputs still to be elicited before the plan can run.
+    """
+    work_mode: str | None = None
+    """
+    Reserved for the work-mode preference task; null until then.
+    """
+    plan_hash: str | None = None
+
+
+class Decision1(StrEnum):
+    """
+    `missing` is NOT an error — the plan compiled and inputs are still
+    needed, which is the elicitation path.
+
+    """
+
+    route = 'route'
+    clarify = 'clarify'
+    fallback = 'fallback'
+    blocked = 'blocked'
+    missing = 'missing'
+
+
+class IntentOutcome(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    outcome: str
+    turn_id: str
+    label: str | None
+    label_source: str | None
+    """
+    Where the label came from (the user's choice, kNN, or the decision model).
+    """
+    decision: Decision1
+    """
+    `missing` is NOT an error — the plan compiled and inputs are still
+    needed, which is the elicitation path.
+
+    """
+    reason: str | None = None
+    question: str | None = None
+    """
+    Present when `decision=clarify` — asked instead of guessing.
+    """
+    options: list[str] | None = None
+    plan: JobPlan | None = None
+    gate: str | None = None
+    """
+    Policy gate verdict (e.g. an approval is required first).
+    """
+    t0_top: list[dict[str, Any]] | None = None
+    """
+    Top nearest-neighbour candidates, for measurement and debugging.
+    """
+    t1: dict[str, Any] | None = None
+    """
+    The single-token decision step, when it ran.
+    """
+
+
+class IntentConfirmRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    turn_id: Annotated[str, Field(min_length=1)]
+    chosen_label: str | None = None
+    """
+    Null means "the route was right"; a different label is a correction.
+    """
+
+
+class IntentConfirmAck(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    turn_id: str
+    label: str | None
+    learned_example_id: str | int | None = None
+    """
+    The example this confirmation created, if learning is enabled.
+    """
+    owner_scoped: bool
+    """
+    Always true — a single confirmation never becomes tenant-wide.
+    """
+
+
+class RunAccepted(BaseModel):
+    """
+    What `POST /runs` returns: the shift id and the version it was pinned to.
+    Deliberately not the full `Run` — the shift has only just been accepted, so
+    status/timing are read back from `GET /runs/{run_id}` rather than guessed
+    here.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    run_id: RunId
+    workflow_version_id: str | None
+    """
+    The pin actually used — supplied by the caller or resolved by the server.
+    """
+
+
 class Error(BaseModel):
     """
     The platform error envelope. Matches what the server actually emits
@@ -773,3 +1471,35 @@ class Error(BaseModel):
         extra='forbid',
     )
     detail: str | list[FieldError]
+
+
+class ChatTurnRequest(BaseModel):
+    """
+    One turn. `message` is a discriminated union on `kind`; unknown members
+    are rejected (422) rather than ignored, so a client cannot believe it
+    sent something the server honoured.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    surface: str
+    """
+    Closed set; an unknown surface is a 422 (e.g. `cowork`).
+    """
+    conversation_id: Annotated[str, Field(max_length=64)]
+    """
+    Client-minted thread id used to stitch turns together.
+    """
+    turn_id: str | None = None
+    """
+    Omit on a first turn; the server mints `turn_<hex12>`.
+    """
+    message: Annotated[
+        ChatTextMessage | ChatChipMessage | ChatFormMessage | ChatConfirmMessage,
+        Field(discriminator='kind'),
+    ]
+
+
+OrgChartNode.model_rebuild()

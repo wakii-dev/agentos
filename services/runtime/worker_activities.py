@@ -213,6 +213,19 @@ def all_activities(name_filter=None, *, store=None) -> list:
     store_with_retry(
         store_factory=lambda: seed_and_load_registry(_store_singleton, worker_registry)
     )
+    # skills IR-S5: the API overlays the DB-backed skill_type METADATA at boot
+    # (``_app_bootstrap.seed_registries``) but the worker did not, so a skill type
+    # created through an APPROVED proposal existed for the API and not for the
+    # process that actually runs the work. Same call, same fail-safe contract
+    # (it catches every DB error internally and leaves the code-registered types
+    # standing), so it can never crash-loop the worker.
+    try:
+        from .skill_types.skill_type_store import (
+            seed_and_load_registry as _skill_type_seed_load,
+        )
+        _skill_type_seed_load()
+    except Exception as exc:  # noqa: BLE001 — boot must not crash on the overlay
+        logger.warning("worker skill_type metadata overlay failed (non-fatal): %s", exc)
 
     _runtime = WorkerRuntime(store=_store_singleton)
 

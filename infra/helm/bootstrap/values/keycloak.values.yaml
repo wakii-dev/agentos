@@ -8,7 +8,17 @@ auth:
   adminUser: admin
   adminPassword: admin
 production: false
-proxy: edge
+# Behind ingress-nginx, which terminates TLS. `proxyHeaders` (chart >=24, this is
+# 25.2.0) renders KC_PROXY_HEADERS; the old `proxy: edge` key used to live here and
+# was a NO-OP — Keycloak 26 removed the `--proxy` option, and the running pod indeed
+# had no KC_PROXY env (verified with `kubectl exec … env`).
+#
+# This is load-bearing, not cosmetic: without it Keycloak believes the request is
+# plain http, so the cookies it sets during login (AUTH_SESSION_ID, KC_RESTART,
+# KEYCLOAK_IDENTITY) come back WITHOUT `Secure` — and the ones Keycloak marks
+# `SameSite=None` are then dropped by the browser without any error, so the login
+# round-trip never completes and nothing in the logs says why.
+proxyHeaders: xforwarded
 # Quarkus/JVM — needs real headroom or it fails liveness during realm import.
 # Request kept small for scheduling; limit is the number that prevents OOMKill.
 resources:

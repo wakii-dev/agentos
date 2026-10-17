@@ -1,0 +1,168 @@
+"""Types the ETL plan is written in — kept separate from the plan itself.
+
+Split out of ``plan.py`` for the file-size budget (rules §6.2). This module is the
+vocabulary (:class:`EntitySpec`, :class:`DerivedId`) and ``plan.py`` is the data;
+there is still exactly one plan and one engine.
+
+Every field here exists because the two real schemas differ in that specific way —
+each one was verified by introspecting a migrated v2 database (worktree at commit
+``54d9eed``) against a migrated v3 database, not inferred from the DDL text.
+"""
+from __future__ import annotations
+
+import datetime as _dt
+import hashlib
+from dataclasses import dataclass, field
+from typing import Mapping
+
+#: ADR-0062 §1 (+ spec T-23 / OQ-26, B 2026-10-14) — the ``frt`` legal entity is
+#: merged into ``ho``. Applied to every tenant-bearing column, and to
+#: ``tenants.slug`` itself where the two rows collapse into one via the upsert.
+TENANT_MERGE: Mapping[str, str] = {"frt": "ho"}
+
+#: Tenant for v2 rows that have no tenant at all. Verified: v2 ``departments`` and
+#: v2 ``agents`` carry **no** ``tenant_id`` column, while v3 ``org_units.tenant_id``
+#: is NOT NULL *without* a default — so a value is required. ``ho`` is the surviving
+#: aggregate entity after the ADR-0062 merge; the runbook makes re-assignment to a
+#: home tenant an explicit per-department cutover step rather than an ETL guess.
+DEFAULT_TENANT = "ho"
+
+#: Value written to a NOT NULL timestamp column whose v3 default is ``now()`` when the
+#: v2 row simply does not have the value (``agents.created_at`` and
+#: ``workflows.created_at`` / ``updated_at`` are nullable in v2 and NOT NULL in v3).
+#:
+#: Why a fixed sentinel and not the time of the migration: the ETL must be able to run
+#: again. Filling with wall-clock ``now()`` makes the translated row DIFFERENT on every
+#: pass, so the upsert rewrites it forever, the row's ``created_at`` drifts later each
+#: time, and "re-running changes nothing" stops being true. A constant is deterministic,
+#: and it is honest — it says "v2 never recorded this" instead of inventing a plausible
+#: date. The runbook lists it as the marker to look for when auditing migrated rows.
+UNKNOWN_TIMESTAMP = _dt.datetime(1970, 1, 1, tzinfo=_dt.timezone.utc)
+
+
+@dataclass(frozen=True)
+class DerivedId:
+    """A destination PK that v2 does not have, derived deterministically.
+
+    v2 ``departments`` is keyed by ``slug``; v3 ``org_units`` by an opaque ``id``.
+    The id is ``prefix + sha1(parts)[:16]``, so a second ETL run derives the *same*
+    id and the upsert updates in place instead of inserting a duplicate — idempotency
+    comes from the derivation being pure, not from bookkeeping being consulted.
+    """
+
+    column: str
+    prefix: str
+    parts: tuple[str, ...]
+
+    def derive(self, row: Mapping[str, object]) -> str:
+        seed = "\x1f".join(str(row.get(p, "")) for p in self.parts)
+        return self.prefix + hashlib.sha1(seed.encode("utf-8")).hexdigest()[:16]
+
+
+@dataclass(frozen=True)
+class EntitySpec:
+    """One source table → one destination table."""
+
+    entity: str
+    group: str
+    src_table: str
+    dst_table: str
+    #: Destination columns forming the natural key — the ``ON CONFLICT`` target.
+    key: tuple[str, ...]
+    #: src column → dst column. Required: a missing one aborts the entity.
+    column_map: Mapping[str, str] = field(default_factory=dict)
+    #: src column → dst column, copied only when the source actually has it. v2 added
+    #: columns by migration over time, so a given v2 database may legitimately lack
+    #: them; a missing optional column leaves the v3 default in place.
+    optional_column_map: Mapping[str, str] = field(default_factory=dict)
+    #: dst column → fixed value. For destination columns the source cannot supply.
+    constants: Mapping[str, object] = field(default_factory=dict)
+    #: dst column → SQL expression evaluated **on the source**, aliased to that
+    #: column. Used where v3 requires a value the source table does not hold but a
+    #: source *neighbour* does — e.g. v2 ``workflow_versions`` has no ``tenant_id``
+    #: while v3 does, so the version inherits its parent workflow's tenant instead of
+    #: silently landing in the wrong (blank) tenant. Written by the ETL, never by a
+    #: user, so the expression is a trusted constant of the plan — the engine still
+    #: binds every *value* as a parameter.
+    select_exprs: Mapping[str, str] = field(default_factory=dict)
+    #: dst column → {source value: destination value}.
+    value_maps: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    #: dst column → value substituted when the translated value is NULL **and** the
+    #: destination column is NOT NULL with no usable default. Declared per entity so
+    #: the substitution is visible in review, never invented at runtime.
+    null_fill: Mapping[str, object] = field(default_factory=dict)
+    derived_id: DerivedId | None = None
+    #: Destination PK that is ``BIGSERIAL`` while ids are carried verbatim — the
+    #: engine then advances the sequence so later application inserts cannot collide
+    #: with a migrated id.
+    serial_pk: str | None = None
+    #: Restrict the source rows, e.g. the 90-day shift window. ``%(cutoff)s`` is
+    #: bound as a query parameter, never interpolated.
+    where: str = ""
+    #: Source column carrying the row's last-change time, for the watermark pass
+    #: (ADR-0069 §4.1: "lượt đầu dài, lượt chốt ngắn"). Absent ⇒ the entity is always
+    #: migrated in full, which is the safe default.
+    watermark_column: str = ""
+    #: src column → why it legitimately diverges from ``contracts/naming-map.json``.
+    #: Only these columns skip the contract check; everything else stays gated.
+    contract_overrides: Mapping[str, str] = field(default_factory=dict)
+    #: Why this entity writes a destination table the contract does not map
+    #: ``src_table`` to. Exists for the single 1→2 projection in the plan (one v2
+    #: ``agents`` row becomes a ``workers`` identity AND a ``skills`` node): the
+    #: contract models column renames, not table projections. Empty ⇒ the table
+    #: mapping is gated like everything else.
+    contract_table_override: str = ""
+    notes: str = ""
+
+    @property
+    def dst_columns(self) -> tuple[str, ...]:
+        """Destination columns this spec writes, de-duplicated, order preserved."""
+        cols = list(self.column_map.values()) + list(self.optional_column_map.values())
+        cols += list(self.constants) + list(self.select_exprs)
+        if self.derived_id:
+            cols.append(self.derived_id.column)
+        seen: dict[str, None] = {}
+        for c in cols:
+            seen.setdefault(c, None)
+        return tuple(seen)
+
+    def __post_init__(self) -> None:
+        """Reject a plan entry that cannot be executed coherently.
+
+        Caught here rather than at write time: a destination column fed from two
+        places (say ``constants`` *and* ``optional_column_map``) would make the row
+        order-dependent — the silent-wrong class rules §0 forbids.
+        """
+        if not self.key:
+            raise ValueError(f"{self.entity}: natural key is required for the upsert")
+        written: dict[str, list[str]] = {}
+        for origin, cols in (
+            ("column_map", list(self.column_map.values())),
+            ("optional_column_map", list(self.optional_column_map.values())),
+            ("constants", list(self.constants)),
+            ("select_exprs", list(self.select_exprs)),
+            ("derived_id", [self.derived_id.column] if self.derived_id else []),
+        ):
+            for col in cols:
+                written.setdefault(col, []).append(origin)
+        clashes = {c: o for c, o in written.items() if len(o) > 1}
+        if clashes:
+            raise ValueError(
+                f"{self.entity}: destination column(s) written from more than one "
+                f"source, which makes the value order-dependent: {clashes}"
+            )
+        missing_key = [k for k in self.key if k not in written]
+        if missing_key:
+            raise ValueError(
+                f"{self.entity}: natural key column(s) {missing_key} are never "
+                f"written, so the upsert would have nothing to conflict on"
+            )
+
+
+__all__ = [
+    "DEFAULT_TENANT",
+    "TENANT_MERGE",
+    "UNKNOWN_TIMESTAMP",
+    "DerivedId",
+    "EntitySpec",
+]

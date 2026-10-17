@@ -7,6 +7,19 @@ env:
   AGENTOS_DEV_AUTH: "0"
   # Dedicated internal Prometheus listener. Health remains on 9101.
   AGENTOS_WORKER_METRICS_PORT: "9100"
+  # ── BLAS/OpenMP thread cap (T-39 perf IR-1) ─────────────────────────────────
+  # Same single source of truth as the api chart (see infra/helm/agentos-api/values.yaml
+  # for the measurement: unpinned torch opened 15 threads in a 1.5-core pod → 87% of
+  # cgroup periods throttled; pinning gave 3.5× rps). The worker imports the SAME
+  # embedding/AI code, so it inherits the same pathology on a 1–2 core pod.
+  #
+  # TRADE-OFF, accepted here: a batch activity that could spread ONE matmul across N
+  # cores (KB re-embed, a large ingest) now runs it on one thread; throughput comes from
+  # AGENTOS_WORKER_MAX_CONCURRENT_ACTIVITIES (separate tasks in parallel) instead. A
+  # batch-heavy environment raises both keys in its own overlay — and must raise
+  # resources.limits.cpu with them, or the pod just throttles again.
+  OMP_NUM_THREADS: "1"
+  MKL_NUM_THREADS: "1"
   # ── Provider-agnostic LLM tiers (config-only swap; services/api/config_infra.
   #    get_llm_tier_config). The worker imports the SAME config as the api, so the
   #    scoring pipeline / agents resolve their model purely from these keys — flip

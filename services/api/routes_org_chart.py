@@ -1,107 +1,221 @@
-"""Worker org-chart — ``GET /workforce/org-chart``.
+"""Org chart — ``GET /workforce/org-chart`` (T-1, spec R-1/R-3).
 
-Assembles the 3-level worker organisation **Phòng → Tổ → Nhân viên**
-(Category → SkillType → Persona) by JOINING the existing registries — it owns no
-new source of truth:
+The REAL organisation tree: ``Khối → Phòng → Bộ phận → Chức danh → Nhân viên số``,
+read from ``org_units`` / ``job_roles`` / ``workers`` (seeded by
+``runtime/workers/org_seed``) and scoped to the caller's tenant.
 
-* **Phòng** = skill_type CATEGORY (``category_labels.list_category_labels``).
-* **Tổ**    = SKILL_TYPE (``skill_types.list_skill_types``), each with its canonical
-             ROLE persona (``skill_labels.resolve_persona``) as the "trưởng tổ".
-* **Nhân viên** = the role persona PLUS the real registered worker instances whose
-             ``skill_type`` == this skill_type (``worker_registry.list_all``) — the
-             "An X" roster (An Quang / An Lan / …).
+What this replaces: the v2 chart invented a 3-level hierarchy out of the SKILL-TYPE
+registry — "Phòng" = a skill-type CATEGORY (7 of them), "Tổ" = a skill type,
+"Nhân viên" = a persona. That was a taxonomy of *skills*, not an organisation: it
+had no tenant, no parent link, no chức danh, and a department could not be edited
+because it did not exist as data. The 7 categories keep their real job — grouping
+the skill CATALOG (``GET /skill-types``) — and are gone from here (spec T-1:
+"bỏ 7 category khỏi org chart, category chỉ nhóm catalog kỹ năng").
 
-Read-only, auth-required (deny-by-default). FAIL-SAFE end to end: a missing label
-falls back to its id, a persona gap to ``DEFAULT_PERSONA``, and one bad skill_type
-is skipped (logged) rather than crashing the whole tree — so the page never
-white-screens (spec ``worker-org-chart`` R-1/R-2/R-7).
+Read-only and permission-gated (``workers.read``, deny-by-default). Tenant-scoped
+through the same cross-tenant policy as the roster (``ho_access``, T-23): a
+Head-Office reader sees the chains it is granted, a chain reader sees only itself,
+and any boundary crossing is audited.
+
+FAIL-SAFE: a unit whose parent is missing is re-attached at the root (``_orphans``)
+rather than silently dropped — an incomplete tree is visible and fixable, an
+invisible subtree is not.
 """
 from __future__ import annotations
 
 import logging
+from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
-from .auth import Principal, current_principal
+from ._workforce_permissions import WORKFORCE_PERMISSION_KEYS  # noqa: F401 — authz rows
+from .auth import Principal, require_permission, tenant_of
 
 logger = logging.getLogger("agentos.api.routes_org_chart")
 
 router = APIRouter(tags=["org-chart"])
 
+#: Column list for the tree read — explicit, never ``SELECT *``.
+_UNIT_COLS = ("id, tenant_id, slug, name, parent_id, kind, head_sub, "
+              "display_order, enabled")
 
-@router.get("/workforce/org-chart")
-async def get_org_chart(_p: Principal = Depends(current_principal)) -> list[dict]:
-    """Return the worker organisation as a Phòng → Tổ → Nhân viên tree.
 
-    Shape (per department):
-    ``{category_id, label, label_en, team_count, member_count, teams: [
-        {skill_type, display_name, role_persona, execution_mode, member_count,
-         members: [{persona, kind: 'role'|'worker', worker_id?, status?, capabilities?}]}
-    ]}``
-    """
-    from ..runtime.skill_types import list_skill_types
-    from ..runtime.skill_types.category_labels import list_category_labels, get_category_label
-    from ..runtime.ai.skill_labels import resolve_persona
-    from ..runtime.workers.registry import worker_registry
+def _get_store():
+    from .app import get_store
+    return get_store()
 
-    # ── 1. Real worker instances grouped by their skill_type (the "An X" roster). ──
-    workers_by_skill_type: dict[str, list] = {}
-    try:
-        for spec in worker_registry.list_all():
-            workers_by_skill_type.setdefault(spec.skill_type or "", []).append(spec)
-    except Exception:  # noqa: BLE001 — registry read is best-effort; an empty roster
-        logger.warning("org-chart: worker_registry.list_all() failed; roster omitted", exc_info=True)
 
-    # ── 2. SkillTypes (Tổ) grouped by category (Phòng). ──────────────────────────
-    skill_types_by_category: dict[str, list[dict]] = {}
-    for arch in list_skill_types():
-        cat = str(arch.get("category") or "")
-        skill_types_by_category.setdefault(cat, []).append(arch)
+def _fetch_units(store: Any, tenants: tuple[str, ...]) -> list[dict]:
+    placeholders = ",".join(["%s"] * len(tenants))
+    with store._conn() as c:  # noqa: SLF001 — canonical store connection helper
+        rows = store._fetchall(  # noqa: SLF001
+            c,
+            f"SELECT {_UNIT_COLS} FROM org_units "
+            f"WHERE tenant_id IN ({placeholders}) AND enabled = TRUE "
+            "ORDER BY display_order, name",
+            tuple(tenants))
+    return [dict(r) for r in rows]
 
-    # ── 3. Department order = the labelled category SoT, plus any stray category an
-    #       skill_type declares that isn't labelled (never silently drop a Tổ). ─────
-    labelled = list_category_labels()  # [{id, label_vi, label_en}, …]
-    category_ids = [c["id"] for c in labelled]
-    for cat in skill_types_by_category:
-        if cat and cat not in category_ids:
-            category_ids.append(cat)
 
-    out: list[dict] = []
-    for cat_id in category_ids:
-        teams: list[dict] = []
-        for arch in skill_types_by_category.get(cat_id, []):
-            try:
-                arch_id = str(arch.get("type_id") or "")
-                members: list[dict] = []
-                # Role persona (★ trưởng tổ) — always present, even with no instances.
-                role_persona = resolve_persona(skill_type=arch_id) or arch_id
-                members.append({"persona": role_persona, "kind": "role"})
-                # Real instances of this Tổ.
-                for spec in workers_by_skill_type.get(arch_id, []):
-                    members.append({
-                        "persona": spec.display_name or spec.worker_id,
-                        "kind": "worker",
-                        "worker_id": spec.worker_id,
-                        "status": spec.status,
-                        "capabilities": [c.name for c in (spec.capabilities or [])],
-                    })
-                teams.append({
-                    "skill_type": arch_id,
-                    "display_name": arch.get("display_name") or arch_id,
-                    "role_persona": role_persona,
-                    "execution_mode": arch.get("execution_mode"),
-                    "member_count": len(members),
-                    "members": members,
-                })
-            except Exception:  # noqa: BLE001 — one bad skill_type must not sink the tree.
-                logger.warning("org-chart: skipped skill_type %r", arch.get("type_id"), exc_info=True)
-                continue
-        out.append({
-            "category_id": cat_id,
-            "label": get_category_label(cat_id, locale="vi"),
-            "label_en": get_category_label(cat_id, locale="en"),
-            "team_count": len(teams),
-            "member_count": sum(t["member_count"] for t in teams),
-            "teams": teams,
+def _fetch_roles(store: Any, tenants: tuple[str, ...]) -> dict[str, list[dict]]:
+    """``{org_unit_id: [{id, name, default_skill_types, delegation_level}, …]}``."""
+    placeholders = ",".join(["%s"] * len(tenants))
+    with store._conn() as c:  # noqa: SLF001
+        rows = store._fetchall(  # noqa: SLF001
+            c,
+            "SELECT id, tenant_id, org_unit_id, name, default_skill_types, "
+            "       default_delegation_level FROM job_roles "
+            f"WHERE tenant_id IN ({placeholders}) ORDER BY name",
+            tuple(tenants))
+    out: dict[str, list[dict]] = {}
+    for row in rows:
+        r = dict(row)
+        skill_types = r.get("default_skill_types") or []
+        out.setdefault(str(r.get("org_unit_id") or ""), []).append({
+            "job_role_id": r["id"],
+            "name": r["name"],
+            "default_skill_types": list(skill_types),
+            "delegation_level": int(r.get("default_delegation_level") or 0),
+            "workers": [],
         })
     return out
+
+
+def _fetch_workers(store: Any, tenants: tuple[str, ...]) -> list[dict]:
+    placeholders = ",".join(["%s"] * len(tenants))
+    with store._conn() as c:  # noqa: SLF001
+        rows = store._fetchall(  # noqa: SLF001
+            c,
+            "SELECT worker_id, tenant_id, display_name, org_unit_id, job_role_id, "
+            "       visibility, workplace, delegation_level, status "
+            f"FROM workers WHERE tenant_id IN ({placeholders}) "
+            "  AND status <> 'archived' ORDER BY display_name",
+            tuple(tenants))
+    return [dict(r) for r in rows]
+
+
+def _worker_node(row: dict) -> dict:
+    return {
+        "worker_id": row["worker_id"],
+        "display_name": row.get("display_name") or row["worker_id"],
+        "visibility": row.get("visibility") or "personal",
+        "workplace": row.get("workplace") or "cluster",
+        "delegation_level": int(row.get("delegation_level") or 0),
+        "status": row.get("status") or "active",
+    }
+
+
+def _assemble(units: list[dict], roles: dict[str, list[dict]],
+              workers: list[dict]) -> list[dict]:
+    """Nest units into a tree and hang chức danh + nhân viên số off each unit."""
+    nodes: dict[str, dict] = {}
+    for u in units:
+        nodes[u["id"]] = {
+            "org_unit_id": u["id"],
+            "tenant_id": u["tenant_id"],
+            "slug": u["slug"],
+            "name": u["name"],
+            "kind": u["kind"],
+            "head_sub": u.get("head_sub"),
+            "job_roles": [dict(r) for r in roles.get(u["id"], [])],
+            "workers": [],
+            "children": [],
+        }
+    # Workers land on their unit, and additionally under their chức danh when the
+    # role is one of that unit's roles (a worker whose role was deleted still shows).
+    unplaced: list[dict] = []
+    for w in workers:
+        node = nodes.get(str(w.get("org_unit_id") or ""))
+        if node is None:
+            unplaced.append(w)
+            continue
+        wn = _worker_node(w)
+        node["workers"].append(wn)
+        for role in node["job_roles"]:
+            if role["job_role_id"] == w.get("job_role_id"):
+                role["workers"].append(wn)
+                break
+    roots: list[dict] = []
+    for u in units:
+        parent = nodes.get(str(u.get("parent_id") or ""))
+        if u.get("parent_id") and parent is None:
+            logger.warning(
+                "org-chart: unit %s/%s has a missing parent %r — re-attached at the "
+                "root so the subtree stays visible", u["tenant_id"], u["slug"],
+                u.get("parent_id"))
+        if parent is not None:
+            parent["children"].append(nodes[u["id"]])
+        else:
+            roots.append(nodes[u["id"]])
+    for node in nodes.values():
+        node["worker_count"] = _count_workers(node)
+    if unplaced:
+        roots.append(_orphans(unplaced))
+    return roots
+
+
+def _count_workers(node: dict) -> int:
+    """Workers in this unit plus every descendant (computed bottom-up by caller
+    order — ``children`` are already nested when this runs)."""
+    return len(node["workers"]) + sum(
+        len(c["workers"]) for c in _descendants(node))
+
+
+def _descendants(node: dict) -> list[dict]:
+    out: list[dict] = []
+    for child in node["children"]:
+        out.append(child)
+        out.extend(_descendants(child))
+    return out
+
+
+def _orphans(workers: list[dict]) -> dict:
+    """A visible bucket for workers with no org unit (platform/infra personas and
+    anything the identity ETL has not placed yet) — never silently hidden."""
+    return {
+        "org_unit_id": None,
+        "tenant_id": workers[0].get("tenant_id") if workers else None,
+        "slug": "unassigned",
+        "name": "Chưa thuộc bộ phận",
+        "kind": "unit",
+        "head_sub": None,
+        "job_roles": [],
+        "workers": [_worker_node(w) for w in workers],
+        "children": [],
+        "worker_count": len(workers),
+    }
+
+
+@router.get("/workforce/org-chart")
+async def get_org_chart(
+    tenant: str | None = Query(None, description="Only for a cross-tenant reader."),
+    p: Principal = Depends(require_permission("workers.read")),
+) -> list[dict]:
+    """The organisation tree the caller may see.
+
+    Shape (per root unit, recursive through ``children``)::
+
+        {org_unit_id, tenant_id, slug, name, kind, head_sub, worker_count,
+         job_roles: [{job_role_id, name, default_skill_types, delegation_level,
+                      workers: [...]}],
+         workers:   [{worker_id, display_name, visibility, workplace,
+                      delegation_level, status}],
+         children:  [ …same shape… ]}
+    """
+    from ..runtime.workers import ho_access
+
+    store = _get_store()
+    home = tenant_of(p)
+    readable = ho_access.allowed_read_tenants(store, home)
+    if tenant:
+        if tenant not in readable:
+            # Indistinguishable from "no such tenant": no cross-tenant probing.
+            return []
+        readable = (tenant,)
+    units = _fetch_units(store, readable)
+    roles = _fetch_roles(store, readable)
+    workers = _fetch_workers(store, readable)
+    ho_access.audit_cross_tenant_read(
+        store, tenant=home, source_tenants=readable, actor=p.username,
+        resource="workforce:org-chart")
+    return _assemble(units, roles, workers)

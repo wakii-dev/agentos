@@ -7,20 +7,20 @@
 #
 # Apply (after building + loading the image):
 #   docker build -f tools/llm_sim/Dockerfile -t llm-sim:dev .
-#   kind load docker-image llm-sim:dev --name ho-agentops
-#   kubectl apply -f infra/kind/llm-sim.yaml
+#   kind load docker-image llm-sim:dev --name agentos
+#   kubectl --context kind-agentos apply -f infra/kind/llm-sim.yaml
 # Point the api+worker LLM tiers at it with the values-perf.yaml overlays, e.g.:
-#   helm upgrade --install agentops-api infra/helm/agentops-api \
-#     -f infra/helm/agentops-api/values.yaml -f infra/helm/agentops-api/values-perf.yaml
+#   helm upgrade --install agentos-api infra/helm/agentos-api -n agentos \
+#     -f infra/helm/agentos-api/values.yaml -f infra/helm/agentos-api/values-perf.yaml
 #
 # Failure injection (runbook docs/runbook/perf-test.md): F1 slow/down via
-#   kubectl set env deploy/llm-sim -n ho-agentops SIM_SLOW_MODE=1   # slow
-#   kubectl scale deploy/llm-sim -n ho-agentops --replicas=0        # down
+#   kubectl --context kind-agentos set env deploy/llm-sim -n agentos SIM_SLOW_MODE=1  # slow
+#   kubectl --context kind-agentos scale deploy/llm-sim -n agentos --replicas=0       # down
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: llm-sim
-  namespace: ho-agentops
+  namespace: agentos
   labels: { app: llm-sim, role: perf-only }
 spec:
   replicas: 1
@@ -79,7 +79,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: llm-sim
-  namespace: ho-agentops
+  namespace: agentos
   labels: { app: llm-sim, role: perf-only }
 spec:
   type: ClusterIP

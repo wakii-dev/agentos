@@ -1,0 +1,292 @@
+"""S6 — dispatch a gated plan. ONE executor, no second path (SDD ch.3.8).
+
+Everything that RUNS runs on Temporal. That includes the ad-hoc ``run_skill``
+case: instead of a bespoke "just execute these skills" lane, the plan is
+compiled into an **ephemeral workflow row** (``workflows.ephemeral = TRUE``,
+``expires_at = now() + 7 days`` — columns already in the v3 core schema) and then
+started exactly like any other run (B's decision at OQ-17). "Save as a workflow"
+later is a single ``UPDATE ephemeral = FALSE``, not a migration of a different
+execution model.
+
+Kinds that do not run server-side (``kb_answer``, ``teach``, ``brain``,
+``clarify``) return a typed FRAME and nothing else: the KB cascade still owns
+answering (ADR-0048) and the wizard still owns teaching. The gateway does not
+re-implement either — it hands over with the label pinned, which is the whole
+point of having one gate in front of many surfaces.
+
+``gate == "ask"`` never starts an effect: it creates a human task
+(``human_inbox``) carrying the plan preview, and the effect waits for the
+approval signal that the run workflow already implements.
+
+``store`` and ``client`` are INJECTED. In the API they are the real store and
+Temporal client; a test passes doubles and asserts the call shape. That keeps
+this module free of app-singleton imports and makes "did it start exactly one
+run?" assertable.
+"""
+from __future__ import annotations
+
+import secrets
+from dataclasses import dataclass
+from typing import Any
+
+from .labels import ref_of
+from .plan import GATE_ASK, GATE_DENY, JobPlan
+
+#: Task queue of the durable run workflow (same constant the runs route uses).
+TASK_QUEUE = "agentos-default"
+WORKFLOW_ENTRYPOINT = "RunWorkflow"
+
+#: Lifetime of an ad-hoc compiled workflow before the GC archives it (SDD 3.11).
+EPHEMERAL_TTL_DAYS = 7
+
+
+class DispatchError(RuntimeError):
+    """Dispatch could not be performed (fail-loud, never silently dropped)."""
+
+
+@dataclass(frozen=True)
+class DispatchResult:
+    """What the surface should render."""
+
+    event: str
+    payload: dict[str, Any]
+
+
+async def dispatch(
+    plan: JobPlan, *, principal: Any, gate: str, conn: Any = None,
+    store: Any = None, client: Any = None,
+) -> DispatchResult:
+    """Execute (or defer) ``plan``. ``gate`` is the S5 verdict, not a suggestion."""
+    if gate == GATE_DENY:
+        return DispatchResult("refused", {"plan": plan.to_dict(),
+                                          "reason": "policy_deny"})
+    if plan.missing:
+        return DispatchResult("clarify", {"reason": "missing_params",
+                                          "fields": list(plan.missing),
+                                          "plan": plan.to_dict()})
+    handler = _HANDLERS.get(plan.kind)
+    if handler is None:
+        # A kind outside the dispatch table is a programming error — the one
+        # thing we must never do is quietly treat it as "answer from the KB".
+        raise DispatchError(f"no dispatch route for kind {plan.kind!r}")
+    return await handler(plan, principal, gate, conn, store, client)
+
+
+async def _dispatch_kb(plan, principal, gate, conn, store, client):
+    """Hand over to the KB cascade with the label pinned."""
+    del principal, gate, conn, store, client
+    return DispatchResult("kb_answer", {"target": plan.target,
+                                        "plan": plan.to_dict()})
+
+
+async def _dispatch_frame(plan, principal, gate, conn, store, client):
+    """Teach / brain / clarify: a frame for the client, no server-side effect."""
+    del principal, gate, conn, store, client
+    return DispatchResult(plan.kind, {"target": plan.target,
+                                      "plan": plan.to_dict()})
+
+
+async def _dispatch_workflow(plan, principal, gate, conn, store, client):
+    if gate == GATE_ASK:
+        return _preview(plan, principal, conn)
+    run_id = await start_run(plan, principal=principal, store=store,
+                             client=client, workflow_id=ref_of(plan.target))
+    return DispatchResult("run_started", {"run_id": run_id,
+                                          "workflow_id": ref_of(plan.target),
+                                          "plan_hash": plan.plan_hash})
+
+
+async def _dispatch_skill(plan, principal, gate, conn, store, client):
+    if gate == GATE_ASK:
+        return _preview(plan, principal, conn)
+    workflow_id = compile_ephemeral(plan, principal=principal, conn=conn)
+    run_id = await start_run(plan, principal=principal, store=store,
+                             client=client, workflow_id=workflow_id)
+    return DispatchResult("run_started", {"run_id": run_id,
+                                          "workflow_id": workflow_id,
+                                          "ephemeral": True,
+                                          "plan_hash": plan.plan_hash})
+
+
+async def _dispatch_action(plan, principal, gate, conn, store, client):
+    """A tool call ALWAYS goes through a human task first (ADR-0053 §5).
+
+    Even ``gate == "allow"`` only means "no approval needed to PREPARE it"; the
+    actual ``tools/call`` belongs to the MCP chapter (T-16) and is not reachable
+    from this slice. Returning a preview is the honest behaviour — the
+    alternative (calling the tool here) would be a second execution path.
+    """
+    del store, client
+    return _preview(plan, principal, conn)
+
+
+_HANDLERS = {
+    "kb_answer": _dispatch_kb,
+    "run_workflow": _dispatch_workflow,
+    "run_skill": _dispatch_skill,
+    "action": _dispatch_action,
+    "teach": _dispatch_frame,
+    "brain": _dispatch_frame,
+    "clarify": _dispatch_frame,
+}
+
+
+def _preview(plan: JobPlan, principal: Any, conn: Any) -> DispatchResult:
+    """Return the "here is what I would do" frame for a gated plan.
+
+    The human-task row is deliberately NOT created here. ``human_inbox.
+    create_task`` is an ``async`` function keyed on ``worker_id`` +
+    ``input_fields`` (it is the worker-step inbox), and a chat-turn preview has
+    no worker step yet — inventing one would mean inventing its contract. The
+    approval inbox wiring is handoff IR-9 (T-16 / Governance chapter). Until
+    then the surface shows the preview and nothing runs, which is the safe
+    direction: a plan that needs a human is never dispatched.
+    """
+    del principal, conn
+    return DispatchResult("approval_required", {
+        "plan": plan.to_dict(), "plan_hash": plan.plan_hash,
+        "approval_inbox": "pending_integration",
+    })
+
+
+async def start_run(
+    plan: JobPlan, *, principal: Any, store: Any, client: Any, workflow_id: str,
+    principal_token: str | None = None, worker_id: str | None = None,
+) -> str:
+    """Create the run row then start the durable workflow (one effect, one id).
+
+    Mirrors ``api/routes_runs.py`` (the canonical path): ``create_run`` stamps
+    the pinned version, then ``start_workflow`` uses the run id as the Temporal
+    workflow id, which makes a duplicate start a no-op rather than a second run.
+    A start failure marks the run ``failed`` instead of leaving it ``pending``
+    forever.
+    """
+    if store is None or client is None:
+        raise DispatchError(
+            "dispatch needs a run store and a Temporal client; refusing to run "
+            "a plan through a non-durable path")
+    initiator = str(getattr(principal, "username", "") or "")
+    # The AUTHORITATIVE tenant must travel INSIDE the run inputs, exactly as the
+    # canonical ``POST /runs`` path does (``api/_run_start_service.py``:
+    # ``run_inputs["chain"] = tenant_id``). Two things read it and both break
+    # silently without it: ``store.create_run`` stamps ``runs.tenant_id`` from
+    # ``inputs["chain"]``, and the engine threads ``vars_["chain"]`` into every
+    # activity payload as ``_tenant_id`` — which is how a tool call knows which
+    # tenant's registry and credentials it may touch. Fail LOUD instead of
+    # starting a tenant-less run: a run with no tenant is unattributable work.
+    tenant_id = str(getattr(principal, "tenant_id", "") or "")
+    if not tenant_id:
+        raise DispatchError(
+            "refusing to start a run without a tenant: the caller has no chain")
+    inputs = {**dict(plan.params), "chain": tenant_id, "initiator": initiator,
+              "plan_hash": plan.plan_hash}
+    # The digital worker that owns the process: plain attribution data (never a
+    # secret) which the tool activity needs as its IDENTITY — the vault only
+    # lets a BOUND worker read the credential stored below.
+    if worker_id:
+        inputs["worker_id"] = worker_id
+    run_id = store.create_run(
+        workflow_id=workflow_id, workflow_version="", inputs=inputs,
+        workspace="", initiator=initiator)
+    # The requester's own credential, for a tool server configured
+    # ``token_strategy="user"``. It goes to the VAULT keyed by this run — never
+    # into ``inputs`` above, which is persisted on the run row and copied into
+    # audit payloads (that would be a live token at rest in plain data). No
+    # token = the run still starts: only a `user`-strategy tool needs one, and
+    # that call fails closed with a message naming the tool.
+    if principal_token:
+        from ..session_vault import SessionVault
+        from ..tools.mcp_user_token import store_user_token
+
+        try:
+            store_user_token(SessionVault(), tenant_id=tenant_id, run_id=run_id,
+                             token=principal_token, actor=initiator,
+                             worker_id=worker_id)
+        except Exception as exc:  # noqa: BLE001 - fail before the workflow starts
+            store.set_run_status(run_id, "failed", error=f"vault: {exc}")
+            raise DispatchError(
+                f"could not store the requester credential for the run: {exc}"
+            ) from exc
+    try:
+        await client.start_workflow(
+            WORKFLOW_ENTRYPOINT,
+            args=[run_id, workflow_id, {**inputs, "run_id": run_id}],
+            id=run_id, task_queue=TASK_QUEUE)
+    except Exception as exc:  # noqa: BLE001 - re-raised after marking the run
+        store.set_run_status(run_id, "failed", error=str(exc))
+        raise DispatchError(f"failed to start workflow: {exc}") from exc
+    return run_id
+
+
+def compile_ephemeral(plan: JobPlan, *, principal: Any, conn: Any) -> str:
+    """Compile a ``run_skill`` plan into a temporary workflow row.
+
+    Uses the two canonical builders — ``ai._skill_factory.op_to_skill`` for the
+    skill spec + graph node, and ``ai.spec_workflow.build_workflow_definition``
+    for the definition — so an ad-hoc plan is validated by the SAME DAG rules as
+    a designed one, and there is no second compiler (§6.4 / SDD 3.8).
+
+    The op kind comes from the skill type's op family. When the family has more
+    than one member (``transform`` has six) the caller must say which one via
+    ``params["op_kind"]``; an ambiguous family raises instead of picking one,
+    because "pick the first" would silently run a different operation than the
+    user asked for.
+    """
+    if conn is None:
+        raise DispatchError("compiling an ad-hoc plan needs a DB connection")
+    from services.runtime.ai._skill_factory import op_to_skill
+    from services.runtime.ai.spec_workflow import build_workflow_definition
+    from services.runtime.skill_types import op_family
+
+    skill_type = ref_of(plan.target)
+    params = dict(plan.params)
+    op_kind = str(params.pop("op_kind", "") or "") or _single_op_kind(
+        skill_type, op_family(skill_type))
+    workflow_id = "wf_eph_" + secrets.token_hex(5)
+    name = str(params.get("title") or f"Việc tạm: {skill_type}")[:80]
+    skill_id = f"{skill_type}_1"
+    spec, node = op_to_skill(
+        skill_id, {"id": "op_1", "kind": op_kind, "params": params},
+        skill_type=skill_type, op_label=name, mission=name, node_desc=name,
+        input_refs=[])
+    definition = build_workflow_definition(
+        {"nodes": [node], "edges": []}, [spec], workflow_id=workflow_id,
+        name=name, domain=str(getattr(principal, "domain", "") or ""))
+    tenant_id = str(getattr(principal, "tenant_id", "") or "")
+    owner = str(getattr(principal, "username", "") or "")
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO workflows (id, tenant_id, name, description, owner_sub, "
+            "visibility, status, ephemeral, expires_at, definition_json, "
+            "created_by) VALUES (%s, %s, %s, %s, %s, 'personal', 'published', "
+            "TRUE, NOW() + make_interval(days => %s), %s, %s)",
+            (workflow_id, tenant_id, name, "Kế hoạch tạm từ Cổng ý định", owner,
+             EPHEMERAL_TTL_DAYS, _as_json(definition), owner))
+    conn.commit()
+    return workflow_id
+
+
+def _single_op_kind(skill_type: str, family: frozenset) -> str:
+    """The one op kind of ``skill_type``, or fail loud (never a silent pick)."""
+    if len(family) == 1:
+        return next(iter(family))
+    if not family:
+        raise DispatchError(
+            f"skill type {skill_type!r} runs no interpreter op, so it cannot be "
+            "an ad-hoc plan on its own")
+    raise DispatchError(
+        f"skill type {skill_type!r} has {len(family)} possible operations "
+        f"({sorted(family)}); the plan must name one in params['op_kind']")
+
+
+
+def _as_json(value: Any) -> str:
+    import json
+
+    return json.dumps(value, ensure_ascii=False, default=str)
+
+
+__all__ = [
+    "EPHEMERAL_TTL_DAYS", "TASK_QUEUE", "WORKFLOW_ENTRYPOINT", "DispatchError",
+    "DispatchResult", "compile_ephemeral", "dispatch", "start_run",
+]

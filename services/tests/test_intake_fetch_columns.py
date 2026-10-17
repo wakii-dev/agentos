@@ -276,7 +276,7 @@ def _wire_contract(monkeypatch, *, upload, fetch, preflight="❌ chưa có mẫu
     from services.api import _teams_contract as tc
     captured: dict = {}
     definition = definition or _fetch_definition()
-    monkeypatch.setattr(tc, "_build_definition_for_validation", lambda sess, tid: (definition, []))
+    monkeypatch.setattr(tc, "_build_definition_for_validation", lambda sess, tid, **_kw: (definition, []))
     monkeypatch.setattr(tc, "_declared_sessions_for_definition", lambda d, tid: [])
     monkeypatch.setattr(tc, "_session_known_columns", lambda sess: upload)
     monkeypatch.setattr(tc, "_fetch_source_columns", lambda d, tid, sid=None: fetch)
@@ -339,7 +339,7 @@ def test_contract_url_fetch_does_not_require_tabular_sample(monkeypatch):
 def test_contract_fetch_columns_unavailable_gives_clear_cta_issue(monkeypatch):
     from services.api import _teams_contract as tc
     definition = _fetch_definition()
-    monkeypatch.setattr(tc, "_build_definition_for_validation", lambda sess, tid: (definition, []))
+    monkeypatch.setattr(tc, "_build_definition_for_validation", lambda sess, tid, **_kw: (definition, []))
     monkeypatch.setattr(tc, "_declared_sessions_for_definition", lambda d, tid: [])
     monkeypatch.setattr(tc, "_session_known_columns", lambda sess: ["BravoCol"])
     monkeypatch.setattr(tc, "_fetch_source_columns", lambda d, tid, sid=None: [])       # cols unavailable
@@ -370,7 +370,7 @@ def test_contract_no_fetch_unavailable_when_columns_resolve(monkeypatch):
         called["resolve"] += 1
         return ["rec_real123"]
 
-    monkeypatch.setattr(tc, "_build_definition_for_validation", lambda sess, tid: (definition, []))
+    monkeypatch.setattr(tc, "_build_definition_for_validation", lambda sess, tid, **_kw: (definition, []))
     monkeypatch.setattr(tc, "_declared_sessions_for_definition", lambda d, tid: [])
     monkeypatch.setattr(tc, "_session_known_columns", lambda sess: None)
     monkeypatch.setattr(tc, "_fetch_source_columns", lambda d, tid, sid=None: ["Số RSA"])

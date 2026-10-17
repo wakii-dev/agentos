@@ -69,6 +69,9 @@ _UPLOADS_PREVIEW = ("finance.tax_lead", "finance.operator", "platform.admin")
 _AUDIT_READ = ("finance.auditor", "finance.tax_lead", "platform.admin")
 _APPROVALS_INBOX_READ = ("finance.approver", "finance.tax_lead", "platform.admin")
 _ADMIN_ONLY = ("platform.admin",)
+# Every valid app role — the code-default snapshot of an "open to any authenticated
+# user" permission (``open_to_all=True`` resolves dynamically to this set).
+_ALL_VALID_ROLES = tuple(sorted(VALID_ROLES))
 # role-parameterization P1: the ~20 require_role() sites folded into the matrix.
 _APPROVALS_DECIDE = ("finance.approver", "platform.admin")
 _RUNS_TRIGGER = ("finance.tax_lead", "finance.operator", "platform.admin")
@@ -158,6 +161,45 @@ _EXPECTED_DEFAULTS = {
     # llm-guardrails T-9: content-safety guard admin (policy + decision audit).
     # platform.admin-only, admin-floor (platform governance, like tenants.admin).
     "guard.admin": _ADMIN_ONLY,
+    # ── v3 chặng 1 wave 1 (T-2 · T-27 · T-28/T-29 · T-15) ─────────────────────
+    # Authoring/self-service verbs are open to any authenticated role (the REAL
+    # boundary is row-level ownership + tenant isolation, enforced per row in
+    # runtime/workers/roster_store, runtime/skills/rows and
+    # api/_workflows_lifecycle_state). The narrow ones are named explicitly:
+    # *.publish_wide needs an approver; *.unarchive / transfer_any are admin-floor.
+    # workers.* (T-2) — digital-employee roster.
+    "workers.read": _ALL_VALID_ROLES,
+    "workers.write": _ALL_VALID_ROLES,
+    "workers.publish": _OWNER_WRITE,
+    # skill.* (T-27) — teaching a skill.
+    "skill.read": _ALL_VALID_ROLES,
+    "skill.create": _ALL_VALID_ROLES,
+    "skill.edit": _ALL_VALID_ROLES,
+    "skill.clone": _ALL_VALID_ROLES,
+    "skill.publish": _ALL_VALID_ROLES,
+    "skill.publish_wide": _REVIEWER,
+    "skill.deprecate": _ALL_VALID_ROLES,
+    "skill.delete": _ALL_VALID_ROLES,
+    "skill.unarchive": _ADMIN_ONLY,
+    # workflow.* / issue.* (T-28 · T-29) — process lifecycle + report-an-error.
+    "workflow.read": _ALL_VALID_ROLES,
+    "workflow.create": _ALL_VALID_ROLES,
+    "workflow.edit": _ALL_VALID_ROLES,
+    "workflow.clone": _ALL_VALID_ROLES,
+    "workflow.publish": _ALL_VALID_ROLES,
+    "workflow.publish_wide": _REVIEWER,
+    "workflow.deprecate": _ALL_VALID_ROLES,
+    "workflow.delete": _ALL_VALID_ROLES,
+    "workflow.transfer": _ALL_VALID_ROLES,
+    "workflow.transfer_any": _ADMIN_ONLY,
+    "workflow.unarchive": _ADMIN_ONLY,
+    "issue.report": _ALL_VALID_ROLES,
+    "issue.triage": _ALL_VALID_ROLES,
+    # intent.* (T-15) — same audience + posture as kb.read, which these borrowed
+    # before they had their own keys: _ALL_ROLES as the default, but NOT
+    # open_to_all, so a tenant can narrow routing via the matrix.
+    "intent.route": _ALL_VALID_ROLES,
+    "intent.confirm": _ALL_VALID_ROLES,
 }
 
 # Permissions whose default set is platform.admin-only (admin-floor class).
@@ -168,7 +210,10 @@ _ADMIN_CLASS = {"admin_flags.manage", "tenants.admin", "domains.admin",
                 # role-parameterization P1 admin-floor gates.
                 "sessions.admin", "portal_catalog.admin", "onboarding.admin",
                 # llm-guardrails T-9 content-safety guard admin.
-                "guard.admin"}
+                "guard.admin",
+                # v3 wave 1: restoring an archived skill/workflow and re-homing
+                # SOMEONE ELSE's process are admin-class (handoffs IR-S3 / IR-L1).
+                "skill.unarchive", "workflow.transfer_any", "workflow.unarchive"}
 
 
 class TestCatalogCompleteness:

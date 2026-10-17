@@ -1,0 +1,145 @@
+"""Intent Gateway thresholds — per-tenant Settings, never module constants.
+
+SDD ch.3.3 requires every T0/T1 threshold to live in ``tenant_config`` (dotted
+keys, like ``bottleneck.*``) so a tenant can retune without a redeploy. The v2
+router hard-coded them as module constants (``kb_answer_router.TAU_INTENT`` et
+al.), which is why a threshold change needed a release.
+
+This module is the ONE place that reads them. It is an allowlisted config module
+(``scripts/lint-guardrails.sh::is_config_file`` matches ``*config.py``), so the
+raw-env / scattered-tunable guardrail (§6.3) is satisfied here and nowhere else
+in :mod:`services.runtime.intent`.
+
+Defaults are the values MEASURED today on the v2 router (2026-10-09/-12, see the
+comments in ``kb_answer_router.decide_intent``) — not round numbers picked now.
+
+``load()`` reads on EVERY turn: a Settings change must take effect on the next
+turn, so there is deliberately no module-level cache (test (f) in SDD 3.10).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+# The per-tenant tunable readers live in `services.api.config_tunables`; they are
+# imported LAZILY inside the functions below. `services.api.config` imports that
+# module late to break its own cycle, so a module-level import here makes
+# `import services.runtime.intent` the entry point of that cycle and fails.
+# Reusing them (instead of re-deriving the `tenant_config` → float/int coercion)
+# keeps one reader for tunables (§6.4 DRY); promoting them to public names is
+# INTEGRATION REQUEST IR-6 in the handoff.
+
+#: Dotted Settings keys (SDD 3.3). Kept as constants so the test suite and the
+#: eval runner can assert the exact key names a tenant admin has to set.
+KEY_TAU_ROUTE = "intent.tau_route"
+KEY_TAU_SHORT_CIRCUIT = "intent.tau_short_circuit"
+KEY_MARGIN_CLARIFY = "intent.margin_clarify"
+KEY_TOP_K = "intent.top_k"
+KEY_T1_MIN_PROB = "intent.t1_min_prob"
+KEY_T1_TEMPERATURE_CHOICE = "intent.t1_temperature.choice"
+KEY_T1_TEMPERATURE_NOUL = "intent.t1_temperature.noul"
+KEY_LEARN_FROM_CONFIRMED = "intent.learn_from_confirmed"
+
+#: Defaults = today's measured values on the v2 closed-label router.
+DEFAULT_TAU_ROUTE = 0.82
+DEFAULT_TAU_SHORT_CIRCUIT = 0.88
+DEFAULT_MARGIN_CLARIFY = 0.02
+DEFAULT_TOP_K = 5
+DEFAULT_T1_MIN_PROB = 0.70
+DEFAULT_T1_TEMPERATURE = 1.0
+DEFAULT_LEARN_FROM_CONFIRMED = True
+
+#: ``top_k`` bounds the number of candidates handed to T1 as 1-token symbols, so
+#: it cannot exceed the symbol alphabet (see :data:`services.runtime.intent.
+#: decision.SYMBOLS`) nor collapse to a single option (nothing to choose).
+MIN_TOP_K = 2
+MAX_TOP_K = 8
+
+
+def _readers() -> tuple:
+    """``(_tenant_float, _tenant_int, _tenant_config_value)`` — lazy (see above).
+
+    ``services.api.config`` is imported FIRST on purpose: it and
+    ``config_tunables`` import each other (the latter is re-exported from the
+    former), so entering that pair through ``config_tunables`` raises
+    ``ImportError: partially initialized module``. Priming the package-level
+    module makes the direction deterministic regardless of who imports us.
+    """
+    import services.api.config  # noqa: F401  (prime the cycle — see docstring)
+    from services.api.config_tunables import (
+        _tenant_config_value, _tenant_float, _tenant_int,
+    )
+
+    return _tenant_float, _tenant_int, _tenant_config_value
+
+
+def _tenant_bool(key: str, tenant_id: str | None, default: bool) -> bool:
+    """Per-tenant boolean tunable. Anything other than a recognised literal
+    falls through to ``default`` (never raises into a user turn)."""
+    text = _tenant_text(key, tenant_id)
+    if text is None:
+        return default
+    lowered = text.strip().lower()
+    if lowered in ("1", "true", "yes", "on"):
+        return True
+    if lowered in ("0", "false", "no", "off"):
+        return False
+    return default
+
+
+def _tenant_text(key: str, tenant_id: str | None) -> str | None:
+    """Raw string for ``key``, or ``None`` when unset / store unavailable."""
+    if not tenant_id:
+        return None
+    _, _, read_value = _readers()
+    return read_value(key, tenant_id)
+
+
+
+@dataclass(frozen=True)
+class IntentSettings:
+    """One immutable snapshot of the thresholds for ONE turn.
+
+    Frozen on purpose: the whole turn (T0 decision, T1 calibration, clarify
+    reason) must be judged against the SAME numbers, otherwise a concurrent
+    Settings write could route on one threshold and audit against another.
+    """
+
+    tau_route: float = DEFAULT_TAU_ROUTE
+    tau_short_circuit: float = DEFAULT_TAU_SHORT_CIRCUIT
+    margin_clarify: float = DEFAULT_MARGIN_CLARIFY
+    top_k: int = DEFAULT_TOP_K
+    t1_min_prob: float = DEFAULT_T1_MIN_PROB
+    t1_temperature_choice: float = DEFAULT_T1_TEMPERATURE
+    t1_temperature_noul: float = DEFAULT_T1_TEMPERATURE
+    learn_from_confirmed: bool = DEFAULT_LEARN_FROM_CONFIRMED
+
+
+def load(tenant_id: str | None) -> IntentSettings:
+    """Read the thresholds for ``tenant_id`` (Settings → in-code default)."""
+    _tenant_float, _tenant_int, _ = _readers()
+    top_k = _tenant_int(KEY_TOP_K, tenant_id, DEFAULT_TOP_K)
+    return IntentSettings(
+        tau_route=_tenant_float(KEY_TAU_ROUTE, tenant_id, DEFAULT_TAU_ROUTE),
+        tau_short_circuit=_tenant_float(
+            KEY_TAU_SHORT_CIRCUIT, tenant_id, DEFAULT_TAU_SHORT_CIRCUIT),
+        margin_clarify=_tenant_float(
+            KEY_MARGIN_CLARIFY, tenant_id, DEFAULT_MARGIN_CLARIFY),
+        top_k=max(MIN_TOP_K, min(MAX_TOP_K, top_k)),
+        t1_min_prob=_tenant_float(KEY_T1_MIN_PROB, tenant_id, DEFAULT_T1_MIN_PROB),
+        t1_temperature_choice=_tenant_float(
+            KEY_T1_TEMPERATURE_CHOICE, tenant_id, DEFAULT_T1_TEMPERATURE),
+        t1_temperature_noul=_tenant_float(
+            KEY_T1_TEMPERATURE_NOUL, tenant_id, DEFAULT_T1_TEMPERATURE),
+        learn_from_confirmed=_tenant_bool(
+            KEY_LEARN_FROM_CONFIRMED, tenant_id, DEFAULT_LEARN_FROM_CONFIRMED),
+    )
+
+
+__all__ = [
+    "DEFAULT_LEARN_FROM_CONFIRMED", "DEFAULT_MARGIN_CLARIFY", "DEFAULT_TAU_ROUTE",
+    "DEFAULT_TAU_SHORT_CIRCUIT", "DEFAULT_TOP_K", "DEFAULT_T1_MIN_PROB",
+    "DEFAULT_T1_TEMPERATURE", "IntentSettings", "KEY_LEARN_FROM_CONFIRMED",
+    "KEY_MARGIN_CLARIFY", "KEY_TAU_ROUTE", "KEY_TAU_SHORT_CIRCUIT",
+    "KEY_T1_MIN_PROB", "KEY_T1_TEMPERATURE_CHOICE", "KEY_T1_TEMPERATURE_NOUL",
+    "KEY_TOP_K", "MAX_TOP_K", "MIN_TOP_K", "load",
+]

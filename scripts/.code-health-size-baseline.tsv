@@ -5,7 +5,6 @@ services/api/config.py	500	1178
 services/api/config_flags.py	500	609
 services/api/routes_admin_users.py	400	427
 services/api/routes_skill_type_proposals.py	400	477
-services/api/routes_workers.py	400	409
 services/api/routes_ai.py	400	403
 services/api/routes_domains.py	400	490
 services/api/routes_intake.py	400	439

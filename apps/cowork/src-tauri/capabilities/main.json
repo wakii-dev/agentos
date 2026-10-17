@@ -1,7 +1,21 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "cowork-main",
-  "description": "Main window: read-only status + deep-link pairing. Carries NO write-effect command — approving an effect happens in a native host window (B-P0-5), so an XSS in rendered markdown has nothing to call.",
+  "description": "Main window: chat, form, confirm, run tracking, a READ-ONLY approval inbox, and the update banner. It can open the decision window (approvals-review) but holds NO decision command — approving an effect happens in the host-owned approval window (B-P0-5), so an XSS in rendered text has nothing to call. It also holds no opener/fs/http/updater plugin permission: the host makes every outbound call and drives the signed updater itself; update-status/install/relaunch are the host's own commands, and the package is verified against the pinned public key before it can replace the bundle.",
   "windows": ["main"],
-  "permissions": ["core:default", "deep-link:default", "allow-device-status"]
+  "permissions": [
+    "core:default",
+    "deep-link:default",
+    "allow-device-status",
+    "allow-auth-login",
+    "allow-auth-status",
+    "allow-auth-sign-out",
+    "allow-chat-send",
+    "allow-runs-subscribe",
+    "allow-approvals-list",
+    "allow-approvals-review",
+    "allow-update-status",
+    "allow-update-install",
+    "allow-update-relaunch"
+  ]
 }
