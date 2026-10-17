@@ -16,6 +16,9 @@
 
 ## 1. Tổng quan
 
+**Sơ đồ kiến trúc tô màu theo trạng thái:** [`architecture-status.html`](architecture-status.html) — 37 thành phần D2: ✅ 10 · 🟡 17 · ⬜ 12 (kể cả các pill X1/X2). Sinh lại bằng `python3 docs/project/_tools/gen-architecture-status.py` khi trạng thái đổi.
+
+
 | Hạng mục | Số liệu |
 |---|---|
 | Task v3 (spec §Tasks) | **53** · ✅ 5 · 🟡 16 · ⬜ 31 · ⛔ 1 |
@@ -140,7 +143,8 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
-| 2026-10-17 | Tạo bảng theo dõi dự án này | — |
+| 2026-10-17 | Sơ đồ kiến trúc v3 tô màu theo trạng thái (`architecture-status.html`) | xem commit này |
+| 2026-10-17 | Tạo bảng theo dõi dự án này | `49a3096` |
 | 2026-10-17 | Cowork 0.1.7 — icon chỉ còn logo tròn RAI | `6da01c0` |
 | 2026-10-17 | Cowork 0.1.6 — icon RAI từ artwork của B | `7a1e06c` |
 | 2026-10-17 | Cowork 0.1.5 — giao diện v2 dùng chung component + token với portal | `50a7b9f`, `b5c6b41` · Playwright 6/6 |
