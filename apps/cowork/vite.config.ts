@@ -1,5 +1,14 @@
 /// <reference types="vitest" />
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+
+/** The ONE frontend tree (rules §3.7): components + design tokens come from
+ * services/ui-v2, so the portal and Cowork share one look, not two copies. */
+const UI_V2_SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../services/ui-v2/src");
 
 // `vitest/config` re-exports Vite's `defineConfig` and adds the `test` block, so
 // the bundle and the unit lane stay described by ONE file (a second
@@ -43,6 +52,8 @@ const proxy = {
 
 export default defineConfig({
   clearScreen: false,
+  plugins: [react(), tailwindcss()],
+  resolve: { alias: { "@": UI_V2_SRC } },
   server: {
     port: 1420,
     strictPort: true,
@@ -68,7 +79,7 @@ export default defineConfig({
   test: {
     // cards.ts / form.ts build real DOM nodes, so the unit lane needs a DOM.
     environment: "jsdom",
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     // The Playwright lane (e2e/) needs a live cluster; it is a separate script.
     exclude: ["e2e/**", "node_modules/**", "dist/**"],
     restoreMocks: true,

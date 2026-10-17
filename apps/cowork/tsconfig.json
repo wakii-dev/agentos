@@ -7,7 +7,7 @@
     // Deliberately empty: `src` is webview code, so Node globals (`process.env`,
     // `Buffer`) must not even be typed here — a config read belongs to the host.
     // The e2e + config lane gets Node types from tsconfig.e2e.json.
-    "types": [],
+    "types": ["vite/client"],
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
@@ -16,7 +16,9 @@
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "paths": { "@/*": ["./../../services/ui-v2/src/*"] }
   },
   "include": ["src"]
 }
