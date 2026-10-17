@@ -400,39 +400,24 @@ fn every_configured_icon_exists_on_disk() {
         let path = manifest_dir().join(icon);
         assert!(path.is_file(), "missing icon {}", path.display());
     }
-    // And the SVG they are generated FROM is tracked, so the mark can be
-    // regenerated rather than reverse-engineered from a PNG.
-    let source = manifest_dir().join("icons/source/rai.svg");
-    assert!(source.is_file(), "missing icon source {}", source.display());
-    // Comments are stripped first: the file explains *why* it avoids <text>, and
-    // matching the prose instead of the markup would make this assertion fire on
-    // its own documentation.
-    let markup = strip_xml_comments(&read_text("icons/source/rai.svg"));
-    assert!(
-        !markup.contains("<text"),
-        "letterforms must be geometry, not <text>: a missing font would render \
-         the mark blank on another machine"
+    // And the artwork they are generated FROM is tracked, so the set can be
+    // regenerated (`npx tauri icon icons/source/rai.png`). It must be a REAL
+    // PNG: the file B supplied was WebP named `.png`, which `tauri icon`
+    // rejects with "Invalid PNG signature".
+    let source = std::fs::read(manifest_dir().join("icons/source/rai.png"))
+        .expect("missing icon source icons/source/rai.png");
+    assert_eq!(
+        &source[..8],
+        b"\x89PNG\r\n\x1a\n",
+        "icon source must be a real PNG"
     );
+    let width = u32::from_be_bytes(source[16..20].try_into().unwrap());
+    let height = u32::from_be_bytes(source[20..24].try_into().unwrap());
+    assert_eq!(width, height, "icon source must be square");
     assert!(
-        markup.contains("<path"),
-        "the mark must be drawn with paths"
+        width >= 1024,
+        "icon source must be at least 1024px (got {width})"
     );
-}
-
-/// Removes `<!-- … -->` blocks so an assertion inspects markup, not prose.
-fn strip_xml_comments(xml: &str) -> String {
-    let mut out = String::with_capacity(xml.len());
-    let mut rest = xml;
-    while let Some(start) = rest.find("<!--") {
-        out.push_str(&rest[..start]);
-        match rest[start..].find("-->") {
-            Some(end) => rest = &rest[start + end + 3..],
-            // Unterminated comment: everything after it is comment.
-            None => return out,
-        }
-    }
-    out.push_str(rest);
-    out
 }
 
 #[test]
