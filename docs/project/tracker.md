@@ -10,6 +10,7 @@
   - nợ kỹ thuật / bug / issue → `docs/techdebt/TECHDEBT.md` (ledger, nguồn duy nhất của nợ)
   - log thực thi từng lát → `docs/_handoff/<slug>-*.md`
 - **Cập nhật mỗi khi trạng thái đổi** (xong một task, mở/đóng bug, phát bản, chốt quyết định) — trong **cùng commit** với thay đổi đó. Dòng mới vào **§6 Nhật ký** (mới nhất ở trên).
+- Bản HTML để xem: [`tracker.html`](tracker.html) — sinh từ file này bằng `python3 docs/project/_tools/gen-tracker-html.py` (chạy lại trong cùng commit khi sửa .md).
 - Ký hiệu: ✅ xong (code + test + wired + E2E) · 🟡 xong một phần · 🔄 đang làm · ⬜ chưa làm · ⛔ bị chặn (ghi lý do)
 
 ---
@@ -143,7 +144,8 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
-| 2026-10-17 | Sơ đồ kiến trúc v3 tô màu theo trạng thái (`architecture-status.html`) | xem commit này |
+| 2026-10-17 | Bảng theo dõi có bản HTML (`tracker.html`, sinh từ .md) | xem commit này |
+| 2026-10-17 | Sơ đồ kiến trúc v3 tô màu theo trạng thái (`architecture-status.html`) | `73e8ed6` |
 | 2026-10-17 | Tạo bảng theo dõi dự án này | `49a3096` |
 | 2026-10-17 | Cowork 0.1.7 — icon chỉ còn logo tròn RAI | `6da01c0` |
 | 2026-10-17 | Cowork 0.1.6 — icon RAI từ artwork của B | `7a1e06c` |
