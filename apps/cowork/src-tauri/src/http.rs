@@ -36,7 +36,10 @@ pub const CORE_BASE_URL_ENV: &str = "AGENTOS_COWORK_CORE_BASE_URL";
 
 /// Hostnames whose self-signed certificate the host accepts. Exactly one: the
 /// kind ingress. Keep this list closed — it is the only TLS exception.
-const SELF_SIGNED_HOSTS: &[&str] = &["agentos.test"];
+// `agentos.localhost` is where the realm is published to the SYSTEM BROWSER
+// (`*.localhost` needs no /etc/hosts line, RFC 6761); the host's own token
+// exchange goes there too, so it shares the sandbox exceptions.
+const SELF_SIGNED_HOSTS: &[&str] = &["agentos.test", "agentos.localhost"];
 
 /// Where the kind ingress actually listens (README: the v3 cluster maps
 /// 8080/8443 on the loopback so it can coexist with v2 on 80/443).
@@ -429,6 +432,8 @@ mod tests {
     #[test]
     fn self_signed_is_accepted_for_the_sandbox_host_only() {
         assert!(accepts_self_signed("agentos.test"));
+        assert!(accepts_self_signed("agentos.localhost"));
+        assert!(!accepts_self_signed("evil.agentos.localhost"));
         // Near-misses that a `ends_with` / `contains` check would have let in.
         assert!(!accepts_self_signed("evil-agentos.test"));
         assert!(!accepts_self_signed("agentos.test.attacker.tld"));

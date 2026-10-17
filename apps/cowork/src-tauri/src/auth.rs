@@ -39,7 +39,7 @@ pub const ISSUER_ENV: &str = "AGENTOS_COWORK_OIDC_ISSUER";
 
 /// Browser-reachable realm of the local kind sandbox (B, 2026-10-17: Keycloak is
 /// served under `/auth` on the existing ingress host — no new hostname).
-pub const DEFAULT_ISSUER: &str = "https://agentos.test:8443/auth/realms/agentos";
+pub const DEFAULT_ISSUER: &str = "https://agentos.localhost:8443/auth/realms/agentos";
 
 /// Path the loopback listener answers on.
 const CALLBACK_PATH: &str = "/callback";
@@ -565,11 +565,14 @@ mod tests {
         // installed .app inherits no shell environment, so this must be the
         // value that works with nothing exported.
         let config = OidcConfig::new(DEFAULT_ISSUER, CLIENT_ID).expect("default must be usable");
-        assert_eq!(config.host(), "agentos.test");
+        // `*.localhost` resolves to the loopback with no /etc/hosts line, so the
+        // system browser can open it on a machine bootstrapped without sudo.
+        assert_eq!(config.host(), "agentos.localhost");
+        assert!(system_resolves(config.host(), config.port()));
         assert_eq!(config.port(), 8443);
         assert_eq!(
             config.issuer(),
-            "https://agentos.test:8443/auth/realms/agentos",
+            "https://agentos.localhost:8443/auth/realms/agentos",
             "the realm must sit under /auth — a bare /realms path is the \
              in-cluster shape and is not published to the browser"
         );

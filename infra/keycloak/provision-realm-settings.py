@@ -68,7 +68,7 @@ DEFAULT_REALM = "agentos"
 BANNED_TOKEN = "agentops"           # v2 — never touch it from here
 #: Hosts an explicit --url may use. Loopback is deliberately absent: a tunnel we did
 #: not open ourselves is unverifiable, so it is refused.
-ALLOWED_URL_HOSTS = ("agentos.test",)
+ALLOWED_URL_HOSTS = ("agentos.test", "agentos.localhost")
 ALLOWED_URL_SUFFIX = "." + INFRA_NS + ".svc.cluster.local"
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

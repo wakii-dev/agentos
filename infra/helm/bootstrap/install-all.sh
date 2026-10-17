@@ -105,12 +105,15 @@ export KC_REALM
 #
 # This one value decides the `iss` claim of every token — Cowork's PKCE login, the
 # core's ROPC /api/auth/login and the BFF all end up with the SAME issuer:
-#   https://agentos.test:8443/auth/realms/agentos
+#   https://agentos.localhost:8443/auth/realms/agentos
+# `*.localhost` resolves to the loopback on every OS with no /etc/hosts line
+# (RFC 6761), which is what lets the SYSTEM BROWSER open the login page on a
+# machine bootstrapped without sudo (TD-0469). The API stays on agentos.test.
 # which is what AGENTOS_KEYCLOAK_ISSUER must equal in the api/worker local overlays.
 # If those two ever disagree, every endpoint answers 401 "Invalid issuer" — TD-0426.
 # The previous default here was the in-cluster URL, which no browser can resolve, so
 # the PKCE flow could not even start.
-KC_PUBLIC_BASE="${KC_PUBLIC_BASE:-https://agentos.test:8443/auth}"
+KC_PUBLIC_BASE="${KC_PUBLIC_BASE:-https://agentos.localhost:8443/auth}"
 export KC_FRONTEND_URL="${KC_FRONTEND_URL:-${KC_PUBLIC_BASE}/}"
 export WEB_ORIGIN="${WEB_ORIGIN:-https://agentos.test:8443}"
 export RUNTIME_SECRET="${RUNTIME_SECRET:-change-me-dev}"

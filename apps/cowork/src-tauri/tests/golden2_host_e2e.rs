@@ -107,7 +107,7 @@ async fn browser_login(authorize: &str, who: (&str, &str)) {
     let action_end = html[action_at..].find('"').unwrap() + action_at;
     let action = html[action_at..action_end].replace("&amp;", "&");
     assert!(
-        action.starts_with("https://agentos.test:8443/auth/"),
+        action.starts_with("https://agentos.localhost:8443/auth/"),
         "form posts to the public base"
     );
 

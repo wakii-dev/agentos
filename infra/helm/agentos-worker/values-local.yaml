@@ -61,7 +61,7 @@ env:
   # hardest version of that bug to see. JWKS + INTERNAL_URL stay in-cluster (a pod
   # cannot reach the host's `agentos.test:8443`); read the longer note in the api
   # overlay for why the split is the supported shape.
-  AGENTOS_KEYCLOAK_ISSUER: "https://agentos.test:8443/auth/realms/agentos"
+  AGENTOS_KEYCLOAK_ISSUER: "https://agentos.localhost:8443/auth/realms/agentos"
   # ── LLM tiers → self-hosted open-weight models (ADR-0057) ──────────────────
   # Kept in SYNC with infra/helm/agentos-api/values-local.yaml on purpose: the
   # worker runs the same conversational surfaces, so a tier that is warm for the

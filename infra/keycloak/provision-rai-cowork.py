@@ -55,7 +55,7 @@ KC_SECRET = "keycloak"
 KC_ADMIN_USER_DEFAULT = "admin"
 DEFAULT_REALM = "agentos"
 BANNED_TOKEN = "agentops"            # v2 — never touch it from here
-ALLOWED_URL_HOSTS = ("agentos.test",)
+ALLOWED_URL_HOSTS = ("agentos.test", "agentos.localhost")
 ALLOWED_URL_SUFFIX = "." + INFRA_NS + ".svc.cluster.local"
 
 CLIENT_ID = "rai-cowork"
