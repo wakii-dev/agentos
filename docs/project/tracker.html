@@ -29,6 +29,7 @@ tr.blocked{background:color-mix(in srgb,var(--blocked) 7%,transparent)}
 <ul><li class="d0">File này là <strong>bảng điều phối</strong>: trạng thái + bằng chứng ngắn + link. Chi tiết vẫn ở nguồn gốc:</li><li class="d1">phạm vi / thiết kế từng việc → <code>docs/specs/v3-digital-workforce.html</code> (§Requirements, §Tasks, §Open Questions)</li><li class="d1">nợ kỹ thuật / bug / issue → <code>docs/techdebt/TECHDEBT.md</code> (ledger, nguồn duy nhất của nợ)</li><li class="d1">log thực thi từng lát → <code>docs/_handoff/&lt;slug&gt;-*.md</code></li><li class="d0"><strong>Cập nhật mỗi khi trạng thái đổi</strong> (xong một task, mở/đóng bug, phát bản, chốt quyết định) — trong <strong>cùng commit</strong> với thay đổi đó. Dòng mới vào <strong>§6 Nhật ký</strong> (mới nhất ở trên).</li><li class="d0">Bản HTML để xem: [<code>tracker.html</code>](tracker.html) — sinh từ file này bằng <code>python3 docs/project/_tools/gen-tracker-html.py</code> (chạy lại trong cùng commit khi sửa .md).</li><li class="d0">Ký hiệu: ✅ xong (code + test + wired + E2E) · 🟡 xong một phần · 🔄 đang làm · ⬜ chưa làm · ⛔ bị chặn (ghi lý do)</li></ul>
 <hr>
 <h2>1. Tổng quan</h2>
+<p><strong>Gap v2 → v3:</strong> [<code>v2-v3-gap.md</code>](v2-v3-gap.md) — API gần đủ (đổi tên), <strong>17 màn hình v2 chưa có trên v3</strong> (12 màn không nằm trong task nào).</p>
 <p><strong>Sơ đồ kiến trúc tô màu theo trạng thái:</strong> [<code>architecture-status.html</code>](architecture-status.html) — 37 thành phần D2: ✅ 10 · 🟡 17 · ⬜ 12 (kể cả các pill X1/X2). Sinh lại bằng <code>python3 docs/project/_tools/gen-architecture-status.py</code> khi trạng thái đổi.</p>
 <div class="tw"><table><thead><tr><th>Hạng mục</th><th>Số liệu</th></tr></thead><tbody>
 <tr class=""><td>Task v3 (spec §Tasks)</td><td><strong>53</strong> · ✅ 5 · 🟡 16 · ⬜ 31 · ⛔ 1</td></tr>
@@ -138,7 +139,8 @@ tr.blocked{background:color-mix(in srgb,var(--blocked) 7%,transparent)}
 </tbody></table></div>
 <h2>6. Nhật ký (mới nhất ở trên)</h2>
 <div class="tw"><table><thead><tr><th>Ngày</th><th>Việc</th><th>Commit / bằng chứng</th></tr></thead><tbody>
-<tr class=""><td>2026-10-17</td><td>Cowork 0.1.8 — hết popup keychain liên tục (cache refresh token + ký chứng chỉ cố định)</td><td>xem commit này</td></tr>
+<tr class=""><td>2026-10-17</td><td>Báo cáo gap v2 → v3 (<code>v2-v3-gap.md</code>)</td><td>xem commit này</td></tr>
+<tr class=""><td>2026-10-17</td><td>Cowork 0.1.8 — hết popup keychain liên tục (cache refresh token + ký chứng chỉ cố định)</td><td><code>837fd2d</code></td></tr>
 <tr class=""><td>2026-10-17</td><td>Bảng theo dõi có bản HTML (<code>tracker.html</code>, sinh từ .md)</td><td><code>759b4ca</code></td></tr>
 <tr class=""><td>2026-10-17</td><td>Sơ đồ kiến trúc v3 tô màu theo trạng thái (<code>architecture-status.html</code>)</td><td><code>73e8ed6</code></td></tr>
 <tr class=""><td>2026-10-17</td><td>Tạo bảng theo dõi dự án này</td><td><code>49a3096</code></td></tr>

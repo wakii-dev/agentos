@@ -17,6 +17,8 @@
 
 ## 1. Tổng quan
 
+**Gap v2 → v3:** [`v2-v3-gap.md`](v2-v3-gap.md) — API gần đủ (đổi tên), **17 màn hình v2 chưa có trên v3** (12 màn không nằm trong task nào).
+
 **Sơ đồ kiến trúc tô màu theo trạng thái:** [`architecture-status.html`](architecture-status.html) — 37 thành phần D2: ✅ 10 · 🟡 17 · ⬜ 12 (kể cả các pill X1/X2). Sinh lại bằng `python3 docs/project/_tools/gen-architecture-status.py` khi trạng thái đổi.
 
 
@@ -144,7 +146,8 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
-| 2026-10-17 | Cowork 0.1.8 — hết popup keychain liên tục (cache refresh token + ký chứng chỉ cố định) | xem commit này |
+| 2026-10-17 | Báo cáo gap v2 → v3 (`v2-v3-gap.md`) | xem commit này |
+| 2026-10-17 | Cowork 0.1.8 — hết popup keychain liên tục (cache refresh token + ký chứng chỉ cố định) | `837fd2d` |
 | 2026-10-17 | Bảng theo dõi có bản HTML (`tracker.html`, sinh từ .md) | `759b4ca` |
 | 2026-10-17 | Sơ đồ kiến trúc v3 tô màu theo trạng thái (`architecture-status.html`) | `73e8ed6` |
 | 2026-10-17 | Tạo bảng theo dõi dự án này | `49a3096` |
