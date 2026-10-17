@@ -261,6 +261,42 @@ def _dedupe_by_key(spec, rows: list[dict[str, object]], result: EntityResult):
     return list(collapsed.values())
 
 
+def _defer_forward_self_refs(spec, dst_conn, references, rows, seen: set, deferred: list) -> None:
+    """Null a self-reference whose target row is not written yet; re-apply it later.
+
+    ``executemany`` checks the FK per statement, so a row pointing FORWARD in the
+    stream (real v2 data: a document that supersedes a higher id) is rejected even
+    though the parent arrives a few rows later. The value is parked in ``deferred``
+    and written by :func:`_apply_deferred` once the whole entity is in. A re-run
+    finds the parent present and writes the value directly, so the second pass is
+    still a no-op.
+    """
+    for column, (parent_table, parent_column) in references.items():
+        if parent_table != spec.dst_table:
+            continue
+        wanted = {row.get(column) for row in rows if row.get(column) is not None} - seen
+        present = set()
+        if wanted:
+            present = {r[0] for r in dst_conn.execute(
+                f"SELECT {quote(parent_column)} FROM {quote(parent_table)} "
+                f"WHERE {quote(parent_column)} = ANY(%s)", (list(wanted),))}
+        for row in rows:
+            value = row.get(column)
+            if value is not None and value not in seen and value not in present:
+                deferred.append(({k: row.get(k) for k in spec.key}, column, value))
+                row[column] = None
+    for column, (parent_table, parent_column) in references.items():
+        if parent_table == spec.dst_table:
+            seen.update(row.get(parent_column) for row in rows)
+
+
+def _apply_deferred(spec, dst_conn, deferred: list) -> None:
+    for key, column, value in deferred:
+        where = " AND ".join(f"{quote(k)} = %s" for k in key)
+        dst_conn.execute(f"UPDATE {quote(spec.dst_table)} SET {quote(column)} = %s WHERE {where}",
+                         (value, *key.values()))
+
+
 def _write_batch(dst_conn, upsert: str, rows: list[list[object]], result: EntityResult) -> None:
     """Run one pipelined batch of upserts and count insert / update / no-op exactly.
 
@@ -355,6 +391,8 @@ def migrate_entity(
     params = {"cutoff": cutoff, "watermark": watermark}
     columns = spec.dst_columns
     upsert = _upsert_sql(spec, columns)
+    seen_self: set = set()
+    deferred: list = []
 
     try:
         # Server-side cursor: a 90-day shift history must not be materialised in the
@@ -393,6 +431,7 @@ def migrate_entity(
                 translated = _dedupe_by_key(spec, translated, result)
                 if dry_run:
                     continue
+                _defer_forward_self_refs(spec, dst_conn, references, translated, seen_self, deferred)
                 _write_batch(
                     dst_conn,
                     upsert,
@@ -409,6 +448,8 @@ def migrate_entity(
         ETL_ERRORS.labels(spec.entity, "write").inc()
         raise
 
+    if deferred:
+        _apply_deferred(spec, dst_conn, deferred)
     if not dry_run and spec.serial_pk:
         result.sequence_set_to = sch.advance_serial(dst_conn, spec.dst_table, spec.serial_pk)
     for action in ("inserted", "updated", "unchanged"):

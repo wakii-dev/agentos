@@ -80,7 +80,8 @@
 
 <h2>Changelog</h2>
 <section class="card"><table><tr><th>Date</th><th>Change</th></tr>
-<tr><td>2026-10-17</td><td>Bản đầu. Quyết định B 2026-10-17: <b>big-bang</b>, làm lại quy trình theo mô hình nhân viên số thật một lần, không chuyển 1–1; v2 ít người dùng ⇒ bỏ v2, chuyển hẳn sang v3. <span class="gate">CHỜ <code>approve spec v3-v2-parity</code></span></td></tr></table></section>
+<tr><td>2026-10-17</td><td>Bản đầu. Quyết định B 2026-10-17: <b>big-bang</b>, làm lại quy trình theo mô hình nhân viên số thật một lần, không chuyển 1–1; v2 ít người dùng ⇒ bỏ v2, chuyển hẳn sang v3. </td></tr>
+<tr><td>2026-10-17</td><td><b>B duyệt</b> (<code>approve spec v3-v2-parity</code>, 14:33) — OQ-1…OQ-3 theo phương án đề xuất; chạy tự động tới xong, E2E toàn bộ.</td></tr></table></section>
 
 <h2>Context</h2>
 <section class="card">
@@ -158,12 +159,12 @@
 
 <h2>Tasks</h2>
 <section class="card"><table><tr><th>ID</th><th>Việc</th><th>Phụ thuộc</th><th>Trạng thái</th></tr>
-<tr><td>P-1</td><td>Lấy object store v2 CI (file recording, văn bản KB gốc, artifact ca làm) về local, chỉ-đọc</td><td>—</td><td>⬜</td></tr>
-<tr><td>P-2</td><td><code>v2_mapping.json</code> (bảng D-2 sau khi B duyệt) + luật phân loại D-1</td><td>approve</td><td>⬜</td></tr>
-<tr><td>P-3</td><td>Bộ dịch generic v2 → pack + test (đỏ-khi-gỡ, fixture tổng hợp)</td><td>P-2</td><td>⬜</td></tr>
-<tr><td>P-4</td><td>Sinh pack cho toàn bộ use case, B duyệt pack</td><td>P-3</td><td>⬜</td></tr>
-<tr><td>P-5</td><td>ETL knowledge + artifacts vào v3 local, reconcile</td><td>P-1</td><td>⬜</td></tr>
-<tr><td>P-6</td><td><code>v2-parity-run.sh</code> + chạy lại mọi use case, sửa theo nhóm lỗi (§13.3)</td><td>P-4, P-5</td><td>⬜</td></tr>
+<tr><td>P-1</td><td>Lấy object store v2 CI (file recording, văn bản KB gốc, artifact ca làm) về local, chỉ-đọc</td><td>—</td><td>🟡 input + báo cáo của ca làm được copy theo nhu cầu bởi <code>v2_parity_run.py</code>; artifact recording: 0 key</td></tr>
+<tr><td>P-2</td><td><code>v2_mapping.json</code> (bảng D-2 sau khi B duyệt) + luật phân loại D-1</td><td>approve</td><td>✅</td></tr>
+<tr><td>P-3</td><td>Bộ dịch generic v2 → pack + test (đỏ-khi-gỡ, fixture tổng hợp)</td><td>P-2</td><td>✅ <code>workforce_seed/v2_import</code> + <code>scripts/v2_import.py</code> · 6 test · mọi skill spec qua validator v3</td></tr>
+<tr><td>P-4</td><td>Sinh pack cho toàn bộ use case, B duyệt pack</td><td>P-3</td><td>✅ 74 workflow → <b>15 pack · 5 nhân viên số</b>; 47 bỏ (26 archived · 16 test · 4 trùng · 1 demo); 12 từ chối (template dùng activity không tồn tại cả trên v2, 0 lần chạy). Pack + báo cáo ở <code>~/.agentos/v2-packs/</code> (ngoài repo)</td></tr>
+<tr><td>P-5</td><td>ETL knowledge + artifacts vào v3 local, reconcile</td><td>P-1</td><td>✅ KB 279 văn bản · 2.617 mục · 3.934 chunk · 3.788 FAQ · 276 audience (mới thêm vào plan) — reconcile ok, chạy lại = 0 ghi; embedding tính lại; recording: 10 kỹ năng kết nối + 42 recording</td></tr>
+<tr><td>P-6</td><td><code>v2-parity-run.sh</code> + chạy lại mọi use case, sửa theo nhóm lỗi (§13.3)</td><td>P-4, P-5</td><td>🟡 <code>scripts/v2_parity_run.py</code>: <b>3/3 ca chạy được ngoài máy khác đều PASS, báo cáo giống hệt v2 từng ô</b> (Sắp ca Sale Chat, Giờ công tăng ca, Đối soát MB). ⛔ TTOL L4/L6 cần phiên đăng nhập report.frt.vn (người đăng nhập)</td></tr>
 <tr><td>P-7</td><td>Sửa TD-0372…0375, <code>/admin/users</code> 503, test kế thừa đỏ</td><td>—</td><td>⬜</td></tr>
 <tr><td>P-8</td><td>17 màn hình v2 trên ui-v2 (chia lát theo nhóm: nhân viên số/tổ chức · duyệt/việc chờ/audit · builder/recording · templates · insights/value · settings · 7 admin)</td><td>P-4</td><td>⬜</td></tr>
 <tr><td>P-9</td><td>Senior review · scan · cập nhật tracker</td><td>P-6…P-8</td><td>⬜</td></tr>
@@ -187,5 +188,13 @@
 <section class="card"><ul><li><code>docs/project/v2-v3-gap.md</code> · <code>docs/runbook/etl-v2-to-v3.md</code> · ADR-0058 · <code>docs/conventions/digital-workforce-glossary.md</code> · <code>services/runtime/workforce_seed/</code></li></ul></section>
 
 <h2>Reviewer Log</h2>
-<section class="card"><p class="muted">Chưa có lượt review.</p></section>
+<section class="card"><p><b>Pass 1 — 2026-10-17 (orchestrator, trong lúc làm)</b>. Lỗi tìm khi chạy dữ liệu thật và sửa ở tầng generic:</p>
+<ul>
+<li>Lỗi: skill spec v2 dùng <code>inputs[].source = "agent"</code>; Gốc: enum đổi tên ở v3; Sửa: bảng enum là DATA trong <code>v2_mapping.json</code>.</li>
+<li>Lỗi: biểu thức <code>{...}.get(x, d)</code> chạy được trên v2 (18 ca) nhưng validator v3 cấm attribute; Gốc: v2 lưu spec trước khi có cổng từ vựng; Sửa: thêm hàm từ vựng <code>map_value(x, bảng, mặc định)</code> + bộ dịch viết lại AST.</li>
+<li>Lỗi: <code>kb_document.status = 'ocr_review'</code> không có ở v3; Sửa: <code>ocr_review → processing</code> (không phục vụ tới khi người xử lý), ghi cả plan lẫn naming-map.</li>
+<li>Lỗi: tham chiếu <code>supersedes_id</code> trỏ TỚI dòng sau trong luồng ⇒ FK fail; Sửa: engine hoãn tham chiếu tự trỏ tới trước rồi ghi sau (test đỏ-khi-gỡ).</li>
+<li>Lỗi: ETL không mang <code>kb_document_audience</code> ⇒ mọi văn bản không ai thấy; Sửa: thêm entity vào plan.</li>
+<li>Lỗi: workflow id trùng template v3 đã publish (bất biến); Sửa: importer publish bản vá tiếp theo.</li>
+<li>Lỗi hạ tầng: tính embedding trong pod làm node kind khởi động lại (thiếu RAM) ⇒ chạy re-embed từ máy (MPS).</li></ul></section>
 </div></body></html>

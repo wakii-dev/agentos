@@ -122,6 +122,9 @@ SAMPLE: dict[str, list[dict[str, object]]] = {
          "doc_date_span": "2026-01-15/2026-12-31",
          "created_at": _NOW, "updated_at": _NOW},
     ],
+    "kb_document_audience": [
+        {"document_id": 11, "tenant_id": "frt", "kind": "all", "value": "*"},
+    ],
     "kb_section": [
         {"id": 21, "document_id": 11, "tenant_id": "frt",
          "section_path": "1.1", "content_hash": "sh1", "ord": 0},
@@ -185,6 +188,7 @@ EXPECTED_DESTINATION_ROWS: dict[str, int] = {
     "skill_recordings": 2,
     "kb_collection": 1,
     "kb_document": 1,
+    "kb_document_audience": 1,
     "kb_section": 1,
     "kb_chunk": 2,
     "kb_faq": 1,

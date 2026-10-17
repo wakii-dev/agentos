@@ -39,6 +39,9 @@ KNOWLEDGE: tuple[EntitySpec, ...] = (
         dst_table="kb_document",
         key=("id",),
         column_map={"id": "id", "collection_id": "collection_id"},
+        # v2 "chờ duyệt OCR" has no v3 state; "processing" keeps it out of retrieval
+        # until a person finishes it (fail-safe, never served).
+        value_maps={"status": {"ocr_review": "processing"}},
         optional_column_map={
             "source_uri": "source_uri",
             "content": "content",
@@ -102,6 +105,18 @@ KNOWLEDGE: tuple[EntitySpec, ...] = (
         serial_pk="id",
         notes="'embedding' is NOT carried (v3 re-embeds — ADR-0069 §4) and 'tsv' is a "
         "GENERATED column v3 rebuilds on insert. The chunk COUNT is reconciled.",
+    ),
+    EntitySpec(
+        entity="kb_document_audience",
+        group="knowledge",
+        src_table="kb_document_audience",
+        dst_table="kb_document_audience",
+        key=("document_id", "kind", "value"),
+        column_map={"document_id": "document_id", "tenant_id": "tenant_id",
+                    "kind": "kind", "value": "value"},
+        value_maps={"tenant_id": TENANT_MERGE},
+        notes="Who may read a document. Without it every migrated document is "
+        "invisible to retrieval (RBAC-in-SQL), so the KB would 'answer nothing'.",
     ),
     EntitySpec(
         entity="kb_faq",

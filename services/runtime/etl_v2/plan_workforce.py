@@ -201,6 +201,12 @@ RECORDINGS: tuple[EntitySpec, ...] = (
         },
         constants={"tenant_id": DEFAULT_TENANT},
         value_maps={"status": ACTIVE_TO_PUBLISHED},
+        # Big-bang (spec v3-v2-parity, B 2026-10-17): v2 put a persona on every DAG
+        # node, so a 1→1 projection of all agents would import one "skill" per old
+        # persona. Only agents that OWN a taught recording are real reusable skills
+        # (system connectors: report portals, CQT, Inside…); the rest are rebuilt as
+        # skills inside each workflow by the pack importer (workforce_seed/v2_import).
+        where="agent_id IN (SELECT agent_id FROM agent_recordings WHERE COALESCE(agent_id, '') <> '')",
         watermark_column="updated_at",
         contract_table_override=(
             "The plan's ONE 1→2 projection: the naming map renames the v2 table to "
@@ -242,6 +248,8 @@ RECORDINGS: tuple[EntitySpec, ...] = (
         src_table="agent_recordings",
         dst_table="skill_recordings",
         key=("id",),
+        # A recording with no owning node cannot be replayed by anything (v2 had no FK).
+        where="COALESCE(agent_id, '') <> ''",
         column_map={
             "id": "id",
             "agent_id": "skill_id",

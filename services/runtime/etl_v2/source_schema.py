@@ -209,6 +209,15 @@ MINIMAL_DDL: tuple[str, ...] = (
     )
     """,
     """
+    CREATE TABLE IF NOT EXISTS kb_document_audience (
+        document_id BIGINT NOT NULL,
+        tenant_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        value TEXT NOT NULL,
+        PRIMARY KEY (document_id, kind, value)
+    )
+    """,
+    """
     CREATE TABLE IF NOT EXISTS kb_section (
         id BIGSERIAL NOT NULL,
         document_id BIGINT NOT NULL,

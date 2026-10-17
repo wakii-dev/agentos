@@ -152,7 +152,8 @@
   "enum_values": {
     "worker_token_budget.level": { "agent": "worker" },
     "contributions.role": {},
-    "workflows.status": { "active": "published" }
+    "workflows.status": { "active": "published" },
+    "kb_document.status": { "ocr_review": "processing" }
   },
 
   "python_modules": {
@@ -551,6 +552,18 @@
     {
       "glob": "services/runtime/etl_v2/**",
       "why": "ETL đọc schema v2 ⇒ tên cũ là ĐÚNG ở phía nguồn (ADR-0069 §4). Allowlist trong gate T-20."
+    },
+    {
+      "glob": "services/runtime/workforce_seed/v2_import/**",
+      "why": "Bộ dịch big-bang v2 → pack v3 (spec v3-v2-parity): đọc định nghĩa v2 nên tên cũ ở phía NGUỒN là đúng, cùng lớp với etl_v2."
+    },
+    {
+      "glob": "services/tests/test_v2_import.py",
+      "why": "Test của bộ dịch v2 → v3: fixture PHẢI có hình dạng v2 (tên cũ) để chứng minh nó bị dịch hết."
+    },
+    {
+      "glob": "services/runtime/workforce_seed/v2_mapping.json",
+      "why": "Bảng dịch v2 → v3 (DATA của bộ dịch trên): phải nêu giá trị v2 để dịch."
     },
     { "glob": "docs/**", "why": "Tài liệu: lịch sử + bản đồ nguồn ETL phải giữ tên v2 để tra lại." },
     { "glob": "**/node_modules/**", "why": "phụ thuộc bên thứ ba" },
