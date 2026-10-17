@@ -4,49 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>RAI Cowork</title>
-    <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
-    <main id="app">
-      <header>
-        <h1>RAI Cowork</h1>
-        <p id="auth-status" data-testid="auth-status">Đang kiểm tra phiên đăng nhập…</p>
-        <button id="sign-out" type="button" data-testid="sign-out" hidden>Đăng xuất</button>
-        <section id="update-banner" data-testid="update-banner" aria-live="polite" hidden></section>
-      </header>
-
-      <form id="login" data-testid="login">
-        <div class="field" data-web-only>
-          <label for="login-username">Tài khoản</label>
-          <input id="login-username" name="username" type="text" autocomplete="username"
-                 data-testid="login-username" />
-        </div>
-        <div class="field" data-web-only>
-          <label for="login-password">Mật khẩu</label>
-          <input id="login-password" name="password" type="password"
-                 autocomplete="current-password" data-testid="login-password" />
-        </div>
-        <button type="submit" data-testid="login-submit">Đăng nhập</button>
-      </form>
-
-      <section class="panel chat">
-        <h2>Trò chuyện</h2>
-        <div id="feed" data-testid="feed" aria-live="polite"></div>
-        <form id="composer" data-testid="composer" hidden>
-          <label for="chat-input">Câu hỏi</label>
-          <input id="chat-input" name="text" type="text" autocomplete="off"
-                 placeholder="Ví dụ: 1 năm nghỉ phép bao nhiêu ngày?"
-                 data-testid="chat-input" />
-          <button type="submit" data-testid="chat-send">Gửi</button>
-        </form>
-      </section>
-
-      <section class="panel">
-        <h2>Phiếu chờ duyệt</h2>
-        <button type="button" id="inbox-refresh" data-testid="inbox-refresh">Tải lại</button>
-        <div id="inbox"></div>
-      </section>
-    </main>
-    <script type="module" src="/src/main.ts"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

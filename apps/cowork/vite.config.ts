@@ -53,7 +53,12 @@ const proxy = {
 export default defineConfig({
   clearScreen: false,
   plugins: [react(), tailwindcss()],
-  resolve: { alias: { "@": UI_V2_SRC } },
+  // Shared ui-v2 components must use THIS bundle's React (a second copy from
+  // services/ui-v2/node_modules breaks every hook: "reading useState of null").
+  resolve: {
+    alias: { "@": UI_V2_SRC },
+    dedupe: ["react", "react-dom", "lucide-react", "clsx", "tailwind-merge"],
+  },
   server: {
     port: 1420,
     strictPort: true,

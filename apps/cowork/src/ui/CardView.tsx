@@ -1,0 +1,136 @@
+/**
+ * The non-text chat cards on the ui-v2 primitives. `citation` is NOT here — it
+ * folds into the answer bubble (ChatBubble's own citation slot), exactly like
+ * the portal's "Hỏi đáp quy định".
+ */
+import { CheckCircle2, Clock3, PauseCircle, ShieldAlert, XCircle } from "lucide-react";
+
+import { Badge, Button, Card } from "@/components/ui";
+
+import type { ApprovalCard, ChatCard, ConfirmCard, RunStatusCard } from "../cards";
+import { phaseLabel } from "../runStatus";
+import type { CoworkChat } from "./useCoworkChat";
+import { FormCardView } from "./FormCardView";
+
+const PHASE_TONE: Record<RunStatusCard["phase"], string> = {
+  pending: "bg-status-info-bg text-status-info",
+  running: "bg-status-info-bg text-status-info",
+  awaiting_approval: "bg-status-warn-bg text-status-warn",
+  degraded: "bg-status-warn-bg text-status-warn",
+  succeeded: "bg-status-ok-bg text-status-ok",
+  failed: "bg-status-err-bg text-status-err",
+  cancelled: "bg-card-2 text-muted",
+};
+
+function PhaseIcon({ phase }: { phase: RunStatusCard["phase"] }) {
+  const cls = "h-4 w-4";
+  if (phase === "succeeded") return <CheckCircle2 className={cls} aria-hidden="true" />;
+  if (phase === "failed" || phase === "cancelled") return <XCircle className={cls} aria-hidden="true" />;
+  if (phase === "awaiting_approval" || phase === "degraded") return <PauseCircle className={cls} aria-hidden="true" />;
+  return <Clock3 className={cls} aria-hidden="true" />;
+}
+
+export function RunStatusView({ card }: { card: RunStatusCard }) {
+  const ticket = card.artifacts.map((a) => JSON.stringify(a)).join(" ").match(/SSC-[A-Za-z0-9-]+/)?.[0];
+  return (
+    <Card className="p-4">
+      <div data-testid="card-run_status" data-card="run_status" data-phase={card.phase} className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge className={PHASE_TONE[card.phase]}>
+            <span className="inline-flex items-center gap-1"><PhaseIcon phase={card.phase} />{phaseLabel(card.phase)}</span>
+          </Badge>
+          <span className="text-xs text-muted">Ca làm {card.run_id}</span>
+          {card.steps_total > 0 && (
+            <span className="text-xs text-muted">· bước {Math.min(card.step_index + 1, card.steps_total)}/{card.steps_total}</span>
+          )}
+        </div>
+        <p className="text-sm text-ink">{card.status_text}</p>
+        {card.degraded_reason && <p className="rounded-xl bg-status-warn-bg px-3 py-2 text-sm text-status-warn">{card.degraded_reason}</p>}
+        {ticket && <p className="text-sm text-ink">Mã phiếu: <span className="font-semibold">{ticket}</span></p>}
+      </div>
+    </Card>
+  );
+}
+
+function ConfirmView({ card, chat }: { card: ConfirmCard; chat: CoworkChat }) {
+  return (
+    <div data-testid="card-confirm" data-card="confirm" data-plan-hash={card.plan_hash} className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-base font-semibold text-ink">{card.title}</h3>
+        {card.effects === "write" && <Badge className="bg-status-warn-bg text-status-warn">Có ghi vào hệ thống</Badge>}
+      </div>
+      <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-sm">
+        {card.rows.map((row) => (
+          <div key={row.label} className="contents">
+            <dt className="text-muted">{row.label}</dt>
+            <dd className="font-medium text-ink">{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="flex gap-2">
+        <Button data-testid="confirm-submit" disabled={chat.busy} onClick={() => chat.confirm(card, "approve")}>{card.confirm_label}</Button>
+        <Button variant="ghost" data-testid="confirm-cancel" disabled={chat.busy} onClick={() => chat.confirm(card, "cancel")}>{card.cancel_label}</Button>
+      </div>
+    </div>
+  );
+}
+
+function ApprovalView({ card, onReview }: { card: ApprovalCard; onReview: (id: string) => void }) {
+  return (
+    <div data-testid="card-approval" data-card="approval" data-state={card.state} className="flex flex-wrap items-center gap-2 text-sm">
+      <Badge className="bg-status-warn-bg text-status-warn">Chờ duyệt</Badge>
+      <span className="text-ink">Người duyệt: <span className="font-semibold">{card.approver_display ?? card.approver_role}</span></span>
+      <Button variant="ghost" className="px-3 py-1 text-xs" data-testid={`review-${card.approval_id}`} onClick={() => onReview(card.approval_id)}>Mở phiếu duyệt</Button>
+    </div>
+  );
+}
+
+/** One card inside (or under) an answer. Returns null for kinds the bubble owns. */
+export function CardView({ card, chat, onReview }: {
+  card: ChatCard;
+  chat: CoworkChat;
+  onReview: (approvalId: string) => void;
+}) {
+  switch (card.card) {
+    case "clarify":
+      // Same look as the portal's clarify box; the options here are intents.
+      return (
+        <div data-testid="card-clarify" data-card="clarify" className="mt-3 rounded-xl bg-status-info-bg/50 p-3">
+          <p className="text-xs font-semibold text-ink">{card.question}</p>
+          <div className="mt-2 flex flex-col items-start gap-2" role="group" aria-label="Chọn việc anh chị muốn làm">
+            {card.options.map((o) => (
+              <Button key={o.label} variant="ghost" className="justify-start text-left" disabled={chat.busy}
+                data-testid={`chip-${o.label}`} onClick={() => chat.pickChip(o.label, o.title)}>
+                {o.title}
+              </Button>
+            ))}
+          </div>
+        </div>
+      );
+    case "next_steps":
+      return (
+        <div data-testid="card-next_steps" data-card="next_steps" className="flex flex-wrap gap-2">
+          {card.options.map((o) => (
+            <Button key={o.id} variant="ghost" className="rounded-full px-3 py-1.5 text-xs"
+              data-testid={`chip-${o.id}`} disabled={chat.busy} onClick={() => chat.pickChip(o.id, o.label)}>
+              {o.label}
+            </Button>
+          ))}
+        </div>
+      );
+    case "form":
+      return <Card className="p-4"><FormCardView card={card} disabled={chat.busy} onSubmit={chat.submitForm} /></Card>;
+    case "confirm":
+      return <Card className="p-4"><ConfirmView card={card} chat={chat} /></Card>;
+    case "approval":
+      return <ApprovalView card={card} onReview={onReview} />;
+    case "held":
+      return (
+        <p data-testid="card-held" data-card="held" className="flex items-start gap-2 rounded-xl bg-card-2 px-3 py-2 text-sm text-muted">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{card.text}
+        </p>
+      );
+    default:
+      return null;
+  }
+}

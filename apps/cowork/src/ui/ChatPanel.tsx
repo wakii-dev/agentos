@@ -1,0 +1,97 @@
+/**
+ * The chat column — same anatomy as the portal's "Hỏi đáp quy định": Tím's
+ * greeting, ui-v2 ChatBubble per turn (citations folded in), cards under the
+ * answer, composer at the bottom.
+ */
+import { useEffect, useRef, useState } from "react";
+import { Send } from "lucide-react";
+
+import { Button, ErrorNote } from "@/components/ui";
+import { ChatBubble } from "@/components/kb/ChatBubble";
+import { TimGreeting } from "@/components/kb/TimGreeting";
+import type { KbCitation } from "@/lib/kbTypes";
+
+import type { ChatCard, CitationCard } from "../cards";
+import { CardView, RunStatusView } from "./CardView";
+import type { CoworkChat } from "./useCoworkChat";
+
+/** A Cowork `citation` card in the shape the portal's CitationList renders. */
+function toKbCitation(card: CitationCard): KbCitation {
+  return {
+    chunk_id: null, document_id: 0, doc_code: null, title: card.title,
+    section_path: card.section ?? "", page_from: null, effective_from: null, snippet: "",
+  };
+}
+
+function Composer({ chat }: { chat: CoworkChat }) {
+  const [text, setText] = useState("");
+  const submit = () => {
+    if (!text.trim() || chat.busy) return;
+    chat.ask(text);
+    setText("");
+  };
+  return (
+    <form data-testid="composer" className="rounded-2xl border border-line bg-card p-4"
+      onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <label htmlFor="chat-input" className="text-sm font-medium text-ink">Câu hỏi hoặc việc cần làm</label>
+      <textarea id="chat-input" data-testid="chat-input" rows={2} value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }}
+        placeholder="Ví dụ: 1 năm nghỉ phép bao nhiêu ngày? · log giúp nghỉ phép thứ 3 tuần sau"
+        className="mt-1.5 w-full resize-y rounded-xl border border-line bg-card-2 px-3 py-2 text-sm leading-6 text-ink placeholder:text-muted focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent" />
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <p className="text-xs text-muted">Enter để gửi · Shift+Enter xuống dòng</p>
+        <Button type="submit" data-testid="chat-send" disabled={chat.busy || !text.trim()}>
+          <Send className="h-4 w-4" aria-hidden="true" />Gửi
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function ChatPanel({ chat, onReview }: { chat: CoworkChat; onReview: (approvalId: string) => void }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
+  }, [chat.turns, chat.runs]);
+
+  const runs = Object.values(chat.runs);
+  return (
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
+      <div ref={scroller} data-testid="feed" aria-live="polite"
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
+        {chat.turns.length === 0 && <TimGreeting onPick={(q) => chat.ask(q)} disabled={chat.busy} />}
+        {chat.turns.map((turn) => {
+          if (turn.role === "notice") {
+            return turn.tone === "error"
+              ? <div key={turn.id} data-testid="chat-error"><ErrorNote message={turn.text} /></div>
+              : <p key={turn.id} className="rounded-xl bg-status-info-bg px-4 py-2 text-sm text-status-info">{turn.text}</p>;
+          }
+          if (turn.role === "user") {
+            return <div key={turn.id} data-testid="chat-user"><ChatBubble role="user" text={turn.text} /></div>;
+          }
+          const citations = turn.cards.filter((c): c is CitationCard => c.card === "citation");
+          const others = turn.cards.filter((c: ChatCard) => c.card !== "citation");
+          if (!turn.text && !turn.streaming && others.length === 0 && citations.length === 0) return null;
+          return (
+            <div key={turn.id} className="flex flex-col gap-3">
+              {(turn.text || turn.streaming || citations.length > 0) && (
+                <div {...(citations.length > 0 ? { "data-testid": "card-citation" } : {})}>
+                  <div data-testid="assistant-text">
+                    <ChatBubble role="assistant" text={turn.text} streaming={turn.streaming}
+                      citations={citations.map(toKbCitation)} citationsOpenable={false} />
+                  </div>
+                </div>
+              )}
+              {others.map((card, i) => (
+                <CardView key={`${turn.id}-${i}`} card={card} chat={chat} onReview={onReview} />
+              ))}
+            </div>
+          );
+        })}
+        {runs.map((run) => <RunStatusView key={run.run_id} card={run} />)}
+      </div>
+      <Composer chat={chat} />
+    </section>
+  );
+}

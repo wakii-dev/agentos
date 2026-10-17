@@ -36,12 +36,14 @@ export interface ChatBubbleProps {
   feedback?: number | null;
   onPickScope?: (scope: KbScopeOption) => void;
   onPickSection?: (option: KbClarifyOption) => void;
+  /** false where the source cannot be opened from this surface (RAI Cowork). */
+  citationsOpenable?: boolean;
 }
 
 export function ChatBubble({
   role, text, streaming, toolNote, progress, verdict, citations, scope, scopeOptions,
   standaloneQuestion, clarifyOptions, contact, messageId, feedback,
-  onPickScope, onPickSection,
+  onPickScope, onPickSection, citationsOpenable = true,
 }: ChatBubbleProps) {
   const isUser = role === "user";
   const badge = verdictLabel(verdict);
@@ -120,7 +122,7 @@ export function ChatBubble({
         />
       )}
 
-      <CitationList citations={citations ?? []} />
+      <CitationList citations={citations ?? []} openable={citationsOpenable} />
 
       {messageId && !streaming && <FeedbackButtons messageId={messageId} value={feedback ?? null} />}
     </div>

@@ -10,7 +10,7 @@
  * raw value stays on `data-phase` so the e2e lane asserts the server's value,
  * not a translation.
  */
-import { type RunStatusCard, type RunPhase, renderCard } from "./cards";
+import type { RunPhase } from "./cards";
 
 /** Phases after which no further event is expected. */
 export const TERMINAL_PHASES: readonly RunPhase[] = [
@@ -48,45 +48,4 @@ export function phaseLabel(phase: RunPhase): string {
     case "cancelled":
       return "Đã huỷ";
   }
-}
-
-/** Keeps one node per run and rewrites it as the run moves. */
-export interface RunTracker {
-  /** Draws or updates the card for `card.run_id`. */
-  update(card: RunStatusCard): void;
-  /** The last phase seen for a run, or `null`. */
-  phaseOf(runId: string): RunPhase | null;
-}
-
-export function createRunTracker(mount: HTMLElement): RunTracker {
-  const nodes = new Map<string, HTMLElement>();
-  const phases = new Map<string, RunPhase>();
-
-  return {
-    update(card) {
-      // Rendered through `renderCard` so the run card looks and validates the
-      // same whether it arrived in a chat turn or on a re-subscribe.
-      const fresh = renderCard(card, {
-        onChip: () => undefined,
-        onFormSubmit: () => undefined,
-        onConfirm: () => undefined,
-        onReview: () => undefined,
-      });
-      if (!fresh) return;
-      const heading = document.createElement("p");
-      heading.className = "phase";
-      heading.textContent = phaseLabel(card.phase);
-      fresh.prepend(heading);
-
-      const existing = nodes.get(card.run_id);
-      if (existing) existing.replaceWith(fresh);
-      else mount.append(fresh);
-      nodes.set(card.run_id, fresh);
-      phases.set(card.run_id, card.phase);
-    },
-
-    phaseOf(runId) {
-      return phases.get(runId) ?? null;
-    },
-  };
 }

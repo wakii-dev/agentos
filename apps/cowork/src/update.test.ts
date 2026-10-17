@@ -6,9 +6,9 @@
  * minutes with "nothing new" is a banner people learn to ignore, which is how a
  * real update gets missed.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { createUpdateBanner, describeUpdate } from "./update";
+import { describeUpdate } from "./update";
 import type { UpdateStatus } from "./ipc";
 
 function status(patch: Partial<UpdateStatus> = {}): UpdateStatus {
@@ -68,100 +68,5 @@ describe("describeUpdate", () => {
     expect(copy.visible).toBe(true);
     expect(copy.message).not.toContain("null");
     expect(copy.message).not.toContain("undefined");
-  });
-});
-
-describe("createUpdateBanner", () => {
-  let mount: HTMLElement;
-
-  beforeEach(() => {
-    document.body.replaceChildren();
-    mount = document.createElement("section");
-    document.body.append(mount);
-  });
-
-  function banner(install = vi.fn(), relaunch = vi.fn()) {
-    return {
-      view: createUpdateBanner({ mount, install, relaunch }),
-      install,
-      relaunch,
-    };
-  }
-
-  it("hides itself when there is nothing to say", () => {
-    const { view } = banner(vi.fn(), vi.fn());
-    view.render(status({ stage: "idle" }));
-    expect(mount.hidden).toBe(true);
-    expect(mount.querySelector("[data-testid=update-message]")).toBeNull();
-  });
-
-  it("renders the offer and calls install once", () => {
-    const install = vi.fn<() => Promise<string>>().mockResolvedValue("0.2.0");
-    const { view } = banner(install, vi.fn());
-    view.render(status({ stage: "available", available_version: "0.2.0" }));
-
-    expect(mount.hidden).toBe(false);
-    expect(mount.dataset.stage).toBe("available");
-    const button = mount.querySelector<HTMLButtonElement>("[data-testid=update-install]");
-    expect(button).not.toBeNull();
-    button?.click();
-    button?.click();
-    // Disabled on the first click: a second download, or a second restart
-    // request, is never what the user meant.
-    expect(install).toHaveBeenCalledTimes(1);
-    expect(button?.disabled).toBe(true);
-  });
-
-  it("re-enables the button and names the failure when install rejects", async () => {
-    const install = vi.fn<() => Promise<string>>().mockRejectedValue("updater_install_failed:signature");
-    const { view } = banner(install, vi.fn());
-    view.render(status({ stage: "available", available_version: "0.2.0" }));
-    const button = mount.querySelector<HTMLButtonElement>("[data-testid=update-install]");
-    button?.click();
-    await vi.waitFor(() => {
-      expect(mount.querySelector("[data-testid=update-error]")?.textContent).toContain(
-        "updater_install_failed:signature",
-      );
-    });
-    expect(button?.disabled).toBe(false);
-  });
-
-  it("relaunches only from the ready state", () => {
-    const relaunch = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
-    const { view } = banner(vi.fn(), relaunch);
-
-    view.render(status({ stage: "available", available_version: "0.2.0" }));
-    expect(mount.querySelector("[data-testid=update-relaunch]")).toBeNull();
-
-    view.render(status({ stage: "ready", available_version: "0.2.0" }));
-    mount.querySelector<HTMLButtonElement>("[data-testid=update-relaunch]")?.click();
-    expect(relaunch).toHaveBeenCalledTimes(1);
-  });
-
-  it("writes feed-supplied notes as text, never as markup", () => {
-    // The note comes from a remote file. The host bounds and strips it; this is
-    // the second half of that posture.
-    const { view } = banner(vi.fn(), vi.fn());
-    view.render(
-      status({
-        stage: "available",
-        available_version: "0.2.0",
-        notes: "<img src=x onerror=\"globalThis.__pwned=1\">",
-      }),
-    );
-    const notes = mount.querySelector<HTMLElement>("[data-testid=update-notes]");
-    expect(notes?.textContent).toContain("<img");
-    expect(notes?.querySelector("img")).toBeNull();
-    expect((globalThis as Record<string, unknown>).__pwned).toBeUndefined();
-  });
-
-  it("clears a withdrawn offer when a later check finds nothing", () => {
-    // Otherwise the banner would keep advertising a version that is gone.
-    const { view } = banner(vi.fn(), vi.fn());
-    view.render(status({ stage: "available", available_version: "0.2.0" }));
-    expect(mount.hidden).toBe(false);
-    view.render(status({ stage: "idle", available_version: null }));
-    expect(mount.hidden).toBe(true);
-    expect(mount.querySelector("[data-testid=update-install]")).toBeNull();
   });
 });
