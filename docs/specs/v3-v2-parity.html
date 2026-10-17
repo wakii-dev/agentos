@@ -198,5 +198,6 @@
 <li>Lỗi: workflow id trùng template v3 đã publish (bất biến); Sửa: importer publish bản vá tiếp theo.</li>
 <li>Lỗi: ETL không mang tri thức dẫn xuất (phạm vi áp dụng, fact, entity, intent example…) ⇒ KB không hỏi được phạm vi; Sửa: <code>plan_knowledge_derived.py</code> (11 bảng, 13.185 dòng, reconcile ok, chạy lại = 0 ghi) ⇒ làn KB E2E 14/15.</li>
 <li>Lỗi biên FE↔BE: backend phát <code>kind="worker"</code> cho điểm nghẽn, FE dán nhãn <code>"agent"</code> ⇒ hiện mã thô; sửa phía FE.</li>
+<li>Full backend: <code>pytest services</code> (10.445 test) — đỏ hàng loạt khi chạy <code>-n 6</code> là do container PG test bị giới hạn 1 GB (backend bị kill); nâng 4 GB, chạy tuần tự 42 file còn đỏ rồi so với worktree tại <code>35e4362</code>: <b>0 đỏ mới</b>, 8 đỏ cũ đã hết (423 → 415, thuộc TD-0456).</li>
 <li>Lỗi hạ tầng: tính embedding trong pod làm node kind khởi động lại (thiếu RAM) ⇒ chạy re-embed từ máy (MPS).</li></ul></section>
 </div></body></html>

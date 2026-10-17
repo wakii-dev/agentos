@@ -147,7 +147,8 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
-| 2026-10-17 | Big-bang P-7/P-8: 17 màn hình v2 trên ui-v2, `/admin/users` 503→200, tri thức KB dẫn xuất, E2E toàn bộ | xem commit này |
+| 2026-10-17 | Full backend test so baseline: 0 đỏ mới, 8 đỏ cũ hết | xem commit này |
+| 2026-10-17 | Big-bang P-7/P-8: 17 màn hình v2 trên ui-v2, `/admin/users` 503→200, tri thức KB dẫn xuất, E2E toàn bộ | `63f4deb` |
 | 2026-10-17 | Big-bang P-2…P-6: bộ dịch v2 → pack, KB thật, recording, parity 3/3 PASS | `5765ab6` |
 | 2026-10-17 | Spec `v3-v2-parity` (big-bang, bỏ v2) — B duyệt | `127970c` |
 | 2026-10-17 | Lấy snapshot dữ liệu v2 từ CI về local + ETL rehearsal (dừng ở 4 agent hệ thống — chờ quyết định) | `8358ae4` |
