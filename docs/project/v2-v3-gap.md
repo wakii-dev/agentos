@@ -69,6 +69,14 @@
 | Cấu hình cluster CI/prod của v3 (`env.ci`, ExternalSecrets) | ⬜ |
 | User Keycloak thật (v3 realm hiện chỉ có user mẫu clone từ v2) | ⬜ (OQ-41) |
 
+## 3b. Dữ liệu thật trên CI (lấy về 2026-10-17)
+
+- Snapshot chỉ-đọc DB v2 CI (`fke-ci-finops-agent`, ns `ho-agentops`, PG 17.6) bằng `pg_dump` — **bỏ dữ liệu** các bảng hội thoại/log chứa câu hỏi người dùng (`kb_message`, `kb_conversation`, `team_chat_messages`, `kb_unanswered`, `kb_gate_log`, `ai_invocations`…). File lưu **ngoài repo**: `~/.agentos/ci-snapshot/` (quyền 600). Dựng lại thành container `agentos-v2-ci` (pgvector pg17, `127.0.0.1:5440`) — 0 lỗi.
+- Quy mô: **74 workflow** (48 active) · **48 agent** · **43 recording** · 59 workflow version · 106 run (41 workflow đã từng chạy, gần nhất 2026-10-16) · KB 279 văn bản / 3.934 chunk / 3.788 FAQ · 3 tenant · 8 phòng ban · 30 lịch chạy.
+- **ETL rehearsal** (`run_etl.py --dry-run`, v2 thật → DB v3 trắng): tenants/domains/org_units/workers/workflows/workflow_versions **reconciled=ok**; **dừng ở `skills`**: 4 agent hệ thống không có loại kỹ năng tương ứng ở v3 — `__governance__` (archetype `governance`), `workflow_runtime`, `workflow_runtime_default`, `enterprise_orchestrator_default` (archetype rỗng). Runbook §2a: đây là **quyết định**, không tự sửa code.
+- Preflight khác sạch: 0 recording mồ côi · không trùng tên KB collection khi gộp `frt`→`ho`.
+- Chưa lấy: object store (file recording, văn bản KB gốc) của CI.
+
 ## 4. Hành vi backend — kết quả chạy toàn bộ test
 
 Số đã chứng minh: **92 test đỏ sẵn trên HEAD `35e4362`** (TD-0456, kiểm bằng worktree ở 3 lát độc lập), trong đó đã sửa 8 (TD-0467) ⇒ còn ~84. Đây chính là phần hành vi v2 gãy trên v3, chưa phân nhóm theo tính năng.

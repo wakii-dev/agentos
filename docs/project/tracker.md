@@ -146,7 +146,8 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
-| 2026-10-17 | Báo cáo gap v2 → v3 (`v2-v3-gap.md`) | xem commit này |
+| 2026-10-17 | Lấy snapshot dữ liệu v2 từ CI về local + ETL rehearsal (dừng ở 4 agent hệ thống — chờ quyết định) | xem commit này |
+| 2026-10-17 | Báo cáo gap v2 → v3 (`v2-v3-gap.md`) | `f651a3e` |
 | 2026-10-17 | Cowork 0.1.8 — hết popup keychain liên tục (cache refresh token + ký chứng chỉ cố định) | `837fd2d` |
 | 2026-10-17 | Bảng theo dõi có bản HTML (`tracker.html`, sinh từ .md) | `759b4ca` |
 | 2026-10-17 | Sơ đồ kiến trúc v3 tô màu theo trạng thái (`architecture-status.html`) | `73e8ed6` |
