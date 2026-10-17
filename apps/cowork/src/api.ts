@@ -251,6 +251,11 @@ export function webAuthenticated(): boolean {
   return webBearer !== null;
 }
 
+/** Forgets the web bearer (the desktop host holds its own, see `authSignOut`). */
+export function webSignOut(): void {
+  webBearer = null;
+}
+
 function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
   if (!webBearer) throw new ApiError(401, "Chưa đăng nhập.");
   return { Authorization: `Bearer ${webBearer}`, ...extra };

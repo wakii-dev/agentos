@@ -52,3 +52,26 @@ function dnsHost(raw: string): string {
 export function describeSession(authenticated: boolean, username: string | null): string {
   return authenticated ? `Đã đăng nhập: ${username ?? "?"}` : "Chưa đăng nhập.";
 }
+
+/**
+ * Human copy for a failed approval decision.
+ *
+ * The host reports `status_<code>:<reason phrase>` (never a response body), so
+ * the status is all there is to branch on. A 403 has exactly two causes on this
+ * endpoint and both are fixed the same way — by the right person deciding:
+ * the account lacks `approvals.decide`, or it STARTED the request
+ * (separation of duties, TD-0465).
+ */
+export function describeDecisionError(error: unknown): string {
+  const raw = String(error);
+  if (raw.includes("status_403")) {
+    return "Tài khoản đang đăng nhập không duyệt được phiếu này: người tạo đơn không tự duyệt đơn của mình, và cần vai trò người duyệt. Anh chị đăng xuất rồi đăng nhập bằng tài khoản quản lý giúp em.";
+  }
+  if (raw.includes("status_404")) {
+    return "Không còn thấy phiếu này — có thể đã được người khác xử lý. Anh chị tải lại danh sách giúp em.";
+  }
+  if (raw.includes("not_authenticated") || raw.includes("status_401")) {
+    return "Phiên đăng nhập đã hết. Anh chị đăng nhập lại rồi duyệt giúp em.";
+  }
+  return `Chưa ghi được quyết định (${raw}). Anh chị thử lại giúp em.`;
+}

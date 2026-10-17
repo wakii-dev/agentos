@@ -4,7 +4,21 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { describeAuthError, describeSession } from "./session";
+import { describeAuthError, describeDecisionError, describeSession } from "./session";
+
+describe("describeDecisionError", () => {
+  it("tells the requester why a 403 happened and how to fix it", () => {
+    const message = describeDecisionError("status_403:Forbidden");
+    expect(message).toMatch(/không tự duyệt/);
+    expect(message).toMatch(/đăng nhập bằng tài khoản quản lý/);
+    // The raw host code is not what a person should read.
+    expect(message).not.toContain("status_403");
+  });
+
+  it("points to a reload when the row is gone", () => {
+    expect(describeDecisionError("status_404:Not Found")).toMatch(/tải lại/);
+  });
+});
 
 describe("describeAuthError", () => {
   it("sends an expired session back to login with a reason", () => {

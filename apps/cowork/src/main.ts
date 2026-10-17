@@ -20,12 +20,13 @@
  * (`cowork://auth`, so an expired session states itself instead of the UI going
  * quiet), and a new signed build (`cowork://update`).
  */
-import { activeTransport, devLogin, webAuthenticated } from "./api";
+import { activeTransport, devLogin, webAuthenticated, webSignOut } from "./api";
 import { createChatScreen } from "./chat";
-import { createInbox, toApprovalRow } from "./inbox";
+import { createInbox, describeRow, toApprovalRow } from "./inbox";
 import {
   type AuthStatus,
   authLogin,
+  authSignOut,
   authStatus,
   decisionFromHostWindow,
   isDesktopHost,
@@ -37,7 +38,7 @@ import {
   updateStatus,
 } from "./ipc";
 import { createUpdateBanner } from "./update";
-import { describeAuthError, describeSession } from "./session";
+import { describeAuthError, describeDecisionError, describeSession } from "./session";
 
 function need<T extends HTMLElement>(selector: string): T {
   const node = document.querySelector<T>(selector);
@@ -71,7 +72,7 @@ async function mountDecisionView(root: HTMLElement): Promise<void> {
       detail.textContent = "Không đọc được phiếu này.";
       return;
     }
-    detail.textContent = `${row.approval_id} · ca làm ${row.run_id} · bước ${row.step_id}`;
+    detail.textContent = describeRow(row);
     actions.replaceChildren();
 
     const decide = (decision: "approved" | "rejected", label: string, testid: string): void => {
@@ -85,7 +86,7 @@ async function mountDecisionView(root: HTMLElement): Promise<void> {
           .then(() => getCurrentWindow().close())
           .catch((error: unknown) => {
             element.disabled = false;
-            status.textContent = `Không ghi được quyết định: ${String(error)}`;
+            status.textContent = describeDecisionError(error);
           });
       });
       actions.append(element);
@@ -104,6 +105,7 @@ async function mountMainView(root: HTMLElement): Promise<void> {
   const loginForm = need<HTMLFormElement>("#login");
   const composer = need<HTMLFormElement>("#composer");
   const input = need<HTMLInputElement>("#chat-input");
+  const signOut = need<HTMLButtonElement>("#sign-out");
 
   const inbox = createInbox({
     mount: inboxMount,
@@ -127,6 +129,8 @@ async function mountMainView(root: HTMLElement): Promise<void> {
     authLine.textContent = describeSession(status.authenticated, status.username);
     loginForm.hidden = status.authenticated;
     composer.hidden = !status.authenticated;
+    // Without it there is no way to switch from the requester to the manager.
+    signOut.hidden = !status.authenticated;
     root.dataset.authenticated = String(status.authenticated);
   };
 
@@ -207,6 +211,24 @@ async function mountMainView(root: HTMLElement): Promise<void> {
         });
     });
   }
+
+  signOut.addEventListener("click", () => {
+    const done = (status: AuthStatus): void => {
+      showStatus(status);
+      feed.replaceChildren();
+      inboxMount.replaceChildren();
+    };
+    if (isDesktopHost()) {
+      void authSignOut()
+        .then(done)
+        .catch((error: unknown) => {
+          authLine.textContent = describeAuthError(error);
+        });
+    } else {
+      webSignOut();
+      done({ authenticated: false, username: null, expires_in_s: null, flow: "none" });
+    }
+  });
 
   composer.addEventListener("submit", (event) => {
     event.preventDefault();

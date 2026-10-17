@@ -271,7 +271,12 @@ pub fn authorize_url(
         .append_pair("redirect_uri", redirect_uri)
         .append_pair("state", state)
         .append_pair("code_challenge", &pkce.challenge)
-        .append_pair("code_challenge_method", "S256");
+        .append_pair("code_challenge_method", "S256")
+        // Always show the login form, even when the browser still holds a
+        // Keycloak SSO cookie: "Đăng xuất" in the app forgets the host's tokens,
+        // and without this the next sign-in would silently come back as the SAME
+        // person — no way to switch from the requester to the manager.
+        .append_pair("prompt", "login");
     Ok(url)
 }
 
@@ -690,6 +695,9 @@ mod tests {
         assert_eq!(pairs["code_challenge"], pkce.challenge);
         assert_eq!(pairs["state"], "state-123");
         assert_eq!(pairs["redirect_uri"], "http://127.0.0.1:5531/callback");
+        // Sign out → sign in must be able to switch people (requester → manager)
+        // even though the browser keeps a Keycloak SSO cookie.
+        assert_eq!(pairs["prompt"], "login");
         // The verifier must never travel to the authorization endpoint.
         assert!(!url.as_str().contains(pkce.verifier.expose()));
     }
