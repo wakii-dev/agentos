@@ -270,6 +270,11 @@ say "Provision the rai-cowork PKCE client in realm '$KC_REALM'"
 python3 "$REPO_ROOT/infra/keycloak/provision-rai-cowork.py" \
   --apply --context "$KCTX" --namespace "$INFRA_NS" --realm "$KC_REALM"
 
+# 7e. agentos-admin service account (spec v3-v2-parity P-7): realm import leaves the
+# client with a random secret and no realm-management roles ⇒ /admin/users 503. Aligns
+# the secret with the API's Secret and grants the roles. Needs the agentos-api Secret,
+# so on a FIRST install it runs after the apps (step 10c); on re-runs it is a no-op.
+
 # 8. Build images
 say "Build docker images (agentos-<svc>:dev)"
 for svc in $APP_SERVICES; do
@@ -316,6 +321,11 @@ for svc in $APP_SERVICES; do
   hlm upgrade --install "agentos-$svc" "$REPO_ROOT/infra/helm/agentos-$svc" \
     -n "$APP_NS" ${EXTRA[@]:+"${EXTRA[@]}"} --wait --timeout 6m
 done
+
+# 10c. agentos-admin service account (see 7e)
+say "Provision the agentos-admin service account in realm '$KC_REALM'"
+python3 "$REPO_ROOT/infra/keycloak/provision-admin-client.py" --apply \
+  --context "$KCTX" --namespace "$INFRA_NS" --realm "$KC_REALM"
 
 # 10b. RAI Cowork update feed — read-only front door to MinIO bucket
 # cowork-releases/updates (infra/k8s/local/cowork-updates.yaml). The bucket itself is

@@ -274,6 +274,165 @@ MINIMAL_DDL: tuple[str, ...] = (
         CHECK ((status = ANY (ARRAY['candidate'::text, 'published'::text, 'rejected'::text, 'retracted'::text, 'archived'::text])))
     )
     """,
+    # Derived knowledge (plan_knowledge_derived) — shape read off the real v2 catalogue
+    # 2026-10-17; FKs omitted (this is only a source shape for rehearsals and tests).
+    """
+    CREATE TABLE IF NOT EXISTS kb_scope (
+        id bigint NOT NULL,
+        tenant_id text,
+        business_unit text,
+        label text NOT NULL,
+        aliases text[] NOT NULL,
+        source_department_codes text[] NOT NULL,
+        status text NOT NULL,
+        created_at timestamp with time zone NOT NULL,
+        updated_at timestamp with time zone NOT NULL,
+        parent_id bigint,
+        PRIMARY KEY (id)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS kb_entity_type (
+        type text NOT NULL,
+        label text NOT NULL,
+        status text NOT NULL,
+        created_at timestamp with time zone NOT NULL,
+        PRIMARY KEY (type)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS kb_attribute_registry (
+        key text NOT NULL,
+        label text NOT NULL,
+        value_type text NOT NULL,
+        unit_hint text NOT NULL,
+        status text NOT NULL,
+        created_at timestamp with time zone NOT NULL,
+        PRIMARY KEY (key)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS kb_entity (
+        id bigint NOT NULL,
+        tenant_id text NOT NULL,
+        type text NOT NULL,
+        canonical_name text NOT NULL,
+        aliases text[] NOT NULL,
+        aliases_folded text[] NOT NULL,
+        status text NOT NULL,
+        created_at timestamp with time zone NOT NULL,
+        updated_at timestamp with time zone NOT NULL,
+        PRIMARY KEY (id)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS kb_applicability (
+        subject_kind text NOT NULL,
+        subject_id bigint NOT NULL,
+        scope_id bigint NOT NULL,
+        tenant_id text NOT NULL,
+        PRIMARY KEY (subject_kind, subject_id, scope_id)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS kb_fact (
+        id bigint NOT NULL,
+        tenant_id text NOT NULL,
+        attribute text NOT NULL,
+        value text NOT NULL,
+        unit text,
+        value_type text NOT NULL,
+        section_id bigint,
+        evidence_span text NOT NULL,
+        status text NOT NULL,
+        published_by text,
+        published_at timestamp with time zone,
+        reject_reason text,
+        created_at timestamp with time zone NOT NULL,
+        updated_at timestamp with time zone NOT NULL,
+        subject_entity_id bigint,
+        attribute_key text,
+        PRIMARY KEY (id)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS kb_relation (
+        id bigint NOT NULL,
+        tenant_id text NOT NULL,
+        subject_entity_id bigint NOT NULL,
+        predicate text NOT NULL,
+        object_entity_id bigint,
+        object_literal text,
+        object_unit text,
+        object_type text,
+        source_document_id bigint,
+        section_id bigint,
+        evidence_span text NOT NULL,
+        status text NOT NULL,
+        created_at timestamp with time zone NOT NULL,
+        updated_at timestamp with time zone NOT NULL,
+        PRIMARY KEY (id)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS kb_conflict (
+        id bigint NOT NULL,
+        tenant_id text NOT NULL,
+        scope_id bigint,
+        attribute text NOT NULL,
+        subject_a text NOT NULL,
+        subject_b text NOT NULL,
+        status text NOT NULL,
+        resolved_by text,
+        resolved_at timestamp with time zone,
+        created_at timestamp with time zone NOT NULL,
+        kind text NOT NULL,
+        detail text NOT NULL,
+        PRIMARY KEY (id)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS kb_faq_revision (
+        id bigint NOT NULL,
+        faq_id bigint NOT NULL,
+        tenant_id text NOT NULL,
+        revision integer NOT NULL,
+        question text NOT NULL,
+        answer text NOT NULL,
+        answer_spans jsonb NOT NULL,
+        paraphrases jsonb NOT NULL,
+        origin text NOT NULL,
+        status text NOT NULL,
+        effective_from date,
+        effective_to date,
+        edited_by text NOT NULL,
+        note text NOT NULL,
+        created_at timestamp with time zone NOT NULL,
+        PRIMARY KEY (id)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS kb_faq_feedback (
+        id bigint NOT NULL,
+        faq_id bigint NOT NULL,
+        tenant_id text NOT NULL,
+        helpful boolean NOT NULL,
+        message_id text,
+        created_at timestamp with time zone NOT NULL,
+        PRIMARY KEY (id)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS kb_intent_example (
+        id bigint NOT NULL,
+        tenant_id text NOT NULL,
+        intent text NOT NULL,
+        text text NOT NULL,
+        origin text NOT NULL,
+        created_at timestamp with time zone NOT NULL,
+        PRIMARY KEY (id)
+    )
+    """,
     """
     CREATE TABLE IF NOT EXISTS runs (
         run_id TEXT NOT NULL,

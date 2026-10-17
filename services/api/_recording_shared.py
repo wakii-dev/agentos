@@ -114,6 +114,16 @@ def ensure_skill_row(store, cursor, *, skill_id: str, tenant_id: str,
     supplies, so it must materialise that parent or every INSERT fails the FK. Columns
     without a DDL default (``tenant_id``, ``skill_type``, ``name``) are supplied; the
     rest take their defaults (``status='draft'``, ``visibility='personal'``).
+
+    TENANT GUARD — ``skills.id`` is a GLOBAL primary key while ``tenant_id`` is a
+    separate NOT NULL column, and the id here is CALLER-supplied. So
+    ``ON CONFLICT (id) DO NOTHING`` is silent on the one case that matters: the id
+    already exists under a DIFFERENT tenant. The recording would then FK-attach to
+    another tenant's skill (its own row keeps its own ``tenant_id``, so nothing looks
+    wrong locally) — a cross-tenant parent, created silently. Fail loud instead
+    (409, rules.md §0 invariant 4), mirroring ``ensure_reused_session_alive`` above:
+    the caller's tenant is verified against the row that actually exists, whether we
+    just inserted it or found it.
     """
     store._exec(
         cursor,
@@ -121,3 +131,18 @@ def ensure_skill_row(store, cursor, *, skill_id: str, tenant_id: str,
         "VALUES (%s, %s, %s, %s) ON CONFLICT (id) DO NOTHING",
         (skill_id, tenant_id, skill_type, name or skill_id.replace("_", " ").title()),
     )
+    row = store._fetchone(
+        cursor, "SELECT tenant_id FROM skills WHERE id = %s", (skill_id,))
+    owner = (dict(row).get("tenant_id") if row else None) or ""
+    if owner != tenant_id:
+        raise HTTPException(
+            409,
+            {
+                "error": "SKILL_TENANT_MISMATCH",
+                "message": (
+                    f"Kỹ năng '{skill_id}' đã thuộc một đơn vị khác, không thể gắn "
+                    f"bản ghi của đơn vị này vào đó. Hãy dùng một mã kỹ năng khác "
+                    f"hoặc tạo kỹ năng mới rồi ghi lại."
+                ),
+            },
+        )

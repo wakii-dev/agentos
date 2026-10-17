@@ -34,7 +34,7 @@
 
 | Ưu tiên | Việc | Trạng thái | Ghi chú |
 |---|---|---|---|
-| 0 | **Big-bang v2 → v3** (spec `v3-v2-parity`, B duyệt 14:33) | 🔄 | ✅ 15 use case → 5 nhân viên số · KB thật · recording · 3/3 ca chạy được PASS giống hệt v2. Còn: P-7 lỗi kế thừa, P-8 17 màn hình, TTOL cần phiên |
+| 0 | **Big-bang v2 → v3** (spec `v3-v2-parity`, B duyệt 14:33) | 🔄 | ✅ 15 use case → 5 nhân viên số · KB thật (gồm tri thức dẫn xuất) · recording · parity 3/3 giống hệt v2 · 17 màn hình v2 trên ui-v2 (E2E 20/20) · `/admin/users` sửa. Còn: TD-0473 (TD-0373), TD-0474 (TTOL cần phiên), TD-0475 (OQ parity), cutover |
 | 1 | Mở MR `feat/v3-golden2-leave-cowork` → `ci` | ⬜ | branch đã push; cần senior review độc lập (sub-agent lỗi khi chạy) |
 | 2 | Hộp "Phiếu chờ duyệt" chỉ hiện cho người có quyền duyệt | ⬜ | hiện người xin vẫn thấy nút Duyệt (bị chặn 403 + lời giải thích) |
 | 3 | TD-0471 — 33 test vitest ui-v2 đỏ sẵn | ⬜ | `apiAuth.test.ts`, `authToken.test.ts` theo hợp đồng auth cũ |
@@ -147,7 +147,8 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
-| 2026-10-17 | Big-bang P-2…P-6: bộ dịch v2 → pack, KB thật, recording, parity 3/3 PASS | xem commit này |
+| 2026-10-17 | Big-bang P-7/P-8: 17 màn hình v2 trên ui-v2, `/admin/users` 503→200, tri thức KB dẫn xuất, E2E toàn bộ | xem commit này |
+| 2026-10-17 | Big-bang P-2…P-6: bộ dịch v2 → pack, KB thật, recording, parity 3/3 PASS | `5765ab6` |
 | 2026-10-17 | Spec `v3-v2-parity` (big-bang, bỏ v2) — B duyệt | `127970c` |
 | 2026-10-17 | Lấy snapshot dữ liệu v2 từ CI về local + ETL rehearsal (dừng ở 4 agent hệ thống — chờ quyết định) | `8358ae4` |
 | 2026-10-17 | Báo cáo gap v2 → v3 (`v2-v3-gap.md`) | `f651a3e` |

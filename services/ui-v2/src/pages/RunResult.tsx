@@ -6,6 +6,7 @@ import { fmtDateTime, fmtBytes } from "@/lib/format";
 import { runStatusLabel } from "@/lib/labels";
 import { TrustReconciliation } from "@/components/trust/TrustReconciliation";
 import { TrustQuestions } from "@/components/trust/TrustQuestions";
+import { AuditTimeline } from "@/components/audit/AuditTimeline";
 
 export function RunResultPage() {
   const { id = "" } = useParams();
@@ -74,6 +75,11 @@ export function RunResultPage() {
           </ul>
         </Card>
       )}
+
+      <Card className="mb-4">
+        <h2 className="mb-3 font-semibold text-ink">Nhật ký</h2>
+        <AuditTimeline runId={id} />
+      </Card>
 
       <div className="mt-4">
         <Link to="/runs" className="text-sm text-accent hover:underline">← Về lịch sử</Link>

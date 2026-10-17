@@ -19,6 +19,11 @@ import { defineConfig, devices } from "@playwright/test";
  */
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:8088";
 const CI = !!process.env.CI;
+// Through the REAL ingress (rules §5.8): `agentos.test` is not in /etc/hosts on a
+// machine bootstrapped without sudo, so pin it to the loopback for Chromium only.
+const INGRESS_PIN = BASE_URL.includes("agentos.test")
+  ? ["--host-resolver-rules=MAP agentos.test 127.0.0.1"]
+  : [];
 
 export default defineConfig({
   testDir: "./e2e",
@@ -40,12 +45,20 @@ export default defineConfig({
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
     video: "off",
+    launchOptions: { args: INGRESS_PIN },
   },
   projects: [
     { name: "kb-auth", testMatch: /auth\.setup\.ts/ },
     {
       name: "kb",
       testMatch: /kb\.spec\.ts/,
+      dependencies: ["kb-auth"],
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      // v2 parity screens (spec v3-v2-parity R-7) — same login states as kb.
+      name: "parity",
+      testMatch: /parity\.spec\.ts/,
       dependencies: ["kb-auth"],
       use: { ...devices["Desktop Chrome"] },
     },

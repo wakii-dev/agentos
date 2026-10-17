@@ -40,7 +40,7 @@ tr.blocked{background:color-mix(in srgb,var(--blocked) 7%,transparent)}
 </tbody></table></div>
 <h2>2. Đang làm / Việc tiếp theo</h2>
 <div class="tw"><table><thead><tr><th>Ưu tiên</th><th>Việc</th><th>Trạng thái</th><th>Ghi chú</th></tr></thead><tbody>
-<tr class="doing"><td>0</td><td><strong>Big-bang v2 → v3</strong> (spec <code>v3-v2-parity</code>, B duyệt 14:33)</td><td>🔄</td><td>✅ 15 use case → 5 nhân viên số · KB thật · recording · 3/3 ca chạy được PASS giống hệt v2. Còn: P-7 lỗi kế thừa, P-8 17 màn hình, TTOL cần phiên</td></tr>
+<tr class="doing"><td>0</td><td><strong>Big-bang v2 → v3</strong> (spec <code>v3-v2-parity</code>, B duyệt 14:33)</td><td>🔄</td><td>✅ 15 use case → 5 nhân viên số · KB thật (gồm tri thức dẫn xuất) · recording · parity 3/3 giống hệt v2 · 17 màn hình v2 trên ui-v2 (E2E 20/20) · <code>/admin/users</code> sửa. Còn: TD-0473 (TD-0373), TD-0474 (TTOL cần phiên), TD-0475 (OQ parity), cutover</td></tr>
 <tr class="todo"><td>1</td><td>Mở MR <code>feat/v3-golden2-leave-cowork</code> → <code>ci</code></td><td>⬜</td><td>branch đã push; cần senior review độc lập (sub-agent lỗi khi chạy)</td></tr>
 <tr class="todo"><td>2</td><td>Hộp &quot;Phiếu chờ duyệt&quot; chỉ hiện cho người có quyền duyệt</td><td>⬜</td><td>hiện người xin vẫn thấy nút Duyệt (bị chặn 403 + lời giải thích)</td></tr>
 <tr class="todo"><td>3</td><td>TD-0471 — 33 test vitest ui-v2 đỏ sẵn</td><td>⬜</td><td><code>apiAuth.test.ts</code>, <code>authToken.test.ts</code> theo hợp đồng auth cũ</td></tr>
@@ -140,7 +140,8 @@ tr.blocked{background:color-mix(in srgb,var(--blocked) 7%,transparent)}
 </tbody></table></div>
 <h2>6. Nhật ký (mới nhất ở trên)</h2>
 <div class="tw"><table><thead><tr><th>Ngày</th><th>Việc</th><th>Commit / bằng chứng</th></tr></thead><tbody>
-<tr class=""><td>2026-10-17</td><td>Big-bang P-2…P-6: bộ dịch v2 → pack, KB thật, recording, parity 3/3 PASS</td><td>xem commit này</td></tr>
+<tr class=""><td>2026-10-17</td><td>Big-bang P-7/P-8: 17 màn hình v2 trên ui-v2, <code>/admin/users</code> 503→200, tri thức KB dẫn xuất, E2E toàn bộ</td><td>xem commit này</td></tr>
+<tr class=""><td>2026-10-17</td><td>Big-bang P-2…P-6: bộ dịch v2 → pack, KB thật, recording, parity 3/3 PASS</td><td><code>5765ab6</code></td></tr>
 <tr class=""><td>2026-10-17</td><td>Spec <code>v3-v2-parity</code> (big-bang, bỏ v2) — B duyệt</td><td><code>127970c</code></td></tr>
 <tr class=""><td>2026-10-17</td><td>Lấy snapshot dữ liệu v2 từ CI về local + ETL rehearsal (dừng ở 4 agent hệ thống — chờ quyết định)</td><td><code>8358ae4</code></td></tr>
 <tr class=""><td>2026-10-17</td><td>Báo cáo gap v2 → v3 (<code>v2-v3-gap.md</code>)</td><td><code>f651a3e</code></td></tr>

@@ -41,11 +41,12 @@ Both are post-ETL steps in ``docs/runbook/etl-v2-to-v3.md``.
 from __future__ import annotations
 
 from services.runtime.etl_v2.plan_knowledge import KNOWLEDGE, RUNS
+from services.runtime.etl_v2.plan_knowledge_derived import KNOWLEDGE_DERIVED
 from services.runtime.etl_v2.plan_workforce import IDENTITY, RECORDINGS, WORKFLOWS
 from services.runtime.etl_v2.spec import DEFAULT_TENANT, TENANT_MERGE, DerivedId, EntitySpec
 
 #: The whole plan, in dependency order (a parent before anything referencing it).
-PLAN: tuple[EntitySpec, ...] = IDENTITY + WORKFLOWS + RECORDINGS + KNOWLEDGE + RUNS
+PLAN: tuple[EntitySpec, ...] = IDENTITY + WORKFLOWS + RECORDINGS + KNOWLEDGE + KNOWLEDGE_DERIVED + RUNS
 
 #: Group → entities, for ``--group`` selection and the report layout.
 GROUPS: tuple[str, ...] = ("identity", "workflows", "recordings", "knowledge", "runs")

@@ -98,6 +98,37 @@ def _validate_skill_type(skill_type: str) -> str:
     return skill_type
 
 
+def _validate_skill_type_matches_capabilities(
+    skill_type: str, capabilities: list[str]) -> None:
+    """Reject a ``skill_type`` that CONTRADICTS what the capabilities derive (TD-0372).
+
+    v3 dropped the ``workers`` skill-type column (OQ-22 / ADR-0058 §6), so this
+    carried surface cannot STORE the requested value: ``_fetch_worker`` derives it
+    from the capability links through the one canonical derivation
+    (``skill_type_for_worker``). A request whose ``skill_type`` disagrees with that
+    derivation was therefore accepted and then read back as a DIFFERENT value —
+    silent-wrong at the boundary (rules.md §0 invariant 4). Fail loud instead.
+
+    A capability set that derives NOTHING ("" — a custom capability outside the
+    prefix table, or no capabilities at all) is still accepted: there is no derived
+    value to contradict, and the request is the only signal the caller has. This
+    keeps the bridge honest without inventing the T-1/T-2 ``job_role_id`` contract
+    that replaces the field (see the TD-0372 ledger row).
+    """
+    derived = skill_type_for_worker(capabilities)
+    if derived and skill_type != derived:
+        raise HTTPException(422, {
+            "error": "SKILL_TYPE_CAPABILITY_MISMATCH",
+            "message": (
+                f"skill_type {skill_type!r} contradicts capabilities "
+                f"{sorted(capabilities)!r}, which derive {derived!r}. v3 has no "
+                f"skill-type column — the value is derived from the capability "
+                f"links on read, so a differing skill_type cannot be persisted. "
+                f"Send {derived!r}, or change the capabilities."
+            ),
+        })
+
+
 def _validate_enum(value: str, valid: frozenset[str], field: str) -> str:
     if value not in valid:
         raise HTTPException(422, {
@@ -250,6 +281,7 @@ async def admin_create_worker(
                                   "message": f"worker {worker_id!r} already exists"})
     name = _validate_name((body.display_name or "").strip())
     skill_type = _validate_skill_type(body.skill_type)
+    _validate_skill_type_matches_capabilities(skill_type, list(body.capabilities))
     owner_role = _validate_owner_role((body.owner_role or "").strip())
     risk_level = _validate_enum(body.risk_level, _VALID_RISK, "risk_level")
     status = _validate_enum(body.status, _VALID_STATUS, "status")
@@ -317,6 +349,11 @@ async def admin_update_worker(
         list(body.capabilities) if body.capabilities is not None
         else existing["capabilities"]
     )
+    # Only an EXPLICIT skill_type can contradict the derivation; an omitted field
+    # carries the already-derived value of the row (TD-0372). Checked against the
+    # RESULTING capability set, so changing both at once is validated as one state.
+    if body.skill_type is not None:
+        _validate_skill_type_matches_capabilities(skill_type, capabilities)
 
     _upsert_worker(
         store, worker_id=worker_id, display_name=name, skill_type=skill_type,

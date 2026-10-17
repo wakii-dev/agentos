@@ -165,8 +165,8 @@
 <tr><td>P-4</td><td>Sinh pack cho toàn bộ use case, B duyệt pack</td><td>P-3</td><td>✅ 74 workflow → <b>15 pack · 5 nhân viên số</b>; 47 bỏ (26 archived · 16 test · 4 trùng · 1 demo); 12 từ chối (template dùng activity không tồn tại cả trên v2, 0 lần chạy). Pack + báo cáo ở <code>~/.agentos/v2-packs/</code> (ngoài repo)</td></tr>
 <tr><td>P-5</td><td>ETL knowledge + artifacts vào v3 local, reconcile</td><td>P-1</td><td>✅ KB 279 văn bản · 2.617 mục · 3.934 chunk · 3.788 FAQ · 276 audience (mới thêm vào plan) — reconcile ok, chạy lại = 0 ghi; embedding tính lại; recording: 10 kỹ năng kết nối + 42 recording</td></tr>
 <tr><td>P-6</td><td><code>v2-parity-run.sh</code> + chạy lại mọi use case, sửa theo nhóm lỗi (§13.3)</td><td>P-4, P-5</td><td>🟡 <code>scripts/v2_parity_run.py</code>: <b>3/3 ca chạy được ngoài máy khác đều PASS, báo cáo giống hệt v2 từng ô</b> (Sắp ca Sale Chat, Giờ công tăng ca, Đối soát MB). ⛔ TTOL L4/L6 cần phiên đăng nhập report.frt.vn (người đăng nhập)</td></tr>
-<tr><td>P-7</td><td>Sửa TD-0372…0375, <code>/admin/users</code> 503, test kế thừa đỏ</td><td>—</td><td>⬜</td></tr>
-<tr><td>P-8</td><td>17 màn hình v2 trên ui-v2 (chia lát theo nhóm: nhân viên số/tổ chức · duyệt/việc chờ/audit · builder/recording · templates · insights/value · settings · 7 admin)</td><td>P-4</td><td>⬜</td></tr>
+<tr><td>P-7</td><td>Sửa TD-0372…0375, <code>/admin/users</code> 503, test kế thừa đỏ</td><td>—</td><td>🟡 <code>/admin/users</code> 503 → 200 (secret client + role SA; <code>provision-admin-client.py</code> vào bootstrap) · TD-0372 chặn skill_type mâu thuẫn · TD-0375 chặn gắn chéo tenant · TD-0374 đã xong trước · TD-0373 gói sẵn chưa áp (TD-0473). 12 test đỏ-khi-gỡ</td></tr>
+<tr><td>P-8</td><td>17 màn hình v2 trên ui-v2 (chia lát theo nhóm: nhân viên số/tổ chức · duyệt/việc chờ/audit · builder/recording · templates · insights/value · settings · 7 admin)</td><td>P-4</td><td>✅ 4 lát song song, 23 route mới + nav; vitest 401/401 (Node 20); Playwright <code>--project=parity</code> qua ingress <b>20/20</b> với dữ liệu thật. Khác biệt còn lại → TD-0475</td></tr>
 <tr><td>P-9</td><td>Senior review · scan · cập nhật tracker</td><td>P-6…P-8</td><td>⬜</td></tr>
 <tr><td>P-10</td><td>Cutover: v2 CI chỉ-đọc → tắt (cần B ký + DevOps)</td><td>P-9</td><td>⬜</td></tr></table></section>
 
@@ -196,5 +196,7 @@
 <li>Lỗi: tham chiếu <code>supersedes_id</code> trỏ TỚI dòng sau trong luồng ⇒ FK fail; Sửa: engine hoãn tham chiếu tự trỏ tới trước rồi ghi sau (test đỏ-khi-gỡ).</li>
 <li>Lỗi: ETL không mang <code>kb_document_audience</code> ⇒ mọi văn bản không ai thấy; Sửa: thêm entity vào plan.</li>
 <li>Lỗi: workflow id trùng template v3 đã publish (bất biến); Sửa: importer publish bản vá tiếp theo.</li>
+<li>Lỗi: ETL không mang tri thức dẫn xuất (phạm vi áp dụng, fact, entity, intent example…) ⇒ KB không hỏi được phạm vi; Sửa: <code>plan_knowledge_derived.py</code> (11 bảng, 13.185 dòng, reconcile ok, chạy lại = 0 ghi) ⇒ làn KB E2E 14/15.</li>
+<li>Lỗi biên FE↔BE: backend phát <code>kind="worker"</code> cho điểm nghẽn, FE dán nhãn <code>"agent"</code> ⇒ hiện mã thô; sửa phía FE.</li>
 <li>Lỗi hạ tầng: tính embedding trong pod làm node kind khởi động lại (thiếu RAM) ⇒ chạy re-embed từ máy (MPS).</li></ul></section>
 </div></body></html>

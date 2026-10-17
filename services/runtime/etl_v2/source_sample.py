@@ -192,6 +192,12 @@ EXPECTED_DESTINATION_ROWS: dict[str, int] = {
     "kb_section": 1,
     "kb_chunk": 2,
     "kb_faq": 1,
+    # Derived knowledge (plan_knowledge_derived): 1:1 copies with no translation
+    # beyond the tenant merge — exercised against the REAL v2 snapshot (spec
+    # v3-v2-parity P-5: 5.290 applicability · 2.187 facts … reconciled), not here.
+    "kb_scope": 0, "kb_entity_type": 0, "kb_attribute_registry": 0, "kb_entity": 0,
+    "kb_applicability": 0, "kb_fact": 0, "kb_relation": 0, "kb_conflict": 0,
+    "kb_faq_revision": 0, "kb_faq_feedback": 0, "kb_intent_example": 0,
     "runs": 1,                      # the 200-day-old shift stays in v2
     "run_steps": 2,                 # its step stays with it
 }
