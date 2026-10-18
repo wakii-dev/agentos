@@ -250,7 +250,7 @@ def _upload_requirement(client: TestClient, headers: dict) -> dict:
         pytest.skip(f"Test fixture not found: {full_path}")
     with open(full_path, "rb") as f:
         resp = client.post(
-            "/teams/from-requirement",
+            "/teach/from-requirement",
             files={"file": ("test.docx", f, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
             data={"description": "Đối soát ví điện tử", "name": "Team đối soát ví"},
             headers=headers,
@@ -293,7 +293,7 @@ class TestProposeConvergenceGuard:
 
         import services.runtime.ai.team_composer as composer
         with patch.object(composer, "propose_team") as spy:
-            resp = client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+            resp = client.post(f"/teach/{session_id}/propose", headers=auth_headers)
 
         assert resp.status_code == 200, resp.text
         # The op-derived intake team is AUTHORITATIVE — the LLM composer never ran.
@@ -318,7 +318,7 @@ class TestProposeConvergenceGuard:
         import services.runtime.ai.team_composer as composer
         with patch.object(composer, "propose_team") as compose_spy, \
                 patch.object(specgen, "generate_skill_specs") as spec_spy:
-            resp = client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+            resp = client.post(f"/teach/{session_id}/propose", headers=auth_headers)
 
         assert resp.status_code == 200, resp.text
         assert compose_spy.call_count == 0
@@ -339,7 +339,7 @@ class TestProposeConvergenceGuard:
         import services.runtime.ai.team_compose as composer
         real_compose = composer.compose_team_from_analysis
         with patch.object(composer, "compose_team_from_analysis", side_effect=real_compose) as spy:
-            r1 = client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+            r1 = client.post(f"/teach/{session_id}/propose", headers=auth_headers)
             assert r1.status_code == 200, r1.text
 
             # The freshly composed classic team carries NO intake source flag.
@@ -348,7 +348,7 @@ class TestProposeConvergenceGuard:
 
             # Force hash drift → the classic team must re-compose (not short-circuit).
             store.update(session_id, proposal_input_hash="stale-classic-hash-never-matches")
-            r2 = client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+            r2 = client.post(f"/teach/{session_id}/propose", headers=auth_headers)
             assert r2.status_code == 200, r2.text
 
         assert spy.call_count == 2, "classic team with hash drift must re-run the unified composer (path unchanged)"

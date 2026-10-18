@@ -6,12 +6,12 @@ ride THIS HTTP response, never sse_bus; AC-8.3 rate limit + cost cap).
 
 Endpoints (pinned FE↔BE contract):
 
-* ``POST /teams/{session_id}/chat`` ``{"message": str}`` →
+* ``POST /teach/{session_id}/chat`` ``{"message": str}`` →
   ``StreamingResponse text/event-stream`` with the event vocabulary
   ``delta / tool_call / draft_updated / done / error``. Tokens stream directly
   on this response; ``draft_updated`` is ADDITIONALLY fanned out over sse_bus
   (topic ``teams:{sid}``) so other open tabs reconcile (AC-8.1).
-* ``POST /teams/{session_id}/chat/undo`` ``{"turn_id": str}`` → restores the
+* ``POST /teach/{session_id}/chat/undo`` ``{"turn_id": str}`` → restores the
   analysis snapshot recorded on that turn, returns ``{ok, analysis}``.
 
 Kept separate from ``routes_teams.py`` (921 LOC — at the file-size guardrail);
@@ -44,9 +44,9 @@ from .teams_chat_store import get_teams_chat_store
 
 logger = logging.getLogger("agentos.api.routes_teams_chat")
 
-router = APIRouter(prefix="/teams", tags=["teams-chat"])
+router = APIRouter(prefix="/teach", tags=["teach-chat"])
 
-# Contract: GET /teams/{id} returns the 50 most recent transcript rows; the
+# Contract: GET /teach/{id} returns the 50 most recent transcript rows; the
 # same window is what the skill loop receives (it trims further to last-12).
 CHAT_HISTORY_LIMIT = 50
 

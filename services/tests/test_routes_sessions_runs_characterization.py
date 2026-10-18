@@ -556,23 +556,26 @@ def test_capture_resumes_the_login_waits_of_the_caller_not_the_row_owner(
         sessions_client, monkeypatch):
     """The post-login resume is keyed on the AUTHENTICATED caller (BYOT O-5).
 
-    ``POST /sessions/{id}/capture`` is gated on ``sessions.manage`` + tenant but NOT
-    on ownership (unlike ``routes_sessions_bindings``, which checks
-    ``meta["actor"] != p.username``), so a colleague can capture onto a session row
-    they do not own. If the resume hook keyed on the ROW's ``actor``, that capture
-    would clear the OWNER's "please log in" waits and restart the owner's parked
-    shifts — which would then read a session carrying the other person's cookies,
-    i.e. exactly the cross-person credential use O-5 exists to prevent.
+    Caller and row owner can differ because ``POST /sessions/{id}/capture`` is
+    owner-OR-**admin** (spec v3-stage3-unblock O-4 — before that slice the route had no
+    ownership gate at all and ANY tenant peer could capture onto a row they did not own).
+    If the resume hook keyed on the ROW's ``actor``, an admin's capture would clear the
+    OWNER's "please log in" waits and restart the owner's parked shifts — which would then
+    read a session carrying somebody else's cookies, i.e. exactly the cross-person
+    credential use O-5 exists to prevent.
 
     RED when ``session_capture`` passes ``meta.get("actor") or p.username`` again:
     the spy then records the re-owned row's actor instead of the caller.
     """
     import services.api.routes_sessions_resume as resume_mod
 
-    client, headers = sessions_client
-    sid = _start_session(client, headers)
+    client, _headers = sessions_client
+    # admin.platform (platform.admin, tenant long_chau) — the one principal that may
+    # capture a row it does not own, so the caller-vs-owner distinction stays testable.
+    admin_headers = _auth(client, "admin.platform")
+    sid = _start_session(client, admin_headers)
 
-    # Re-own the row so the caller (finance.lead) is NOT its actor.
+    # Re-own the row so the caller (admin.platform) is NOT its actor.
     from services.api.routes_sessions import _get_vault, _vault_tenant
     vault = _get_vault()
     meta = vault._read_meta(sid)
@@ -588,9 +591,9 @@ def test_capture_resumes_the_login_waits_of_the_caller_not_the_row_owner(
         return []
 
     monkeypatch.setattr(resume_mod, "resume_shifts_awaiting_login", _spy)
-    r = client.post(f"/sessions/{sid}/capture", json={"cookies": []}, headers=headers)
+    r = client.post(f"/sessions/{sid}/capture", json={"cookies": []}, headers=admin_headers)
     assert r.status_code == 200, r.text
-    assert seen == ["finance.lead"], (
+    assert seen == ["admin.platform"], (
         "the resume hook must be scoped to the authenticated caller, not to "
         f"sessions.actor (got {seen!r})")
     assert _vault_tenant is not None  # imported symbol is real (guards a silent rename)

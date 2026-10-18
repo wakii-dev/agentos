@@ -2,15 +2,17 @@
 
 Vì sao có file này: trong mô hình v3 (ADR-0058) **một quy trình phải có một nhân
 viên số chủ** (``workflows.worker_id``) — đó là cái mà quyền chạy (O-3), duyệt
-theo người được giao (O-4) và danh sách quy trình đọc. Đường kích hoạt cũ
-``POST /teams/{sid}/activate`` (``routes_teams_activate.py``) **không** nhận
-``worker_id``, nên mọi quy trình mới sinh ra vô chủ và O-3/O-4 không có gì để
-chặn. O-7 cũng bỏ tên ``teams`` ở bề mặt người dùng.
+theo người được giao (O-4) và danh sách quy trình đọc. Cửa kích hoạt cũ (đường
+``activate`` dưới tiền tố ``teams`` trước đây) **không** nhận ``worker_id``, nên
+mọi quy trình mới sinh ra vô chủ và O-3/O-4 không có gì để chặn. T-12 (O-7) đã
+**bỏ hẳn** cửa đó — không alias, vì chưa go-live (rules §13.1) — nên nay chỉ còn
+**MỘT** cửa kích hoạt, chính là cửa bắt buộc có chủ dưới đây.
 
 Đây **không phải đường thứ hai** (rules §13.1.3): route này *gọi lại* hàm
 ``routes_teams_activate.activate`` — một hiện thực duy nhất cho mọi cổng gate
-(publish gate, contract validator, lịch chạy, audit) — rồi gắn chủ cho quy trình
-vừa tạo trong CÙNG request. Không chép logic, không bỏ gate nào.
+(publish gate, contract validator, lịch chạy, audit), nay là một hàm **không còn
+route riêng** — rồi gắn chủ cho quy trình vừa tạo trong CÙNG request. Không chép
+logic, không bỏ gate nào.
 
 Thứ tự là cố ý: **xác thực nhân viên số TRƯỚC khi kích hoạt**. Nếu kiểm sau, một
 ``worker_id`` sai sẽ để lại một quy trình đã published nhưng vô chủ — đúng loại
@@ -19,21 +21,26 @@ Thứ tự là cố ý: **xác thực nhân viên số TRƯỚC khi kích hoạt
 
 Endpoint:
 
-* ``POST /teach/{session_id}/activate`` — body = body của ``/teams/.../activate``
-  **cộng ``worker_id`` bắt buộc** → ``{ok, data}`` (y nguyên payload kích hoạt,
-  thêm ``worker_id``).
+* ``POST /teach/{session_id}/activate`` — body = ``ActivateBody`` (khuôn kích
+  hoạt dùng chung) **cộng ``worker_id`` bắt buộc** → ``{ok, data}`` (y nguyên
+  payload kích hoạt, thêm ``worker_id``).
 """
 from __future__ import annotations
 
 import logging
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from pydantic import Field
 
-from .auth import Principal, current_principal, tenant_of
-from .error_models import ValidationIssue
+from .auth import Principal, current_principal
 from .errors import canonical_errors, workflow_problem
 from ._teams_helpers import _get_tenant_id, _record_audit
+from ._workflow_owner import (
+    TEACH_SURFACE,
+    assert_worker_assignable,
+    bind_workflow_owner,
+    require_worker_id,
+)
 from .routes_teams_activate import ActivateBody, activate as _activate_team
 
 logger = logging.getLogger("agentos.api.routes_teach")
@@ -55,81 +62,6 @@ def _get_store():
     from .app import get_store
 
     return get_store()
-
-
-def _invalid_worker(session_id: str, detail: str, detail_en: str, resolution: str,
-                    resolution_en: str):
-    """422 cùng khuôn lỗi của ``/teams/.../activate`` (``workflow_problem``) để FE
-    render inline bằng đúng presenter đang dùng — không sinh shape lỗi thứ hai."""
-    return workflow_problem(
-        "VALIDATION_ERROR", detail=detail, detail_en=detail_en,
-        resolution=resolution, resolution_en=resolution_en,
-        scope="team_creation", phase="activate",
-        phase_label="Kích hoạt", phase_label_en="Activate",
-        step_name="Bước 5", step_name_en="Step 5",
-        step_task="Thiết lập và kích hoạt quy trình.",
-        step_task_en="Configure and activate the workflow.",
-        resource_id=session_id, field="worker_id",
-        errors=[ValidationIssue(
-            code="REQUIRED_FIELD", detail=detail, pointer="/worker_id",
-            location={"scope": "team_creation", "phase": "activate",
-                      "resource_id": session_id, "field": "worker_id"},
-        )],
-    )
-
-
-def _assert_worker_assignable(worker_id: str, p: Principal, session_id: str) -> None:
-    """Nhân viên số phải TỒN TẠI, người gọi phải THẤY được nó, và nó chưa bị lưu trữ.
-
-    Đọc qua ``roster_store.get_worker`` + phạm vi tenant của ``ho_access`` — đúng
-    cổng mà ``GET /workers/{id}`` dùng (``routes_workers._read_scope``) — nên quyền
-    nhìn ở hai bề mặt không thể lệch nhau: một ``worker_id`` mò được của tenant
-    khác trả ``None`` ở đây y như nó 404 ở ``/workers/{id}``.
-    """
-    from ..runtime.workers import ho_access, roster_store
-
-    store = _get_store()
-    tenants = ho_access.allowed_read_tenants(store, tenant_of(p))
-    row = roster_store.get_worker(
-        store, worker_id, tenants=tenants, viewer_sub=p.username, is_admin=p.is_admin,
-    )
-    if row is None:
-        raise _invalid_worker(
-            session_id,
-            "Không tìm thấy nhân viên số được chọn.",
-            "The selected digital worker was not found.",
-            "Chọn một nhân viên số trong danh sách rồi kích hoạt lại.",
-            "Pick a digital worker from the list, then activate again.",
-        )
-    if str(row.get("status") or "") == "archived":
-        raise _invalid_worker(
-            session_id,
-            "Nhân viên số này đã được lưu trữ, không nhận thêm việc.",
-            "This digital worker is archived and cannot take new work.",
-            "Chọn một nhân viên số đang làm việc.",
-            "Pick an active digital worker.",
-        )
-
-
-def _bind_workflow_owner(workflow_id: str, worker_id: str, tenant_id: str) -> None:
-    """Gắn chủ cho quy trình vừa kích hoạt (``workflows.worker_id``).
-
-    ``tenant_id`` nằm trong WHERE để một ``workflow_id`` của tenant khác không bao
-    giờ bị ghi. ``rowcount == 0`` ⇒ raise: thà fail loud còn hơn trả 200 cho một
-    quy trình vẫn vô chủ (nhánh gọi sẽ hạ nó về ``draft``).
-    """
-    store = _get_store()
-    with store._conn() as conn:
-        cur = store._exec(
-            conn,
-            "UPDATE workflows SET worker_id=?, updated_at=NOW() "
-            "WHERE id=? AND tenant_id=?",
-            (worker_id, workflow_id, tenant_id),
-        )
-        if cur.rowcount != 1:
-            raise RuntimeError(
-                f"workflow {workflow_id} không nhận được chủ (rowcount={cur.rowcount})"
-            )
 
 
 def _revert_to_draft(workflow_id: str, tenant_id: str) -> None:
@@ -157,19 +89,14 @@ async def activate_taught_workflow(
     p: Principal = Depends(current_principal),
 ) -> dict:
     """Kích hoạt quy trình vừa dạy, **bắt buộc** có nhân viên số chủ (ADR-0058)."""
-    worker_id = body.worker_id.strip()
-    if not worker_id:
-        raise _invalid_worker(
-            session_id,
-            "Hãy chọn nhân viên số phụ trách quy trình này.",
-            "Select the digital worker that owns this workflow.",
-            "Chọn một nhân viên số rồi kích hoạt lại.",
-            "Pick a digital worker, then activate again.",
-        )
-    _assert_worker_assignable(worker_id, p, session_id)
+    # Hai nửa của động từ dùng chung (``_workflow_owner``), gọi ở hai thời điểm:
+    # xác thực TRƯỚC khi kích hoạt, gắn chủ SAU khi đã có ``workflow_id``.
+    worker_id = require_worker_id(body.worker_id, session_id, surface=TEACH_SURFACE)
+    assert_worker_assignable(worker_id, p, session_id, surface=TEACH_SURFACE)
 
-    # Gọi lại ĐÚNG hàm của /teams/.../activate (mọi gate + audit + lịch chạy giữ
-    # nguyên). ``model_dump`` lọc ``worker_id`` ra vì ActivateBody không có field đó.
+    # Gọi lại ĐÚNG hiện thực dùng chung ``routes_teams_activate.activate`` (mọi
+    # gate + audit + lịch chạy giữ nguyên; nó không còn route riêng sau T-12).
+    # ``model_dump`` lọc ``worker_id`` ra vì ActivateBody không có field đó.
     team_body = ActivateBody(**body.model_dump(exclude={"worker_id"}))
     result = await _activate_team(session_id, team_body, p)
 
@@ -192,7 +119,7 @@ async def activate_taught_workflow(
 
     tenant_id = _get_tenant_id(p)
     try:
-        _bind_workflow_owner(workflow_id, worker_id, tenant_id)
+        bind_workflow_owner(workflow_id, worker_id, tenant_id)
     except Exception:
         logger.exception("gắn chủ %s cho quy trình %s thất bại", worker_id, workflow_id)
         _revert_to_draft(workflow_id, tenant_id)

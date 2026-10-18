@@ -2,7 +2,7 @@ import type { DiscrepancyRow, RecordingStep, SampleColumnsData } from "./types";
 
 // ── Setup: derive-from-data (show-me, no-description) — Contract-1 ─────────────
 // Khớp spec portal-v2-setup-from-data §(b): output của engine infer_intake_from_example
-// (qua BFF POST /v2/setup/teams/{id}/derive). columns[] là projection thân thiện của
+// (qua BFF POST /v2/setup/teach/{id}/derive). columns[] là projection thân thiện của
 // intake.transforms/output — KHÔNG lộ op-chain. verified tính bằng golden trên expected
 // (deterministic, KHÔNG do LLM tự chấm — R-4).
 export interface DeriveColumnSource {

@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
+from services.tests._workflow_owner_support import activate_owner  # O-7: activate needs an owner
 
 
 _GOLDEN_SPEC_PATH = Path(__file__).parent / "fixtures" / "an_khoa_skill_spec.json"
@@ -82,7 +83,7 @@ def _upload_requirement(client: TestClient, headers: dict, docx_path: str = DOCX
         pytest.skip(f"Test fixture not found: {full_path}")
     with open(full_path, "rb") as f:
         resp = client.post(
-            "/teams/from-requirement",
+            "/teach/from-requirement",
             files={"file": ("test.docx", f, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
             data={"description": "Đối soát ví điện tử", "name": "Team đối soát ví"},
             headers=headers,
@@ -121,7 +122,7 @@ class TestUploadRequirement:
             return_value={"path": key, "backend": "minio"},
         ):
             resp = client.post(
-                "/teams/from-requirement",
+                "/teach/from-requirement",
                 files={"file": ("brd.txt", io.BytesIO(brd), "text/plain")},
                 data={"description": "", "name": "Team durable source"},
                 headers=auth_headers,
@@ -140,7 +141,7 @@ class TestUploadRequirement:
 
     def test_windows_client_path_is_reduced_to_safe_basename(self, client, auth_headers):
         resp = client.post(
-            "/teams/from-requirement",
+            "/teach/from-requirement",
             files={"file": (r"C:\fakepath\requirement.txt", io.BytesIO(b"Daily report"), "text/plain")},
             data={"description": "", "name": "Windows filename"},
             headers=auth_headers,
@@ -157,7 +158,7 @@ class TestUploadRequirement:
         # Create a file > 10MB
         big_content = b"x" * (10 * 1024 * 1024 + 1)
         resp = client.post(
-            "/teams/from-requirement",
+            "/teach/from-requirement",
             files={"file": ("big.docx", io.BytesIO(big_content), "application/octet-stream")},
             data={"description": "", "name": "Team test"},
             headers=auth_headers,
@@ -168,7 +169,7 @@ class TestUploadRequirement:
         # .xlsx is a DATA format, not a requirement doc — the requirement upload
         # rejects it (data samples go through the intake sampling endpoint instead).
         resp = client.post(
-            "/teams/from-requirement",
+            "/teach/from-requirement",
             files={"file": ("data.xlsx", io.BytesIO(b"PK\x03\x04fake"),
                             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
             data={"description": "", "name": "Team test"},
@@ -187,7 +188,7 @@ class TestUploadRequirement:
             "Đối chiếu theo mã giao dịch, tính chênh lệch, kế toán trưởng duyệt."
         )
         resp = client.post(
-            "/teams/from-requirement",
+            "/teach/from-requirement",
             files={"file": ("brd.txt", io.BytesIO(brd.encode("utf-8")), "text/plain")},
             data={"description": "", "name": "Team đối soát txt"},
             headers=auth_headers,
@@ -207,7 +208,7 @@ class TestUploadRequirement:
             "| 2 | Đối chiếu 2 nguồn theo mã, tính chênh lệch |\n"
         )
         resp = client.post(
-            "/teams/from-requirement",
+            "/teach/from-requirement",
             files={"file": ("brd.md", io.BytesIO(brd.encode("utf-8")), "text/markdown")},
             data={"description": "", "name": "Team đối soát md"},
             headers=auth_headers,
@@ -219,7 +220,7 @@ class TestUploadRequirement:
         # A whitespace-only doc parses OK but has no analysable text → fail-loud
         # EMPTY_DOCUMENT (never a silent 0-grounded analysis), same as an empty docx.
         resp = client.post(
-            "/teams/from-requirement",
+            "/teach/from-requirement",
             files={"file": ("empty.txt", io.BytesIO(b"   \n  "), "text/plain")},
             data={"description": "", "name": "Team rỗng"},
             headers=auth_headers,
@@ -239,7 +240,7 @@ class TestFileOptional:
         # No file part at all — just a name + a non-empty description.
         with patch("services.api.routes_teams._record_audit") as audit_spy:
             resp = client.post(
-                "/teams/from-requirement",
+                "/teach/from-requirement",
                 data={"description": "Đối soát ví điện tử hằng ngày", "name": "Team mô tả"},
                 headers=auth_headers,
             )
@@ -273,7 +274,7 @@ class TestFileOptional:
         with patch("services.api.routes_teams._record_audit") as audit_spy:
             with open(full_path, "rb") as f:
                 resp = client.post(
-                    "/teams/from-requirement",
+                    "/teach/from-requirement",
                     files={"file": ("test.docx", f, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
                     data={"description": "Đối soát ví", "name": "Team có file"},
                     headers=auth_headers,
@@ -289,7 +290,7 @@ class TestFileOptional:
         # A fresh (non-reanalyze) request with no file and a blank description is a
         # validation error the FE renders inline as the `input` field.
         resp = client.post(
-            "/teams/from-requirement",
+            "/teach/from-requirement",
             data={"description": "   ", "name": "Team rỗng"},
             headers=auth_headers,
         )
@@ -301,7 +302,7 @@ class TestFileOptional:
     def test_missing_name_still_422_first(self, client, auth_headers):
         # Name remains required and is checked BEFORE the input OR-gate.
         resp = client.post(
-            "/teams/from-requirement",
+            "/teach/from-requirement",
             data={"description": "có mô tả", "name": "   "},
             headers=auth_headers,
         )
@@ -335,7 +336,7 @@ class TestAnalyzeLLMUnavailableDegradation:
         monkeypatch.setattr(ja, "_call_llm", _boom)
 
         resp = client.post(
-            "/teams/from-requirement",
+            "/teach/from-requirement",
             data={"description": "Đối soát ví điện tử hằng ngày", "name": "Team đối soát"},
             headers=auth_headers,
         )
@@ -375,7 +376,7 @@ class TestAnalyzeLLMUnavailableDegradation:
         # Behaviour UNCHANGED when the AI is available (mock path, key-present
         # equivalent): the analyze endpoint still returns 200 + analysis.
         resp = client.post(
-            "/teams/from-requirement",
+            "/teach/from-requirement",
             data={"description": "Đối soát ví điện tử hằng ngày", "name": "Team OK"},
             headers=auth_headers,
         )
@@ -392,7 +393,7 @@ class TestPropose:
         upload = _upload_requirement(client, auth_headers)
         session_id = upload["data"]["session_id"]
 
-        resp = client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+        resp = client.post(f"/teach/{session_id}/propose", headers=auth_headers)
         assert resp.status_code == 200, resp.text
         data = resp.json()["data"]
         assert "skills" in data
@@ -415,9 +416,9 @@ class TestProposeIdempotency:
         import services.runtime.ai.team_compose as composer
         real_propose = composer.compose_team_from_analysis
         with patch.object(composer, "compose_team_from_analysis", side_effect=real_propose) as spy:
-            r1 = client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+            r1 = client.post(f"/teach/{session_id}/propose", headers=auth_headers)
             assert r1.status_code == 200, r1.text
-            r2 = client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+            r2 = client.post(f"/teach/{session_id}/propose", headers=auth_headers)
             assert r2.status_code == 200, r2.text
 
         # The composer ran exactly once — the 2nd call hit the cache.
@@ -442,7 +443,7 @@ class TestProposeIdempotency:
         import services.runtime.ai.team_compose as composer
         real_propose = composer.compose_team_from_analysis
         with patch.object(composer, "compose_team_from_analysis", side_effect=real_propose) as spy:
-            r1 = client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+            r1 = client.post(f"/teach/{session_id}/propose", headers=auth_headers)
             assert r1.status_code == 200, r1.text
 
             # Simulate a directive edit: mutate current_graph in place (add a new
@@ -456,7 +457,7 @@ class TestProposeIdempotency:
             graph["edges"] = edges
             store.update(session_id, current_graph=graph)
 
-            r2 = client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+            r2 = client.post(f"/teach/{session_id}/propose", headers=auth_headers)
             assert r2.status_code == 200, r2.text
 
         # Composer ran exactly once — the 2nd propose did NOT regenerate the graph.
@@ -474,7 +475,7 @@ class TestProposeIdempotency:
         import services.runtime.ai.team_compose as composer
         real_propose = composer.compose_team_from_analysis
         with patch.object(composer, "compose_team_from_analysis", side_effect=real_propose) as spy:
-            r1 = client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+            r1 = client.post(f"/teach/{session_id}/propose", headers=auth_headers)
             assert r1.status_code == 200, r1.text
 
             # Mutate the stored analysis → the input hash no longer matches.
@@ -485,7 +486,7 @@ class TestProposeIdempotency:
             analysis["summary"] = (analysis.get("summary") or "") + " CHANGED"
             store.update(session_id, analysis=analysis)
 
-            r2 = client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+            r2 = client.post(f"/teach/{session_id}/propose", headers=auth_headers)
             assert r2.status_code == 200, r2.text
 
         # Changed analysis → composer re-invoked (no stale cache returned).
@@ -496,7 +497,7 @@ class TestProposeIdempotency:
         int/bool — the recurring typed-column gotcha)."""
         upload = _upload_requirement(client, auth_headers)
         session_id = upload["data"]["session_id"]
-        client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+        client.post(f"/teach/{session_id}/propose", headers=auth_headers)
 
         from services.api._teams_session import get_store
         sess = get_store().get(session_id)
@@ -516,7 +517,7 @@ class TestProposeIdempotency:
         session_id = upload["data"]["session_id"]
 
         # First propose populates the cache + specs.
-        r1 = client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+        r1 = client.post(f"/teach/{session_id}/propose", headers=auth_headers)
         assert r1.status_code == 200, r1.text
 
         # Simulate the latent-bug state: a cached proposal whose specs were lost
@@ -535,7 +536,7 @@ class TestProposeIdempotency:
         import services.runtime.ai.team_composer as composer
         real_propose = composer.propose_team
         with patch.object(composer, "propose_team", side_effect=real_propose) as spy:
-            r2 = client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+            r2 = client.post(f"/teach/{session_id}/propose", headers=auth_headers)
             assert r2.status_code == 200, r2.text
 
         # Idempotency preserved: the cached path did NOT re-run the team composer.
@@ -556,7 +557,7 @@ class TestProposeIdempotency:
         # (no more 404 SPEC_NOT_FOUND).
         with_spec = next(a for a in returned if a.get("skill_spec"))
         got = client.get(
-            f"/teams/{session_id}/skills/{with_spec['id']}/spec", headers=auth_headers,
+            f"/teach/{session_id}/skills/{with_spec['id']}/spec", headers=auth_headers,
         )
         assert got.status_code == 200, got.text
 
@@ -580,12 +581,12 @@ class TestReanalyzeInPlace:
             "workflow_name": "Đối soát ví",
         }
         patch_resp = client.patch(
-            f"/teams/{session_id}", json={"form_draft": seeded_form}, headers=auth_headers,
+            f"/teach/{session_id}", json={"form_draft": seeded_form}, headers=auth_headers,
         )
         assert patch_resp.status_code == 200, patch_resp.text
         # Seed a proposal so we can prove the re-analyze resets downstream state.
-        client.post(f"/teams/{session_id}/propose", headers=auth_headers)
-        before = client.get(f"/teams/{session_id}", headers=auth_headers).json()["data"]
+        client.post(f"/teach/{session_id}/propose", headers=auth_headers)
+        before = client.get(f"/teach/{session_id}", headers=auth_headers).json()["data"]
         assert before["team_proposal"] is not None
         assert before["form_draft"] == seeded_form
 
@@ -594,7 +595,7 @@ class TestReanalyzeInPlace:
             pytest.skip(f"fixture missing: {full_path}")
         with open(full_path, "rb") as f:
             resp = client.post(
-                "/teams/from-requirement",
+                "/teach/from-requirement",
                 files={"file": ("test.docx", f, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
                 data={"description": "re-analyze", "name": "Team đối soát ví", "session_id": session_id},
                 headers=auth_headers,
@@ -603,7 +604,7 @@ class TestReanalyzeInPlace:
         # SAME session id — no new session minted.
         assert resp.json()["data"]["session_id"] == session_id
 
-        after = client.get(f"/teams/{session_id}", headers=auth_headers).json()["data"]
+        after = client.get(f"/teach/{session_id}", headers=auth_headers).json()["data"]
         # Downstream reset: proposal/graph/trial cleared, phase back to recruit.
         assert after["team_proposal"] is None
         assert after["current_graph"] is None
@@ -615,7 +616,7 @@ class TestReanalyzeInPlace:
         assert after["form_draft"] == seeded_form
 
         # Only ONE session exists for the owner (re-analyze did not create another).
-        rows = client.get("/teams", headers=auth_headers).json()["data"]
+        rows = client.get("/teach", headers=auth_headers).json()["data"]
         assert len([r for r in rows if r["session_id"] == session_id]) == 1
         assert len(rows) == 1
 
@@ -631,7 +632,7 @@ class TestReanalyzeInPlace:
         assert before.get("uploaded_file_backend")
 
         resp = client.post(
-            "/teams/from-requirement",
+            "/teach/from-requirement",
             data={
                 "description": "Yêu cầu mới chỉ nhập bằng văn bản",
                 "name": "Team đổi nguồn",
@@ -656,7 +657,7 @@ class TestReanalyzeInPlace:
             pytest.skip(f"fixture missing: {full_path}")
         with open(full_path, "rb") as f:
             resp = client.post(
-                "/teams/from-requirement",
+                "/teach/from-requirement",
                 files={"file": ("test.docx", f, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
                 data={"description": "x", "name": "Hijack", "session_id": session_id},
                 headers=auth_headers_operator,  # different chain/tenant
@@ -671,7 +672,7 @@ class TestReanalyzeInPlace:
             pytest.skip(f"fixture missing: {full_path}")
         with open(full_path, "rb") as f:
             resp = client.post(
-                "/teams/from-requirement",
+                "/teach/from-requirement",
                 files={"file": ("test.docx", f, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
                 data={"description": "x", "name": "Hijack", "session_id": session_id},
                 headers=auth_headers_same_tenant,  # same tenant, different owner
@@ -684,7 +685,7 @@ class TestReanalyzeInPlace:
             pytest.skip(f"fixture missing: {full_path}")
         with open(full_path, "rb") as f:
             resp = client.post(
-                "/teams/from-requirement",
+                "/teach/from-requirement",
                 files={"file": ("test.docx", f, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
                 data={"description": "x", "name": "Ghost", "session_id": "ts_does_not_exist"},
                 headers=auth_headers,
@@ -698,10 +699,10 @@ class TestDirective:
     def test_directive_returns_preview(self, client, auth_headers):
         upload = _upload_requirement(client, auth_headers)
         session_id = upload["data"]["session_id"]
-        client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+        client.post(f"/teach/{session_id}/propose", headers=auth_headers)
 
         resp = client.post(
-            f"/teams/{session_id}/directive",
+            f"/teach/{session_id}/directive",
             json={"directive": "add validation step after fetch", "scope": "team"},
             headers=auth_headers,
         )
@@ -717,17 +718,17 @@ class TestApprove:
     def test_approve_applies_graph(self, client, auth_headers):
         upload = _upload_requirement(client, auth_headers)
         session_id = upload["data"]["session_id"]
-        client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+        client.post(f"/teach/{session_id}/propose", headers=auth_headers)
 
         dir_resp = client.post(
-            f"/teams/{session_id}/directive",
+            f"/teach/{session_id}/directive",
             json={"directive": "add validation step after fetch", "scope": "team"},
             headers=auth_headers,
         )
         directive_id = dir_resp.json()["data"]["directive_id"]
 
         resp = client.post(
-            f"/teams/{session_id}/directive/approve",
+            f"/teach/{session_id}/directive/approve",
             json={"directive_id": directive_id},
             headers=auth_headers,
         )
@@ -741,22 +742,22 @@ class TestApprove:
         config_draft (which the Đề xuất view reads), not just current_graph."""
         upload = _upload_requirement(client, auth_headers)
         session_id = upload["data"]["session_id"]
-        prop = client.post(f"/teams/{session_id}/propose", headers=auth_headers).json()["data"]
+        prop = client.post(f"/teach/{session_id}/propose", headers=auth_headers).json()["data"]
         skill_id = prop["skills"][0]["id"]
 
         dir_resp = client.post(
-            f"/teams/{session_id}/directive",
+            f"/teach/{session_id}/directive",
             json={"directive": "set schedule to weekly", "scope": "skill", "skill_id": skill_id},
             headers=auth_headers,
         )
         directive_id = dir_resp.json()["data"]["directive_id"]
         approve = client.post(
-            f"/teams/{session_id}/directive/approve",
+            f"/teach/{session_id}/directive/approve",
             json={"directive_id": directive_id}, headers=auth_headers,
         )
         assert approve.status_code == 200, approve.text
 
-        detail = client.get(f"/teams/{session_id}", headers=auth_headers).json()["data"]
+        detail = client.get(f"/teach/{session_id}", headers=auth_headers).json()["data"]
         skill = next(a for a in detail["team_proposal"]["skills"] if a["id"] == skill_id)
         assert skill["config_draft"].get("schedule") == "weekly", skill["config_draft"]
 
@@ -769,7 +770,7 @@ class TestRecordingBindingHydration:
 
     A recording taught after propose is written to the standalone skill's
     ``skills.config_json`` (PUT /skills/{id}/config), never back into the frozen
-    team_proposal snapshot. GET /teams/{id} must reconcile the two so a taught
+    team_proposal snapshot. GET /teach/{id} must reconcile the two so a taught
     skill never resurfaces as the upload form ("needs teaching") on resume/reload.
 
     Grouped onto one xdist worker: both tests touch the shared (un-reset-between-tests)
@@ -779,7 +780,7 @@ class TestRecordingBindingHydration:
     def test_get_draft_hydrates_recording_id_from_config_json(self, client, auth_headers):
         upload = _upload_requirement(client, auth_headers)
         session_id = upload["data"]["session_id"]
-        prop = client.post(f"/teams/{session_id}/propose", headers=auth_headers).json()["data"]
+        prop = client.post(f"/teach/{session_id}/propose", headers=auth_headers).json()["data"]
         skill_id = prop["skills"][0]["id"]
         # The proposal snapshot carries no recording binding.
         assert not (prop["skills"][0].get("config_draft") or {}).get("recording_id")
@@ -794,7 +795,7 @@ class TestRecordingBindingHydration:
                      (skill_id, st._json({"recording_id": "rec_hydrate_1",
                                           "access_method": "browser_recording"})))
 
-        detail = client.get(f"/teams/{session_id}", headers=auth_headers).json()["data"]
+        detail = client.get(f"/teach/{session_id}", headers=auth_headers).json()["data"]
         skill = next(a for a in detail["team_proposal"]["skills"] if a["id"] == skill_id)
         assert skill["config_draft"].get("recording_id") == "rec_hydrate_1", skill["config_draft"]
         assert skill["config_draft"].get("access_method") == "browser_recording"
@@ -807,7 +808,7 @@ class TestRecordingBindingHydration:
     def test_get_draft_without_binding_leaves_proposal_untouched(self, client, auth_headers):
         upload = _upload_requirement(client, auth_headers)
         session_id = upload["data"]["session_id"]
-        prop = client.post(f"/teams/{session_id}/propose", headers=auth_headers).json()["data"]
+        prop = client.post(f"/teach/{session_id}/propose", headers=auth_headers).json()["data"]
         # Clean slate: ensure no leftover roster rows for these ids (the workers table
         # is not reset between tests), so we truly verify the no-binding path.
         import services.api.app as app_mod
@@ -816,7 +817,7 @@ class TestRecordingBindingHydration:
             for a in prop["skills"]:
                 st._exec(c, "DELETE FROM workers WHERE worker_id=%s", (a["id"],))
         # No skill rows with a recording_id → no injection, no crash.
-        detail = client.get(f"/teams/{session_id}", headers=auth_headers).json()["data"]
+        detail = client.get(f"/teach/{session_id}", headers=auth_headers).json()["data"]
         for a in detail["team_proposal"]["skills"]:
             assert not (a.get("config_draft") or {}).get("recording_id")
 
@@ -835,7 +836,7 @@ class TestApproveGraphIntegrity:
     def _seed_session_with_graph(self, client, headers):
         upload = _upload_requirement(client, headers)
         session_id = upload["data"]["session_id"]
-        client.post(f"/teams/{session_id}/propose", headers=headers)
+        client.post(f"/teach/{session_id}/propose", headers=headers)
         return session_id
 
     def test_approve_orphan_edge_returns_422_and_does_not_persist(self, client, auth_headers):
@@ -866,7 +867,7 @@ class TestApproveGraphIntegrity:
         )
 
         resp = client.post(
-            f"/teams/{session_id}/directive/approve",
+            f"/teach/{session_id}/directive/approve",
             json={"directive_id": "dir_orphan_test"},
             headers=auth_headers,
         )
@@ -888,24 +889,24 @@ class TestUndo:
     def test_undo_reverts_graph(self, client, auth_headers):
         upload = _upload_requirement(client, auth_headers)
         session_id = upload["data"]["session_id"]
-        client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+        client.post(f"/teach/{session_id}/propose", headers=auth_headers)
 
         # Apply a directive
         dir_resp = client.post(
-            f"/teams/{session_id}/directive",
+            f"/teach/{session_id}/directive",
             json={"directive": "add validation step after fetch", "scope": "team"},
             headers=auth_headers,
         )
         directive_id = dir_resp.json()["data"]["directive_id"]
         client.post(
-            f"/teams/{session_id}/directive/approve",
+            f"/teach/{session_id}/directive/approve",
             json={"directive_id": directive_id},
             headers=auth_headers,
         )
 
         # Undo
         resp = client.post(
-            f"/teams/{session_id}/directive/undo",
+            f"/teach/{session_id}/directive/undo",
             json={},
             headers=auth_headers,
         )
@@ -930,11 +931,11 @@ class TestTrial:
         them can be reached by fabricating data (spec trial-sample-grounding R-2/R-4)."""
         upload = _upload_requirement(client, auth_headers)
         session_id = upload["data"]["session_id"]
-        client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+        client.post(f"/teach/{session_id}/propose", headers=auth_headers)
         _seed_upload_samples(session_id)  # R-2: no sample ⇒ refusal, not the honest run
 
         resp = client.post(
-            f"/teams/{session_id}/trial",
+            f"/teach/{session_id}/trial",
             json={"mode": "sample"},
             headers=auth_headers,
         )
@@ -957,12 +958,12 @@ class TestTrial:
         (were client-only and lost after the sessionStorage TTL)."""
         upload = _upload_requirement(client, auth_headers)
         session_id = upload["data"]["session_id"]
-        client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+        client.post(f"/teach/{session_id}/propose", headers=auth_headers)
         _seed_upload_samples(session_id)  # R-2: a refusal persists no rows to resume
-        trial = client.post(f"/teams/{session_id}/trial",
+        trial = client.post(f"/teach/{session_id}/trial",
                             json={"mode": "sample"}, headers=auth_headers).json()["data"]
 
-        detail = client.get(f"/teams/{session_id}", headers=auth_headers).json()["data"]
+        detail = client.get(f"/teach/{session_id}", headers=auth_headers).json()["data"]
         assert detail["trial_results"], "trial_results must survive on the session"
         assert len(detail["trial_results"]) == len(trial["results"])
 
@@ -991,12 +992,12 @@ class TestActivate:
     def test_activate_returns_workflow_id(self, client, auth_headers):
         upload = _upload_requirement(client, auth_headers)
         session_id = upload["data"]["session_id"]
-        client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+        client.post(f"/teach/{session_id}/propose", headers=auth_headers)
         _refine_scaffolds(session_id)  # R-05: refine the composer's needs_detail scaffold before activate
 
         resp = client.post(
-            f"/teams/{session_id}/activate",
-            json={"schedule": "0 9 * * 1-5", "department_scope": ["finance"], "notify_on": ["error"], "supervisor": "lead", "workflow_name": "Test Workflow"},
+            f"/teach/{session_id}/activate",
+            json={"schedule": "0 9 * * 1-5", "department_scope": ["finance"], "notify_on": ["error"], "supervisor": "lead", "workflow_name": "Test Workflow", "worker_id": activate_owner()},
             headers=auth_headers,
         )
         assert resp.status_code == 200, resp.text
@@ -1010,11 +1011,11 @@ class TestActivate:
         and must NOT flip the session to activated or persist an activation blob."""
         upload = _upload_requirement(client, auth_headers)
         session_id = upload["data"]["session_id"]
-        client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+        client.post(f"/teach/{session_id}/propose", headers=auth_headers)
 
         resp = client.post(
-            f"/teams/{session_id}/activate",
-            json={"schedule": "", "department_scope": ["finance"]},
+            f"/teach/{session_id}/activate",
+            json={"schedule": "", "department_scope": ["finance"], "worker_id": activate_owner()},
             headers=auth_headers,
         )
         assert resp.status_code == 422, resp.text
@@ -1023,7 +1024,7 @@ class TestActivate:
         assert any(e["location"]["field"] == "schedule" for e in body["errors"])
 
         # Nothing persisted: session stays a draft, no activation blob.
-        detail = client.get(f"/teams/{session_id}", headers=auth_headers).json()["data"]
+        detail = client.get(f"/teach/{session_id}", headers=auth_headers).json()["data"]
         assert detail["status"] == "draft"
         assert detail["activation"] is None
 
@@ -1044,15 +1045,15 @@ class TestActivate:
         store.update(session_id, current_graph=graph, skill_specs=None, team_proposal={"skills": []})
 
         resp = client.post(
-            f"/teams/{session_id}/activate",
-            json={"schedule": "0 9 * * 1-5", "workflow_name": "WF noop"},
+            f"/teach/{session_id}/activate",
+            json={"schedule": "0 9 * * 1-5", "workflow_name": "WF noop", "worker_id": activate_owner()},
             headers=auth_headers,
         )
         assert resp.status_code == 422, resp.text
         assert resp.json()["code"] == "WORKFLOW_CONTRACT_INVALID", resp.text
 
         # Nothing persisted — session stays a draft, no activation blob.
-        detail = client.get(f"/teams/{session_id}", headers=auth_headers).json()["data"]
+        detail = client.get(f"/teach/{session_id}", headers=auth_headers).json()["data"]
         assert detail["status"] == "draft"
         assert detail["activation"] is None
 
@@ -1102,7 +1103,7 @@ class TestContractValidate:
     def test_validate_clean_session_is_ok(self, client, auth_headers):
         graph, specs = self._clean_graph_specs()
         session_id = _seed_contract_session(client, auth_headers, graph=graph, specs=specs)
-        resp = client.post(f"/teams/{session_id}/validate", headers=auth_headers)
+        resp = client.post(f"/teach/{session_id}/validate", headers=auth_headers)
         assert resp.status_code == 200, resp.text
         data = resp.json()["data"]
         assert data["ok"] is True
@@ -1116,9 +1117,9 @@ class TestContractValidate:
         # REFINED team.
         upload = _upload_requirement(client, auth_headers)
         session_id = upload["data"]["session_id"]
-        client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+        client.post(f"/teach/{session_id}/propose", headers=auth_headers)
         _refine_scaffolds(session_id)
-        resp = client.post(f"/teams/{session_id}/validate", headers=auth_headers)
+        resp = client.post(f"/teach/{session_id}/validate", headers=auth_headers)
         assert resp.status_code == 200, resp.text
         data = resp.json()["data"]
         assert data["ok"] is True, data
@@ -1129,7 +1130,7 @@ class TestContractValidate:
         # own NO_GRAPH / NEEDS_SPEC gates own that state), so the checklist is green.
         upload = _upload_requirement(client, auth_headers)
         session_id = upload["data"]["session_id"]
-        resp = client.post(f"/teams/{session_id}/validate", headers=auth_headers)
+        resp = client.post(f"/teach/{session_id}/validate", headers=auth_headers)
         assert resp.status_code == 200, resp.text
         data = resp.json()["data"]
         assert data["ok"] is True
@@ -1141,7 +1142,7 @@ class TestContractValidate:
         specs[1]["operations"] = [{"id": "join_it", "kind": "merge", "input_ref": "raw",
                                    "params": {"mode": "join"}}]
         session_id = _seed_contract_session(client, auth_headers, graph=graph, specs=specs)
-        resp = client.post(f"/teams/{session_id}/validate", headers=auth_headers)
+        resp = client.post(f"/teach/{session_id}/validate", headers=auth_headers)
         assert resp.status_code == 200, resp.text
         data = resp.json()["data"]
         assert data["ok"] is False
@@ -1158,7 +1159,7 @@ class TestContractValidate:
                                     operations=[{"id": "op_c", "kind": "transform",
                                                  "input_ref": None, "params": {}}]))
         session_id = _seed_contract_session(client, auth_headers, graph=graph, specs=specs)
-        resp = client.post(f"/teams/{session_id}/validate", headers=auth_headers)
+        resp = client.post(f"/teach/{session_id}/validate", headers=auth_headers)
         assert resp.status_code == 200, resp.text
         data = resp.json()["data"]
         assert data["ok"] is False
@@ -1174,7 +1175,7 @@ class TestContractValidate:
                                               "access_method": "browser_recording",
                                               "recording_id": "rec_realabc123"}}]
         session_id = _seed_contract_session(client, auth_headers, graph=graph, specs=specs)
-        resp = client.post(f"/teams/{session_id}/validate", headers=auth_headers)
+        resp = client.post(f"/teach/{session_id}/validate", headers=auth_headers)
         assert resp.status_code == 200, resp.text
         data = resp.json()["data"]
         assert data["ok"] is False
@@ -1186,8 +1187,8 @@ class TestContractValidate:
                                    "params": {"mode": "join"}}]
         session_id = _seed_contract_session(client, auth_headers, graph=graph, specs=specs)
         resp = client.post(
-            f"/teams/{session_id}/activate",
-            json={"schedule": "0 9 * * 1-5", "workflow_name": "WF contract"},
+            f"/teach/{session_id}/activate",
+            json={"schedule": "0 9 * * 1-5", "workflow_name": "WF contract", "worker_id": activate_owner()},
             headers=auth_headers,
         )
         assert resp.status_code == 422, resp.text
@@ -1196,7 +1197,7 @@ class TestContractValidate:
         # The blocking contract issue (missing op param) now rides in errors[].detail.
         assert any("MISSING_OP_PARAM" in e["detail"] for e in body["errors"]), resp.text
         # Nothing persisted — session stays a draft.
-        info = client.get(f"/teams/{session_id}", headers=auth_headers).json()["data"]
+        info = client.get(f"/teach/{session_id}", headers=auth_headers).json()["data"]
         assert info["status"] == "draft"
         assert info["activation"] is None
 
@@ -1204,8 +1205,8 @@ class TestContractValidate:
         graph, specs = self._clean_graph_specs()
         session_id = _seed_contract_session(client, auth_headers, graph=graph, specs=specs)
         resp = client.post(
-            f"/teams/{session_id}/activate",
-            json={"schedule": "0 9 * * 1-5", "workflow_name": "WF clean"},
+            f"/teach/{session_id}/activate",
+            json={"schedule": "0 9 * * 1-5", "workflow_name": "WF clean", "worker_id": activate_owner()},
             headers=auth_headers,
         )
         assert resp.status_code == 200, resp.text
@@ -1215,7 +1216,7 @@ class TestContractValidate:
         # Same deny shape as every other session endpoint (TestCrossTenant): 403.
         graph, specs = self._clean_graph_specs()
         session_id = _seed_contract_session(client, auth_headers, graph=graph, specs=specs)
-        resp = client.post(f"/teams/{session_id}/validate", headers=auth_headers_operator)
+        resp = client.post(f"/teach/{session_id}/validate", headers=auth_headers_operator)
         assert resp.status_code == 403
 
 
@@ -1250,14 +1251,14 @@ class TestPublishGate:
     def _ready_session(self, client, auth_headers):
         upload = _upload_requirement(client, auth_headers)
         session_id = upload["data"]["session_id"]
-        client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+        client.post(f"/teach/{session_id}/propose", headers=auth_headers)
         _refine_scaffolds(session_id)  # R-05: refine the composer's needs_detail scaffold so activate reaches the publish gate
         return session_id
 
     def _activate(self, client, auth_headers, session_id):
         return client.post(
-            f"/teams/{session_id}/activate",
-            json={"schedule": "0 9 * * 1-5", "workflow_name": "Gated WF"},
+            f"/teach/{session_id}/activate",
+            json={"schedule": "0 9 * * 1-5", "workflow_name": "Gated WF", "worker_id": activate_owner()},
             headers=auth_headers,
         )
 
@@ -1280,7 +1281,7 @@ class TestPublishGate:
         # Canonical migration: the trial-gate reason (was TRIAL_REAL_REQUIRED) is now
         # carried in the user-safe detail; no real Mode B trial happened.
         assert "Cần chạy thử thật" in body["detail"]
-        detail = client.get(f"/teams/{session_id}", headers=auth_headers).json()["data"]
+        detail = client.get(f"/teach/{session_id}", headers=auth_headers).json()["data"]
         assert detail["status"] == "draft"
         assert detail["activation"] is None
 
@@ -1357,13 +1358,13 @@ class TestPublishGate:
             "real_pass": True, "any_simulated": False, "skills": []}})
         # Mutate the team via the validated spec-edit door (PATCH the spec back —
         # still a version-bumping edit, exactly what must clear the verdict).
-        detail = client.get(f"/teams/{session_id}", headers=auth_headers).json()["data"]
+        detail = client.get(f"/teach/{session_id}", headers=auth_headers).json()["data"]
         skill_id = detail["team_proposal"]["skills"][0]["id"]
         spec_resp = client.get(
-            f"/teams/{session_id}/skills/{skill_id}/spec", headers=auth_headers)
+            f"/teach/{session_id}/skills/{skill_id}/spec", headers=auth_headers)
         assert spec_resp.status_code == 200, spec_resp.text
         edit_resp = client.patch(
-            f"/teams/{session_id}/skills/{skill_id}/spec",
+            f"/teach/{session_id}/skills/{skill_id}/spec",
             json={"spec": spec_resp.json()["data"]["spec"]},
             headers=auth_headers,
         )
@@ -1382,7 +1383,7 @@ class TestPublishGate:
         seeded = {"mode_b": {"overall_status": "pass", "mode": "real_end_to_end",
                              "real_pass": True, "any_simulated": False, "skills": []}}
         self._seed(session_id, seeded)
-        detail = client.get(f"/teams/{session_id}", headers=auth_headers).json()["data"]
+        detail = client.get(f"/teach/{session_id}", headers=auth_headers).json()["data"]
         assert detail["trial_status"] == seeded
 
 
@@ -1394,7 +1395,7 @@ class TestCrossTenant:
         session_id = upload["data"]["session_id"]
 
         # Operator (different user = different tenant_id) tries to access
-        resp = client.post(f"/teams/{session_id}/propose", headers=auth_headers_operator)
+        resp = client.post(f"/teach/{session_id}/propose", headers=auth_headers_operator)
         assert resp.status_code == 403
 
 
@@ -1417,7 +1418,7 @@ class TestRateLimiting:
         for i in range(20):
             with open(docx_path, "rb") as f:
                 resp = client.post(
-                    "/teams/from-requirement",
+                    "/teach/from-requirement",
                     files={"file": (f"test_{i}.docx", f, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
                     data={"description": "test", "name": f"Team {i}"},
                     headers=auth_headers,
@@ -1427,7 +1428,7 @@ class TestRateLimiting:
         # 21st should be rate limited
         with open(docx_path, "rb") as f:
             resp = client.post(
-                "/teams/from-requirement",
+                "/teach/from-requirement",
                 files={"file": ("test_21.docx", f, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
                 data={"description": "test"},
                 headers=auth_headers,
@@ -1446,14 +1447,14 @@ class TestFullChain:
         assert upload["data"]["analysis"]["confidence"] >= 0.6
 
         # Propose
-        resp = client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+        resp = client.post(f"/teach/{session_id}/propose", headers=auth_headers)
         assert resp.status_code == 200
         skills = resp.json()["data"]["skills"]
         assert len(skills) >= 1
 
         # Directive
         resp = client.post(
-            f"/teams/{session_id}/directive",
+            f"/teach/{session_id}/directive",
             json={"directive": "add validation step after fetch", "scope": "team"},
             headers=auth_headers,
         )
@@ -1462,7 +1463,7 @@ class TestFullChain:
 
         # Approve
         resp = client.post(
-            f"/teams/{session_id}/directive/approve",
+            f"/teach/{session_id}/directive/approve",
             json={"directive_id": directive_id},
             headers=auth_headers,
         )
@@ -1471,7 +1472,7 @@ class TestFullChain:
 
         # Undo
         resp = client.post(
-            f"/teams/{session_id}/directive/undo",
+            f"/teach/{session_id}/directive/undo",
             json={},
             headers=auth_headers,
         )
@@ -1499,7 +1500,7 @@ class TestDraftsLifecycle:
             pytest.skip(f"fixture missing: {full_path}")
         with open(full_path, "rb") as f:
             resp = client.post(
-                "/teams/from-requirement",
+                "/teach/from-requirement",
                 files={"file": ("test.docx", f, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
                 data={"description": "x"},  # no name
                 headers=auth_headers,
@@ -1512,7 +1513,7 @@ class TestDraftsLifecycle:
     def test_list_returns_own_drafts_newest_first(self, client, auth_headers):
         _upload_requirement(client, auth_headers)
         _upload_requirement(client, auth_headers)
-        resp = client.get("/teams", headers=auth_headers)
+        resp = client.get("/teach", headers=auth_headers)
         assert resp.status_code == 200
         rows = resp.json()["data"]
         assert len(rows) == 2
@@ -1524,17 +1525,17 @@ class TestDraftsLifecycle:
     def test_list_is_per_user(self, client, auth_headers, auth_headers_same_tenant):
         # finance.lead owns a draft; finance.approver (same tenant) sees none.
         _upload_requirement(client, auth_headers)
-        resp = client.get("/teams", headers=auth_headers_same_tenant)
+        resp = client.get("/teach", headers=auth_headers_same_tenant)
         assert resp.status_code == 200
         assert resp.json()["data"] == []
         # owner still sees their own
-        resp_owner = client.get("/teams", headers=auth_headers)
+        resp_owner = client.get("/teach", headers=auth_headers)
         assert len(resp_owner.json()["data"]) == 1
 
     def test_get_detail_returns_full_state(self, client, auth_headers):
         up = _upload_requirement(client, auth_headers)
         sid = up["data"]["session_id"]
-        resp = client.get(f"/teams/{sid}", headers=auth_headers)
+        resp = client.get(f"/teach/{sid}", headers=auth_headers)
         assert resp.status_code == 200
         data = resp.json()["data"]
         assert data["session_id"] == sid
@@ -1544,16 +1545,16 @@ class TestDraftsLifecycle:
     def test_patch_meta_updates_phase_and_name(self, client, auth_headers):
         up = _upload_requirement(client, auth_headers)
         sid = up["data"]["session_id"]
-        resp = client.patch(f"/teams/{sid}", json={"phase": "propose", "name": "Tên mới"}, headers=auth_headers)
+        resp = client.patch(f"/teach/{sid}", json={"phase": "propose", "name": "Tên mới"}, headers=auth_headers)
         assert resp.status_code == 200
-        detail = client.get(f"/teams/{sid}", headers=auth_headers).json()["data"]
+        detail = client.get(f"/teach/{sid}", headers=auth_headers).json()["data"]
         assert detail["phase"] == "propose"
         assert detail["name"] == "Tên mới"
 
     def test_patch_invalid_phase_returns_422(self, client, auth_headers):
         up = _upload_requirement(client, auth_headers)
         sid = up["data"]["session_id"]
-        resp = client.patch(f"/teams/{sid}", json={"phase": "bogus"}, headers=auth_headers)
+        resp = client.patch(f"/teach/{sid}", json={"phase": "bogus"}, headers=auth_headers)
         assert resp.status_code == 422
 
     def test_patch_form_draft_persists_and_whitelists(self, client, auth_headers):
@@ -1561,12 +1562,12 @@ class TestDraftsLifecycle:
         whitelisted keys are stored — a stray client key never lands in the blob."""
         up = _upload_requirement(client, auth_headers)
         sid = up["data"]["session_id"]
-        resp = client.patch(f"/teams/{sid}", headers=auth_headers, json={"form_draft": {
+        resp = client.patch(f"/teach/{sid}", headers=auth_headers, json={"form_draft": {
             "schedule": "0 9 * * 1", "departments": "Kế toán", "notifyOn": ["fail"],
             "supervisor": "an.tax_lead", "evil": "should-be-dropped",
         }})
         assert resp.status_code == 200, resp.text
-        detail = client.get(f"/teams/{sid}", headers=auth_headers).json()["data"]
+        detail = client.get(f"/teach/{sid}", headers=auth_headers).json()["data"]
         fd = detail["form_draft"]
         assert fd["schedule"] == "0 9 * * 1"
         assert fd["departments"] == "Kế toán"
@@ -1580,11 +1581,11 @@ class TestDraftsLifecycle:
         the whitelist the BE silently strips it and the FE hydrates back to 'auto'."""
         up = _upload_requirement(client, auth_headers)
         sid = up["data"]["session_id"]
-        resp = client.patch(f"/teams/{sid}", headers=auth_headers, json={"form_draft": {
+        resp = client.patch(f"/teach/{sid}", headers=auth_headers, json={"form_draft": {
             "scheduleMode": "manual", "schedule": "0 8 * * *",
         }})
         assert resp.status_code == 200, resp.text
-        fd = client.get(f"/teams/{sid}", headers=auth_headers).json()["data"]["form_draft"]
+        fd = client.get(f"/teach/{sid}", headers=auth_headers).json()["data"]["form_draft"]
         assert fd["scheduleMode"] == "manual"  # survived the round-trip
         assert fd["schedule"] == "0 8 * * *"
 
@@ -1593,11 +1594,11 @@ class TestDraftsLifecycle:
         so a bad client value can't poison resume hydration."""
         up = _upload_requirement(client, auth_headers)
         sid = up["data"]["session_id"]
-        resp = client.patch(f"/teams/{sid}", headers=auth_headers, json={"form_draft": {
+        resp = client.patch(f"/teach/{sid}", headers=auth_headers, json={"form_draft": {
             "scheduleMode": "bogus", "schedule": "0 8 * * *",
         }})
         assert resp.status_code == 200, resp.text
-        fd = client.get(f"/teams/{sid}", headers=auth_headers).json()["data"]["form_draft"]
+        fd = client.get(f"/teach/{sid}", headers=auth_headers).json()["data"]["form_draft"]
         assert "scheduleMode" not in fd  # clamp dropped the out-of-range value
         assert fd["schedule"] == "0 8 * * *"
 
@@ -1606,9 +1607,9 @@ class TestDraftsLifecycle:
         analysis blob on GET so a resumed draft shows the corrected domain."""
         up = _upload_requirement(client, auth_headers)
         sid = up["data"]["session_id"]
-        resp = client.patch(f"/teams/{sid}", json={"domain": "hr"}, headers=auth_headers)
+        resp = client.patch(f"/teach/{sid}", json={"domain": "hr"}, headers=auth_headers)
         assert resp.status_code == 200, resp.text
-        detail = client.get(f"/teams/{sid}", headers=auth_headers).json()["data"]
+        detail = client.get(f"/teach/{sid}", headers=auth_headers).json()["data"]
         # The override wins — the FE mapper reads analysis.domain_detected.
         assert detail["analysis"]["domain_detected"] == "hr"
 
@@ -1616,30 +1617,30 @@ class TestDraftsLifecycle:
         """Only active Domain-SoT slugs are accepted — no free text."""
         up = _upload_requirement(client, auth_headers)
         sid = up["data"]["session_id"]
-        resp = client.patch(f"/teams/{sid}", json={"domain": "not-a-real-domain"}, headers=auth_headers)
+        resp = client.patch(f"/teach/{sid}", json={"domain": "not-a-real-domain"}, headers=auth_headers)
         assert resp.status_code == 422
         assert resp.json()["detail"]["fields"]["domain"] == "unknown_domain"
 
     def test_patch_blank_name_returns_422(self, client, auth_headers):
         up = _upload_requirement(client, auth_headers)
         sid = up["data"]["session_id"]
-        resp = client.patch(f"/teams/{sid}", json={"name": "   "}, headers=auth_headers)
+        resp = client.patch(f"/teach/{sid}", json={"name": "   "}, headers=auth_headers)
         assert resp.status_code == 422
 
     def test_delete_removes_draft(self, client, auth_headers):
         up = _upload_requirement(client, auth_headers)
         sid = up["data"]["session_id"]
-        assert client.delete(f"/teams/{sid}", headers=auth_headers).status_code == 200
-        assert client.get(f"/teams/{sid}", headers=auth_headers).status_code == 404
-        assert client.get("/teams", headers=auth_headers).json()["data"] == []
+        assert client.delete(f"/teach/{sid}", headers=auth_headers).status_code == 200
+        assert client.get(f"/teach/{sid}", headers=auth_headers).status_code == 404
+        assert client.get("/teach", headers=auth_headers).json()["data"] == []
 
     def test_other_user_same_tenant_denied(self, client, auth_headers, auth_headers_same_tenant):
         up = _upload_requirement(client, auth_headers)
         sid = up["data"]["session_id"]
         # finance.approver (same tenant fptshop) must be denied on the owned draft
-        assert client.get(f"/teams/{sid}", headers=auth_headers_same_tenant).status_code == 403
-        assert client.patch(f"/teams/{sid}", json={"phase": "propose"}, headers=auth_headers_same_tenant).status_code == 403
-        assert client.delete(f"/teams/{sid}", headers=auth_headers_same_tenant).status_code == 403
+        assert client.get(f"/teach/{sid}", headers=auth_headers_same_tenant).status_code == 403
+        assert client.patch(f"/teach/{sid}", json={"phase": "propose"}, headers=auth_headers_same_tenant).status_code == 403
+        assert client.delete(f"/teach/{sid}", headers=auth_headers_same_tenant).status_code == 403
 
 
 # ── 10. Skill spec read / edit ─────────────────────────────────────────────
@@ -1670,7 +1671,7 @@ def _seed_session_with_spec(client: TestClient, headers: dict) -> tuple[str, str
 class TestSkillSpecRead:
     def test_get_returns_spec(self, client, auth_headers):
         session_id, skill_id, spec = _seed_session_with_spec(client, auth_headers)
-        resp = client.get(f"/teams/{session_id}/skills/{skill_id}/spec", headers=auth_headers)
+        resp = client.get(f"/teach/{session_id}/skills/{skill_id}/spec", headers=auth_headers)
         assert resp.status_code == 200, resp.text
         data = resp.json()["data"]
         assert data["spec"]["skill_id"] == skill_id
@@ -1678,24 +1679,24 @@ class TestSkillSpecRead:
 
     def test_get_missing_spec_returns_404(self, client, auth_headers):
         session_id, _skill_id, _spec = _seed_session_with_spec(client, auth_headers)
-        resp = client.get(f"/teams/{session_id}/skills/nope_999/spec", headers=auth_headers)
+        resp = client.get(f"/teach/{session_id}/skills/nope_999/spec", headers=auth_headers)
         assert resp.status_code == 404
         assert "SPEC_NOT_FOUND" in str(resp.json())
 
     def test_get_other_tenant_denied(self, client, auth_headers, auth_headers_operator):
         session_id, skill_id, _spec = _seed_session_with_spec(client, auth_headers)
-        resp = client.get(f"/teams/{session_id}/skills/{skill_id}/spec", headers=auth_headers_operator)
+        resp = client.get(f"/teach/{session_id}/skills/{skill_id}/spec", headers=auth_headers_operator)
         assert resp.status_code == 403
 
     def test_get_other_user_same_tenant_denied(self, client, auth_headers, auth_headers_same_tenant):
         session_id, skill_id, _spec = _seed_session_with_spec(client, auth_headers)
-        resp = client.get(f"/teams/{session_id}/skills/{skill_id}/spec", headers=auth_headers_same_tenant)
+        resp = client.get(f"/teach/{session_id}/skills/{skill_id}/spec", headers=auth_headers_same_tenant)
         assert resp.status_code == 403
 
     def test_get_spec_unknown_session_returns_404(self, client, auth_headers):
         """A spec GET on a session that does not exist must 404 (session-not-found),
         not 500 or leak a different session's spec."""
-        resp = client.get("/teams/ghost_session_zzz/skills/a1/spec", headers=auth_headers)
+        resp = client.get("/teach/ghost_session_zzz/skills/a1/spec", headers=auth_headers)
         assert resp.status_code == 404
 
 
@@ -1706,7 +1707,7 @@ class TestSkillSpecEdit:
         edited["mission"] = "Mission updated by editor."
 
         resp = client.patch(
-            f"/teams/{session_id}/skills/{skill_id}/spec",
+            f"/teach/{session_id}/skills/{skill_id}/spec",
             json={"spec": edited}, headers=auth_headers,
         )
         assert resp.status_code == 200, resp.text
@@ -1715,7 +1716,7 @@ class TestSkillSpecEdit:
         assert data["spec"]["mission"] == "Mission updated by editor."
 
         # Persisted: GET reflects the new version + content.
-        got = client.get(f"/teams/{session_id}/skills/{skill_id}/spec", headers=auth_headers)
+        got = client.get(f"/teach/{session_id}/skills/{skill_id}/spec", headers=auth_headers)
         assert got.json()["data"]["version"] == spec["version"] + 1
         assert got.json()["data"]["spec"]["mission"] == "Mission updated by editor."
 
@@ -1724,12 +1725,12 @@ class TestSkillSpecEdit:
         edited = copy.deepcopy(spec)
         edited["mission"] = "Synced into proposal card."
         resp = client.patch(
-            f"/teams/{session_id}/skills/{skill_id}/spec",
+            f"/teach/{session_id}/skills/{skill_id}/spec",
             json={"spec": edited}, headers=auth_headers,
         )
         assert resp.status_code == 200, resp.text
 
-        detail = client.get(f"/teams/{session_id}", headers=auth_headers).json()["data"]
+        detail = client.get(f"/teach/{session_id}", headers=auth_headers).json()["data"]
         card = next(a for a in detail["team_proposal"]["skills"] if a["id"] == skill_id)
         assert card["skill_spec"]["mission"] == "Synced into proposal card."
         assert card["skill_spec"]["version"] == spec["version"] + 1
@@ -1741,7 +1742,7 @@ class TestSkillSpecEdit:
         del broken["operations"]
 
         resp = client.patch(
-            f"/teams/{session_id}/skills/{skill_id}/spec",
+            f"/teach/{session_id}/skills/{skill_id}/spec",
             json={"spec": broken}, headers=auth_headers,
         )
         assert resp.status_code == 422, resp.text
@@ -1753,7 +1754,7 @@ class TestSkillSpecEdit:
         assert {"code", "detail", "pointer"} <= set(errors[0].keys())
 
         # Nothing persisted: version unchanged, operations intact.
-        got = client.get(f"/teams/{session_id}/skills/{skill_id}/spec", headers=auth_headers)
+        got = client.get(f"/teach/{session_id}/skills/{skill_id}/spec", headers=auth_headers)
         assert got.json()["data"]["version"] == spec["version"]
         assert "operations" in got.json()["data"]["spec"]
 
@@ -1762,7 +1763,7 @@ class TestSkillSpecEdit:
         broken = copy.deepcopy(spec)
         broken["inputs"][0]["constraint"] = "expr: len(cqt_files =="  # unparseable
         resp = client.patch(
-            f"/teams/{session_id}/skills/{skill_id}/spec",
+            f"/teach/{session_id}/skills/{skill_id}/spec",
             json={"spec": broken}, headers=auth_headers,
         )
         assert resp.status_code == 422, resp.text
@@ -1774,7 +1775,7 @@ class TestSkillSpecEdit:
         edited = copy.deepcopy(spec)
         edited["skill_id"] = "client_tampered_id"
         resp = client.patch(
-            f"/teams/{session_id}/skills/{skill_id}/spec",
+            f"/teach/{session_id}/skills/{skill_id}/spec",
             json={"spec": edited}, headers=auth_headers,
         )
         assert resp.status_code == 200, resp.text
@@ -1783,7 +1784,7 @@ class TestSkillSpecEdit:
     def test_edit_missing_skill_returns_404(self, client, auth_headers):
         session_id, _skill_id, spec = _seed_session_with_spec(client, auth_headers)
         resp = client.patch(
-            f"/teams/{session_id}/skills/ghost_404/spec",
+            f"/teach/{session_id}/skills/ghost_404/spec",
             json={"spec": spec}, headers=auth_headers,
         )
         assert resp.status_code == 404
@@ -1791,7 +1792,7 @@ class TestSkillSpecEdit:
     def test_edit_other_tenant_denied(self, client, auth_headers, auth_headers_operator):
         session_id, skill_id, spec = _seed_session_with_spec(client, auth_headers)
         resp = client.patch(
-            f"/teams/{session_id}/skills/{skill_id}/spec",
+            f"/teach/{session_id}/skills/{skill_id}/spec",
             json={"spec": spec}, headers=auth_headers_operator,
         )
         assert resp.status_code == 403
@@ -1799,7 +1800,7 @@ class TestSkillSpecEdit:
     def test_edit_other_user_same_tenant_denied(self, client, auth_headers, auth_headers_same_tenant):
         session_id, skill_id, spec = _seed_session_with_spec(client, auth_headers)
         resp = client.patch(
-            f"/teams/{session_id}/skills/{skill_id}/spec",
+            f"/teach/{session_id}/skills/{skill_id}/spec",
             json={"spec": spec}, headers=auth_headers_same_tenant,
         )
         assert resp.status_code == 403
@@ -1808,7 +1809,7 @@ class TestSkillSpecEdit:
         """A spec PATCH on a non-existent session must fail-closed with 404 before
         any validation/persist — session ownership is checked first."""
         resp = client.patch(
-            "/teams/ghost_session_zzz/skills/a1/spec",
+            "/teach/ghost_session_zzz/skills/a1/spec",
             json={"spec": {}}, headers=auth_headers,
         )
         assert resp.status_code == 404
@@ -1822,7 +1823,7 @@ class TestSkillSpecEdit:
         first = copy.deepcopy(spec)
         first["mission"] = "First edit."
         r1 = client.patch(
-            f"/teams/{session_id}/skills/{skill_id}/spec",
+            f"/teach/{session_id}/skills/{skill_id}/spec",
             json={"spec": first}, headers=auth_headers,
         )
         assert r1.status_code == 200, r1.text
@@ -1830,12 +1831,12 @@ class TestSkillSpecEdit:
 
         # Re-fetch persisted spec; the next edit must build on base+1.
         persisted = client.get(
-            f"/teams/{session_id}/skills/{skill_id}/spec", headers=auth_headers,
+            f"/teach/{session_id}/skills/{skill_id}/spec", headers=auth_headers,
         ).json()["data"]["spec"]
         second = copy.deepcopy(persisted)
         second["mission"] = "Second edit."
         r2 = client.patch(
-            f"/teams/{session_id}/skills/{skill_id}/spec",
+            f"/teach/{session_id}/skills/{skill_id}/spec",
             json={"spec": second}, headers=auth_headers,
         )
         assert r2.status_code == 200, r2.text
@@ -1850,7 +1851,7 @@ class TestSkillSpecEdit:
         good = copy.deepcopy(spec)
         good["mission"] = "Card baseline."
         ok = client.patch(
-            f"/teams/{session_id}/skills/{skill_id}/spec",
+            f"/teach/{session_id}/skills/{skill_id}/spec",
             json={"spec": good}, headers=auth_headers,
         )
         assert ok.status_code == 200, ok.text
@@ -1860,12 +1861,12 @@ class TestSkillSpecEdit:
         broken = copy.deepcopy(good)
         del broken["operations"]
         bad = client.patch(
-            f"/teams/{session_id}/skills/{skill_id}/spec",
+            f"/teach/{session_id}/skills/{skill_id}/spec",
             json={"spec": broken}, headers=auth_headers,
         )
         assert bad.status_code == 422, bad.text
 
-        detail = client.get(f"/teams/{session_id}", headers=auth_headers).json()["data"]
+        detail = client.get(f"/teach/{session_id}", headers=auth_headers).json()["data"]
         card = next(a for a in detail["team_proposal"]["skills"] if a["id"] == skill_id)
         assert card["skill_spec"]["version"] == bumped
         assert "operations" in card["skill_spec"]
@@ -1899,21 +1900,21 @@ class TestSkillSpecEdit:
                 "error_meta": {"detail": "col X not present in sample"},
             }],
         )
-        pre = client.get(f"/teams/{session_id}", headers=auth_headers).json()["data"]
+        pre = client.get(f"/teach/{session_id}", headers=auth_headers).json()["data"]
         assert pre["trial_results"], "precondition: trial_results must be non-empty before the edit"
 
         # Edit the spec (any valid change works — mission mutation keeps it simple).
         edited = copy.deepcopy(spec)
         edited["mission"] = "Mission bumped to invalidate trial."
         resp = client.patch(
-            f"/teams/{session_id}/skills/{skill_id}/spec",
+            f"/teach/{session_id}/skills/{skill_id}/spec",
             json={"spec": edited}, headers=auth_headers,
         )
         assert resp.status_code == 200, resp.text
 
         # Post-edit: BOTH fields must be cleared. Not one, not the other — both.
         # A future refactor that clears only trial_status will re-open TD-0030.
-        post = client.get(f"/teams/{session_id}", headers=auth_headers).json()["data"]
+        post = client.get(f"/teach/{session_id}", headers=auth_headers).json()["data"]
         assert post["trial_results"] == [], (
             "trial_results must be cleared on spec edit (TD-0030). Got: "
             f"{post['trial_results']!r}"
@@ -1985,7 +1986,7 @@ class TestAsyncAnalyzeEndpoint:
 
         monkeypatch.setattr("services.runtime.ai.job_analyzer.analyze_requirement", _slow_ok)
         resp = client.post(
-            "/teams/from-requirement",
+            "/teach/from-requirement",
             data={"description": "Đối soát ví điện tử hằng ngày", "name": "Team async"},
             headers=auth_headers,
         )
@@ -2083,7 +2084,7 @@ class TestAdminCrossTenantView:
     def test_admin_can_view_another_users_draft(self, client, auth_headers):
         # finance.lead (fptshop) creates a draft.
         created = client.post(
-            "/teams/from-requirement",
+            "/teach/from-requirement",
             data={"description": "Đối soát ví điện tử hằng ngày", "name": "Owned by lead"},
             headers=auth_headers,
         )
@@ -2092,13 +2093,13 @@ class TestAdminCrossTenantView:
 
         # platform.admin GETs the SAME draft → 200 (not 403), despite not owning it.
         admin_h = _auth_headers_admin(client)
-        r = client.get(f"/teams/{sid}", headers=admin_h)
+        r = client.get(f"/teach/{sid}", headers=admin_h)
         assert r.status_code == 200, r.text
         assert r.json()["data"]["session_id"] == sid
 
     def test_non_admin_other_user_still_forbidden(self, client, auth_headers, auth_headers_operator):
         created = client.post(
-            "/teams/from-requirement",
+            "/teach/from-requirement",
             data={"description": "Đối soát ví điện tử", "name": "Owned by lead 2"},
             headers=auth_headers,
         )
@@ -2106,5 +2107,5 @@ class TestAdminCrossTenantView:
         sid = created.json()["data"]["session_id"]
 
         # A different non-admin user must NOT see it (owner/tenant gate still holds).
-        r = client.get(f"/teams/{sid}", headers=auth_headers_operator)
+        r = client.get(f"/teach/{sid}", headers=auth_headers_operator)
         assert r.status_code == 403, r.text

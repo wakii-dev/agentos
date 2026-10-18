@@ -1163,6 +1163,10 @@ class WorkflowUpdate(BaseModel):
     name: Annotated[str | None, Field(min_length=1)] = None
     description: str | None = None
     definition: dict[str, Any] | None = None
+    worker_id: WorkerId | None = None
+    """
+    Digital worker that owns this workflow (spec v3-stage3-unblock O-3). Checked exactly like `/teach/{id}/activate`: the worker must exist in the caller's tenant and be assignable by the caller, else 422. A published workflow must have one.
+    """
 
 
 class Status1(StrEnum):

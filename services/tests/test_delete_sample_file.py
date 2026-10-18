@@ -61,7 +61,7 @@ def flag_on(monkeypatch):
 def _new_session(client: TestClient, headers: dict) -> str:
     """Create a team session and return its session_id."""
     resp = client.post(
-        "/teams/from-requirement",
+        "/teach/from-requirement",
         data={"description": "Test delete sample file", "name": "Delete test"},
         headers=headers,
     )
@@ -115,7 +115,7 @@ def _delete_sample(
     if filename:
         params["filename"] = filename
     resp = client.delete(
-        f"/teams/{session_id}/intake/sample-columns",
+        f"/teach/{session_id}/intake/sample-columns",
         params=params,
         headers=headers,
     )
@@ -166,7 +166,7 @@ class TestDeleteSampleFileRemovesLastFile:
         assert result["slot"] is None  # slot removed
 
         # Verify via GET /intake that the slot is really gone
-        resp = client.get(f"/teams/{sid}/intake", headers=auth_headers)
+        resp = client.get(f"/teach/{sid}/intake", headers=auth_headers)
         assert resp.status_code == 200
         data = resp.json()["data"]
         sample_cols = data.get("sample_columns") or {}

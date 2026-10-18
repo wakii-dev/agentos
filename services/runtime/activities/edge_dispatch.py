@@ -37,7 +37,8 @@ else raises:
 | machine offline / not linked yet | `EdgeStepWaiting("awaiting_device")` | yes |
 | machine asked for a login (OTP) | `EdgeStepWaiting("awaiting_login")` | yes |
 | machine lacks the capability | `EdgeStepGrantMissing` (a `ValueError`) | no — deterministic |
-| the job failed or passed its deadline | `EdgeDispatchError` | yes, bounded |
+| the job failed on the machine | `ApplicationError(EdgeJobFailed)` | no — the row is terminal |
+| the job passed its deadline | `EdgeDispatchError` | yes, bounded |
 
 The alternative — returning `{"ok": false}` — would let the next step read a file
 that was never produced, which is precisely the silent-wrong rules §0 inv. 4
@@ -341,9 +342,15 @@ async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
                                        tenant_id=tenant_id, user_sub=user_sub,
                                        expected_key=expected_key)
             if status == "failed":
-                raise EdgeDispatchError(
+                # Terminal on the machine: the job row is unique per (run_id, step_id), so a
+                # Temporal retry would only re-read the SAME failed row — three attempts and
+                # ~3 minutes of "running" for an outcome already decided (O-8k E2E,
+                # `host_restarted`). Fail the step now, non-retryable.
+                from temporalio.exceptions import ApplicationError
+
+                raise ApplicationError(
                     f"Bước chạy trên máy thất bại: {job.get('error') or 'không rõ lý do'}",
-                    reason="failed")
+                    type="EdgeJobFailed", non_retryable=True)
             if status in ("degraded", "cancelled"):
                 state = _wait_state_for(job)
                 raise EdgeStepWaiting(

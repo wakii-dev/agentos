@@ -609,20 +609,24 @@ def scenario_o7(ctx: dict) -> None:
           f"DB: published ∧ worker_id IS NULL = {len(orphans)} "
           f"{[o['id'] for o in orphans[:5]] if orphans else ''}")
 
-    # O-7's other half is the NAME, and the spec's claim is precise: the TEACH surface is
-    # ``/teach/*`` and the portal has no ``/teams`` PAGE. The API keeps its ``/teams/*``
-    # draft/chat routers (not retired by O-7), so "no /teams anywhere" would assert
-    # something the spec never claimed. Checked: teach reachable, and every ``/teams``
-    # path left in the portal router is a redirect, not a screen.
+    # O-7's other half is the NAME. After T-12 the claim is the strong one: the teaching
+    # surface is ``/teach/*`` + ``/v2/setup/teach/*`` and the old ``/teams/*`` API doors
+    # are GONE (not aliased — nothing has gone live, rules §13.1). The portal keeps
+    # ``/teams/*`` only as react-router REDIRECTS so a bookmarked page URL does not die;
+    # those are PAGE paths, not API paths, so they are the one allowed leftover.
     st_teach, _ = api("POST", "/teach/e2e-api-no-such-session/activate", ctx["tok"][LEAD])
+    st_legacy, legacy_body = api("POST", "/teams/e2e-api-no-such-session/chat",
+                                 ctx["tok"][LEAD], {"message": "ping"})
     app_tsx = Path("services/ui-v2/src/App.tsx")
     teams_routes = [ln.strip() for ln in app_tsx.read_text(encoding="utf-8").splitlines()
                     if 'path="/teams' in ln] if app_tsx.exists() else []
     redirects_only = bool(teams_routes) and all(
         ("Navigate" in ln or "LegacyRedirect" in ln) for ln in teams_routes)
-    check("o7d", st_teach in (401, 403, 404, 409, 422) and redirects_only,
+    check("o7d", st_teach in (401, 403, 404, 409, 422) and st_legacy == 404 and redirects_only,
           f"tên theo mô hình: POST /teach/<id>/activate ⇒ HTTP {st_teach} (route có thật); "
+          f"cửa cũ POST /teams/<id>/chat ⇒ HTTP {st_legacy} (phải 404 — router đã bỏ): "
+          f"{json.dumps(legacy_body, ensure_ascii=False)[:120]}; "
           f"{len(teams_routes)} đường /teams còn lại trong portal đều là redirect: "
           f"{redirects_only}")
-    note("API vẫn giữ router /teams/* cho phiên nháp của wizard — O-7 không bỏ cái đó, "
-         "nó đổi bề mặt DẠY VIỆC sang /teach/* và trang portal sang /workflows/new")
+    note("O-7/T-12 đổi THẲNG /teams/* → /teach/* trên API (không alias); /teams/* còn lại "
+         "trong portal chỉ là redirect trang cũ về /workflows/new, không phải đường API")

@@ -221,14 +221,14 @@ class TestProposeClassicUnified:
         # embeds its skill_spec, and at least one transform op carries provenance
         # entry_mode='analysis' — all via the UNIFIED composer (no propose_team, no LLM).
         r = client.post(
-            "/teams/from-requirement",
+            "/teach/from-requirement",
             data={"description": _DESC, "name": "Đội đối soát ví"},
             headers=auth_headers,
         )
         assert r.status_code == 200, r.text
         session_id = r.json()["data"]["session_id"]
 
-        rp = client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+        rp = client.post(f"/teach/{session_id}/propose", headers=auth_headers)
         assert rp.status_code == 200, rp.text
         skills = rp.json()["data"]["skills"]
         assert len(skills) >= 4
@@ -256,19 +256,19 @@ class TestProposeClassicUnified:
         # The idempotency hash keys on the analysis (the canonical chain is derived from it);
         # a second /propose with the SAME analysis returns the SAME team without recomposing.
         r = client.post(
-            "/teams/from-requirement",
+            "/teach/from-requirement",
             data={"description": _DESC, "name": "Đội đối soát ví"},
             headers=auth_headers,
         )
         session_id = r.json()["data"]["session_id"]
-        r1 = client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+        r1 = client.post(f"/teach/{session_id}/propose", headers=auth_headers)
         ids1 = {a["id"] for a in r1.json()["data"]["skills"]}
 
         import services.runtime.ai.team_compose as composer
         from unittest.mock import patch
         with patch.object(composer, "compose_team_from_analysis",
                           side_effect=composer.compose_team_from_analysis) as spy:
-            r2 = client.post(f"/teams/{session_id}/propose", headers=auth_headers)
+            r2 = client.post(f"/teach/{session_id}/propose", headers=auth_headers)
         assert r2.status_code == 200, r2.text
         ids2 = {a["id"] for a in r2.json()["data"]["skills"]}
         assert ids1 == ids2, "re-propose changed the team"

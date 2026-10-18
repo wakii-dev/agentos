@@ -5,8 +5,12 @@ page. The target is resolved from facts, never guessed:
 
 * the workflow's originating wizard session is ``workflows.activated_by_session``
   (the column the publish/activate path already writes);
-* the wizard lives at ``/teams/:sessionId`` and ``/teams/new``
-  (``services/ui-v2/src/App.tsx:46-50``), and its steps are numbered **2–5** with
+* the wizard lives at ``/workflows/new/:sessionId`` and ``/workflows/new``
+  (``services/ui-v2/src/App.tsx``; O-7 retired the ``/teams/*`` surface and the
+  remaining ``/teams/*`` routes are bare ``<Navigate>`` redirects that DROP the
+  query string, so this module must emit the canonical path directly — a redirect
+  hop would silently lose ``?issue=…&step=…`` and land the owner on a blank
+  wizard), and its steps are numbered **2–5** with
   phases ``propose(2) · orchestrate(3) · trial(4) · activate(5)``
   (``components/wizard/wizardResume.ts::STEP_PHASE``);
 * a workflow with no originating session was not built by the wizard, so the
@@ -125,7 +129,7 @@ def open_in_wizard(store, tenant_id: str, issue: dict) -> dict:
         query["step_id"] = issue["step_id"]
     if session_id:
         query["step"] = str(step)
-        path = f"/teams/{session_id}?{urlencode(query)}"
+        path = f"/workflows/new/{session_id}?{urlencode(query)}"
     elif workflow_id:
         # Not wizard-built (or the session is gone): the workflow detail page is
         # the real place to act. No fabricated session id.
@@ -135,7 +139,7 @@ def open_in_wizard(store, tenant_id: str, issue: dict) -> dict:
         query["step"] = str(step)
         if issue.get("skill_id"):
             query["skill_id"] = issue["skill_id"]
-        path = f"/teams/new?{urlencode(query)}"
+        path = f"/workflows/new?{urlencode(query)}"
     return {
         "issue_id": issue_id,
         "workflow_id": workflow_id,

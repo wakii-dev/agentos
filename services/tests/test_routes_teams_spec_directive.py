@@ -1,6 +1,6 @@
 """Route tests for spec-scoped chat directives (G5).
 
-POST /teams/{id}/directive (scope="spec") edits a generated skill_spec; the
+POST /teach/{id}/directive (scope="spec") edits a generated skill_spec; the
 parked, validated preview is committed by /directive/approve. A fail-closed edit
 (broken expr) must surface validation_errors and never be approvable.
 """
@@ -53,7 +53,7 @@ def _seed_session_with_spec(client: TestClient, headers: dict) -> str:
         pytest.skip(f"Test fixture not found: {full_path}")
     with open(full_path, "rb") as f:
         resp = client.post(
-            "/teams/from-requirement",
+            "/teach/from-requirement",
             files={"file": ("test.docx", f, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
             data={"description": "Đối soát ví điện tử", "name": "Team đối soát ví"},
             headers=headers,
@@ -61,7 +61,7 @@ def _seed_session_with_spec(client: TestClient, headers: dict) -> str:
     assert resp.status_code == 200, resp.text
     session_id = resp.json()["data"]["session_id"]
     # Propose to establish a current_graph (not strictly needed for spec scope).
-    client.post(f"/teams/{session_id}/propose", headers=headers)
+    client.post(f"/teach/{session_id}/propose", headers=headers)
 
     spec = json.loads(_FIXTURE.read_text(encoding="utf-8"))
     from services.api.teams_session_store import get_teams_session_store
@@ -75,7 +75,7 @@ class TestSpecDirectiveRoute:
     def test_post_spec_directive_proposes_diff(self, client, auth_headers):
         sid = _seed_session_with_spec(client, auth_headers)
         resp = client.post(
-            f"/teams/{sid}/directive",
+            f"/teach/{sid}/directive",
             json={
                 "directive": "Cập nhật nhiệm vụ: thêm bước kiểm tra file sau khi gộp",
                 "scope": "spec",
@@ -94,7 +94,7 @@ class TestSpecDirectiveRoute:
     def test_post_then_approve_commits_spec(self, client, auth_headers):
         sid = _seed_session_with_spec(client, auth_headers)
         post = client.post(
-            f"/teams/{sid}/directive",
+            f"/teach/{sid}/directive",
             json={
                 "directive": "Đổi nhiệm vụ: gộp và chuẩn hoá rồi xuất báo cáo",
                 "scope": "spec",
@@ -107,7 +107,7 @@ class TestSpecDirectiveRoute:
         directive_id = post.json()["data"]["directive_id"]
 
         approve = client.post(
-            f"/teams/{sid}/directive/approve",
+            f"/teach/{sid}/directive/approve",
             json={"directive_id": directive_id},
             headers=auth_headers,
         )
@@ -128,7 +128,7 @@ class TestSpecDirectiveRoute:
         +N/-1) and approving it updates skill_specs + current_graph + team_proposal."""
         sid = _seed_session_with_spec(client, auth_headers)
         post = client.post(
-            f"/teams/{sid}/directive",
+            f"/teach/{sid}/directive",
             json={
                 # The directive is USER-TYPED Vietnamese: the v3 decompose hints are Vietnamese
                 # ("nhiều kỹ năng" / "kỹ năng riêng" — ai/spec_edit_proposer._DECOMPOSE_HINTS,
@@ -148,7 +148,7 @@ class TestSpecDirectiveRoute:
         assert len(data["diff"]["added"]) == 3
 
         approve = client.post(
-            f"/teams/{sid}/directive/approve",
+            f"/teach/{sid}/directive/approve",
             json={"directive_id": data["directive_id"]},
             headers=auth_headers,
         )
@@ -175,7 +175,7 @@ class TestSpecDirectiveRoute:
         a dead-end), and approving it commits the iteration into the skill_spec."""
         sid = _seed_session_with_spec(client, auth_headers)
         post = client.post(
-            f"/teams/{sid}/directive",
+            f"/teach/{sid}/directive",
             json={
                 "directive": "Lặp qua 3 entity HCM HNI DAG, mỗi entity một session, xuất kết quả theo entity",
                 "scope": "spec",
@@ -189,7 +189,7 @@ class TestSpecDirectiveRoute:
         assert "iteration" in [*data["diff"]["added"], *(c["path"] for c in data["diff"]["changed"])]
 
         approve = client.post(
-            f"/teams/{sid}/directive/approve",
+            f"/teach/{sid}/directive/approve",
             json={"directive_id": data["directive_id"]},
             headers=auth_headers,
         )
@@ -201,7 +201,7 @@ class TestSpecDirectiveRoute:
     def test_unknown_skill_id_returns_404(self, client, auth_headers):
         sid = _seed_session_with_spec(client, auth_headers)
         resp = client.post(
-            f"/teams/{sid}/directive",
+            f"/teach/{sid}/directive",
             json={"directive": "set mission to x", "scope": "spec", "skill_id": "no_such_skill"},
             headers=auth_headers,
         )
@@ -211,7 +211,7 @@ class TestSpecDirectiveRoute:
         """Additive: the existing graph-directive flow must keep working."""
         sid = _seed_session_with_spec(client, auth_headers)
         resp = client.post(
-            f"/teams/{sid}/directive",
+            f"/teach/{sid}/directive",
             json={"directive": "add validation step after fetch", "scope": "team"},
             headers=auth_headers,
         )

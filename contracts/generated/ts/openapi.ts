@@ -2248,6 +2248,8 @@ export interface components {
             } | null;
             description?: string | null;
             name?: string | null;
+            /** @description Digital worker that owns this workflow (spec v3-stage3-unblock O-3). Checked exactly like `/teach/{id}/activate`: the worker must exist in the caller's tenant and be assignable by the caller, else 422. A published workflow must have one. */
+            worker_id?: components["schemas"]["WorkerId"] | null;
         } & {
             [key: string]: unknown;
         };

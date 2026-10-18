@@ -146,7 +146,7 @@ def run_live(ph: Phases, args) -> None:
     # 2. upload requirement → analysis
     doc = (REPO / args.doc) if not Path(args.doc).is_absolute() else Path(args.doc)
     with open(doc, "rb") as f:
-        r = api("POST", "/api/teams/from-requirement",
+        r = api("POST", "/api/teach/from-requirement",
                 files={"file": (doc.name, f,
                                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
                 data={"name": f"E2E regression {int(time.time())}"})
@@ -161,7 +161,7 @@ def run_live(ph: Phases, args) -> None:
         return
 
     # 3. propose → assert per-skill source scoping + multi-source reconcile
-    r = api("POST", f"/api/teams/{sid}/propose")
+    r = api("POST", f"/api/teach/{sid}/propose")
     data = r.json().get("data", {}) if r.ok else {}
     skills = data.get("skills", [])
     ph.check("propose team", bool(skills), f"{len(skills)} skills")
@@ -195,7 +195,7 @@ def run_live(ph: Phases, args) -> None:
     ph.check("single-source skills not over-scoped", not overscoped, str(overscoped[:3]))
 
     # 4. directive chat-edit → approve
-    r = api("POST", f"/api/teams/{sid}/directive",
+    r = api("POST", f"/api/teach/{sid}/directive",
             json={"directive": "Thêm một bước chuẩn hóa mã hóa đơn trước khi đối soát "
                                "để tránh lệch khóa do số 0 đứng đầu.", "scope": "graph"})
     d = r.json().get("data", {}) if r.ok else {}
@@ -203,11 +203,11 @@ def run_live(ph: Phases, args) -> None:
     ph.check("directive parsed (preview)", bool(did) and not d.get("validation_errors"),
              str(d.get("interpretation", ""))[:60])
     if did:
-        r = api("POST", f"/api/teams/{sid}/directive/approve", json={"directive_id": did})
+        r = api("POST", f"/api/teach/{sid}/directive/approve", json={"directive_id": did})
         ph.check("directive approved + applied", r.ok and r.json().get("data", {}).get("applied"))
 
     # 5. trial — the reconcile skill must execute (not error)
-    r = api("POST", f"/api/teams/{sid}/trial", json={})
+    r = api("POST", f"/api/teach/{sid}/trial", json={})
     tdata = r.json().get("data", {}) if r.ok else {}
     results = tdata.get("results", [])
     recon_res = [x for x in results if "reconcile" in (x.get("skill_id") or "")]

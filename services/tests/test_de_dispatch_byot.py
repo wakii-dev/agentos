@@ -346,3 +346,25 @@ def test_engine_private_inputs_never_travel_to_the_machine(pg_store, no_wait):
     assert "path" in payload, "dữ liệu bước vẫn phải tới máy"
     assert not [k for k in payload if k.startswith("_")], sorted(payload)
     assert "sess_secret_123" not in json.dumps(payload)
+
+
+def test_a_job_the_machine_reported_failed_fails_the_step_without_retrying(pg_store, no_wait):
+    """O-8k E2E (2026-10-18): the job row is unique per (run_id, step_id), so a Temporal
+    retry only re-reads the SAME terminal row — three attempts and minutes of "running"
+    for an outcome already decided (e.g. `host_restarted`). Red when the raise is
+    retryable again."""
+    from temporalio.exceptions import ApplicationError
+
+    seed_run(pg_store, run_id="run_failed_1", initiator=f"user:{OWNER}")
+    device_id = seed_device(pg_store, user_sub=OWNER)
+    job = _queue_job(pg_store, run_id="run_failed_1", user_scope=OWNER)
+    _lease(pg_store, device_id)
+    with pg_store._conn() as c:
+        jobs_module.report(pg_store, c, job_id=job["job_id"], device_id=device_id,
+                           status="failed", error="host_restarted")
+
+    with pytest.raises(ApplicationError) as excinfo:
+        _dispatch(pg_store, "run_failed_1")
+    assert excinfo.value.non_retryable is True
+    assert excinfo.value.type == "EdgeJobFailed"
+    assert "host_restarted" in str(excinfo.value)

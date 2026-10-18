@@ -17,9 +17,9 @@ import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from .auth_keycloak import keycloak_grant
 from .config import (DEV_AUTH, JWT_DEV_SECRET, KEYCLOAK_AUDIENCE,
-                     get_browser_worker_token, get_keycloak_internal_url,
-                     settings)
+                     get_browser_worker_token, settings)
 
 
 # Closed-set role inventory — ADR-0006 §Decision item 1.
@@ -155,6 +155,11 @@ def tenant_of(p: "Principal") -> str:
 bearer = HTTPBearer(auto_error=False)
 
 
+#: Dev-token lifetime (s), also reported as ``expires_in`` so the BFF sees ONE
+#: response shape from both branches of ``login``.
+DEV_TOKEN_TTL_S = 8 * 3600
+
+
 def make_dev_token(username: str) -> str:
     user = SEED_USERS.get(username)
     if not user:
@@ -174,51 +179,40 @@ def make_dev_token(username: str) -> str:
         # this is an empty list unless a test/dev user adds `departments`.
         "departments": list(user.get("departments") or []),
         "iat": now,
-        "exp": now + 8 * 3600,
+        "exp": now + DEV_TOKEN_TTL_S,
     }
     return jwt.encode(claims, JWT_DEV_SECRET, algorithm="HS256")
+
+
+def _grant(form: dict[str, str], denied: str) -> dict:
+    """Keycloak grant → the ONE login/refresh response shape.
+
+    ``refresh_token`` + ``expires_in`` pass THROUGH so the BFF can renew before
+    expiry (TD-0436: without them a web session outlived its 5-minute token and
+    ``/bff/auth/session`` said "signed in" while every data call 401'd). Both
+    stay server-to-server and never reach a browser (ADR-0068 §1).
+    """
+    data, claims = keycloak_grant(form, denied)
+    fallback = form.get("username", "")
+    return {
+        "access_token": data["access_token"],
+        **{k: data[k] for k in ("refresh_token", "expires_in") if data.get(k)},
+        "user": {
+            "username": claims.get("preferred_username", fallback),
+            "email": claims.get("email", ""),
+            "name": claims.get("name", fallback),
+            "roles": _extract_roles(claims),
+            "groups": claims.get("groups", []),
+        },
+    }
 
 
 def login(username: str, password: str) -> dict:
     # When Keycloak is configured, proxy login via ROPC so the UI gets a real
     # Keycloak token (RS256, with kid) that the API can verify via JWKS.
     if not DEV_AUTH:
-        import httpx
-        # Internal URL for server-to-Keycloak calls (cluster DNS), separate from
-        # issuer claim string which must match what tokens are issued with.
-        kc_internal = get_keycloak_internal_url(default=settings.keycloak_issuer)
-        token_url = f"{kc_internal}/protocol/openid-connect/token"
-        try:
-            r = httpx.post(token_url, data={
-                "grant_type": "password",
-                "client_id": "agentos-web",
-                "username": username,
-                "password": password,
-            }, timeout=10.0)
-        except Exception as exc:
-            raise HTTPException(503, f"keycloak unreachable: {exc}")
-        if r.status_code != 200:
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid credentials")
-        data = r.json()
-        # Decode for profile (without verifying since API will verify on each call)
-        # SAFETY: This decode is intentionally unverified because the token was JUST
-        # obtained from Keycloak via ROPC in the lines above. We only extract claims
-        # for the login response. All subsequent API calls verify via JWKS.
-        # DO NOT copy this pattern for token validation elsewhere.
-        try:
-            claims = jwt.decode(data["access_token"], options={"verify_signature": False})
-        except Exception:
-            claims = {}
-        return {
-            "access_token": data["access_token"],
-            "user": {
-                "username": claims.get("preferred_username", username),
-                "email": claims.get("email", ""),
-                "name": claims.get("name", username),
-                "roles": _extract_roles(claims),
-                "groups": claims.get("groups", []),
-            },
-        }
+        return _grant({"grant_type": "password", "username": username,
+                       "password": password}, "invalid credentials")
     user = SEED_USERS.get(username)
     if not user or user["password"] != password:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid credentials")
@@ -226,6 +220,7 @@ def login(username: str, password: str) -> dict:
     return {
         "access_token": token,
         "token_type": "bearer",
+        "expires_in": DEV_TOKEN_TTL_S,
         "user": {
             "username": username,
             "email": user["email"],
@@ -234,6 +229,20 @@ def login(username: str, password: str) -> dict:
             "groups": user["groups"],
         },
     }
+
+
+def refresh(refresh_token: str) -> dict:
+    """Renew an access token from a refresh token (TD-0436) — same client that
+    issued it, so Keycloak keeps owning the session's real lifetime.
+
+    Dev auth has no authorization server to refresh against (its token already
+    lives as long as a BFF session), so it refuses LOUDLY rather than mint a
+    second kind of credential nobody validates.
+    """
+    if DEV_AUTH:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "refresh unsupported for dev auth")
+    return _grant({"grant_type": "refresh_token",
+                   "refresh_token": refresh_token}, "invalid refresh token")
 
 
 def _decode_dev(token: str) -> dict:

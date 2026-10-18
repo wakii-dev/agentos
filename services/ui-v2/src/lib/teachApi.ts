@@ -10,8 +10,12 @@
  *      `api.uploadSample`, `api.sampleColumns`, `api.trial`) dưới tên nghiệp vụ của
  *      Dạy việc + kiểu dữ liệu chặt, để trang không phải tự bóc `{ok,data}`.
  *   2. **Thêm** đúng những thứ chưa có client: luồng SSE của một lượt hội thoại,
- *      hoàn tác một lượt, kích hoạt qua `/teach/*` (bắt buộc có nhân viên số chủ),
- *      và thành viên của nhân viên số.
+ *      hoàn tác một lượt, kích hoạt (bắt buộc có nhân viên số chủ), và thành viên
+ *      của nhân viên số.
+ *
+ * Mọi đường dạy việc nằm dưới `/teach/*` (O-7, T-12): hội thoại, hoàn tác và kích
+ * hoạt dùng CÙNG một tiền tố — chưa go-live nên đổi thẳng, không giữ alias
+ * `/teams/*` (rules §13.1).
  *
  * Mọi request đi qua `lib/http.ts::call` / `lib/sse.ts::streamSse` (base
  * `/bff/api` → BFF gắn Bearer, ADR-0068) — §3.7 cấm raw `fetch` trong
@@ -28,7 +32,23 @@ import { ApiError, call } from "@/lib/http";
 import { streamSse } from "@/lib/sse";
 import type { SampleColumnsData } from "@/lib/types";
 
-// ── Kiểu dữ liệu của phiên dạy (đọc từ GET /v2/setup/teams/{id}) ─────────────
+// ── Kiểu dữ liệu của phiên dạy (đọc từ GET /v2/setup/teach/{id}) ─────────────
+
+/**
+ * Một file mẫu mà **phiên trên server** đang giữ — hợp đồng `uploaded_samples` của
+ * `GET /v2/setup/teach/{id}` (BE: `services/api/teams_draft_read_helpers.py::
+ * uploaded_samples_projection`, dựng từ `sample_source_binding.read_uploaded_samples`).
+ *
+ * Không có `rows` một cách CÓ Ý: bản nháp chỉ mang danh tính hiển thị (slot · tên ·
+ * cột) để mở lại phiên là thấy lại khung "File mẫu"; vài dòng xem trước chỉ có khi vừa
+ * nạp (cổng đọc cột trả về) — kéo chúng theo mỗi lần hydrate sẽ phình bản nháp mà
+ * không thêm bằng chứng nào.
+ */
+export interface TeachUploadedSample {
+  slot: string;
+  filename: string;
+  columns: string[];
+}
 
 /** Xem trước một file mẫu vừa nạp — tên cột + vài dòng đầu (dữ liệu thật). */
 export interface TeachSamplePreview {
@@ -79,7 +99,7 @@ export interface TeachTrialRow {
   duration_ms?: number;
 }
 
-/** Phán quyết chạy thử (`POST /teams/{id}/trial` → data). */
+/** Phán quyết chạy thử (`POST /teach/{id}/trial` → data). */
 export interface TeachTrialVerdict {
   overall_status?: string;
   mode?: string;
@@ -104,6 +124,13 @@ export interface TeachDraft {
   phase?: string;
   status?: string;
   analysis?: TeachUnderstanding | null;
+  /**
+   * Kho file mẫu của phiên (O-5). Có mặt ⇒ là nguồn sự thật về việc phiên đang giữ
+   * những file nào, nên `teachReducer::HYDRATE` dựng lại khung "File mẫu" từ đây khi
+   * mở lại phiên. Vắng mặt (backend cũ) ⇒ reducer giữ nguyên danh sách đang có, không
+   * xoá trắng.
+   */
+  uploaded_samples?: TeachUploadedSample[];
   team_proposal?: { skills?: TeachSkillCard[] } | null;
   current_graph?: { nodes?: { id: string; type?: string }[] } | null;
   chat_history?: TeachMessage[];
@@ -312,7 +339,7 @@ export const teachApi = {
   streamChat(sessionId: string, message: string, handlers: TeachChatHandlers): () => void {
     const controller = new AbortController();
     let settled = false;
-    void streamSse(`/teams/${encodeURIComponent(sessionId)}/chat`, {
+    void streamSse(`/teach/${encodeURIComponent(sessionId)}/chat`, {
       method: "POST",
       body: { message },
       signal: controller.signal,
@@ -371,7 +398,7 @@ export const teachApi = {
 
   /** Hoàn tác một lượt đã làm đổi bản nháp → trả lại ảnh chụp trước lượt đó. */
   undoTurn(sessionId: string, turnId: string): Promise<{ ok: boolean; analysis: TeachUnderstanding }> {
-    return call(`/teams/${encodeURIComponent(sessionId)}/chat/undo`, {
+    return call(`/teach/${encodeURIComponent(sessionId)}/chat/undo`, {
       method: "POST",
       body: { turn_id: turnId },
     });
@@ -383,9 +410,10 @@ export const teachApi = {
   },
 
   /**
-   * Kích hoạt — **bắt buộc** chọn nhân viên số chủ. Đi qua `/teach/*` (không phải
-   * `/teams/*`): chỉ route đó ghi `workflows.worker_id`, là thứ mà quyền chạy và
-   * duyệt theo người được giao đọc.
+   * Kích hoạt — **bắt buộc** chọn nhân viên số chủ. `POST /teach/{id}/activate` là
+   * **cửa kích hoạt DUY NHẤT** (O-7/T-12 bỏ `POST /teams/{id}/activate`): chỉ route
+   * này ghi `workflows.worker_id`, là thứ mà quyền chạy và duyệt theo người được
+   * giao đọc. Không có đường kích hoạt nào không có chủ.
    */
   async activate(
     sessionId: string,

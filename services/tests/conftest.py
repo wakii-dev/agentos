@@ -234,7 +234,8 @@ def pytest_sessionfinish(session, exitstatus):
     accumulated (the baseline run left 82 ``agentos_flip_*`` + 12 ``agentos_t_*``
     behind). This sweep runs in EVERY process (controller and each xdist worker)
     and only targets THIS worker's own throwaway names plus the generic
-    ``agentos_t_*`` pool, so a concurrently-running suite is never disturbed.
+    ``agentos_t_*`` pool. Names carry this session's run id (``_pg_worker_tag``), so a
+    concurrently-running suite is never disturbed.
     The per-worker default DB (``agentos_flip_<worker>``) and the shared template
     are explicitly kept.
     """
@@ -246,7 +247,7 @@ def pytest_sessionfinish(session, exitstatus):
         _pg_admin.sweep(
             admin,
             [
-                f"{_flip_worker_db(worker)}\\_%",       # per-test default clones
+                f"agentos_flip_{_pg_worker_tag()}\\_%",  # per-test default clones (this run only)
                 f"agentos_t_{_pg_worker_tag()}\\_%",    # pg_store fidelity clones
                 f"agentos_tmpl_{os.getpid()}",          # this process's pg_store template
             ],
@@ -696,8 +697,16 @@ def _pg_mark_clone_migrated(dsn: str) -> None:
 
 
 def _pg_worker_tag() -> str:
-    """This process's xdist worker id, normalised for use inside a DB name."""
-    return os.environ.get("PYTEST_XDIST_WORKER", "master").replace("-", "_").lower()
+    """This process's xdist worker id + THIS pytest session's run id, for DB names.
+
+    The run id matters: every concurrent pytest session has workers named ``gw0``/``gw1``,
+    so a worker-only tag let one session's end-of-run sweep DROP another live session's
+    clones (``database "agentos_flip_gw1_…" does not exist`` mid-test). xdist shares
+    ``PYTEST_XDIST_TESTRUNUID`` across one session's workers; without xdist the pid is it.
+    """
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "master").replace("-", "_").lower()
+    run = (os.environ.get("PYTEST_XDIST_TESTRUNUID") or f"p{os.getpid()}")[:8].lower()
+    return f"{worker}_{run}"
 
 
 def _pg_swap_db(dsn: str, db: str) -> str:
@@ -842,10 +851,9 @@ def _pg_flip_per_test_isolation(request, _restore_db_url_env):
         return
     from services.runtime.store import Store
 
-    worker = os.environ.get("PYTEST_XDIST_WORKER", "master")
     _flip_ensure_template()
     admin = _flip_admin_dsn()
-    name = f"agentos_flip_{worker}_{_uuid_pg.uuid4().hex[:10]}"
+    name = f"agentos_flip_{_pg_worker_tag()}_{_uuid_pg.uuid4().hex[:10]}"
     _pg_admin.create_clone(admin, name, _PG_FLIP_TEMPLATE)
     url = _flip_swap(_PG_FLIP_URL, name)
     _pg_mark_clone_migrated(url)

@@ -249,3 +249,18 @@ def test_sweep_honours_keep_and_only_drops_matched_names(monkeypatch):
 
     assert sorted(dropped) == ["agentos_flip_gw0_aaa", "agentos_flip_gw0_bbb"]
     assert "agentos_flip_gw0" not in dropped
+
+
+def test_clone_names_carry_this_sessions_run_id(monkeypatch):
+    """Two concurrent pytest sessions both have a ``gw0``: a worker-only tag let one
+    session's end-of-run sweep drop the other's live clones (T-2, 2026-10-18). Red when
+    the run id is dropped from the tag."""
+    from services.tests import conftest
+
+    monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw0")
+    monkeypatch.setenv("PYTEST_XDIST_TESTRUNUID", "aaaaaaaa1111")
+    first = conftest._pg_worker_tag()
+    monkeypatch.setenv("PYTEST_XDIST_TESTRUNUID", "bbbbbbbb2222")
+    second = conftest._pg_worker_tag()
+    assert first.startswith("gw0_") and second.startswith("gw0_")
+    assert first != second

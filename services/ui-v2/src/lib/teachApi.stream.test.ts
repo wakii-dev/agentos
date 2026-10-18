@@ -47,11 +47,13 @@ function withFrames(frames: Frame[]) {
 describe("teachApi.streamChat — frame của một lượt", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("gửi POST tới /teams/{sid}/chat với body {message}", async () => {
+  it("gửi POST tới /teach/{sid}/chat với body {message}", async () => {
     const seen = withFrames([]);
     teachApi.streamChat("tsess_1", "đối soát sổ phụ MB", {});
     await vi.waitFor(() => expect(streamSse).toHaveBeenCalled());
-    expect(seen.path).toBe("/teams/tsess_1/chat");
+    // ĐỎ nếu ai đó mang `/teams/*` trở lại: O-7/T-12 đổi thẳng sang `/teach/*`
+    // (không alias), nên một literal sót lại chỉ 404 lúc chạy thật.
+    expect(seen.path).toBe("/teach/tsess_1/chat");
     expect(seen.body).toEqual({ message: "đối soát sổ phụ MB" });
   });
 

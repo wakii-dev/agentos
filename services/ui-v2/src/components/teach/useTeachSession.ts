@@ -12,12 +12,27 @@
  */
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api";
 import { teachApi, teachErrorMessage } from "@/lib/teachApi";
-import { workforceApi, type Worker } from "@/lib/workforceApi";
+import {
+  useOwnerCandidates, type OwnerCandidates,
+} from "@/components/wizard/ownerCandidates";
 import {
   initialTeachState, teachReducer, type TeachState,
 } from "@/components/teach/teachReducer";
+
+/**
+ * Ứng viên làm chủ quy trình — **một hook duy nhất** cho cả hai bề mặt kích hoạt
+ * (trang Dạy việc và biểu mẫu dự phòng ở wizard bước 4), re-export để chỗ gọi
+ * không phải biết nó sống ở đâu.
+ *
+ * Trước lượt review này có HAI bản giống nhau (một bản riêng ở đây, một ở
+ * `components/wizard/ownerCandidates.ts`): cùng `queryKey` nên không gọi API dư,
+ * nhưng là hai định nghĩa của cùng một luật (danh sách lọc ai, câu lỗi nào) —
+ * đúng kiểu đường thứ hai mà rules §13.1.3 cấm và §6.4 buộc gộp ngay khi lặp lần
+ * thứ hai. Import ngược sang `components/wizard/*` là hướng đã có tiền lệ trong
+ * chính thư mục này (`TeachActivatePanel` dùng `components/wizard/schedule`).
+ */
+export type { OwnerCandidates };
 
 /** Tên gợi ý cho quy trình khi người dùng chưa đặt — cắt từ câu mô tả đầu tiên. */
 export function nameFromFirstMessage(message: string): string {
@@ -30,11 +45,11 @@ export function nameFromFirstMessage(message: string): string {
  * Slot (danh tính nguồn) của một file mẫu trong phiên = **chính tên file**.
  *
  * Vì sao KHÔNG đánh số `upload_1`, `upload_2…`: số thứ tự đó phải suy từ danh
- * sách file đang có Ở FE, mà danh sách đó **không bền** — mở lại phiên
- * (`/workflows/new/:sessionId`, F5) thì `state.samples` rỗng vì bản nháp server
- * không trả về kho mẫu. Lần nạp tiếp theo lại bắt đầu từ `upload_1` và **đè lên
- * slot cùng tên đã có trên server**: backend thấy slot cũ nên GỘP file mới vào
- * đó (`_source_sample_writer.persist_uploaded_sample` → append vào `files[]`, và
+ * sách file đang có Ở FE, tức danh tính của một nguồn bền lại phụ thuộc một
+ * danh sách tạm. Mở lại phiên (`/workflows/new/:sessionId`, F5) là lần nạp tiếp
+ * theo bắt đầu lại từ `upload_1` và **đè lên slot cùng tên đã có trên server**:
+ * backend thấy slot cũ nên GỘP file mới vào đó
+ * (`_source_sample_writer.persist_uploaded_sample` → append vào `files[]`, và
  * XOÁ object cũ nếu trùng tên file). Kết quả là một "nguồn" mang tên file A
  * nhưng cột là A ∪ B — đúng loại silent-wrong mà AD-5 sinh ra để diệt, và FE
  * vẫn hiện hai thẻ xem trước như thể không có gì.
@@ -47,6 +62,12 @@ export function nameFromFirstMessage(message: string): string {
  * bằng `sample.filename`, KHÔNG bằng slot id, nên đổi cách đặt slot không động
  * tới quy tắc gắn nguồn.
  *
+ * Từ O-5 (spec `v3-stage3-unblock.html`) bản nháp server trả thêm
+ * `uploaded_samples`, nên `state.samples` được dựng lại khi mở lại phiên
+ * (`teachReducer::hydratedSamples`). Hai nửa khớp nhau chính vì slot ổn định: thẻ
+ * hydrate về mang đúng slot mà lần nạp sau sẽ dùng lại, nên "nạp lại" là THAY,
+ * không phải gộp thêm.
+ *
  * Cắt 200 ký tự: `_source_sample_writer._source_name` từ chối tên > 240.
  */
 export function sampleSlotId(filename: string): string {
@@ -54,14 +75,6 @@ export function sampleSlotId(filename: string): string {
   // eslint-disable-next-line no-control-regex
   const clean = base.replace(/[\u0000-\u001f\u007f]/g, "").trim();
   return (clean || "upload").slice(0, 200);
-}
-
-export interface OwnerCandidates {
-  candidates: Worker[];
-  /** Nhóm của người đang đăng nhập — CHỈ dùng để xếp gợi ý, không để phân quyền. */
-  viewerGroups: string[] | undefined;
-  loading: boolean;
-  error: string | null;
 }
 
 export interface UseTeachSession {
@@ -84,28 +97,6 @@ export interface ActivateInput {
   workflow_name: string;
   schedule_mode: "manual" | "auto";
   schedule?: string;
-}
-
-/** Ứng viên làm chủ + nhóm của người đang đăng nhập (chỉ để xếp gợi ý). */
-function useOwnerCandidates(): OwnerCandidates {
-  const workers = useQuery({
-    queryKey: ["workers", "owner-candidates"],
-    queryFn: () => workforceApi.listWorkers({ status: "active", limit: 200 }),
-    staleTime: 60_000,
-  });
-  const me = useQuery({
-    queryKey: ["auth", "me"],
-    queryFn: () => api.me(),
-    staleTime: 5 * 60_000,
-  });
-  return {
-    candidates: workers.data?.items ?? [],
-    viewerGroups: me.data?.groups,
-    loading: workers.isLoading,
-    error: workers.isError
-      ? teachErrorMessage(workers.error, "Không tải được danh sách nhân viên số.")
-      : null,
-  };
 }
 
 export function useTeachSession(options: {

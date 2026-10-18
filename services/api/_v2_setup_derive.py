@@ -1,7 +1,7 @@
 """Slot → engine-input adapter for the SETUP-from-data derive route (D↔E boundary = cách B).
 
 Spec: ``docs/specs/portal_v2/portal-v2-setup-from-data.html`` §(c) Contract-2 + the D↔E
-decision (2026-09-16, B=KhoiPD): the ``POST /v2/setup/teams/{id}/derive`` BFF NAMES the
+decision (2026-09-16, B=KhoiPD): the ``POST /v2/setup/teach/{id}/derive`` BFF NAMES the
 already-uploaded slots; THIS adapter — living at the api layer, which OWNS the persisted
 ``intake_spec.sample_columns`` blob shape — resolves each named slot into the pure
 ``{name, kind, columns, sample_rows}`` payload the engine consumes. That keeps the ENGINE

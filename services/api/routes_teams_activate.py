@@ -1,4 +1,10 @@
-"""Team contract-validate + activate — POST /teams/{session_id}/validate|activate.
+"""Team contract-validate + the shared activate implementation.
+
+Public surface of this router: ``POST /teach/{session_id}/validate``. The
+``activate`` coroutine below is the ONE implementation of the activate phase but
+has **no route of its own** — O-7 keeps a single public activate door at
+``POST /teach/{session_id}/activate`` (``routes_teach.py``) so a published
+workflow always gets an owner (ADR-0058). See the comment above ``ActivateBody``.
 
 Split out of routes_teams.py (code-health 400-LOC guardrail). The front-door
 contract validator (R-04 / RC-4) + the activate phase with its publish gate
@@ -40,7 +46,7 @@ from ._teams_helpers import (
     _record_audit,
 )
 
-router = APIRouter(prefix="/teams", tags=["teams"])
+router = APIRouter(prefix="/teach", tags=["teach"])
 
 
 # ── 6b. Front-door contract validator (R-04 / RC-4) ─────────────────────────
@@ -67,7 +73,18 @@ async def validate_contract(session_id: str, p: Principal = Depends(current_prin
     return {"ok": True, "data": _summarize_contract_issues(issues, definition)}
 
 
-# ── 7. POST /{session_id}/activate ─────────────────────────────────────────
+# ── 7. activate — SHARED IMPLEMENTATION, no public route of its own ─────────
+#
+# O-7 (spec v3-stage3-unblock.html): there is exactly ONE public activate door,
+# ``POST /teach/{session_id}/activate`` (``routes_teach.py``), because a published
+# workflow must have an owner (``workflows.worker_id``, ADR-0058) and only that
+# route requires ``worker_id``. So ``activate`` below carries NO route decorator:
+# registering it on this router would re-open an owner-less door at the very same
+# path and shadow ``routes_teach``'s. It stays the single implementation of every
+# gate (field validation · publish gate · contract validator · schedule · audit)
+# and is called by ``routes_teach.activate_taught_workflow`` and by the Portal-v2
+# compose facade ``POST /v2/setup/teach/{sid}/activate``.
+
 
 class ActivateBody(BaseModel):
     schedule: str = ""
@@ -80,7 +97,6 @@ class ActivateBody(BaseModel):
     schedule_mode: Literal["auto", "manual"] = "auto"
 
 
-@router.post("/{session_id}/activate")
 @canonical_errors("VALIDATION_ERROR", "WORKFLOW_CONTRACT_INVALID", "DEPENDENCY_UNAVAILABLE", "INVALID_SCHEDULE", "PERMISSION_DENIED")
 async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(current_principal)) -> dict:
     tenant_id = _get_tenant_id(p)

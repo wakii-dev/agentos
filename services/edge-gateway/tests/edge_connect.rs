@@ -123,6 +123,14 @@ struct CoreState {
     /// rather than an atomic because "read it and decrement it" must be one
     /// step, and this is the same primitive `reports` already uses.
     lease_failures: tokio::sync::Mutex<usize>,
+    /// Same, for presence. The two counters exist separately on purpose: the
+    /// gateway treats the two calls differently and must keep doing so — a
+    /// failed outbox read is "no job this tick", a failed presence read is
+    /// "close the socket", because revocation travels in the presence reply
+    /// (ADR-0066 §5, the ≤5 s promise).
+    presence_failures: tokio::sync::Mutex<usize>,
+    /// How many times presence was read.
+    presence_reads: AtomicUsize,
     /// Reports the gateway forwarded.
     reports: tokio::sync::Mutex<Vec<Value>>,
     /// Unauthenticated calls — must stay zero.
@@ -165,8 +173,20 @@ async fn stub_core() -> (SocketAddr, Arc<CoreState>) {
         }))
     }
 
-    async fn presence(State(state): State<Arc<CoreState>>) -> Json<Value> {
-        Json(json!({"active": !state.revoked.load(Ordering::SeqCst)}))
+    async fn presence(State(state): State<Arc<CoreState>>) -> axum::response::Response {
+        use axum::response::IntoResponse;
+
+        state.presence_reads.fetch_add(1, Ordering::SeqCst);
+        // Injected failure: the core API is restarting. The gateway must NOT
+        // read this as "still allowed".
+        {
+            let mut left = state.presence_failures.lock().await;
+            if *left > 0 {
+                *left -= 1;
+                return (axum::http::StatusCode::INTERNAL_SERVER_ERROR, "boom").into_response();
+            }
+        }
+        Json(json!({"active": !state.revoked.load(Ordering::SeqCst)})).into_response()
     }
 
     async fn lease(
@@ -620,4 +640,122 @@ async fn a_transient_outbox_failure_keeps_the_channel_and_the_job_still_arrives(
     let job = next_frame(&mut socket, "job").await;
     assert_eq!(job["job"]["job_id"], JOB_ID);
     assert_eq!(*state.lease_failures.lock().await, 0);
+}
+
+/// Completes the handshake and returns once `hello` has arrived.
+///
+/// The three tests below need the same five steps; repeating them a third time
+/// is how one of them ends up subtly different from the others.
+async fn attach(
+    gateway: SocketAddr,
+) -> tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>> {
+    let mut socket = connect(gateway, &mint_credential()).await;
+    let challenge = next_frame(&mut socket, "challenge").await;
+    let nonce = challenge["nonce"].as_str().expect("a nonce").to_owned();
+    let hint = challenge["lease_hint"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    let signature = device_key().sign(format!("{nonce}{hint}").as_bytes());
+    socket
+        .send(Message::Text(
+            json!({"v": 1, "t": "auth", "sig": URL_SAFE_NO_PAD.encode(signature.to_bytes())})
+                .to_string()
+                .into(),
+        ))
+        .await
+        .expect("the auth frame must send");
+    next_frame(&mut socket, "hello").await;
+    socket
+}
+
+/// O-8 (1): a presence read that fails ends the connection. It is **not**
+/// treated like a failed outbox read.
+///
+/// This is the one place the two branches of `pump` must stay different.
+/// Revocation reaches a machine only through the presence reply, so a gateway
+/// that shrugged off a presence error would keep a possibly-revoked laptop
+/// attached for as long as the core was unwell — the ≤5 s promise of ADR-0066 §5
+/// would quietly become "5 s, unless the core is having a bad minute".
+///
+/// Red when the presence branch is given the same tolerance as the outbox read
+/// (which is exactly the tempting fix for a reconnect storm): the socket stays
+/// open and this times out. The storm is answered on the **client** instead —
+/// `edge::backoff_delay`, pinned by
+/// `a_fleet_reconnecting_after_one_restart_does_not_come_back_in_the_same_second`.
+#[tokio::test]
+async fn a_presence_read_that_fails_closes_the_socket_instead_of_being_waited_out() {
+    let (core, state) = stub_core().await;
+    // Exactly one failure: even a single unanswered presence beat is fatal.
+    *state.presence_failures.lock().await = 1;
+    let gateway = start_gateway(core).await;
+    let mut socket = attach(gateway).await;
+
+    let ended = tokio::time::timeout(Duration::from_secs(5), async {
+        while let Some(message) = socket.next().await {
+            match message {
+                Ok(Message::Close(_)) | Err(_) => return true,
+                _ => continue,
+            }
+        }
+        true
+    })
+    .await;
+
+    assert_eq!(
+        ended,
+        Ok(true),
+        "a machine whose presence could not be confirmed must not stay attached"
+    );
+    assert!(
+        state.presence_reads.load(Ordering::SeqCst) >= 1,
+        "presence was never read, so this proves nothing"
+    );
+    assert_eq!(*state.presence_failures.lock().await, 0);
+}
+
+/// O-8 (1): revocation still lands inside 5 s while the outbox is failing.
+///
+/// The two branches of `pump` were made to behave differently on purpose (a
+/// failed `lease` keeps the channel, a failed `presence` closes it), and this
+/// pins that the tolerance did not leak across: a core API that is too unwell to
+/// hand out work must still be able to retire a laptop.
+///
+/// Red if `presence` ever starts sharing the outbox's "no answer this tick"
+/// handling: no `revoke` arrives and `next_frame` gives up.
+#[tokio::test]
+async fn revocation_still_lands_within_five_seconds_while_the_outbox_is_failing() {
+    let (core, state) = stub_core().await;
+    // The outbox is down for the whole test (poll is 60 ms, so 200 reads is far
+    // more than this test can consume).
+    *state.lease_failures.lock().await = 200;
+    let gateway = start_gateway(core).await;
+    let mut socket = attach(gateway).await;
+
+    // Wait until the outbox has actually failed at least once, so the premise is
+    // established rather than assumed: under load the gateway may not have
+    // reached an outbox tick yet, and asserting it afterwards made this test
+    // pass or fail depending on what else was running.
+    let failing = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            if *state.lease_failures.lock().await < 200 {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await;
+    assert_eq!(failing, Ok(true), "no outbox read was attempted");
+
+    let started = tokio::time::Instant::now();
+    state.revoked.store(true, Ordering::SeqCst);
+    let revoke = next_frame(&mut socket, "revoke").await;
+
+    assert_eq!(revoke["device_id"], DEVICE_ID);
+    assert_eq!(revoke["kid"], CREDENTIAL_KID);
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "revocation took {:?} while the outbox was failing, over the 5 s promise",
+        started.elapsed()
+    );
 }

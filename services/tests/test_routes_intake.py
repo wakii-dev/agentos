@@ -92,7 +92,7 @@ def _new_session(client: TestClient, headers: dict) -> str:
     """Create a team session via the description-only ``from-requirement`` path and
     return its session_id (intake attaches to an existing team session)."""
     resp = client.post(
-        "/teams/from-requirement",
+        "/teach/from-requirement",
         data={"description": _DOC, "name": "Đội intake test"},
         headers=headers,
     )
@@ -116,7 +116,7 @@ def _new_generic_session(client: TestClient, headers: dict) -> str:
     """A session whose description is a NON-reconciliation process (:data:`_DOC_GENERIC`)
     so the description exercises the generic confirm-mechanics path. Returns the session_id."""
     resp = client.post(
-        "/teams/from-requirement",
+        "/teach/from-requirement",
         data={"description": _DOC_GENERIC, "name": "Đội intake test (generic)"},
         headers=headers,
     )
@@ -187,20 +187,20 @@ class TestFlagOff:
     def test_intake_404_when_flag_off(self, client, auth_headers, flag_off):
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/teams/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
         )
         assert resp.status_code == 404, resp.text
 
     def test_confirm_404_when_flag_off(self, client, auth_headers, flag_off):
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/teams/{session_id}/intake/confirm", json={}, headers=auth_headers
+            f"/teach/{session_id}/intake/confirm", json={}, headers=auth_headers
         )
         assert resp.status_code == 404, resp.text
 
     def test_get_intake_404_when_flag_off(self, client, auth_headers, flag_off):
         session_id = _new_session(client, auth_headers)
-        resp = client.get(f"/teams/{session_id}/intake", headers=auth_headers)
+        resp = client.get(f"/teach/{session_id}/intake", headers=auth_headers)
         assert resp.status_code == 404, resp.text
 
 
@@ -211,7 +211,7 @@ class TestRunIntake:
     def test_intake_returns_proposal(self, client, auth_headers, flag_on):
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/teams/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
         )
         assert resp.status_code == 200, resp.text
         data = resp.json()["data"]
@@ -229,7 +229,7 @@ class TestRunIntake:
         # doc-less intake call falls back to it.
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/teams/{session_id}/intake", json={}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={}, headers=auth_headers
         )
         assert resp.status_code == 200, resp.text
         assert resp.json()["data"]["intake"].get("sources") is not None
@@ -264,7 +264,7 @@ class TestRunIntake:
         )
 
         resp = client.post(
-            f"/teams/{session_id}/intake", json={}, headers=auth_headers,
+            f"/teach/{session_id}/intake", json={}, headers=auth_headers,
         )
 
         assert resp.status_code == 200, resp.text
@@ -276,7 +276,7 @@ class TestRunIntake:
     def test_intake_persists_spec(self, client, auth_headers, flag_on):
         session_id = _new_session(client, auth_headers)
         client.post(
-            f"/teams/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
         )
         # R-09: the IntakeSpec is persisted on the session.
         from services.api._teams_session import get_store
@@ -297,14 +297,14 @@ class TestConfirmBuilds:
         session_id = _new_session(client, auth_headers)
         # Establish the persisted IntakeSpec first.
         client.post(
-            f"/teams/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
         )
 
         # The user confirms a well-formed (params-filled) proposal — exactly the FE
         # round-trip of the edited MappedProposal (R-03 locked choices).
         intake, mapped = _example_intake()
         resp = client.post(
-            f"/teams/{session_id}/intake/confirm",
+            f"/teach/{session_id}/intake/confirm",
             json={"intake": intake, "mapped": mapped, "name": "Pilot đối soát"},
             headers=auth_headers,
         )
@@ -333,7 +333,7 @@ class TestConfirmBuilds:
     def test_confirm_without_prior_intake_returns_409(self, client, auth_headers, flag_on):
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/teams/{session_id}/intake/confirm", json={}, headers=auth_headers
+            f"/teach/{session_id}/intake/confirm", json={}, headers=auth_headers
         )
         assert resp.status_code == 409, resp.text
 
@@ -345,7 +345,7 @@ class TestConfirmRefuses:
     def test_confirm_unbuilt_op_returns_issues(self, client, auth_headers, flag_on):
         session_id = _new_generic_session(client, auth_headers)
         client.post(
-            f"/teams/{session_id}/intake", json={"doc": _DOC_GENERIC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC_GENERIC}, headers=auth_headers
         )
 
         # The intake carries a STILL-UNBUILT capability (an ``email`` source — no
@@ -359,7 +359,7 @@ class TestConfirmRefuses:
         intake = {**intake, "goal": "Xử lý dữ liệu kiểm thử nguồn email chưa dựng."}
 
         resp = client.post(
-            f"/teams/{session_id}/intake/confirm",
+            f"/teach/{session_id}/intake/confirm",
             json={"intake": intake, "mapped": mapped, "name": "Email source confirmed"},
             headers=auth_headers,
         )
@@ -399,7 +399,7 @@ class TestConfirmIssuesAreFriendly:
     def test_missing_param_refusal_is_friendly_no_leaks(self, client, auth_headers, flag_on):
         session_id = _new_generic_session(client, auth_headers)
         client.post(
-            f"/teams/{session_id}/intake", json={"doc": _DOC_GENERIC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC_GENERIC}, headers=auth_headers
         )
         # Confirm AS-IS (the mock fills the join/derive/filter defaults but leaves
         # the genuinely doc-specific group columns empty for the user) → a
@@ -407,7 +407,7 @@ class TestConfirmIssuesAreFriendly:
         # reads as FRIENDLY VI with NO technical leaks — which step is incomplete is
         # secondary, so assert on the friendly group/reconcile guidance present.
         resp = client.post(
-            f"/teams/{session_id}/intake/confirm", json={}, headers=auth_headers
+            f"/teach/{session_id}/intake/confirm", json={}, headers=auth_headers
         )
         assert resp.status_code == 200, resp.text
         data = resp.json()["data"]
@@ -477,7 +477,7 @@ class TestReconcileSourceNameBuildsViaConfirm:
     def test_reconcile_by_source_display_name_builds(self, client, auth_headers, flag_on):
         session_id = _new_generic_session(client, auth_headers)
         client.post(
-            f"/teams/{session_id}/intake", json={"doc": _DOC_GENERIC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC_GENERIC}, headers=auth_headers
         )
         # A clean 2-source → reconcile(by display-name) → report intake (the exact case).
         # The goal avoids the đối-soát/BI↔CQT trigger words on purpose: this test exercises
@@ -505,7 +505,7 @@ class TestReconcileSourceNameBuildsViaConfirm:
 
         mapped = map_intake(intake, tenant_id="fptshop").as_dict()
         resp = client.post(
-            f"/teams/{session_id}/intake/confirm",
+            f"/teach/{session_id}/intake/confirm",
             json={"intake": intake, "mapped": mapped, "name": "Đối soát theo tên nguồn"},
             headers=auth_headers,
         )
@@ -537,7 +537,7 @@ class TestConfirmParamFillClearsReadiness:
     def test_intake_only_param_fill_clears_missing_op_param(self, client, auth_headers, flag_on):
         session_id = _new_generic_session(client, auth_headers)
         r0 = client.post(
-            f"/teams/{session_id}/intake", json={"doc": _DOC_GENERIC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC_GENERIC}, headers=auth_headers
         )
         assert r0.status_code == 200, r0.text
         intake = r0.json()["data"]["intake"]
@@ -548,7 +548,7 @@ class TestConfirmParamFillClearsReadiness:
         #    accountant reads — the precise "Bước nhóm cần chọn cột …" / "Bước đối soát cần
         #    chọn 2 bảng …" guidance, with NO raw code / op-param tokens / ${refs} leaking.
         r1 = client.post(
-            f"/teams/{session_id}/intake/confirm", json={}, headers=auth_headers
+            f"/teach/{session_id}/intake/confirm", json={}, headers=auth_headers
         )
         assert r1.status_code == 200, r1.text
         d1 = r1.json()["data"]
@@ -583,7 +583,7 @@ class TestConfirmParamFillClearsReadiness:
                 # MISSING_OP_PARAM-style refusal this test then proves the fill clears.
                 tr["params"] = {**tr["params"], "field": "CL", "expr": "Tien_BI - Tien_CQT"}
         r2 = client.post(
-            f"/teams/{session_id}/intake/confirm",
+            f"/teach/{session_id}/intake/confirm",
             json={"intake": intake, "name": "Đối soát pilot"},
             headers=auth_headers,
         )
@@ -613,11 +613,11 @@ class TestPersistenceRoundTrip:
     def test_get_intake_restores_spec(self, client, auth_headers, flag_on):
         session_id = _new_session(client, auth_headers)
         post = client.post(
-            f"/teams/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
         )
         posted = post.json()["data"]
 
-        got = client.get(f"/teams/{session_id}/intake", headers=auth_headers)
+        got = client.get(f"/teach/{session_id}/intake", headers=auth_headers)
         assert got.status_code == 200, got.text
         restored = got.json()["data"]
         # The persisted intake + mapped survive a re-open (R-09 editable SoT).
@@ -626,22 +626,22 @@ class TestPersistenceRoundTrip:
 
     def test_get_intake_empty_before_run(self, client, auth_headers, flag_on):
         session_id = _new_session(client, auth_headers)
-        got = client.get(f"/teams/{session_id}/intake", headers=auth_headers)
+        got = client.get(f"/teach/{session_id}/intake", headers=auth_headers)
         assert got.status_code == 200, got.text
         assert got.json()["data"]["intake"] is None
 
     def test_confirm_definition_round_trips(self, client, auth_headers, flag_on):
         session_id = _new_session(client, auth_headers)
         client.post(
-            f"/teams/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
         )
         intake, mapped = _example_intake()
         client.post(
-            f"/teams/{session_id}/intake/confirm",
+            f"/teach/{session_id}/intake/confirm",
             json={"intake": intake, "mapped": mapped, "name": "RT team"},
             headers=auth_headers,
         )
-        got = client.get(f"/teams/{session_id}/intake", headers=auth_headers)
+        got = client.get(f"/teach/{session_id}/intake", headers=auth_headers)
         data = got.json()["data"]
         # The built definition is restorable from the persisted IntakeSpec (R-09).
         assert data["definition"] is not None
@@ -863,13 +863,13 @@ class TestSessionSourceText:
 class TestSessionGuards:
     def test_unknown_session_404(self, client, auth_headers, flag_on):
         resp = client.post(
-            "/teams/sess_does_not_exist/intake", json={"doc": _DOC}, headers=auth_headers
+            "/teach/sess_does_not_exist/intake", json={"doc": _DOC}, headers=auth_headers
         )
         assert resp.status_code == 404, resp.text
 
     def test_no_auth_401(self, client, flag_on):
         # Unauthenticated request is rejected before the flag check.
-        resp = client.post("/teams/whatever/intake", json={"doc": _DOC})
+        resp = client.post("/teach/whatever/intake", json={"doc": _DOC})
         assert resp.status_code in (401, 403), resp.text
 
 
@@ -903,7 +903,7 @@ class TestSampleColumns:
         # Behind the flag: the endpoint does not exist for a flag-OFF tenant.
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/teams/{session_id}/intake/sample-columns",
+            f"/teach/{session_id}/intake/sample-columns",
             files={"file": ("bcbh.csv", _CSV_BYTES, "text/csv")},
             headers=auth_headers,
         )
@@ -912,7 +912,7 @@ class TestSampleColumns:
     def test_sample_columns_csv_returns_columns(self, client, auth_headers, flag_on):
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/teams/{session_id}/intake/sample-columns",
+            f"/teach/{session_id}/intake/sample-columns",
             files={"file": ("bcbh.csv", _CSV_BYTES, "text/csv")},
             data={"input_name": "bcbh"},
             headers=auth_headers,
@@ -940,7 +940,7 @@ class TestSampleColumns:
             [["AA/26E", "INV-001", 1500000], ["AA/26E", "INV-002", 2750000]],
         )
         resp = client.post(
-            f"/teams/{session_id}/intake/sample-columns",
+            f"/teach/{session_id}/intake/sample-columns",
             files={"file": (
                 "cqt.xlsx", xlsx,
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -958,7 +958,7 @@ class TestSampleColumns:
         # and round-trip through GET /intake so the pickers read them on re-open.
         session_id = _new_session(client, auth_headers)
         client.post(
-            f"/teams/{session_id}/intake/sample-columns",
+            f"/teach/{session_id}/intake/sample-columns",
             files={"file": ("bcbh.csv", _CSV_BYTES, "text/csv")},
             data={"input_name": "bcbh"},
             headers=auth_headers,
@@ -970,7 +970,7 @@ class TestSampleColumns:
         assert spec["sample_columns"]["bcbh"]["columns"][0] == "So hoa don"
 
         # GET /intake surfaces the persisted sample_columns for the pickers.
-        got = client.get(f"/teams/{session_id}/intake", headers=auth_headers)
+        got = client.get(f"/teach/{session_id}/intake", headers=auth_headers)
         assert got.status_code == 200, got.text
         restored = got.json()["data"]["sample_columns"]
         assert "bcbh" in restored and restored["bcbh"]["columns"][0] == "So hoa don"
@@ -980,7 +980,7 @@ class TestSampleColumns:
         # IntakeSpec shell so the pickers can be populated before extract/map.
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/teams/{session_id}/intake/sample-columns",
+            f"/teach/{session_id}/intake/sample-columns",
             files={"file": ("bcbh.csv", _CSV_BYTES, "text/csv")},
             headers=auth_headers,
         )
@@ -997,7 +997,7 @@ class TestSampleColumns:
         # '..' / hidden are rejected). Use a name that sanitizes to a hidden dotfile.
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/teams/{session_id}/intake/sample-columns",
+            f"/teach/{session_id}/intake/sample-columns",
             files={"file": ("../../../.env", _CSV_BYTES, "text/csv")},
             headers=auth_headers,
         )
@@ -1023,7 +1023,7 @@ class TestSampleColumns:
         monkeypatch.setattr(smp.tempfile, "mkstemp", _spy_mkstemp)
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/teams/{session_id}/intake/sample-columns",
+            f"/teach/{session_id}/intake/sample-columns",
             # basename 'bcbh.csv' is valid → sanitized name has no dir component.
             files={"file": ("../../../etc/bcbh.csv", _CSV_BYTES, "text/csv")},
             headers=auth_headers,
@@ -1040,7 +1040,7 @@ class TestSampleColumns:
         # docx/pdf are requirement docs, not tabular sources → rejected for sampling.
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/teams/{session_id}/intake/sample-columns",
+            f"/teach/{session_id}/intake/sample-columns",
             files={"file": ("req.docx", b"not a table", "application/octet-stream")},
             headers=auth_headers,
         )
@@ -1064,7 +1064,7 @@ class TestSampleColumns:
         monkeypatch.setattr(smp.tempfile, "mkstemp", _spy_mkstemp)
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/teams/{session_id}/intake/sample-columns",
+            f"/teach/{session_id}/intake/sample-columns",
             files={"file": ("bcbh.csv", _CSV_BYTES, "text/csv")},
             headers=auth_headers,
         )
@@ -1099,7 +1099,7 @@ class TestSampleColumns:
         )
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/teams/{session_id}/intake/sample-columns",
+            f"/teach/{session_id}/intake/sample-columns",
             files={"file": ("bcbh.csv", _CSV_BYTES, "text/csv")},
             headers=auth_headers,
         )
@@ -1114,7 +1114,7 @@ class TestSampleColumns:
 
     def test_sample_columns_unknown_session_404(self, client, auth_headers, flag_on):
         resp = client.post(
-            "/teams/sess_nope/intake/sample-columns",
+            "/teach/sess_nope/intake/sample-columns",
             files={"file": ("bcbh.csv", _CSV_BYTES, "text/csv")},
             headers=auth_headers,
         )
@@ -1126,26 +1126,26 @@ class TestSampleColumns:
 
 class TestDetailCarriesIntakeFlag:
     """The FE mounts the IntakePanel off ``intake_structured_enabled`` in GET
-    /teams/{id} (api.teamGet). The bit MUST ride the detail payload and mirror the
+    /teach/{id} (api.teamGet). The bit MUST ride the detail payload and mirror the
     SAME resolver the intake endpoints' 404 gate uses — otherwise the panel is
     dead-wired for flagged tenants (or worse, mounts where the endpoints 404)."""
 
     def test_detail_flag_on_by_default(self, client, auth_headers):
         session_id = _new_session(client, auth_headers)
-        resp = client.get(f"/teams/{session_id}", headers=auth_headers)
+        resp = client.get(f"/teach/{session_id}", headers=auth_headers)
         assert resp.status_code == 200, resp.text
         # Structured intake now defaults ON → the FE mounts the IntakePanel.
         assert resp.json()["data"]["intake_structured_enabled"] is True
 
     def test_detail_flag_off_when_tenant_opted_out(self, client, auth_headers, flag_off):
         session_id = _new_session(client, auth_headers)
-        resp = client.get(f"/teams/{session_id}", headers=auth_headers)
+        resp = client.get(f"/teach/{session_id}", headers=auth_headers)
         assert resp.status_code == 200, resp.text
         assert resp.json()["data"]["intake_structured_enabled"] is False
 
     def test_detail_flag_on_when_tenant_flagged(self, client, auth_headers, flag_on):
         session_id = _new_session(client, auth_headers)
-        resp = client.get(f"/teams/{session_id}", headers=auth_headers)
+        resp = client.get(f"/teach/{session_id}", headers=auth_headers)
         assert resp.status_code == 200, resp.text
         assert resp.json()["data"]["intake_structured_enabled"] is True
 
@@ -1259,7 +1259,7 @@ class TestDryRunFlag:
     def test_dry_run_404_when_flag_off(self, client, auth_headers, flag_off):
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=_two_samples({"key": ["k1"]}, {"key": ["k1"]})["files"],
             headers=auth_headers,
         )
@@ -1267,7 +1267,7 @@ class TestDryRunFlag:
 
     def test_dry_run_unknown_session_404(self, client, auth_headers, flag_on):
         resp = client.post(
-            "/teams/sess_nope/intake/dry-run",
+            "/teach/sess_nope/intake/dry-run",
             files=_two_samples({"key": ["k1"]}, {"key": ["k1"]})["files"],
             headers=auth_headers,
         )
@@ -1286,7 +1286,7 @@ class TestDryRunNotReady:
         # (the SAME map-or-refuse path TestConfirmRefuses exercises). A transform verb
         # can no longer drive this — ``derive``/``pivot`` are now built.
         client.post(
-            f"/teams/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
         )
         intake, mapped = _example_intake_with_unbuilt_capability()
         # Persist the (refusing) SoT WITHOUT a built definition so the dry-run
@@ -1298,7 +1298,7 @@ class TestDryRunNotReady:
             "definition": None, "readiness": {},
         })
         resp = client.post(
-            f"/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=_two_samples({"key": ["k1"]}, {"key": ["k1"]})["files"],
             headers=auth_headers,
         )
@@ -1312,7 +1312,7 @@ class TestDryRunNotReady:
         # No intake run yet → the resolve refuses with a clear issue, not a 500.
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=_two_samples({"key": ["k1"]}, {"key": ["k1"]})["files"],
             headers=auth_headers,
         )
@@ -1329,7 +1329,7 @@ class TestDryRunExecutes:
         session_id = _new_session(client, auth_headers)
         _seed_definition(session_id, _join_definition(["key"]))
         resp = client.post(
-            f"/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=_two_samples(
                 {"key": ["k1", "k2"], "amt": [10, 20]},
                 {"key": ["k1", "k2"], "qty": [1, 2]},
@@ -1373,7 +1373,7 @@ class TestDryRunExecutes:
         session_id = _new_session(client, auth_headers)
         _seed_definition(session_id, _join_definition(["key"]))
         resp = client.post(
-            f"/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=_two_samples(
                 {"key": ["k1"], "amt": [10]}, {"key": ["k1"], "qty": [1]}
             )["files"],
@@ -1396,7 +1396,7 @@ class TestDryRunExecutes:
             zf.writestr("file_a.xlsx", _xlsx_from({"key": ["k1"], "amt": [10]}))
             zf.writestr("file_b.xlsx", _xlsx_from({"key": ["k1"], "qty": [1]}))
         resp = client.post(
-            f"/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=[("files", ("month.zip", buf.getvalue(), "application/zip"))],
             headers=auth_headers,
         )
@@ -1418,7 +1418,7 @@ class TestInferJoin:
     def test_infer_join_404_when_flag_off(self, client, auth_headers, flag_off):
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/teams/{session_id}/intake/infer-join",
+            f"/teach/{session_id}/intake/infer-join",
             files={
                 "left": ("a.csv", _csv_bytes(["k"], [["x"]]), "text/csv"),
                 "right": ("b.csv", _csv_bytes(["k"], [["x"]]), "text/csv"),
@@ -1434,7 +1434,7 @@ class TestInferJoin:
         left = _csv_bytes(["So RSA", "Amt"], [[f"'INV{i:04d}", "1"] for i in range(1, 31)])
         right = _csv_bytes(["OrderCode", "Lbl"], [[f"INV{i:04d}", "x"] for i in range(1, 31)])
         resp = client.post(
-            f"/teams/{session_id}/intake/infer-join",
+            f"/teach/{session_id}/intake/infer-join",
             files={"left": ("bi.csv", left, "text/csv"), "right": ("cqt.csv", right, "text/csv")},
             headers=auth_headers,
         )
@@ -1458,7 +1458,7 @@ class TestInferJoin:
         left = _csv_bytes(["MaDon", "SoTien"], left_rows)
         right = _csv_bytes(["OrderCode", "TrangThai"], [[f"ORD{i:04d}", "OK"] for i in range(1, 31)])
         resp = client.post(
-            f"/teams/{session_id}/intake/infer-join",
+            f"/teach/{session_id}/intake/infer-join",
             files={"left": ("don.csv", left, "text/csv"), "right": ("ds.csv", right, "text/csv")},
             headers=auth_headers,
         )
@@ -1478,7 +1478,7 @@ class TestInferJoin:
         left = _csv_bytes(["k"], [[f"A{i:04d}"] for i in range(1, 31)])
         right = _csv_bytes(["k"], [[f"B{i:04d}"] for i in range(1, 31)])
         resp = client.post(
-            f"/teams/{session_id}/intake/infer-join",
+            f"/teach/{session_id}/intake/infer-join",
             files={"left": ("a.csv", left, "text/csv"), "right": ("b.csv", right, "text/csv")},
             headers=auth_headers,
         )
@@ -1499,7 +1499,7 @@ class TestInferJoin:
         left = _csv_bytes(["MaDon"], [[f"ORD{i:04d}"] for i in range(1, 31)])
         right = _csv_bytes(["OrderCode"], [[f"ORD{i:04d}"] for i in range(1, 31)])
         resp = client.post(
-            f"/teams/{session_id}/intake/infer-join",
+            f"/teach/{session_id}/intake/infer-join",
             files={
                 "left": ("l.zip", _zip_one("bi.csv", left), "application/zip"),
                 "right": ("r.zip", _zip_one("cqt.csv", right), "application/zip"),
@@ -1520,7 +1520,7 @@ class TestDryRunHonestErrors:
         # The user filled a WRONG join_key — a column absent from the real sample.
         _seed_definition(session_id, _join_definition(["RSA"]))
         resp = client.post(
-            f"/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=_two_samples(
                 {"key": ["k1", "k2"], "amt": [10, 20]},
                 {"key": ["k1", "k2"], "qty": [1, 2]},
@@ -1597,7 +1597,7 @@ class TestDryRunLogicOrthogonalFetch:
         session_id = _new_session(client, auth_headers)
         _seed_definition(session_id, _fetch_then_clean_definition())
         resp = client.post(
-            f"/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             # An upload named after the producer output (bi_data) stands in for the fetch.
             files=[("files", ("bi_data.csv", b"key,v\nk1,1\nk2,2\n", "text/csv"))],
             headers=auth_headers,
@@ -1625,7 +1625,7 @@ class TestDryRunLogicOrthogonalFetch:
         session_id = _new_session(client, auth_headers)
         _seed_definition(session_id, _fetch_then_clean_definition())
         resp = client.post(
-            f"/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=[("files", ("bi_data.csv", b"key,v\nk1,1\n", "text/csv"))],
             headers=auth_headers,
         )
@@ -1708,7 +1708,7 @@ class TestDryRunBounds:
         n = ddr.DRY_RUN_ROW_CAP + 50
         keys = [f"k{i}" for i in range(n)]
         resp = client.post(
-            f"/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=_two_samples(
                 {"key": keys, "amt": list(range(n))},
                 {"key": keys, "qty": list(range(n))},
@@ -1734,7 +1734,7 @@ class TestDryRunBounds:
             for i in range(ddr.DRY_RUN_MAX_TOTAL_FILES + 1)
         ]
         resp = client.post(
-            f"/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=[("files", f) for f in files],
             headers=auth_headers,
         )
@@ -1746,7 +1746,7 @@ class TestDryRunBounds:
         session_id = _new_session(client, auth_headers)
         _seed_definition(session_id, _join_definition(["key"]))
         resp = client.post(
-            f"/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=[("files", ("empty.csv", b"", "text/csv"))],
             headers=auth_headers,
         )
@@ -1765,7 +1765,7 @@ class TestDryRunBounds:
         session_id = _new_session(client, auth_headers)
         _seed_definition(session_id, _join_definition(["key"]))
         resp = client.post(
-            f"/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=_two_samples(
                 {"key": ["k1"], "amt": [10]}, {"key": ["k1"], "qty": [1]}
             )["files"],
@@ -1948,7 +1948,7 @@ class TestGoldenDiffOverHttp:
             {"key": ["k1"], "amt": [10]}, {"key": ["k1"], "qty": [1]}
         )["files"] + [_golden_part({"key": ["k1"], "amt": [10], "qty": [1]})]
         resp = client.post(
-            f"/teams/{session_id}/intake/dry-run", files=files, headers=auth_headers
+            f"/teach/{session_id}/intake/dry-run", files=files, headers=auth_headers
         )
         assert resp.status_code == 404, resp.text
 
@@ -1958,7 +1958,7 @@ class TestGoldenDiffOverHttp:
         session_id = _new_session(client, auth_headers)
         _seed_definition(session_id, _join_definition(["key"]))
         resp = client.post(
-            f"/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=_two_samples(
                 {"key": ["k1"], "amt": [10]}, {"key": ["k1"], "qty": [1]}
             )["files"],
@@ -1979,7 +1979,7 @@ class TestGoldenDiffOverHttp:
             {"key": ["k1", "k2"], "qty": [1, 2]},
         )["files"] + [_golden_part({"key": ["k2", "k1"], "amt": [20, 10], "qty": [2, 1]})]
         resp = client.post(
-            f"/teams/{session_id}/intake/dry-run", files=files, headers=auth_headers
+            f"/teach/{session_id}/intake/dry-run", files=files, headers=auth_headers
         )
         assert resp.status_code == 200, resp.text
         golden = resp.json()["data"]["preview"]["golden"]
@@ -1995,7 +1995,7 @@ class TestGoldenDiffOverHttp:
             {"key": ["k1"], "amt": [100.0]}, {"key": ["k1"], "qty": [1]}
         )["files"] + [_golden_part({"key": ["k1"], "amt": [100.005], "qty": [1]})]
         resp = client.post(
-            f"/teams/{session_id}/intake/dry-run", files=files, headers=auth_headers
+            f"/teach/{session_id}/intake/dry-run", files=files, headers=auth_headers
         )
         assert resp.status_code == 200, resp.text
         golden = resp.json()["data"]["preview"]["golden"]
@@ -2018,7 +2018,7 @@ class TestGoldenDiffOverHttp:
             _golden_part({"key": ["k1", "k2", "k3"], "amt": [10, 999, 30], "qty": [1, 2, 3]})
         ]
         resp = client.post(
-            f"/teams/{session_id}/intake/dry-run", files=files, headers=auth_headers
+            f"/teach/{session_id}/intake/dry-run", files=files, headers=auth_headers
         )
         assert resp.status_code == 200, resp.text
         golden = resp.json()["data"]["preview"]["golden"]
@@ -2039,7 +2039,7 @@ class TestGoldenDiffOverHttp:
             {"key": ["k1"], "amt": [10]}, {"key": ["k1"], "qty": [1]}
         )["files"] + [_golden_part({"key": ["k1"], "amt": [10], "qty": [1]})]
         resp = client.post(
-            f"/teams/{session_id}/intake/dry-run?",
+            f"/teach/{session_id}/intake/dry-run?",
             files=files, data={"golden_keys": "NoSuchKey"}, headers=auth_headers,
         )
         assert resp.status_code == 200, resp.text
@@ -2058,7 +2058,7 @@ class TestGoldenDiffOverHttp:
             {"key": ["k1"], "amt": [100]}, {"key": ["k1"], "qty": [1]}
         )["files"] + [_golden_part({"key": ["k1"], "amt": [104], "qty": [1]})]
         resp = client.post(
-            f"/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=files, data={"golden_keys": "key", "golden_tolerance": "5"},
             headers=auth_headers,
         )
@@ -2141,7 +2141,7 @@ class TestCapabilityRequestOnUnmapped:
     ):
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/teams/{session_id}/intake", json={"doc": _DOC_UNMAPPED},
+            f"/teach/{session_id}/intake", json={"doc": _DOC_UNMAPPED},
             headers=auth_headers,
         )
         assert resp.status_code == 200, resp.text
@@ -2191,7 +2191,7 @@ class TestCapabilityRequestOnUnmapped:
         )
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/teams/{session_id}/intake", json={"doc": _DOC_UNMAPPED},
+            f"/teach/{session_id}/intake", json={"doc": _DOC_UNMAPPED},
             headers=auth_headers,
         )
         # The response is NOT broken by the notify failure.
@@ -2210,7 +2210,7 @@ class TestCapabilityRequestOnUnmapped:
     ):
         session_id = _new_session(client, auth_headers)
         r1 = client.post(
-            f"/teams/{session_id}/intake", json={"doc": _DOC_UNMAPPED},
+            f"/teach/{session_id}/intake", json={"doc": _DOC_UNMAPPED},
             headers=auth_headers,
         )
         assert r1.status_code == 200, r1.text
@@ -2221,7 +2221,7 @@ class TestCapabilityRequestOnUnmapped:
 
         # Re-run the SAME intake on the SAME session: the capability is already filed.
         r2 = client.post(
-            f"/teams/{session_id}/intake", json={"doc": _DOC_UNMAPPED},
+            f"/teach/{session_id}/intake", json={"doc": _DOC_UNMAPPED},
             headers=auth_headers,
         )
         assert r2.status_code == 200, r2.text
@@ -2246,7 +2246,7 @@ class TestCapabilityRequestOnUnmapped:
         # and NO notify attempt.
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/teams/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
         )
         assert resp.status_code == 200, resp.text
         data = resp.json()["data"]
@@ -2277,7 +2277,7 @@ class TestCapabilityRequestOnUnmapped:
         )
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/teams/{session_id}/intake", json={"doc": _DOC_UNMAPPED},
+            f"/teach/{session_id}/intake", json={"doc": _DOC_UNMAPPED},
             headers=auth_headers,
         )
         assert resp.status_code == 200, resp.text

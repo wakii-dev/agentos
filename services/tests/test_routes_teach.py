@@ -12,7 +12,7 @@ Mỗi test dưới đây **đỏ khi gỡ bản sửa**:
 * thành công ⇒ ``workflows.worker_id`` = nhân viên số đã chọn (gỡ
   ``_bind_workflow_owner`` ⇒ NULL ⇒ đỏ).
 * nhân viên số đã lưu trữ ⇒ 422 (gỡ nhánh ``archived`` ⇒ 200 ⇒ đỏ).
-* đường ``/teams/{sid}/activate`` cũ vẫn chạy ⇒ chứng minh ``/teach`` là lớp bọc,
+* đường ``/teach/{sid}/activate`` cũ vẫn chạy ⇒ chứng minh ``/teach`` là lớp bọc,
   không phải bản sao (gỡ việc gọi lại ``routes_teams_activate.activate`` ⇒ lệch).
 """
 from __future__ import annotations
@@ -227,14 +227,14 @@ class TestActivateBindsOwner:
         assert row["status"] == "published"
         assert row["tenant_id"] == TENANT
 
-        # Payload kích hoạt giữ nguyên hợp đồng của /teams/.../activate.
+        # Payload kích hoạt giữ nguyên hợp đồng của /teach/.../activate.
         assert data["schedule_mode"] == "manual"
         g = client.get(f"/workflows/{wf_id}", headers=auth_headers)
         assert g.status_code == 200, g.text
         assert g.json()["is_scheduled"] is False
 
     def test_auto_schedule_still_validated_by_the_reused_gate(self, client, auth_headers):
-        """/teach KHÔNG bỏ gate nào của /teams: auto thiếu lịch vẫn 422."""
+        """/teach KHÔNG bỏ gate nào của /teach: auto thiếu lịch vẫn 422."""
         sid = _seed_session()
         worker_id = _seed_worker(display_name="An Lịch")
         r = client.post(
@@ -269,3 +269,49 @@ class TestActivateBindsOwner:
             headers=auth_headers,
         )
         assert r.status_code in (403, 404), r.text
+
+
+# ── O-7: /teams không còn là bề mặt API ──────────────────────────────────────
+
+
+class TestTeamsSurfaceIsGone:
+    """O-7 (``docs/specs/v3-stage3-unblock.html`` T-12): chưa go-live nên đường cũ
+    bị **đổi thẳng**, không giữ alias (rules §13.1). Ba điều được ghim:
+
+    * đường cũ ``/teams`` trả 404 — không alias âm thầm để FE/BFF kẹt tên cũ;
+    * đường mới ``/teach`` tồn tại (không 404) — rename không làm mất route;
+    * chỉ còn **MỘT** cửa kích hoạt, và nó là ``routes_teach`` (cửa bắt buộc có
+      chủ). Gỡ việc bỏ decorator ở ``routes_teams_activate.activate`` ⇒ hai route
+      cùng path ⇒ test này đỏ.
+    """
+
+    def test_old_teams_path_is_404(self, client, auth_headers):
+        r = client.get("/teams", headers=auth_headers)
+        assert r.status_code == 404, r.text
+
+    def test_new_teach_path_exists(self, client, auth_headers):
+        r = client.get("/teach", headers=auth_headers)
+        assert r.status_code != 404, r.text
+
+    def test_no_route_is_registered_under_teams(self):
+        import services.api.app as app_mod
+
+        leftovers = sorted(
+            getattr(r, "path", "") for r in app_mod.app.routes
+            if getattr(r, "path", "").startswith(("/teams", "/v2/setup/teams",
+                                                  "/setup/teams"))
+        )
+        assert leftovers == [], leftovers
+
+    def test_activate_has_exactly_one_door_and_it_requires_an_owner(self):
+        import services.api.app as app_mod
+
+        doors = [r for r in app_mod.app.routes
+                 if getattr(r, "path", "") == "/teach/{session_id}/activate"]
+        assert len(doors) == 1, [getattr(d, "endpoint", None) for d in doors]
+        endpoint = doors[0].endpoint
+        assert endpoint.__module__ == "services.api.routes_teach", endpoint.__module__
+        # Cửa duy nhất đó bắt buộc worker_id (chủ sở hữu) ở tầng schema.
+        from services.api.routes_teach import TeachActivateBody
+
+        assert TeachActivateBody.model_fields["worker_id"].is_required()

@@ -472,3 +472,71 @@ def job_row(run_id: str, field_list: str = "status,degrade_reason,device_id") ->
 def run_status(run_id: str) -> str:
     """The shift's status. The key column is `run_id`, not `id`."""
     return sql(f"SELECT status FROM runs WHERE run_id = '{run_id}'")
+
+
+# ── O-8: the fleet's reconnect rule, read from the client that owns it ───────
+
+#: Where the one implementation of the reconnect delay lives. Parsed rather than
+#: copied, the way `native_bridge.rs` reads the Python step schema: a second
+#: spelling of the rule would drift, and the authority on it is the Rust unit
+#: test `edge::tests::a_fleet_reconnecting_after_one_restart_does_not_come_back_in_the_same_second`.
+_EDGE_SOURCE = "apps/cowork/src-tauri/src/edge.rs"
+
+
+def backoff_window() -> tuple[float, float]:
+    """`(base, max)` seconds of the Cowork reconnect delay, from its source.
+
+    The host waits `min(base * 2**attempt, max)` and then subtracts up to 25% of
+    jitter, so a fleet dropped by one API restart comes back spread over the top
+    quarter of the window instead of in the same second. This returns the window
+    so a scenario can assert the spread it should see without hard-coding either
+    number here.
+    """
+    import pathlib
+    import re
+
+    root = pathlib.Path(__file__).resolve().parents[2]
+    source = (root / _EDGE_SOURCE).read_text(encoding="utf-8")
+    found = {}
+    for name in ("BACKOFF_BASE", "BACKOFF_MAX"):
+        match = re.search(
+            rf"pub const {name}: Duration = Duration::from_secs\((\d+)\)", source)
+        if not match:
+            raise SystemExit(
+                f"{_EDGE_SOURCE} no longer declares {name} — the reconnect rule "
+                f"moved, so this scenario is measuring nothing")
+        found[name] = float(match.group(1))
+    return found["BACKOFF_BASE"], found["BACKOFF_MAX"]
+
+
+def jittered_wait(attempt: int) -> float:
+    """One machine's wait before its next dial, by the rule in `edge.rs`.
+
+    Deliberately a *simulation of the client* and nothing more: this script does
+    not run the Cowork binary (that is E2E 2), so the scenario proves the fleet
+    behaviour of the rule and the server's tolerance of it — the rule itself is
+    pinned by the Rust test named above.
+    """
+    import random
+
+    base, ceiling = backoff_window()
+    exponential = min(base * (2 ** min(attempt, 16)), ceiling)
+    return exponential - random.uniform(0, exponential / 4)
+
+
+def restart_core_api() -> None:
+    """Restart the API deployment and wait for it, as a real cycle would.
+
+    The `kind-agentos` context is pinned, like `sql`: this never touches v2.
+    """
+    import subprocess
+
+    for args in (
+        ["rollout", "restart", "deployment/agentos-api"],
+        ["rollout", "status", "deployment/agentos-api", "--timeout=180s"],
+    ):
+        out = subprocess.run(
+            ["kubectl", "--context", "kind-agentos", "-n", "agentos", *args],
+            capture_output=True, text=True, timeout=240)
+        if out.returncode != 0:
+            raise RuntimeError(f"kubectl {args[0]} failed: {out.stderr.strip()}")

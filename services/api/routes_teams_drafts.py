@@ -1,4 +1,4 @@
-"""Team draft lifecycle — list / detail / meta / delete (/teams[/{session_id}]).
+"""Team draft lifecycle — list / detail / meta / delete (/teach[/{session_id}]).
 
 Split out of routes_teams.py (code-health 400-LOC guardrail). The draft CRUD
 surface + its read-time helpers (``_draft_summary`` list projection,
@@ -22,11 +22,11 @@ from ._teams_helpers import (
     _get_store,
     _require_session,
 )
-from .teams_draft_read_helpers import compute_skill_input_columns
+from .teams_draft_read_helpers import compute_skill_input_columns, uploaded_samples_projection
 from .routes_teams_draft_delete import delete_router
 
 logger = logging.getLogger("agentos.api.routes_teams")
-router = APIRouter(prefix="/teams", tags=["teams"])
+router = APIRouter(prefix="/teach", tags=["teach"])
 
 
 # ── 1b. Drafts: list / detail / meta / delete ───────────────────────────────
@@ -286,6 +286,11 @@ async def get_draft(session_id: str, p: Principal = Depends(current_principal)) 
         # show "sum_DueDebitAmount — from An Khánh (Gộp)" instead of an empty dropdown.
         # Computed deterministically from current_graph + skill_specs; no I/O.
         "skill_input_columns": compute_skill_input_columns(sess),
+        # O-5: the sample files the session already holds — {slot, filename, columns}.
+        # Reopening a teach session must show the SAME "File mẫu" cards it had (the
+        # grounding evidence), and the stable slot lets the Portal recognise a file it
+        # already uploaded instead of merging a second one into that slot.
+        "uploaded_samples": uploaded_samples_projection(sess),
     }}
 
 

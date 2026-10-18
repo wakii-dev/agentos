@@ -324,6 +324,84 @@ describe('endpoint phát token của core KHÔNG được proxy', () => {
     expect(core.calls).toHaveLength(before);
   });
 
+  /**
+   * Review T-11 (clients): denylist so **sau khi giải mã**, vì core giải mã.
+   *
+   * uvicorn đặt `scope["path"] = unquote(raw_path)`
+   * (`.venv/.../uvicorn/protocols/http/h11_impl.py:205`,
+   * `httptools_impl.py:260`), nên `%2F` thành `/` TRƯỚC khi Starlette khớp
+   * route: core đọc `/auth%2Flogin` đúng bằng `/auth/login`. Trước bản vá, BFF
+   * so chuỗi còn nguyên `%2f` nên không khớp denylist ⇒ `/bff/api/auth%2Flogin`
+   * đi qua proxy và **trả `access_token` + `refresh_token` về trình duyệt** (phá
+   * bất biến 1 của ADR-0068), còn `/bff/api/%6Detrics` trả toàn bộ kết xuất
+   * Prometheus — gồm series mang nhãn `tenant` của tenant khác — cho bất kỳ
+   * phiên web nào.
+   *
+   * ĐỎ khi gỡ `decodeURIComponent` trong `normalizedCorePath`.
+   */
+  it('lách bằng percent-encoding (%2F, %6D) cũng bị chặn — core giải mã, nên BFF phải giải mã', async () => {
+    const core = echoCore();
+    const { app } = build(core);
+    const cookies = await loggedIn(app);
+    const before = core.calls.length;
+
+    for (const url of [
+      '/api/auth%2Flogin',
+      '/api/auth%2frefresh',
+      '/api/%6Detrics',
+      '/api/auth%2Flogin%2F',
+      '/api/%2Fauth%2F%2Flogin',
+    ]) {
+      const response = await app.inject({
+        method: 'POST',
+        url,
+        headers: {
+          cookie: cookieHeader(cookies),
+          origin: ORIGIN,
+          [CSRF_HEADER]: cookies.agentos_csrf ?? '',
+          'content-type': 'application/json',
+        },
+        payload: {},
+      });
+      expect(response.statusCode, url).toBe(404);
+      expect(response.json().reason, url).toBe('core_path_not_proxied');
+    }
+    // Không một lượt nào tới được core: cổng đóng TRƯỚC khi gọi ra.
+    expect(core.calls).toHaveLength(before);
+  });
+
+  /**
+   * Một escape không giải mã được (`%`, `%ZZ`, `%C0%80`) không bao giờ tới được
+   * core. Hai lớp, cả hai đều được ghim:
+   *
+   *   1. router của Fastify trả **400 `FST_ERR_BAD_URL`** trước cả handler —
+   *      nên đây là hành vi thật của bề mặt, đo được;
+   *   2. cổng denylist **tự** fail-closed (`normalizedCorePath` → `null`), để
+   *      bất biến không phụ thuộc chi tiết nội bộ của router. Kiểm ở đơn vị vì
+   *      lớp 1 không cho request đi xa hơn.
+   */
+  it('path không giải mã được ⇒ chặn trước core (400 ở router, fail-closed ở cổng)', async () => {
+    const core = echoCore();
+    const { app } = build(core);
+    const cookies = await loggedIn(app);
+    const before = core.calls.length;
+
+    for (const url of ['/api/auth/login%', '/api/%ZZauth', '/api/%C0%80']) {
+      const response = await app.inject({
+        method: 'GET',
+        url,
+        headers: { cookie: cookieHeader(cookies) },
+      });
+      expect(response.statusCode, url).toBe(400);
+    }
+    expect(core.calls).toHaveLength(before);
+
+    // ĐỎ khi gỡ try/catch của `normalizedCorePath` (nó sẽ ném thay vì trả `null`).
+    for (const path of ['/auth/login%', '/%ZZauth', '/%C0%80']) {
+      expect(normalizedCorePath(path), path).toBeNull();
+    }
+  });
+
   it('denylist khớp CHÍNH XÁC — API nghiệp vụ /metrics/value/* vẫn được proxy', async () => {
     const core = echoCore();
     const { app } = build(core);

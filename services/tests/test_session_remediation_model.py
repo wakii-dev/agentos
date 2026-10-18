@@ -288,7 +288,7 @@ def test_an_off_origin_or_odd_return_to_falls_back_to_the_default(raw):
 
 
 @pytest.mark.parametrize("raw", ["/sessions", "/runs/new?workflow_id=wf_1",
-                                 "/teams/new#step-3"])
+                                 "/teach/new#step-3"])
 def test_a_same_origin_relative_route_is_preserved(raw):
     assert normalize_return_to(raw) == raw
 

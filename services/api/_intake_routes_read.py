@@ -5,8 +5,8 @@ under the 400-LOC guardrail. This carries the two NON-build handlers (the cohesi
 "restore + column-detect" cluster); ``routes_intake`` mounts it with
 ``router.include_router(read_router)`` so the public paths are UNCHANGED:
 
-  * ``GET  /teams/{session_id}/intake`` — restore the persisted IntakeSpec;
-  * ``POST /teams/{session_id}/intake/sample-columns`` — detect columns from an upload.
+  * ``GET  /teach/{session_id}/intake`` — restore the persisted IntakeSpec;
+  * ``POST /teach/{session_id}/intake/sample-columns`` — detect columns from an upload.
 
 Same prefix/tags + same flag-gate + tenant/owner enforcement as the main router.
 """
@@ -39,11 +39,11 @@ from ._source_sample_writer import (
     choose_source_sample_sheet, persist_uploaded_sample, remove_source_sample,
 )
 
-# NO prefix: the parent ``routes_intake.router`` already supplies ``/teams`` and
+# NO prefix: the parent ``routes_intake.router`` already supplies ``/teach`` and
 # mounts this via ``include_router(read_router)``, which CONCATENATES prefixes — so a
-# prefix here would double the path (``/teams/teams/…``). Paths below carry the
+# prefix here would double the path (``/teach/teach/…``). Paths below carry the
 # full sub-path so the public URLs are IDENTICAL to before the split.
-read_router = APIRouter(tags=["teams-intake"])
+read_router = APIRouter(tags=["teach-intake"])
 
 
 # ── 3. GET /{session_id}/intake — restore the persisted IntakeSpec (R-09) ─────

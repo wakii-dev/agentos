@@ -1,4 +1,4 @@
-"""Team proposal — POST /teams/{session_id}/propose.
+"""Team proposal — POST /teach/{session_id}/propose.
 
 Split out of routes_teams.py (code-health 400-LOC guardrail). The propose phase
 + its two helpers (``_analysis_input_hash`` idempotency key, ``_ensure_and_attach_specs``
@@ -32,7 +32,7 @@ from ._teams_helpers import (
 
 logger = logging.getLogger("agentos.api.routes_teams")
 
-router = APIRouter(prefix="/teams", tags=["teams"])
+router = APIRouter(prefix="/teach", tags=["teach"])
 
 
 def _analysis_input_hash(analysis: dict | None) -> str | None:

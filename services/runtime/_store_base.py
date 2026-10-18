@@ -75,7 +75,7 @@ def paginate_query(
     params: "list[Any] | tuple[Any, ...]" = (),
 ) -> tuple[list[Any], int]:
     """Run the shared COUNT(*)-then-SELECT…LIMIT/OFFSET pagination for the list
-    pages (Phase 1: /runs, /workflows, /teams, /audit).
+    pages (Phase 1: /runs, /workflows, /workflows/drafts, /audit).
 
     This is the single DRY home for the COUNT-then-LIMIT block that
     ``repos/tasks.py`` and ``repos/policy_decisions.py`` hand-rolled; all four

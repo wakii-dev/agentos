@@ -9,7 +9,7 @@ from ._source_sample_cleanup import (
 )
 from ._teams_helpers import _get_store, _get_tenant_id, _record_audit, _require_session
 
-delete_router = APIRouter(tags=["teams"])
+delete_router = APIRouter(tags=["teach"])
 
 
 def _resolve_active_wf(session_id: str, tenant_id: str) -> str | None:

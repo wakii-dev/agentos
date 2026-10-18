@@ -263,12 +263,12 @@ def run_live(ph: Phases, args, exp: dict) -> None:
     sid, attempts, g = None, 0, {}
     for attempts in range(1, 4):
         with open(REQ_DOC, "rb") as f:
-            r = api("POST", "/api/teams/from-requirement",
+            r = api("POST", "/api/teach/from-requirement",
                     files={"file": (REQ_DOC.name, f, "text/plain")},
                     data={"name": f"E2E tăng ca {int(time.time())}"})
         sid = data(r).get("session_id")
         for _ in range(120):
-            g = data(api("GET", f"/api/teams/{sid}"))
+            g = data(api("GET", f"/api/teach/{sid}"))
             if g.get("analyze_status") not in ("analyzing", "pending", None):
                 break
             time.sleep(3)
@@ -279,7 +279,7 @@ def run_live(ph: Phases, args, exp: dict) -> None:
         return
     ph.check("phân tích thành công ngay lần đầu", attempts == 1, f"{attempts} lần")
 
-    r = api("POST", f"/api/teams/{sid}/intake", json={"locale": "vi"})
+    r = api("POST", f"/api/teach/{sid}/intake", json={"locale": "vi"})
     intake = (data(r).get("intake") or {})
     srcs = [x for x in intake.get("sources") or [] if x.get("role") != "output"]
     sheets = [sh for x in srcs for sh in x.get("sheets") or []]
@@ -296,20 +296,20 @@ def run_live(ph: Phases, args, exp: dict) -> None:
 
     with open(WORKBOOK, "rb") as f:
         slot = srcs[0]["name"] if srcs else WORKBOOK.name
-        api("POST", f"/api/teams/{sid}/intake/sample-columns",
+        api("POST", f"/api/teach/{sid}/intake/sample-columns",
             files={"file": (WORKBOOK.name, f, XLSX_MIME)},
             data={"input_name": slot, "slot_id": slot})
 
     def confirm_and_dry_run(label: str, edited: dict | None) -> dict:
         body = {"name": f"E2E tăng ca ({label})", **({"intake": edited} if edited else {})}
-        c = data(api("POST", f"/api/teams/{sid}/intake/confirm", json=body))
+        c = data(api("POST", f"/api/teach/{sid}/intake/confirm", json=body))
         rd = c.get("readiness") or {}
         ph.check(f"[{label}] confirm → readiness ok", bool(c.get("built")) and rd.get("ok"),
                  "; ".join(i.get("detail", "")[:140] for i in rd.get("issues") or [])
                  + (f" unresolved={[u.get('kind') for u in c.get('unresolved') or []]}"
                     if c.get("unresolved") else ""))
         with open(WORKBOOK, "rb") as f:
-            d = data(api("POST", f"/api/teams/{sid}/intake/dry-run",
+            d = data(api("POST", f"/api/teach/{sid}/intake/dry-run",
                          files=[("files", (WORKBOOK.name, f, XLSX_MIME))]))
         per_op = {x.get("skill_id"): x for x in (d.get("preview") or {}).get("per_op") or []}
         bad = [(a.get("skill_id"), (a.get("error") or "")[:120])
@@ -332,12 +332,12 @@ def run_live(ph: Phases, args, exp: dict) -> None:
              f"mẫu Ngày = {sorted(days)[:3]}")
 
     print("\n  · lane C — cấu hình chuẩn")
-    c = data(api("POST", f"/api/teams/{sid}/intake/confirm",
+    c = data(api("POST", f"/api/teach/{sid}/intake/confirm",
                  json={"name": "E2E tăng ca (C cấu hình chuẩn)", "intake": standard_intake(srcs[0]["name"] if srcs else "File tăng ca tháng")}))
     ph.check("[C live] confirm → readiness ok", bool(c.get("built")) and (c.get("readiness") or {}).get("ok"),
              "; ".join(i.get("detail", "")[:140] for i in (c.get("readiness") or {}).get("issues") or []))
     with open(WORKBOOK, "rb") as f:
-        dry = data(api("POST", f"/api/teams/{sid}/intake/dry-run",
+        dry = data(api("POST", f"/api/teach/{sid}/intake/dry-run",
                        files=[("files", (WORKBOOK.name, f, XLSX_MIME))]))
     check_standard_result(ph, "C live", dry, exp)
     print(f"\n  session_id = {sid}")

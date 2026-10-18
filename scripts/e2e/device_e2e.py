@@ -12,6 +12,8 @@ Scenarios, each one an outcome from the spec (`docs/specs/v3-device-execution.ht
 | O-2d  | machine-off → `awaiting_device`; the machine comes back → it runs |
 | O-6a  | reading outside the grant is refused (`grant_miss`), the run does not fail |
 | O-6b  | someone else's machine is a 404; another machine's credential cannot open this channel |
+| O-8k  | the app dies mid-job: reopening settles it with `host_restarted`, the run does not hang |
+| O-8s  | one API restart: three machines come back spread out, revoking one still closes ≤5 s |
 | O-1r  | revoke closes the socket within 5 s and a new job is refused |
 
 Transport, identity and infrastructure are all real; see `device_e2e_lib.py` for
@@ -306,6 +308,157 @@ async def scenario_other_person(ctx: dict, report: L.Report) -> None:
                   impostor.socket is None, refused[:90])
 
 
+# ── O-8: the fleet comes back spread out ─────────────────────────────────────
+
+async def scenario_reconnect_storm(ctx: dict, report: L.Report) -> None:
+    """O-8 (1) — one API restart must not bring every machine back at once.
+
+    Three machines are linked and attached, the API deployment is restarted, and
+    each machine waits the delay the Cowork client would wait (`L.jittered_wait`,
+    read from `edge.rs`) before dialling again. What is being measured is the
+    fleet: the instants they come back must span most of a backoff window rather
+    than landing in the same second — and every one of them must get back in.
+
+    The server side of the same promise is checked here too: revoking one machine
+    still closes its socket within 5 s while the others stay attached, so the
+    spread is not bought by loosening `presence` (the gateway keeps that branch
+    fail-closed on purpose — `channel.rs::pump`).
+    """
+    L.step("O-8 — khởi động lại API: các máy nối lại giãn ra, thu hồi vẫn ≤5 s")
+    http, token = ctx["http"], ctx["token"]
+    base, ceiling = L.backoff_window()
+
+    fleet = [L.Machine(display_name=f"{L.PREFIX}storm-{n}") for n in range(3)]
+    for machine in fleet:
+        machine.link(http, token, username=L.OWNER, requested_caps=CAPS)
+        await machine.connect()
+    report.record("O-8 ba máy giả lập đều gắn kênh trước khi restart",
+                  all(m.socket is not None for m in fleet),
+                  f"backoff window {base:.0f}–{ceiling:.0f}s")
+
+    L.restart_core_api()
+
+    # Every machine reconnects after its own jittered wait. The waits are
+    # computed first so the sleeps overlap the way a real fleet's do.
+    waits = [L.jittered_wait(attempt=5) for _ in fleet]
+    started = time.monotonic()
+
+    async def come_back(machine: L.Machine, wait: float) -> float:
+        await machine.close()
+        await asyncio.sleep(wait)
+        await machine.connect()
+        return time.monotonic() - started
+
+    landed = await asyncio.gather(*(come_back(m, w) for m, w in zip(fleet, waits)))
+
+    report.record("O-8 cả ba máy nối lại được sau khi API khởi động lại",
+                  all(m.socket is not None for m in fleet),
+                  " · ".join(f"{t:.2f}s" for t in landed))
+    spread = max(landed) - min(landed)
+    report.record("O-8 thời điểm nối lại KHÔNG cùng 1 giây (giãn theo backoff)",
+                  spread > 1.0,
+                  f"trải {spread:.2f}s trong cửa sổ {ceiling / 4:.1f}s")
+    report.record("O-8 không máy nào quay lại muộn hơn trần backoff",
+                  max(landed) <= ceiling + 5.0,
+                  f"muộn nhất {max(landed):.2f}s ≤ {ceiling:.0f}s + dự phòng")
+
+    # Revocation keeps its deadline for one machine without disturbing the rest.
+    victim = fleet[0]
+    revoke_started = time.monotonic()
+    revoked = http.patch(f"/devices/{victim.device_id}", headers=token.headers,
+                         json={"status": "revoked", "reason": "e2e-dev O-8"})
+    closed_in = None
+    try:
+        while time.monotonic() - revoke_started < 10:
+            try:
+                await asyncio.wait_for(victim.socket.recv(), timeout=10)
+            except asyncio.TimeoutError:
+                break
+    except Exception:  # noqa: BLE001 — a closed socket is the expected end
+        closed_in = time.monotonic() - revoke_started
+    if closed_in is None and victim.socket.state.name != "OPEN":
+        closed_in = time.monotonic() - revoke_started
+    report.record("O-8 thu hồi một máy vẫn đóng kênh ≤5 s (không nới fail-closed)",
+                  revoked.status_code == 200 and closed_in is not None
+                  and closed_in <= 5.0,
+                  f"{closed_in:.2f}s" if closed_in else "không đóng")
+    victim.socket = None
+    report.record("O-8 hai máy còn lại không bị ảnh hưởng",
+                  all(m.socket is not None for m in fleet[1:]))
+
+    for machine in fleet[1:]:
+        await machine.close()
+        http.patch(f"/devices/{machine.device_id}", headers=token.headers,
+                   json={"status": "revoked", "reason": "e2e-dev O-8 dọn dẹp"})
+
+
+# ── O-8: the app dies mid-job ────────────────────────────────────────────────
+
+async def scenario_crash_mid_job(ctx: dict, report: L.Report) -> None:
+    """O-8 (2) — a shift interrupted by a kill ends with a report, not a wait.
+
+    The machine takes a job, acks it, and then the socket disappears with no
+    report — which is what killing the app looks like from the server's side.
+    Reopening the app is simulated by reconnecting and sending exactly what the
+    journal recovery sends (`jobs::aborted(job, HOST_RESTARTED)`): one terminal
+    `failed` report naming `host_restarted`.
+
+    This is the **server half** of the T-13 boundary: that the real core, through
+    the real ingress, accepts that report for a job it still has `leased` and
+    moves the row to a terminal state long before `timeout_at`. The host half —
+    that the job really is on disk before the ack, and that reopening really
+    sends this — is pinned by the Rust tests in `journal.rs`/`supervisor.rs`.
+    """
+    L.step("O-8 — app chết giữa job: mở lại ⇒ job có báo cáo cuối, run không treo")
+    http, token, machine = ctx["http"], ctx["token"], ctx["machine"]
+    if machine.socket is None:
+        await machine.connect()
+
+    run_id = L.start_run(http, token, file_name=FILE_NAME)
+    frame = await machine.expect("job", timeout=120.0)
+    job = frame["job"]
+    report.record("O-8 job tới máy", job.get("job_id") is not None,
+                  f"job_id={job.get('job_id')} run_id={run_id}")
+
+    # Ack it the way the host does **once the job is on disk**, then vanish with
+    # no report — which is what killing the app looks like from here.
+    await machine.send({"v": 1, "t": "ack", "seq": frame["seq"],
+                        "job_id": job["job_id"]})
+    await machine.close()
+    row = L.wait_for(lambda: L.job_row(run_id, "status,device_id") or None,
+                     timeout=60, what="edge_jobs row after the crash")
+    report.record("O-8 trước khi mở lại: job vẫn do máy giữ, chưa có kết quả",
+                  row.get("status") in {"leased", "running"}, str(row))
+
+    # "Reopen the app": attach again and send exactly what the journal recovery
+    # sends for a job it still owes a report for.
+    await machine.connect()
+    await L.report_job(machine, job, status="failed", error="host_restarted")
+
+    def terminal_job() -> dict | None:
+        current = L.job_row(run_id, "status,error")
+        return current if current.get("status") == "failed" else None
+
+    settled = L.wait_for(terminal_job, timeout=60,
+                         what="edge_jobs terminal after the recovery report")
+    report.record("O-8 job có báo cáo cuối (failed) ngay sau khi mở lại",
+                  settled.get("status") == "failed", str(settled))
+    report.record("O-8 lý do đọc được là host_restarted, không phải hết giờ",
+                  settled.get("error") == "host_restarted",
+                  str(settled.get("error")))
+
+    # And the shift itself stops waiting: it leaves `running` well inside the
+    # job's own deadline rather than at `timeout_at`.
+    def finished_run() -> str | None:
+        status = L.run_status(run_id)
+        return status if status and status not in {"running", "queued"} else None
+
+    final = L.wait_for(finished_run, timeout=180,
+                       what="the run leaving running")
+    report.record("O-8 run không treo tới timeout_at", bool(final),
+                  f"runs.status={final}")
+
+
 # ── O-1 revoke ───────────────────────────────────────────────────────────────
 
 async def scenario_revoke(ctx: dict, report: L.Report) -> None:
@@ -364,6 +517,8 @@ SCENARIOS = [
     ("O-2d", scenario_machine_off),
     ("O-6a", scenario_outside_grant),
     ("O-6b", scenario_other_person),
+    ("O-8k", scenario_crash_mid_job),
+    ("O-8s", scenario_reconnect_storm),
     ("O-1r", scenario_revoke),
 ]
 

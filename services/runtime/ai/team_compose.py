@@ -33,7 +33,12 @@ from typing import Any
 from ._skill_factory import apply_names_to_nodes, op_to_skill
 from ._intake_build_parts import build_report_skills, slugify
 from ._source_adapter import build_source_skill, recording_id_of, source_descriptor
-from ._synth_params import synthesize_op_params
+from ._synth_params import (
+    ordered_union,
+    columns_after_op,
+    reconcile_rename_map,
+    synthesize_op_params,
+)
 from .skill_labels import assign_team_display_names, resolve_persona
 from .spec_inputs import _input_sources, _is_generated_source
 from .spec_workflow import build_workflow_definition
@@ -99,24 +104,43 @@ def _build_op_chain(
     headers = headers_by_ref or {}
     src_refs = [ref for ref, _ in source_outputs]
     src_nodes = [nid for _, nid in source_outputs]
+    src_headers = [list(headers.get(ref, [])) for ref in src_refs]
 
     specs: list[dict] = []
     nodes: list[dict] = []
     edges: list[dict] = []
     prev_output: str | None = None
     prev_node: str | None = None
+    # O-1a: the columns that really exist at the CURRENT op's input. The first op reads the
+    # sources (a ≥2-source chain always has a fan-in head, so their union IS its input), and
+    # every later op inherits the EXACT output of the previous one — ``[]`` when that cannot
+    # be stated, which makes a generated predicate fall back to the scaffold + the activate
+    # gate instead of naming a column that may be gone.
+    avail: list[str] = ordered_union(src_headers)
 
     for pos, canonical_op in enumerate(chain.ops):
         kind = canonical_op.kind or "transform"
         idx = int(canonical_op.provenance.get("intake_idx", pos))  # the chain position
         skill_type = _SKILL_TYPE_FOR_KIND.get(kind, "transform")
         skill_id = f"op_{idx}_{kind}"
+        # A reconcile only compares columns spelled the SAME on both sides, so when the two
+        # files name the money column differently AND the rules carry an amount threshold,
+        # the composer bridges them with the rename step the transform op already has
+        # (``reconcile_rename_map``) — synthesized BEFORE the params below, which are then
+        # derived from the ALIGNED headers.
+        align_map: dict[str, str] = {}
+        op_headers = src_headers
+        if kind == "reconcile" and len(source_outputs) == 2:
+            align_map = reconcile_rename_map(src_headers, business_rules)
+            if align_map:
+                op_headers = [src_headers[0],
+                              [align_map.get(c, c) for c in src_headers[1]]]
         op: dict[str, Any] = {
             "id": f"op_{kind}_{idx}",
             "kind": kind,
             "params": synthesize_op_params(
                 kind, mission=mission_blob, business_rules=business_rules,
-                source_headers=[headers.get(ref, []) for ref in src_refs],
+                source_headers=op_headers, available_columns=avail,
             ),
         }
         # BR trace from the SAME sketch work_chain read the description from (kept coupled).
@@ -151,20 +175,42 @@ def _build_op_chain(
                 for pid in src_nodes[1:]:
                     edges.append({"source": pid, "target": merge_id})
                 right_ref, right_node = m_spec["outputs"][0]["name"], merge_id
+            if align_map:
+                # Bridge the differently-spelled compare column(s) on the RIGHT source.
+                align_id = f"op_{idx}_align"
+                align_op = {
+                    "id": f"op_align_{idx}", "kind": "transform", "input_ref": right_ref,
+                    "params": {"rules": [{"type": "rename", "map": dict(align_map)}]},
+                }
+                renamed = ", ".join(f"{src} → {dst}" for src, dst in align_map.items())
+                a_spec, a_node = op_to_skill(
+                    align_id, align_op, skill_type="transform", op_label="transform",
+                    mission=f"Đổi tên cột để so sánh được: {renamed}.",
+                    node_desc=f"Đổi tên cột: {renamed}"[:120], input_refs=[right_ref],
+                    provenance={"intake_idx": idx, "entry_mode": ENTRY_MODE_ANALYSIS},
+                )
+                specs.append(a_spec)
+                nodes.append(a_node)
+                edges.append({"source": right_node, "target": align_id})
+                right_ref, right_node = a_spec["outputs"][0]["name"], align_id
             op["params"]["left_ref"], op["params"]["right_ref"] = left_ref, right_ref
             input_refs, wire_from = [left_ref, right_ref], [left_node, right_node]
+            in_headers = [op_headers[0], ordered_union(op_headers[1:])]
         elif kind == "merge" and prev_output is None and len(src_refs) > 1:
             op["input_ref"] = list(src_refs)
             op["params"]["expected_parts"] = len(src_refs)
             input_refs, wire_from = list(src_refs), list(src_nodes)
+            in_headers = list(src_headers)
         elif prev_output is not None:
             op["input_ref"] = prev_output
             input_refs, wire_from = [prev_output], ([prev_node] if prev_node else [])
+            in_headers = [list(avail)]
         else:  # first single-input op with exactly one source
             ref = src_refs[0] if src_refs else "input_data"
             op["input_ref"] = ref
             input_refs = [ref]
             wire_from = [src_nodes[0]] if src_nodes else []
+            in_headers = [src_headers[0] if src_headers else []]
 
         spec, node = op_to_skill(
             skill_id, op, skill_type=skill_type, op_label=kind,
@@ -179,6 +225,7 @@ def _build_op_chain(
             edges.append({"source": pid, "target": skill_id})
         prev_output = spec["outputs"][0]["name"]
         prev_node = skill_id
+        avail = columns_after_op(op, in_headers) or []
 
     return specs, nodes, edges, prev_output, prev_node
 

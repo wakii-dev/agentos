@@ -401,7 +401,7 @@ class Settings(DatasetSettings):  # type: ignore[misc]
     social_publish_user_agent: str = "AgentOSSocialBot/1.0 (+https://agentos.frt.vn/bot)"
 
     # --- teams/new AI chat (teams-new-ai-native-redesign AC-8.3) -------------
-    # Message budgets for POST /teams/{sid}/chat. The agentic tool-use loop
+    # Message budgets for POST /teach/{sid}/chat. The agentic tool-use loop
     # multiplies LLM cost per message (up to 6 tool rounds/turn), so the chat
     # door gets its own rate limit — the older /refine endpoint historically had
     # none. Enforced per SESSION and per USER over a rolling hour through the

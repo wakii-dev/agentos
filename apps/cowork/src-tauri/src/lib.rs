@@ -26,6 +26,10 @@
 //!   ([`policy`]) and the local enforcer ([`enforcer`]) that decides every job
 //!   before anything is touched; the browser extension reaches the app through
 //!   the native-messaging bridge ([`native`], [`bridge`]).
+//! * **Not losing a shift when the app dies** — a job is written down and
+//!   `fsync`ed ([`journal`]) *before* this host acknowledges it, so reopening
+//!   the app finishes the story with a report instead of letting the run wait
+//!   for its deadline.
 //! * **Files the user offered** — a native dialog or an OS drop, brokered by
 //!   token so the webview never names a path ([`files`]).
 //!
@@ -46,6 +50,7 @@ pub mod ipc;
 pub mod ipc_device;
 pub mod ipc_teach;
 pub mod jobs;
+pub mod journal;
 pub mod keychain;
 pub mod native;
 pub mod policy;

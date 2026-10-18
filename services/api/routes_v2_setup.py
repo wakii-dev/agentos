@@ -41,20 +41,20 @@ class V2SetupPatchBody(BaseModel):
 
 # ── Drafts: list / detail / meta / delete (resume the wizard) ────────────────
 
-@router.get("/teams")
+@router.get("/teach")
 async def v2_list_drafts(
     page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=200),
     p: Principal = Depends(require_permission("teams.list")),
 ) -> dict:
-    """Composes ``GET /teams`` — the caller's wizard drafts (resume list)."""
+    """Composes ``GET /teach`` — the caller's wizard drafts (resume list)."""
     from .routes_teams_drafts import list_drafts
 
     return await list_drafts(page=page, page_size=page_size, p=p)
 
 
-@router.get("/teams/{session_id}")
+@router.get("/teach/{session_id}")
 async def v2_get_draft(session_id: str, p: Principal = Depends(current_principal)) -> dict:
-    """Composes ``GET /teams/{sid}`` — full wizard state to rehydrate on resume."""
+    """Composes ``GET /teach/{sid}`` — full wizard state to rehydrate on resume."""
     from .routes_teams_drafts import get_draft
     from ._teams_helpers import _get_store, _get_tenant_id, _require_session
 
@@ -75,11 +75,11 @@ async def v2_get_draft(session_id: str, p: Principal = Depends(current_principal
     return response
 
 
-@router.patch("/teams/{session_id}")
+@router.patch("/teach/{session_id}")
 async def v2_patch_draft(
     session_id: str, body: DraftMetaBody, p: Principal = Depends(current_principal)
 ) -> dict:
-    """Composes ``PATCH /teams/{sid}`` — update name / current phase."""
+    """Composes ``PATCH /teach/{sid}`` — update name / current phase."""
     from .routes_teams_drafts import patch_draft_meta
 
     schedule_fields = {k: body.form_draft[k] for k in ("scheduleFreq", "scheduleTime")
@@ -98,7 +98,7 @@ async def v2_patch_draft(
     return response
 
 
-@router.patch("/teams/{session_id}/setup-state")
+@router.patch("/teach/{session_id}/setup-state")
 async def v2_patch_setup_state(
     session_id: str, body: V2SetupPatchBody,
     p: Principal = Depends(current_principal),
@@ -124,9 +124,9 @@ async def v2_patch_setup_state(
     return {"ok": True, "data": {"session_id": session_id, "v2_setup": state}}
 
 
-@router.delete("/teams/{session_id}")
+@router.delete("/teach/{session_id}")
 async def v2_delete_draft(session_id: str, p: Principal = Depends(current_principal)) -> dict:
-    """Composes ``DELETE /teams/{sid}`` — discard a wizard draft."""
+    """Composes ``DELETE /teach/{sid}`` — discard a wizard draft."""
     from .routes_teams_drafts import delete_draft
 
     return await delete_draft(session_id, p)

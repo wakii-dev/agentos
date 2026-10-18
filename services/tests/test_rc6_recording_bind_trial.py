@@ -213,7 +213,7 @@ class TestRC6TrialReplaysTaughtRecording:
         session_id = _seed_session(app_mod)
 
         client = _client(app_mod)
-        resp = client.post(f"/teams/{session_id}/trial", json={"mode": "real"})
+        resp = client.post(f"/teach/{session_id}/trial", json={"mode": "real"})
         assert resp.status_code == 200, resp.text
         data = resp.json()["data"]
 
@@ -252,7 +252,7 @@ class TestRC6TrialReplaysTaughtRecording:
         session_id = _seed_session(app_mod)
 
         client = _client(app_mod)
-        resp = client.post(f"/teams/{session_id}/trial", json={"mode": "real"})
+        resp = client.post(f"/teach/{session_id}/trial", json={"mode": "real"})
         assert resp.status_code == 200, resp.text
         data = resp.json()["data"]
 

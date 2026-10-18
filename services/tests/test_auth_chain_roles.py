@@ -62,4 +62,4 @@ def test_chain_fail_closed_multiple():
 
 
 def test_chain_ignores_non_chain_groups():
-    assert _derive_chain({"groups": ["/chains/fptshop", "/teams/x", "/AIX/sub"]}) == "fptshop"
+    assert _derive_chain({"groups": ["/chains/fptshop", "/teach/x", "/AIX/sub"]}) == "fptshop"

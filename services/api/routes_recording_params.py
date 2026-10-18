@@ -11,7 +11,7 @@ from services.runtime.recording_params import RecordingParamError, validate_para
 from .auth import Principal, require_permission
 from .routes_recording import _get_store, _vault_tenant
 
-router = APIRouter(prefix="/setup/teams", tags=["recording-params"])
+router = APIRouter(prefix="/setup/teach", tags=["recording-params"])
 
 
 class RecordingParamsBody(BaseModel):

@@ -219,6 +219,43 @@ test.describe.serial("O-1 · dạy quy trình đối soát bằng hội thoại 
     expect(coreFailures, coreFailures.join(", ")).toEqual([]);
   });
 
+  /**
+   * O-5 — mở lại phiên (F5) vẫn thấy file mẫu.
+   *
+   * Đây là bằng chứng grounding không biến mất: `uploaded_samples` của
+   * `GET /v2/setup/teach/{id}` được `teachReducer.hydratedSamples` nạp lại vào
+   * `state.samples` khi `HYDRATE`. Trước T-6/T-7, F5 làm khung "File mẫu" trắng
+   * trơn dù phiên trên server vẫn giữ file — người dùng tưởng mất việc.
+   *
+   * CỐ Ý **không** kiểm ô dữ liệu `TX-1001` sau reload: bản nháp KHÔNG mang `rows`
+   * (hợp đồng `uploaded_samples` tước dòng xem trước — xem
+   * `docs/_handoff/v3-stage3-unblock-T-6-7-done.md` §2), nên sau F5 thẻ chỉ còn
+   * danh tính hiển thị: tên file + **tên cột thật**. Đòi dòng dữ liệu ở đây sẽ là
+   * ghim một hành vi hợp đồng không hứa.
+   */
+  test("O-5 · F5 ⇒ 2 thẻ file mẫu còn nguyên với đúng tên cột thật", async () => {
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Dạy việc", level: 1 })).toBeVisible();
+    // Vẫn ĐÚNG phiên vừa dạy (mã phiên trên URL là thứ làm F5 không mất việc).
+    expect(sessionIdFromUrl(page)).toBe(sessionId);
+
+    // Đúng 2 thẻ — không nhân đôi (hydrate merge theo slot, không append mù).
+    await expect
+      .poll(() => samplePanel(page).locator("article").count(), { timeout: 120_000, intervals: [1_000] })
+      .toBe(SAMPLES.length);
+
+    for (const sample of SAMPLES) {
+      const card = samplePanel(page).locator("article").filter({ hasText: sample.name });
+      await expect(card).toBeVisible({ timeout: 60_000 });
+      await expect(card.getByText(`${sample.columns.length} cột`)).toBeVisible();
+      // Tên cột đọc từ file của người dùng, còn nguyên sau khi nạp lại từ server.
+      for (const column of sample.columns) {
+        await expect(card.getByRole("columnheader", { name: column, exact: true })).toBeVisible();
+      }
+    }
+    expect(coreFailures, coreFailures.join(", ")).toEqual([]);
+  });
+
   test("trả lời câu hỏi lại ⇒ hệ thống hiểu việc và dựng các bước", async () => {
     await say(
       page,
@@ -373,13 +410,13 @@ test.describe.serial("O-1 · dạy quy trình đối soát bằng hội thoại 
    * Hai file đặt tên cột tiền khác nhau (`so_tien` ↔ `so_tien_ghi`) nên sau đối soát cả hai
    * cột cùng có mặt — điều kiện viết thẳng trên hai cột đó.
    */
-  test("O-1 · sửa điều kiện bằng lời ⇒ kích hoạt ⇒ quy trình có ở “Chạy quy trình”", async () => {
-    await say(
-      page,
-      "Sửa bước kiểm tra: đánh dấu những dòng có abs(so_tien - so_tien_ghi) > 1000, " +
-        "hoặc dòng chỉ có ở một bên. Giữ nguyên các bước khác.",
-      BUILD,
-    );
+  /**
+   * O-1 (spec v3-stage3-unblock): người dùng chỉ nói luật bằng lời trong lúc dạy (“lệch quá
+   * 1.000 đồng thì báo” ở lượt đầu). Hệ thống phải tự dựng bước kiểm tra CÓ điều kiện thật
+   * (ngưỡng vào reconcile, ghép cột tiền khác tên) ⇒ chạy thử ⇒ kích hoạt được NGAY, không
+   * cần thêm lượt sửa nào. Bản nháp lúc này là bản sau khi hoàn tác ở test trước.
+   */
+  test("O-1 · luật nói bằng lời ⇒ chạy thử ⇒ kích hoạt ⇒ quy trình có ở “Chạy quy trình”", async () => {
     const trial = draftPanel(page).locator("article").filter({ hasText: "Kết quả chạy thử" });
     await draftPanel(page).getByRole("button", { name: "Chạy thử" }).click();
     await expect(

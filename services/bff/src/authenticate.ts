@@ -21,8 +21,10 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import type { BffConfig } from './config.js';
+import type { CoreClient } from './coreClient.js';
 import { sessionCookieName } from './cookies.js';
 import type { BffMetrics } from './metrics.js';
+import { ensureFreshSession, accessTokenExpired } from './refresh.js';
 import type { BffSession, SessionStore } from './session.js';
 
 export interface CookieAuth {
@@ -43,6 +45,14 @@ export type AuthFailureReason =
   | 'cookie_unsigned'
   | 'session_unknown'
   | 'session_expired'
+  /**
+   * Access token đã chết và **không làm mới được** (refresh token bị AS từ
+   * chối, hoặc phiên không có refresh token) ⇒ phiên đã bị xoá. Phân biệt với
+   * `session_expired` (TTL của phiên) để log/FE biết vì sao mình bị ra.
+   */
+  | 'session_refresh_failed'
+  /** Ta không gọi được core/Keycloak để làm mới. Phiên CÒN — 503, thử lại. */
+  | 'refresh_unavailable'
   | 'store_error';
 
 export interface AuthFailure {
@@ -66,6 +76,8 @@ export interface AuthDeps {
   readonly config: BffConfig;
   readonly store: SessionStore;
   readonly metrics: BffMetrics;
+  /** Để làm mới access token trước khi nó hết hạn (`refresh.ts`, TD-0436). */
+  readonly core: CoreClient;
 }
 
 function bearerFrom(request: FastifyRequest): string | null {
@@ -88,7 +100,7 @@ export async function resolveAuth(
   reply: FastifyReply,
   deps: AuthDeps,
 ): Promise<AuthResult> {
-  const { config, store, metrics } = deps;
+  const { config, store, metrics, core } = deps;
   const raw = request.cookies[sessionCookieName(config)];
 
   if (raw !== undefined && raw !== '') {
@@ -115,7 +127,24 @@ export async function resolveAuth(
       return { kind: 'failure', reason: 'session_expired' };
     }
 
+    // Làm mới access token TRƯỚC khi trả nó ra — ở đúng một chỗ này, nên
+    // `/auth/session` và `/api/*` không thể nói lệch nhau về "còn phiên"
+    // (TD-0436). `ensureFreshSession` không gọi gì khi token còn tươi.
     const now = Date.now();
+    const fresh = await ensureFreshSession(session, { store, metrics, core }, now, request.log);
+    if (fresh.kind === 'dead') return { kind: 'failure', reason: 'session_refresh_failed' };
+    if (fresh.kind === 'unavailable') {
+      if (accessTokenExpired(session, now)) {
+        // Token đã chết và ta không làm mới được: 503 (lỗi của ta), KHÔNG 401
+        // — phiên vẫn còn, người dùng không phải đăng nhập lại.
+        return { kind: 'failure', reason: 'refresh_unavailable' };
+      }
+      // Chưa chết: đi tiếp bằng token hiện có, lượt sau thử lại.
+      request.log.warn('chưa làm mới được access token, token hiện tại vẫn còn hiệu lực');
+    } else {
+      session = fresh.session;
+    }
+
     if (now - session.lastSeenAt >= TOUCH_INTERVAL_MS) {
       try {
         await store.put({ ...session, lastSeenAt: now });
@@ -134,7 +163,30 @@ export async function resolveAuth(
   return { kind: 'failure', reason: 'no_credentials' };
 }
 
-/** HTTP status cho một thất bại xác thực. `store_error` là lỗi của ta, không của client. */
+/**
+ * HTTP status cho một thất bại xác thực.
+ *
+ * 503 = **lỗi của ta** (store chết, không gọi được core để làm mới) ⇒ phiên
+ * vẫn còn, client thử lại. 401 = **phiên hết** ⇒ đăng nhập lại. FE chỉ đẩy ra
+ * `/login` ở 401, nên xếp sai cột là tự tạo ra một lượt đăng xuất oan.
+ */
 export function authFailureStatus(reason: AuthFailureReason): number {
-  return reason === 'store_error' ? 503 : 401;
+  return reason === 'store_error' || reason === 'refresh_unavailable' ? 503 : 401;
+}
+
+/**
+ * Mã lỗi ổn định cho body — để một 401 "phiên hết hạn" phân biệt được với một
+ * 401 "chưa đăng nhập" ở cả log lẫn FE (TD-0436 yêu cầu phân biệt được).
+ */
+export function authFailureError(reason: AuthFailureReason): string {
+  switch (reason) {
+    case 'store_error':
+      return 'session_store_unavailable';
+    case 'refresh_unavailable':
+      return 'session_refresh_unavailable';
+    case 'session_refresh_failed':
+      return 'session_refresh_failed';
+    default:
+      return 'unauthorized';
+  }
 }

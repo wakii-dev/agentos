@@ -45,3 +45,67 @@ DATA_SOURCE_ITEM_SCHEMA: dict[str, Any] = {
         "description": {"type": "string"},
     },
 }
+
+
+#: The column ROLE a structured rule-check measures. A role names WHAT the number means,
+#: never a column name — the real column is picked out of the sampled header at synthesis
+#: time (``_synth_params.detect_predicate_from_rule``), so a rule can never reference a
+#: column the files do not have. SoT shared by the tool schema (below) and the synthesizer.
+#:
+#: ``amount_diff`` is the reconciliation threshold ("report differences above X"): the
+#: number flows into ``reconcile.tolerance`` and the check step then keeps whatever the
+#: reconcile did not call a match. The others measure ONE column of the frame at hand.
+CHECK_COLUMN_ROLES: tuple[str, ...] = ("amount_diff", "amount", "date", "count")
+
+#: Comparison verbs a check may carry. Spelled as words (not symbols) so the model cannot
+#: smuggle an expression fragment into a field the composer turns into a predicate.
+CHECK_OPS: tuple[str, ...] = ("gt", "gte", "lt", "lte", "eq", "ne")
+
+#: The STRUCTURED form of a threshold the user stated in words ("chênh lệch > 1.000 đồng").
+#: Optional: a rule without it keeps today's behaviour (the check step stays a scaffold and
+#: the activate gate blocks with NEEDS_REFINEMENT) — the gate is never weakened, it is given
+#: a deterministic way to be satisfied. Prose is NEVER parsed for the number; the model that
+#: already read the sentence fills these fields.
+BUSINESS_RULE_CHECK_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": ["column_role", "op", "value"],
+    "properties": {
+        "column_role": {
+            "type": "string",
+            "enum": list(CHECK_COLUMN_ROLES),
+            "description": (
+                "What the number measures. amount_diff = the DIFFERENCE between two "
+                "reconciled sources (the reconciliation tolerance). amount / count = that "
+                "column of the data at this step. date is accepted but carries no numeric "
+                "reading, so it stays unrefined."
+            ),
+        },
+        "op": {
+            "type": "string",
+            "enum": list(CHECK_OPS),
+            "description": "How the column is compared to value: gt = strictly greater, etc.",
+        },
+        "value": {"type": "number", "description": "The threshold itself, as a plain number."},
+        "unit": {"type": "string", "description": "Display only (e.g. VNĐ) — never computed on."},
+    },
+}
+
+
+#: ONE schema for a ``business_rules[]`` item, shared by EVERY tool that writes an analysis
+#: (``job_analyzer.submit_analysis`` and the chat/refine ``submit_refined_analysis``) — the
+#: same one-item-schema discipline ``DATA_SOURCE_ITEM_SCHEMA`` enforces, for the same reason:
+#: a writer whose schema cannot express ``check`` leaves the threshold in prose, and the
+#: composer then has nothing deterministic to build the check step from (G-5, 2026-10-18).
+BUSINESS_RULE_ITEM_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": ["id", "condition", "action", "priority"],
+    "properties": {
+        "id": {"type": "string"},
+        "condition": {"type": "string"},
+        "action": {"type": "string"},
+        "priority": {"type": "integer", "minimum": 1, "maximum": 5},
+        # OPTIONAL (not in `required`) for back-compat: every existing analysis omits it and
+        # every consumer reads it defensively.
+        "check": BUSINESS_RULE_CHECK_SCHEMA,
+    },
+}

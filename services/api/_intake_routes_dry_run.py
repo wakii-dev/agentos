@@ -29,7 +29,7 @@ from ._teams_helpers import _emit_sse, _record_audit
 from .teams_trial_state import no_verdict_payload, read_trial_authority
 from ._source_sample_resolver import SourceSampleResolutionError
 
-dry_run_router = APIRouter(tags=["teams-intake"])
+dry_run_router = APIRouter(tags=["teach-intake"])
 INTAKE_DRY_RUN_INPUT_MODE = Counter(
     "teams_intake_dry_run_input_mode_total",
     "Intake dry-run calls using persisted artifacts or deprecated multipart uploads",

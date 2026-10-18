@@ -4,7 +4,7 @@ Before the team-session store dropped its in-memory fallback, rendering a chart 
 ``AGENTOS_DB_URL`` still set to ``REPLACE-ME-DB-URL`` merely degraded: drafts lived in
 process memory. The store now REFUSES a non-PostgreSQL DSN at construction, and because the
 store is a lazy singleton the pods still report Ready — so the same mistake produces a
-cluster that looks healthy while every ``/teams/*`` request returns 500. A deploy gate must
+cluster that looks healthy while every ``/teach/*`` request returns 500. A deploy gate must
 never hand the application a value it is guaranteed to reject.
 
 The guard is deliberately scoped to that ONE key: the other ``REPLACE-ME`` placeholders are

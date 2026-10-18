@@ -2,7 +2,7 @@
  * Phiên dạy việc — **state container DUY NHẤT** (rules §3.4 INV-1).
  *
  * Luật: mọi thứ bền của một phiên dạy (hiểu việc → các bước → chạy thử → kích
- * hoạt) có MỘT nguồn sự thật là **phiên trên server** (`GET /v2/setup/teams/{id}`),
+ * hoạt) có MỘT nguồn sự thật là **phiên trên server** (`GET /v2/setup/teach/{id}`),
  * và trong FE chỉ có MỘT writer là reducer thuần dưới đây. Hội thoại và biểu mẫu
  * ("Xem chi tiết" → wizard) là hai bề mặt của CÙNG phiên đó: cả hai ghi vào
  * server, rồi `HYDRATE` nạp lại — nên sửa ở biểu mẫu thì hội thoại thấy, và hoàn
@@ -114,6 +114,45 @@ function hydratedTurns(draft: TeachDraft): TeachTurn[] {
   return history.map((message) => ({ ...message, streaming: false }));
 }
 
+/**
+ * Khung "File mẫu" dựng lại từ bản nháp server (O-5).
+ *
+ * Luật (một chỗ duy nhất, đúng INV-1 — không component nào tự ghép):
+ *
+ * 1. **Server quyết định phiên đang giữ file NÀO.** `uploaded_samples` là kho mẫu thật
+ *    (slot · tên · cột), nên mở lại phiên / F5 là thấy lại y nguyên — trước đây
+ *    `state.samples` chỉ sống trong RAM nên khung trắng dù phiên đã có file.
+ * 2. **Vài dòng xem trước của phiên này được GIỮ.** Bản nháp không mang `rows` (xem
+ *    `TeachUploadedSample`), nên lượt nạp vừa rồi vẫn còn dòng thật để soi; các slot
+ *    hydrate từ server hiện header (không bày dòng rỗng như thể đọc được mà trống).
+ * 3. **Không bao giờ làm biến mất một thẻ người dùng vừa tạo.** Slot có ở FE mà server
+ *    chưa kể (vừa nạp xong, hoặc slot chưa đọc được header nên BE bỏ qua) được giữ lại
+ *    ở cuối — degrade-to-resolvable, thay vì để thẻ nhấp nháy rồi mất.
+ * 4. **Khoá `uploaded_samples` vắng mặt ⇒ không đổi gì** (backend cũ): hydrate không
+ *    được phép xoá trắng thứ FE đang hiển thị dựa trên một khoá không tồn tại.
+ *
+ * Tên file rỗng thì lùi về `slot`: slot của Portal CHÍNH LÀ tên file
+ * (`useTeachSession.sampleSlotId`), nên thẻ luôn có nhan đề đọc được.
+ */
+function hydratedSamples(
+  draft: TeachDraft, current: TeachSamplePreview[],
+): TeachSamplePreview[] {
+  const persisted = draft.uploaded_samples;
+  if (!Array.isArray(persisted)) return current;
+  const localBySlot = new Map(current.map((sample) => [sample.slot, sample]));
+  const merged = persisted.map((sample) => {
+    const local = localBySlot.get(sample.slot);
+    localBySlot.delete(sample.slot);
+    return {
+      slot: sample.slot,
+      filename: sample.filename || local?.filename || sample.slot,
+      columns: sample.columns?.length ? sample.columns : local?.columns ?? [],
+      rows: local?.rows ?? [],
+    };
+  });
+  return [...merged, ...localBySlot.values()];
+}
+
 /** Gắn thêm chữ vào lượt trợ giúp đang stream; tạo lượt mới nếu chưa có. */
 function appendDelta(turns: TeachTurn[], text: string): TeachTurn[] {
   const last = turns[turns.length - 1];
@@ -161,6 +200,7 @@ export function teachReducer(state: TeachState, action: TeachAction): TeachState
         draft,
         turns,
         trial,
+        samples: hydratedSamples(draft, state.samples),
       };
     }
 

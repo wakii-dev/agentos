@@ -25,14 +25,21 @@
 //!   purely to turn serde's "did not match any variant" into a named reason.
 //! * **Duplicates are dropped, not errors** ([`SeqTracker`]): a frame at or
 //!   below the high-water mark has already been handled, which is exactly what
-//!   a resumed connection replays.
+//!   a resumed connection replays. The mark is also kept on disk
+//!   ([`crate::journal`]), so a frame replayed after the app was *restarted* is
+//!   still recognised instead of being done twice.
+//! * **An `ack` is a promise, not a receipt** ([`ack_frame`]): the server
+//!   retires its outbox entry on it, so it is sent only after the frame is on
+//!   disk and `fsync`ed.
 //! * **Backoff is capped and jittered** ([`backoff_delay`]). Jitter matters at
 //!   the fleet level: a gateway restart otherwise brings every machine back in
-//!   the same second.
+//!   the same second — and the server side cannot spread them, because
+//!   revocation rides in the presence reply and that branch stays fail-closed
+//!   (gateway `channel.rs::pump`).
 
 use std::time::Duration;
 
-use futures_util::{SinkExt as _, StreamExt as _};
+use futures_util::{SinkExt, StreamExt as _};
 use reqwest_websocket::{Message, Upgrade as _, WebSocket};
 
 use crate::contracts::EdgeFrame;
@@ -214,6 +221,14 @@ pub fn auth_frame(
 }
 
 /// Builds an `ack` for a sequence this device durably took.
+///
+/// "Durably" is the whole content of the frame: the contract says an
+/// unacknowledged frame stays in the per-device outbox, so this host may only
+/// send one **after** the frame survives a crash — the job is in
+/// [`crate::journal`] and `fsync`ed, and so is the sequence mark. The ordering
+/// lives in [`crate::supervisor::take_durably_then_ack`]; `job_id` is set when
+/// the acknowledgement is about one job's frame, which is what makes a support
+/// bundle readable.
 pub fn ack_frame(seq: u64, job_id: Option<&str>) -> serde_json::Value {
     serde_json::json!({
         "v": FRAME_VERSION,
@@ -315,12 +330,25 @@ pub async fn send_frame(
     socket: &mut WebSocket,
     frame: &serde_json::Value,
 ) -> Result<(), EdgeError> {
+    send_frame_on(socket, frame).await
+}
+
+/// Sends one JSON frame on anything that accepts WebSocket messages.
+///
+/// Generic over the sink rather than taking `&mut WebSocket` so that the *order*
+/// the channel does things in — write the job down, **then** ack it
+/// ([`crate::supervisor::take_durably_then_ack`]) — can be driven by a test with
+/// a recording sink instead of asserted in a comment. The gateway's own
+/// `channel.rs::send` takes the same shape for the same reason.
+pub async fn send_frame_on<S>(sink: &mut S, frame: &serde_json::Value) -> Result<(), EdgeError>
+where
+    S: SinkExt<Message, Error = reqwest_websocket::Error> + Unpin,
+{
     let text = serde_json::to_string(frame).map_err(|e| EdgeError::Frame(e.to_string()))?;
     if text.len() > MAX_FRAME_BYTES {
         return Err(EdgeError::TooLarge(text.len()));
     }
-    socket
-        .send(Message::Text(text))
+    sink.send(Message::Text(text))
         .await
         .map_err(|e| EdgeError::Transport(describe(&e)))
 }
@@ -477,6 +505,48 @@ mod tests {
         }
         // Growth: the first retry is quick.
         assert!(backoff_delay(0) < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn a_fleet_reconnecting_after_one_restart_does_not_come_back_in_the_same_second() {
+        // The premise is not hypothetical: the gateway's presence branch is
+        // deliberately fail-closed (revocation travels in its reply, and
+        // loosening it would break the ≤5 s promise), so one core API restart
+        // drops EVERY attached machine at almost the same instant. Nothing on
+        // the server spreads them out — this function is the only thing that
+        // does, which is why the spread is pinned here as a FLEET property and
+        // not only as "the value varies".
+        const FLEET: usize = 50;
+        // Attempt 5 is past the cap, so every machine would otherwise wait
+        // exactly BACKOFF_MAX and arrive together.
+        let waits: Vec<u128> = (0..FLEET).map(|_| backoff_delay(5).as_millis()).collect();
+        let earliest = *waits.iter().min().expect("a fleet of 50");
+        let latest = *waits.iter().max().expect("a fleet of 50");
+
+        // RED when jitter is removed: every wait collapses onto the cap, the
+        // spread becomes 0, and 50 laptops dial the gateway in one second.
+        assert!(
+            latest - earliest > 1_000,
+            "reconnects spread over only {}ms — a fleet would arrive together \
+             ({} distinct values)",
+            latest - earliest,
+            waits.iter().collect::<std::collections::HashSet<_>>().len()
+        );
+        // The spread stays inside the documented window: jitter only ever
+        // SHORTENS the wait, so nobody comes back later than the ceiling
+        // promises, and nobody stampedes immediately either.
+        let floor = (BACKOFF_MAX.as_millis() * 3) / 4;
+        for wait in &waits {
+            assert!(
+                *wait >= floor && *wait <= BACKOFF_MAX.as_millis(),
+                "{wait}ms outside [{floor}, {}]",
+                BACKOFF_MAX.as_millis()
+            );
+        }
+        // And the spread is not one outlier: the fleet lands on many distinct
+        // instants, which is what "giãn ra theo thời gian" means.
+        let distinct = waits.iter().collect::<std::collections::HashSet<_>>().len();
+        assert!(distinct > FLEET / 2, "only {distinct} distinct waits");
     }
 
     #[test]

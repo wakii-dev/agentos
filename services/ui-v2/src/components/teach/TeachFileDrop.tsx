@@ -92,7 +92,11 @@ export function TeachFileDrop({ samples, busy, onFiles }: TeachFileDropProps) {
           {sample.columns.length > 0 && (
             <div className="mt-2 overflow-x-auto">
               <table className="w-full min-w-max text-left text-xs">
-                <caption className="sr-only">Xem trước dữ liệu của {sample.filename}</caption>
+                <caption className="sr-only">
+                  {sample.rows.length > 0
+                    ? `Xem trước dữ liệu của ${sample.filename}`
+                    : `Các cột đã đọc được từ ${sample.filename}`}
+                </caption>
                 <thead>
                   <tr>
                     {sample.columns.slice(0, 6).map((column) => (
@@ -115,6 +119,14 @@ export function TeachFileDrop({ samples, busy, onFiles }: TeachFileDropProps) {
                 </tbody>
               </table>
             </div>
+          )}
+          {/* Mở lại phiên (O-5) thì thẻ dựng từ bản nháp: bản nháp giữ slot · tên · cột,
+              KHÔNG giữ vài dòng xem trước. Nói thẳng ra, nếu không người dùng thấy bảng
+              chỉ có tiêu đề và tưởng file của mình rỗng. */}
+          {sample.columns.length > 0 && sample.rows.length === 0 && (
+            <p className="mt-1 text-xs text-muted">
+              Các cột trên đọc từ file bạn đã nạp. Nạp lại file này nếu muốn xem vài dòng đầu.
+            </p>
           )}
           {sample.columns.length > 6 && (
             <p className="mt-1 text-xs text-muted">… và {sample.columns.length - 6} cột nữa.</p>

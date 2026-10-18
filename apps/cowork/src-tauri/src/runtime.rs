@@ -397,9 +397,13 @@ async fn execute_inner(runtime: &DeviceRuntime, core: &CoreClient, job: &EdgeJob
         };
     }
 
-    // A write effect needs a person. The approval travels over the channel as an
-    // `approval_request`; until it is answered the job is not run, and an
-    // unanswered request degrades rather than proceeding.
+    // An effect the grants do not already authorise needs a person: the
+    // enforcer answers `Ask` (`write_effects = "ask"`, or a delete/send under
+    // `"grant"`), the approval travels over the channel as an
+    // `approval_request`, and until it is answered the job is not run — an
+    // unanswered request degrades rather than proceeding. A write into a folder
+    // the person granted does not come through here at all: `decide` answers
+    // `Allow`, because the grant IS the approval (spec O-2).
     if let Decision::Ask { .. } = decision {
         return JobReport {
             job: jobs::report(
@@ -1055,23 +1059,26 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_downloading_browser_job_currently_stops_at_the_write_gate() {
-        // PINS A KNOWN DEFECT (senior review 2026-10-18, F-1 → TD-0499 P1), on
-        // the pattern the device E2E used for `download_dir_refused`: the day
-        // the approval round-trip lands, this test FAILS and forces an update
-        // rather than letting the behaviour drift.
+    async fn a_downloading_browser_job_reaches_the_browser_when_the_folder_is_granted() {
+        // Replaces the test that pinned the defect (senior review 2026-10-18,
+        // F-1 → TD-0499/TD-0543): under the policy pack the server now signs
+        // for a machine holding `file.write` — `write_effects = "grant"` —
+        // a download into a granted folder is no longer stopped at the write
+        // gate. RED when `enforcer::decide_effect` stops allowing a `Write`
+        // under `grant`, or when `execute_inner` grows a gate before the
+        // browser again: `degrade_reason` goes back to `write_denied` and every
+        // downloading job is dead on a real machine (DE O-3).
         //
-        // The chain, every link verified: a `replay_web` job that downloads must
-        // carry `download_dir` (`upload_download` fails `download_dir_missing`
-        // without it) → `jobs::job_request` puts it in `writes` →
-        // `JobRequest::effect()` is Write → `enforcer::decide` answers `Ask`
-        // under `write_effects = "ask"`, which is what
-        // `services/runtime/devices/policy_pack.py` emits for a machine holding
-        // `file.write` (and `Deny` → `write_denied` for one that does not) →
-        // `execute_inner` has no Ask path, so it degrades. So DE O-3's "file
-        // lands on S3" cannot happen on a real machine today, in either
-        // direction. Not fixed here: wiring `approval_request` changes the
-        // approval contract, which is B's call (rules §3.8, §13.1.6).
+        // The chain, every link verified: `upload_download` requires
+        // `payload.download_dir` → `jobs::job_request` puts it in `writes` →
+        // `JobRequest::effect()` is `Write` → `enforcer::decide` grant-checks
+        // that path FIRST and only then reads `write_effects`.
+        //
+        // How far this test reaches: the extension dispatch — the link that was
+        // previously unreachable. There is no browser in a unit test, so the
+        // job degrades `extension_missing`, which is the proof it got past the
+        // gate and asked for a browser. "The file lands on S3" is device E2E 2
+        // (headed Chromium), not this test.
         let runtime = runtime();
         runtime.adopt(link(&signing_key())).unwrap();
         let granted = std::env::temp_dir().join(format!("cowork-wgate-{}", std::process::id()));
@@ -1081,7 +1088,13 @@ mod tests {
             { "id": "g1", "root": granted.to_string_lossy(), "mode": "read_write" }
         ]);
         body["allowlist"] = serde_json::json!({ "origins": ["https://portal.test"], "apps": [] });
-        body["approval"] = serde_json::json!({ "write_effects": "ask" });
+        // Member for member what `devices/policy_pack.py::build_pack` emits for
+        // a machine holding `file.write`, not a narrower fixture.
+        body["approval"] = serde_json::json!({
+            "write_effects": "grant",
+            "allow_vision_fallback": false,
+            "overlay_timeout_s": 120,
+        });
         runtime
             .apply_policy(&sign(&body), None)
             .expect("a pack the server would really sign");
@@ -1089,34 +1102,63 @@ mod tests {
         let core =
             CoreClient::new(crate::http::HostConfig::new("https://agentos.test:8443/api").unwrap())
                 .unwrap();
-        let job: EdgeJob = serde_json::from_value(serde_json::json!({
-            "job_id": "ej_9f1c2d3e4a5b", "run_id": "run_1", "step_id": "download-bang-ke",
-            "kind": "replay_web",
-            "payload": {
-                "level": 1,
-                "origin": "https://portal.test",
-                "download_dir": granted.to_string_lossy(),
-                "steps": [{ "seq": 0, "action": "navigate", "url": "https://portal.test/" }],
-                "upload": {
-                    "url": "https://s3.agentos.test/b/out.csv?X-Amz-Signature=abc",
-                    "object_key": "out.csv",
+        let download_job = |dir: &str| -> EdgeJob {
+            serde_json::from_value(serde_json::json!({
+                "job_id": "ej_9f1c2d3e4a5b", "run_id": "run_1", "step_id": "download-bang-ke",
+                "kind": "replay_web",
+                "payload": {
+                    "level": 1,
+                    "origin": "https://portal.test",
+                    "download_dir": dir,
+                    "steps": [{ "seq": 0, "action": "navigate", "url": "https://portal.test/" }],
+                    "upload": {
+                        "url": "https://s3.agentos.test/b/out.csv?X-Amz-Signature=abc",
+                        "object_key": "out.csv",
+                    },
                 },
-            },
-            "status": "queued", "timeout_at": "2026-12-31T00:00:00Z",
-        }))
-        .unwrap();
-        let report = execute(&runtime, &core, &job).await;
-        assert_eq!(report.job.status, EdgeJobStatus::Degraded);
+                "status": "queued", "timeout_at": "2026-12-31T00:00:00Z",
+            }))
+            .unwrap()
+        };
+
+        let report = execute(&runtime, &core, &download_job(&granted.to_string_lossy())).await;
         assert_eq!(
             report.job.degrade_reason.as_deref(),
-            Some(enforcer::WRITE_DENIED),
-            "a write effect has no Allow path, and no Ask path is wired"
+            Some(jobs::EXTENSION_MISSING),
+            "a write into a granted folder must pass the gate and reach the browser"
         );
-        // Degrade, not fail: a person can still resolve it. And the extension is
-        // never asked, so nothing was half-done in the person's browser.
-        assert!(report.job.error.is_none());
+        assert_ne!(
+            report.job.degrade_reason.as_deref(),
+            Some(enforcer::WRITE_DENIED),
+            "the write gate must not stop a folder the person granted"
+        );
+        assert_eq!(report.job.status, EdgeJobStatus::Degraded);
+        assert!(report.job.error.is_none(), "degrade, not fail");
+        assert!(
+            report.notice.is_some(),
+            "the person is told the browser extension is not connected"
+        );
+
+        // The other direction, in the same test because they are one rule: a
+        // download folder OUTSIDE every grant is still refused, and refused
+        // BEFORE the browser is asked anything.
+        let outside = std::env::temp_dir().join(format!("cowork-ungranted-{}", std::process::id()));
+        std::fs::create_dir_all(&outside).expect("ungranted folder");
+        let refused = execute(&runtime, &core, &download_job(&outside.to_string_lossy())).await;
+        assert_eq!(
+            refused.job.degrade_reason.as_deref(),
+            Some(enforcer::GRANT_MISS),
+            "`grant` must not widen WHERE a job may write"
+        );
+        assert!(refused.notice.is_none(), "the extension was never asked");
         assert!(!runtime.bridge().is_connected());
+        assert_eq!(
+            runtime.status().jobs_in_flight,
+            0,
+            "the counter must unwind"
+        );
         let _ = std::fs::remove_dir_all(&granted);
+        let _ = std::fs::remove_dir_all(&outside);
     }
 
     #[tokio::test]

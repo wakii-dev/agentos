@@ -171,3 +171,70 @@ describe("teachReducer — file mẫu", () => {
     expect(teachReducer(started, { type: "UPLOAD_ENDED" }).uploading).toBe(false);
   });
 });
+
+/**
+ * O-5 — mở lại phiên vẫn thấy khung "File mẫu".
+ *
+ * Trước O-5 `state.samples` chỉ sống trong RAM: F5 là khung trắng dù phiên đã có file,
+ * nên bằng chứng grounding (tên file thật, header thật) biến mất khỏi mắt người dùng.
+ * Mỗi test dưới đây đỏ khi gỡ `hydratedSamples` khỏi nhánh `HYDRATE`.
+ */
+describe("teachReducer — kho file mẫu từ bản nháp server (O-5)", () => {
+  const persisted = [
+    { slot: "sao-ke.csv", filename: "sao-ke.csv", columns: ["ref", "ngay", "so_tien"] },
+    { slot: "so-ke-toan.csv", filename: "so-ke-toan.csv", columns: ["ref", "tai_khoan"] },
+  ];
+
+  it("dựng lại thẻ xem trước từ uploaded_samples khi mở lại phiên", () => {
+    const after = teachReducer(initialTeachState, {
+      type: "HYDRATE", draft: draftOf({ uploaded_samples: persisted }),
+    });
+    expect(after.samples.map((item) => item.slot)).toEqual(["sao-ke.csv", "so-ke-toan.csv"]);
+    expect(after.samples[0].filename).toBe("sao-ke.csv");
+    // Header THẬT của chính file đó — không hợp nhất cột của hai file (AD-5).
+    expect(after.samples[0].columns).toEqual(["ref", "ngay", "so_tien"]);
+    expect(after.samples[1].columns).toEqual(["ref", "tai_khoan"]);
+    // Bản nháp không mang dòng xem trước ⇒ thẻ hydrate chỉ có header, không bày dòng rỗng.
+    expect(after.samples[0].rows).toEqual([]);
+  });
+
+  it("giữ các dòng xem trước của file vừa nạp trong phiên này", () => {
+    const afterUpload = teachReducer(initialTeachState, {
+      type: "SAMPLE_ADDED", preview: sample("sao-ke.csv", "sao-ke.csv"),
+    });
+    const after = teachReducer(afterUpload, {
+      type: "HYDRATE", draft: draftOf({ uploaded_samples: persisted }),
+    });
+    expect(after.samples).toHaveLength(2);
+    expect(after.samples[0].rows).toHaveLength(1);   // dòng thật của lượt nạp vừa rồi
+    expect(after.samples[1].rows).toEqual([]);       // file hydrate từ server
+  });
+
+  it("KHÔNG làm biến mất thẻ người dùng vừa tạo mà server chưa kể", () => {
+    const afterUpload = teachReducer(initialTeachState, {
+      type: "SAMPLE_ADDED", preview: sample("bravo.xlsx", "bravo.xlsx"),
+    });
+    const after = teachReducer(afterUpload, {
+      type: "HYDRATE", draft: draftOf({ uploaded_samples: persisted }),
+    });
+    expect(after.samples.map((item) => item.slot))
+      .toEqual(["sao-ke.csv", "so-ke-toan.csv", "bravo.xlsx"]);
+  });
+
+  it("bản nháp không có khoá uploaded_samples ⇒ không xoá thứ đang hiển thị", () => {
+    const afterUpload = teachReducer(initialTeachState, {
+      type: "SAMPLE_ADDED", preview: sample("sao-ke.csv", "sao-ke.csv"),
+    });
+    const after = teachReducer(afterUpload, { type: "HYDRATE", draft: draftOf() });
+    expect(after.samples.map((item) => item.slot)).toEqual(["sao-ke.csv"]);
+    expect(after.samples[0].rows).toHaveLength(1);
+  });
+
+  it("tên file rỗng ⇒ lùi về slot, thẻ luôn có nhan đề đọc được", () => {
+    const after = teachReducer(initialTeachState, {
+      type: "HYDRATE",
+      draft: draftOf({ uploaded_samples: [{ slot: "sao-ke.csv", filename: "", columns: ["ref"] }] }),
+    });
+    expect(after.samples[0].filename).toBe("sao-ke.csv");
+  });
+});

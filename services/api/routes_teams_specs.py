@@ -1,4 +1,4 @@
-"""Worker-spec read / edit + fetch source/secret — /teams/{session_id}/workers/...
+"""Worker-spec read / edit + fetch source/secret — /teach/{session_id}/workers/...
 
 Split out of routes_teams.py (code-health 400-LOC guardrail). The per-skill spec
 endpoints (GET/PATCH spec, PATCH fetch-source, POST fetch-secret). Validation +
@@ -27,7 +27,7 @@ from ._teams_helpers import (
     _record_audit,
 )
 
-router = APIRouter(prefix="/teams", tags=["teams"])
+router = APIRouter(prefix="/teach", tags=["teach"])
 
 
 # ── 10. Worker spec read / edit ─────────────────────────────────────────────

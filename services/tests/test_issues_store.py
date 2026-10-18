@@ -315,7 +315,7 @@ class TestWizardDeepLink:
         issue = report(seeded)
         out = open_in_wizard(seeded, TENANT, issue)
         assert out["session_id"] == "sess_abc"
-        assert out["wizard_path"].startswith("/teams/sess_abc?")
+        assert out["wizard_path"].startswith("/workflows/new/sess_abc?")
         assert f"issue={issue['issue_id']}" in out["wizard_path"]
         assert "step=3" in out["wizard_path"]
         assert out["phase"] == "orchestrate"

@@ -50,6 +50,7 @@ from ._sessions_helpers import (  # noqa: F401 — stable public import surface
     _jwt_ttl_seconds,
     _session_ttl_seconds,
 )
+from ._sessions_owner import resolve_owned_session_meta
 
 logger = logging.getLogger("agentos.api.routes_sessions")
 
@@ -209,16 +210,11 @@ async def session_capture(
 ) -> dict:
     vault = _get_vault()
     tid = _vault_tenant(p)
-    meta = vault._read_meta(session_id, tenant_id=tid)
-    if not meta:
-        raise workflow_problem(
-            "SESSION_NOT_FOUND",
-            detail="Không tìm thấy phiên đăng nhập.",
-            detail_en="Login session not found.",
-            resolution="Kiểm tra lại hoặc tải lại danh sách phiên đăng nhập.",
-            resolution_en="Check again or reload the login session list.",
-            scope="session", resource_id=session_id,
-        )
+    # O-4 (board finding B-1, red on HEAD): a capture OVERWRITES the stored credential
+    # blob, so it is owner-or-admin like every sibling write — same shared gate, same
+    # 404-before-403 ordering, hence a non-owner cannot read the refusal codes below as an
+    # oracle for someone else's session state.
+    meta = resolve_owned_session_meta(vault, session_id, p, tid)
     if meta.get("revoked"):
         raise workflow_problem(
             "RESOURCE_CONFLICT",
@@ -255,6 +251,17 @@ async def session_capture(
     persist_session_identity(
         vault, session_id, identity, tenant_id=tid, base_meta=new_meta, status="captured"
     )
+    # O-4: the audit names the CALLER (``p.username``), never the row's owner, so an admin
+    # capture on somebody's behalf stays reconstructable; ``session.captured`` is the event
+    # the portal's audit view already labels (ui-v2/src/lib/auditApi.ts), unemitted till now.
+    # Best-effort for the same reason as the resume hook below — the login succeeded and the
+    # blob is stored, so raising would discard it (convention: workers/ho_access audit).
+    try:
+        _get_store().audit(actor=p.username, event_type="session.captured",
+                           payload={"session_id": session_id, "session_owner": meta.get("actor")},
+                           tenant_id=tid)
+    except Exception as exc:  # noqa: BLE001 — audit must not undo a successful capture
+        logger.warning("sessions: capture audit write failed (%s)", exc)
     resumed = await _resume_shifts_awaiting_login(
         tenant_id=tid, actor=p.username,
         source_system=meta.get("source_system") or "", session_key=session_id,
@@ -266,10 +273,10 @@ async def _resume_shifts_awaiting_login(
     *, tenant_id: str, actor: str, source_system: str, session_key: str,
 ) -> list[str]:
     """O-5: a capture is "đăng nhập xong" — un-park the shifts waiting for THIS
-    person on THIS portal. ``actor`` is the AUTHENTICATED caller, never the session
-    row's ``actor`` (this route is not ownership-gated — see that module's docstring
-    for why the distinction is load-bearing). Logic lives in
-    ``routes_sessions_resume`` (route-file size budget, §6.2); never fatal."""
+    person on THIS portal. ``actor`` is the AUTHENTICATED caller, never the session row's
+    ``actor``: after O-4 the two still differ when an ADMIN captures on someone's behalf,
+    and resuming the OWNER's parked shifts off an admin's login is the unsafe reading (see
+    that module's docstring). Logic lives in ``routes_sessions_resume`` (§6.2); never fatal."""
     from .routes_sessions_resume import resume_shifts_awaiting_login
     return await resume_shifts_awaiting_login(
         _get_store(), tenant_id=tenant_id, actor=actor,
@@ -334,16 +341,12 @@ async def get_session(
     vault = _get_vault()
     tid = _vault_tenant(p)
     # Owner-gate parity (session-name-continuity R-04): GET /sessions/{id} was the ONE
-    # session route resolving meta tenant-scoped WITHOUT the owner check that every other
-    # session endpoint (rename / inherit-from / bind / service-authorize) enforces via
-    # _authorize_owner_or_403. The R-04 resolver made this route the first FE caller for
+    # session route resolving meta tenant-scoped WITHOUT the owner check every other
+    # session endpoint enforces. The R-04 resolver made this route the first FE caller for
     # ARBITRARY outcome keys, so a tenant peer's session NAME could leak — undoing the
-    # MR394 2B redaction. Reuse the canonical gate: owner-or-admin else 404/403; a
-    # non-owned key then falls back to the bare key at the resolver (exactly the redaction
-    # intent), while the owner's OWN revoked session still resolves (KB2 preserved). Lazy
-    # import avoids the routes_sessions <-> routes_sessions_bindings circular top-level import.
-    from .routes_sessions_bindings import _authorize_owner_or_403
-    meta = _authorize_owner_or_403(vault, session_id, p, tid)
+    # MR394 2B redaction. A non-owned key now falls back to the bare key at the resolver
+    # (exactly the redaction intent); the owner's OWN revoked session still resolves (KB2).
+    meta = resolve_owned_session_meta(vault, session_id, p, tid)
     now = time.time()
     exp = meta.get("expires_at")
     # ``_read_meta`` yields ``expires_at`` as a Decimal (Postgres ``extract(epoch ...)``),

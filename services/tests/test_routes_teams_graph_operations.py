@@ -1,6 +1,6 @@
 """Route tests for the interactive orchestration editor's single-shot graph edit.
 
-POST /teams/{id}/graph/operations takes explicit engine operations
+POST /teach/{id}/graph/operations takes explicit engine operations
 (set_position / add_edge / remove_edge / …) and applies them deterministically
 in ONE pass: apply → validate → persist. Fail-closed on an invalid result
 (e.g. a cycle): 422 GRAPH_INVALID and the stored graph is unchanged.
@@ -62,20 +62,20 @@ def _seed_session_with_graph(client: TestClient, headers: dict) -> str:
         pytest.skip(f"Test fixture not found: {full_path}")
     with open(full_path, "rb") as f:
         resp = client.post(
-            "/teams/from-requirement",
+            "/teach/from-requirement",
             files={"file": ("test.docx", f, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
             data={"description": "Đối soát ví điện tử", "name": "Team đối soát ví"},
             headers=headers,
         )
     assert resp.status_code == 200, resp.text
     session_id = resp.json()["data"]["session_id"]
-    pr = client.post(f"/teams/{session_id}/propose", headers=headers)
+    pr = client.post(f"/teach/{session_id}/propose", headers=headers)
     assert pr.status_code == 200, pr.text
     return session_id
 
 
 def _get_graph(client: TestClient, sid: str, headers: dict) -> dict:
-    resp = client.get(f"/teams/{sid}", headers=headers)
+    resp = client.get(f"/teach/{sid}", headers=headers)
     assert resp.status_code == 200, resp.text
     return resp.json()["data"]["current_graph"]
 
@@ -87,7 +87,7 @@ class TestGraphOperationsRoute:
         node_id = graph["nodes"][0]["id"]
 
         resp = client.post(
-            f"/teams/{sid}/graph/operations",
+            f"/teach/{sid}/graph/operations",
             json={"operations": [{"type": "set_position", "skill_id": node_id, "x": 777, "y": 333}]},
             headers=auth_headers,
         )
@@ -120,7 +120,7 @@ class TestGraphOperationsRoute:
         assert pair is not None, "no safe non-cyclic pair available"
 
         resp = client.post(
-            f"/teams/{sid}/graph/operations",
+            f"/teach/{sid}/graph/operations",
             json={"operations": [{"type": "add_edge", "source": pair[0], "target": pair[1]}]},
             headers=auth_headers,
         )
@@ -145,7 +145,7 @@ class TestGraphOperationsRoute:
         before_edges = {(e["source"], e["target"]) for e in graph["edges"]}
 
         resp = client.post(
-            f"/teams/{sid}/graph/operations",
+            f"/teach/{sid}/graph/operations",
             json={"operations": [{"type": "add_edge", "source": tgt, "target": src}]},
             headers=auth_headers,
         )
@@ -166,7 +166,7 @@ class TestGraphOperationsRoute:
             pytest.skip("no edge to remove")
         edge_id = graph["edges"][0]["id"]
         resp = client.post(
-            f"/teams/{sid}/graph/operations",
+            f"/teach/{sid}/graph/operations",
             json={"operations": [{"type": "remove_edge", "id": edge_id}]},
             headers=auth_headers,
         )
@@ -200,7 +200,7 @@ class TestGraphOperationsRoute:
         # they are filtered out — so we send just the remove_skill op.
         ops = [{"type": "remove_skill", "skill_id": mid, "reconnect": True}]
         resp = client.post(
-            f"/teams/{sid}/graph/operations",
+            f"/teach/{sid}/graph/operations",
             json={"operations": ops},
             headers=auth_headers,
         )
@@ -227,7 +227,7 @@ class TestGraphOperationsRoute:
         """
         sid = _seed_session_with_graph(client, auth_headers)
         resp = client.post(
-            f"/teams/{sid}/graph/operations",
+            f"/teach/{sid}/graph/operations",
             json={"operations": [{"type": "set_position", "skill_id": "x", "x": 1, "y": 1}]},
             headers=auth_headers_operator,
         )
@@ -235,7 +235,7 @@ class TestGraphOperationsRoute:
 
     def test_nonexistent_session_404(self, client, auth_headers):
         resp = client.post(
-            "/teams/sess_does_not_exist/graph/operations",
+            "/teach/sess_does_not_exist/graph/operations",
             json={"operations": [{"type": "set_position", "skill_id": "x", "x": 1, "y": 1}]},
             headers=auth_headers,
         )
@@ -257,7 +257,7 @@ class TestGraphOperationsRoute:
         # real requests (the limiter itself is covered by its own tests).
         monkeypatch.setattr(mod, "check_tenant_limit", lambda *a, **k: False)
         resp = client.post(
-            f"/teams/{sid}/graph/operations",
+            f"/teach/{sid}/graph/operations",
             json={"operations": [{"type": "remove_edge", "id": edge_id}]},
             headers=auth_headers,
         )
@@ -280,7 +280,7 @@ class TestGraphOperationsRoute:
 
         monkeypatch.setattr(mod, "check_tenant_limit", _spy)
         resp = client.post(
-            f"/teams/{sid}/graph/operations",
+            f"/teach/{sid}/graph/operations",
             json={"operations": [{"type": "set_position", "skill_id": node_id, "x": 5, "y": 6}]},
             headers=auth_headers,
         )

@@ -1,7 +1,7 @@
 """G5 — AI Team Creation API routes (recruit/analyze entry + stream + refine).
 
 The AI-native workflow creation flow is one wizard split across cohesive router
-modules, each ``APIRouter(prefix="/teams")`` included separately in ``app.py``:
+modules, each ``APIRouter(prefix="/teach")`` included separately in ``app.py``:
 
 * THIS module — ``POST /from-requirement`` (upload/analyze), ``GET /{id}/stream``
   (SSE progress), ``POST /{id}/refine`` (chat-refine analysis).
@@ -61,7 +61,7 @@ from .routes_teams_drafts import _hydrate_recording_bindings  # noqa: F401 — r
 
 logger = logging.getLogger("agentos.api.routes_teams")
 
-router = APIRouter(prefix="/teams", tags=["teams"])
+router = APIRouter(prefix="/teach", tags=["teach"])
 
 _ALLOWED_EXTENSIONS = {".docx", ".pdf", ".txt", ".md"}
 _MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
@@ -333,7 +333,7 @@ async def create_from_requirement(
             )
 
     # Reuse the owned session for a re-analyze; otherwise mint a fresh one.
-    # teams-unified-flow (R-01 / OQ-4): no entry-mode fork — /teams/new is one flow.
+    # teams-unified-flow (R-01 / OQ-4): no entry-mode fork — /workflows/new is one flow.
     if reanalyze_session_id:
         session_id = reanalyze_session_id
         store.update(session_id, name=team_name)

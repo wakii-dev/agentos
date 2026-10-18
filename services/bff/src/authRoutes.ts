@@ -12,6 +12,11 @@
  * token. `test/authRoutes.test.ts` quét body + header của mọi response để
  * chốt điều đó (đỏ-khi-gỡ).
  *
+ * Làm mới token **không** là một route ở đây: nó chạy bên trong `resolveAuth`
+ * (`authenticate.ts` → `refresh.ts`, TD-0436) nên mọi bề mặt — kể cả
+ * `/auth/session` — thấy cùng một sự thật về "còn phiên", và trình duyệt
+ * không có nút nào để tự xin token mới.
+ *
  * Vì sao `/auth/login` nhận mật khẩu thay vì chỉ có PKCE: xem Autonomous
  * Decision trong handoff `v3-chang1-w1-bff-auth-done.md` §0 — Keycloak của cụm
  * chỉ có issuer nội cụm, không có ingress, nên redirect trình duyệt tới
@@ -22,7 +27,13 @@
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
-import { authFailureStatus, isAuthFailure, resolveAuth, type AuthDeps } from './authenticate.js';
+import {
+  authFailureError,
+  authFailureStatus,
+  isAuthFailure,
+  resolveAuth,
+  type AuthDeps,
+} from './authenticate.js';
 import type { BffConfig } from './config.js';
 import { clearSessionCookies, setSessionCookies } from './cookies.js';
 import { verifyCsrf, verifyOriginIfPresent } from './csrf.js';
@@ -34,7 +45,7 @@ import {
   type OidcService,
   type OidcTransaction,
 } from './oidc.js';
-import { newSession, type SessionUser } from './session.js';
+import { newSession, sessionUserFrom, type SessionUser } from './session.js';
 
 /** Cookie giữ giao dịch OIDC giữa redirect đi và callback về (HttpOnly + signed). */
 const OIDC_TX_COOKIE = '__Host-agentos_oidc_tx';
@@ -50,22 +61,7 @@ interface LoginBody {
   readonly password?: unknown;
 }
 
-/** Hồ sơ FE cần. Lọc tường minh — không spread cả payload của core vào response. */
-function sessionUserFrom(raw: unknown): SessionUser | null {
-  if (typeof raw !== 'object' || raw === null) return null;
-  const source = raw as Record<string, unknown>;
-  const username = source.username;
-  if (typeof username !== 'string' || username === '') return null;
-  const stringList = (value: unknown): readonly string[] | undefined =>
-    Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : undefined;
-  return {
-    username,
-    email: typeof source.email === 'string' ? source.email : null,
-    name: typeof source.name === 'string' ? source.name : null,
-    roles: stringList(source.roles),
-    groups: stringList(source.groups),
-  };
-}
+/** Hồ sơ FE cần — mapper dùng chung ở `session.ts` (một chỗ lọc field). */
 
 function oidcTxCookieName(config: BffConfig): string {
   return config.cookieHostPrefix ? OIDC_TX_COOKIE : OIDC_TX_COOKIE_PLAIN;
@@ -127,13 +123,26 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
       request.log.error('core trả 200 nhưng thiếu access_token');
       return reply.code(502).send({ error: 'core_error', reason: 'missing_access_token' });
     }
+    // Refresh token + mốc hết hạn của core: giữ **ở server** để làm mới chủ
+    // động (TD-0436). Thiếu chúng thì phiên 8 giờ bọc một token 5 phút và mọi
+    // request dữ liệu 401 trong khi `/auth/session` vẫn nói "còn phiên".
+    // `undefined` khi core chưa trả (bản cũ) ⇒ hành vi như trước, không đoán.
+    const refreshToken = typeof payload?.refresh_token === 'string' && payload.refresh_token !== ''
+      ? payload.refresh_token
+      : undefined;
+    const expiresIn = typeof payload?.expires_in === 'number' && Number.isFinite(payload.expires_in)
+      ? payload.expires_in
+      : undefined;
 
     await dropExistingSession(request, reply);
+    const now = Date.now();
     const session = newSession({
       loginMethod: 'password',
       accessToken,
+      refreshToken,
+      accessTokenExpiresAt: expiresIn === undefined ? undefined : Math.floor(now / 1000) + expiresIn,
       user,
-      now: Date.now(),
+      now,
       config,
     });
     await store.put(session);
@@ -147,7 +156,12 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
   app.get('/auth/session', async (request, reply) => {
     const auth = await resolveAuth(request, reply, deps);
     if (isAuthFailure(auth)) {
-      if (auth.reason === 'store_error') return reply.code(503).send({ error: 'session_store_unavailable' });
+      // Lỗi của ta (store chết / không làm mới được token) phải là 5xx, không
+      // phải "chưa đăng nhập" — nếu không FE sẽ đẩy người dùng ra `/login` vì
+      // một sự cố hạ tầng. Cùng bảng tra với `/api/*` nên hai bề mặt không
+      // bao giờ nói lệch nhau (TD-0436).
+      const status = authFailureStatus(auth.reason);
+      if (status !== 401) return reply.code(status).send({ error: authFailureError(auth.reason) });
       // Public có chủ đích: FE phải hỏi được "tôi còn phiên không" mà không
       // tạo ra một lần 401 ồn ào ở mỗi lần tải trang.
       return reply.code(200).send({ authenticated: false });

@@ -56,7 +56,7 @@ from .teams_trial_state import (
 )
 
 # teams-unified-flow (R-01 / OQ-4): the binary entry-mode fork (``wizard`` vs
-# ``conversational``) is GONE — /teams/new is now ONE unified flow. There is no
+# ``conversational``) is GONE — /workflows/new is now ONE unified flow. There is no
 # per-session start surface to persist or rehydrate; chat is a persistent assistant
 # at every step (R-11), not a mode. The funnel is tagged by the step-1 input type
 # (text/upload/both) at the telemetry layer, not by a session field.

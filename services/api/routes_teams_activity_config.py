@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from .auth import Principal, current_principal
 from ._teams_helpers import _emit_sse, _get_store, _get_tenant_id, _require_session
 
-router = APIRouter(prefix="/teams", tags=["teams"])
+router = APIRouter(prefix="/teach", tags=["teach"])
 
 
 class ActivityConfigBody(BaseModel):

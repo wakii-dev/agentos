@@ -19,6 +19,12 @@ What each test is red for:
 | `test_a_revoked_machine_cannot_be_granted_anything` | revocation stops being final |
 | `test_someone_elses_machine_is_a_404` | the ownership scope goes |
 | `test_the_server_bound_matches_the_published_bound` | the contract and `MAX_GRANTS` drift |
+| `test_a_write_capable_machine_is_told_the_grants_are_the_authorisation` | `build_pack` goes back to `ask` (O-2) |
+| `test_a_machine_without_file_write_is_still_told_deny` | `grant` leaks into a default enrolment |
+| `test_the_published_pack_is_a_shape_the_contract_admits` | the pack and `contracts/` drift |
+| `test_a_pack_that_predates_grant_still_parses` | `grant` replaces `ask` instead of joining it |
+| `test_a_write_effect_outside_the_contract_is_refused` | an unknown value stops being refused |
+| `test_the_three_write_effects_are_the_same_three_everywhere` | schema, generated model and constants drift |
 """
 from __future__ import annotations
 
@@ -133,8 +139,148 @@ def test_changing_the_capabilities_keeps_the_folders(client, pg_store):
     assert [g["root"] for g in pack["grants"]] == ["/Users/khoi/Downloads"], \
         "đổi quyền không được xoá thư mục đã cấp"
     # The capability change did land, and the pack is still signed.
-    assert pack["approval"]["write_effects"] == "ask"
+    assert pack["approval"]["write_effects"] == policy.APPROVAL_GRANT
     assert policy.verify_pack(pack) is True
+
+
+# ── O-2: what a write-capable machine is actually told ──────────────────────
+
+def test_a_write_capable_machine_is_told_the_grants_are_the_authorisation(
+        client, pg_store):
+    """Spec `v3-stage3-unblock` O-2 (B 2026-10-18, câu 2 = A).
+
+    Red when `build_pack` goes back to `ask` for a machine holding
+    `file.write`. That was not a stricter posture, it was a dead end: the host
+    degraded every download with `write_denied` because no approval round-trip
+    exists to answer the prompt (senior review F-1 → TD-0499/TD-0543), so a
+    scheduled download could never run. `grant` says what is already true — a
+    person approved the capability, and a person picked the folder.
+
+    What it does NOT say is "write anywhere": the host grant-checks every write
+    path before it reads this field, which is pinned on that side by
+    `enforcer.rs::grant_authorises_the_granted_folders_and_not_a_path_outside_them`.
+    """
+    api, headers = client
+    device_id = _link(api, headers,
+                      caps=["replay_web", "file.read", "file.write"])
+
+    api.put(f"/devices/{device_id}/grants", headers=headers[OWNER],
+            json={"grants": [{"root": "/Users/khoi/Downloads",
+                              "mode": "read_write"}]})
+
+    pack = _pack(pg_store, device_id)
+    assert pack["approval"]["write_effects"] == "grant"
+    assert [(g["root"], g["mode"]) for g in pack["grants"]] == \
+        [("/Users/khoi/Downloads", "read_write")]
+    # The whole statement is signed: the host will not take the word `grant`
+    # from anything it cannot verify against the key pinned at pairing.
+    assert policy.verify_pack(pack) is True
+
+
+def test_a_machine_without_file_write_is_still_told_deny(client, pg_store):
+    """The other direction of the same rule, in one place with it.
+
+    Red when `grant` leaks into a pack for a machine nobody approved for
+    `file.write` — which would hand a write authority out of a default
+    enrolment.
+    """
+    api, headers = client
+    device_id = _link(api, headers)  # replay_web + file.read only
+
+    assert _pack(pg_store, device_id)["approval"]["write_effects"] == \
+        policy.APPROVAL_DENY
+
+
+def test_the_published_pack_is_a_shape_the_contract_admits(client, pg_store):
+    """Boundary (rules §8.5): server shape ↔ `contracts/` ↔ the Rust host.
+
+    The host parses the pack into the type generated from
+    `contracts/schemas/policy-pack.schema.json` **before** it checks the
+    signature, so a value the schema does not admit is refused as a shape error
+    and the machine then denies every job. Validating the real published pack
+    against the generated Python model is the cheap half of that read: if
+    `make contracts-gen` was not run after the enum changed, this is red here
+    instead of as "my laptop stopped working" on somebody's machine.
+    """
+    from contracts.generated.python.schemas import PolicyPack
+
+    api, headers = client
+    device_id = _link(api, headers,
+                      caps=["replay_web", "file.read", "file.write"])
+    api.put(f"/devices/{device_id}/grants", headers=headers[OWNER],
+            json={"grants": [{"root": "/Users/khoi/Downloads",
+                              "mode": "read_write"}]})
+
+    parsed = PolicyPack.model_validate(_pack(pg_store, device_id))
+
+    assert parsed.approval.write_effects.value == "grant"
+    assert parsed.grants[0].mode.value == "read_write"
+
+
+def test_a_pack_that_predates_grant_still_parses(client, pg_store):
+    """Old packs must keep working: `edge_policy_packs` holds rows written
+    before this slice, and a host that could not read one would deny every job
+    on a machine nobody changed.
+
+    Red when `grant` REPLACES `ask` in the contract instead of joining it.
+    """
+    from contracts.generated.python.schemas import PolicyPack
+
+    api, headers = client
+    device_id = _link(api, headers,
+                      caps=["replay_web", "file.read", "file.write"])
+    old = dict(_pack(pg_store, device_id))
+    old["approval"] = {**old["approval"], "write_effects": "ask"}
+
+    assert PolicyPack.model_validate(old).approval.write_effects.value == "ask"
+
+
+def test_a_write_effect_outside_the_contract_is_refused(client, pg_store):
+    """The direction that protects an older machine from a newer server.
+
+    A value neither side's generated enum knows is refused at the boundary, not
+    ignored — which is what makes "an old Cowork build meets `grant`" a loud
+    refusal (pack rejected ⇒ deny everything) rather than a pack applied with
+    one member quietly dropped. Pinned on the host side by
+    `enforcer.rs::a_write_effect_this_host_does_not_know_refuses_the_whole_pack`.
+    """
+    import pydantic
+
+    from contracts.generated.python.schemas import PolicyPack
+
+    api, headers = client
+    device_id = _link(api, headers,
+                      caps=["replay_web", "file.read", "file.write"])
+    invented = dict(_pack(pg_store, device_id))
+    invented["approval"] = {**invented["approval"],
+                            "write_effects": "grant_but_newer"}
+
+    with pytest.raises(pydantic.ValidationError):
+        PolicyPack.model_validate(invented)
+
+
+def test_the_three_write_effects_are_the_same_three_everywhere(client):
+    """One vocabulary, three places: the schema file, the generated model, and
+    this module's constants. Red when any of them grows a value the others do
+    not have — the drift that would let the server publish a word the host
+    refuses.
+    """
+    import json
+
+    from contracts.generated.python.schemas import WriteEffects
+
+    root = pathlib.Path(__file__).resolve().parents[2]
+    schema = json.loads(
+        (root / "contracts" / "schemas" / "policy-pack.schema.json")
+        .read_text("utf-8"))
+    declared = schema["$defs"]["PolicyPackApproval"]["properties"][
+        "write_effects"]["enum"]
+
+    assert sorted(declared) == sorted(e.value for e in WriteEffects), \
+        "chạy `make contracts-gen` sau khi sửa schema"
+    assert sorted(declared) == sorted([policy.APPROVAL_ASK,
+                                       policy.APPROVAL_DENY,
+                                       policy.APPROVAL_GRANT])
 
 
 def test_renaming_a_machine_keeps_the_folders(client, pg_store):

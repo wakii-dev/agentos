@@ -40,9 +40,23 @@ nothing else:
   (``allowlist_miss``) rather than allowed everywhere.
 * ``max_level`` — ``L2``. L3 and above is never auto-approved on a machine, so
   the cap states that in data instead of relying on the host to remember.
-* ``approval.write_effects`` — ``ask``. A write, a delete or anything outbound
-  needs a person in the native overlay; there is deliberately no
-  "auto-approve" value in the contract.
+* ``approval.write_effects`` — ``grant`` for a machine approved for
+  ``file.write``, ``deny`` for one that is not. ``grant`` does not mean "write
+  anywhere": the host grant-checks **every** write path first, so it only ever
+  authorises a write that lands inside a folder the person picked in a native
+  dialog (``read_write``). Writing outside the grants is still ``grant_miss``,
+  and a delete or an outbound send still asks a person.
+
+Why ``grant`` and not ``ask`` (B 2026-10-18, spec ``v3-stage3-unblock`` O-2)
+---------------------------------------------------------------------------
+``ask`` suspends the job for the native approval window, which is the right
+answer for an effect nobody authorised in advance — and it stays in the
+vocabulary for exactly that. But a download into a granted folder was already
+authorised **twice**: somebody approved ``file.write`` for this machine, and
+somebody picked that folder. Emitting ``ask`` there made every scheduled
+download unrunnable (no person is sitting at the machine at 2am) while adding no
+decision a person had not already made — the failure the review pinned as F-1 /
+TD-0499. So the pack now says what is true: the grants are the authorisation.
 
 ``policy_version`` is monotonic per scope and the host refuses a pack whose
 version went backwards, so :func:`publish` derives the next value from the table
@@ -68,8 +82,13 @@ logger = logging.getLogger("agentos.runtime.devices.policy_pack")
 #: (`PolicyPackDelegationLevel`), so the pack says L2 and the host enforces it.
 DEFAULT_MAX_LEVEL = 2
 
-#: What to do with a write effect. `ask` (a person decides in the native
-#: overlay) or `deny`. There is no third value in the contract, on purpose.
+#: What to do with a write effect, the three values
+#: ``policy-pack.schema.json`` admits. ``grant`` = the folders the person handed
+#: over are the authorisation (the host still refuses every path outside them);
+#: ``ask`` = suspend the job for the native approval window; ``deny`` = refuse.
+#: ``ask`` is kept because the host honours it and the approval round-trip
+#: (TD-0480) is what will emit it — a default pack never does.
+APPROVAL_GRANT = "grant"
 APPROVAL_ASK = "ask"
 APPROVAL_DENY = "deny"
 
@@ -125,6 +144,9 @@ def build_pack(
     for: a machine without ``file.write`` gets ``approval.write_effects="deny"``
     (asking a person to approve a write the machine may not perform would be a
     dead end), and one without ``desktop_action`` gets an empty ``apps`` list.
+    A machine that **does** hold ``file.write`` gets ``grant``: writes inside
+    the folders a person picked proceed, writes anywhere else are still refused
+    by the host's grant check, which runs before it reads this field.
     """
     if not tenant_id:
         raise DevicePolicyError("Pack chính sách phải thuộc một đơn vị (tenant).")
@@ -156,7 +178,7 @@ def build_pack(
         },
         "max_level": int(max_level),
         "approval": {
-            "write_effects": APPROVAL_ASK if may_write else APPROVAL_DENY,
+            "write_effects": APPROVAL_GRANT if may_write else APPROVAL_DENY,
             "allow_vision_fallback": False,
             "overlay_timeout_s": DEFAULT_OVERLAY_TIMEOUT_SECONDS,
         },
@@ -383,6 +405,7 @@ def retire_for_device(
 __all__ = [
     "APPROVAL_ASK",
     "APPROVAL_DENY",
+    "APPROVAL_GRANT",
     "DEFAULT_MAX_LEVEL",
     "DEFAULT_OVERLAY_TIMEOUT_SECONDS",
     "DevicePolicyError",

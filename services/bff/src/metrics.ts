@@ -37,8 +37,21 @@ type RejectionLabel = 'reason';
 /** Buckets (giây) cho latency HTTP nội bộ — đủ mịn ở dải 5ms..10s. */
 const DURATION_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
 
-/** Vòng đời phiên — nhãn cố định, không nhận giá trị từ request. */
-export type SessionEvent = 'login' | 'logout' | 'expired' | 'invalid' | 'store_error';
+/**
+ * Vòng đời phiên — nhãn cố định, không nhận giá trị từ request.
+ *
+ * `refreshed` / `refresh_failed` (TD-0436) là cặp để theo dõi tuổi phiên web:
+ * `refreshed` tăng đều ~mỗi 4 phút cho mỗi phiên đang hoạt động là đúng;
+ * `refresh_failed` tăng nghĩa là có người bị đẩy ra trang đăng nhập.
+ */
+export type SessionEvent =
+  | 'login'
+  | 'logout'
+  | 'expired'
+  | 'invalid'
+  | 'store_error'
+  | 'refreshed'
+  | 'refresh_failed';
 
 export interface BffMetrics {
   readonly registry: Registry;
@@ -50,7 +63,7 @@ export interface BffMetrics {
   readonly coreRequestsTotal: Counter<CoreLabel>;
   /** Latency của biên BFF↔core. */
   readonly coreLatencySeconds: Histogram<'method'>;
-  /** Vòng đời phiên: đăng nhập / đăng xuất / hết hạn / không hợp lệ. */
+  /** Vòng đời phiên: đăng nhập / đăng xuất / hết hạn / không hợp lệ / làm mới. */
   readonly sessionTotal: Counter<SessionLabel>;
   /**
    * Request bị từ chối ở cổng auth/CSRF, theo lý do. Đây là series để cảnh
@@ -105,7 +118,7 @@ export function createMetrics(): BffMetrics {
 
   const sessionTotal = new Counter<SessionLabel>({
     name: `${METRIC_PREFIX}session_total`,
-    help: 'Sự kiện vòng đời phiên web (login/logout/expired/invalid/store_error).',
+    help: 'Sự kiện vòng đời phiên web (login/logout/expired/invalid/store_error/refreshed/refresh_failed).',
     labelNames: ['event'],
     registers: [registry],
   });

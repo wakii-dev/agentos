@@ -1043,7 +1043,7 @@ impl ::std::convert::From<EdgeFrameRevoke> for EdgeFrame {
         Self::Revoke(value)
     }
 }
-#[doc = "Either side confirming it durably took a sequence. Unacknowledged frames stay in the per-device outbox, so pulling the network cable loses nothing."]
+#[doc = "Either side confirming it durably took a sequence. Unacknowledged frames stay in the per-device outbox, so pulling the network cable loses nothing. **Durably** is the whole content of this frame, and it is a promise about disk, not about memory: the sender may only ack once the frame survives its own process dying — the machine writes the job and the sequence mark to its job journal and fsyncs them first (`apps/cowork/src-tauri/src/journal.rs`, ordered by `supervisor::take_durably_then_ack`). Acking a frame that is only in RAM hands away the other side's only copy: the server retires the outbox entry, nothing ever reports the job, and the run waits for `timeout_at`. A machine that cannot write the job down does NOT ack it; it reports the job failed instead, so the run ends with a reason. After a restart the machine sends a terminal report for every job its journal still owes one for (`error = \"host_restarted\"`), and the durable sequence mark is what keeps an already-handled frame from being handled twice."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct EdgeFrameAck {
@@ -3041,10 +3041,10 @@ pub struct PolicyPackApproval {
     #[doc = "How long the native approval window waits. On expiry the job degrades to a resolvable state instead of proceeding unapproved."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub overlay_timeout_s: ::std::option::Option<::std::num::NonZeroU64>,
-    #[doc = "What to do when a job writes, deletes or sends something outward. There is no 'auto-approve' value: either a person approves in the native overlay, or the job is denied."]
+    #[doc = "What to do when a job writes, deletes or sends something outward. `deny` refuses every such effect — the off switch, and what a machine that was never approved for `file.write` receives. `ask` suspends the job until a person approves it in the native approval window. `grant` means the folders the person already handed over ARE the authorisation: a write whose every path resolved inside a `read_write` grant proceeds without a prompt, which is what lets a scheduled download run at night with nobody sitting at the machine. `grant` widens nothing else — the host resolves and grant-checks every write path BEFORE it reads this field, so a path outside every grant is still `grant_miss` and a symlink that escapes a root is still refused, and a delete or an outbound send still asks a person. So there is still no value that approves an effect the grants do not already cover."]
     pub write_effects: PolicyPackApprovalWriteEffects,
 }
-#[doc = "What to do when a job writes, deletes or sends something outward. There is no 'auto-approve' value: either a person approves in the native overlay, or the job is denied."]
+#[doc = "What to do when a job writes, deletes or sends something outward. `deny` refuses every such effect — the off switch, and what a machine that was never approved for `file.write` receives. `ask` suspends the job until a person approves it in the native approval window. `grant` means the folders the person already handed over ARE the authorisation: a write whose every path resolved inside a `read_write` grant proceeds without a prompt, which is what lets a scheduled download run at night with nobody sitting at the machine. `grant` widens nothing else — the host resolves and grant-checks every write path BEFORE it reads this field, so a path outside every grant is still `grant_miss` and a symlink that escapes a root is still refused, and a delete or an outbound send still asks a person. So there is still no value that approves an effect the grants do not already cover."]
 #[derive(
     :: serde :: Deserialize,
     :: serde :: Serialize,
@@ -3062,12 +3062,15 @@ pub enum PolicyPackApprovalWriteEffects {
     Ask,
     #[serde(rename = "deny")]
     Deny,
+    #[serde(rename = "grant")]
+    Grant,
 }
 impl ::std::fmt::Display for PolicyPackApprovalWriteEffects {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
             Self::Ask => f.write_str("ask"),
             Self::Deny => f.write_str("deny"),
+            Self::Grant => f.write_str("grant"),
         }
     }
 }
@@ -3077,6 +3080,7 @@ impl ::std::str::FromStr for PolicyPackApprovalWriteEffects {
         match value {
             "ask" => Ok(Self::Ask),
             "deny" => Ok(Self::Deny),
+            "grant" => Ok(Self::Grant),
             _ => Err("invalid value".into()),
         }
     }
@@ -3203,7 +3207,7 @@ impl<'de> ::serde::Deserialize<'de> for PolicyPackGrantId {
             })
     }
 }
-#[doc = "Read-only by default; write access is granted explicitly per folder."]
+#[doc = "Read-only by default; write access is granted explicitly per folder. `read_write` is what `approval.write_effects: \"grant\"` leans on: it is the one place a write authority can come from, and it only ever appears because a person picked that folder in a native dialog."]
 #[derive(
     :: serde :: Deserialize,
     :: serde :: Serialize,

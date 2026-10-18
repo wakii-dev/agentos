@@ -9,7 +9,7 @@ from .routes_recording_params import RecordingParamsBody
 router = APIRouter(prefix="/v2/setup", tags=["portal-v2"])
 
 
-@router.post("/teams/{session_id}/recordings/{recording_id}/columns")
+@router.post("/teach/{session_id}/recordings/{recording_id}/columns")
 async def v2_recording_columns(
     session_id: str,
     recording_id: str,
@@ -50,7 +50,7 @@ async def v2_recording_columns(
     return {"ok": True, "data": {"files": files}}
 
 
-@router.get("/teams/{session_id}/recordings/{recording_id}/params")
+@router.get("/teach/{session_id}/recordings/{recording_id}/params")
 async def v2_get_recording_params(
     session_id: str,
     recording_id: str,
@@ -63,7 +63,7 @@ async def v2_get_recording_params(
     return {"ok": True, "data": {"params": result.get("params", [])}}
 
 
-@router.post("/teams/{session_id}/recordings/{recording_id}/params")
+@router.post("/teach/{session_id}/recordings/{recording_id}/params")
 async def v2_set_recording_params(
     session_id: str,
     recording_id: str,

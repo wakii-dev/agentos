@@ -213,7 +213,7 @@ def test_columns_by_skill_is_per_source_never_the_union() -> None:
 
 def test_the_draft_projection_reports_each_source_its_own_columns() -> None:
     """The user-visible effect, through the SAME projection the draft endpoint returns
-    (``GET /v2/setup/teams/{id}`` → ``skill_input_columns``). Measured live before the
+    (``GET /v2/setup/teach/{id}`` → ``skill_input_columns``). Measured live before the
     fix: BOTH upload skills listed all seven columns of both files."""
     from services.api.teams_draft_read_helpers import compute_skill_input_columns
 

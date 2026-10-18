@@ -75,7 +75,7 @@
       "title": "PolicyPackGrantMode",
       "type": "string",
       "enum": ["read", "read_write"],
-      "description": "Read-only by default; write access is granted explicitly per folder."
+      "description": "Read-only by default; write access is granted explicitly per folder. `read_write` is what `approval.write_effects: \"grant\"` leans on: it is the one place a write authority can come from, and it only ever appears because a person picked that folder in a native dialog."
     },
     "PolicyPackGrant": {
       "title": "PolicyPackGrant",
@@ -133,8 +133,8 @@
       "properties": {
         "write_effects": {
           "type": "string",
-          "enum": ["ask", "deny"],
-          "description": "What to do when a job writes, deletes or sends something outward. There is no 'auto-approve' value: either a person approves in the native overlay, or the job is denied."
+          "enum": ["ask", "deny", "grant"],
+          "description": "What to do when a job writes, deletes or sends something outward. `deny` refuses every such effect — the off switch, and what a machine that was never approved for `file.write` receives. `ask` suspends the job until a person approves it in the native approval window. `grant` means the folders the person already handed over ARE the authorisation: a write whose every path resolved inside a `read_write` grant proceeds without a prompt, which is what lets a scheduled download run at night with nobody sitting at the machine. `grant` widens nothing else — the host resolves and grant-checks every write path BEFORE it reads this field, so a path outside every grant is still `grant_miss` and a symlink that escapes a root is still refused, and a delete or an outbound send still asks a person. So there is still no value that approves an effect the grants do not already cover."
         },
         "allow_vision_fallback": {
           "type": "boolean",

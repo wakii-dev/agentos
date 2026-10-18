@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from ._job_analyzer_schema_parts import DATA_SOURCE_ITEM_SCHEMA
+from ._job_analyzer_schema_parts import BUSINESS_RULE_ITEM_SCHEMA, DATA_SOURCE_ITEM_SCHEMA
 from .analysis_confidence import apply_grounded_confidence
 from .gateway import call_tool, capture_spec_policy
 from .llm_service import LLMService, LLMUnavailableError
@@ -40,7 +40,11 @@ _REFINE_TOOL = {
                     # Same item schema as submit_analysis — `role` must be expressible here
                     # too, or a refine turns a deliverable back into an upload input.
                     "data_sources": {"type": "array", "items": DATA_SOURCE_ITEM_SCHEMA},
-                    "business_rules": {"type": "array", "items": {"type": "object"}},
+                    # Same item schema as submit_analysis — a threshold the user states in
+                    # words ("lệch quá 1.000 đồng") must be expressible as the structured
+                    # ``check`` here too, or the refine that ADDS the rule leaves the check
+                    # step a scaffold the activate gate blocks (G-5, 2026-10-18).
+                    "business_rules": {"type": "array", "items": BUSINESS_RULE_ITEM_SCHEMA},
                     "decision_points": {"type": "array", "items": {"type": "object"}},
                     "human_gates": {"type": "array", "items": {"type": "object"}},
                     "summary": {"type": "string"},
@@ -62,6 +66,11 @@ _SYSTEM_PROMPT = (
     "- Incorporate the user's feedback into the existing analysis.\n"
     "- Keep all existing data that wasn't contradicted by the user.\n"
     "- If user adds new requirements, add them to business_rules.\n"
+    "- When a rule states a NUMERIC THRESHOLD (\"chênh lệch quá 1.000 đồng\", \"trên 5 "
+    "lần\"), ALSO fill that rule's \"check\" object ({column_role, op, value}) — keep the "
+    "sentence in \"condition\" as well. Without \"check\" the step that applies the rule "
+    "stays an empty placeholder and the workflow cannot be activated. Preserve a \"check\" "
+    "that is already there unless the user changes the number.\n"
     "- If user corrects something, update the relevant field.\n"
     "- PRESERVE each data_source's \"role\" (input/output). If the user clarifies that a "
     "listed source is actually a DELIVERABLE the process produces (\"file đó là output\", "

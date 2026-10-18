@@ -21,6 +21,7 @@ from pydantic import BaseModel
 
 from .auth import Principal, require_permission
 from .errors import workflow_problem
+from ._sessions_owner import resolve_owned_session_meta
 from .routes_sessions import _get_store, _get_vault, _vault_tenant
 from ..runtime.session_vault_bindings import SupersedeCode, SupersedeOutcome
 
@@ -52,33 +53,13 @@ class InheritBindingsBody(BaseModel):
 
 
 # ── Owner gate ───────────────────────────────────────────────────────────────
-
-def _authorize_owner_or_403(vault, session_id: str, p: Principal, tid: str) -> dict:
-    """Resolve the session meta (tenant-scoped) and enforce that the caller OWNS it
-    (or is admin). MR-O / board F-1: delegating a login session to UNATTENDED service
-    reuse is a high-trust act, so beyond the role gate the caller MUST be the session's
-    human owner (or platform.admin). Returns the meta on success; raises 404 (unknown /
-    wrong tenant) or 403 (not owner) — fail-closed."""
-    meta = vault._read_meta(session_id, tenant_id=tid)
-    if not meta:
-        raise workflow_problem(
-            "SESSION_NOT_FOUND",
-            detail="Không tìm thấy phiên đăng nhập.",
-            detail_en="Login session not found.",
-            resolution="Kiểm tra lại hoặc tải lại danh sách phiên đăng nhập.",
-            resolution_en="Check again or reload the login session list.",
-            scope="session", resource_id=session_id,
-        )
-    if not p.is_admin and meta.get("actor") != p.username:
-        raise workflow_problem(
-            "PERMISSION_DENIED",
-            detail="Bạn không phải chủ sở hữu phiên đăng nhập này.",
-            detail_en="You are not the owner of this login session.",
-            resolution="Chỉ chủ sở hữu phiên hoặc quản trị viên mới thực hiện được thao tác này.",
-            resolution_en="Only the session owner or an administrator can perform this action.",
-            scope="session", resource_id=session_id,
-        )
-    return meta
+# Moved to ``_sessions_owner`` (spec v3-stage3-unblock O-4 / T-5) so that
+# ``POST /sessions/{id}/capture`` — which had no owner gate at all, board finding B-1 —
+# shares this exact rule instead of growing a second one. Behaviour here is unchanged:
+# same codes, same bilingual copy, same 404-before-403 ordering. MR-O / board F-1 still
+# applies to the four routes below: delegating a login session to UNATTENDED service reuse
+# is a high-trust act, so beyond the role gate the caller MUST be the session's human
+# owner (or platform.admin).
 
 
 _SUPERSEDE_PROBLEM_COPY = {
@@ -204,7 +185,7 @@ async def authorize_service_session(
         )
     vault = _get_vault()
     tid = _vault_tenant(p)
-    _authorize_owner_or_403(vault, session_id, p, tid)
+    resolve_owned_session_meta(vault, session_id, p, tid)
     # Owner-authorized binding first (idempotent), then mark it service-eligible.
     vault.bind_worker(session_id, worker_id, bound_by=p.username)
     if not vault.mark_service_eligible(session_id, worker_id, by=p.username, eligible=True):
@@ -241,7 +222,7 @@ async def bind_session_worker(
         )
     vault = _get_vault()
     tid = _vault_tenant(p)
-    _authorize_owner_or_403(vault, session_id, p, tid)
+    resolve_owned_session_meta(vault, session_id, p, tid)
     vault.bind_worker(session_id, worker_id, bound_by=p.username)
     _get_store().audit(actor=p.username, event_type="session.bound",
                        payload={"session_id": session_id, "worker_id": worker_id},
@@ -268,7 +249,7 @@ async def rename_session(
         )
     vault = _get_vault()
     tid = _vault_tenant(p)
-    meta = _authorize_owner_or_403(vault, session_id, p, tid)
+    meta = resolve_owned_session_meta(vault, session_id, p, tid)
     old_name = meta.get("name") or ""
     if not vault.rename(session_id, name, tenant_id=tid):
         raise workflow_problem(
@@ -372,7 +353,7 @@ async def revoke_service_session(
         )
     vault = _get_vault()
     tid = _vault_tenant(p)
-    _authorize_owner_or_403(vault, session_id, p, tid)
+    resolve_owned_session_meta(vault, session_id, p, tid)
     vault.mark_service_eligible(session_id, worker_id, by=p.username, eligible=False)
     _get_store().audit(actor=p.username, event_type="session.service_revoked",
                        payload={"session_id": session_id, "worker_id": worker_id},

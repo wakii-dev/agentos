@@ -340,7 +340,7 @@ class TestOpenInWizard:
             "issue_id", "workflow_id", "workflow_version_id", "run_id", "step_id",
             "skill_id", "session_id", "step", "phase", "wizard_path", "evidence"}
         assert body["step"] == 3 and body["phase"] == "orchestrate"
-        assert body["wizard_path"].startswith("/teams/sess_abc?")
+        assert body["wizard_path"].startswith("/workflows/new/sess_abc?")
         assert body["evidence"]["step"]["outputs_json"] == {"matched": 7}
         assert body["evidence"]["refs"] == [{"object_key": "ev/x.xlsx"}]
 

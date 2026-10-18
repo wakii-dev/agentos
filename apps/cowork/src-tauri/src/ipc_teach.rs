@@ -188,9 +188,9 @@ pub async fn teach_workers(
 
 /// `teach_activate` — publish what was taught, with its owning worker.
 ///
-/// `POST /teach/{session_id}/activate` rather than the `/teams/…` one: that is
-/// the route that makes `worker_id` mandatory and binds `workflows.worker_id`,
-/// which is what later decides who may run and approve it.
+/// `POST /teach/{session_id}/activate` — the ONE activation door since TB O-7
+/// retired `POST /teams/{id}/activate`: it makes `worker_id` mandatory and binds
+/// `workflows.worker_id`, which is what later decides who may run and approve it.
 #[tauri::command]
 pub async fn teach_activate(
     state: tauri::State<'_, HostState>,

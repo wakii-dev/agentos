@@ -5,7 +5,7 @@ ACTIVATED workflows (``workflows.definition_json.steps[].config.skill_spec``), e
 each built skill's executable spec + its taught recording_id, and returns candidates the
 FE dropdown can offer — filterable by skill_type so a fetch card only sees fetch skills.
 
-Reuse APPLIES via the existing whole-spec edit path (``PATCH /teams/{session_id}/skills/
+Reuse APPLIES via the existing whole-spec edit path (``PATCH /teach/{session_id}/skills/
 {skill_id}/spec``): the FE feeds a candidate's ``skill_spec`` into ``updateSkillSpec`` which
 replaces the target slot's operations (keeping the target skill_id / node id) and
 invalidates the persisted trial verdict. The recording travels inside the fetch op's

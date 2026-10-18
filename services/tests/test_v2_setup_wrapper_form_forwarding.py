@@ -11,10 +11,10 @@ Khi gọi trực tiếp, tham số nào không được truyền sẽ giữ nguy
 **chính đối tượng ``Form(...)``** — không phải chuỗi. Hậu quả đã gặp thật trên cụm
 kind (2026-10-17, qua ingress ``https://agentos.test:8443``):
 
-* ``POST /v2/setup/teams/{sid}/intake/sample-columns`` → ``AttributeError: 'Form'
+* ``POST /v2/setup/teach/{sid}/intake/sample-columns`` → ``AttributeError: 'Form'
   object has no attribute 'strip'`` ⇒ **500 cho MỌI lần nạp file mẫu từ Portal**
   (Dạy việc `lib/teachApi.ts::uploadSample` và wizard `WizardEntry.tsx`).
-* ``POST /v2/setup/teams/{sid}/intake/infer-join`` → ``Form("")`` là **truthy** nên
+* ``POST /v2/setup/teach/{sid}/intake/infer-join`` → ``Form("")`` là **truthy** nên
   nhánh ``if left_source or right_source`` luôn chạy ⇒ 422 ``MIXED_SAMPLE_MODES``
   cho cả request chỉ gửi file. Sai mà KHÔNG có traceback (silent-wrong).
 

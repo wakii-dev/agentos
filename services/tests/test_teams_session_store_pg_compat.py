@@ -382,7 +382,7 @@ class TestDraftDetailRouteToleratesForwardKeys:
             assert login.status_code == 200, login.text
             headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
 
-            resp = client.get(f"/teams/{sid}", headers=headers)
+            resp = client.get(f"/teach/{sid}", headers=headers)
             assert resp.status_code == 200, resp.text
             data = resp.json()["data"]
             assert data["session_id"] == sid

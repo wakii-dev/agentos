@@ -12,11 +12,19 @@
 //! | a write into a `read` grant | `grant_miss` |
 //! | a web origin or desktop app outside the allowlist | `allowlist_miss` |
 //! | a write/delete/send effect when `approval.write_effects = "deny"` | `write_denied` |
-//! | a write/delete/send effect when it is `"ask"` | → [`Decision::Ask`] |
+//! | a **write** when it is `"grant"` | → [`Decision::Allow`] |
+//! | any other write/delete/send effect | → [`Decision::Ask`] |
 //!
-//! There is no `Allow` for a write effect without a person: the pack's
-//! `write_effects` has exactly two values, and neither of them is
-//! "auto-approve".
+//! `write_effects = "grant"` is the only way a write proceeds with nobody at
+//! the machine, and it loosens none of the checks above it. By the time that
+//! field is read, **every** write path has already resolved inside a
+//! `read_write` grant — a folder that exists only because a person picked it in
+//! a native dialog and the server then signed it. A path outside the grants
+//! never reaches this line: it was already `grant_miss`. And `grant` authorises
+//! nothing wider than that word: a `delete` or a `send_external` effect still
+//! asks a person, exactly as it does under `"ask"`, and `"deny"` still refuses
+//! every effect. So there is still no value that approves an effect the grants
+//! do not already cover.
 //!
 //! Paths are compared **after** resolution, not as strings: `canonicalize`
 //! resolves `..`, symlinks and macOS firmlinks, so a grant on
@@ -29,6 +37,7 @@ use std::path::{Component, Path, PathBuf};
 
 use sha2::Digest as _;
 
+use crate::contracts::schemas::PolicyPackApprovalWriteEffects as WriteEffects;
 use crate::contracts::{
     EdgeFrameEffect, EdgeJobKind, PolicyPack, PolicyPackGrant, PolicyPackGrantMode,
 };
@@ -192,11 +201,36 @@ pub fn decide(pack: Option<&PolicyPack>, request: &JobRequest) -> Decision {
     if effect == EdgeFrameEffect::Read {
         return Decision::Allow;
     }
-    match pack.approval.write_effects {
-        crate::contracts::schemas::PolicyPackApprovalWriteEffects::Deny => Decision::Deny {
+    decide_effect(request, pack.approval.write_effects, effect)
+}
+
+/// What a non-read effect resolves to under the pack's `write_effects`.
+///
+/// Reached only after every path in the request has been resolved and found
+/// inside a grant of the access it needs, which is what makes the `Grant` arm
+/// safe: it does not decide *where* a job may write, it decides whether the
+/// folders a person already handed over count as the approval for writing
+/// there.
+///
+/// Split out from [`decide`] so the arm that has no route through
+/// [`JobRequest`] today can still be asserted. `JobRequest::effect()` only ever
+/// produces `Read` or `Write`, so `Delete` and `SendExternal` — both already in
+/// the frame contract — cannot be reached from `decide` yet; "grant does not
+/// cover them" has to be provable *before* the day `effect()` learns to produce
+/// them, not after.
+fn decide_effect(request: &JobRequest, policy: WriteEffects, effect: EdgeFrameEffect) -> Decision {
+    match (policy, effect) {
+        // The off switch, whatever the effect is.
+        (WriteEffects::Deny, _) => Decision::Deny {
             reason: WRITE_DENIED,
         },
-        crate::contracts::schemas::PolicyPackApprovalWriteEffects::Ask => Decision::Ask {
+        // Writing into a folder the person granted: nothing is left for a
+        // prompt to add, so a scheduled job runs with nobody at the machine.
+        (WriteEffects::Grant, EdgeFrameEffect::Write) => Decision::Allow,
+        // `grant` says one thing, about writes. Deleting a file or sending data
+        // outward is not that thing, so it keeps asking a person — the same
+        // answer `ask` gives, which is why these two arms share a body.
+        (WriteEffects::Grant | WriteEffects::Ask, _) => Decision::Ask {
             effect,
             summary: summarise(request),
         },
@@ -711,6 +745,10 @@ mod tests {
 
     #[test]
     fn a_write_asks_a_person_and_never_self_approves() {
+        // `ask` keeps exactly the meaning it had: O-2 added a third value, it
+        // did not redefine this one. RED when the `Ask` arm goes — which would
+        // make the native approval window unreachable code, and with it the
+        // only answer available for an effect the grants do not cover.
         let root = temp_dir("asks");
         let pack = pack_with(|p| {
             p["grants"] = serde_json::json!([
@@ -747,6 +785,239 @@ mod tests {
             Decision::Deny {
                 reason: WRITE_DENIED
             }
+        );
+    }
+
+    /// A pack of the shape the server signs for a machine that holds
+    /// `file.write`: one `read_write` grant, `write_effects = "grant"`.
+    ///
+    /// The `approval` object carries all three members
+    /// `services/runtime/devices/policy_pack.py::build_pack` emits, not just
+    /// the one under test — a fixture that is narrower than the real pack is
+    /// how a missing-member bug survives a green suite.
+    fn granting_pack(root: &Path) -> PolicyPack {
+        pack_with(|p| {
+            p["grants"] = serde_json::json!([
+                { "id": "g1", "root": root.to_string_lossy(), "mode": "read_write" }
+            ]);
+            p["approval"] = server_approval("grant");
+        })
+    }
+
+    /// `build_pack`'s `approval` object, member for member.
+    fn server_approval(write_effects: &str) -> serde_json::Value {
+        serde_json::json!({
+            "write_effects": write_effects,
+            "allow_vision_fallback": false,
+            "overlay_timeout_s": 120,
+        })
+    }
+
+    #[test]
+    fn a_write_into_a_granted_folder_runs_when_the_pack_says_grant() {
+        // RED when the `Grant` arm goes: every downloading job degrades at the
+        // write gate again (senior review F-1 / TD-0499), which is what made a
+        // scheduled download impossible — nobody is at the machine at 2am to
+        // answer a prompt about a folder they already picked.
+        let root = temp_dir("grant-allows");
+        let pack = granting_pack(&root);
+        let mut request = JobRequest::new(EdgeJobKind::FileWrite, 0);
+        request.writes.push(root.join("bang-ke.xlsx"));
+        assert_eq!(decide(Some(&pack), &request), Decision::Allow);
+
+        // The same answer for the job this exists for: a browser replay whose
+        // download lands in the granted folder.
+        let mut download = JobRequest::new(EdgeJobKind::ReplayWeb, 1);
+        download.origin = Some("https://hoadondientu.gdt.gov.vn".into());
+        download.writes.push(root.clone());
+        let pack = pack_with(|p| {
+            p["grants"] = serde_json::json!([
+                { "id": "g1", "root": root.to_string_lossy(), "mode": "read_write" }
+            ]);
+            p["approval"] = server_approval("grant");
+            p["allowlist"] =
+                serde_json::json!({ "origins": ["https://hoadondientu.gdt.gov.vn"], "apps": [] });
+        });
+        assert_eq!(decide(Some(&pack), &download), Decision::Allow);
+    }
+
+    #[test]
+    fn grant_authorises_the_granted_folders_and_not_a_path_outside_them() {
+        // RED when `grant` is read before the grant check instead of after it:
+        // the whole safety argument is the ORDER — a write outside every grant
+        // never reaches the `write_effects` arm, so the new value cannot widen
+        // where a job may write, only who has to approve writing there.
+        let root = temp_dir("grant-outside");
+        let pack = granting_pack(&root);
+
+        let mut outside = JobRequest::new(EdgeJobKind::FileWrite, 0);
+        outside
+            .writes
+            .push(std::env::temp_dir().join("cowork-not-granted/out.csv"));
+        assert_eq!(
+            decide(Some(&pack), &outside),
+            Decision::Deny { reason: GRANT_MISS }
+        );
+
+        // A traversal out of the granted root is refused by name, as before.
+        let mut escaping = JobRequest::new(EdgeJobKind::FileWrite, 0);
+        escaping.writes.push(root.join("../escape.csv"));
+        assert_eq!(
+            decide(Some(&pack), &escaping),
+            Decision::Deny { reason: GRANT_MISS }
+        );
+
+        // A read-only grant is still read-only: `grant` says what to do with an
+        // authorised write, not which folders are writable.
+        let read_only = pack_with(|p| {
+            p["grants"] = serde_json::json!([
+                { "id": "g1", "root": root.to_string_lossy(), "mode": "read" }
+            ]);
+            p["approval"] = server_approval("grant");
+        });
+        let mut into_read_only = JobRequest::new(EdgeJobKind::FileWrite, 0);
+        into_read_only.writes.push(root.join("out.csv"));
+        assert_eq!(
+            decide(Some(&read_only), &into_read_only),
+            Decision::Deny { reason: GRANT_MISS }
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_out_of_a_granted_folder_is_still_refused_under_grant() {
+        // RED when resolution stops happening before the grant comparison: a
+        // link planted inside the granted folder would write to whatever it
+        // points at — and under `grant` that write would no longer even stop at
+        // a prompt, so this check is the one carrying the weight.
+        let base = temp_dir("grant-symlink");
+        let root = base.join("granted");
+        let elsewhere = base.join("elsewhere");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        let link = root.join("out");
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
+
+        let pack = granting_pack(&root);
+        let mut request = JobRequest::new(EdgeJobKind::FileWrite, 0);
+        request.writes.push(link.join("stolen.csv"));
+        assert_eq!(
+            decide(Some(&pack), &request),
+            Decision::Deny { reason: GRANT_MISS }
+        );
+    }
+
+    #[test]
+    fn grant_covers_writing_and_nothing_else() {
+        let mut request = JobRequest::new(EdgeJobKind::FileWrite, 0);
+        request.writes.push(PathBuf::from("/tmp/out.csv"));
+        assert_eq!(
+            decide_effect(&request, WriteEffects::Grant, EdgeFrameEffect::Write),
+            Decision::Allow
+        );
+        // RED when the `Grant` arm stops naming `Write`. `effect()` cannot
+        // produce these two today, and the day it does, "a person granted a
+        // folder" must not silently answer "so delete files in it and send them
+        // out of the building".
+        for effect in [EdgeFrameEffect::Delete, EdgeFrameEffect::SendExternal] {
+            assert!(
+                matches!(
+                    decide_effect(&request, WriteEffects::Grant, effect),
+                    Decision::Ask { .. }
+                ),
+                "{effect} under `grant` must still ask a person"
+            );
+            assert!(matches!(
+                decide_effect(&request, WriteEffects::Ask, effect),
+                Decision::Ask { .. }
+            ));
+            assert_eq!(
+                decide_effect(&request, WriteEffects::Deny, effect),
+                Decision::Deny {
+                    reason: WRITE_DENIED
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn a_write_effect_this_host_does_not_know_refuses_the_whole_pack() {
+        // The other half of widening a contract enum, and the half that is easy
+        // to forget: what an OLDER host does with a NEWER pack. `verify_pack`
+        // is shape-first, so a value it cannot parse fails there; the host then
+        // holds no pack, and no pack denies everything. Fail-closed, never
+        // half-applied — which is exactly what the binaries shipped before this
+        // change do when they meet `write_effects: "grant"`. It is also why the
+        // Cowork app has to be updated BEFORE a tenant's packs start saying
+        // `grant`: an old app refuses the pack outright and stops running every
+        // job, not just writes.
+        let mut body = pack_body(1, far_future());
+        body["approval"] = serde_json::json!({ "write_effects": "grant_but_newer" });
+        let outcome = verify_pack(&sign(&body), &signing_key().verifying_key(), now());
+        assert!(
+            matches!(outcome, Err(PolicyError::Shape(_))),
+            "an unknown write_effects must be refused as a shape error, got {outcome:?}"
+        );
+        assert_eq!(
+            decide(None, &JobRequest::new(EdgeJobKind::FileRead, 0)),
+            Decision::Deny {
+                reason: PolicyError::DEGRADE_REASON
+            },
+            "a host that could not read its pack must deny, not loosen"
+        );
+    }
+
+    #[test]
+    fn every_write_effect_the_contract_admits_has_an_answer_here() {
+        // Driven by the contract FILE, like `contracts.rs::tests`, so the two
+        // ways this can drift are both red here instead of at runtime on
+        // somebody's laptop: a value the contract admits that the generated
+        // enum has not learnt (nobody ran `make contracts-gen`), and a value
+        // the enum has learnt that nothing here decides the meaning of.
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../contracts/schemas/policy-pack.schema.json");
+        let raw = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+        let doc: serde_json::Value = serde_json::from_str(&raw).expect("the contract is JSON");
+        let declared = doc["$defs"]["PolicyPackApproval"]["properties"]["write_effects"]["enum"]
+            .as_array()
+            .expect("write_effects is declared as an enum")
+            .iter()
+            .map(|v| v.as_str().expect("an enum of strings").to_string())
+            .collect::<Vec<_>>();
+
+        let mut request = JobRequest::new(EdgeJobKind::FileWrite, 0);
+        request.writes.push(PathBuf::from("/tmp/out.csv"));
+        for value in &declared {
+            let policy: WriteEffects = serde_json::from_value(serde_json::json!(value))
+                .unwrap_or_else(|_| {
+                    panic!("the generated enum does not admit {value:?} — run `make contracts-gen`")
+                });
+            let expected = match value.as_str() {
+                "deny" => Decision::Deny {
+                    reason: WRITE_DENIED,
+                },
+                "grant" => Decision::Allow,
+                "ask" => Decision::Ask {
+                    effect: EdgeFrameEffect::Write,
+                    summary: summarise(&request),
+                },
+                other => panic!(
+                    "the contract grew write_effects={other:?} and nothing in \
+                     decide_effect decides what it means"
+                ),
+            };
+            assert_eq!(
+                decide_effect(&request, policy, EdgeFrameEffect::Write),
+                expected,
+                "write_effects={value:?}"
+            );
+        }
+        assert_eq!(
+            declared.len(),
+            3,
+            "a new write_effects value needs an arm in decide_effect and a line here"
         );
     }
 

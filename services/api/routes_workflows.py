@@ -11,7 +11,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from services.runtime.session_preflight import derive_required_sessions
 from services.runtime.ai.spec_workflow import derive_run_inputs_from_definition
@@ -30,9 +30,10 @@ from services.runtime.text_utils import slugify_vi
 
 from ._dataset_read_access import assert_workflow_definition_mutable, stamp_raw_dataset_grant
 from ._lifecycle_permissions import has_lifecycle_permission, require_lifecycle_permission
+from ._workflow_owner import WORKFLOW_SURFACE, assign_workflow_owner
 from ._workflows_lifecycle_state import needs_approver
 from .auth import Principal, tenant_of
-from .errors import canonical_errors
+from .errors import canonical_errors, workflow_problem
 logger = logging.getLogger("agentos.api.routes_workflows")
 router = APIRouter(prefix="/workflows", tags=["workflows"])
 def _get_store():
@@ -55,6 +56,8 @@ class WorkflowUpdateBody(BaseModel):
     name: str | None = None
     description: str | None = None
     definition: dict | None = None
+    # O-3 (``_workflow_owner``): the owner verb this surface lacked; "" ⇒ 422 at the edge.
+    worker_id: str | None = Field(None, min_length=1, max_length=64)
 # ── Endpoints ────────────────────────────────────────────────────────────────
 
 @router.get("")
@@ -422,9 +425,8 @@ async def create_workflow(
 
 
 @router.put("/{wf_id}")
-async def update_workflow(wf_id: str, body: WorkflowUpdateBody,
-                          p: Principal = Depends(
-                              require_lifecycle_permission("workflow.edit"))) -> dict:
+async def update_workflow(wf_id: str, body: WorkflowUpdateBody, p: Principal = Depends(
+        require_lifecycle_permission("workflow.edit"))) -> dict:
     store = _get_store()
     # IR-L7: PUT was permission-gated + tenant-scoped but NOT owner-scoped, so a
     # colleague could rename someone else's process. ``load_for_write`` is the same
@@ -433,12 +435,14 @@ async def update_workflow(wf_id: str, body: WorkflowUpdateBody,
     try:
         load_for_write(store, tenant_of(p), wf_id, actor_sub=p.username, is_admin=p.is_admin)
     except (WorkflowNotFound, PermissionError) as exc:
-        from .errors import workflow_problem
         mine = not isinstance(exc, WorkflowNotFound)
         raise workflow_problem(
             "PERMISSION_DENIED" if mine else "WORKFLOW_NOT_FOUND",
             detail=str(exc) if mine else f"Không tìm thấy quy trình {wf_id}",
             scope="workflow", resource_id=wf_id) from None
+    # O-3: the ONE owner verb (``_workflow_owner``, shared with /teach/*/activate).
+    if body.worker_id is not None:
+        assign_workflow_owner(wf_id, body.worker_id, p, tenant_of(p), surface=WORKFLOW_SURFACE)
     sets, params = [], []
     if body.name is not None:
         sets.append("name=%s")
@@ -449,16 +453,12 @@ async def update_workflow(wf_id: str, body: WorkflowUpdateBody,
     if body.definition is not None:
         sets.append("definition_json=%s")
         params.append(store._json(stamp_raw_dataset_grant(p, body.definition)))
-    if not sets:
-        from .errors import workflow_problem
+    if not sets and body.worker_id is None:
         raise workflow_problem(
-            "VALIDATION_ERROR",
-            detail="Không có trường nào để cập nhật",
-            detail_en="No fields to update",
+            "VALIDATION_ERROR", detail="Không có trường nào để cập nhật",
+            detail_en="No fields to update", scope="workflow",
             resolution="Cung cấp ít nhất một trường để cập nhật.",
-            resolution_en="Provide at least one field to update.",
-            scope="workflow",
-        )
+            resolution_en="Provide at least one field to update.")
     now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
     sets.append("updated_at=%s")
     params.append(now)

@@ -1,4 +1,4 @@
-"""Team directive lifecycle — /teams/{session_id}/directive[/approve|/undo].
+"""Team directive lifecycle — /teach/{session_id}/directive[/approve|/undo].
 
 Split out of routes_teams.py (code-health 400-LOC guardrail). The directive
 parse → preview → approve(with graph validation)/undo flow. Shared session/SSE/
@@ -31,7 +31,7 @@ from ._teams_helpers import (
 
 logger = logging.getLogger("agentos.api.routes_teams")
 
-router = APIRouter(prefix="/teams", tags=["teams"])
+router = APIRouter(prefix="/teach", tags=["teach"])
 
 from .routes_teams_graph_operations import router as graph_operations_router  # noqa: E402
 

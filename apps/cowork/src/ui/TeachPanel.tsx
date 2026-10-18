@@ -2,8 +2,8 @@
  * "Dạy việc" from Cowork (TB O-1) — the same conversation the portal uses.
  *
  * No second teaching path: the session is created with
- * `POST /teams/from-requirement`, every turn streams back from
- * `POST /teams/{id}/chat`, files are attached with `POST /uploads`, and
+ * `POST /teach/from-requirement`, every turn streams back from
+ * `POST /teach/{id}/chat`, files are attached with `POST /uploads`, and
  * activation goes to `POST /teach/{id}/activate` — the route that makes the
  * owning digital worker mandatory (ADR-0058), which is why the owner picker is
  * part of the form rather than an afterthought.

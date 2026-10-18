@@ -46,6 +46,22 @@ pub const EXTENSION_MISSING: &str = "extension_missing";
 /// `degrade_reason` when a person was asked and did not answer in time.
 pub const APPROVAL_TIMEOUT: &str = "approval_timeout";
 
+/// `error` when the app was killed while it was holding this job.
+///
+/// A **failure**, not a degrade. `degraded` means a person can clear the cause
+/// and `POST /devices/jobs/{job_id}/retry` will put the job back in the outbox —
+/// the server enumerates exactly which causes qualify
+/// (`devices/jobs.py::RESOLVABLE_DEGRADE_REASONS`: a login, a folder grant, a
+/// replacement laptop, an approval that lapsed). A restart is not one of them,
+/// so reporting `degraded("host_restarted")` would park the run in a state
+/// nobody is able to resolve. `failed` ends it with a reason within seconds of
+/// the app reopening instead of at `timeout_at`, and the person re-runs it.
+pub const HOST_RESTARTED: &str = "host_restarted";
+
+/// `error` when this host could not write the job down, and therefore never
+/// promised to keep it (see [`crate::journal`]).
+pub const JOURNAL_UNWRITABLE: &str = "journal_unwritable";
+
 /// Payload keys the server fills in. One module-level list, so the boundary is
 /// reviewable in one place (handoff assumption A-4).
 pub mod payload {
@@ -297,6 +313,27 @@ pub fn report(
         reported.started_at = Some(chrono::Utc::now());
     }
     reported
+}
+
+/// The terminal report for a job this host will not carry to an outcome.
+///
+/// One builder for the two cases that are not an attempt at all — the previous
+/// process died while holding the job ([`HOST_RESTARTED`]), or this one could
+/// not write it down and so never promised to keep it ([`JOURNAL_UNWRITABLE`]) —
+/// so the text the server stores and a person reads has exactly one spelling.
+///
+/// `policy_version` and `decision_hash` are `None` on purpose: no decision was
+/// taken, and inventing evidence for a job that never ran would be worse than
+/// having none. `error` is always set, which is what the server requires of a
+/// `failed` report (`devices/jobs.py::report`).
+pub fn aborted(job: &EdgeJob, reason: &str) -> EdgeJob {
+    report(
+        job,
+        EdgeJobStatus::Failed,
+        Outcome::failed(reason),
+        None,
+        None,
+    )
 }
 
 /// What a finished attempt produced.
@@ -1017,6 +1054,36 @@ mod tests {
                 upload_target(&job("file_read", serde_json::json!({ "upload": node }))).unwrap();
             assert_eq!(target.content_type, DEFAULT_CONTENT_TYPE);
         }
+    }
+
+    #[test]
+    fn a_job_the_host_cannot_finish_is_failed_with_a_reason_rather_than_parked() {
+        // The choice `aborted` encodes. `degraded` + a reason means "a person can
+        // clear this and press retry", and the server only requeues the reasons
+        // it lists (`RESOLVABLE_DEGRADE_REASONS`). A restart is not one of them,
+        // so parking a restarted job as `degraded` would leave a run waiting for
+        // somebody who has no button to press. RED when this becomes a degrade.
+        for reason in [HOST_RESTARTED, JOURNAL_UNWRITABLE] {
+            let reported = aborted(&job("replay_web", serde_json::json!({})), reason);
+            assert_eq!(reported.status, EdgeJobStatus::Failed, "{reason}");
+            assert_eq!(reported.error.as_deref(), Some(reason));
+            assert!(
+                reported.degrade_reason.is_none(),
+                "a job nobody can resume must not look resumable: {reason}"
+            );
+            // The server refuses a `failed` report with no error, so this must
+            // always carry one.
+            assert!(reported.error.is_some_and(|error| !error.is_empty()));
+            assert!(reported.finished_at.is_some(), "it is terminal");
+            // No decision is claimed for a job that never ran.
+            assert!(reported.policy_version.is_none());
+            assert!(reported.decision_hash.is_none());
+            // Identity is carried unchanged: the server matches on it.
+            assert_eq!(reported.run_id.as_str(), "run_2026w42_0137");
+            assert_eq!(reported.step_id.as_str(), "download-bang-ke");
+        }
+        // And the two reasons stay distinguishable in a support bundle.
+        assert_ne!(HOST_RESTARTED, JOURNAL_UNWRITABLE);
     }
 
     #[test]

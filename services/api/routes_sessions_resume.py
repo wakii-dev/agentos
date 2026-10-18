@@ -32,17 +32,15 @@ async def resume_shifts_awaiting_login(
     in must never resume a run that needs this person's session.
 
     ``actor`` MUST be the AUTHENTICATED caller, not the session row's ``actor``. The
-    two differ because ``POST /sessions/{id}/capture`` is gated on ``sessions.manage``
-    + tenant but NOT on ownership — unlike its sibling ``routes_sessions_bindings``,
-    which checks ``meta["actor"] != p.username`` — so a colleague can capture onto a
-    row they do not own. Keyed on the row's owner, THEIR capture would clear the
-    owner's login waits and restart the owner's parked shifts, which would then read
-    a session carrying the other person's cookies: exactly the cross-person credential
-    use O-5 exists to prevent. Keyed on the caller, the worst case is a wait cleared
-    while the session still belongs to someone else — the next fetch is refused by the
-    vault and the shift simply parks again, which is resolvable.
-    (The missing ownership gate on capture itself predates this slice and is ledgered
-    separately; this function is correct either way.)
+    two still differ after the O-4 ownership gate, because ``POST /sessions/{id}/capture``
+    is owner-OR-**admin**: an admin may capture onto a row they do not own (before O-4 ANY
+    tenant peer with ``sessions.manage`` could, which is the hole that gate closed). Keyed
+    on the row's owner, an admin's capture would clear the owner's login waits and restart
+    the owner's parked shifts, which would then read a session carrying somebody else's
+    cookies: exactly the cross-person credential use O-5 exists to prevent. Keyed on the
+    caller, the worst case is a wait cleared while the session still belongs to someone
+    else — the next fetch is refused by the vault and the shift simply parks again, which
+    is resolvable.
 
     Transport reuses the EXISTING ``approve`` signal channel via
     ``app._signal_workflow_approve`` (SignalWithStart: delivers to the running

@@ -1,9 +1,9 @@
 """Route tests for the API fetch source (spec docs/specs/teams-new-api-fetch-source.html).
 
 Covers the two HTTP surfaces (mirroring services/tests/test_routes_intake.py fixtures):
-  * PATCH /teams/{sid}/skills/{aid}/operations/{op}/fetch-source — persists the
+  * PATCH /teach/{sid}/skills/{aid}/operations/{op}/fetch-source — persists the
     non-secret api request/auth CONFIG on the op (folded into the source PATCH).
-  * POST  /teams/{sid}/skills/{aid}/operations/{op}/fetch-secret — stores the secret
+  * POST  /teach/{sid}/skills/{aid}/operations/{op}/fetch-secret — stores the secret
     in the vault, returns a secret_ref, NEVER echoes the secret; the persisted spec's op
     auth carries the secret_ref (not the raw secret).
 
@@ -86,7 +86,7 @@ def _api_fetch_spec(*, source="api", auth=None) -> dict:
 
 def _new_session(client: TestClient, headers: dict) -> str:
     resp = client.post(
-        "/teams/from-requirement",
+        "/teach/from-requirement",
         data={"description": "Đối soát API ERP.", "name": "Đội API test"},
         headers=headers,
     )
@@ -121,7 +121,7 @@ class TestFetchSourceConfig:
     def test_patch_persists_api_config_on_op(self, client, auth_headers):
         session_id = _seeded_session(client, auth_headers)
         resp = client.patch(
-            f"/teams/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-source",
+            f"/teach/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-source",
             json={"source": "api", "config": {
                 "url": "https://api.frankfurter.app/latest",
                 "method": "GET",
@@ -143,7 +143,7 @@ class TestFetchSourceConfig:
     def test_patch_switch_to_upload_drops_api_fields(self, client, auth_headers):
         session_id = _seeded_session(client, auth_headers)
         resp = client.patch(
-            f"/teams/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-source",
+            f"/teach/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-source",
             json={"source": "upload"},
             headers=auth_headers,
         )
@@ -155,7 +155,7 @@ class TestFetchSourceConfig:
     def test_patch_invalid_source_422(self, client, auth_headers):
         session_id = _seeded_session(client, auth_headers)
         resp = client.patch(
-            f"/teams/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-source",
+            f"/teach/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-source",
             json={"source": "totally_invalid"},
             headers=auth_headers,
         )
@@ -164,7 +164,7 @@ class TestFetchSourceConfig:
     def test_patch_unknown_op_404(self, client, auth_headers):
         session_id = _seeded_session(client, auth_headers)
         resp = client.patch(
-            f"/teams/{session_id}/skills/{SKILL_ID}/operations/op_nope/fetch-source",
+            f"/teach/{session_id}/skills/{SKILL_ID}/operations/op_nope/fetch-source",
             json={"source": "api", "config": {"url": "https://api.test"}},
             headers=auth_headers,
         )
@@ -179,7 +179,7 @@ class TestFetchSourceConfig:
 
     def test_patch_no_auth_401(self, client):
         resp = client.patch(
-            f"/teams/whatever/skills/{SKILL_ID}/operations/{OP_ID}/fetch-source",
+            f"/teach/whatever/skills/{SKILL_ID}/operations/{OP_ID}/fetch-source",
             json={"source": "api"},
         )
         assert resp.status_code in (401, 403), resp.text
@@ -192,7 +192,7 @@ class TestFetchSecret:
     def test_post_returns_secret_ref_never_echoes_secret(self, client, auth_headers):
         session_id = _seeded_session(client, auth_headers, auth={"type": "bearer"})
         resp = client.post(
-            f"/teams/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-secret",
+            f"/teach/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-secret",
             json={"kind": "token", "secret": "S3CRET"},
             headers=auth_headers,
         )
@@ -207,7 +207,7 @@ class TestFetchSecret:
     def test_persisted_spec_carries_secret_ref_not_raw_secret(self, client, auth_headers):
         session_id = _seeded_session(client, auth_headers, auth={"type": "bearer"})
         resp = client.post(
-            f"/teams/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-secret",
+            f"/teach/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-secret",
             json={"kind": "token", "secret": "S3CRET"},
             headers=auth_headers,
         )
@@ -231,7 +231,7 @@ class TestFetchSecret:
         # per-instance so we assert the key convention, not a cross-instance read.)
         session_id = _seeded_session(client, auth_headers, auth={"type": "bearer"})
         resp = client.post(
-            f"/teams/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-secret",
+            f"/teach/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-secret",
             json={"kind": "token", "secret": "VAULTED"},
             headers=auth_headers,
         )
@@ -244,7 +244,7 @@ class TestFetchSecret:
     def test_empty_secret_rejected_422(self, client, auth_headers):
         session_id = _seeded_session(client, auth_headers, auth={"type": "bearer"})
         resp = client.post(
-            f"/teams/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-secret",
+            f"/teach/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-secret",
             json={"kind": "token", "secret": "   "},
             headers=auth_headers,
         )
@@ -253,7 +253,7 @@ class TestFetchSecret:
     def test_unknown_kind_rejected_422(self, client, auth_headers):
         session_id = _seeded_session(client, auth_headers, auth={"type": "bearer"})
         resp = client.post(
-            f"/teams/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-secret",
+            f"/teach/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-secret",
             json={"kind": "not_a_kind", "secret": "x"},
             headers=auth_headers,
         )
@@ -263,7 +263,7 @@ class TestFetchSecret:
         # The op must be source=api — an upload op cannot carry an api credential.
         session_id = _seeded_session(client, auth_headers, source="upload")
         resp = client.post(
-            f"/teams/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-secret",
+            f"/teach/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-secret",
             json={"kind": "token", "secret": "x"},
             headers=auth_headers,
         )
@@ -272,7 +272,7 @@ class TestFetchSecret:
     def test_unknown_skill_404(self, client, auth_headers):
         session_id = _seeded_session(client, auth_headers, auth={"type": "bearer"})
         resp = client.post(
-            f"/teams/{session_id}/skills/no_such_skill/operations/{OP_ID}/fetch-secret",
+            f"/teach/{session_id}/skills/no_such_skill/operations/{OP_ID}/fetch-secret",
             json={"kind": "token", "secret": "x"},
             headers=auth_headers,
         )
@@ -280,7 +280,7 @@ class TestFetchSecret:
 
     def test_no_auth_401(self, client):
         resp = client.post(
-            f"/teams/whatever/skills/{SKILL_ID}/operations/{OP_ID}/fetch-secret",
+            f"/teach/whatever/skills/{SKILL_ID}/operations/{OP_ID}/fetch-secret",
             json={"kind": "token", "secret": "x"},
         )
         assert resp.status_code in (401, 403), resp.text
@@ -291,7 +291,7 @@ class TestFetchSecret:
 
 class TestLiveCapabilitiesEndpoint:
     def test_lists_capabilities_with_public_shape(self, client, auth_headers):
-        resp = client.get("/teams/fetch/live-capabilities", headers=auth_headers)
+        resp = client.get("/teach/fetch/live-capabilities", headers=auth_headers)
         assert resp.status_code == 200, resp.text
         caps = resp.json()["data"]["capabilities"]
         assert isinstance(caps, list) and caps
@@ -311,13 +311,13 @@ class TestLiveCapabilitiesEndpoint:
         assert cqt is not None and cqt["needs_session"] is True
 
     def test_requires_auth(self, client):
-        resp = client.get("/teams/fetch/live-capabilities")
+        resp = client.get("/teach/fetch/live-capabilities")
         assert resp.status_code in (401, 403), resp.text
 
 
 class TestReportFormatsEndpoint:
     def test_lists_registry_derived_public_shape(self, client, auth_headers):
-        resp = client.get("/teams/report/formats", headers=auth_headers)
+        resp = client.get("/teach/report/formats", headers=auth_headers)
         assert resp.status_code == 200, resp.text
         formats = resp.json()["data"]["formats"]
         assert {item["id"] for item in formats} >= {"text", "pdf", "md", "txt", "xlsx", "docx", "csv", "attachment"}
@@ -332,7 +332,7 @@ class TestReportFormatsEndpoint:
         assert attachment["extension_locked"] is True
 
     def test_requires_auth(self, client):
-        resp = client.get("/teams/report/formats")
+        resp = client.get("/teach/report/formats")
         assert resp.status_code in (401, 403), resp.text
 
 
@@ -343,7 +343,7 @@ class TestFetchSourceOpenedConfig:
     def test_switch_to_live_with_capability_config_persists(self, client, auth_headers):
         session_id = _seeded_session(client, auth_headers)  # seeded api op
         resp = client.patch(
-            f"/teams/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-source",
+            f"/teach/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-source",
             json={"source": "live", "config": {
                 "access_method": "fetch_competitor_prices",
                 "params": {"targets": [{"sku": "S1", "url": "https://tiki.vn/s1"}]},
@@ -360,7 +360,7 @@ class TestFetchSourceOpenedConfig:
     def test_switch_to_live_bad_capability_422(self, client, auth_headers):
         session_id = _seeded_session(client, auth_headers)
         resp = client.patch(
-            f"/teams/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-source",
+            f"/teach/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-source",
             json={"source": "live", "config": {"access_method": "no_such_cap"}},
             headers=auth_headers,
         )
@@ -370,7 +370,7 @@ class TestFetchSourceOpenedConfig:
     def test_switch_to_upload_with_name_config_persists(self, client, auth_headers):
         session_id = _seeded_session(client, auth_headers)
         resp = client.patch(
-            f"/teams/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-source",
+            f"/teach/{session_id}/skills/{SKILL_ID}/operations/{OP_ID}/fetch-source",
             json={"source": "upload", "config": {"name": "cqt", "expected": ["a", "b"]}},
             headers=auth_headers,
         )

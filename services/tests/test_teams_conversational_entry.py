@@ -8,7 +8,7 @@ entry-mode fork (teams-new-ai-native-redesign Nấc 3), which is REMOVED:
     ``ask_user`` SSE event {question, options?, turn_id}) THEN drive
     submit_refined_analysis + build_team, emitting ``draft_updated`` so the canvas
     shows the proposed team live.
-  * R-13: POST /teams/{sid}/telemetry records an audit row + increments the
+  * R-13: POST /teach/{sid}/telemetry records an audit row + increments the
     teams_phase_transitions_total counter (+ time-to-value histogram), tagged by the
     step-1 ``input_type`` (text/upload/both) — NOT the retired entry_mode.
 
@@ -422,25 +422,25 @@ class TestCreateFormHasNoEntryMode:
         carries no entry_mode. The unified flow has no door to persist."""
         monkeypatch.setenv("LLM_MOCK", "1")
         resp = client.post(
-            "/teams/from-requirement",
+            "/teach/from-requirement",
             data={"description": "Đối soát ví điện tử", "name": "Đội form",
                   "entry_mode": "conversational"},  # legacy field — must be ignored
             headers=auth_headers,
         )
         assert resp.status_code == 200, resp.text
         sid = resp.json()["data"]["session_id"]
-        data = client.get(f"/teams/{sid}", headers=auth_headers).json()["data"]
+        data = client.get(f"/teach/{sid}", headers=auth_headers).json()["data"]
         assert "entry_mode" not in data
 
     def test_patch_drops_legacy_entry_mode_field(self, client, auth_headers, session_id):
         """The draft PATCH body no longer declares entry_mode; a legacy client key is
         ignored (never persisted) and the session never gains an entry_mode field —
         the fork is gone, not merely hidden."""
-        resp = client.patch(f"/teams/{session_id}",
+        resp = client.patch(f"/teach/{session_id}",
                             json={"entry_mode": "wizard", "name": "Đổi tên"},
                             headers=auth_headers)
         assert resp.status_code == 200, resp.text
-        data = client.get(f"/teams/{session_id}", headers=auth_headers).json()["data"]
+        data = client.get(f"/teach/{session_id}", headers=auth_headers).json()["data"]
         assert data["name"] == "Đổi tên"  # the recognised field applied …
         assert "entry_mode" not in data   # … the legacy field never persisted
 
@@ -463,7 +463,7 @@ class TestTelemetryEndpoint:
         monkeypatch.setattr(rtc_mod, "_record_audit", _spy)
 
         resp = client.post(
-            f"/teams/{session_id}/telemetry",
+            f"/teach/{session_id}/telemetry",
             json={"input_type": "both", "phase": "propose",
                   "event": "complete", "elapsed_seconds": 12.5},
             headers=auth_headers,
@@ -488,7 +488,7 @@ class TestTelemetryEndpoint:
             input_type="upload", phase="activate", event="complete")
         before = sample._sum.get()
         resp = client.post(
-            f"/teams/{session_id}/telemetry",
+            f"/teach/{session_id}/telemetry",
             json={"input_type": "upload", "phase": "activate",
                   "event": "complete", "elapsed_seconds": 42.0},
             headers=auth_headers,
@@ -498,7 +498,7 @@ class TestTelemetryEndpoint:
 
     def test_invalid_input_type_rejected(self, client, auth_headers, session_id):
         resp = client.post(
-            f"/teams/{session_id}/telemetry",
+            f"/teach/{session_id}/telemetry",
             json={"input_type": "telepathy", "phase": "propose", "event": "enter"},
             headers=auth_headers,
         )
@@ -507,7 +507,7 @@ class TestTelemetryEndpoint:
 
     def test_invalid_event_rejected(self, client, auth_headers, session_id):
         resp = client.post(
-            f"/teams/{session_id}/telemetry",
+            f"/teach/{session_id}/telemetry",
             json={"input_type": "text", "phase": "propose", "event": "boom"},
             headers=auth_headers,
         )
@@ -516,7 +516,7 @@ class TestTelemetryEndpoint:
 
     def test_invalid_phase_rejected(self, client, auth_headers, session_id):
         resp = client.post(
-            f"/teams/{session_id}/telemetry",
+            f"/teach/{session_id}/telemetry",
             json={"input_type": "text", "phase": "nope", "event": "enter"},
             headers=auth_headers,
         )
@@ -525,14 +525,14 @@ class TestTelemetryEndpoint:
 
     def test_requires_auth(self, client, session_id):
         resp = client.post(
-            f"/teams/{session_id}/telemetry",
+            f"/teach/{session_id}/telemetry",
             json={"input_type": "text", "phase": "recruit", "event": "enter"},
         )
         assert resp.status_code in (401, 403)
 
     def test_cross_tenant_denied(self, client, auth_headers_other_tenant, session_id):
         resp = client.post(
-            f"/teams/{session_id}/telemetry",
+            f"/teach/{session_id}/telemetry",
             json={"input_type": "text", "phase": "recruit", "event": "enter"},
             headers=auth_headers_other_tenant,
         )
@@ -540,7 +540,7 @@ class TestTelemetryEndpoint:
 
     def test_unknown_session_404(self, client, auth_headers):
         resp = client.post(
-            "/teams/ts_missing/telemetry",
+            "/teach/ts_missing/telemetry",
             json={"input_type": "text", "phase": "recruit", "event": "enter"},
             headers=auth_headers,
         )
@@ -549,7 +549,7 @@ class TestTelemetryEndpoint:
     def test_metrics_endpoint_exposes_counter(self, client, auth_headers, session_id):
         """The funnel counter rides the existing shared /metrics registry."""
         client.post(
-            f"/teams/{session_id}/telemetry",
+            f"/teach/{session_id}/telemetry",
             json={"input_type": "text", "phase": "recruit", "event": "enter"},
             headers=auth_headers,
         )

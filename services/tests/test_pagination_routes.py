@@ -1,8 +1,8 @@
 """Server-side pagination for the Phase-1 list endpoints
-(GET /runs, GET /workflows, GET /teams, GET /audit).
+(GET /runs, GET /workflows, GET /teach, GET /audit).
 
 Each endpoint returns the shared envelope ``{items, page, page_size, total}``
-(GET /teams nests it under ``{ok, data, page, page_size, total}``). These
+(GET /teach nests it under ``{ok, data, page, page_size, total}``). These
 tests assert: the envelope shape, exact post-filter ``total``, the page-2 slice
 (no overlap with page 1), tenant scoping (a second tenant excluded from BOTH
 items AND total), the ``page_size`` clamp (0 → 422 via ge=1; >200 → 422 via
@@ -184,12 +184,12 @@ class TestWorkflowsPagination:
         assert c.get("/workflows", params={"page_size": 201}).status_code == 422
 
 
-# ── GET /teams ────────────────────────────────────────────────────────────
+# ── GET /teach ────────────────────────────────────────────────────────────
 
 
 class TestTeamsPagination:
     def test_nested_envelope_slice_and_tenant_scope(self, app_mod):
-        """GET /teams keeps the {ok,...} wrapper but NESTS the paginated fields:
+        """GET /teach keeps the {ok,...} wrapper but NESTS the paginated fields:
         {ok:true, data:[...], page, page_size, total}. Drafts are per-owner within
         a tenant, so another user's drafts are excluded from BOTH data AND total."""
         from services.api import teams_session_store as tss
@@ -201,8 +201,8 @@ class TestTeamsPagination:
         for i in range(4):
             store.create_session("fptshop", owner="someone.else", name=f"theirs {i}")
         c = _client_for(app_mod, "finance.lead")
-        b1 = c.get("/teams", params={"page": 1, "page_size": 4}).json()
-        b2 = c.get("/teams", params={"page": 2, "page_size": 4}).json()
+        b1 = c.get("/teach", params={"page": 1, "page_size": 4}).json()
+        b2 = c.get("/teach", params={"page": 2, "page_size": 4}).json()
         assert b1["ok"] is True
         assert set(b1) >= {"ok", "data", "page", "page_size", "total"}
         assert b1["total"] == 6 and b2["total"] == 6  # other owner's 4 excluded
@@ -216,6 +216,6 @@ class TestTeamsPagination:
         from services.api import teams_session_store as tss
         tss.reset_store()
         c = _client_for(app_mod, "finance.lead")
-        assert c.get("/teams", params={"page_size": 0}).status_code == 422
-        assert c.get("/teams", params={"page_size": 201}).status_code == 422
+        assert c.get("/teach", params={"page_size": 0}).status_code == 422
+        assert c.get("/teach", params={"page_size": 201}).status_code == 422
         tss.reset_store()

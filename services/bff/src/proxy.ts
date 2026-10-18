@@ -29,6 +29,7 @@ import { Readable } from 'node:stream';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import {
+  authFailureError,
   authFailureStatus,
   isAuthFailure,
   resolveAuth,
@@ -50,6 +51,11 @@ import { isSafeMethod, verifyCsrf } from './csrf.js';
  * `/auth/login` phát `access_token`; phiên web phải đi qua `/auth/login` của
  * **BFF** (`authRoutes.ts`), nơi token được giữ lại ở server.
  *
+ * `/auth/refresh` cũng phát `access_token` + `refresh_token` (TD-0436): nó là
+ * đường **server-to-server** mà `refresh.ts` gọi bằng refresh token nằm trong
+ * bản ghi phiên. Để nó proxy được nghĩa là có một response mang token tới được
+ * trình duyệt — đúng cái bất biến 1 của ADR-0068 cấm.
+ *
  * `/metrics` là endpoint Prometheus **không auth** của core, dành cho scraper
  * nội cụm; ingress vì thế trả **403** cho `/api/metrics` (xem README §Bảo mật).
  * Không có dòng này thì `/bff/api/metrics` đi vòng qua đúng chính sách đó và
@@ -58,7 +64,11 @@ import { isSafeMethod, verifyCsrf } from './csrf.js';
  * Khớp chính xác nên `/metrics/value/*` — API nghiệp vụ có RBAC thật
  * (`services/api/routes_metrics.py`) — **vẫn** đi qua proxy bình thường.
  */
-export const DENIED_CORE_PATHS: ReadonlySet<string> = new Set(['/auth/login', '/metrics']);
+export const DENIED_CORE_PATHS: ReadonlySet<string> = new Set([
+  '/auth/login',
+  '/auth/refresh',
+  '/metrics',
+]);
 
 /** Header hop-by-hop + header do BFF tự quyết — không chuyển tiếp từ client. */
 const STRIPPED_REQUEST_HEADERS: ReadonlySet<string> = new Set([
@@ -100,10 +110,35 @@ export function coreTargetPath(rawUrl: string): string {
   return path.startsWith('/') ? path : `/${path}`;
 }
 
-/** Path (không query, không `/` cuối) để so với denylist. */
-export function normalizedCorePath(pathWithQuery: string): string {
+/**
+ * Path (không query, không `/` cuối) để so với denylist — **đã giải mã**.
+ *
+ * Phải giải mã vì **core giải mã**: uvicorn đặt
+ * `scope["path"] = unquote(raw_path)` (`uvicorn/protocols/http/h11_impl.py:205`,
+ * `httptools_impl.py:260`) nên `%2F` thành `/` TRƯỚC khi Starlette khớp route —
+ * `/auth%2Flogin` tới core đúng bằng `/auth/login`. So trên chuỗi chưa giải mã
+ * là để ngỏ một đường lách: `/bff/api/auth%2Flogin` không khớp denylist, đi qua
+ * proxy, và trả `access_token` + `refresh_token` về **trình duyệt** — đúng cái
+ * bất biến 1 của ADR-0068 cấm; `/bff/api/%6Detrics` thì trả toàn bộ kết xuất
+ * Prometheus (gồm series mang nhãn `tenant` của tenant khác) cho bất kỳ phiên
+ * web nào. Hai phía của một hợp đồng phải đọc path theo CÙNG một cách.
+ *
+ * `null` = không giải mã được ⇒ call-site chặn (fail-closed). Fastify đã trả
+ * 400 `FST_ERR_BAD_URL` cho những path như vậy trước khi tới handler, nhưng một
+ * bất biến bảo mật không nên dựa vào chi tiết nội bộ của router.
+ *
+ * Path **chuyển tiếp** vẫn là chuỗi nguyên văn của client: chỉ phép SO SÁNH đổi,
+ * nên không có id nào bị viết lại trên đường ra core.
+ */
+export function normalizedCorePath(pathWithQuery: string): string | null {
   const [pathOnly = ''] = pathWithQuery.split('?');
-  const collapsed = pathOnly.replace(/\/{2,}/g, '/').replace(/\/+$/, '');
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathOnly);
+  } catch {
+    return null;
+  }
+  const collapsed = decoded.replace(/\/{2,}/g, '/').replace(/\/+$/, '');
   return collapsed === '' ? '/' : collapsed.toLowerCase();
 }
 
@@ -150,7 +185,10 @@ async function authorizeProxy(
   if (isAuthFailure(auth)) {
     deps.metrics.authRejectionsTotal.inc({ reason: auth.reason });
     const status = authFailureStatus(auth.reason);
-    await reply.code(status).send({ error: status === 503 ? 'session_store_unavailable' : 'unauthorized' });
+    // Mã lỗi theo bảng tra dùng chung: một 401 "phiên hết hạn" phải phân biệt
+    // được với một 401 "chưa đăng nhập" (TD-0436), và 503 của ta không được
+    // trông như "đăng nhập lại đi".
+    await reply.code(status).send({ error: authFailureError(auth.reason) });
     return null;
   }
   // CSRF chỉ áp cho credential kiểu cookie (ambient). Bearer của native không
@@ -178,7 +216,10 @@ export function registerProxyRoutes(app: FastifyInstance, deps: ProxyDeps): void
 
     scope.all('/api/*', async (request, reply) => {
       const pathWithQuery = coreTargetPath(request.url);
-      if (DENIED_CORE_PATHS.has(normalizedCorePath(pathWithQuery))) {
+      const normalized = normalizedCorePath(pathWithQuery);
+      // `null` (không chuẩn hoá được) cũng chặn: một path cổng này không đọc
+      // được là một path nó không chuyển tiếp.
+      if (normalized === null || DENIED_CORE_PATHS.has(normalized)) {
         deps.metrics.authRejectionsTotal.inc({ reason: 'core_path_denied' });
         return reply.code(404).send({
           error: 'not_found',

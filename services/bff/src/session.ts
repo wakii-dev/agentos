@@ -33,6 +33,31 @@ export interface SessionUser {
   readonly groups?: readonly string[];
 }
 
+/**
+ * `unknown` của core → `SessionUser`. **Một** mapper cho mọi đường (đăng nhập
+ * mật khẩu, callback OIDC, làm mới token): lọc tường minh từng field thay vì
+ * spread cả payload của core vào phiên — payload đó có thể mang field mà ta
+ * không muốn giữ, và một ngày nào đó là field ta không muốn trả về FE.
+ *
+ * `null` khi không có `username` dùng được ⇒ caller tự quyết (từ chối đăng
+ * nhập, hoặc giữ hồ sơ cũ khi làm mới token).
+ */
+export function sessionUserFrom(raw: unknown): SessionUser | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const source = raw as Record<string, unknown>;
+  const username = source.username;
+  if (typeof username !== 'string' || username === '') return null;
+  const stringList = (value: unknown): readonly string[] | undefined =>
+    Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : undefined;
+  return {
+    username,
+    email: typeof source.email === 'string' ? source.email : null,
+    name: typeof source.name === 'string' ? source.name : null,
+    roles: stringList(source.roles),
+    groups: stringList(source.groups),
+  };
+}
+
 export interface BffSession {
   /** Id opaque; cũng là khoá trong store. */
   readonly sid: string;

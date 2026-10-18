@@ -460,7 +460,7 @@ def test_mode_b_trial_is_refused_before_the_runner_dispatches(gate_app, seed,
     mp.setattr(trial_mod, "_record_audit", lambda *a, **k: None)
     mp.setattr(trial_runner, "run_real_trial", runner)
 
-    r = client.post("/teams/team_gate_trial/trial", json={"mode": "real"},
+    r = client.post("/teach/team_gate_trial/trial", json={"mode": "real"},
                     headers=_auth(client))
 
     assert r.status_code == 409, r.text
@@ -524,7 +524,7 @@ def test_mode_a_trial_has_no_session_gate(gate_app):
                lambda *a, **k: (_ for _ in ()).throw(
                    AssertionError("Mode A must not resolve sessions")))
 
-    r = client.post("/teams/team_gate_trial_a/trial", json={"mode": "sample"},
+    r = client.post("/teach/team_gate_trial_a/trial", json={"mode": "sample"},
                     headers=_auth(client))
     assert r.status_code == 200, r.text
     assert called == ["A"]

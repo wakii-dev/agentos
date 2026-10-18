@@ -24,7 +24,7 @@ tr.blocked{background:color-mix(in srgb,var(--blocked) 7%,transparent)}
 </style></head>
 <body><main>
 <h1>AgentOS v3 — Bảng theo dõi dự án</h1>
-<blockquote><strong>Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.</strong><br>Cập nhật lần cuối: <strong>2026-10-18 13:40</strong> · Nhánh làm việc: <code>feat/v3-golden2-leave-cowork</code> (đã push, chưa MR vào <code>ci</code>)</blockquote>
+<blockquote><strong>Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.</strong><br>Cập nhật lần cuối: <strong>2026-10-19 00:30</strong> · Nhánh làm việc: <code>feat/v3-golden2-leave-cowork</code> (đã push, chưa MR vào <code>ci</code>)</blockquote>
 <h2>Cách dùng (bắt buộc — rules §1 bước 10)</h2>
 <ul><li class="d0">File này là <strong>bảng điều phối</strong>: trạng thái + bằng chứng ngắn + link. Chi tiết vẫn ở nguồn gốc:</li><li class="d1">phạm vi / thiết kế từng việc → <code>docs/specs/v3-digital-workforce.html</code> (§Requirements, §Tasks, §Open Questions)</li><li class="d1">nợ kỹ thuật / bug / issue → <code>docs/techdebt/TECHDEBT.md</code> (ledger, nguồn duy nhất của nợ)</li><li class="d1">log thực thi từng lát → <code>docs/_handoff/&lt;slug&gt;-*.md</code></li><li class="d0"><strong>Cập nhật mỗi khi trạng thái đổi</strong> (xong một task, mở/đóng bug, phát bản, chốt quyết định) — trong <strong>cùng commit</strong> với thay đổi đó. Dòng mới vào <strong>§6 Nhật ký</strong> (mới nhất ở trên).</li><li class="d0">Bản HTML để xem: [<code>tracker.html</code>](tracker.html) — sinh từ file này bằng <code>python3 docs/project/_tools/gen-tracker-html.py</code> (chạy lại trong cùng commit khi sửa .md).</li><li class="d0">Ký hiệu: ✅ xong (code + test + wired + E2E) · 🟡 xong một phần · 🔄 đang làm · ⬜ chưa làm · ⛔ bị chặn (ghi lý do)</li></ul>
 <hr>
@@ -149,6 +149,7 @@ tr.blocked{background:color-mix(in srgb,var(--blocked) 7%,transparent)}
 </tbody></table></div>
 <h2>6. Nhật ký (mới nhất ở trên)</h2>
 <div class="tw"><table><thead><tr><th>Ngày</th><th>Việc</th><th>Commit / bằng chứng</th></tr></thead><tbody>
+<tr class=""><td>2026-10-18</td><td><code>v3-stage3-unblock</code> xong 4 stage: O-2…O-8 đạt qua ingress (gán chủ, chủ phiên, file mẫu sau F5, gia hạn đăng nhập, API <code>/teach</code>, máy bền vững); O-1 kích hoạt 3/5 — câu 10/11 chờ B. Tài liệu DevOps <code>docs/devops-deployment/agentos-v3-environment.{md,html}</code></td><td>xem commit này</td></tr>
 <tr class=""><td>2026-10-18</td><td>MR draft !1 → <code>ci</code> · spec nháp <code>v3-stage3-unblock</code> (G-5, DE OQ-3, OQ nhỏ, TD-0436) chờ duyệt · TD-0471 (vitest 33→0) · TD-0511 (harness PG: lỗi kết nối 1964→0)</td><td>xem commit này</td></tr>
 <tr class=""><td>2026-10-18</td><td>Stage 2 <code>v3-teach-byot</code> + <code>v3-device-execution</code>: fix-teach (AD-5/6/7 + 7 lỗi generic), 20 đỏ do nhánh đóng, review 5 vùng (~25 bản vá), <code>awaiting_login</code> qua hợp đồng; E2E hồi quy xanh; chặn G-5 + DE OQ-3 chờ B</td><td>xem commit này</td></tr>
 <tr class=""><td>2026-10-17</td><td>2 spec <code>v3-teach-byot</code> + <code>v3-device-execution</code> (theo outcome, song song) — chờ duyệt</td><td>xem commit này</td></tr>

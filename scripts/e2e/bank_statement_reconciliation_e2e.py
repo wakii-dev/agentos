@@ -166,6 +166,31 @@ def run_offline(ph: Phases) -> None:
 
 
 # ── live lane: chạy thật qua API trên cluster ────────────────────────────────
+def pick_activation_owner(api, body) -> tuple[str, str]:
+    """``(worker_id, ghi chú)`` — nhân viên số phụ trách THẬT cho cửa kích hoạt.
+
+    Không bịa mã: ưu tiên một nhân viên số **đang làm việc** mà người đăng nhập nhìn
+    thấy (``GET /workers`` đã khoanh theo chuỗi của chính họ), chuỗi trống thì tạo một
+    cái qua ``POST /workers``. Để ``visibility`` mặc định (``personal``) nên không cần
+    quyền ``workers.publish``, mà người tạo vẫn thấy nó ⇒ ``assert_worker_assignable``
+    (cùng cổng đọc của ``GET /workers/{id}``) gán được.
+
+    Mã rỗng trả về là KẾT QUẢ THẬT ("chuỗi này không có ai để giao"), và cửa kích hoạt
+    sẽ 422 với đúng lý do đó — không che bằng một mã tự nghĩ ra."""
+    r = api("GET", "/api/workers", params={"status": "active", "limit": 5})
+    items = (body(r).get("items") or []) if r.ok else []
+    if items:
+        chosen = items[0]
+        return (str(chosen.get("worker_id") or ""),
+                f"dùng nhân viên số có sẵn: {chosen.get('display_name')!r}")
+    r = api("POST", "/api/workers",
+            json={"display_name": f"An Đối Soát E2E {int(time.time())}"})
+    created = body(r) if r.ok else {}
+    return (str(created.get("worker_id") or ""),
+            f"tạo mới qua POST /workers: status={r.status_code} "
+            f"{json.dumps(created, ensure_ascii=False)[:200]}")
+
+
 def run_live(ph: Phases, args) -> None:
     import requests
 
@@ -195,7 +220,7 @@ def run_live(ph: Phases, args) -> None:
     # 2. upload tài liệu yêu cầu → phân tích
     team_name = f"Đối soát sổ phụ ngân hàng MB {int(time.time())}"
     with open(REQ_DOC, "rb") as f:
-        r = api("POST", "/api/teams/from-requirement",
+        r = api("POST", "/api/teach/from-requirement",
                 files={"file": (REQ_DOC.name, f, DOCX_MIME)},
                 data={"name": team_name})
     d = body(r).get("data", {}) if r.ok else {}
@@ -213,7 +238,7 @@ def run_live(ph: Phases, args) -> None:
           f"{[x.get('name') for x in analysis.get('data_sources', [])]}")
 
     # 3. intake có cấu trúc — trích IntakeSchema rồi map thành op-chain
-    r = api("POST", f"/api/teams/{sid}/intake", json={"locale": "vi"})
+    r = api("POST", f"/api/teach/{sid}/intake", json={"locale": "vi"})
     idata = body(r).get("data", {}) if r.ok else {}
     intake = idata.get("intake", {}) or {}
     sources = [x for x in (intake.get("sources") or []) if isinstance(x, dict)]
@@ -245,7 +270,7 @@ def run_live(ph: Phases, args) -> None:
     for path, upload_name, want_cols in uploads:
         slot = match_source(upload_name)
         with open(path, "rb") as f:
-            r = api("POST", f"/api/teams/{sid}/intake/sample-columns",
+            r = api("POST", f"/api/teach/{sid}/intake/sample-columns",
                     files={"file": (upload_name, f, XLSX_MIME)},
                     data={"input_name": slot, "slot_id": slot})
         sd = body(r).get("data", {}) if r.ok else {}
@@ -255,7 +280,7 @@ def run_live(ph: Phases, args) -> None:
                  f"sheet={sd.get('sheet_used')}")
 
     # 5. confirm → dựng definition
-    r = api("POST", f"/api/teams/{sid}/intake/confirm", json={"name": team_name})
+    r = api("POST", f"/api/teach/{sid}/intake/confirm", json={"name": team_name})
     cdata = body(r).get("data", {}) if r.ok else {}
     creadiness = cdata.get("readiness", {}) or {}
     unresolved = cdata.get("unresolved") or []
@@ -266,7 +291,7 @@ def run_live(ph: Phases, args) -> None:
         print("     unresolved:", json.dumps(unresolved, ensure_ascii=False)[:400])
 
     # 6. propose → đội skill
-    r = api("POST", f"/api/teams/{sid}/propose")
+    r = api("POST", f"/api/teach/{sid}/propose")
     pdata = body(r).get("data", {}) if r.ok else {}
     skills = pdata.get("skills") or []
     if not ph.check("đề xuất đội", bool(skills), f"status={r.status_code} {len(skills)} skill"):
@@ -288,7 +313,7 @@ def run_live(ph: Phases, args) -> None:
     # 7. dry-run trên CHÍNH 2 file thật — với đội không-fetch, đây là bước xác thực
     #    trước publish (publish_gate_satisfied_via=intake_dry_run).
     with open(BANK_FILE, "rb") as f1, open(BRAVO_FILE, "rb") as f2:
-        r = api("POST", f"/api/teams/{sid}/intake/dry-run",
+        r = api("POST", f"/api/teach/{sid}/intake/dry-run",
                 files=[("files", (BANK_FILE.name, f1, XLSX_MIME)),
                        ("files", (BRAVO_UPLOAD_NAME, f2, XLSX_MIME))])
     ddata = body(r).get("data", {}) if r.ok else body(r)
@@ -310,21 +335,32 @@ def run_live(ph: Phases, args) -> None:
              str(ddata.get("publish_gate_satisfied_via")))
 
     # 8. trial Mode A (kiểm tra logic trên mẫu) — không gate, phải chạy được
-    r = api("POST", f"/api/teams/{sid}/trial", json={"mode": "sample"})
+    r = api("POST", f"/api/teach/{sid}/trial", json={"mode": "sample"})
     tdata = body(r).get("data", {}) if r.ok else {}
     ph.check("chạy thử (Mode A) trên mẫu", bool(tdata.get("results") or tdata.get("skills")),
              f"status={r.status_code} overall={tdata.get('overall_status')}")
 
     # 9. validate + activate → quy trình thực thi được trên CI
-    r = api("POST", f"/api/teams/{sid}/validate")
+    r = api("POST", f"/api/teach/{sid}/validate")
     vdata = body(r).get("data", {}) if r.ok else body(r)
     ph.check("validate hợp đồng quy trình", r.ok and not vdata.get("errors"),
              f"status={r.status_code} {json.dumps(vdata, ensure_ascii=False)[:250]}")
 
-    r = api("POST", f"/api/teams/{sid}/activate", json={})
+    # Cửa kích hoạt DUY NHẤT (`POST /teach/{sid}/activate`, O-7) bắt buộc
+    # `worker_id`: một quy trình published vô chủ thì quyền chạy (O-3) và duyệt theo
+    # người được giao (O-4) không có gì để đọc (ADR-0058). Lấy một nhân viên số THẬT
+    # trong chuỗi của người đăng nhập — không bịa mã. `workflow_name` + `schedule_mode`
+    # cũng là bắt buộc của chính cửa đó (`manual` để CI không cần Temporal).
+    worker_id, owner_note = pick_activation_owner(api, body)
+    ph.check("có nhân viên số phụ trách để giao quy trình", bool(worker_id), owner_note)
+    r = api("POST", f"/api/teach/{sid}/activate", json={
+        "worker_id": worker_id, "workflow_name": team_name, "schedule_mode": "manual",
+    })
     adata = body(r).get("data", {}) if r.ok else body(r)
     ph.check("kích hoạt đội (publish)", r.ok and bool(adata.get("workflow_id") or adata.get("activated")),
              f"status={r.status_code} {json.dumps(adata, ensure_ascii=False)[:300]}")
+    ph.check("quy trình vừa xuất bản có chủ", adata.get("worker_id") == worker_id,
+             f"worker_id={adata.get('worker_id')!r} (đã giao: {worker_id!r})")
     print(f"\n  session_id = {sid}   team = {team_name}")
 
 

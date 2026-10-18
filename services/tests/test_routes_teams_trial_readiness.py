@@ -74,7 +74,7 @@ def test_trial_readiness_gate_blocks_unsupported_report_format(monkeypatch):
 
 
 # ── Package 3A.4: producer-side key sets consumed by the typed FE trial API ──────
-# These pin WHICH keys each POST /teams/{session_id}/trial branch emits, because the
+# These pin WHICH keys each POST /teach/{session_id}/trial branch emits, because the
 # FE mapping distinguishes an ABSENT field from one present-but-empty. The typed
 # consumer that motivated the pin lived in the legacy v2 FE app, deleted by TD-0407;
 # the pin stays because it guards the WIRE shape for whichever client reads it next.

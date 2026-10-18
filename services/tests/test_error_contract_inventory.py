@@ -31,7 +31,7 @@ def test_backend_inventory_extracts_route_shape_code_and_owner(tmp_path: Path) -
 from fastapi import APIRouter, HTTPException
 router = APIRouter()
 
-@router.post('/teams/{team_id}/trial')
+@router.post('/teach/{team_id}/trial')
 def trial(team_id: str):
     raise HTTPException(status_code=422, detail={
         'error': 'TRIAL_NOT_READY',
@@ -55,7 +55,7 @@ def trial(team_id: str):
     assert len(findings) == 1
     finding = findings[0]
     assert finding.route_method == "POST"
-    assert finding.route_path == "/teams/{team_id}/trial"
+    assert finding.route_path == "/teach/{team_id}/trial"
     assert finding.status == "422"
     assert finding.body_shape == "object"
     assert finding.code == "TRIAL_NOT_READY"

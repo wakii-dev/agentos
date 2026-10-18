@@ -399,7 +399,7 @@ async def delete_workflow(
 
     Delegates to the shared :func:`~services.api._workflow_lifecycle.archive_workflow`
     — archive the row, cancel + remove the Temporal schedules, deactivate the
-    originating team session — which keeps it symmetric with the /teams delete.
+    originating team session — which keeps it symmetric with the /teach delete.
     Deliberately NOT routed through the guarded archive above: this endpoint is the
     carried "delete a draft I just made" affordance, and making it refuse until a
     30-day grace window expired would be a behaviour regression on a route the UI

@@ -1,6 +1,6 @@
 """Full Validation job helper for the portal-v2 setup facade (spec §(k) / T-B10).
 
-Async start + poll glue behind ``POST/GET /v2/setup/teams/{id}/full-validate``
+Async start + poll glue behind ``POST/GET /v2/setup/teach/{id}/full-validate``
 (``routes_v2_setup_build``). This module owns the api-layer plumbing so the route
 file stays under its LOC budget and stays a thin auth+compose lane:
 

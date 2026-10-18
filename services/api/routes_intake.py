@@ -10,7 +10,7 @@ NEVER composes the graph (R-01); it only fills the fixed IntakeSchema.
 
 ADDITIVE + behind the per-tenant ``intake.structured`` flag (404 when OFF —
 mirrors ``teams.publish_gate``), leaving every existing analyze→propose→activate
-path untouched. Endpoints (``/teams/{session_id}/intake*``): ``POST /intake``
+path untouched. Endpoints (``/teach/{session_id}/intake*``): ``POST /intake``
 (extract+map+persist), ``POST /intake/confirm`` (merge overrides+build), ``GET
 /intake`` (restore SoT), ``POST /intake/sample-columns`` (detect columns), ``POST
 /intake/dry-run`` (R-06 per-op dry-run + R-10 golden diff). Heavy lifting lives in
@@ -58,11 +58,11 @@ from ._teams_helpers import (
 
 logger = logging.getLogger("agentos.api.routes_intake")
 
-router = APIRouter(prefix="/teams", tags=["teams-intake"])
+router = APIRouter(prefix="/teach", tags=["teach-intake"])
 
 # Read-side handlers (GET /intake, POST /intake/sample-columns) live in
 # ._intake_routes_read; sub-routers keep this route in the thin lane. Mounting
-# the sub-router keeps the public paths UNCHANGED (same /teams prefix + tags).
+# the sub-router keeps the public paths UNCHANGED (same /teach prefix + tags).
 router.include_router(read_router)
 router.include_router(test_input_router)
 router.include_router(dry_run_router)

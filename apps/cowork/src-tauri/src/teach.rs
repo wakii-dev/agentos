@@ -1,10 +1,10 @@
 //! "Dạy việc" from Cowork — the same conversation backend the portal uses.
 //!
 //! No second teaching path: a session is created with
-//! `POST /teams/from-requirement`, every turn goes to
-//! `POST /teams/{session_id}/chat` and streams back the named SSE events
+//! `POST /teach/from-requirement`, every turn goes to
+//! `POST /teach/{session_id}/chat` and streams back the named SSE events
 //! `delta · tool_call · draft_updated · ask_user · done · error`, a turn is
-//! taken back with `POST /teams/{session_id}/chat/undo`, and sample files are
+//! taken back with `POST /teach/{session_id}/chat/undo`, and sample files are
 //! attached with `POST /uploads` bound to the session
 //! (`services/api/routes_teams_chat.py`, `routes_teams.py`,
 //! `routes_uploads.py` — read before this module was written).
@@ -14,18 +14,18 @@
 //! the user *chose* into a multipart part ([`crate::files`]). The frame grammar
 //! stays in the webview — one parser, as with `chat.rs`.
 //!
-//! **The path prefix is one constant.** TB O-7 renames this surface to
-//! `/teach/*`; [`TEACH_PREFIX`] is the single place that changes, and
-//! [`chat_segments`] is how every call builds its path, so the rename cannot
+//! **The path prefix is one constant.** TB O-7 renamed this surface
+//! `/teams/*` → `/teach/*`; [`TEACH_PREFIX`] was the single line that moved, and
+//! [`chat_segments`] is how every call builds its path, so the rename could not
 //! miss a call site.
 
 use serde::{Deserialize, Serialize};
 
 use crate::http::{HttpError, safe_id};
 
-/// Path prefix of the teaching surface. One constant: TB O-7 renames
-/// `/teams/*` → `/teach/*`, and this is the only line that moves.
-pub const TEACH_PREFIX: &str = "teams";
+/// Path prefix of the teaching surface. One constant: TB O-7 renamed
+/// `/teams/*` → `/teach/*`, and this was the only line that moved.
+pub const TEACH_PREFIX: &str = "teach";
 
 /// Longest message one turn may carry — mirrors `ChatBody.message`
 /// (`max_length=4000`), so an over-long turn is named here instead of coming
@@ -135,19 +135,16 @@ pub fn validate_content_kind(value: Option<&str>) -> Result<String, HttpError> {
     }
 }
 
-/// `POST /{session_id}/activate` on the **teach** router.
-///
-/// Deliberately a different prefix from [`TEACH_PREFIX`]: the conversation lives
-/// on `/teams/*` while activation goes through `/teach/*`
-/// (`services/api/routes_teach.py`, `APIRouter(prefix="/teach")`), which is the
-/// only route that makes the owning digital worker mandatory (ADR-0058). Using
-/// `/teams/{id}/activate` here would publish a workflow with no owner.
-pub const ACTIVATE_PREFIX: &str = "teach";
-
 /// `POST /teach/{session_id}/activate` — publish what was taught.
+///
+/// Built from the same [`TEACH_PREFIX`] as the conversation: after TB O-7 the
+/// whole teaching surface is `/teach/*` and `POST /teams/{id}/activate` is
+/// **gone**, so this is the ONE activation door — the only route that makes the
+/// owning digital worker mandatory (ADR-0058, `services/api/routes_teach.py`).
+/// There is no longer a second door that could publish a workflow with no owner.
 pub fn activate_segments(session_id: &str) -> Vec<String> {
     vec![
-        ACTIVATE_PREFIX.to_string(),
+        TEACH_PREFIX.to_string(),
         session_id.to_string(),
         "activate".to_string(),
     ]
@@ -303,7 +300,7 @@ impl TeachSession {
     /// Reads `{"ok":true,"data":{session_id,name,analyze_status,…}}`.
     ///
     /// A response without a session id is a failure, not an empty session: the
-    /// next turn would otherwise POST to `/teams//chat`.
+    /// next turn would otherwise POST to `/teach//chat`.
     pub fn from_response(value: &serde_json::Value) -> Result<Self, HttpError> {
         let data = value.get("data").unwrap_or(value);
         let text = |key: &str| data.get(key).and_then(|v| v.as_str()).unwrap_or_default();
@@ -350,23 +347,24 @@ mod tests {
 
     #[test]
     fn every_path_is_built_from_the_one_prefix() {
-        // RED when a call site hardcodes "teams": TB O-7 renames this surface to
-        // /teach/*, and a missed literal would 404 at run time only.
-        assert_eq!(start_segments(), ["teams", "from-requirement"]);
-        assert_eq!(chat_segments("sess_1"), ["teams", "sess_1", "chat"]);
-        assert_eq!(undo_segments("sess_1"), ["teams", "sess_1", "chat", "undo"]);
+        // RED when a call site hardcodes "teams": TB O-7 renamed this surface to
+        // /teach/* with NO alias, and a missed literal would 404 at run time only.
+        assert_eq!(start_segments(), ["teach", "from-requirement"]);
+        assert_eq!(chat_segments("sess_1"), ["teach", "sess_1", "chat"]);
+        assert_eq!(undo_segments("sess_1"), ["teach", "sess_1", "chat", "undo"]);
         for segments in [start_segments(), chat_segments("s"), undo_segments("s")] {
             assert_eq!(segments[0], TEACH_PREFIX);
         }
     }
 
     #[test]
-    fn activation_goes_to_the_teach_router_not_the_teams_one() {
-        // RED when the prefix is reused: /teams/{id}/activate publishes a
-        // workflow with NO owning digital worker, which is the whole thing
-        // routes_teach.py exists to prevent (ADR-0058).
+    fn activation_goes_to_the_one_owner_mandatory_door() {
+        // RED when someone reintroduces a second activation path: TB O-7 retired
+        // `POST /teams/{id}/activate`, which published a workflow with NO owning
+        // digital worker — the whole thing routes_teach.py exists to prevent
+        // (ADR-0058). Activation must share the one teach prefix.
         assert_eq!(activate_segments("sess_1"), ["teach", "sess_1", "activate"]);
-        assert_ne!(ACTIVATE_PREFIX, TEACH_PREFIX);
+        assert_eq!(activate_segments("s")[0], TEACH_PREFIX);
     }
 
     #[test]

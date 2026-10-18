@@ -1,4 +1,4 @@
-"""Team trial run — POST /teams/{session_id}/trial.
+"""Team trial run — POST /teach/{session_id}/trial.
 
 Split out of routes_teams.py (code-health 400-LOC guardrail). The honest two-mode
 trial (R-11 / R-13) + its helpers. Shared session/SSE/audit helpers come from
@@ -46,7 +46,7 @@ from .teams_trial_state import StaleTrialError
 
 logger = logging.getLogger("agentos.api.routes_teams")
 
-router = APIRouter(prefix="/teams", tags=["teams"])
+router = APIRouter(prefix="/teach", tags=["teach"])
 
 
 def _trial_readiness_block(sess: dict, tenant_id: str, *, source_store=None) -> dict | None:

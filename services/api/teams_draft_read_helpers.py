@@ -6,6 +6,50 @@ import logging
 logger = logging.getLogger("agentos.api.routes_teams")
 
 
+def uploaded_samples_projection(sess: dict) -> list[dict]:
+    """The session's uploaded sample files as the "File mẫu" panel shows them.
+
+    O-5 (spec ``docs/specs/v3-stage3-unblock.html``): the draft projection carried no
+    sample inventory, so reopening a teach session (F5, "Tiếp tục thiết lập") painted an
+    EMPTY "File mẫu" frame while the session already held the files. Two costs: the
+    grounding evidence the user is supposed to check (real filename, real header)
+    disappears, and the Portal — having no slot to recognise — uploads into a slot that
+    already exists server-side, where the writer MERGES the new file into it. One
+    "source" then carries file A's name with columns A ∪ B: exactly the silent-wrong
+    AD-5 exists to kill (see ``useTeachSession.sampleSlotId``).
+
+    Reuses the ONE binder-grade reader, ``sample_source_binding.read_uploaded_samples``
+    — the same function the trial fixtures (``_teams_trial_fixtures``), the real-run
+    upload refs (``trial_fetch_inputs``) and :func:`compute_skill_input_columns` already
+    read. No new table, nothing recomputed, no second inventory to drift.
+
+    Projects ``{slot, filename, columns}`` only — the display identity. Deliberately NOT
+    the storage locator (``_source_sample_manifest.public_source_samples`` strips it for
+    the same reason) and NOT the row sample (the preview endpoint already serves rows
+    per file; carrying them here would bloat every resume). ``filename``/``columns`` are
+    the caller's own uploaded data and go no further than the owner of the session —
+    ``get_draft`` has already enforced tenant + ownership via ``_require_session``, and
+    nothing here reaches an LLM.
+
+    Best-effort like every projection in this module: enrichment must never break resume.
+    """
+    try:
+        from services.runtime.ai.sample_source_binding import read_uploaded_samples
+
+        return [
+            {"slot": sample.slot_id, "filename": sample.filename,
+             "columns": list(sample.columns)}
+            for sample in read_uploaded_samples(sess)
+        ]
+    except Exception:  # noqa: BLE001 - supplementary data must never break resume
+        logger.warning(
+            "uploaded_samples projection failed for session %s",
+            sess.get("session_id", "?") if isinstance(sess, dict) else "?",
+            exc_info=True,
+        )
+        return []
+
+
 def compute_skill_input_columns(sess: dict) -> dict:
     """Return picker provenance without allowing enrichment errors to break resume.
 

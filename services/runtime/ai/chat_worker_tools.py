@@ -21,6 +21,7 @@ from typing import Any
 # _REFINE_TOOL is reused VERBATIM (same submit_refined_analysis semantics as the
 # /refine endpoint) so both refine doors validate the identical analysis shape.
 from .analysis_refiner import _REFINE_TOOL as REFINE_ANALYSIS_TOOL
+from ._chat_contract_feedback import attach_contract_feedback
 from .chat_worker_contract import (
     BUILD_TEAM_TOOL,
     TOOL_SUMMARY_VI,
@@ -465,6 +466,8 @@ def execute_tool(
         )
         # LAST outcome per (action, target) wins → a same-target retry can recover.
         state.mutation_outcomes[key] = (not is_error) and bool(result.get("mutation_receipt"))
+        if state.mutation_outcomes[key]:  # committed → O-1b: the activation gate's verdict
+            attach_contract_feedback(result, red, session_id=session_id, tenant_id=tenant_id)
         return result, is_error
 
     executor = TOOL_EXECUTORS.get(name)

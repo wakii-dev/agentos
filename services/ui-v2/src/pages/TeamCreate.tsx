@@ -1,34 +1,35 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Clock3, Plus, Settings2 } from "lucide-react";
-import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { Card, Spinner, EmptyState, ErrorNote, Button, Badge } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
-import { isValidSessionId } from "@/lib/sessionId";
-import { WizardEntry } from "@/components/wizard/WizardEntry";
-import { WizardFlow } from "@/components/wizard/WizardFlow";
-import { WizardShell } from "@/components/wizard/WizardShell";
-import type { WizardFiles } from "@/components/wizard/wizardTypes";
 import type { DraftListItem } from "@/lib/types";
 
 /**
- * Tab "Tạo quy trình". Wizard 5 bước, state server-owned (session_id trên URL).
- * Danh sách nháp (đang thiết lập / đã kích hoạt) + "Tạo mới" (WizardEntry) + mở lại
- * draft (WizardFlow). ID draft đang mở là URL param (React Router = SoT), file vừa tạo
- * mang qua router state (ephemeral — refresh thì WizardFlow nạp lại từ draft).
+ * Danh sách quy trình của người dùng — **chỉ** là danh sách (đang thiết lập / đã kích
+ * hoạt), không phải một wizard.
+ *
+ * `App.tsx` mount trang này ở **một** đường duy nhất: `/workflows/drafts`, và người
+ * dùng tới đây từ "Bản nháp đang dở" ở trang Dạy việc (`TeachWorkflow`) hoặc "← Về
+ * danh sách" ở trang thông tin quy trình đã kích hoạt — nó không phải một mục nav
+ * (`lib/nav.ts`). Việc dạy một quy trình (tạo mới hoặc mở lại bản nháp) thuộc trang
+ * **Dạy việc**: `/workflows/new` và `/workflows/new/:sessionId` → `TeachWorkflowPage`.
+ *
+ * Vì thế trang này KHÔNG còn hai nhánh wizard cũ (`isNew` → `WizardEntry`,
+ * `:sessionId` → `WizardFlow`): không route nào tới được chúng, nên chúng là code chết
+ * — giữ lại chỉ làm người đọc tin rằng có một cửa thứ hai (O-5 phần b, quyết định B
+ * câu 5 = A).
+ *
+ * Luồng người dùng không mất gì: "Tạo quy trình mới" mở `/workflows/new`, "Tiếp tục
+ * thiết lập" mở `/workflows/new/:sessionId` — cả hai là Dạy việc, đúng tinh thần "hội
+ * thoại là bề mặt chính".
  */
 export function TeamCreatePage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const location = useLocation();
-  // React Router là source-of-truth cho ID draft đang mở (KHÔNG dùng state song song).
-  const { sessionId } = useParams<{ sessionId?: string }>();
-  // File vừa tạo (inputs/expected/recordings) mang theo qua navigate — ephemeral, mất khi
-  // refresh (đúng ý: refresh thì WizardFlow load lại từ draft). Không phải nguồn ID.
-  const createdFiles = (location.state as { files?: WizardFiles } | null)?.files ?? null;
   const [listMode, setListMode] = useState<"setup" | "activated">("setup");
-  const isNew = location.pathname === "/workflows/new";
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["drafts"],
@@ -55,37 +56,6 @@ export function TeamCreatePage() {
   const drafts = data?.items.filter((item) => item.status !== "activated") ?? [];
   const activated = data?.items.filter((item) => item.status === "activated") ?? [];
   const visibleItems = listMode === "setup" ? drafts : activated;
-
-  if (isNew) {
-    return (
-      <WizardShell
-        step={1}
-        actions={<Button variant="ghost" onClick={() => navigate("/workflows/drafts")}>← Về danh sách</Button>}
-      >
-        <WizardEntry
-          onCreated={(sid, files) => {
-            qc.invalidateQueries({ queryKey: ["drafts"] });
-            navigate(`/workflows/new/${encodeURIComponent(sid)}`, { state: { files } });
-          }}
-        />
-      </WizardShell>
-    );
-  }
-
-  if (sessionId !== undefined) {
-    // ID rác/sai từ URL → về danh sách an toàn (không gọi API với ID không hợp lệ).
-    if (!isValidSessionId(sessionId)) return <Navigate to="/workflows/drafts" replace />;
-    return (
-      <WizardFlow
-        sessionId={sessionId}
-        initialFiles={createdFiles}
-        onExit={() => {
-          qc.invalidateQueries({ queryKey: ["drafts"] });
-          navigate("/workflows/drafts");
-        }}
-      />
-    );
-  }
 
   return (
     <div className="flex flex-col lg:h-[calc(100dvh-4.5rem)] lg:overflow-hidden">

@@ -4,8 +4,8 @@ MR394 Stage 18. The store-level state machine is proved in
 ``test_teams_trial_state_machine.py`` and the concurrency in
 ``test_teams_trial_concurrency_pg.py``. THIS file traces one value across the
 producer→consumer boundary the frontend reads: a stale green plus stale failed rows
-are seeded, ``POST /teams/{id}/trial`` refuses as not-ready, and
-``GET /teams/{id}`` is then asserted key-by-key — that projection is exactly what the
+are seeded, ``POST /teach/{id}/trial`` refuses as not-ready, and
+``GET /teach/{id}`` is then asserted key-by-key — that projection is exactly what the
 typed FE trial mapper consumes. (That mapper lived in the legacy v2 FE app, which
 TD-0407 deleted from this repo; the key-by-key assertions are unchanged and keep
 pinning the wire projection for the next consumer.)
@@ -27,7 +27,7 @@ GREEN_MODE_B = {"overall_status": "pass", "mode": "real_end_to_end",
 STALE_ROWS = [{"skill_id": "a1", "skill_name": "An Khánh", "status": "fail",
                "duration_ms": 12, "output_summary": "cột thiếu"}]
 
-# The trial keys GET /teams/{id} projects — the FE mapping's whole input.
+# The trial keys GET /teach/{id} projects — the FE mapping's whole input.
 WIRE_TRIAL_KEYS = ("trial_results", "trial_status", "publish_gate_enabled")
 
 
@@ -83,12 +83,12 @@ class TestNotReadyThroughTheRoute:
         client, store, headers = client_and_store
         sid = _seed_not_ready_draft(store)
 
-        before = client.get(f"/teams/{sid}", headers=headers)
+        before = client.get(f"/teach/{sid}", headers=headers)
         assert before.status_code == 200, before.text
         assert before.json()["data"]["trial_results"] == STALE_ROWS
         assert before.json()["data"]["trial_status"]["mode_b"]["real_pass"] is True
 
-        refusal = client.post(f"/teams/{sid}/trial", headers=headers,
+        refusal = client.post(f"/teach/{sid}/trial", headers=headers,
                               json={"mode": "real"})
         assert refusal.status_code == 200, refusal.text
         body = refusal.json()["data"]
@@ -108,7 +108,7 @@ class TestNotReadyThroughTheRoute:
         assert blob["trial_generation"] == 1
 
         # …and the wire the FE mapping consumes.
-        after = client.get(f"/teams/{sid}", headers=headers)
+        after = client.get(f"/teach/{sid}", headers=headers)
         assert after.status_code == 200, after.text
         data = after.json()["data"]
         for key in WIRE_TRIAL_KEYS:
@@ -124,7 +124,7 @@ class TestNotReadyThroughTheRoute:
         sid = _seed_not_ready_draft(store)
         store.begin_trial(sid, TENANT)
 
-        data = client.get(f"/teams/{sid}", headers=headers).json()["data"]
+        data = client.get(f"/teach/{sid}", headers=headers).json()["data"]
         assert "trial_generation" not in data
         assert "active_trial_run_id" not in data
         blob = store.get(sid)
@@ -138,7 +138,7 @@ class TestNotReadyThroughTheRoute:
         sid = _seed_not_ready_draft(store)
         assert _publish_gate_block_reason(store.get(sid)["trial_status"]) is None
 
-        client.post(f"/teams/{sid}/trial", headers=headers,
+        client.post(f"/teach/{sid}/trial", headers=headers,
                     json={"mode": "real"})
         blocked = _publish_gate_block_reason(store.get(sid)["trial_status"])
         assert blocked is not None and blocked["error"] == "TRIAL_REAL_REQUIRED"
@@ -149,7 +149,7 @@ class TestNotReadyThroughTheRoute:
         client, store, headers = client_and_store
         sid = _seed_not_ready_draft(store)
         for expected in (1, 2):
-            client.post(f"/teams/{sid}/trial", headers=headers,
+            client.post(f"/teach/{sid}/trial", headers=headers,
                         json={"mode": "real"})
             blob = store.get(sid)
             assert blob["trial_generation"] == expected
@@ -209,7 +209,7 @@ class TestMultiSourceSampleFailLoudThroughTheRoute:
         client, store, headers = client_and_store
         sid = self._seed_two_source_missing_sample(store)
 
-        resp = client.post(f"/teams/{sid}/trial", headers=headers, json={"mode": "sample"})
+        resp = client.post(f"/teach/{sid}/trial", headers=headers, json={"mode": "sample"})
         assert resp.status_code == 200, resp.text
         body = resp.json()["data"]
         assert body.get("not_ready") is not True, "a partial miss must no longer refuse the run"
@@ -228,7 +228,7 @@ class TestMultiSourceSampleFailLoudThroughTheRoute:
         client, store, headers = client_and_store
         sid = self._seed_two_sources_no_sample(store)
 
-        resp = client.post(f"/teams/{sid}/trial", headers=headers, json={"mode": "sample"})
+        resp = client.post(f"/teach/{sid}/trial", headers=headers, json={"mode": "sample"})
         assert resp.status_code == 200, resp.text
         body = resp.json()["data"]
         assert body["not_ready"] is True
