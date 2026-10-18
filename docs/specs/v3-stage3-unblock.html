@@ -80,6 +80,7 @@
 
 <h2>Changelog</h2>
 <section class="card"><table><tr><th>Date</th><th>Change</th></tr>
+<tr><td>2026-10-18</td><td><b>B trả lời 9 câu:</b> 6 = B (đổi API <code>/teach/*</code> làm luôn), 8 = B (làm cả hai việc gateway), 9 = B (MR !1 merge sau); các câu còn lại theo đề nghị (1C 2A 3A 4A 5A 7A). Thêm O-7, O-8 và Stage 3 (T-12, T-13); E2E dời sang Stage 4. Chờ <code>approve spec v3-stage3-unblock</code>.</td></tr>
 <tr><td>2026-10-18</td><td>Viết lại phần Open Questions thành <b>9 câu bằng lời thường</b> (đang xảy ra · lựa chọn · hệ quả · đề nghị) + dòng trả lời mẫu, theo góp ý của B (bản cũ không đọc được để quyết).</td></tr>
 <tr><td>2026-10-18</td><td><b>Bản nháp — chờ duyệt.</b> Gom 6 chặn đang treo ở stage 2 vào MỘT cổng duyệt: mỗi chặn có một phương án đề nghị đã kiểm trên code thật, nên B chỉ cần <code>approve spec v3-stage3-unblock</code> (chạy theo cột "Chạy theo nếu B approve") hoặc chỉ ra phương án khác. Chưa implement. Nguồn: <code>docs/_handoff/v3-fix-teach-done.md</code> §6 · <code>v3-stage2-review-cowork.md</code> §8 · <code>v3-stage2-review-teach-fe.md</code> §9 · <code>v3-stage2-review-perm-byot.md</code> §8 · <code>v3-stage2-review-device.md</code> · <code>docs/techdebt/TECHDEBT.md</code> TD-0436.</td></tr>
 </table></section>
@@ -131,8 +132,17 @@
 <td>Người dùng làm việc liên tục 1 giờ trên Portal → <b>không</b> bị bật ra <code>/login</code> mỗi ~5 phút; và khi phiên thật sự hết, hệ thống nói <b>một</b> câu nhất quán (không còn <code>/bff/auth/session</code> bảo "còn" mà <code>/bff/api/*</code> bảo 401)</td>
 <td>E2E qua ingress: phiên 30 phút ⇒ <code>GET /bff/auth/session</code> và <code>GET /bff/api/auth/me</code> <b>cùng</b> 200 (nay 200 vs 401). Playwright lane <code>teach</code> full (&gt;5 phút, timeout 900s) chạy <b>không</b> <code>--grep</code> ⇒ 0 lỗi <code>Signature has expired</code>. Hết hạn refresh ⇒ cả hai cùng 401 + lý do phân biệt được</td>
 <td><span class="pill p1">Must</span></td></tr>
+<tr><td><b>O-7 · Tên API đúng mô hình: <code>/teach/*</code></b><br><span class="muted">teach OQ-7 (c) — B chọn làm luôn (câu 6 = B)</span></td>
+<td>Mọi đường API của việc dạy (hiện <code>/teams/*</code> và <code>/v2/setup/teams/*</code>) đổi sang <code>/teach/*</code> / <code>/v2/setup/teach/*</code>; Portal, BFF, Cowork gọi tên mới. Chưa go-live ⇒ đổi thẳng, không giữ alias (rules §13.1). <code>/teams/{id}/activate</code> gộp vào <code>/teach/{id}/activate</code> đang có (bắt buộc chọn nhân viên số chủ) — chỉ còn MỘT cửa kích hoạt</td>
+<td>grep: 0 route API có <code>/teams</code> trong <code>services/api</code>, 0 lời gọi <code>/teams</code> trong <code>services/ui-v2/src</code>, <code>services/bff/src</code>, <code>apps/cowork*</code>; <code>contracts/openapi</code> + client sinh lại khớp; toàn bộ E2E (teach, parity, Golden 2, API) xanh trên tên mới; <code>/api/teams/x</code> qua ingress ⇒ 404</td>
+<td><span class="pill p2">Should</span></td></tr>
+
+<tr><td><b>O-8 · Máy không mất việc khi app sập, và không cùng lúc ồ ạt kết nối lại</b><br><span class="muted">device OQ-4 + OQ-5 — B chọn làm cả hai (câu 8 = B)</span></td>
+<td>(1) Core API khởi động lại 1 lần ⇒ các máy kết nối lại <b>giãn ra theo thời gian</b> (backoff + jitter đã có ở Cowork), thu hồi máy vẫn có hiệu lực ≤5 s (KHÔNG nới). (2) App Cowork sập giữa lúc làm một job ⇒ mở lại app thì job <b>tiếp tục hoặc báo kết quả rõ ràng</b>, không treo tới hết giờ: máy chỉ <code>ack</code> sau khi đã <b>ghi job xuống đĩa</b> (nhật ký job + seq bền vững), mở lại thì đọc nhật ký và gửi báo cáo cuối</td>
+<td>(1) E2E: 3 máy giả lập, restart pod api ⇒ thời điểm kết nối lại trải ≥ 1 cửa sổ backoff (không cùng 1 giây), revoke một máy ⇒ đóng ≤5 s. (2) E2E: kill tiến trình Cowork giữa job ⇒ mở lại ⇒ job có báo cáo cuối (succeeded hoặc failed có lý do), run không treo; test Rust đỏ-khi-gỡ cho thứ tự "ghi đĩa → ack"</td>
+<td><span class="pill p2">Should</span></td></tr>
 </table>
-<p class="muted">Không nằm trong spec này (để lát riêng, có chủ ý): teach OQ-7 phần (c) "đổi cả bề mặt API sang <code>/teach/*</code>" — đụng <code>routes_teams_chat</code>, <code>routes_v2_setup*</code>, allowlist BFF, client Cowork; device OQ-5 "nghĩa của <code>ack</code>" — đụng hợp đồng Edge Gateway. Device OQ-4 giữ nguyên phương án đang chạy (presence fail-closed · replica 2 · giữ cả <code>scope</code> và <code>user_sub</code>).</p>
+<p class="muted">B chốt 2026-10-18: câu 6 = B và câu 8 = B ⇒ hai việc trước để lát riêng nay là O-7, O-8. Câu 9 = B: MR !1 merge sau.</p>
 </section>
 <h2>Design</h2>
 <section class="card">
@@ -355,10 +365,18 @@
 </table>
 <p class="muted">T-6 phải xong trước T-7 (FE tiêu thụ field mới) ⇒ tách stage, không song song. T-8 không chung file với T-6/T-7 nên chạy song song được; nhưng T-8 ở stage 2 để Stage 1 không phải chờ nó.</p>
 
-<div class="flabel">Stage 3 — E2E thật qua kind · review · scan · tracker</div>
+<div class="flabel">Stage 3 — đổi tên API + máy bền vững (sau Stage 1–2 vì chạm cùng file)</div>
+<table>
+<tr><th>ID</th><th>Lát</th><th>Đọc handoff</th><th>FILES TO WRITE</th><th>Exit gate</th><th>TT</th></tr>
+<tr><td>T-12</td><td><b>O-7</b> — <code>/teams</code> → <code>/teach</code> toàn tuyến (API + BFF allowlist + ui-v2 + Cowork + contracts), gộp cửa activate</td><td>stage-1, stage-2 done</td><td><code>services/api/routes_teams*.py</code> · <code>routes_v2_setup*.py</code> · <code>routes_teach.py</code> · <code>app.py</code>/<code>_app_bootstrap.py</code> (include) · <code>services/bff/src/**</code> (allowlist) · <code>services/ui-v2/src/lib/*Api.ts</code> + e2e · <code>apps/cowork/src/**</code> · <code>contracts/openapi/**</code> + generated · test liên quan</td><td>grep 0 <code>/teams</code> (trừ redirect FE <code>/teams/*</code> → <code>/workflows/new</code> đã có) · pytest + vitest + bff + cowork xanh · <code>make contracts-check</code></td><td>⬜</td></tr>
+<tr><td>T-13</td><td><b>O-8</b> — (1) pin hành vi reconnect giãn + revoke ≤5 s bằng test; (2) nhật ký job bền vững, ack sau khi ghi đĩa, khôi phục khi mở lại</td><td>stage-1 done (T-3 chạm Cowork)</td><td><code>apps/cowork/src-tauri/src/supervisor.rs</code> · <code>jobs.rs</code> · <code>journal.rs</code> (mới) · <code>edge.rs</code> · <code>contracts/schemas/edge-frame.schema.json</code> (chỉ mô tả nghĩa ack) · <code>services/edge-gateway/tests/**</code> · <code>scripts/e2e/device_e2e*.py</code></td><td><code>cargo test</code> (cowork + gateway) có test thứ tự ghi-đĩa→ack đỏ-khi-gỡ · E2E kill-giữa-job + reconnect-storm PASS</td><td>⬜</td></tr>
+</table>
+<p class="muted">T-12 và T-13 không chung file ⇒ song song. T-12 sau Stage 1–2 vì chạm <code>routes_teach.py</code> (T-4), <code>routes_teams_drafts.py</code> (T-6), <code>teachApi.ts</code> (T-7).</p>
+
+<div class="flabel">Stage 4 — E2E thật qua kind · review · scan · tracker</div>
 <table>
 <tr><th>ID</th><th>Việc</th><th>Exit gate</th><th>TT</th></tr>
-<tr><td>T-9</td><td><code>deploy-fast.sh</code> TRƯỚC, rồi E2E qua ingress: lane <code>teach</code> <b>5 lượt O-1</b> · device E2E 2 headed có tải tệp · E2E API gán chủ + capture · phiên BFF 30 phút</td><td>Cột "Chứng minh" của O-1…O-6 đều đạt; log pod sạch (<code>kubectl logs … | grep -iE "error|traceback"</code>)</td><td>⬜</td></tr>
+<tr><td>T-9</td><td><code>deploy-fast.sh</code> TRƯỚC, rồi E2E qua ingress: lane <code>teach</code> <b>5 lượt O-1</b> · device E2E 2 headed có tải tệp · E2E API gán chủ + capture · phiên BFF 30 phút</td><td>Cột "Chứng minh" của O-1…O-8 đều đạt; log pod sạch (<code>kubectl logs … | grep -iE "error|traceback"</code>)</td><td>⬜</td></tr>
 <tr><td>T-10</td><td>Không thoái lui: Golden 2 <code>golden2-leave.sh</code> · Playwright <code>parity</code> · <code>teach_byot_e2e.py</code> · <code>v2_parity_run.py</code></td><td>50/50 · 20/20 · 25/25 · parity PASS</td><td>⬜</td></tr>
 <tr><td>T-11</td><td>Senior review (§8.8, model cao nhất) · <code>secret-scan.sh</code> · <code>lint-guardrails.sh</code> · cập nhật <code>docs/project/tracker.md</code> + đóng TD-0436/TD-0499/TD-0502 kèm bằng chứng · commit (KHÔNG push)</td><td>0 finding P0–P1 · scan CLEAN · 0 BLOCKED · <code>AGENTOPS_DEV_AUTH</code> = 0</td><td>⬜</td></tr>
 </table>
@@ -382,65 +400,65 @@
 <h2>Open Questions</h2>
 <section class="card">
 <p><b>Cách trả lời:</b> mỗi câu chọn một chữ cái rồi gửi lại cho em một dòng, ví dụ:</p>
-<p class="answer">1C 2A 3A 4A 5A 6A 7A 8A 9A</p>
+<p class="answer">B đã trả lời 2026-10-18: 1C 2A 3A 4A 5A 6B 7A 8B 9B</p>
 <p>Hoặc chỉ cần viết <b>“theo đề nghị”</b>: em sẽ làm đúng các ô có viền xanh <span class="rec">em đề nghị</span>. Muốn đổi câu nào thì chỉ ghi câu đó, ví dụ “2B, còn lại theo đề nghị”.</p>
 <div class="q" id="q1"><h3>Câu 1 — Dạy việc xong mà không kích hoạt được</h3>
 <div class="now"><b>Đang xảy ra:</b> Kế toán dạy quy trình đối soát và nói “lệch quá 1.000 đồng thì báo”. Hệ thống dựng đủ các bước, nhưng bước <b>kiểm tra chênh lệch</b> để trống điều kiện, nên nút <b>Kích hoạt</b> bị khoá. Người dùng nói lại bằng lời thì AI chỉ sửa đúng khoảng <b>1 trên 4 lần</b>. Màn Dạy việc hiện không có ô nào để người dùng tự điền điều kiện.</div>
 <div class="ask">Anh muốn sửa theo cách nào?</div>
 <div class="opt"><b class="k">A</b> Hệ thống <b>tự điền</b> điều kiện từ lời người dùng và tên cột thật trong file mẫu, không nhờ AI đoán.<span class="pc">Ổn định, kết quả lần nào cũng như nhau. Phải thêm một trường “ngưỡng” (vd 1.000) vào phần phân tích nghiệp vụ mà hệ thống lưu.</span></div>
 <div class="opt"><b class="k">B</b> Sau mỗi lần dựng hoặc sửa, hệ thống <b>báo ngay cho AI</b> chỗ còn thiếu để AI tự sửa trong cùng lượt.<span class="pc">Làm nhanh, không đổi cấu trúc dữ liệu. Vẫn phụ thuộc AI, nên không chắc lần nào cũng được.</span></div>
-<div class="opt pick"><b class="k">C</b> <b>Làm cả A và B.</b> A lo phần lớn trường hợp, B đỡ những trường hợp A chưa phủ. <span class="rec">em đề nghị</span><span class="pc">Mục tiêu đo được: kích hoạt thành công ít nhất 4/5 lượt dạy thử thật.</span></div>
+<div class="opt pick"><b class="k">C</b> <b>Làm cả A và B.</b> A lo phần lớn trường hợp, B đỡ những trường hợp A chưa phủ. <span class="rec">B đã chọn (theo đề nghị)</span><span class="pc">Mục tiêu đo được: kích hoạt thành công ít nhất 4/5 lượt dạy thử thật.</span></div>
 <div class="opt"><b class="k">D</b> Giữ nguyên.<span class="pc">Quy trình dạy bằng chat vẫn kẹt ở bước kích hoạt.</span></div>
 <div class="tech">Chi tiết kỹ thuật (không cần đọc để quyết): <code>_synth_params</code> nhánh <code>detect</code> luôn ra <code>expr: True</code> ⇒ cổng <code>NEEDS_REFINEMENT</code>. A: ngưỡng vào <code>reconcile.tolerance</code> có sẵn, cột khác tên ghép bằng bước <code>rename</code> có sẵn, thêm trường tuỳ chọn <code>business_rules[].check</code>. B: trả <code>contract_validate</code> về model trong cùng lượt.</div></div>
 <div class="q" id="q2"><h3>Câu 2 — Bước chạy trên máy không lưu được tệp tải về</h3>
 <div class="now"><b>Đang xảy ra:</b> Quy trình có bước chạy trên máy của người dùng, vd vào cổng thuế tải bảng kê bằng phiên đăng nhập của chính họ. Máy mở trang và tải tệp được, nhưng tới lúc <b>lưu tệp vào thư mục làm việc</b> thì app Cowork dừng. Lý do: chính sách đang bắt “ghi tệp phải hỏi người dùng”, mà app chưa có màn hỏi, nên bước này <b>lần nào cũng thất bại</b>.</div>
 <div class="ask">Lưu tệp vào thư mục đã cấp thì có cần hỏi người dùng nữa không?</div>
-<div class="opt pick"><b class="k">A</b> <b>Không hỏi.</b> Người dùng đã cấp thư mục đó cho nhân viên số thì coi như đã cho phép ghi vào đó. <span class="rec">em đề nghị</span><span class="pc">Chạy được cả lịch ban đêm khi không ai ngồi máy. Ghi ra ngoài thư mục đã cấp vẫn bị chặn như hiện nay.</span></div>
+<div class="opt pick"><b class="k">A</b> <b>Không hỏi.</b> Người dùng đã cấp thư mục đó cho nhân viên số thì coi như đã cho phép ghi vào đó. <span class="rec">B đã chọn (theo đề nghị)</span><span class="pc">Chạy được cả lịch ban đêm khi không ai ngồi máy. Ghi ra ngoài thư mục đã cấp vẫn bị chặn như hiện nay.</span></div>
 <div class="opt"><b class="k">B</b> <b>Hỏi mỗi lần.</b> Cowork hiện hộp “Cho phép lưu tệp?” để người dùng bấm.<span class="pc">Người dùng kiểm soát chặt hơn. Lịch chạy ban đêm sẽ kẹt vì không ai bấm. Phải làm thêm màn hỏi và xử lý hết giờ chờ.</span></div>
 <div class="opt"><b class="k">C</b> Mặc định A, nhưng từng máy có thể bật B.<span class="pc">Linh hoạt, nhưng tốn công nhất (làm cả hai).</span></div>
 <div class="tech">Chi tiết kỹ thuật (không cần đọc để quyết): <code>download_dir</code> ⇒ effect <code>Write</code> ⇒ enforcer trả <code>Ask</code>/<code>Deny</code>, runtime không có nhánh Ask. A = thêm giá trị <code>write_effects: "grant"</code> trong policy pack; nghĩa của <code>ask</code> giữ nguyên.</div></div>
 <div class="q" id="q3"><h3>Câu 3 — Quy trình không tạo qua màn Dạy việc thì không xuất bản được</h3>
 <div class="now"><b>Đang xảy ra:</b> Luật mới yêu cầu mọi quy trình phải có <b>nhân viên số phụ trách</b>. Hiện chỉ màn Dạy việc gán được người phụ trách. Quy trình tạo theo đường khác (gọi API, script, nhập từ v2…) thì lần xuất bản nào cũng báo lỗi.</div>
 <div class="ask">Có cho gán nhân viên số phụ trách ở chỗ khác không?</div>
-<div class="opt pick"><b class="k">A</b> <b>Có.</b> Khi sửa quy trình thì chọn được nhân viên số phụ trách, kiểm quyền giống hệt màn Dạy việc. <span class="rec">em đề nghị</span><span class="pc">Mọi đường tạo quy trình đều xuất bản được. Luật “phải có người phụ trách” vẫn giữ nguyên.</span></div>
+<div class="opt pick"><b class="k">A</b> <b>Có.</b> Khi sửa quy trình thì chọn được nhân viên số phụ trách, kiểm quyền giống hệt màn Dạy việc. <span class="rec">B đã chọn (theo đề nghị)</span><span class="pc">Mọi đường tạo quy trình đều xuất bản được. Luật “phải có người phụ trách” vẫn giữ nguyên.</span></div>
 <div class="opt"><b class="k">B</b> <b>Không.</b> Chỉ màn Dạy việc tạo được quy trình chạy được.<span class="pc">Ít đường hơn, nhưng script hoặc dữ liệu nhập từ v2 không tự xuất bản được.</span></div>
 <div class="tech">Chi tiết kỹ thuật (không cần đọc để quyết): Rút <code>_assert_worker_assignable</code> + <code>_bind_workflow_owner</code> ra module dùng chung; thêm <code>worker_id</code> tuỳ chọn vào <code>PATCH /workflows/{id}</code> đang có, không thêm endpoint mới.</div></div>
 <div class="q" id="q4"><h3>Câu 4 — Ghi đè phiên đăng nhập của người khác</h3>
 <div class="now"><b>Đang xảy ra:</b> Một người có quyền “quản lý phiên đăng nhập” hiện <b>ghi đè được phiên đăng nhập của đồng nghiệp</b> cùng công ty (phiên vào cổng report.frt.vn, cổng thuế…). Lỗi này có từ trước nhánh này. Nhánh này đã chặn được phần hậu quả nặng nhất, nhưng gốc vẫn còn.</div>
 <div class="ask">Có chặn không?</div>
-<div class="opt pick"><b class="k">A</b> <b>Chặn.</b> Chỉ chủ phiên, hoặc quản trị viên, được ghi đè. <span class="rec">em đề nghị</span><span class="pc">An toàn đúng tinh thần “phiên của ai người đó dùng”. Nếu hiện có người dùng tài khoản thường để nạp phiên hộ người khác thì họ sẽ bị từ chối.</span></div>
+<div class="opt pick"><b class="k">A</b> <b>Chặn.</b> Chỉ chủ phiên, hoặc quản trị viên, được ghi đè. <span class="rec">B đã chọn (theo đề nghị)</span><span class="pc">An toàn đúng tinh thần “phiên của ai người đó dùng”. Nếu hiện có người dùng tài khoản thường để nạp phiên hộ người khác thì họ sẽ bị từ chối.</span></div>
 <div class="opt"><b class="k">B</b> <b>Giữ nguyên.</b><span class="pc">Không đổi cách vận hành hiện tại, chấp nhận rủi ro.</span></div>
 <div class="tech">Chi tiết kỹ thuật (không cần đọc để quyết): <code>POST /sessions/{id}/capture</code> chỉ kiểm <code>sessions.manage</code> + tenant; A dùng đúng khuôn kiểm chủ của <code>routes_sessions_bindings.py</code>.</div></div>
 <div class="q" id="q5"><h3>Câu 5 — Mở lại phiên dạy việc thì mất khung file mẫu</h3>
 <div class="now"><b>Đang xảy ra:</b> Đang dạy việc, người dùng đã kéo file mẫu vào. Bấm F5 hoặc mở lại phiên thì khung <b>“File mẫu” trống trơn</b> (dữ liệu trên server vẫn còn, chỉ không hiện ra). Ngoài ra, wizard cũ có lối “bắt đầu từ file” mà giờ không còn đường nào dẫn vào.</div>
 <div class="ask">Làm thế nào với lối “bắt đầu từ file” cũ?</div>
-<div class="opt pick"><b class="k">A</b> Mở lại phiên thì hiện lại file mẫu, và <b>bỏ hẳn</b> lối cũ. <span class="rec">em đề nghị</span><span class="pc">Chỉ còn một cách dạy việc là chat kèm kéo file. Gọn, dễ hiểu.</span></div>
+<div class="opt pick"><b class="k">A</b> Mở lại phiên thì hiện lại file mẫu, và <b>bỏ hẳn</b> lối cũ. <span class="rec">B đã chọn (theo đề nghị)</span><span class="pc">Chỉ còn một cách dạy việc là chat kèm kéo file. Gọn, dễ hiểu.</span></div>
 <div class="opt"><b class="k">B</b> Hiện lại file mẫu, và <b>giữ lối cũ</b> thành một nút “Bắt đầu từ file” trên màn Dạy việc.<span class="pc">Thêm một cửa vào, phải đặt nó vào menu/IA và làm thêm màn.</span></div>
 <div class="tech">Chi tiết kỹ thuật (không cần đọc để quyết): Thêm <code>uploaded_samples</code> vào <code>GET /v2/setup/teams/{id}</code>; A xoá 2 nhánh không route tới trong <code>TeamCreate.tsx</code>.</div></div>
 <div class="q" id="q6"><h3>Câu 6 — Đổi tên API “teams” thành “teach”</h3>
 <div class="now"><b>Đang xảy ra:</b> Người dùng không thấy gì khác: giao diện đã đổi sang “Dạy việc” rồi. Đây chỉ là đổi tên đường API bên trong cho khớp, nhưng phải sửa cả Portal, BFF và Cowork.</div>
 <div class="ask">Làm lúc nào?</div>
-<div class="opt pick"><b class="k">A</b> <b>Đợt sau</b>, làm thành một việc riêng. <span class="rec">em đề nghị</span><span class="pc">Các việc ở trên xong sớm hơn.</span></div>
-<div class="opt"><b class="k">B</b> <b>Làm luôn</b> trong đợt này.<span class="pc">Tên gọi đồng bộ ngay, nhưng đợt này dài thêm.</span></div>
+<div class="opt"><b class="k">A</b> <b>Đợt sau</b>, làm thành một việc riêng.<span class="pc">Các việc ở trên xong sớm hơn.</span></div>
+<div class="opt pick"><b class="k">B</b> <b>Làm luôn</b> trong đợt này. <span class="rec">B đã chọn</span><span class="pc">Tên gọi đồng bộ ngay, nhưng đợt này dài thêm.</span></div>
 <div class="tech">Chi tiết kỹ thuật (không cần đọc để quyết): Chạm <code>routes_teams_chat</code>, <code>routes_v2_setup*</code>, allowlist BFF, client Cowork.</div></div>
 <div class="q" id="q7"><h3>Câu 7 — Portal đẩy ra đăng nhập sau khoảng 5 phút</h3>
 <div class="now"><b>Đang xảy ra:</b> Đăng nhập Portal xong, khoảng <b>5 phút</b> sau thao tác bắt đầu lỗi hoặc bị đẩy ra màn đăng nhập, dù phiên được hứa dùng 8 giờ. Nguyên nhân: vé đăng nhập (token) chỉ sống 5 phút và hiện không ai gia hạn nó.</div>
 <div class="ask">Sửa theo cách nào?</div>
-<div class="opt pick"><b class="k">A</b> Portal <b>tự gia hạn ngầm</b> trước khi vé hết hạn. Server cấp thêm một “vé gia hạn” khi đăng nhập. <span class="rec">em đề nghị</span><span class="pc">Người dùng không bị đẩy ra trong suốt 8 giờ. Vé vẫn ngắn hạn nên vẫn an toàn. Chạy được ngay trên cấu hình hiện tại.</span></div>
+<div class="opt pick"><b class="k">A</b> Portal <b>tự gia hạn ngầm</b> trước khi vé hết hạn. Server cấp thêm một “vé gia hạn” khi đăng nhập. <span class="rec">B đã chọn (theo đề nghị)</span><span class="pc">Người dùng không bị đẩy ra trong suốt 8 giờ. Vé vẫn ngắn hạn nên vẫn an toàn. Chạy được ngay trên cấu hình hiện tại.</span></div>
 <div class="opt"><b class="k">B</b> Như A, nhưng chuyển hẳn sang đăng nhập chuẩn OIDC qua Keycloak.<span class="pc">Đúng chuẩn kiến trúc hơn. Phải bật và cấu hình OIDC trên các cụm trước khi dùng được.</span></div>
 <div class="opt"><b class="k">C</b> Tăng thời hạn vé lên 8 giờ.<span class="pc">Làm nhanh nhất, nhưng kém an toàn: vé mà lộ thì dùng được trong 8 giờ.</span></div>
 <div class="tech">Chi tiết kỹ thuật (không cần đọc để quyết): A: core trả <code>refresh_token</code> + <code>POST /auth/refresh</code>; BFF làm mới trước khi hết hạn, mỗi phiên chỉ một request làm mới tại một thời điểm, hết hạn làm mới ⇒ 401 rõ ràng (TD-0436).</div></div>
 <div class="q" id="q8"><h3>Câu 8 — Hai việc vận hành Edge Gateway</h3>
 <div class="now"><b>Đang xảy ra:</b> (1) Mất vài nhịp báo “còn sống” thì gateway ngắt kết nối với máy ngay, để thu hồi máy có hiệu lực nhanh. (2) Máy đang xác nhận “đã nhận việc” trước khi làm xong, nên nếu app sập giữa chừng thì việc đó bị treo tới hết giờ.</div>
 <div class="ask">Xử lý thế nào?</div>
-<div class="opt pick"><b class="k">A</b> Giữ (1) như hiện nay. Làm (2) ở một đợt riêng. <span class="rec">em đề nghị</span><span class="pc">(2) đụng tới hợp đồng giữa máy và gateway nên cần làm cẩn thận, tách riêng.</span></div>
-<div class="opt"><b class="k">B</b> Làm cả hai ngay trong đợt này.<span class="pc">Đợt này dài hơn.</span></div>
+<div class="opt"><b class="k">A</b> Giữ (1) như hiện nay. Làm (2) ở một đợt riêng.<span class="pc">(2) đụng tới hợp đồng giữa máy và gateway nên cần làm cẩn thận, tách riêng.</span></div>
+<div class="opt pick"><b class="k">B</b> Làm cả hai ngay trong đợt này. <span class="rec">B đã chọn</span><span class="pc">Đợt này dài hơn.</span></div>
 <div class="tech">Chi tiết kỹ thuật (không cần đọc để quyết): device OQ-4 (presence fail-closed, replica gateway, <code>scope</code>/<code>user_sub</code>) · OQ-5 (ack trước khi chạy job).</div></div>
 <div class="q" id="q9"><h3>Câu 9 — MR !1 vào nhánh ci</h3>
 <div class="now"><b>Đang xảy ra:</b> MR đang để <b>Draft</b> nên GitLab chặn nút merge. Ngoài cờ Draft ra không có gì chặn: không conflict, không bắt pipeline. Nhánh có đổi phần quyền và BYOT, nên theo luật repo người duyệt (A) cần làm xong Responsible AI Checklist trước khi merge.</div>
 <div class="ask">Merge lúc nào?</div>
-<div class="opt pick"><b class="k">A</b> <b>Merge ngay</b> những gì đã xong (sau khi A làm checklist). Các câu 1–8 làm ở MR sau. <span class="rec">em đề nghị</span><span class="pc">ci có ngay bản v3 hiện tại. Lúc merge, việc dạy bằng chat vẫn chưa kích hoạt được (câu 1), và bước tải tệp trên máy vẫn chưa chạy (câu 2).</span></div>
-<div class="opt"><b class="k">B</b> <b>Chờ</b> làm xong câu 1 và 2 rồi mới merge.<span class="pc">ci chỉ nhận bản đã thông hết luồng, nhưng phải chờ lâu hơn.</span></div>
+<div class="opt"><b class="k">A</b> <b>Merge ngay</b> những gì đã xong (sau khi A làm checklist). Các câu 1–8 làm ở MR sau.<span class="pc">ci có ngay bản v3 hiện tại. Lúc merge, việc dạy bằng chat vẫn chưa kích hoạt được (câu 1), và bước tải tệp trên máy vẫn chưa chạy (câu 2).</span></div>
+<div class="opt pick"><b class="k">B</b> <b>Chờ</b> làm xong câu 1 và 2 rồi mới merge. <span class="rec">B đã chọn</span><span class="pc">ci chỉ nhận bản đã thông hết luồng, nhưng phải chờ lâu hơn.</span></div>
 <div class="tech">Chi tiết kỹ thuật (không cần đọc để quyết): <code>glab mr update 1 --ready</code> để bỏ Draft.</div></div>
 </section>
 
