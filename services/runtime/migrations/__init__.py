@@ -38,6 +38,7 @@ from .base_schema import POSTGRES_SCHEMA
 from ._apply_guard import (  # noqa: F401  (package surface — see _apply_guard docstring)
     apply_once,
     ensure_schema,
+    mark_applied,
     reset_applied_cache,
     schema_applied,
 )

@@ -28,7 +28,11 @@ export default defineConfig({
   // runner KHÁC (cần cluster sống) nên không được lọt vào `npm test` mặc định —
   // chạy riêng bằng `npm run e2e:kb`.
   test: {
-    environment: "jsdom",
+    // jsdom + web primitive native của Node (AbortController/AbortSignal cùng
+    // realm với `Request`, Storage thật của jsdom trên Node ≥ 24) — lý do đầy
+    // đủ trong `src/test/jsdomNodeWeb.ts`. Đường dẫn bắt đầu bằng "./" nên
+    // vitest resolve theo file, không tìm package `vitest-environment-*`.
+    environment: "./src/test/jsdomNodeWeb.ts",
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
     setupFiles: ["./src/test/setup.ts"],
     css: false,

@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>v3 stage 3 — mở chặn: những quyết định chờ B</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .rec { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: rgba(29,138,78,.14); color: var(--ok); }
+  .alt { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: rgba(110,110,115,.12); color: var(--muted); }
+
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 118px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 18px; padding: 0 8px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 14px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+  svg { max-width: 100%; height: auto; display: block; }
+</style>
+</head>
+<body><div class="wrap">
+<h1>v3 stage 3 — mở chặn: những quyết định chờ B</h1>
+<div class="sub">Spec slug <code>v3-stage3-unblock</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-18 · Gom chặn của <code>v3-teach-byot</code> (OQ-4…OQ-7) + <code>v3-device-execution</code> (OQ-3) + <code>TD-0436</code> · <span class="gate">BẢN NHÁP — CHỜ DUYỆT, chưa viết dòng code nào</span></div>
+
+<h2>Changelog</h2>
+<section class="card"><table><tr><th>Date</th><th>Change</th></tr>
+<tr><td>2026-10-18</td><td><b>Bản nháp — chờ duyệt.</b> Gom 6 chặn đang treo ở stage 2 vào MỘT cổng duyệt: mỗi chặn có một phương án đề nghị đã kiểm trên code thật, nên B chỉ cần <code>approve spec v3-stage3-unblock</code> (chạy theo cột "Chạy theo nếu B approve") hoặc chỉ ra phương án khác. Chưa implement. Nguồn: <code>docs/_handoff/v3-fix-teach-done.md</code> §6 · <code>v3-stage2-review-cowork.md</code> §8 · <code>v3-stage2-review-teach-fe.md</code> §9 · <code>v3-stage2-review-perm-byot.md</code> §8 · <code>v3-stage2-review-device.md</code> · <code>docs/techdebt/TECHDEBT.md</code> TD-0436.</td></tr>
+</table></section>
+
+<h2>Context</h2>
+<section class="card">
+<p>Stage 2 của hai spec v3 đã xanh gần hết, nhưng <b>6 chỗ dừng lại vì cần B quyết</b>, không vì thiếu code. Bốn trong số đó chạm hợp đồng (op contract · policy pack · auth semantics · API projection) nên theo §3.8 và §13.1.6 agent không tự chọn; hai chỗ còn lại đã tới <b>luật 2 lần</b> (§13.3.6) nên phải đổi cách tiếp cận thay vì vá tiếp.</p>
+<ul>
+<li><b>G-5 (teach OQ-4)</b> — luật người dùng nói bằng lời ("chênh lệch &gt; 1.000 VNĐ") <b>không</b> được composer dựng ra một cách tất định: <code>_synth_params.synthesize_op_params</code> nhánh <code>detect</code> luôn trả <code>{"predicate": "expr: True"}</code> (<code>_synth_params.py:180</code>), và hai file đặt tên cột tiền khác nhau (<code>so_tien</code> ↔ <code>so_tien_ghi</code>) nên <code>grounded_reconcile_columns</code> trả <code>compare_fields=[]</code> — đúng, vì <code>reconcile</code> chỉ so cột CÙNG tên (<code>reconcile.py:96</code>). Đường duy nhất còn lại là LLM tự viết lại op bằng lời ⇒ cổng <code>NEEDS_REFINEMENT</code> chặn đúng nhưng kích hoạt chỉ đạt <b>1/3 lượt</b> (bảng đo <code>v3-fix-teach-done.md</code> §6).</li>
+<li><b>DE OQ-3</b> — mọi job trình duyệt có tải tệp mang <code>download_dir</code> ⇒ <code>JobRequest::effect()</code> = <code>Write</code> ⇒ <code>enforcer::decide</code> trả <code>Ask</code> (<code>enforcer.rs:199</code>) ⇒ <code>runtime::execute_inner</code> degrade <code>write_denied</code> <b>trước khi</b> chạm trình duyệt (<code>runtime.rs:403-408</code>). Vòng xin duyệt chưa nối (<code>edge.rs::approval_request_frame</code> dựng nhưng chưa gửi) ⇒ exit gate O-3 không đạt được trên máy thật. Đã ghim bằng test <code>runtime.rs:1058</code>.</li>
+<li><b>4 chặn nhỏ</b> — gán chủ cho quy trình tạo ngoài đường dạy việc (OQ-5), cổng chủ phiên của <code>POST /sessions/{id}/capture</code> (OQ-6, đỏ sẵn trên HEAD), file mẫu biến mất khi mở lại phiên dạy + hai nhánh wizard không route tới (OQ-7), và phiên web nói dối sau 5 phút (TD-0436 — <code>/bff/auth/session</code> trả 200 còn <code>/bff/api/*</code> trả 401).</li>
+</ul>
+<p class="muted">Vì sao gom một spec: cả 6 đều là <b>generic gap</b> ở một thành phần harness (§0 bất biến 3), không phải lỗi của một use case; và 5/6 là <b>silent-wrong hoặc đường chết ở biên</b> (§0 bất biến 4) — loại lỗi mà một bản vá cục bộ sẽ che mất thay vì đóng.</p>
+</section>
+
+<h2>Requirements — theo OUTCOME (mỗi outcome tự đứng được)</h2>
+<section class="card"><table>
+<tr><th>Outcome</th><th>Người dùng làm được gì (luồng trọn vẹn)</th><th>Chứng minh (E2E qua ingress kind)</th><th>Ưu tiên</th></tr>
+
+<tr><td><b>O-1 · Sửa điều kiện bằng lời là kích hoạt được</b><br><span class="muted">teach OQ-4 / G-5</span></td>
+<td>Kế toán dạy việc bằng chat, kéo 2 file mẫu có tên cột tiền KHÁC nhau, nói "chỉ báo chênh lệch trên 1.000 đồng" → hệ thống dựng bước kiểm tra <b>có điều kiện thật</b> (không còn khung <code>expr: True</code>) → chạy thử ra phán quyết → <b>kích hoạt được ngay</b>, không phải nhờ model viết lại op</td>
+<td>Playwright lane <code>teach</code>, test <code>"O-1 · sửa điều kiện bằng lời ⇒ kích hoạt ⇒ quy trình có ở "Chạy quy trình""</code> (<code>services/ui-v2/e2e/teach.spec.ts:376</code>) chạy <b>5 lượt O-1 đầy đủ</b> với model thật qua <code>https://agentos.test:8443</code> ⇒ <b>≥ 4/5 lượt kích hoạt</b> (nay 1/3); 0 lượt nào bị <code>NEEDS_REFINEMENT step:op_*_detect</code></td>
+<td><span class="pill p1">Must</span></td></tr>
+
+<tr><td><b>O-2 · Bước máy tải được tệp về</b><br><span class="muted">device OQ-3 / F-1 / TD-0499</span></td>
+<td>Người dùng cấp thư mục <code>~/Downloads</code> (ReadWrite) trong Cowork → một bước máy <code>replay_web</code> tải bảng kê từ portal thuế về <b>đúng thư mục đã cấp</b> → tệp lên S3 qua presigned → server đối soát → báo cáo. Tệp ra ngoài thư mục đã cấp vẫn bị từ chối như cũ</td>
+<td>Device E2E 2 (headed Chromium) chạy <code>replay_web</code> có tải tệp <b>qua enforcer thật</b> (không gọi <code>replay()</code> trực tiếp) ⇒ job <code>succeeded</code> + byte thật trong MinIO + audit có <code>decision_hash</code>; test ghim <code>runtime.rs:1058</code> <b>đỏ</b> (buộc viết lại) ⇒ thay bằng ca "ghi trong grant thì chạy, ngoài grant thì <code>grant_miss</code>"</td>
+<td><span class="pill p1">Must</span></td></tr>
+
+<tr><td><b>O-3 · Quy trình tạo ngoài đường dạy việc vẫn có chủ</b><br><span class="muted">teach OQ-5</span></td>
+<td>Người dùng/API tạo quy trình bằng <code>POST /workflows</code> rồi publish → <b>gán được nhân viên số chủ</b> qua một động từ có thật, không còn 422 không có đường ra</td>
+<td>E2E API qua ingress: <code>POST /workflows</code> → gán chủ → <code>POST /workflows/{id}/publish</code> ⇒ 200 và <code>workflows.worker_id IS NOT NULL</code>; gán chủ của tenant khác ⇒ 422 y như <code>/teach/*/activate</code>; <code>workflows.worker_id IS NULL</code> = 0 cho published</td>
+<td><span class="pill p1">Must</span></td></tr>
+
+<tr><td><b>O-4 · Chỉ chủ phiên nạp được cookie vào phiên đó</b><br><span class="muted">teach OQ-6 (đỏ sẵn trên HEAD)</span></td>
+<td>A tạo phiên đăng nhập report.frt.vn. B cùng tenant có <code>sessions.manage</code> <b>không</b> ghi đè được blob phiên của A — kể cả khi B gọi thẳng API</td>
+<td>E2E API: B gọi <code>POST /sessions/{id của A}/capture</code> ⇒ <b>403 PERMISSION_DENIED</b> (nay 200); quản trị viên vẫn làm hộ được; audit ghi người gọi. Test đỏ-khi-gỡ, và chứng minh pre-existing trên worktree HEAD sạch</td>
+<td><span class="pill p1">Must</span></td></tr>
+
+<tr><td><b>O-5 · Mở lại phiên dạy việc vẫn thấy file mẫu</b><br><span class="muted">teach OQ-7 (a) + (b)</span></td>
+<td>Người dùng nạp 2 file mẫu, F5 hoặc mở lại link phiên → khung "File mẫu" <b>vẫn hiện tên file + tên cột thật</b> (bằng chứng grounding không biến mất); và không còn cửa wizard nào không route tới được</td>
+<td>Playwright lane <code>teach</code>: nạp file → reload → 2 thẻ file mẫu còn nguyên, cột đúng header thật. <code>GET /v2/setup/teams/{id}</code> trả <code>uploaded_samples</code>. grep: 0 nhánh <code>TeamCreate.tsx</code> không có route trong <code>App.tsx</code>; <code>TeamCreate.routing.test.tsx</code> ghim đúng bảng route thật</td>
+<td><span class="pill p2">Should</span></td></tr>
+
+<tr><td><b>O-6 · Phiên web dài hơn 5 phút không bị đẩy ra trang đăng nhập</b><br><span class="muted">TD-0436 / TD-0502</span></td>
+<td>Người dùng làm việc liên tục 1 giờ trên Portal → <b>không</b> bị bật ra <code>/login</code> mỗi ~5 phút; và khi phiên thật sự hết, hệ thống nói <b>một</b> câu nhất quán (không còn <code>/bff/auth/session</code> bảo "còn" mà <code>/bff/api/*</code> bảo 401)</td>
+<td>E2E qua ingress: phiên 30 phút ⇒ <code>GET /bff/auth/session</code> và <code>GET /bff/api/auth/me</code> <b>cùng</b> 200 (nay 200 vs 401). Playwright lane <code>teach</code> full (&gt;5 phút, timeout 900s) chạy <b>không</b> <code>--grep</code> ⇒ 0 lỗi <code>Signature has expired</code>. Hết hạn refresh ⇒ cả hai cùng 401 + lý do phân biệt được</td>
+<td><span class="pill p1">Must</span></td></tr>
+</table>
+<p class="muted">Không nằm trong spec này (để lát riêng, có chủ ý): teach OQ-7 phần (c) "đổi cả bề mặt API sang <code>/teach/*</code>" — đụng <code>routes_teams_chat</code>, <code>routes_v2_setup*</code>, allowlist BFF, client Cowork; device OQ-5 "nghĩa của <code>ack</code>" — đụng hợp đồng Edge Gateway. Device OQ-4 giữ nguyên phương án đang chạy (presence fail-closed · replica 2 · giữ cả <code>scope</code> và <code>user_sub</code>).</p>
+</section>
+<h2>Design</h2>
+<section class="card">
+<p>Mỗi mục dưới ghi đúng 4 thứ §13.1 đòi: <b>thành phần harness</b> (§0) · <b>file sẽ sửa</b> · <b>canonical path tái dùng</b> · <b>hợp đồng biên bị chạm</b>. Mọi symbol nêu tên đã grep/đọc xác nhận tồn tại (2026-10-18); thứ chưa có ghi rõ <i>tạo mới</i>.</p>
+
+<h3>O-1a · Ground điều kiện bằng dữ liệu, tất định (teach OQ-4 / G-5)</h3>
+<p><b>Thành phần harness:</b> <b>Context</b> (ground luật người dùng vào header thật) + <b>Validation</b>. <b>KHÔNG</b> phải "làm LLM đúng hơn" — §0 bất biến 2.</p>
+<div class="diagram">
+<div class="flabel">Hôm nay — luật đi qua văn xuôi, op ra khung rỗng</div>
+<div class="flow">
+<div class="fnode"><span class="t">Người dùng nói</span><span class="d">"chênh lệch &gt; 1.000 đ"</span></div><span class="farrow">→</span>
+<div class="fnode"><span class="t">business_rules</span><span class="d"><code>condition</code> = văn xuôi</span></div><span class="farrow">→</span>
+<div class="fnode bad"><span class="t">synthesize_op_params</span><span class="d">detect ⇒ <code>expr: True</code></span></div><span class="farrow">→</span>
+<div class="fnode bad"><span class="t">Kích hoạt</span><span class="d">422 NEEDS_REFINEMENT</span></div><span class="farrow">→</span>
+<div class="fnode bad"><span class="t">Chỉ LLM sửa được</span><span class="d">1/3 lượt</span></div></div>
+<div class="flabel">Đề nghị — ba sự thật tất định, không parse văn xuôi</div>
+<div class="flow">
+<div class="fnode act"><span class="t">business_rules[].check</span><span class="d">có cấu trúc <code>{column_role, op, value}</code></span></div><span class="farrow">→</span>
+<div class="fnode act"><span class="t">transform rename</span><span class="d">bắc cột tiền khác tên</span></div><span class="farrow">→</span>
+<div class="fnode act"><span class="t">reconcile.tolerance</span><span class="d">= <code>check.value</code> (param đã có)</span></div><span class="farrow">→</span>
+<div class="fnode good"><span class="t">detect predicate</span><span class="d"><code>expr: _match != 'match'</code></span></div><span class="farrow">→</span>
+<div class="fnode good"><span class="t">Kích hoạt</span><span class="d">không còn no-op</span></div></div>
+<div class="legend"><span class="l-err">Đường chết hôm nay</span><span class="l-accent">Sửa</span><span class="l-ok">Kết quả tất định</span></div>
+</div>
+
+<p><b>Ba sự thật đã kiểm trên code</b> — đây là lý do phương án này KHÔNG cần đổi hợp đồng op <code>reconcile</code>:</p>
+<ol>
+<li><b>Ngưỡng đã là một param thật.</b> <code>reconcile</code> nhận <code>tolerance</code> và dùng đúng nghĩa "lệch quá ngưỡng thì mismatch" (<code>operations/reconcile.py:88</code> đọc, <code>:114</code> so <code>abs(lv-rv) &gt; tolerance</code>). Số người dùng nói chỉ cần chảy vào đây — không op mới, không schema op mới.</li>
+<li><b>Cột để kiểm tra đã là output thật.</b> <code>reconcile</code> trả cột <code>_match</code> ∈ <code>{match, mismatch, missing_left, missing_right}</code> (<code>:120</code>) cùng các cặp <code>{f}_left</code>/<code>{f}_right</code>. Vậy predicate tất định của <code>detect</code> là <code>"expr: _match != 'match'"</code> — tham chiếu một cột op trước THẬT SỰ sinh ra, đúng dạng <code>expr:</code> mà <code>_predicate.row_mask</code> đánh giá (<code>operations/_predicate.py:18</code>).</li>
+<li><b>Ghép cột khác tên đã có động từ.</b> <code>transform</code> có rule <code>rename</code> kèm mapping + chặn fail-closed khi rename làm trùng tên (<code>operations/transform.py:185-199</code>). Không cần tham số mới trên <code>reconcile</code>.</li>
+</ol>
+
+<p><b>Trade-off đã cân — ghép cột tiền khác tên bằng cách nào:</b></p>
+<table>
+<tr><th>Phương án</th><th>Đổi những gì</th><th>Được</th><th>Mất</th></tr>
+<tr><td><b>(B) Thêm bước <code>transform rename</code></b><br><span class="rec">ĐỀ NGHỊ</span></td><td>Chỉ composer: sinh thêm một op <code>transform</code> <code>{type:"rename", map:{so_tien_ghi: "so_tien"}}</code> trên nguồn phải. Hợp đồng <code>reconcile</code> <b>không đổi</b>.</td><td>Tái dùng canonical path đã có (§13.1.3); 0 thay đổi hợp đồng ⇒ không regen contract, không sửa validator / FE picker / golden; bước rename <b>hiện ra</b> trong "Các bước xử lý" nên người dùng sửa được khi ghép sai; <code>grounded_reconcile_columns</code> giữ nguyên luật trung thực "chỉ cột cùng tên".</td><td>Chuỗi dài thêm một node; phải chọn cặp rename tất định (xếp hạng cột tiền mỗi bên rồi ghép theo hạng) — ghép sai thành <b>rename sai thấy được</b>, không phải so sánh sai vô hình.</td></tr>
+<tr><td>(A) Thêm param <code>compare_pairs</code> cho <code>reconcile</code></td><td><code>operations/reconcile.py</code> + op schema + <code>_synth_params</code> + mọi consumer params <code>reconcile</code>.</td><td>Một op, không node phụ; cặp so sánh nằm ngay bước người dùng sửa.</td><td>Đổi hợp đồng một op <b>đang chạy</b> trong các quy trình parity v2 (<code>compare_fields</code> tiêu thụ ở <code>:87-109</code>); sinh <b>hai cách</b> nói "so cái gì" ⇒ đường thứ hai (§13.1.3) trừ khi <code>compare_fields</code> suy từ <code>compare_pairs</code>; validator + FE + golden phải học shape mới.</td></tr>
+</table>
+
+<p><b>Ngưỡng có cấu trúc — tái dùng đúng tiền lệ G-4.</b> <code>business_rules[]</code> hôm nay là <code>{id, condition, action, priority}</code> với <code>condition</code> là văn xuôi (<code>ai/job_analyzer.py:75-87</code>), còn <code>analysis_refiner._REFINE_TOOL</code> khai <code>business_rules: {"type":"object"}</code> trơn (<code>analysis_refiner.py:43</code>) — <b>đúng lớp lỗi G-4</b> đã phải sửa cho <code>data_sources</code>. Đề nghị: một <code>BUSINESS_RULE_ITEM_SCHEMA</code> <i>tạo mới</i> dùng chung cho <b>CẢ</b> <code>submit_analysis</code> <b>LẪN</b> <code>submit_refined_analysis</code> (y như <code>DATA_SOURCE_ITEM_SCHEMA</code> đang làm), thêm <b>một</b> field tuỳ chọn:</p>
+<pre>check: {                      # tuỳ chọn — không có thì giữ nguyên hành vi hôm nay
+  column_role: "amount_diff" | "amount" | "date" | "count",
+  op:          "gt" | "gte" | "lt" | "lte" | "eq" | "ne",
+  value:       number,
+  unit:        string         # tuỳ chọn, chỉ để hiển thị
+}</pre>
+<p>Map tất định bằng một hàm thuần <i>tạo mới</i> <code>detect_predicate_from_rule(rule, columns)</code>: <code>column_role=amount_diff</code> ⇒ số vào <code>reconcile.tolerance</code> + detect predicate <code>_match != 'match'</code>; role khác ⇒ predicate dựng từ <b>cột thật</b> đã biết (AD-5) + toán tử trong <code>op</code>. <b>Không</b> parse văn xuôi, không vocab mới. Rule <b>không</b> có <code>check</code> ⇒ giữ nguyên khung <code>expr: True</code> + <code>NEEDS_REFINEMENT</code> (cổng fail-loud không đổi).</p>
+
+<p><b>Hợp đồng biên bị chạm — đọc cả hai phía trong cùng task (§13.1.4):</b></p>
+<table>
+<tr><th>Biên</th><th>Phía A</th><th>Phía B</th><th>Việc phải làm</th></tr>
+<tr><td>Tool schema ↔ consumer phân tích</td><td><code>job_analyzer._ANALYZE_TOOL</code> + <code>analysis_refiner._REFINE_TOOL</code></td><td><code>work_chain</code> · <code>team_compose</code> · <code>rule_coverage</code> · <code>analysis_confidence</code> (đều đọc <code>business_rules</code>)</td><td><code>check</code> <b>tuỳ chọn</b> ⇒ consumer cũ không đổi; thêm test ghim hai tool dùng CÙNG item schema</td></tr>
+<tr><td><b>op <code>reconcile</code> → op <code>detect</code></b> (cột dẫn xuất)</td><td><code>reconcile.py:120</code> sinh <code>_match</code>, <code>{f}_left</code>, <code>{f}_right</code></td><td><code>intake_column_check.produced_columns</code> — <b>đã kiểm: KHÔNG mô hình hoá <code>reconcile</code></b> (chỉ derive/group/transform/pivot/merge/unpivot, <code>:448-470</code>)</td><td><b>Bắt buộc:</b> thêm nhánh <code>reconcile</code> vào <code>produced_columns</code>; thiếu nó thì predicate ĐÚNG bị <b>false-flag</b> <code>COLUMN_NOT_IN_SAMPLE</code> — chỉ đổi cổng chặn này sang cổng chặn khác</td></tr>
+<tr><td>Composer → bản nháp FE</td><td>op <code>transform rename</code> mới trong <code>operations[]</code></td><td>"Các bước xử lý" của wizard + <code>teams_draft_read_helpers</code></td><td>Là một op hợp lệ sẵn có ⇒ không shape mới; verify bước rename hiện đúng nhãn</td></tr>
+</table>
+<p><b>File sẽ sửa:</b> <code>services/runtime/ai/_synth_params.py</code> · <code>_job_analyzer_schema_parts.py</code> · <code>job_analyzer.py</code> · <code>analysis_refiner.py</code> · <code>team_compose.py</code> · <code>intake_column_check.py</code>. <b>Canonical path:</b> op→agent vẫn qua <code>_agent_factory.op_to_agent</code>; param op vẫn qua <code>synthesize_op_params</code> (một generator duy nhất); cột thật vẫn qua <code>sample_source_binding</code> (AD-5). <b>Không</b> module composer thứ hai.</p>
+
+<h3>O-1b · Trả phán quyết tất định về model trong CÙNG lượt</h3>
+<p><b>Thành phần harness:</b> <b>Validation</b>. <code>_exec_build_team</code> hôm nay trả <code>{ok, applied:"team", skill_count, version, mutation_receipt}</code> (<code>chat_worker_tools.py:418-421</code>) — <b>không</b> có kết quả kiểm hợp đồng, nên model không biết nó vừa dựng một đội mà cổng kích hoạt sẽ chặn.</p>
+<p><b>Đề nghị:</b> sau mỗi tool <b>mutating</b> (<code>_MUTATING_EXECUTORS</code>: <code>build_team</code> · <code>edit_skill_operations</code> · <code>apply_requirement_change</code> · <code>apply_draft_operations</code> · <code>submit_refined_analysis</code>), gắn vào <code>tool_result</code> một khối <code>contract</code> = <b>chính</b> cặp hàm cổng kích hoạt gọi: <code>_teams_contract._contract_issues_for_session(sess, tenant_id)</code> → <code>_summarize_contract_issues(issues, definition)</code> (cùng đường <code>routes_teams_activate.py:130,187</code> và <code>routes_teams_trial.py:68</code>). Dùng lại <b>đúng</b> hàm đó thay vì gọi <code>contract_validate</code> trực tiếp là điểm cốt yếu: chat và cổng kích hoạt <b>không thể</b> nói lệch nhau.</p>
+<ul>
+<li>Đã kiểm: <code>services/runtime</code> import <code>services.api</code> ở 252 chỗ ⇒ hướng import này là khuôn có sẵn, không phải đường mới.</li>
+<li><b>Trần kích thước:</b> <code>chat_worker_tools.py</code> đang <b>496/500 LOC</b> (không có dòng baseline) ⇒ phần này phải ở module <i>tạo mới</i> <code>services/runtime/ai/_chat_contract_feedback.py</code>, không nhồi vào file cũ (§6.2).</li>
+<li>Vẫn tất định: model nhận mã lỗi + <code>where</code> + câu người đọc, nhưng <b>độ tin cậy đến từ cổng</b>, không từ việc model có chịu sửa. O-1a là cái đóng case; O-1b làm lượt hỏng tự hồi phục nhanh hơn.</li>
+</ul>
+<p><b>Hợp đồng biên:</b> <code>tool_result</code> (BE) ↔ prompt/consumer của model (<code>_chat_worker_prompt.py</code>) — thêm field, không đổi field cũ. Frame SSE <code>tool_call{name, summary_vi}</code> <b>không</b> đổi (FE <code>teachApi.stream.test.ts</code> đã ghim shape đó).</p>
+
+<h3>O-2 · Ghi vào thư mục đã cấp là ghi đã được phép (device OQ-3)</h3>
+<p><b>Thành phần harness:</b> <b>Governance</b> (policy gate). <b>Không hạ an toàn</b> — lý do nằm ở thứ tự đã có trong <code>decide()</code>.</p>
+<div class="diagram">
+<svg viewBox="0 0 900 236" role="img" aria-labelledby="svgDecideT svgDecideD">
+  <title id="svgDecideT">Thứ tự kiểm trong enforcer::decide và chỗ chèn giá trị write_effects mới</title>
+  <desc id="svgDecideD">Bốn cổng tuần tự: cấp độ, allowlist, grant theo đường dẫn, rồi write_effects. Mọi đường ghi tới cổng cuối đều đã nằm trong một grant ReadWrite.</desc>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12.5">
+    <rect x="6" y="40" width="150" height="54" rx="10" fill="var(--code-bg)" stroke="var(--line)"/>
+    <text x="20" y="63" fill="var(--ink)" font-weight="600">1 · max_level</text>
+    <text x="20" y="81" fill="var(--muted)" font-size="11.5">level_exceeded</text>
+    <rect x="186" y="40" width="150" height="54" rx="10" fill="var(--code-bg)" stroke="var(--line)"/>
+    <text x="200" y="63" fill="var(--ink)" font-weight="600">2 · allowlist</text>
+    <text x="200" y="81" fill="var(--muted)" font-size="11.5">origin / app</text>
+    <rect x="366" y="40" width="186" height="54" rx="10" fill="var(--code-bg)" stroke="var(--ok)" stroke-width="2"/>
+    <text x="380" y="63" fill="var(--ink)" font-weight="600">3 · grant theo đường dẫn</text>
+    <text x="380" y="81" fill="var(--muted)" font-size="11.5">writes ∉ ReadWrite ⇒ grant_miss</text>
+    <rect x="582" y="40" width="190" height="54" rx="10" fill="var(--code-bg)" stroke="var(--accent)" stroke-width="2"/>
+    <text x="596" y="63" fill="var(--ink)" font-weight="600">4 · write_effects</text>
+    <text x="596" y="81" fill="var(--muted)" font-size="11.5">deny · ask · <tspan font-weight="700" fill="var(--accent)">grant (mới)</tspan></text>
+    <g stroke="var(--muted)" fill="none" stroke-width="1.4">
+      <path d="M156 67 L178 67"/><path d="M336 67 L358 67"/><path d="M552 67 L574 67"/>
+    </g>
+    <polygon points="180,67 170,62 170,72" fill="var(--muted)"/>
+    <polygon points="360,67 350,62 350,72" fill="var(--muted)"/>
+    <polygon points="576,67 566,62 566,72" fill="var(--muted)"/>
+    <text x="366" y="126" fill="var(--ok)" font-size="11.5" font-weight="600">Mọi đường ghi tới được cổng 4 đều ĐÃ nằm trong một grant ReadWrite (enforcer.rs:184-188)</text>
+    <rect x="582" y="150" width="190" height="38" rx="9" fill="none" stroke="var(--ok)"/>
+    <text x="596" y="174" fill="var(--ok)" font-size="11.5" font-weight="600">grant ⇒ Allow (đích server đã cấp)</text>
+    <rect x="582" y="194" width="190" height="36" rx="9" fill="none" stroke="var(--muted)"/>
+    <text x="596" y="217" fill="var(--muted)" font-size="11.5">ask ⇒ dành cho vòng xin duyệt</text>
+    <g stroke="var(--muted)" fill="none" stroke-width="1.2" stroke-dasharray="3 3">
+      <path d="M677 94 L677 150"/><path d="M677 188 L677 194"/>
+    </g>
+  </g>
+</svg>
+</div>
+<p><b>Lý do không hạ an toàn</b> — ba cổng trước giữ nguyên, chỉ cổng 4 biết thêm một từ:</p>
+<ul>
+<li><code>decide()</code> kiểm <code>resolve_in_grant(path, grants, ReadWrite)</code> cho <b>từng</b> đường ghi <b>TRƯỚC</b> nhánh <code>write_effects</code> (<code>enforcer.rs:184-188</code>) ⇒ đường ghi ngoài grant đã <code>grant_miss</code>, <b>không</b> đi qua cổng mới.</li>
+<li><code>resolve_in_grant</code> canonicalize trước khi so bao hàm (<code>resolve_for_comparison</code> + <code>is_within</code>, <code>:318, :361</code>) ⇒ symlink trỏ ra ngoài vẫn bị chặn (đã có test unix).</li>
+<li>Grant chỉ xuất hiện sau khi <b>một người chọn thư mục trong hộp thoại native</b>, pack được ký Ed25519, deny-by-default (<code>policy_pack.py:150</code>). Và <code>write_effects=ask</code> hôm nay <b>đã</b> có nghĩa "máy này được duyệt capability <code>file.write</code>" (<code>policy_pack.py:159</code>) ⇒ hai lần đồng ý tường minh đã có sẵn.</li>
+<li><code>download_dir</code> do <b>server</b> đặt trong payload; host không nhận đường dẫn từ trình duyệt (<code>jobs.rs:145-151</code>).</li>
+<li><code>write_effects=deny</code> <b>không đổi</b> — vẫn là công tắc tắt mọi ghi.</li>
+</ul>
+<p><b>Vì sao thêm giá trị thứ ba thay vì đổi nghĩa <code>ask</code>:</b> nếu cho <code>ask</code> tự Allow khi đường ghi nằm trong grant thì — vì <code>effect()</code> hôm nay chỉ sinh <code>Read</code>/<code>Write</code> từ <code>request.writes</code> (<code>enforcer.rs:102-108</code>) — nhánh <code>Decision::Ask</code> thành <b>không bao giờ với tới</b>, biến cửa sổ duyệt native thành code chết âm thầm. Giá trị mới <code>grant</code> nói đúng điều đang xảy ra, giữ <code>ask</code> sống cho vòng xin duyệt (<code>Delete</code> / <code>SendExternal</code> — hai effect đã có trong enum contract nhưng <code>effect()</code> chưa sinh) và cho lát TD-0480.</p>
+<p><b>File sẽ sửa:</b> <code>contracts/schemas/policy-pack.schema.json</code> (enum <code>write_effects</code> += <code>grant</code>) → regen bằng <code>scripts/contracts/gen.sh</code> (<code>contracts/generated/{rust,ts,python}</code>) · <code>services/runtime/devices/policy_pack.py</code> · <code>apps/cowork/src-tauri/src/enforcer.rs</code> (một match arm + doc §"The rule") · <code>apps/cowork/src-tauri/src/runtime.rs</code> (viết lại test ghim <code>:1058</code>). <b>Canonical path:</b> quyết định vẫn một chỗ <code>enforcer::decide</code>; pack vẫn một chỗ <code>build_pack</code>/<code>publish</code> (đã kế thừa grants sau P1-1); shape vẫn sinh từ <code>contracts/</code>, <b>không</b> gõ tay ở host.</p>
+<p><b>Hợp đồng biên:</b> <code>policy-pack.schema.json</code> ↔ <code>contracts/generated/rust/schemas.rs::PolicyPackApprovalWriteEffects</code> ↔ <code>enforcer::decide</code> ↔ <code>policy_pack.py</code>. Pack cũ (chỉ <code>ask</code>/<code>deny</code>) phải <b>vẫn parse</b> trên host mới; host cũ nhận <code>grant</code> phải <b>fail-loud</b> (từ chối pack ⇒ deny tất cả) chứ không bỏ qua field — đây là cặp đọc-hai-phía chính của lát này.</p>
+</section>
+<section class="card">
+<h3>O-3 · Một động từ gán chủ, dùng chung (teach OQ-5)</h3>
+<p><b>Thành phần harness:</b> <b>Governance</b>. Hôm nay cổng O-7 bắt quy trình published phải có chủ, nhưng động từ gán chủ <b>chỉ</b> tồn tại bên trong <code>POST /teach/{session_id}/activate</code> (<code>routes_teach.py:152-195</code>) ⇒ <code>POST /workflows</code> (<code>routes_workflows.py:384</code>) → <code>POST /workflows/{id}/publish</code> (<code>:479</code>, đã import <code>missing_owner_reason</code>) là đường chết.</p>
+<p><b>Đề nghị:</b> rút <b>hai</b> helper đã có trong <code>routes_teach.py</code> — <code>_assert_worker_assignable(worker_id, p, session_id)</code> (<code>:81</code>, đi qua đúng cổng của <code>GET /workers/{id}</code>: <code>ho_access.allowed_read_tenants</code> + <code>roster_store.get_worker(viewer_sub, is_admin)</code>) và <code>_bind_workflow_owner(workflow_id, worker_id, tenant_id)</code> (<code>:114</code>, <code>UPDATE … WHERE id=%s AND tenant_id=%s</code>, <code>rowcount != 1</code> ⇒ raise) — sang <b>một</b> module <i>tạo mới</i> <code>services/api/_workflow_owner.py</code>, rồi <b>cả hai</b> route import từ đó. Một chủ của luật, không đường thứ hai (§13.1.3).</p>
+<ul>
+<li>Bề mặt mới nhỏ nhất: <code>PATCH /workflows/{id}</code> (route đã có, <code>:424</code>) nhận thêm <code>worker_id</code> tuỳ chọn — <b>không</b> thêm endpoint mới (§13.1.6).</li>
+<li><b>Trần kích thước:</b> <code>routes_workflows.py</code> đang <b>584 LOC</b> và dòng baseline của nó là <code>400 / 584</code> ⇒ <b>0 LOC dư</b>. Lát này phải <b>net-zero hoặc giảm</b> ở file đó (việc rút helper sang module mới giúp đạt được điều này), tuyệt đối không nâng dòng baseline (§6.2).</li>
+</ul>
+<p><b>Hợp đồng biên:</b> <code>PATCH /workflows/{id}</code> body ↔ <code>contracts/openapi/agentos-core.yaml</code> (bài học P1-3 của device: param/field công bố mà handler không đọc, hoặc ngược lại, là silent-wrong — phải khai đủ rồi regen); lỗi vẫn là <code>workflow_problem</code> RFC 9457 y như <code>/teach/*/activate</code> để FE render bằng cùng presenter.</p>
+
+<h3>O-4 · Cổng chủ phiên, rút về một vị từ (teach OQ-6)</h3>
+<p><b>Thành phần harness:</b> <b>Security</b>. <code>POST /sessions/{id}/capture</code> chỉ gác <code>require_permission("sessions.manage")</code> + tenant (<code>routes_sessions.py:205-210</code>); <code>routes_sessions_bindings.py:72</code> <b>có</b> cổng chủ đúng (<code>if not p.is_admin and meta.get("actor") != p.username</code>) — hai route cùng họ, hai luật khác nhau.</p>
+<p><b>Đề nghị:</b> rút cổng đó thành một hàm dùng chung <i>tạo mới</i> <code>services/api/_sessions_owner.py::assert_session_owner(meta, p, session_id)</code> (giữ nguyên nguyên văn copy lỗi tiếng Việt/EN + <code>resolution</code> đang có), rồi <b>cả hai</b> route gọi nó. Quản trị viên vẫn làm hộ được (<code>p.is_admin</code>), nên không chặn vận hành.</p>
+<ul>
+<li><b>Trần kích thước:</b> <code>routes_sessions.py</code> đang <b>395 LOC</b>, budget route = <b>400</b>, <b>không</b> có dòng baseline ⇒ chỉ còn <b>5 LOC</b>. Việc rút hàm ra module mới làm file này <b>giảm</b>, đồng thời đóng luôn nguy cơ tái diễn blocker commit mà <code>v3-stage2-review-teach-fe.md</code> §10 đã gặp (405 &gt; 400).</li>
+<li><b>Đỏ sẵn trên HEAD</b> ⇒ theo §10 phải chứng minh trên worktree sạch trước, ghi ledger, rồi mới sửa trong lát <b>được giao</b> này (sửa có chủ ý, không phải sửa lệch scope).</li>
+</ul>
+<p><b>Hợp đồng biên:</b> không đổi shape response; chỉ thêm một nhánh 403 <code>PERMISSION_DENIED</code> đã có trong <code>error_registry</code>. FE <code>http.ts</code> xử 403 như cũ.</p>
+
+<h3>O-5 · Bản nháp phiên trả về kho file mẫu (teach OQ-7 a + b)</h3>
+<p><b>Thành phần harness:</b> <b>Context</b> (bằng chứng grounding phải nhìn thấy được). Đã kiểm: projection của <code>GET /v2/setup/teams/{id}</code> (<code>routes_teams_drafts.py:252-282</code>) <b>không</b> có kho mẫu — grep <code>uploaded_samples</code> trong <code>services/api/</code> và <code>services/ui-v2/src/</code> = <b>0 hit</b> ở bề mặt API ⇒ mở lại phiên thì khung "File mẫu" trắng dù phiên đã có file.</p>
+<p><b>Đề nghị:</b> thêm <code>uploaded_samples: [{slot, filename, columns}]</code> vào projection, dựng từ <b>hàm đã có</b> <code>sample_source_binding.read_uploaded_samples(sess)</code> (<code>:86</code> — chính hàm <code>routes_teams_propose.py:243</code>, <code>_teams_trial_fixtures.py:208</code> và <code>teams_draft_read_helpers.py:32</code> đang dùng) + <code>_source_sample_manifest.public_source_samples</code> (<code>:31</code>). <b>Không bảng mới, không tính lại</b>, không đường đọc thứ hai. FE <code>teachReducer::HYDRATE</code> nạp vào <code>state.samples</code> ⇒ slot ổn định mà bản patch F-3 đã đặt (<code>sampleSlotId</code> = tên file) được hiển thị lại đúng.</p>
+<p>Phần (b): xoá hai nhánh <b>không route nào tới được</b> trong <code>TeamCreate.tsx</code> (<code>isNew</code> ở <code>:31</code> và nhánh <code>sessionId</code> ở <code>:59,:75</code> — <code>App.tsx</code> chỉ mount trang này ở <code>/workflows/drafts</code>), và viết lại <code>TeamCreate.routing.test.tsx:46-52</code> theo <b>bảng route thật của <code>App.tsx</code></b> (test đang ghim một bảng không tồn tại ⇒ nó ghim điều sai). Luồng người dùng không mất gì: cả "Tạo quy trình mới" và "Tiếp tục thiết lập" đều mở trang Dạy việc.</p>
+<p><b>Trần kích thước:</b> <code>routes_teams_drafts.py</code> 358 LOC, baseline <code>400 / 411</code> ⇒ còn dư, nhưng vẫn ưu tiên thêm &lt; 10 LOC bằng cách gọi helper.</p>
+<p><b>Hợp đồng biên:</b> projection BE (<code>routes_teams_drafts</code>) ↔ <code>TeachDraft</code> (<code>services/ui-v2/src/lib/teachApi.ts</code>) ↔ <code>teachReducer::HYDRATE</code> — field mới, phải khai kiểu <b>và</b> được đọc (bài học TD-e: <code>trial_status</code> khai mà không ai đọc).</p>
+
+<h3>O-6 · BFF làm mới access token (TD-0436 / TD-0502)</h3>
+<p><b>Thành phần harness:</b> <b>Security</b> + <b>Observability</b>. Đã kiểm hai đầu của silent-wrong:</p>
+<ul>
+<li><code>services/api/auth.py::login</code> nhận <b>đủ</b> <code>refresh_token</code> + <code>expires_in</code> từ Keycloak nhưng <b>chỉ trả</b> <code>{access_token, user}</code> (<code>:213-222</code>) — refresh token bị bỏ ngay tại nguồn.</li>
+<li><code>services/bff/src/authenticate.ts::resolveAuth</code> trả <code>session.accessToken</code> <b>không</b> kiểm <code>accessTokenExpiresAt</code>, <b>không</b> có một dòng refresh (<code>:128</code>); nó chỉ gia hạn TTL bản ghi phiên (<code>:118-126</code>) ⇒ phiên "còn" trong khi token đã chết.</li>
+<li>Hạ tầng cho refresh <b>đã có sẵn</b>: <code>BffSession</code> khai <code>refreshToken</code> + <code>accessTokenExpiresAt</code> (<code>session.ts:43,47</code>), và đường OIDC đã lưu cả hai (<code>authRoutes.ts:275-278</code>). Chỉ thiếu người dùng chúng.</li>
+</ul>
+<div class="diagram">
+<svg viewBox="0 0 900 150" role="img" aria-labelledby="svgTokT svgTokD">
+  <title id="svgTokT">Vòng đời token hôm nay so với sau khi làm mới chủ động</title>
+  <desc id="svgTokD">Access token sống 5 phút trong khi phiên BFF sống 8 giờ; bản sửa làm mới token trước khi hết hạn nên hai mốc không còn lệch nhau.</desc>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif" font-size="12">
+    <text x="6" y="22" fill="var(--muted)" font-size="11" letter-spacing="0.05em">HÔM NAY</text>
+    <rect x="6" y="30" width="96" height="22" rx="6" fill="var(--code-bg)" stroke="var(--err)"/>
+    <text x="16" y="45" fill="var(--err)" font-weight="600">token 5 phút</text>
+    <rect x="6" y="58" width="780" height="22" rx="6" fill="var(--code-bg)" stroke="var(--line)"/>
+    <text x="16" y="73" fill="var(--ink)">phiên BFF 8 giờ — <tspan fill="var(--err)" font-weight="600">/bff/auth/session nói "còn" suốt quãng này</tspan></text>
+    <text x="800" y="73" fill="var(--err)" font-size="11.5" font-weight="600">401 mỗi ~5′</text>
+    <text x="6" y="106" fill="var(--muted)" font-size="11" letter-spacing="0.05em">SAU KHI SỬA</text>
+    <g>
+      <rect x="6" y="114" width="96" height="22" rx="6" fill="var(--code-bg)" stroke="var(--ok)"/>
+      <rect x="110" y="114" width="96" height="22" rx="6" fill="var(--code-bg)" stroke="var(--ok)"/>
+      <rect x="214" y="114" width="96" height="22" rx="6" fill="var(--code-bg)" stroke="var(--ok)"/>
+      <rect x="318" y="114" width="96" height="22" rx="6" fill="var(--code-bg)" stroke="var(--ok)"/>
+      <rect x="422" y="114" width="364" height="22" rx="6" fill="none" stroke="var(--line)" stroke-dasharray="4 3"/>
+      <text x="436" y="129" fill="var(--muted)">… làm mới chủ động trước mốc hết hạn (skew), một-lượt-một-lần theo phiên</text>
+      <text x="800" y="129" fill="var(--ok)" font-size="11.5" font-weight="600">0 lần 401</text>
+    </g>
+    <g stroke="var(--ok)" fill="none" stroke-width="1.3">
+      <path d="M102 125 L108 125"/><path d="M206 125 L212 125"/><path d="M310 125 L316 125"/>
+    </g>
+  </g>
+</svg>
+</div>
+<p><b>Đề nghị (3 phần, tối thiểu đủ để đóng silent-wrong):</b></p>
+<ol>
+<li><b>Nguồn token:</b> <code>POST /auth/login</code> trả thêm <code>refresh_token</code> + <code>expires_in</code> (đã có trong phản hồi Keycloak, chỉ cần không bỏ), và thêm <code>POST /auth/refresh</code> ở <b>chính module sở hữu ROPC</b> (<code>services/api/auth.py</code> + route trong <code>routes_auth.py</code>). Vì sao core làm refresh grant chứ không BFF gọi thẳng Keycloak: refresh token bị buộc vào <b>client đã phát nó</b> (<code>agentos-web</code>, public + <code>directAccessGrantsEnabled</code>), và nhóm env <code>AGENTOS_BFF_OIDC_*</code> <b>đang tắt</b> trên cụm kind (values để chú thích) ⇒ cho BFF tự refresh sẽ bắt bật OIDC mới chạy được, và sinh <b>hai</b> danh tính client phải giữ đồng bộ. Giữ core là chủ duy nhất của credential Keycloak. <span class="alt">Phương án thay thế</span>: BFF tự refresh bằng <code>client.refreshTokenGrant()</code> qua một method mới trên <code>OidcService</code> (dùng lại <code>discover()</code> + <code>tokensFrom()</code>) — đúng khi B muốn chuẩn hoá hoàn toàn theo ADR-0068; ghi rõ ở §Open Questions để B chọn.</li>
+<li><b>Làm mới ở BFF:</b> module <i>tạo mới</i> <code>services/bff/src/refresh.ts</code> — <b>chủ động</b> (refresh khi <code>accessTokenExpiresAt - now ≤ skew</code>, không đợi 401), <b>single-flight theo <code>sid</code></b> (một <code>Map&lt;string, Promise&gt;</code> trong tiến trình: 10 request song song của một trang chỉ gọi một lượt refresh; các lượt khác <code>await</code> cùng promise), ghi lại phiên qua <code>store.put</code> <b>đã có</b>, và <b>luân chuyển</b> refresh token khi AS trả cái mới. Gọi từ <b>một</b> chỗ: <code>resolveAuth</code> (<code>authenticate.ts</code>) — mọi request dữ liệu và <code>/auth/session</code> đều đi qua đó, nên hai bề mặt <b>không thể</b> nói lệch nhau nữa.</li>
+<li><b>Hết đường thì nói thẳng:</b> refresh thất bại (<code>invalid_grant</code> / hết hạn) ⇒ xoá phiên + trả <code>AuthFailureReason</code> mới <code>session_refresh_failed</code> → <b>401</b> (phân biệt được với <code>store_error</code> → 503, luật đã có ở <code>authFailureStatus</code>). Đếm <code>sessionTotal{event:"refreshed"|"refresh_failed"}</code> trên counter <b>đã có</b> (<code>metrics.ts:106</code>) — không <code>new Counter</code> rải rác (§6.7).</li>
+</ol>
+<p><b>Lưu ý bảo mật đã cân:</b> refresh token đi BFF → core (trong cụm, server-to-server) chứ không ra trình duyệt; core <b>đã</b> nhận mật khẩu trên <code>/auth/login</code> nên không mở biên tin cậy mới. <code>server.ts</code> đã có <code>refresh_token</code> trong danh sách redact log (<code>:58,:67</code>) — phải verify nhánh mới cũng bị redact. Tuyệt đối <b>không</b> thêm endpoint nào trả token ra response (bất biến số 1 của <code>authRoutes.ts</code>).</p>
+<p><b>File sẽ sửa:</b> <code>services/api/auth.py</code> (baseline <code>500 / 551</code>, nay 532 ⇒ dư 19 LOC) · <code>services/api/routes_auth.py</code> · <code>services/bff/src/refresh.ts</code> (mới) · <code>authenticate.ts</code> · <code>authRoutes.ts</code> · <code>session.ts</code> · <code>metrics.ts</code> (+ <code>oidc.ts</code> nếu B chọn phương án thay thế). <b>Canonical path:</b> gọi core vẫn qua <code>coreClient</code> + <code>coreAuthHeaders</code>; phiên vẫn qua <code>SessionStore</code>; map token vẫn qua <code>tokensFrom</code> (một chỗ duy nhất đổi phản hồi token thành <code>OidcTokens</code>).</p>
+<p><b>Hợp đồng biên:</b> <code>/auth/login</code> + <code>/auth/refresh</code> (core) ↔ <code>authRoutes</code>/<code>refresh.ts</code> (BFF) ↔ <code>BffSession</code> (Redis) — và quan trọng nhất: <code>GET /bff/auth/session</code> ↔ <code>GET /bff/api/*</code> phải <b>không bao giờ</b> bất đồng về "còn phiên", đúng câu test đỏ-khi-gỡ mà TD-0436 yêu cầu.</p>
+
+<h3>Technology verification (Context7 + verify version resolve thật)</h3>
+<table>
+<tr><th>Library</th><th>Đang dùng</th><th>Mới nhất (<code>npm view</code> / <code>cargo info</code> 2026-10-18)</th><th>API dùng · trạng thái</th></tr>
+<tr><td><code>openid-client</code></td><td>6.8.8</td><td><b>6.8.8</b></td><td><code>client.refreshTokenGrant(config, refreshToken, parameters?, options?)</code> → <code>TokenEndpointResponse &amp; TokenEndpointResponseHelpers</code>, kèm <code>expiresIn()</code> (trả <code>0</code> nếu đã hết, <code>undefined</code> nếu AS không trả <code>expires_in</code>). Context7 <code>/panva/openid-client/v6.8.8</code> — <span class="ok">API hiện hành, không deprecated</span>. Chỉ cần cho phương án thay thế của O-6.</td></tr>
+<tr><td><code>fastify</code></td><td>5.12.7</td><td><b>5.12.7</b></td><td><span class="ok">OK</span> — không đổi vòng đời request; refresh nằm trong <code>resolveAuth</code> sẵn có, không thêm hook/plugin.</td></tr>
+<tr><td><code>@fastify/cookie</code> · <code>ioredis</code></td><td>11.1.3 · 6.0.0</td><td><b>11.1.3</b> · <b>6.0.0</b></td><td><span class="ok">OK</span> — dùng lại <code>reply.unsignCookie</code> + <code>SessionStore</code>, không API mới.</td></tr>
+<tr><td><code>@platformatic/prom-client</code></td><td>1.0.0</td><td>1.0.0</td><td><span class="ok">OK</span> — thêm <b>label</b> vào counter đã khai, không counter mới.</td></tr>
+<tr><td><code>tauri</code> · <code>ed25519-dalek</code></td><td>2.12.4 · 3.0.0</td><td>2.12.4 · 3.0.0</td><td><span class="ok">OK</span> — O-2 chỉ thêm một match arm trong <code>decide()</code>, không chạm API Tauri hay chữ ký pack.</td></tr>
+<tr><td><code>pandas</code> (op engine)</td><td>theo <code>requirements</code> hiện tại</td><td class="muted">chưa kiểm lại trong lượt này</td><td><b><code>unverified</code></b> — O-1a <b>không</b> dùng API pandas mới: <code>tolerance</code>, <code>rename</code>, <code>_match</code> đều là code của repo đã chạy. Kiểm lại version khi implement nếu lát có đụng <code>requirements</code>.</td></tr>
+</table>
+<p class="muted">Lần duyệt lại khi implement: §8.4 buộc reviewer verify lại version resolve thật, không tin bảng này.</p>
+</section>
+
+<h2>Tasks (lát dọc + DAG — file không trùng giữa các agent cùng stage)</h2>
+<section class="card">
+<p>Điều kiện song song DUY NHẤT (§2): không sửa chung file. Danh sách <b>FILES TO WRITE</b> dưới là danh sách đã kiểm không trùng trong cùng stage; file ngoài danh sách của mình thì agent không được sửa (§13.1.1).</p>
+
+<div class="flabel">Stage 1 — 5 lát song song (không chung file)</div>
+<table>
+<tr><th>ID</th><th>Lát (outcome)</th><th>FILES TO WRITE</th><th>Exit gate (lệnh)</th><th>TT</th></tr>
+<tr><td>T-1</td><td><b>O-1a</b> — ground detect + ngưỡng có cấu trúc + nhánh <code>reconcile</code> cho <code>produced_columns</code></td><td><code>services/runtime/ai/_synth_params.py</code> · <code>_job_analyzer_schema_parts.py</code> · <code>job_analyzer.py</code> · <code>analysis_refiner.py</code> · <code>team_compose.py</code> · <code>intake_column_check.py</code> · <code>services/tests/test_synth_detect_grounded.py</code> (mới)</td><td><code>pytest services/tests/test_synth_detect_grounded.py test_team_composer.py test_teams_unified_flow_be.py -x -ra</code> (PG) + test đỏ-khi-gỡ cho <b>mỗi</b> nhóm: ngưỡng · rename · predicate · <code>produced_columns</code></td><td>⬜</td></tr>
+<tr><td>T-2</td><td><b>O-1b</b> — <code>contract_validate</code> vào vòng lặp chat</td><td><code>services/runtime/ai/_chat_contract_feedback.py</code> (mới) · <code>chat_worker_tools.py</code> · <code>_chat_worker_prompt.py</code> · <code>services/tests/test_chat_worker_contract_feedback.py</code> (mới)</td><td><code>pytest services/tests/test_chat_worker_contract_feedback.py test_chat_worker_grounding.py -x -ra</code> · <code>wc -l services/runtime/ai/chat_worker_tools.py</code> ≤ <b>500</b></td><td>⬜</td></tr>
+<tr><td>T-3</td><td><b>O-2</b> — <code>write_effects: grant</code> xuyên contract → server → host</td><td><code>contracts/schemas/policy-pack.schema.json</code> · <code>contracts/generated/**</code> (qua <code>scripts/contracts/gen.sh</code>) · <code>services/runtime/devices/policy_pack.py</code> · <code>apps/cowork/src-tauri/src/enforcer.rs</code> · <code>runtime.rs</code> · <code>services/tests/test_de_grants.py</code></td><td><code>cargo fmt --check &amp;&amp; cargo clippy --all-targets -- -D warnings &amp;&amp; cargo test</code> (apps/cowork/src-tauri) · <code>pytest services/tests/test_de_grants.py test_de_gateway_contract.py -x -ra</code> · pack <b>cũ</b> vẫn parse · pack có <code>grant</code> trên host <b>cũ</b> ⇒ deny (test hai chiều)</td><td>⬜</td></tr>
+<tr><td>T-4</td><td><b>O-3</b> — một động từ gán chủ dùng chung</td><td><code>services/api/_workflow_owner.py</code> (mới) · <code>routes_teach.py</code> · <code>routes_workflows.py</code> · <code>contracts/openapi/agentos-core.yaml</code> <span class="muted">(chỉ phần <code>PATCH /workflows/{id}</code>)</span> · <code>services/tests/test_workflow_owner_assign.py</code> (mới)</td><td><code>pytest services/tests/test_workflow_owner_assign.py test_routes_teach.py test_tb_owner_backfill.py -x -ra</code> · <code>wc -l services/api/routes_workflows.py</code> ≤ <b>584</b> (net-zero) · test hợp đồng: mọi query/body param công bố cho <code>/workflows*</code> đều được handler đọc</td><td>⬜</td></tr>
+<tr><td>T-5</td><td><b>O-4</b> — cổng chủ phiên rút về một vị từ</td><td><code>services/api/_sessions_owner.py</code> (mới) · <code>routes_sessions.py</code> · <code>routes_sessions_bindings.py</code> · <code>services/tests/test_sessions_capture_owner.py</code> (mới)</td><td><code>pytest services/tests/test_sessions_capture_owner.py test_routes_sessions*.py -x -ra</code> · <code>wc -l services/api/routes_sessions.py</code> ≤ <b>400</b> · chứng minh đỏ-sẵn trên <code>git worktree</code> HEAD trước khi sửa</td><td>⬜</td></tr>
+</table>
+<p class="muted">Kiểm trùng file Stage 1: <code>runtime/ai/*</code> (T-1) ∩ <code>runtime/ai/_chat_*</code> + <code>chat_worker_tools</code> (T-2) = ∅ · <code>api/routes_teach.py</code> chỉ T-4 · <code>api/routes_sessions*.py</code> chỉ T-5 · <code>contracts/openapi</code> (T-4) ≠ <code>contracts/schemas/policy-pack</code> + <code>contracts/generated</code> (T-3) — <b>cảnh báo:</b> nếu <code>gen.sh</code> của T-3 regen cả output của OpenAPI thì T-3 và T-4 <b>phải tách stage</b>; agent T-3 kiểm điều này TRƯỚC khi chạy và báo orchestrator.</p>
+
+<div class="flabel">Stage 2 — phụ thuộc output Stage 1</div>
+<table>
+<tr><th>ID</th><th>Lát</th><th>Đọc handoff</th><th>FILES TO WRITE</th><th>Exit gate</th><th>TT</th></tr>
+<tr><td>T-6</td><td><b>O-5</b> BE — projection trả <code>uploaded_samples</code></td><td>—</td><td><code>services/api/routes_teams_drafts.py</code> · <code>services/tests/test_draft_uploaded_samples.py</code> (mới)</td><td><code>pytest services/tests/test_draft_uploaded_samples.py -x -ra</code> · <code>wc -l</code> ≤ <b>411</b></td><td>⬜</td></tr>
+<tr><td>T-7</td><td><b>O-5</b> FE — hydrate + xoá hai nhánh chết</td><td><code>…-stage-1-done.md</code> (T-6 shape)</td><td><code>services/ui-v2/src/lib/teachApi.ts</code> · <code>components/teach/teachReducer.ts</code> · <code>useTeachSession.ts</code> · <code>pages/TeamCreate.tsx</code> · <code>pages/TeamCreate.routing.test.tsx</code></td><td><code>npm run check:fe</code> PASS · <code>npx vitest run</code> — đỏ <b>không tăng</b> so baseline HEAD · grep 0 nhánh không-route</td><td>⬜</td></tr>
+<tr><td>T-8</td><td><b>O-6</b> — refresh token ở BFF</td><td>—</td><td><code>services/api/auth.py</code> · <code>routes_auth.py</code> · <code>services/bff/src/refresh.ts</code> (mới) · <code>authenticate.ts</code> · <code>authRoutes.ts</code> · <code>session.ts</code> · <code>metrics.ts</code> · <code>services/bff/test/refresh.test.ts</code> (mới)</td><td><code>cd services/bff &amp;&amp; npm run check</code> (tsc + eslint + vitest) · <code>pytest services/tests/test_routes_auth*.py -x -ra</code> · test "hai bề mặt không bao giờ bất đồng" + "10 request song song ⇒ 1 lượt refresh"</td><td>⬜</td></tr>
+</table>
+<p class="muted">T-6 phải xong trước T-7 (FE tiêu thụ field mới) ⇒ tách stage, không song song. T-8 không chung file với T-6/T-7 nên chạy song song được; nhưng T-8 ở stage 2 để Stage 1 không phải chờ nó.</p>
+
+<div class="flabel">Stage 3 — E2E thật qua kind · review · scan · tracker</div>
+<table>
+<tr><th>ID</th><th>Việc</th><th>Exit gate</th><th>TT</th></tr>
+<tr><td>T-9</td><td><code>deploy-fast.sh</code> TRƯỚC, rồi E2E qua ingress: lane <code>teach</code> <b>5 lượt O-1</b> · device E2E 2 headed có tải tệp · E2E API gán chủ + capture · phiên BFF 30 phút</td><td>Cột "Chứng minh" của O-1…O-6 đều đạt; log pod sạch (<code>kubectl logs … | grep -iE "error|traceback"</code>)</td><td>⬜</td></tr>
+<tr><td>T-10</td><td>Không thoái lui: Golden 2 <code>golden2-leave.sh</code> · Playwright <code>parity</code> · <code>teach_byot_e2e.py</code> · <code>v2_parity_run.py</code></td><td>50/50 · 20/20 · 25/25 · parity PASS</td><td>⬜</td></tr>
+<tr><td>T-11</td><td>Senior review (§8.8, model cao nhất) · <code>secret-scan.sh</code> · <code>lint-guardrails.sh</code> · cập nhật <code>docs/project/tracker.md</code> + đóng TD-0436/TD-0499/TD-0502 kèm bằng chứng · commit (KHÔNG push)</td><td>0 finding P0–P1 · scan CLEAN · 0 BLOCKED · <code>AGENTOPS_DEV_AUTH</code> = 0</td><td>⬜</td></tr>
+</table>
+<p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. Orchestrator mỏng (§2): chỉ kiểm cổng bằng lệnh, sửa nhỏ, ghi <code>docs/_handoff/v3-stage3-unblock-stage-N-done.md</code>, phát stage kế. KHÔNG commit trong stage.</p>
+</section>
+
+<h2>Verification</h2>
+<section class="card">
+<ul>
+<li>Cột <b>"Chứng minh"</b> của mỗi outcome ở §Requirements <b>là</b> exit gate — không có gate thứ hai, không "chạy thử thấy ổn".</li>
+<li><b>O-1 đo bằng tỷ lệ, không bằng một lần may:</b> 5 lượt O-1 đầy đủ với model thật qua <code>https://agentos.test:8443</code>, ngưỡng ≥ 4/5. Báo cả <b>số lượt</b> và <b>mã lỗi của lượt trượt</b> (nếu còn) — không báo "đã sửa".</li>
+<li><b>Mỗi nhóm lỗi một test đỏ-khi-gỡ</b> (§13.3.4), chứng minh bằng <b>lệnh</b> (gỡ bản sửa → chạy đúng test → RED → khôi phục), không bằng lời hứa. Bài học của lượt cowork: <code>cargo test &lt;name&gt; -- --exact</code> cần đường dẫn module đầy đủ, nếu không sẽ <code>0 passed; N filtered out</code> và exit 0 — harness phải assert <b>có đúng 1 test khớp</b>.</li>
+<li><b>Boundary trace</b> (§8.5) cho 4 cặp nặng nhất, đọc cả hai phía rồi trace một giá trị E2E: <code>write_effects</code> (schema ↔ host) · <code>uploaded_samples</code> (projection ↔ reducer) · <code>worker_id</code> (body ↔ <code>workflows.worker_id</code>) · <code>accessTokenExpiresAt</code> (core ↔ phiên Redis ↔ hai bề mặt BFF).</li>
+<li><b>Không thoái lui:</b> Golden 2 50/50 · Playwright <code>parity</code> 20/20 · <code>teach_byot_e2e.py</code> 25/25 · device E2E 1 37/37 · báo cáo đối soát <b>giống hệt</b> v2 (<code>v2_parity_run.py</code>).</li>
+<li><b>Kịch bản vượt quyền phải vẫn bị chặn</b> sau O-2 và O-4: ghi ra ngoài thư mục đã cấp ⇒ <code>grant_miss</code> · symlink trỏ ra ngoài ⇒ chặn · <code>write_effects=deny</code> ⇒ chặn mọi ghi · người khác capture phiên của A ⇒ 403 · gán chủ là nhân viên số tenant khác ⇒ 422.</li>
+<li><b>Đỏ sẵn trên HEAD</b> (O-4, vitest FE TD-0471, TD-0511) phải chứng minh trên worktree sạch rồi ghi ledger (§10); verdict bắt buộc có câu "nhánh KHÔNG thêm net-new failure".</li>
+<li><b>Trần kích thước là gate, không phải gợi ý:</b> <code>routes_sessions.py</code> ≤ 400 · <code>chat_worker_tools.py</code> ≤ 500 · <code>routes_workflows.py</code> ≤ 584 (net-zero) · <code>routes_teams_drafts.py</code> ≤ 411 · <code>auth.py</code> ≤ 551. Không nâng dòng baseline nào.</li>
+</ul>
+</section>
+
+<h2>Open Questions</h2>
+<section class="card">
+<p>Duyệt bằng <b>một</b> prompt <code>approve spec v3-stage3-unblock</code> ⇒ chạy theo cột bên phải. Muốn khác thì chỉ cần nêu ID + phương án chọn.</p>
+<table>
+<tr><th>ID</th><th>Quyết định B cần chốt</th><th>Các lựa chọn</th><th>Chạy theo nếu B approve</th></tr>
+
+<tr><td><b>OQ-1</b><br><span class="muted">teach OQ-4 / G-5</span></td>
+<td>Đóng G-5 bằng cách nào — và có chấp nhận <b>thêm một field tuỳ chọn</b> vào schema phân tích (<code>business_rules[].check</code>) không?</td>
+<td>(1) ground tất định · (2) <code>contract_validate</code> vào vòng lặp chat · (3) chấp nhận cổng hiện tại, chỉ đo tỷ lệ</td>
+<td><b>(1) + (2)</b>. Ngưỡng vào <code>reconcile.tolerance</code> (param đã có), predicate <code>detect</code> = <code>expr: _match != 'match'</code> (cột reconcile thật sinh ra), cột tiền khác tên ghép bằng <b>bước <code>transform rename</code> có sẵn</b> — <b>không</b> thêm <code>compare_pairs</code>, <b>không</b> đổi hợp đồng op. Kèm nhánh <code>reconcile</code> cho <code>produced_columns</code> để predicate đúng không bị false-flag. Mục tiêu đo: <b>≥ 4/5 lượt</b> lane <code>teach</code> O-1.</td></tr>
+
+<tr><td><b>OQ-2</b><br><span class="muted">device OQ-3 / F-1 / TD-0499</span></td>
+<td>Ghi vào thư mục <b>server đã cấp trong grant</b> có được coi là ghi đã-được-phép, hay phải đi qua vòng xin duyệt?</td>
+<td>(a) nối <code>approval_request</code> ↔ <code>approval_result</code> thật (kèm TD-0480 mirror human task + overlay + timeout) · (b) grant là uỷ quyền ghi sẵn</td>
+<td><b>(b)</b>, hiện thực bằng <b>giá trị thứ ba</b> <code>write_effects: "grant"</code> trong <code>policy-pack.schema.json</code> (không đổi nghĩa <code>ask</code> — làm thế sẽ biến cửa sổ duyệt native thành code chết). Ba cổng trước <code>decide()</code> giữ nguyên, nên <b>không hạ an toàn</b>: ghi ngoài grant vẫn <code>grant_miss</code>, symlink vẫn chặn, <code>deny</code> vẫn là công tắc tắt. <b>(a) để lại cho write_effect khác</b> (<code>Delete</code> / <code>SendExternal</code>) ở lát TD-0480.</td></tr>
+
+<tr><td><b>OQ-3</b><br><span class="muted">teach OQ-5</span></td>
+<td><code>POST /workflows</code> → publish đang là đường chết 422. Mở động từ gán chủ cho đường này?</td>
+<td>(a) giữ cổng O-7, chấp nhận chỉ <code>/teach/*/activate</code> gán được chủ · (b) mở động từ gán chủ dùng chung</td>
+<td><b>(b)</b> — rút <code>_assert_worker_assignable</code> + <code>_bind_workflow_owner</code> sang <code>services/api/_workflow_owner.py</code>, <b>cả hai</b> route dùng chung; bề mặt mới là <code>worker_id</code> tuỳ chọn trên <code>PATCH /workflows/{id}</code> <b>đã có</b> (không endpoint mới). Cổng O-7 (published phải có chủ) <b>không</b> nới.</td></tr>
+
+<tr><td><b>OQ-4</b><br><span class="muted">teach OQ-6</span></td>
+<td>Thêm cổng chủ phiên cho <code>POST /sessions/{id}/capture</code>? Đây là <b>đổi semantics auth của một route đang chạy</b>.</td>
+<td>(a) giữ nguyên (chỉ <code>sessions.manage</code> + tenant) · (b) gác chủ phiên như <code>routes_sessions_bindings</code></td>
+<td><b>(b)</b> — dùng <b>đúng</b> khuôn <code>routes_sessions_bindings.py:72</code> (<code>not p.is_admin and meta.actor != p.username</code> ⇒ 403), rút thành một vị từ dùng chung. Quản trị viên vẫn làm hộ được. Lưu ý vận hành: nếu có script/tổ vận hành đang capture hộ người khác <b>bằng tài khoản không phải admin</b>, chúng sẽ bắt đầu nhận 403 — B xác nhận điều này chấp nhận được.</td></tr>
+
+<tr><td><b>OQ-5</b><br><span class="muted">teach OQ-7 (a)(b)</span></td>
+<td><code>GET /v2/setup/teams/{id}</code> có trả <code>uploaded_samples</code>? Hai nhánh wizard "vào bằng file" không route tới — bỏ hay giữ một cửa?</td>
+<td>(a) thêm field + <b>bỏ hẳn</b> nhánh chết · (b) thêm field + giữ một cửa "bắt đầu từ file" (cần route + chỗ trong IA)</td>
+<td><b>(a)</b> — thêm <code>uploaded_samples: [{slot, filename, columns}]</code> (dựng từ <code>read_uploaded_samples</code> đã có, không bảng mới), <b>bỏ hẳn</b> hai nhánh chết trong <code>TeamCreate.tsx</code> và viết lại bảng route trong <code>TeamCreate.routing.test.tsx</code> theo <code>App.tsx</code> thật. Lý do: hội thoại là bề mặt chính; thêm một cửa là <b>thêm bề mặt</b> spec chưa nêu (§13.1.6).</td></tr>
+
+<tr><td><b>OQ-6</b><br><span class="muted">teach OQ-7 (c)</span></td>
+<td>Đổi <b>cả</b> bề mặt API sang <code>/teach/*</code> (nay chỉ <code>activate</code>)?</td>
+<td>(a) lát riêng, sau · (b) làm trong spec này</td>
+<td><b>(a) — để lát riêng.</b> Đụng <code>routes_teams_chat</code> · <code>routes_v2_setup*</code> · allowlist BFF · client Cowork; cột Chứng minh của O-7 chỉ đo route FE nên exit gate đã viết <b>đã đạt</b>. Nhét vào đây sẽ làm 6 lát trên trễ.</td></tr>
+
+<tr><td><b>OQ-7</b><br><span class="muted">TD-0436 / TD-0502</span></td>
+<td>Làm mới access token ở đâu, và <b>ai</b> giữ credential Keycloak?</td>
+<td>(a) core trả <code>refresh_token</code> + thêm <code>POST /auth/refresh</code>, BFF gọi core · (b) BFF tự refresh bằng <code>client.refreshTokenGrant()</code> · (c) nâng <code>accessTokenLifespan</code> của realm · (d) tối thiểu: coi phiên hết khi token hết (fail-loud, không sửa UX)</td>
+<td><b>(a)</b> + refresh <b>chủ động</b> (trước mốc hết hạn, có skew) + <b>single-flight theo <code>sid</code></b> + <b>luân chuyển</b> refresh token + hết refresh ⇒ <b>401 phân biệt được</b> (<code>session_refresh_failed</code>) + đếm trên counter <code>sessionTotal</code> đã có. Vì sao không (b) ngay: nhóm env <code>AGENTOS_BFF_OIDC_*</code> <b>đang tắt</b> trên cụm kind, và refresh token buộc vào client đã phát nó (<code>agentos-web</code>) ⇒ (b) bắt bật OIDC mới chạy được + sinh hai danh tính client phải giữ đồng bộ. Không chọn (c) (hạ bảo mật token) và không dừng ở (d) (vẫn bật người dùng ra mỗi 5 phút). Nếu B muốn chuẩn ADR-0068 tuyệt đối thì chọn (b) — API <code>refreshTokenGrant</code> đã verify Context7, sẵn dùng.</td></tr>
+
+<tr><td><b>OQ-8</b><br><span class="muted">device OQ-4 · OQ-5</span></td>
+<td>Hai OQ còn lại của spec device có đổi gì trong lát này?</td>
+<td>—</td>
+<td><b>Không.</b> OQ-4 giữ nguyên phương án đang chạy (presence fail-closed · gateway replica 2 · giữ cả <code>scope</code> và <code>user_sub</code>). OQ-5 (nghĩa của <code>ack</code> — chạm hợp đồng Edge Gateway) <b>để lát riêng</b>, giữ TD-0515.</td></tr>
+</table>
+</section>
+
+<h2>References</h2>
+<section class="card">
+<ul>
+<li><b>Spec bị chặn:</b> <code>docs/specs/v3-teach-byot.html</code> (OQ-4…OQ-7) · <code>docs/specs/v3-device-execution.html</code> (OQ-3…OQ-5)</li>
+<li><b>Handoff nguồn:</b> <code>docs/_handoff/v3-fix-teach-done.md</code> §6 (G-5, bảng đo 3 lượt) · <code>v3-stage2-review-cowork.md</code> §8 + F-1 · <code>v3-stage2-review-teach-fe.md</code> §9–§10 · <code>v3-stage2-review-perm-byot.md</code> §8 (B-1) · <code>v3-stage2-review-device.md</code></li>
+<li><b>Ledger:</b> <code>docs/techdebt/TECHDEBT.md</code> — TD-0436 (P1, BFF không refresh) · TD-0502 (bằng chứng thêm) · TD-0499 (P1, cổng write-effect) · TD-0480 (mirror human task cho approval) · TD-0515 · TD-0471 · TD-0511</li>
+<li><b>Code (đã đọc trong lượt soạn spec):</b> <code>services/runtime/ai/_synth_params.py</code> · <code>operations/{reconcile,detect,transform,_predicate}.py</code> · <code>ai/{contract_validator,intake_column_check,chat_worker_tools,job_analyzer,analysis_refiner}.py</code> · <code>services/api/{_teams_contract,routes_teach,routes_workflows,routes_sessions,routes_sessions_bindings,routes_teams_drafts}.py</code> · <code>apps/cowork/src-tauri/src/{enforcer,runtime,jobs}.rs</code> · <code>services/runtime/devices/policy_pack.py</code> · <code>services/bff/src/{session,oidc,authRoutes,authenticate,metrics}.ts</code> · <code>services/api/{auth,routes_auth}.py</code></li>
+<li><b>ADR / convention:</b> ADR-0066 (Edge Gateway) · ADR-0068 (BFF token handler) · ADR-0058 (mô hình nhân viên số) · <code>docs/conventions/{frontend-architecture,backend-architecture,api-contract}.md</code> · <code>docs/adr/adr-v2-experience-layer-no-opchain-surface.html</code></li>
+<li><b>Luật:</b> <code>.kiro/steering/rules.md</code> §0 (harness) · §2 (DAG) · §3 (kiến trúc) · §6.2 (trần kích thước) · §8.5 (boundary) · §10 (ledger) · §13 (kỷ luật thay đổi, luật 2 lần)</li>
+</ul>
+</section>
+
+<h2>Reviewer Log</h2>
+<section class="card">
+<p>Chưa có lượt review.</p>
+</section>
+</div></body></html>

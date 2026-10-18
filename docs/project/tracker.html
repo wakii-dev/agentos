@@ -24,7 +24,7 @@ tr.blocked{background:color-mix(in srgb,var(--blocked) 7%,transparent)}
 </style></head>
 <body><main>
 <h1>AgentOS v3 — Bảng theo dõi dự án</h1>
-<blockquote><strong>Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.</strong><br>Cập nhật lần cuối: <strong>2026-10-18 08:30</strong> · Nhánh làm việc: <code>feat/v3-golden2-leave-cowork</code> (đã push, chưa MR vào <code>ci</code>)</blockquote>
+<blockquote><strong>Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.</strong><br>Cập nhật lần cuối: <strong>2026-10-18 13:40</strong> · Nhánh làm việc: <code>feat/v3-golden2-leave-cowork</code> (đã push, chưa MR vào <code>ci</code>)</blockquote>
 <h2>Cách dùng (bắt buộc — rules §1 bước 10)</h2>
 <ul><li class="d0">File này là <strong>bảng điều phối</strong>: trạng thái + bằng chứng ngắn + link. Chi tiết vẫn ở nguồn gốc:</li><li class="d1">phạm vi / thiết kế từng việc → <code>docs/specs/v3-digital-workforce.html</code> (§Requirements, §Tasks, §Open Questions)</li><li class="d1">nợ kỹ thuật / bug / issue → <code>docs/techdebt/TECHDEBT.md</code> (ledger, nguồn duy nhất của nợ)</li><li class="d1">log thực thi từng lát → <code>docs/_handoff/&lt;slug&gt;-*.md</code></li><li class="d0"><strong>Cập nhật mỗi khi trạng thái đổi</strong> (xong một task, mở/đóng bug, phát bản, chốt quyết định) — trong <strong>cùng commit</strong> với thay đổi đó. Dòng mới vào <strong>§6 Nhật ký</strong> (mới nhất ở trên).</li><li class="d0">Bản HTML để xem: [<code>tracker.html</code>](tracker.html) — sinh từ file này bằng <code>python3 docs/project/_tools/gen-tracker-html.py</code> (chạy lại trong cùng commit khi sửa .md).</li><li class="d0">Ký hiệu: ✅ xong (code + test + wired + E2E) · 🟡 xong một phần · 🔄 đang làm · ⬜ chưa làm · ⛔ bị chặn (ghi lý do)</li></ul>
 <hr>
@@ -41,9 +41,9 @@ tr.blocked{background:color-mix(in srgb,var(--blocked) 7%,transparent)}
 <h2>2. Đang làm / Việc tiếp theo</h2>
 <div class="tw"><table><thead><tr><th>Ưu tiên</th><th>Việc</th><th>Trạng thái</th><th>Ghi chú</th></tr></thead><tbody>
 <tr class="doing"><td>0</td><td><strong>Big-bang v2 → v3</strong> (spec <code>v3-v2-parity</code>, B duyệt 14:33)</td><td>🔄</td><td>✅ 15 use case → 5 nhân viên số · KB thật (gồm tri thức dẫn xuất) · recording · parity 3/3 giống hệt v2 · 17 màn hình v2 trên ui-v2 (E2E 20/20) · <code>/admin/users</code> sửa. Còn: TD-0473 (TD-0373), TD-0474 (TTOL cần phiên), TD-0475 (OQ parity), cutover</td></tr>
-<tr class="todo"><td>1</td><td>Mở MR <code>feat/v3-golden2-leave-cowork</code> → <code>ci</code></td><td>⬜</td><td>branch đã push; cần senior review độc lập (sub-agent lỗi khi chạy)</td></tr>
+<tr class="doing"><td>1</td><td>Mở MR <code>feat/v3-golden2-leave-cowork</code> → <code>ci</code></td><td>🔄</td><td>MR <strong>draft !1</strong> đã mở; chờ B quyết spec nháp <code>v3-stage3-unblock</code> + A làm RAI checklist</td></tr>
 <tr class="todo"><td>2</td><td>Hộp &quot;Phiếu chờ duyệt&quot; chỉ hiện cho người có quyền duyệt</td><td>⬜</td><td>hiện người xin vẫn thấy nút Duyệt (bị chặn 403 + lời giải thích)</td></tr>
-<tr class="todo"><td>3</td><td>TD-0471 — 33 test vitest ui-v2 đỏ sẵn</td><td>⬜</td><td><code>apiAuth.test.ts</code>, <code>authToken.test.ts</code> theo hợp đồng auth cũ</td></tr>
+<tr class="done"><td>3</td><td>TD-0471 — 33 test vitest ui-v2 đỏ sẵn</td><td>✅</td><td>một lỗi môi trường jsdom/Node; vitest 491/491</td></tr>
 <tr class="todo"><td>4</td><td>TD-0470 — 2 test intake builder đỏ do hành vi</td><td>⬜</td><td>cần chốt: report <code>json</code> có hỗ trợ không; đếm bước cụt</td></tr>
 <tr class="todo"><td>5</td><td>T-3 FE <code>/workforce</code>, T-4 wizard &quot;Dạy việc&quot;</td><td>⬜</td><td>khối lớn tiếp theo của chặng 1</td></tr>
 </tbody></table></div>
@@ -149,6 +149,7 @@ tr.blocked{background:color-mix(in srgb,var(--blocked) 7%,transparent)}
 </tbody></table></div>
 <h2>6. Nhật ký (mới nhất ở trên)</h2>
 <div class="tw"><table><thead><tr><th>Ngày</th><th>Việc</th><th>Commit / bằng chứng</th></tr></thead><tbody>
+<tr class=""><td>2026-10-18</td><td>MR draft !1 → <code>ci</code> · spec nháp <code>v3-stage3-unblock</code> (G-5, DE OQ-3, OQ nhỏ, TD-0436) chờ duyệt · TD-0471 (vitest 33→0) · TD-0511 (harness PG: lỗi kết nối 1964→0)</td><td>xem commit này</td></tr>
 <tr class=""><td>2026-10-18</td><td>Stage 2 <code>v3-teach-byot</code> + <code>v3-device-execution</code>: fix-teach (AD-5/6/7 + 7 lỗi generic), 20 đỏ do nhánh đóng, review 5 vùng (~25 bản vá), <code>awaiting_login</code> qua hợp đồng; E2E hồi quy xanh; chặn G-5 + DE OQ-3 chờ B</td><td>xem commit này</td></tr>
 <tr class=""><td>2026-10-17</td><td>2 spec <code>v3-teach-byot</code> + <code>v3-device-execution</code> (theo outcome, song song) — chờ duyệt</td><td>xem commit này</td></tr>
 <tr class=""><td>2026-10-17</td><td>B chốt: Dạy việc + phân quyền người↔nhân viên số + BYOT cho phiên tiếp</td><td><code>467d481</code></td></tr>

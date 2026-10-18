@@ -50,7 +50,8 @@ _sv_mod.SessionVault = TestSessionVault  # type: ignore[misc]
 # opt-in AGENTOS_TEST_PG_FLIP flag layered over a per-worker SQLite file; that flag is
 # now retired and PG is unconditional — see the note below. Design notes:
 # docs/_handoff/stage-2-done.md.)
-import re as _re_flip
+
+from . import _pg_admin  # noqa: E402 — shared admin connection + clone lifecycle (TD-0511)
 
 _PG_FLIP_URL = os.environ.get("AGENTOPS_TEST_PG_URL", "")
 # PG-ONLY harness (Stage 3): PostgreSQL is the ONLY test backend — no SQLite, ever.
@@ -62,55 +63,57 @@ _flip_ready_workers: set[str] = set()
 
 
 def _flip_swap(dsn: str, db: str) -> str:
-    return _re_flip.sub(r"/[^/?]+(\?|$)", "/" + db + r"\1", dsn)
+    return _pg_admin.swap_db(dsn, db)
 
 
 def _flip_worker_db(worker: str) -> str:
     return "agentos_flip_" + worker.replace("-", "_").lower()
 
 
-def _flip_ensure_template() -> None:
-    """Create + migrate the session template DB ONCE (advisory-locked, race-safe)."""
+def _flip_admin_dsn() -> str:
+    return _pg_admin.swap_db(_PG_FLIP_URL, "postgres")
+
+
+def _flip_migrate(dsn: str) -> None:
+    """The production fresh-DB migrate sequence (mirrors ``migrate.main``)."""
     import psycopg
 
-    admin = _flip_swap(_PG_FLIP_URL, "postgres")
-    need = False
-    with psycopg.connect(admin, autocommit=True) as c:
-        c.execute("SELECT pg_advisory_lock(811311)")
-        try:
-            if c.execute("SELECT 1 FROM pg_database WHERE datname=%s",
-                         (_PG_FLIP_TEMPLATE,)).fetchone() is None:
-                c.execute(f'CREATE DATABASE "{_PG_FLIP_TEMPLATE}"')
-                need = True
-        finally:
-            c.execute("SELECT pg_advisory_unlock(811311)")
-    if need:
-        from services.runtime import (
-            migrations, migrations_phase3, migrations_phase4b, migrations_phase4c,
-        )
-        with psycopg.connect(_flip_swap(_PG_FLIP_URL, _PG_FLIP_TEMPLATE)) as conn:
-            migrations.apply(conn)
-            migrations_phase4b.apply_up(conn)
-            migrations_phase3.apply_phase3(conn)
-            migrations_phase4c.apply_up(conn)
-            migrations.apply(conn)
+    from services.runtime import (
+        migrations, migrations_phase3, migrations_phase4b, migrations_phase4c,
+    )
+    with psycopg.connect(dsn) as conn:
+        migrations.apply(conn)
+        migrations_phase4b.apply_up(conn)
+        migrations_phase3.apply_phase3(conn)
+        migrations_phase4c.apply_up(conn)
+        migrations.apply(conn)
+
+
+def _flip_ensure_template() -> None:
+    """Create + migrate the session template DB ONCE per process.
+
+    TD-0511: this used to open a FRESH admin connection and take a cluster-wide
+    advisory lock on EVERY test — one of the four per-test handshakes that
+    saturated the Docker published-port proxy. ``_pg_admin.ensure_template``
+    memoises per process, reuses the shared admin connection, and holds the
+    advisory lock across the migration so a concurrent worker can no longer clone
+    a half-migrated template."""
+    _pg_admin.ensure_template(_flip_admin_dsn(), _PG_FLIP_TEMPLATE, _flip_migrate)
 
 
 def _flip_worker_url(worker: str) -> str:
     """Ensure the per-worker PG DB exists (cloned from the migrated template). Cached."""
     db = _flip_worker_db(worker)
     if worker not in _flip_ready_workers:
-        import psycopg
-
+        admin = _flip_admin_dsn()
         _flip_ensure_template()
-        admin = _flip_swap(_PG_FLIP_URL, "postgres")
-        with psycopg.connect(admin, autocommit=True) as c:
-            if c.execute("SELECT 1 FROM pg_database WHERE datname=%s",
-                         (db,)).fetchone() is None:
-                try:
-                    c.execute(f'CREATE DATABASE "{db}" TEMPLATE "{_PG_FLIP_TEMPLATE}"')
-                except Exception:  # noqa: BLE001 — race: another worker created it
-                    pass
+        if _pg_admin.execute(
+            admin, "SELECT 1 FROM pg_database WHERE datname=%s", (db,), fetch="one",
+        ) is None:
+            try:
+                _pg_admin.create_clone(admin, db, _PG_FLIP_TEMPLATE)
+            except Exception:  # noqa: BLE001 — race: another worker created it
+                pass
         _flip_ready_workers.add(worker)
     return _flip_swap(_PG_FLIP_URL, db)
 
@@ -135,20 +138,34 @@ def _ensure_test_db_url() -> None:
             "(e.g. the kind cluster PG via port-forward). SQLite is no longer supported "
             "— see docs/_handoff/test-harness-pg-only-execution.md."
         )
-    # Disable the psycopg connection POOL for the whole test session. The test
-    # harness uses throwaway/ephemeral Postgres (or per-worker SQLite) and gets no
-    # benefit from pooling — but a single-session run (`-n0`) that builds many
-    # workflows in one process can hold more concurrent connections than the prod
-    # pool bound (`db_pool_max_size=20`) against one ephemeral PG, starving the pool
-    # → tests HANG on PoolTimeout. Disabling the pool makes every test connection a
-    # direct `psycopg.connect()` (the pre-pool behaviour), so starvation can never
-    # happen regardless of `-n0` vs `-n auto`. This is purely test-harness — the
-    # production `db_pool_max_size=20` bound (the deliberate PG-stability cap) is
-    # untouched. Pool-specific tests (test_db_pool.py) `monkeypatch.setenv` their
-    # own value per-case, which overrides this session default and is restored after.
-    # `setdefault` so an explicit external override (e.g. a deliberate pool soak
-    # test invoked with the env var set) still wins.
-    os.environ.setdefault("AGENTOS_DB_POOL_ENABLED", "false")
+    # ── Connection POOLING is ON in the harness (TD-0511) ────────────────────
+    # It used to be forced OFF here, which made every single DB operation open a
+    # BRAND-NEW TCP connection to the test Postgres. Measured consequence on
+    # macOS/Docker Desktop: ~175 new connections/second during `pytest services -n 4`,
+    # which is past what the published-port path + the (single-threaded) postmaster
+    # accept loop can complete — connections are closed during the libpq startup
+    # handshake and libpq reports
+    #     connection failed: … server closed the connection unexpectedly
+    # 1964 times in one baseline run, with NO server-side error and only ~11/100
+    # backends in use. Proof it is a RATE and not a COUNT limit: after cutting the
+    # per-test connection count the suite got 2.6× faster (28:04 → 10:40) and the
+    # failures went UP (538 → 3216), because the same work was packed into less time.
+    #
+    # Pooling is what production already does (``db_pool_enabled`` defaults True), so
+    # this makes the harness MORE production-like, not less. A pool reuses a handful
+    # of connections per worker process instead of opening thousands, which removes
+    # the rate entirely.
+    #
+    # Sizing: a small pool with a SHORT acquire timeout. ``pooled_connection`` is
+    # fail-safe by design — on PoolTimeout it degrades to a direct connect rather
+    # than hanging — so a saturated pool can never reproduce the old
+    # "-n0 builds many workflows → PoolTimeout hang" failure mode that originally
+    # motivated disabling it; it just falls back for that one call.
+    # ``setdefault`` so an explicit external override still wins, and the
+    # pool-specific tests (test_db_pool.py) keep monkeypatching their own values.
+    os.environ.setdefault("AGENTOS_DB_POOL_ENABLED", "true")
+    os.environ.setdefault("AGENTOS_DB_POOL_MAX_SIZE", "8")
+    os.environ.setdefault("AGENTOS_DB_POOL_TIMEOUT_S", "5")
     # Disable M1 synthetic-only gate for tests (unless explicitly testing it)
     os.environ.setdefault("AGENTOS_AI_SYNTHETIC_ONLY", "false")
     # Wave B1: CI has no sentence-transformers, so the knowledge-layer embedding
@@ -207,6 +224,42 @@ def pytest_configure(config):
 def pytest_collection_modifyitems(config, items):
     """Re-assert AGENTOS_DB_URL AFTER all test modules have been imported."""
     _ensure_test_db_url()
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """Sweep orphaned harness databases and close the shared admin connection.
+
+    TD-0511. Per-test clones are dropped by their own fixture, but a worker killed
+    hard (``SIGKILL`` / ``--timeout``) never runs teardown, so clones leaked and
+    accumulated (the baseline run left 82 ``agentos_flip_*`` + 12 ``agentos_t_*``
+    behind). This sweep runs in EVERY process (controller and each xdist worker)
+    and only targets THIS worker's own throwaway names plus the generic
+    ``agentos_t_*`` pool, so a concurrently-running suite is never disturbed.
+    The per-worker default DB (``agentos_flip_<worker>``) and the shared template
+    are explicitly kept.
+    """
+    if not _PG_FLIP_ON:
+        return
+    admin = _flip_admin_dsn()
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "master")
+    try:
+        _pg_admin.sweep(
+            admin,
+            [
+                f"{_flip_worker_db(worker)}\\_%",       # per-test default clones
+                f"agentos_t_{_pg_worker_tag()}\\_%",    # pg_store fidelity clones
+                f"agentos_tmpl_{os.getpid()}",          # this process's pg_store template
+            ],
+            keep={_PG_FLIP_TEMPLATE, _flip_worker_db(worker)},
+        )
+        if _pg_admin.DROP_FAILURES:
+            # Visible, not swallowed: a teardown regression must be noticed.
+            print(
+                f"\n[TD-0511] {len(_pg_admin.DROP_FAILURES)} throwaway DB(s) could not "
+                f"be dropped: {_pg_admin.DROP_FAILURES[:5]}"
+            )
+    finally:
+        _pg_admin.close()
 
 
 @pytest.fixture(autouse=True)
@@ -592,15 +645,64 @@ async def temporal_env():
 # template-clone speed, full lifecycle control, no fixture-ordering conflicts.
 # ``pytest-postgresql`` stays in requirements as the documented CI/template path.
 # ─────────────────────────────────────────────────────────────────────────────
-import re as _re_pg
 import uuid as _uuid_pg
 
 _AGENTOPS_TEST_PG_URL = os.environ.get("AGENTOPS_TEST_PG_URL", "")
 
 
+def _pg_close_pool_for(dsn: str) -> None:
+    """Close and forget the connection pool for a clone DSN before its DB is dropped.
+
+    TD-0511. ``db_pool`` caches one pool per DSN in a process-global dict that never
+    expires. Because the harness hands every test a FRESH clone DSN, leaving those
+    cached would (a) leak a live connection per test and (b) leave pools pointing at
+    DROPPED databases — which is exactly what produces
+    ``FATAL: database "agentos_flip_…" does not exist``. Only THIS DSN's pool is
+    closed, so the long-lived per-worker pool stays warm (that is the whole point of
+    enabling pooling here)."""
+    try:
+        from services.runtime import db_pool
+
+        with db_pool._pools_lock:
+            pool = db_pool._pools.pop(dsn, None)
+        if pool is not None:
+            pool.close()
+    except Exception:  # noqa: BLE001 — pool teardown must never fail a test
+        pass
+
+
+def _pg_mark_clone_migrated(dsn: str) -> None:
+    """Tell the once-per-DSN schema guard that a FRESH clone is already migrated.
+
+    TD-0511. A clone is created with ``CREATE DATABASE … TEMPLATE <template>`` and
+    the template was migrated by this harness with the full production sequence, so
+    the clone's schema is complete by construction. Without this, every test paid a
+    redundant full DDL sweep: the guard is keyed by DSN and each test gets a fresh
+    clone DSN, and ``services/conftest.py`` clears the guard's cache per test on top
+    of that. ``Store()`` is built in ~11 places per request path, so that was ~38
+    connections per test — enough to stop the macOS Docker published-port proxy from
+    completing handshakes (~1.9k ``server closed the connection unexpectedly``).
+
+    Only applied to databases this harness JUST cloned from a migrated template —
+    never to a reused DB a test may have altered out of band, which is why the
+    ancestor ``_reset_migration_apply_cache`` reset stays exactly as it is.
+    """
+    try:
+        from services.runtime.migrations import mark_applied
+
+        mark_applied(dsn)
+    except Exception:  # noqa: BLE001 — a missing seam must never break the harness
+        pass
+
+
+def _pg_worker_tag() -> str:
+    """This process's xdist worker id, normalised for use inside a DB name."""
+    return os.environ.get("PYTEST_XDIST_WORKER", "master").replace("-", "_").lower()
+
+
 def _pg_swap_db(dsn: str, db: str) -> str:
     """Point ``dsn`` at database ``db`` on the same server (preserve creds/params)."""
-    return _re_pg.sub(r"/[^/?]+(\?|$)", "/" + db + r"\1", dsn)
+    return _pg_admin.swap_db(dsn, db)
 
 
 def _pg_migrate(dsn: str) -> None:
@@ -623,26 +725,14 @@ def _pg_migrate(dsn: str) -> None:
 
 
 def _pg_terminate_and_drop(admin_dsn: str, dbname: str) -> None:
-    import psycopg
+    """Drop a throwaway test DB, evicting stragglers (TD-0511).
 
-    # Best-effort terminate: a non-superuser test role may lack privilege to
-    # pg_terminate_backend other sessions (InsufficientPrivilege) — the per-test
-    # connections are closed by fixture teardown anyway, so swallow and still DROP.
-    try:
-        with psycopg.connect(admin_dsn, autocommit=True) as c:
-            c.execute(
-                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
-                "WHERE datname = %s AND pid <> pg_backend_pid()",
-                (dbname,),
-            )
-    except Exception:  # noqa: BLE001 — terminate is a safety net; DROP is the real teardown
-        pass
-    # Best-effort drop: a leaked throwaway test DB must NEVER fail the suite.
-    try:
-        with psycopg.connect(admin_dsn, autocommit=True) as c:
-            c.execute(f'DROP DATABASE IF EXISTS "{dbname}"')
-    except Exception:  # noqa: BLE001 — best-effort teardown
-        pass
+    Was: two fresh admin connections per call (``pg_terminate_backend`` then
+    ``DROP DATABASE``), with every failure swallowed — so a background thread
+    still holding the clone made the DROP fail and leak the database. Now: one
+    statement (``DROP DATABASE … WITH (FORCE)``) on the shared per-process admin
+    connection, with failures recorded for the session-end report."""
+    _pg_admin.drop_clone(admin_dsn, dbname)
 
 
 @pytest.fixture(scope="session")
@@ -653,13 +743,10 @@ def _pg_template():
     is unset — though the PG-only harness already raises at import without it."""
     if not _AGENTOPS_TEST_PG_URL.startswith(("postgresql://", "postgres://")):
         pytest.skip("AGENTOPS_TEST_PG_URL (postgresql:// DSN) not set — PG fidelity lane only")
-    import psycopg
-
     admin = _pg_swap_db(_AGENTOPS_TEST_PG_URL, "postgres")
     template = f"agentos_tmpl_{os.getpid()}"
-    with psycopg.connect(admin, autocommit=True) as c:
-        c.execute(f'DROP DATABASE IF EXISTS "{template}"')
-        c.execute(f'CREATE DATABASE "{template}"')
+    _pg_admin.drop_clone(admin, template)
+    _pg_admin.execute(admin, f'CREATE DATABASE "{template}"')
     _pg_migrate(_pg_swap_db(_AGENTOPS_TEST_PG_URL, template))
     try:
         yield admin, template
@@ -679,9 +766,12 @@ def pg_store(_pg_template):
     from services.runtime.store import Store
 
     admin, template = _pg_template
-    name = f"agentos_t_{_uuid_pg.uuid4().hex[:12]}"
-    with psycopg.connect(admin, autocommit=True) as c:
-        c.execute(f'CREATE DATABASE "{name}" TEMPLATE "{template}"')
+    # Worker-scoped name so ``pytest_sessionfinish`` can sweep THIS worker's
+    # orphans (left by a hard-killed process) without ever touching a clone a
+    # concurrently-running worker is still using.
+    name = f"agentos_t_{_pg_worker_tag()}_{_uuid_pg.uuid4().hex[:10]}"
+    _pg_admin.create_clone(admin, name, template)
+    _pg_mark_clone_migrated(_pg_swap_db(_AGENTOPS_TEST_PG_URL, name))
     store = Store(_pg_swap_db(_AGENTOPS_TEST_PG_URL, name))
     try:
         yield store
@@ -692,6 +782,7 @@ def pg_store(_pg_template):
                 close()
             except Exception:  # noqa: BLE001 — best-effort; never fail teardown
                 pass
+        _pg_close_pool_for(store.dsn)
         _pg_terminate_and_drop(admin, name)
 
 
@@ -749,17 +840,15 @@ def _pg_flip_per_test_isolation(request, _restore_db_url_env):
             or "_pg_template" in request.fixturenames):
         yield
         return
-    import psycopg
-
     from services.runtime.store import Store
 
     worker = os.environ.get("PYTEST_XDIST_WORKER", "master")
     _flip_ensure_template()
-    admin = _flip_swap(_PG_FLIP_URL, "postgres")
+    admin = _flip_admin_dsn()
     name = f"agentos_flip_{worker}_{_uuid_pg.uuid4().hex[:10]}"
-    with psycopg.connect(admin, autocommit=True) as c:
-        c.execute(f'CREATE DATABASE "{name}" TEMPLATE "{_PG_FLIP_TEMPLATE}"')
+    _pg_admin.create_clone(admin, name, _PG_FLIP_TEMPLATE)
     url = _flip_swap(_PG_FLIP_URL, name)
+    _pg_mark_clone_migrated(url)
     prev_url = os.environ.get("AGENTOS_DB_URL")
     os.environ["AGENTOS_DB_URL"] = url
     prev_store = None
@@ -796,4 +885,5 @@ def _pg_flip_per_test_isolation(request, _restore_db_url_env):
                 _app_mod._executor = prev_executor
         except Exception:  # noqa: BLE001
             pass
+        _pg_close_pool_for(url)
         _pg_terminate_and_drop(admin, name)

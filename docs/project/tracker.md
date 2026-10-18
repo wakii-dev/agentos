@@ -1,7 +1,7 @@
 # AgentOS v3 — Bảng theo dõi dự án
 
 > **Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.**
-> Cập nhật lần cuối: **2026-10-18 08:30** · Nhánh làm việc: `feat/v3-golden2-leave-cowork` (đã push, chưa MR vào `ci`)
+> Cập nhật lần cuối: **2026-10-18 13:40** · Nhánh làm việc: `feat/v3-golden2-leave-cowork` (đã push, chưa MR vào `ci`)
 
 ## Cách dùng (bắt buộc — rules §1 bước 10)
 
@@ -35,9 +35,9 @@
 | Ưu tiên | Việc | Trạng thái | Ghi chú |
 |---|---|---|---|
 | 0 | **Big-bang v2 → v3** (spec `v3-v2-parity`, B duyệt 14:33) | 🔄 | ✅ 15 use case → 5 nhân viên số · KB thật (gồm tri thức dẫn xuất) · recording · parity 3/3 giống hệt v2 · 17 màn hình v2 trên ui-v2 (E2E 20/20) · `/admin/users` sửa. Còn: TD-0473 (TD-0373), TD-0474 (TTOL cần phiên), TD-0475 (OQ parity), cutover |
-| 1 | Mở MR `feat/v3-golden2-leave-cowork` → `ci` | ⬜ | branch đã push; cần senior review độc lập (sub-agent lỗi khi chạy) |
+| 1 | Mở MR `feat/v3-golden2-leave-cowork` → `ci` | 🔄 | MR **draft !1** đã mở; chờ B quyết spec nháp `v3-stage3-unblock` + A làm RAI checklist |
 | 2 | Hộp "Phiếu chờ duyệt" chỉ hiện cho người có quyền duyệt | ⬜ | hiện người xin vẫn thấy nút Duyệt (bị chặn 403 + lời giải thích) |
-| 3 | TD-0471 — 33 test vitest ui-v2 đỏ sẵn | ⬜ | `apiAuth.test.ts`, `authToken.test.ts` theo hợp đồng auth cũ |
+| 3 | TD-0471 — 33 test vitest ui-v2 đỏ sẵn | ✅ | một lỗi môi trường jsdom/Node; vitest 491/491 |
 | 4 | TD-0470 — 2 test intake builder đỏ do hành vi | ⬜ | cần chốt: report `json` có hỗ trợ không; đếm bước cụt |
 | 5 | T-3 FE `/workforce`, T-4 wizard "Dạy việc" | ⬜ | khối lớn tiếp theo của chặng 1 |
 
@@ -162,6 +162,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-18 | MR draft !1 → `ci` · spec nháp `v3-stage3-unblock` (G-5, DE OQ-3, OQ nhỏ, TD-0436) chờ duyệt · TD-0471 (vitest 33→0) · TD-0511 (harness PG: lỗi kết nối 1964→0) | xem commit này |
 | 2026-10-18 | Stage 2 `v3-teach-byot` + `v3-device-execution`: fix-teach (AD-5/6/7 + 7 lỗi generic), 20 đỏ do nhánh đóng, review 5 vùng (~25 bản vá), `awaiting_login` qua hợp đồng; E2E hồi quy xanh; chặn G-5 + DE OQ-3 chờ B | xem commit này |
 | 2026-10-17 | 2 spec `v3-teach-byot` + `v3-device-execution` (theo outcome, song song) — chờ duyệt | xem commit này |
 | 2026-10-17 | B chốt: Dạy việc + phân quyền người↔nhân viên số + BYOT cho phiên tiếp | `467d481` |

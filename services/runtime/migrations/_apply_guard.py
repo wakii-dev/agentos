@@ -77,6 +77,31 @@ def reset_applied_cache() -> None:
         _dsn_locks.clear()
 
 
+def mark_applied(dsn: str) -> None:
+    """Record ``dsn`` as already-migrated WITHOUT running the apply (test seam).
+
+    The counterpart to :func:`reset_applied_cache`, for exactly one situation: the
+    pytest PG harness creates each test database with
+    ``CREATE DATABASE … TEMPLATE <migrated-template>``, so a clone is a byte-copy of
+    a database the harness already migrated with the full production sequence.
+    Re-running the idempotent DDL sweep on it changes nothing.
+
+    Why it matters (TD-0511): because the harness hands every test a FRESH clone
+    DSN, the per-DSN guard above never hits, so that redundant sweep was paid on
+    EVERY test — measured at ~38 connections per test. At ~175 new connections per
+    second the macOS Docker Desktop published-port proxy stops completing libpq
+    handshakes, producing ~1.9k ``OperationalError: … server closed the connection
+    unexpectedly`` in a single ``pytest services -n 4`` run (no server-side error,
+    only ~11/100 backends in use).
+
+    Nothing in production calls this; the guard's production contract is unchanged
+    — the first ``PgStore(dsn)`` in a process still migrates.
+    """
+    if dsn:
+        with _registry_lock:
+            _applied.add(dsn)
+
+
 def _lock_for(key: str) -> threading.Lock:
     with _registry_lock:
         lock = _dsn_locks.get(key)
@@ -131,6 +156,7 @@ __all__ = [
     "ConnFactory",
     "apply_once",
     "ensure_schema",
+    "mark_applied",
     "reset_applied_cache",
     "schema_applied",
 ]
