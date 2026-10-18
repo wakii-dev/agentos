@@ -37,6 +37,8 @@ from __future__ import annotations
 
 import pytest
 
+from services.tests._workflow_owner_support import give_workflow_an_owner
+
 from .conftest import run_proof_worker, seed_workers
 
 pytestmark = pytest.mark.integration
@@ -137,6 +139,12 @@ async def test_proof_create_then_run_reaches_succeeded_with_output(
         p)
     wf_id = created["id"]
     assert created["status"] == "draft", created
+    # O-7 (spec v3-teach-byot, handoff v3-teach-byot-byot-done.md IR-3): publish now
+    # refuses a process with no owning digital employee; the product assigns it at
+    # activation (POST /teach/{sid}/activate — required worker_id). This probe is
+    # about create→publish→run, so it stands in for that writer; the refusal path
+    # itself is pinned in test_workflow_lifecycle_api.py.
+    give_workflow_an_owner(proof_store, wf_id)
     published = await publish_workflow(wf_id, p)
     assert published["status"] == "active", published
 

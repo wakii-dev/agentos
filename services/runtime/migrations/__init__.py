@@ -113,6 +113,11 @@ from .cross_tenant_policies import (
     apply_postgres as _apply_cross_tenant_policies_postgres,
 )
 from .etl_bookkeeping import apply_postgres as _apply_etl_bookkeeping_postgres
+from .worker_members import apply_postgres as _apply_worker_members_postgres
+from .worker_service_grants import apply_postgres as _apply_worker_service_grants_postgres
+from .run_awaiting_login import apply_postgres as _apply_run_awaiting_login_postgres
+from .workflow_owner_backfill import apply_postgres as _apply_workflow_owner_backfill_postgres
+from .edge_pairing_display import apply_postgres as _apply_edge_pairing_display_postgres
 
 # Fixed key for the migration advisory lock ("AGOP"). Serializes DDL across
 # replicas so concurrent pod boots don't deadlock.
@@ -215,6 +220,8 @@ REQUIRED_TABLES = (
     "workflow_versions", "workflow_schedules", "runs", "run_steps", "issues",
     "upgrade_proposals", "edge_devices", "edge_pairings", "edge_jobs",
     "edge_device_denylist", "edge_policy_packs",
+    # spec v3-teach-byot O-3/O-4 — the worker roster.
+    "worker_members", "worker_service_grants",
 )
 
 
@@ -342,6 +349,8 @@ def _apply_all(conn) -> None:
     apply_ai_pg(conn)
     _apply_multi_tenant_postgres(conn)
     _apply_human_tasks_postgres(conn)
+    # v3-teach-byot O-5: runs.status ⊕ awaiting_login + human_tasks login-wait columns.
+    _apply_run_awaiting_login_postgres(conn)
     _apply_persistence_migration_postgres(conn)
     _apply_value_metrics_postgres(conn)
     _apply_cross_domain_orchestration_postgres(conn)
@@ -475,3 +484,15 @@ def _apply_all(conn) -> None:
     # ETL v2→v3 bookkeeping (T-33): the id bridge + the per-entity watermark that
     # make a second pass idempotent and a failed window resumable.
     _apply_etl_bookkeeping_postgres(conn)
+    # Worker roster (spec v3-teach-byot O-3/O-4): worker_members — who a digital
+    # worker is assigned to (person / org unit) and who approves for it. FK →
+    # workers(worker_id); reads org_units. Both are owned by agentos_core, which
+    # runs first, so this is safe anywhere after it.
+    _apply_worker_members_postgres(conn)
+    # BYOT O-6: per-tool service-identity grants + identity audit columns.
+    _apply_worker_service_grants_postgres(conn)
+    # v3-device-execution O-1: machine display name survives on the pairing row.
+    _apply_edge_pairing_display_postgres(conn)
+    # v3-teach-byot O-7: every published workflow has an owning digital worker
+    # (registered, not one-shot: seeds can land ownerless rows; idempotent no-op).
+    _apply_workflow_owner_backfill_postgres(conn)

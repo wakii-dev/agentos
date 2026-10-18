@@ -456,11 +456,73 @@ fn build_time_allowlist_matches_the_registered_handler() {
          unaudited (no entry in the list this repo reviews)"
     );
 
+    // Scoped to the `generate_handler!` block, so a command merely MENTIONED in
+    // a comment or a doc link does not count as registered. Matched on the
+    // `::name,` tail rather than `ipc::name`, because commands legitimately live
+    // in sibling modules (`ipc_device`, `ipc_teach`) now that the surface covers
+    // the machine and teach-by-conversation.
     let lib = read_text("src/lib.rs");
+    let start = lib
+        .find("generate_handler![")
+        .expect("lib.rs must register the surface via generate_handler!");
+    let rest = &lib[start + "generate_handler![".len()..];
+    let end = rest
+        .find(']')
+        .expect("unterminated generate_handler![…] in lib.rs");
+    let handler: Vec<&str> = rest[..end]
+        .split(',')
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty())
+        .collect();
     for command in &registered {
         assert!(
-            lib.contains(&format!("ipc::{command}")),
+            handler
+                .iter()
+                .any(|entry| entry.ends_with(&format!("::{command}"))),
             "{command} is allowlisted but never passed to generate_handler!"
+        );
+    }
+    // And nothing is registered that the allowlist does not cover — otherwise a
+    // command would be reachable with no `allow-…` permission to review.
+    for entry in &handler {
+        let name = entry.rsplit("::").next().unwrap_or(entry);
+        assert!(
+            registered.iter().any(|c| c == name),
+            "{entry} is registered but missing from build.rs / IPC_COMMANDS"
+        );
+    }
+}
+
+#[test]
+fn the_webview_door_lists_exactly_what_the_host_registers() {
+    // `apps/cowork/src/ipc.ts` is the webview's single door, and its
+    // `IPC_COMMANDS` is the other half of this allowlist. A command the bundle
+    // calls but the host never registered fails at run time only, on the
+    // desktop build — which no unit lane exercises. So it is compared here.
+    let webview = read_text("../src/ipc.ts");
+    let start = webview
+        .find("export const IPC_COMMANDS = [")
+        .expect("the webview must declare its command list");
+    let open = webview[start..].find('[').expect("list opens") + start;
+    let close = webview[open..].find(']').expect("list closes") + open;
+    let declared: Vec<String> = webview[open + 1..close]
+        .split(',')
+        .map(|part| part.trim().trim_matches('"').trim().to_string())
+        .filter(|part| !part.is_empty())
+        .collect();
+
+    assert_eq!(
+        declared,
+        cowork::IPC_COMMANDS
+            .iter()
+            .map(|c| c.to_string())
+            .collect::<Vec<_>>(),
+        "the webview's door and the host's surface drifted"
+    );
+    for forbidden in cowork::FORBIDDEN_IPC_COMMANDS {
+        assert!(
+            !declared.iter().any(|c| c == forbidden),
+            "{forbidden} must not be reachable from the webview bundle"
         );
     }
 }

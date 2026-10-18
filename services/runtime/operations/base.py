@@ -60,6 +60,30 @@ class SessionNotBoundError(OperationError):
         super().__init__(message, op_id=op_id, kind="fetch")
 
 
+class AwaitingLoginError(SessionNotBoundError):
+    """The runner has no LIVE login session of their OWN — resolvable by one action.
+
+    Spec ``docs/specs/v3-teach-byot.html`` O-5. Distinct from its parent on purpose:
+    ``SessionNotBoundError`` means "this step has no session bound at all" (a wiring
+    gap an admin fixes), while this means "the session exists but belongs to somebody
+    else / has expired, and the ONE person who can fix it is the person this run acts
+    for". The shift therefore does not end — it parks in ``awaiting_login`` until that
+    person logs in (``session_resume``).
+
+    Why a separate CLASS and not a flag on the parent: Temporal preserves only the
+    failure's TYPE NAME and message across the activity boundary
+    (``ApplicationError(str(exc), type=type(exc).__name__)`` in ``workflow.py``), so
+    the class name is the only reliable way for the deterministic workflow body to
+    tell "wait for a login" apart from "fail the run" — matching on message text
+    would break the first time the copy is reworded.
+
+    Staying a subclass keeps every existing consumer correct without a change:
+    ``_is_deterministic_spec_error`` still marks it ``non_retryable`` (surface in
+    seconds, no retry storm — the wait is the workflow's job, not the retry policy's),
+    and the run page still classifies it as a SESSION failure with a login CTA.
+    """
+
+
 class UnknownOperationKind(OperationError):
     """The operation ``kind`` is not in the registry (fail-closed)."""
 

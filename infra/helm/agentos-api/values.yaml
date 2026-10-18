@@ -29,6 +29,13 @@ ingress:
   # already private.
   blockMetrics: true
 env:
+  # v3-device-execution: WSS URL handed to a machine at enrolment + signing key id.
+  # NO hostPort here — same base/overlay split as AGENTOS_CORS_ALLOWED_ORIGINS and
+  # AGENTOS_S3_EXTERNAL_URL below: the kind ingress port (:8443) belongs to
+  # values-local.yaml, because this value is handed to every machine at enrolment
+  # and a base default carrying a developer's port is the AD-2 bug class again.
+  AGENTOS_EDGE_GATEWAY_URL: "wss://agentos.test/edge/connect"
+  AGENTOS_EDGE_SIGNING_KID: "edge-1"
   AGENTOS_DATA_DIR: "/tmp/agentos"
   AGENTOS_CORS_ALLOWED_ORIGINS: "https://agentos.test"
   AGENTOS_DEV_AUTH: "0"

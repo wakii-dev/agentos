@@ -40,16 +40,46 @@ tauri-plugin-opener = "2.7.2"
 # hands out `reqwest`'s builder, which the plugin may bump in a minor release —
 # and this crate uses the SAME reqwest 0.13.x, so the two must stay aligned.
 tauri-plugin-updater = "2.14.0"
+# Native folder/file picker. The webview may NOT name a path (http.rs rationale):
+# the user chooses in an OS dialog the host opens, and the host hands the webview
+# an opaque token instead (`files.rs`). Resolved latest stable on crates.io
+# 2026-10-17 (`max_stable_version`).
+tauri-plugin-dialog = "2.8.3"
+# OS notification for "cần đăng nhập <hệ thống>" when a machine job degrades with
+# `login_required` — the window may be in the background, and a shift that waits
+# silently is a shift nobody resolves (DE O-4).
+tauri-plugin-notification = "2.7.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 thiserror = "2.0.21"
 # The host's only HTTP client. `rustls` (not the system stack) so the TLS posture
-# is the same on every OS; `stream` for the SSE relay.
-reqwest = { version = "0.13.5", default-features = false, features = ["form", "json", "query", "stream", "rustls"] }
-# `spawn_blocking` for the blocking loopback listener; `time` for the two timers
-# this host owns (session renewal lead, 15-minute update check).
-tokio = { version = "1.53.3", features = ["rt", "time"] }
-futures-util = { version = "0.3.31", default-features = false }
+# is the same on every OS; `stream` for the SSE relay; `multipart` for the teach
+# uploads (`POST /uploads`, `POST /teams/from-requirement`).
+reqwest = { version = "0.13.5", default-features = false, features = ["form", "json", "multipart", "query", "stream", "rustls"] }
+# The device channel (ADR-0066). Deliberately NOT tokio-tungstenite + a second
+# rustls config: this crate upgrades the host's EXISTING `reqwest::Client`, so the
+# WSS connection inherits `apply_host_policy` — one TLS posture and one DNS pin
+# for HTTP and WebSocket alike. Requires reqwest ^0.13, which is what this host
+# already uses (verified on crates.io 2026-10-17).
+reqwest-websocket = "0.6.0"
+# Device identity: the private key never leaves the machine; the server only ever
+# sees the public key and signatures (ADR-0066 pairing, `DeviceEnrollRequest`).
+# Also verifies the Ed25519 signature on a policy pack before it is applied.
+ed25519-dalek = "3.0.0"
+# `spawn_blocking` for the blocking loopback listener; `time` for the timers this
+# host owns (session renewal lead, update check, edge reconnect backoff);
+# `net` + `io-util` + `io-std` for the native-messaging bridge (a Unix socket on
+# one side, Chrome's stdin/stdout on the other); `sync` for the job and frame
+# queues shared between the edge task and the IPC commands; `macros` for the
+# `select!` that drives both directions of a relay.
+tokio = { version = "1.53.3", features = ["io-std", "io-util", "macros", "net", "rt", "sync", "time"] }
+# `SinkExt` is what sends a frame on the WebSocket; `std` brings the executor-free
+# combinators the relay already uses.
+futures-util = { version = "0.3.31", default-features = false, features = ["sink", "std"] }
+# Required by contracts/generated/rust/schemas.rs — see src/contracts.rs. Same
+# versions as services/edge-gateway, which reads the same generated file.
+chrono = { version = "0.4.45", features = ["serde"] }
+regress = "0.12.0"
 # Refresh/offline token custody. Default feature `v1` selects the platform store
 # per target (Keychain Services / Credential Manager / Secret Service) — verified
 # in keyring 4.2.0's Cargo.toml, so no per-OS feature wiring is needed here.

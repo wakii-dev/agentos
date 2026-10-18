@@ -1,0 +1,382 @@
+//! Device commands — "Liên kết máy này", and recording in the user's own tab.
+//!
+//! Enrolment is two calls against the contract in
+//! `contracts/openapi/agentos-core.yaml`: mint a pairing invitation for this
+//! machine, then redeem it with a proof of possession of the device key. Both
+//! ride the signed-in user's own token, which is why Cowork can do it with one
+//! button instead of a code the user copies from the portal — and a deep link
+//! from the portal lands in the same place
+//! ([`crate::device::pairing_code_from_deep_link`]).
+//!
+//! Nothing here hands the webview a credential: [`crate::runtime::DeviceStatus`]
+//! is what it gets back, and the device key never leaves the keychain.
+
+use crate::device::{self, DeviceLink, OsInfo};
+use crate::ipc::IpcError;
+use crate::jobs;
+use crate::runtime::DeviceStatus;
+use crate::{HostState, supervisor};
+
+/// `device_status` — read-only view of this machine.
+#[tauri::command]
+pub fn device_status(state: tauri::State<'_, HostState>) -> DeviceStatus {
+    state.device().status()
+}
+
+/// `device_link` — "Liên kết máy này".
+///
+/// `pairing_code` is set when the flow started from a portal deep link; left
+/// empty, this host mints its own invitation first.
+#[tauri::command]
+pub async fn device_link(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, HostState>,
+    display_name: Option<String>,
+    pairing_code: Option<String>,
+) -> Result<DeviceStatus, IpcError> {
+    let bearer = state.bearer().await?;
+    let name = display_name
+        .map(|n| n.trim().chars().take(64).collect::<String>())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(device::suggested_display_name);
+
+    // 1. The pairing token: either the code the portal issued, or a fresh
+    //    invitation for this machine.
+    let token = match pairing_code {
+        Some(raw) if !raw.trim().is_empty() => raw.trim().to_string(),
+        _ => {
+            let request = state
+                .core()
+                .request(
+                    reqwest::Method::POST,
+                    &["devices", "pairings"],
+                    &bearer,
+                    &[],
+                )?
+                .json(&serde_json::json!({ "display_name": name }));
+            let pairing = state.core().json("devices.pairing", request).await?;
+            // The route answers with a deep link; the code inside it is the
+            // token. Reading it through the same parser the deep-link handler
+            // uses keeps one definition of "where the code lives".
+            let link = pairing
+                .get("deep_link")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| IpcError::InvalidRequest("pairing_deep_link_missing".into()))?;
+            device::pairing_code_from_deep_link(link)?
+        }
+    };
+
+    // 2. Redeem it with a proof of possession of this machine's key.
+    // The key lives in the keychain and is loaded through the runtime, which
+    // owns the store — the command never reaches for a secret store itself.
+    let key = state.device().key()?;
+    let sub = state.subject().ok_or(IpcError::NotAuthenticated)?;
+    let proof = key.sign_b64(&device::enroll_proof_payload(&token, &sub));
+    let request = state
+        .core()
+        .request(reqwest::Method::POST, &["devices", "enroll"], &bearer, &[])?
+        .json(&serde_json::json!({
+            "pairing_token": token,
+            "pubkey_ed25519": key.public_b64(),
+            "proof": proof,
+            "os_info": OsInfo::current(env!("CARGO_PKG_VERSION")),
+        }));
+    let body = state.core().json("devices.enroll", request).await?;
+    let link = DeviceLink::from_enroll_response(&body, state.core().config().host())?;
+    let active = link.is_active();
+    state.device().adopt(link)?;
+
+    // 3. Attach, so the machine shows as online without the user doing anything
+    //    else. A device still `pending` approval does not dial yet.
+    if active {
+        supervisor::spawn(app);
+    }
+    Ok(state.device().status())
+}
+
+/// `device_unlink` — forget this machine locally.
+///
+/// Deliberately local-only: revoking server-side is an administrative action in
+/// the portal (`PATCH /devices/{id}`), and a machine must not be able to delete
+/// its own audit trail. The key is dropped too, so re-linking enrols a new
+/// device rather than resurrecting a revoked one.
+#[tauri::command]
+pub fn device_unlink(state: tauri::State<'_, HostState>) -> Result<DeviceStatus, IpcError> {
+    state.device().forget()?;
+    Ok(state.device().status())
+}
+
+/// `device_jobs_waiting` — shifts that stopped and need this person.
+///
+/// `GET /devices/jobs/waiting` (`services/api/routes_devices.py`). This is what
+/// the window shows next to "Tôi đã đăng nhập": a job degraded with
+/// `login_required` is waiting, not failed, so it must be visible after the
+/// notification has gone.
+#[tauri::command]
+pub async fn device_jobs_waiting(
+    state: tauri::State<'_, HostState>,
+) -> Result<serde_json::Value, IpcError> {
+    let bearer = state.bearer().await?;
+    let request = state.core().request(
+        reqwest::Method::GET,
+        &["devices", "jobs", "waiting"],
+        &bearer,
+        &[],
+    )?;
+    Ok(state.core().json("devices.jobs.waiting", request).await?)
+}
+
+/// `device_job_retry` — "Tôi đã đăng nhập", carry on (DE O-4).
+///
+/// `POST /devices/jobs/{job_id}/retry`: the pin to the previous machine is
+/// cleared and the job goes back in the outbox, so the shift continues from
+/// where it stopped instead of re-running the steps that already succeeded.
+#[tauri::command]
+pub async fn device_job_retry(
+    state: tauri::State<'_, HostState>,
+    job_id: String,
+) -> Result<serde_json::Value, IpcError> {
+    let job_id = crate::http::safe_id("job_id", &job_id)?;
+    let bearer = state.bearer().await?;
+    let request = state.core().request(
+        reqwest::Method::POST,
+        &["devices", "jobs", &job_id, "retry"],
+        &bearer,
+        &[],
+    )?;
+    Ok(state.core().json("devices.jobs.retry", request).await?)
+}
+
+/// `record_save` — persist steps recorded on this machine as a skill recording.
+///
+/// Two doors, one command, chosen by whether the recording already exists:
+///
+/// * **no `recording_id`** — `POST /devices/recordings`
+///   (`services/api/routes_device_recordings.py`): the first save of a recording
+///   made in the user's own tab. The server creates the `skill_recordings` row
+///   from these steps and starts no browser, which is what makes it usable from
+///   here at all — `POST /{skill_id}/recordings/start` would spin up a
+///   server-side recorder, the opposite of recording in the session the person
+///   is already signed in to.
+/// * **with `recording_id`** — `PUT /{skill_id}/recordings/{recording_id}`, the
+///   existing Step-Editor save, so re-saving a recording the Portal created
+///   keeps the same copy-on-write rule (an `active` recording forks into a new
+///   draft version rather than being edited in place).
+///
+/// The owner is optional **here** because the server owns that rule: a recording
+/// belongs either to a published `skill_id` or to the provisional pair
+/// `source_key` + `team_session_id` (`chk_skill_recordings_owner`). "Ghi thao
+/// tác" on the Máy này tab has no skill yet — the person records first and
+/// attaches afterwards — so it sends the provisional pair, and the Step Editor
+/// sends `skill_id`. Re-implementing the exactly-one-owner check on the machine
+/// would be a second copy of a rule that is already enforced where the row is
+/// written; the host forwards and lets the `400` come back.
+///
+/// Either way the response carries the `recording_id` to follow, so it is
+/// returned as-is.
+#[tauri::command]
+pub async fn record_save(
+    state: tauri::State<'_, HostState>,
+    skill_id: Option<String>,
+    recording_id: Option<String>,
+    source_key: Option<String>,
+    team_session_id: Option<String>,
+    name: Option<String>,
+    steps: serde_json::Value,
+) -> Result<serde_json::Value, IpcError> {
+    let steps = jobs::validate_recorded_steps(&steps)?;
+    let trimmed = |value: Option<String>| {
+        value
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+    };
+    let skill_id = trimmed(skill_id);
+    let existing = trimmed(recording_id);
+    let bearer = state.bearer().await?;
+    let request = match existing {
+        Some(id) => {
+            // The Step-Editor door is addressed by skill: there is no
+            // skill-less variant of that path, so say so instead of building a
+            // URL with an empty segment.
+            let skill = crate::http::safe_id(
+                "skill_id",
+                skill_id
+                    .as_deref()
+                    .ok_or_else(|| IpcError::InvalidRequest("record_save_needs_skill_id".into()))?,
+            )?;
+            let id = crate::http::safe_id("recording_id", &id)?;
+            state
+                .core()
+                .request(
+                    reqwest::Method::PUT,
+                    &[&skill, "recordings", &id],
+                    &bearer,
+                    &[],
+                )?
+                .json(&serde_json::json!({ "recorded_steps": steps }))
+        }
+        None => {
+            let mut body = serde_json::Map::new();
+            body.insert("steps".into(), serde_json::Value::Array(steps));
+            if let Some(skill) = skill_id.as_deref() {
+                let skill = crate::http::safe_id("skill_id", skill)?;
+                body.insert("skill_id".into(), serde_json::Value::String(skill));
+            }
+            if let Some(key) = trimmed(source_key) {
+                body.insert("source_key".into(), serde_json::Value::String(key));
+            }
+            if let Some(session) = trimmed(team_session_id) {
+                body.insert("team_session_id".into(), serde_json::Value::String(session));
+            }
+            if let Some(label) = trimmed(name) {
+                body.insert("name".into(), serde_json::Value::String(label));
+            }
+            state
+                .core()
+                .request(
+                    reqwest::Method::POST,
+                    &["devices", "recordings"],
+                    &bearer,
+                    &[],
+                )?
+                .json(&serde_json::Value::Object(body))
+        }
+    };
+    Ok(state.core().json("recording.save", request).await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_recording_may_start_on_the_page_the_person_is_already_looking_at() {
+        // RED when `start_url` becomes required again. The card says "Trang bắt
+        // đầu (không bắt buộc)" and the extension records the current tab when
+        // no URL is sent, so a blank field must mean "no URL", not a refusal —
+        // the webview's mocked tests cannot see this boundary.
+        for blank in [None, Some(""), Some("   ")] {
+            assert_eq!(
+                validate_start_url(blank).expect("a blank start url is legitimate"),
+                None,
+                "{blank:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_start_url_is_trimmed_and_must_be_a_web_url() {
+        assert_eq!(
+            validate_start_url(Some("  https://hoadondientu.gdt.gov.vn/  ")).unwrap(),
+            Some("https://hoadondientu.gdt.gov.vn/".to_string())
+        );
+        // The device E2E serves a local portal over plain http.
+        assert_eq!(
+            validate_start_url(Some("http://127.0.0.1:8099/")).unwrap(),
+            Some("http://127.0.0.1:8099/".to_string())
+        );
+        for (hostile, expected) in [
+            (
+                "javascript:alert(1)",
+                "invalid_request:start_url_scheme:javascript",
+            ),
+            (
+                "file:///Users/an/.ssh/id_ed25519",
+                "invalid_request:start_url_scheme:file",
+            ),
+            ("not a url", "invalid_request:start_url_invalid"),
+        ] {
+            assert_eq!(
+                validate_start_url(Some(hostile)).unwrap_err().to_string(),
+                expected,
+                "{hostile}"
+            );
+        }
+    }
+}
+
+/// `record_start` — "ghi thao tác" in the user's own browser session.
+///
+/// Mode B (the session the user is already signed in to) — so the OTP the
+/// portal asks for is typed by the person, in their own tab, and no cookie ever
+/// reaches the server.
+///
+/// `start_url` is **optional**, which is what the card promises ("Trang bắt đầu
+/// (không bắt buộc)") and what the extension implements (no `start_url` ⇒ record
+/// the page the person is already on). It used to be a required `String`, so the
+/// common case — open the page, then press record — failed with
+/// `start_url_invalid` on an empty field; the webview's mocked tests could not
+/// see it because the refusal is on this side of the boundary.
+#[tauri::command]
+pub async fn record_start(
+    state: tauri::State<'_, HostState>,
+    start_url: Option<String>,
+) -> Result<serde_json::Value, IpcError> {
+    let start_url = validate_start_url(start_url.as_deref())?;
+    let mut body = serde_json::Map::new();
+    if let Some(url) = start_url {
+        body.insert(jobs::payload::START_URL.into(), serde_json::json!(url));
+    }
+    let frame = state
+        .device()
+        .bridge()
+        .request("record.start", body)
+        .await?;
+    Ok(serde_json::json!({
+        "status": frame.str_field("status").unwrap_or("started"),
+        "recording": frame.get("recording_id"),
+    }))
+}
+
+/// Validates the optional start URL, normalising blank to "no URL".
+///
+/// Pure so the rule is testable without a bridge: a recording starts in a tab,
+/// and whether there is a URL to open first is the one decision here.
+pub fn validate_start_url(raw: Option<&str>) -> Result<Option<String>, IpcError> {
+    let Some(candidate) = raw.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    let url = url::Url::parse(candidate)
+        .map_err(|_| IpcError::InvalidRequest("start_url_invalid".into()))?;
+    if !matches!(url.scheme(), "https" | "http") {
+        return Err(IpcError::InvalidRequest(format!(
+            "start_url_scheme:{}",
+            url.scheme()
+        )));
+    }
+    Ok(Some(url.to_string()))
+}
+
+/// `record_stop` — stop recording and hand the steps back.
+///
+/// The steps come back in the canonical recorded-steps format
+/// (`services/runtime/skill_types/_schemas.py`), so the caller can persist them
+/// as a skill recording without a translation step.
+#[tauri::command]
+pub async fn record_stop(
+    state: tauri::State<'_, HostState>,
+) -> Result<serde_json::Value, IpcError> {
+    let frame = state
+        .device()
+        .bridge()
+        .request("record.stop", serde_json::Map::new())
+        .await?;
+    match jobs::read_extension_outcome(&frame.body) {
+        jobs::ExtensionOutcome::Recorded { steps } => Ok(serde_json::json!({
+            "status": "success",
+            "steps": steps,
+        })),
+        jobs::ExtensionOutcome::LoginRequired { system } => Ok(serde_json::json!({
+            "status": "login_required",
+            "notice": jobs::login_notice(system.as_deref()),
+        })),
+        jobs::ExtensionOutcome::Failed { reason } => {
+            Err(IpcError::InvalidRequest(format!("record_failed:{reason}")))
+        }
+        // A recording that comes back with no steps is a failure, not an empty
+        // success: persisting it would create a skill that does nothing.
+        jobs::ExtensionOutcome::Done { .. } => {
+            Err(IpcError::InvalidRequest("record_no_steps".into()))
+        }
+    }
+}

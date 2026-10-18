@@ -231,11 +231,16 @@ async def propose(session_id: str, request: Request, p: Principal = Depends(curr
     # skill-attachment for this path (no second composition path; no LLM here). The op-SOURCE
     # is the ONLY branch (intake.transforms vs analysis); there is no ``if intake else
     # classic`` downstream.
+    from services.runtime.ai.sample_source_binding import read_uploaded_samples
     from services.runtime.ai.team_compose import compose_team_from_analysis
     locale = request.headers.get("accept-language", "")[:2] or "vi"
     result = await asyncio.to_thread(
         compose_team_from_analysis, sess["analysis"],
         tenant_id=tenant_id, name=sess.get("name") or "", locale=locale,
+        # AD-5: compose against the files the user already uploaded, exactly as the chat
+        # ``build_team`` tool does — one behaviour for both build entries, so a team
+        # proposed here joins on a real column too.
+        samples=read_uploaded_samples(sess),
     )
     if not result.get("ok"):
         # The runnable-definition builder + contract gate REFUSED — surface the friendly

@@ -150,9 +150,14 @@ async def test_fetch_via_recording_success_control(tmp_path, monkeypatch):
 async def test_handle_maps_replay_failure_to_ok_false(tmp_path, monkeypatch):
     import services.runtime.runtime_session_client as rsc
 
+    # BYOT O-5 (handoff v3-teach-byot-byot-done.md §3): the 4th argument is the
+    # person the run acts for. Accept it — a 3-argument double raises TypeError
+    # inside _handle and the result turns into SESSION_FETCH_ERROR, which would
+    # hide the REPLAY_FAILED mapping this test exists to pin.
     monkeypatch.setattr(
         rsc, "fetch_session",
-        lambda auth_key, worker_id, tenant_id: {"storage_state": {"cookies": []}},
+        lambda auth_key, worker_id, tenant_id, on_behalf_of=None: {
+            "storage_state": {"cookies": []}},
         raising=False,
     )
 
@@ -186,11 +191,15 @@ async def test_handle_success_still_returns_evidence(tmp_path, monkeypatch):
     import services.runtime.runtime_session_client as rsc
     from services.runtime.browser_worker import EvidenceBundle
 
-    monkeypatch.setattr(
-        rsc, "fetch_session",
-        lambda auth_key, worker_id, tenant_id: {"storage_state": {"cookies": []}},
-        raising=False,
-    )
+    # Same BYOT O-5 contract as above, and here the double RECORDS the identity so
+    # the happy path proves it is threaded (not merely tolerated).
+    seen: dict = {}
+
+    def _fetch(auth_key, worker_id, tenant_id, on_behalf_of=None):
+        seen["on_behalf_of"] = on_behalf_of
+        return {"storage_state": {"cookies": []}}
+
+    monkeypatch.setattr(rsc, "fetch_session", _fetch, raising=False)
 
     worker = BrowserWorker(MagicMock(), store=_RecStore())
 
@@ -202,10 +211,11 @@ async def test_handle_success_still_returns_evidence(tmp_path, monkeypatch):
 
     job = _make_job(
         access_method="browser_recording", recording_id="rec1",
-        worker_id="ag1", tenant_id="fptshop",
+        worker_id="ag1", tenant_id="fptshop", on_behalf_of="finance.lead",
     )
     out = await worker._handle(job)
     assert out["ok"] is True
     assert out["mode"] == "recording"
     assert "evidence" in out
     assert "code" not in out
+    assert seen["on_behalf_of"] == "finance.lead"

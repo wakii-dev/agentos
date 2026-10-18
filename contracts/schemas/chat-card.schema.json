@@ -458,6 +458,7 @@
             "pending",
             "running",
             "awaiting_approval",
+            "awaiting_login",
             "degraded",
             "succeeded",
             "failed",

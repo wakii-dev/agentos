@@ -85,8 +85,27 @@ def load_pack(name: str) -> dict[str, Any]:
     missing = [k for k in _REQUIRED_TOP_LEVEL if k not in pack]
     if missing:
         raise PackValidationError(f"pack {path} is missing {missing}")
+    _validate_worker_name(pack, str(path))
     _validate_workflow(pack)
     return pack
+
+
+def _validate_worker_name(pack: dict, source: str) -> None:
+    """The pack's worker must pass the SAME naming rule the registry enforces on load.
+
+    Otherwise the seed writes a row that ``workers.registry`` then SKIPS with only a
+    WARNING — the worker exists in the DB (and in pickers) but never in the runtime
+    registry. Observed: ``wk_device_sample_v1`` "Trợ lý lấy dữ liệu trên máy". Reuses
+    ``registry._validate_display_name`` so the two can never disagree. ``source`` names
+    the pack in the error (a file path, or that it arrived as a dict).
+    """
+    from services.runtime.workers.registry import _validate_display_name
+
+    name = str((pack.get("worker") or {}).get("display_name") or "")
+    try:
+        _validate_display_name(name)
+    except ValueError as exc:
+        raise PackValidationError(f"pack {source}: worker {exc}") from exc
 
 
 def definition_hash(definition: dict) -> str:
@@ -349,7 +368,8 @@ def seed_worker_pack(store, pack: dict | str, *, tenant_id: str | None = None) -
     """
     document = pack if isinstance(pack, dict) else load_pack(pack)
     if isinstance(pack, dict):
-        _validate_workflow(document)  # a dict arrives unvalidated
+        _validate_worker_name(document, "<in-memory dict>")  # a dict arrives unvalidated
+        _validate_workflow(document)
     tenant = tenant_id or document.get("tenant_id")
     if not tenant:
         raise PackValidationError(

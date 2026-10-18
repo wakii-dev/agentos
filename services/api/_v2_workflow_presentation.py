@@ -19,9 +19,21 @@ def setup_presentation(session_id: str, principal: Principal) -> tuple[dict, dic
     return session, presentation
 
 
+def _workflow_store():
+    """The RUNTIME store that owns ``workflows`` / ``workflow_presentations``.
+
+    NOT ``_teams_helpers._get_store`` (the teams-SESSION store): that one has no
+    ``_exec``/``_fetchone``/``_row``, so every snapshot read raised ``AttributeError`` and
+    ``GET /v2/workflows/{id}`` 500'd right after a successful teach activation (E2E
+    2026-10-18). Same resolver ``routes_workflows`` uses."""
+    from .app import get_store
+
+    return get_store()
+
+
 def save_snapshot(session_id: str, workflow_id: str, principal: Principal, presentation: dict) -> None:
     """Retry-safe repair after activation; only the creating session's workflow is updated."""
-    store = _get_store()
+    store = _workflow_store()
     with store._conn() as conn:
         result = store._exec(
             conn,
@@ -55,7 +67,7 @@ def legacy_presentation(workflow: dict, tenant_id: str) -> dict | None:
 
 def stored_presentation(workflow_id: str, tenant_id: str) -> dict | None:
     """Read the snapshot with the same tenant predicate as the workflow detail route."""
-    store = _get_store()
+    store = _workflow_store()
     with store._conn() as conn:
         row = store._fetchone(
             conn, "SELECT presentation_json FROM workflow_presentations WHERE workflow_id = ? AND tenant_id = ?",

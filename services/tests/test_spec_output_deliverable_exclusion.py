@@ -359,3 +359,18 @@ class TestRefinerRolePreservation:
         assert res["ok"]
         roles = {d["name"]: d.get("role") for d in res["data"]["analysis"]["data_sources"]}
         assert roles["HDBR output"] == "output" and roles["BI FPT"] == "input"
+
+
+def test_refine_tool_schema_can_express_role_like_submit_analysis():
+    """AD-5 E2E (2026-10-18): the chat lane writes its analysis through
+    ``submit_refined_analysis``. Its ``data_sources`` items were a bare ``object``, so the
+    model had no ``role`` to set and the deliverable came back as an upload input
+    ("chưa có tệp mẫu cho nguồn 'Báo cáo chênh lệch'"). Both analysis writers must share
+    ONE item schema. Red when the refiner falls back to an untyped item."""
+    from services.runtime.ai.analysis_refiner import _REFINE_TOOL
+
+    refine_item = _REFINE_TOOL["input_schema"]["properties"]["analysis"]["properties"][
+        "data_sources"]["items"]
+    analyze_item = ANALYSIS_TOOL_SCHEMA["input_schema"]["properties"]["data_sources"]["items"]
+    assert refine_item is analyze_item
+    assert refine_item["properties"]["role"]["enum"] == ["input", "output"]

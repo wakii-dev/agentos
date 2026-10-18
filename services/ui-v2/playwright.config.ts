@@ -62,5 +62,16 @@ export default defineConfig({
       dependencies: ["kb-auth"],
       use: { ...devices["Desktop Chrome"] },
     },
+    {
+      // Dạy việc (spec v3-teach-byot O-1 · O-2 · O-3 · O-7) — hội thoại dạy việc
+      // chạy MODEL THẬT của cụm nên một bước có thể mất vài phút; timeout của
+      // từng `expect` được nới tại chỗ trong spec, còn `timeout` chung ở trên
+      // (240s) là quá ngắn cho một lượt dựng đội ⇒ nới riêng cho project này.
+      name: "teach",
+      testMatch: /teach\.spec\.ts/,
+      dependencies: ["kb-auth"],
+      timeout: 900_000,
+      use: { ...devices["Desktop Chrome"] },
+    },
   ],
 });

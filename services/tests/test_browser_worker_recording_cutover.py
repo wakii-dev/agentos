@@ -33,8 +33,13 @@ def worker():
 async def test_recording_reads_session_via_endpoint(worker, monkeypatch):
     seen = {}
 
-    def fake_fetch(session_key, worker_id, chain=None):
+    # BYOT O-5 (docs/specs/v3-teach-byot.html, handoff v3-teach-byot-byot-done.md
+    # §3): fetch_session grew a 4th argument — WHO the run acts for. The double
+    # takes it and the assertions below prove it is actually threaded, because a
+    # double that silently ignored it would let the gap come back unnoticed.
+    def fake_fetch(session_key, worker_id, chain=None, on_behalf_of=None):
         seen["key"], seen["worker"], seen["chain"] = session_key, worker_id, chain
+        seen["on_behalf_of"] = on_behalf_of
         return {"session": {"cookies": [{"name": "sid", "value": "RV"}], "origins": []}}
 
     async def fake_replay(job, payload, corr):
@@ -46,10 +51,13 @@ async def test_recording_reads_session_via_endpoint(worker, monkeypatch):
     monkeypatch.setattr("services.runtime.runtime_session_client.fetch_session", fake_fetch)
     worker._fetch_via_recording = fake_replay
 
-    result = await worker._handle(_job(tenant_id="fptshop"))
+    result = await worker._handle(_job(tenant_id="fptshop", on_behalf_of="finance.lead"))
     assert result["ok"] is True and result["mode"] == "recording"
     assert seen["key"] == "sess_x" and seen["worker"] == "an_truy"
     assert seen["chain"] == "fptshop"  # run's chain selects the per-chain runtime credential
+    # The person the run acts for reaches the read — RED if the job field stops
+    # being passed, which is how B could replay A's portal session.
+    assert seen["on_behalf_of"] == "finance.lead"
     assert seen["payload"]["cookies"][0]["value"] == "RV"
 
 
@@ -62,7 +70,7 @@ async def test_recording_requires_worker_id(worker):
 
 @pytest.mark.asyncio
 async def test_recording_session_forbidden_maps_to_code(worker, monkeypatch):
-    def boom(session_key, worker_id, chain=None):
+    def boom(session_key, worker_id, chain=None, on_behalf_of=None):
         raise RuntimeSessionError(403, "SESSION_FORBIDDEN")
 
     monkeypatch.setattr("services.runtime.runtime_session_client.fetch_session", boom)

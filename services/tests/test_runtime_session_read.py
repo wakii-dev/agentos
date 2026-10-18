@@ -80,6 +80,13 @@ def env(pg_store):
         yield {"client": client, "rs": rs, "human_token": human_token}
 
 
+#: Owner of every seeded session below. BYOT O-5: a SERVICE read must name the
+#: person it acts for, and it must be this owner — so each test declares it and
+#: therefore exercises ITS OWN rule (binding / claim / tenant / revoked) instead
+#: of being refused by the ownership gate first.
+_OWNER = "finance.lead"
+
+
 def _seed_session(rs, *, key: str, owner: str, worker_id: str | None,
                   state: dict | None = None, tenant: str = "fptshop") -> None:
     vault = rs._get_vault()
@@ -104,7 +111,7 @@ def test_service_bound_worker_ok(env):
     _seed_session(env["rs"], key="sess_ok", owner="finance.lead", worker_id="worker_a")
     tok = _service_token()  # azp-only service token (no per-worker claim)
     r = c.post("/runtime/sessions/sess_ok/storage-state",
-               json={"worker_id": "worker_a"},
+               json={"worker_id": "worker_a", "on_behalf_of": _OWNER},
                headers={"Authorization": f"Bearer {tok}"})
     assert r.status_code == 200, r.text
     body = r.json()
@@ -118,7 +125,7 @@ def test_service_wrong_worker_forbidden(env):
     _seed_session(env["rs"], key="sess_wa", owner="finance.lead", worker_id="worker_a")
     tok = _service_token()
     r = c.post("/runtime/sessions/sess_wa/storage-state",
-               json={"worker_id": "worker_b"},  # not bound
+               json={"worker_id": "worker_b", "on_behalf_of": _OWNER},  # not bound
                headers={"Authorization": f"Bearer {tok}"})
     assert r.status_code == 403
     assert r.json()["detail"]["error"] == "SESSION_FORBIDDEN"
@@ -131,7 +138,7 @@ def test_service_token_claim_must_match_body(env):
     _seed_session(env["rs"], key="sess_claim", owner="finance.lead", worker_id="worker_b")
     tok = _service_token(worker_id="worker_a")  # token says worker_a
     r = c.post("/runtime/sessions/sess_claim/storage-state",
-               json={"worker_id": "worker_b"},  # body tries to widen
+               json={"worker_id": "worker_b", "on_behalf_of": _OWNER},  # body tries to widen
                headers={"Authorization": f"Bearer {tok}"})
     assert r.status_code == 403
     assert r.json()["detail"]["error"] == "SESSION_FORBIDDEN"
@@ -142,7 +149,7 @@ def test_service_token_claim_match_ok(env):
     _seed_session(env["rs"], key="sess_match", owner="finance.lead", worker_id="worker_a")
     tok = _service_token(worker_id="worker_a")
     r = c.post("/runtime/sessions/sess_match/storage-state",
-               json={"worker_id": "worker_a"},
+               json={"worker_id": "worker_a", "on_behalf_of": _OWNER},
                headers={"Authorization": f"Bearer {tok}"})
     assert r.status_code == 200, r.text
 
@@ -153,7 +160,7 @@ def test_service_revoked_session_forbidden(env):
     env["rs"]._get_vault().revoke("sess_rev", actor="finance.lead", tenant_id="fptshop")
     tok = _service_token()
     r = c.post("/runtime/sessions/sess_rev/storage-state",
-               json={"worker_id": "worker_a"},
+               json={"worker_id": "worker_a", "on_behalf_of": _OWNER},
                headers={"Authorization": f"Bearer {tok}"})
     assert r.status_code == 403
     assert r.json()["detail"]["error"] == "SESSION_FORBIDDEN"
@@ -163,7 +170,7 @@ def test_service_missing_session_404(env):
     c = env["client"]
     tok = _service_token(worker_id="worker_a")
     r = c.post("/runtime/sessions/sess_nope/storage-state",
-               json={"worker_id": "worker_a"},
+               json={"worker_id": "worker_a", "on_behalf_of": _OWNER},
                headers={"Authorization": f"Bearer {tok}"})
     # Non-existent session → vault.get returns None → endpoint maps to 404.
     assert r.status_code == 404
@@ -179,7 +186,7 @@ def test_service_token_without_chain_forbidden(env):
     _seed_session(env["rs"], key="sess_nc", owner="finance.lead", worker_id="worker_a", tenant="fptshop")
     tok = _service_token(chain=None)  # azp=agentos-runtime, no chain claim
     r = c.post("/runtime/sessions/sess_nc/storage-state",
-               json={"worker_id": "worker_a"},
+               json={"worker_id": "worker_a", "on_behalf_of": _OWNER},
                headers={"Authorization": f"Bearer {tok}"})
     assert r.status_code == 403
     assert r.json()["detail"]["error"] == "SESSION_FORBIDDEN"
@@ -192,7 +199,7 @@ def test_service_cross_tenant_forbidden(env):
     _seed_session(env["rs"], key="sess_ft", owner="finance.lead", worker_id="automation_cqt_browser", tenant="fptshop")
     tok = _service_token(chain="long_chau")  # different chain
     r = c.post("/runtime/sessions/sess_ft/storage-state",
-               json={"worker_id": "automation_cqt_browser"},
+               json={"worker_id": "automation_cqt_browser", "on_behalf_of": _OWNER},
                headers={"Authorization": f"Bearer {tok}"})
     assert r.status_code == 403
     assert r.json()["detail"]["error"] == "SESSION_FORBIDDEN"
@@ -204,6 +211,6 @@ def test_service_same_tenant_ok(env):
     _seed_session(env["rs"], key="sess_st", owner="finance.lead", worker_id="automation_cqt_browser", tenant="fptshop")
     tok = _service_token(chain="fptshop")
     r = c.post("/runtime/sessions/sess_st/storage-state",
-               json={"worker_id": "automation_cqt_browser"},
+               json={"worker_id": "automation_cqt_browser", "on_behalf_of": _OWNER},
                headers={"Authorization": f"Bearer {tok}"})
     assert r.status_code == 200, r.text

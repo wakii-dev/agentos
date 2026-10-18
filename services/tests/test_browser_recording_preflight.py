@@ -32,6 +32,7 @@ from services.runtime.ai.builtin_usecase6_team import (
 from services.runtime.session_preflight import (
     browser_recording_worker_ids,
     browser_recording_bindings,
+    collect_recording_session_keys,
 )
 
 
@@ -146,3 +147,71 @@ def test_empty_when_no_browser_worker_in_definition(pg_store) -> None:
     # No browser-recording fetch worker → the function short-circuits BEFORE any query,
     # so it returns {} regardless of what the store contains.
     assert browser_recording_bindings(pg_store, plain, "fptshop") == {}
+
+
+# ── collect_recording_session_keys — what the RUN-START liveness gate probes ──
+# Found by the O-5 E2E (docs/_handoff/v3-e2e-api-done.md): this collector read
+# ``skill_recordings.session_ref`` with NO join to ``sessions``, so a DANGLING ref — the
+# v2→v3 ETL imports recordings but not the teach-time session rows — was handed to the
+# liveness gate, which answered 409 ``SESSION_NOT_READY`` / ``recommended_action:
+# "configure"``. Every recording-replay process on the cluster was unstartable, while
+# ``_resolve_session_from_recording`` (the resolver that actually BINDS the session)
+# already skipped it. These three pin the two readers to the same filter.
+
+def _seed_recording(store, *, recording_id: str, worker_id: str, tenant: str,
+                    session_ref: str) -> None:
+    """A ``skill_recordings`` row whose ``session_ref`` may or may not resolve."""
+    with store._conn() as c:
+        store._exec(c, "INSERT INTO workers (worker_id, status) VALUES (?, ?) "
+                    "ON CONFLICT (worker_id) DO NOTHING", (worker_id, "active"))
+        store._exec(c, "INSERT INTO skills (id, tenant_id, skill_type, name) "
+                    "VALUES (?, ?, 'fetch', ?) ON CONFLICT (id) DO NOTHING",
+                    (worker_id, tenant, worker_id))
+        store._exec(c, "INSERT INTO skill_recordings (id, skill_id, tenant_id, version, "
+                    "recorded_steps, recorded_at, recorded_by, status, session_ref) "
+                    "VALUES (?,?,?,?,?,?,?,?,?) "
+                    "ON CONFLICT (skill_id, version) DO NOTHING",
+                    (recording_id, worker_id, tenant, 1, store._json([]), store._now(),
+                     "test", "draft", session_ref))
+
+
+def _recording_defn(recording_id: str, skill_id: str) -> dict:
+    return {"steps": [{"type": "ai_generated", "config": {"skill_spec": {
+        "skill_id": skill_id,
+        "operations": [{"kind": "fetch", "params": {
+            "source": "recording", "access_method": "browser_recording",
+            "recording_id": recording_id}}]}}}]}
+
+
+def test_dangling_session_ref_is_not_probed(pg_store) -> None:
+    """No ``sessions`` row ⇒ the ref carries no liveness info ⇒ it must not gate the
+    run. RED when the ``JOIN sessions`` is removed from the collector."""
+    _seed_recording(pg_store, recording_id="rec_dangling", worker_id="a_fetch_dangle",
+                    tenant="fptshop", session_ref="k_never_imported")
+    assert collect_recording_session_keys(
+        _recording_defn("rec_dangling", "a_fetch_dangle"), pg_store, "fptshop") == set()
+
+
+def test_live_session_ref_is_still_probed(pg_store) -> None:
+    """The case the gate exists for (a real teach session) must keep working."""
+    with pg_store._conn() as c:
+        pg_store._exec(c, "INSERT INTO sessions (key, tenant_id, revoked, encrypted) "
+                       "VALUES (?,?,?,?) ON CONFLICT (key) DO NOTHING",
+                       ("k_live_ref", "fptshop", False, b""))
+    _seed_recording(pg_store, recording_id="rec_live", worker_id="a_fetch_live",
+                    tenant="fptshop", session_ref="k_live_ref")
+    assert collect_recording_session_keys(
+        _recording_defn("rec_live", "a_fetch_live"), pg_store, "fptshop") == {"k_live_ref"}
+
+
+def test_revoked_session_ref_is_not_probed(pg_store) -> None:
+    """Revoked is already "gone" and the binder skips it, so the gate must too —
+    otherwise a revoked teach session blocks a run the binder would have served."""
+    with pg_store._conn() as c:
+        pg_store._exec(c, "INSERT INTO sessions (key, tenant_id, revoked, encrypted) "
+                       "VALUES (?,?,?,?) ON CONFLICT (key) DO NOTHING",
+                       ("k_revoked_ref", "fptshop", True, b""))
+    _seed_recording(pg_store, recording_id="rec_revoked", worker_id="a_fetch_revoked",
+                    tenant="fptshop", session_ref="k_revoked_ref")
+    assert collect_recording_session_keys(
+        _recording_defn("rec_revoked", "a_fetch_revoked"), pg_store, "fptshop") == set()

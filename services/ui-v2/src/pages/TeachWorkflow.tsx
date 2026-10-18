@@ -1,0 +1,127 @@
+/**
+ * Dạy việc — `/workflows/new` và `/workflows/new/:sessionId` (spec v3-teach-byot
+ * O-1 · O-2 · O-7).
+ *
+ * Hội thoại là bề mặt CHÍNH (cột trái), bản nháp + chạy thử + kích hoạt ở cột
+ * phải. Mã phiên nằm trên URL nên F5 / Back-Forward không mất việc đang làm —
+ * cùng quy ước với `/workflows/:id`, và là thứ cho phép quay lại đúng phiên sau
+ * khi mở biểu mẫu.
+ *
+ * "Xem chi tiết" mở **wizard hiện có** (`components/wizard/WizardFlow`) trên CÙNG
+ * phiên, như biểu mẫu dự phòng (O-2) — không dựng bề mặt sửa thứ hai (rules §3.5).
+ * Đóng biểu mẫu ⇒ nạp lại bản nháp ⇒ hội thoại thấy ngay thay đổi vừa sửa.
+ *
+ * Tên route tiếng Anh kebab-case, nhãn hiển thị tiếng Việt (rules §13.1).
+ */
+import { useState } from "react";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
+import { Button, ErrorNote, PageHeader, Spinner } from "@/components/ui";
+import { WizardFlow } from "@/components/wizard/WizardFlow";
+import { TeachActivatePanel } from "@/components/teach/TeachActivatePanel";
+import { TeachChatPanel } from "@/components/teach/TeachChatPanel";
+import { TeachDraftPanel } from "@/components/teach/TeachDraftPanel";
+import { TeachFileDrop } from "@/components/teach/TeachFileDrop";
+import { activationReadiness } from "@/components/teach/teachDraftModel";
+import { useTeachSession } from "@/components/teach/useTeachSession";
+import { isValidSessionId } from "@/lib/sessionId";
+
+export function TeachWorkflowPage() {
+  const navigate = useNavigate();
+  const { sessionId } = useParams<{ sessionId?: string }>();
+  // Biểu mẫu dự phòng mở/đóng — trạng thái tạm của giao diện, không phải dữ liệu bền.
+  const [formOpen, setFormOpen] = useState(false);
+
+  const teach = useTeachSession({
+    sessionId: sessionId ?? null,
+    onSessionCreated: (created) => navigate(`/workflows/new/${encodeURIComponent(created)}`, { replace: true }),
+    onActivated: (workflowId) => navigate(`/workflows/${encodeURIComponent(workflowId)}`),
+  });
+  const { state } = teach;
+
+  // Mã phiên rác trên URL → về trang dạy việc trắng (không gọi API với mã sai).
+  if (sessionId !== undefined && !isValidSessionId(sessionId)) {
+    return <Navigate to="/workflows/new" replace />;
+  }
+
+  // Biểu mẫu dự phòng chiếm toàn trang (wizard có shell riêng của nó).
+  if (formOpen && sessionId) {
+    return (
+      <WizardFlow
+        sessionId={sessionId}
+        initialFiles={null}
+        onExit={() => {
+          setFormOpen(false);
+          // Sửa ở biểu mẫu đã ghi vào phiên ⇒ nạp lại để hội thoại kế thừa (O-2).
+          teach.refreshDraft();
+        }}
+      />
+    );
+  }
+
+  const readiness = activationReadiness({
+    draft: state.draft,
+    trial: state.trial,
+    trialStale: state.trialStale,
+  });
+
+  return (
+    <div className="flex flex-col lg:h-[calc(100dvh-4.5rem)] lg:overflow-hidden">
+      <PageHeader
+        title="Dạy việc"
+        desc="Kể việc bạn làm hằng ngày bằng lời, kéo file mẫu vào. Hệ thống dựng bản nháp để bạn xem lại, chạy thử, rồi giao cho một nhân viên số phụ trách."
+        actions={<Button variant="ghost" onClick={() => navigate("/workflows/drafts")}>Bản nháp đang dở</Button>}
+      />
+
+      {teach.draftError && <div className="mb-4"><ErrorNote message={teach.draftError} /></div>}
+      {teach.loadingDraft && <div className="mb-4"><Spinner label="Đang mở phiên dạy việc…" /></div>}
+
+      <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-2 lg:overflow-hidden">
+        <div className="flex min-h-0 flex-col gap-4 lg:overflow-hidden">
+          <div className="min-h-0 flex-1 lg:overflow-hidden">
+            <TeachChatPanel
+              turns={state.turns}
+              sending={state.sending}
+              pendingQuestion={state.pendingQuestion}
+              suggestions={state.suggestions}
+              toolNote={state.toolNote}
+              canUndo={state.undoTurnId !== null}
+              error={state.error}
+              onSend={teach.sendMessage}
+              onUndo={teach.undoLastTurn}
+            />
+          </div>
+          <div className="shrink-0">
+            <TeachFileDrop
+              samples={state.samples}
+              busy={state.uploading}
+              onFiles={teach.uploadSamples}
+            />
+          </div>
+        </div>
+
+        <div className="flex min-h-0 flex-col gap-4 lg:overflow-y-auto lg:pr-1">
+          <TeachDraftPanel
+            draft={state.draft}
+            trial={state.trial}
+            trialStale={state.trialStale}
+            trialRunning={state.trialRunning}
+            trialError={state.trialError}
+            onRunTrial={teach.runTrial}
+            onOpenForm={() => setFormOpen(true)}
+          />
+          <TeachActivatePanel
+            defaultName={state.draft?.name ?? ""}
+            candidates={teach.owners.candidates}
+            viewerGroups={teach.owners.viewerGroups}
+            loadingCandidates={teach.owners.loading}
+            candidatesError={teach.owners.error}
+            blockedReason={readiness.ready ? "" : readiness.reason}
+            activating={state.activating}
+            activateError={state.activateError}
+            onActivate={teach.activate}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

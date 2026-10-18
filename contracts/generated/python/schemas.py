@@ -251,6 +251,7 @@ class Phase(StrEnum):
     pending = 'pending'
     running = 'running'
     awaiting_approval = 'awaiting_approval'
+    awaiting_login = 'awaiting_login'
     degraded = 'degraded'
     succeeded = 'succeeded'
     failed = 'failed'
@@ -1045,7 +1046,7 @@ class EdgeJob(BaseModel):
 
 class PolicyPack(BaseModel):
     """
-    The signed rule set a workstation enforces locally. The server owns and signs it (services/runtime/edge/policy_pack.py); the Cowork host in Rust verifies the signature against the key pinned at pairing and then applies it. This file is the single owner of the shape (B-P1-04): the edge_policy_packs.policy column is documented as 'validated against this schema', and no chapter defines a second policy shape. The host fails closed — a bad signature, an expired pack, a policy_version that moved backwards or a scope that does not match the device denies every job with reason `policy_invalid`. Where tenant, user and device packs overlap, the stricter rule wins.
+    The signed rule set a workstation enforces locally. The server owns and signs it (services/runtime/devices/policy_pack.py); the Cowork host in Rust verifies the signature against the key pinned at pairing and then applies it. This file is the single owner of the shape (B-P1-04): the edge_policy_packs.policy column is documented as 'validated against this schema', and no chapter defines a second policy shape. The host fails closed — a bad signature, an expired pack, a policy_version that moved backwards or a scope that does not match the device denies every job with reason `policy_invalid`. Where tenant, user and device packs overlap, the stricter rule wins.
     """
 
     model_config = ConfigDict(

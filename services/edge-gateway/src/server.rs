@@ -30,8 +30,10 @@ use crate::config::Config;
 /// so a crash-looping pod says why in its last log line.
 #[derive(Debug, Error)]
 pub enum ServerError {
-    #[error("could not build the metric registry: {0}")]
-    Metrics(#[from] prometheus::Error),
+    /// The metric registry or the device channel could not be built. Both are
+    /// required: a gateway without the channel is not this service.
+    #[error("could not build the application: {0}")]
+    Startup(#[from] crate::app::StartupError),
     #[error("could not bind {addr}: {source}")]
     Bind {
         addr: SocketAddr,
@@ -45,7 +47,9 @@ pub enum ServerError {
 /// Builds the application, binds the configured address and serves until a
 /// shutdown signal arrives.
 pub async fn run(config: &Config) -> Result<(), ServerError> {
-    let state = AppState::new()?;
+    // The full surface: `Config::from_env` has already proven the channel
+    // credentials are present, so this cannot silently start without them.
+    let state = AppState::with_channel(&config.channel)?;
     let listener = TcpListener::bind(config.bind_addr)
         .await
         .map_err(|source| ServerError::Bind {

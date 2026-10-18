@@ -18,11 +18,21 @@
  */
 import { type FormSpec, isFormField } from "./form";
 
-/** `runs.status`, verbatim (plan §2.3). */
+/**
+ * `runs.status`, verbatim (plan §2.3) — the eight values the server's
+ * `chk_runs_status` CHECK admits (`migrations/_status_vocab.py`), mirrored by
+ * `ai/chat_card_schema.py::RUN_PHASES` and published in
+ * `contracts/schemas/chat-card.schema.json`. `runStatus.test.ts` reads that
+ * contract and fails if this list drifts from it, because a phase missing here
+ * is not a cosmetic gap: [`isChatCard`] rejects a `run_status` card whose phase
+ * it does not know, so the card is SKIPPED and the person never learns the shift
+ * stopped (the `awaiting_login` case, v3-teach-byot O-5).
+ */
 export const RUN_PHASES = [
   "pending",
   "running",
   "awaiting_approval",
+  "awaiting_login",
   "degraded",
   "succeeded",
   "failed",

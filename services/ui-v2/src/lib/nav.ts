@@ -22,7 +22,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/overview", label: "Giới thiệu chung", icon: BookOpen },
   { to: "/kb-chat", label: "Hỏi đáp quy định", icon: MessagesSquare },
   { to: "/workflows", label: "Chạy quy trình", icon: PlayCircle },
-  { to: "/teams", label: "Tạo quy trình", icon: PlusCircle },
+  { to: "/workflows/new", label: "Dạy việc", icon: PlusCircle },
   { to: "/sessions", label: "Phiên đăng nhập", icon: KeyRound },
   { to: "/runs", label: "Ca làm", icon: History },
   { to: "/approvals", label: "Phiếu duyệt", icon: Stamp },
@@ -40,3 +40,28 @@ export const NAV_ITEMS: NavItem[] = [
 
 /** Route của trang Giới thiệu chung (loại khỏi phần "tính năng" khi tự mô tả). */
 export const OVERVIEW_PATH = "/overview";
+
+/**
+ * Mục nav đang mở cho một URL — **tiền tố khớp DÀI NHẤT thắng**. `null` khi URL
+ * không thuộc mục nào (vd `/recording-studio/...`).
+ *
+ * Vì sao cần hàm này thay vì để `NavLink` tự quyết: `NavLink` khớp theo tiền tố
+ * (và tự gắn `aria-current="page"` — verify Context7 `/websites/reactrouter_6_30_3`
+ * §NavLink end / aria-current). Từ v3-teach-byot O-7 có mục nằm TRONG đường của
+ * mục khác (`/workflows/new` ⊂ `/workflows`), nên mặc định đó làm HAI mục cùng
+ * sáng và cùng mang `aria-current="page"` ở `/workflows/new`. Dùng `end` cho mục
+ * cha thì lại mất highlight ở trang con (`/workflows/wf-42`) — cả hai đều sai.
+ *
+ * Luật "khớp dài nhất" suy ra từ chính `NAV_ITEMS`: thêm mục lồng nhau về sau
+ * không phải sửa lại chỗ nào (rules §0 — sửa ở tầng chung, không per-case).
+ */
+export function activeNavPath(
+  pathname: string, items: readonly NavItem[] = NAV_ITEMS,
+): string | null {
+  let best: string | null = null;
+  for (const { to } of items) {
+    if (pathname !== to && !pathname.startsWith(`${to}/`)) continue;
+    if (best === null || to.length > best.length) best = to;
+  }
+  return best;
+}

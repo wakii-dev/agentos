@@ -126,7 +126,7 @@ async def start_run(
     from .auth import tenant_of
 
     _tid = tenant_of(p)
-    wf_data = start_service.resolve_workflow_for_run(store, req.workflow_id, _tid)
+    wf_data = start_service.resolve_workflow_for_run(store, req.workflow_id, _tid, principal=p)
 
     # R-09 pre-flight: every login session this run needs must still be live.
     # Fail fast (don't half-run) + alert the owner via FPTChat to re-login.

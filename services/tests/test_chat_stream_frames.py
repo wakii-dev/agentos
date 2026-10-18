@@ -199,6 +199,26 @@ def test_the_relay_parks_at_the_approval_barrier_and_hands_over_the_watch():
         "running", "awaiting_approval"]
 
 
+def test_the_relay_parks_when_the_run_waits_for_the_person_to_sign_in():
+    """v3-teach-byot O-5: ``awaiting_login`` is a PARK, not a step in progress.
+
+    The turn must end (the person may take minutes or hours to sign in) and the
+    card must carry the Vietnamese "please sign in" copy rather than "đang
+    chạy". RED when ``awaiting_login`` is dropped from ``PARKED_RUN_PHASES``:
+    the relay then polls to ``max_seconds`` instead of handing the watch back.
+    """
+    run = _FakeRun(["running", "awaiting_login", "awaiting_login"])
+    emitted = asyncio.run(_collect(stream.relay_run_status(
+        run_id="run_1", workflow_id="wf_leave_request", steps_total=4,
+        read_run=run, poll_seconds=0.0, max_seconds=1.0)))
+    assert [c["phase"] for c in emitted] == ["running", "awaiting_login"]
+    # No approval card: nobody is being asked to decide anything.
+    assert all(c["card"] == "run_status" for c in emitted)
+    assert "đăng nhập" in emitted[-1]["status_text"]
+    for card in emitted:
+        validate_card(card)
+
+
 def test_a_degraded_run_carries_its_reason_to_the_user():
     run = _FakeRun(["running", "degraded"], error="balance_days=0 < days=1")
     emitted = asyncio.run(_collect(stream.relay_run_status(

@@ -8,14 +8,17 @@ import { CheckCircle2, Clock3, PauseCircle, ShieldAlert, XCircle } from "lucide-
 import { Badge, Button, Card } from "@/components/ui";
 
 import type { ApprovalCard, ChatCard, ConfirmCard, RunStatusCard } from "../cards";
-import { phaseLabel } from "../runStatus";
+import { isWaitingForPerson, phaseLabel } from "../runStatus";
 import type { CoworkChat } from "./useCoworkChat";
 import { FormCardView } from "./FormCardView";
 
+// Total over `RunStatusCard["phase"]` on purpose: a phase added to the contract
+// is a type error here, not a card rendered with an undefined class.
 const PHASE_TONE: Record<RunStatusCard["phase"], string> = {
   pending: "bg-status-info-bg text-status-info",
   running: "bg-status-info-bg text-status-info",
   awaiting_approval: "bg-status-warn-bg text-status-warn",
+  awaiting_login: "bg-status-warn-bg text-status-warn",
   degraded: "bg-status-warn-bg text-status-warn",
   succeeded: "bg-status-ok-bg text-status-ok",
   failed: "bg-status-err-bg text-status-err",
@@ -26,7 +29,9 @@ function PhaseIcon({ phase }: { phase: RunStatusCard["phase"] }) {
   const cls = "h-4 w-4";
   if (phase === "succeeded") return <CheckCircle2 className={cls} aria-hidden="true" />;
   if (phase === "failed" || phase === "cancelled") return <XCircle className={cls} aria-hidden="true" />;
-  if (phase === "awaiting_approval" || phase === "degraded") return <PauseCircle className={cls} aria-hidden="true" />;
+  // Parked (waiting for a person) and degraded both read as "stopped, not done":
+  // asked through the set so a new park state gets the pause icon for free.
+  if (isWaitingForPerson(phase) || phase === "degraded") return <PauseCircle className={cls} aria-hidden="true" />;
   return <Clock3 className={cls} aria-hidden="true" />;
 }
 

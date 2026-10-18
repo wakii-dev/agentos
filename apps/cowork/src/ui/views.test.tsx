@@ -7,9 +7,9 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Transport } from "../api";
-import type { ChatCard, FormCard } from "../cards";
+import type { ChatCard, FormCard, RunStatusCard } from "../cards";
 import { SAMPLES } from "../test/samples";
-import { CardView } from "./CardView";
+import { CardView, RunStatusView } from "./CardView";
 import { InboxPanel } from "./InboxPanel";
 import type { CoworkChat } from "./useCoworkChat";
 
@@ -58,6 +58,16 @@ describe("CardView", () => {
     const chat = show(SAMPLES.clarify);
     fireEvent.click(screen.getAllByRole("button")[0]!);
     expect(chat.pickChip).toHaveBeenCalledWith("workflow:wf_leave_request", "Xin nghỉ phép");
+  });
+
+  it("shows a shift parked on a missing login, with the raw phase for the e2e lane", () => {
+    // The user-visible half of v3-teach-byot O-5: the server parks the shift and
+    // says so. Before `awaiting_login` reached this side the card never got this
+    // far — `isChatCard` dropped it and the person saw nothing at all.
+    render(<RunStatusView card={{ ...(SAMPLES.run_status as RunStatusCard), phase: "awaiting_login" }} />);
+    const node = screen.getByTestId("card-run_status");
+    expect(node.getAttribute("data-phase")).toBe("awaiting_login");
+    expect(node.textContent).toContain("Chờ anh chị đăng nhập");
   });
 });
 

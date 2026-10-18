@@ -42,6 +42,20 @@ use crate::{APPROVAL_WINDOW, HostState, MAIN_WINDOW};
 /// `tests/ipc_surface.rs` fails when the two drift.
 pub const IPC_COMMANDS: &[&str] = &[
     "device_status",
+    "device_link",
+    "device_unlink",
+    "device_jobs_waiting",
+    "device_job_retry",
+    "record_start",
+    "record_stop",
+    "record_save",
+    "teach_pick_files",
+    "teach_start",
+    "teach_attach",
+    "teach_send",
+    "teach_undo",
+    "teach_workers",
+    "teach_activate",
     "auth_login",
     "auth_status",
     "auth_sign_out",
@@ -58,6 +72,20 @@ pub const IPC_COMMANDS: &[&str] = &[
 /// Commands the **main** window may call: read and send, never decide.
 pub const MAIN_WINDOW_COMMANDS: &[&str] = &[
     "device_status",
+    "device_link",
+    "device_unlink",
+    "device_jobs_waiting",
+    "device_job_retry",
+    "record_start",
+    "record_stop",
+    "record_save",
+    "teach_pick_files",
+    "teach_start",
+    "teach_attach",
+    "teach_send",
+    "teach_undo",
+    "teach_workers",
+    "teach_activate",
     "auth_login",
     "auth_status",
     "auth_sign_out",
@@ -92,18 +120,6 @@ const DECISION_STATES: &[&str] = &["approved", "rejected"];
 /// Event carrying a host-fetched approval row to the decision window.
 pub const REVIEW_EVENT: &str = "cowork://review";
 
-/// Read-only view of the device link, for the status card in the main window.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct DeviceStatus {
-    /// `true` once the device is enrolled (T-8 + ADR-0066 `POST /devices/enroll`).
-    pub linked: bool,
-    /// Version of the signed policy pack currently applied, if any.
-    pub policy_version: Option<u32>,
-    /// Whether this build can run local effects at all. Mobile is a UI-only mode
-    /// (ADR-0059 §1), so the UI hides "run on this machine" when it is `false`.
-    pub local_runtime: bool,
-}
-
 /// Errors an IPC command may return. Serialized as a stable `code:detail`
 /// string so the frontend can branch on the code without parsing prose.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -128,6 +144,16 @@ pub enum IpcError {
     Keychain(#[from] KeychainError),
     #[error("{0}")]
     Update(#[from] UpdateError),
+    #[error("{0}")]
+    Device(#[from] crate::device::DeviceError),
+    #[error("{0}")]
+    File(#[from] crate::files::FileError),
+    #[error("{0}")]
+    Native(#[from] crate::native::NativeError),
+    #[error("{0}")]
+    Job(#[from] crate::jobs::JobError),
+    #[error("{0}")]
+    Policy(#[from] crate::policy::PolicyError),
     /// A host-side failure that is not the network's fault (window missing,
     /// blocking task cancelled).
     #[error("host:{0}")]
@@ -152,6 +178,11 @@ impl IpcError {
             Self::Auth(inner) => inner.code(),
             Self::Keychain(inner) => inner.code(),
             Self::Update(inner) => inner.code(),
+            Self::Device(inner) => inner.code(),
+            Self::File(inner) => inner.code(),
+            Self::Native(inner) => inner.code(),
+            Self::Job(inner) => inner.code(),
+            Self::Policy(inner) => inner.code(),
             Self::Host(_) => "host",
         }
     }
@@ -246,7 +277,7 @@ pub struct StreamHandle {
     pub stream_id: String,
 }
 
-fn new_stream_id() -> String {
+pub fn new_stream_id() -> String {
     let token = auth::random_token();
     format!("st_{}", &token[..12])
 }
@@ -255,6 +286,12 @@ fn new_stream_id() -> String {
 struct WebviewSink {
     app: tauri::AppHandle,
     window: &'static str,
+}
+
+/// A sink that relays stream text to one window. The single constructor, so
+/// every relay (chat, run events, teach) emits on the same two events.
+pub fn webview_sink(app: tauri::AppHandle, window: &'static str) -> impl ChunkSink {
+    WebviewSink { app, window }
 }
 
 impl ChunkSink for WebviewSink {
@@ -269,18 +306,6 @@ impl ChunkSink for WebviewSink {
     fn end(&self, end: StreamEnd) {
         let _ = self.app.emit_to(self.window, chat::STREAM_END_EVENT, end);
     }
-}
-
-/// Non-`tauri` view of `device_status`, so the logic is testable without a
-/// webview.
-pub fn device_status_impl() -> Result<DeviceStatus, IpcError> {
-    Err(IpcError::NotImplemented { task: "T-8" })
-}
-
-/// `device_status` — read-only. Never mutates, never decides.
-#[tauri::command]
-pub fn device_status() -> Result<DeviceStatus, IpcError> {
-    device_status_impl()
 }
 
 /// `auth_status` — session facts only; a token is never part of the answer.
@@ -590,13 +615,6 @@ mod tests {
     }
 
     #[test]
-    fn device_status_fails_loud_instead_of_faking_a_link() {
-        let err = device_status_impl().expect_err("skeleton must not answer");
-        assert_eq!(err.code(), "not_implemented");
-        assert_eq!(err.to_string(), "not_implemented:T-8");
-    }
-
-    #[test]
     fn ipc_error_serializes_as_a_stable_string() {
         let json = serde_json::to_string(&IpcError::NotImplemented { task: "T-8" })
             .expect("IpcError must serialize for the IPC boundary");
@@ -604,20 +622,6 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&IpcError::NotAuthenticated).unwrap(),
             "\"not_authenticated\""
-        );
-    }
-
-    #[test]
-    fn device_status_payload_shape_is_snake_case_json() {
-        let json = serde_json::to_string(&DeviceStatus {
-            linked: false,
-            policy_version: None,
-            local_runtime: true,
-        })
-        .expect("DeviceStatus must serialize");
-        assert_eq!(
-            json,
-            r#"{"linked":false,"policy_version":null,"local_runtime":true}"#
         );
     }
 

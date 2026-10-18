@@ -90,7 +90,8 @@ async def _dispatch_workflow(plan, principal, gate, conn, store, client):
     if gate == GATE_ASK:
         return _preview(plan, principal, conn)
     run_id = await start_run(plan, principal=principal, store=store,
-                             client=client, workflow_id=ref_of(plan.target))
+                             client=client, workflow_id=ref_of(plan.target),
+                             conn=conn)
     return DispatchResult("run_started", {"run_id": run_id,
                                           "workflow_id": ref_of(plan.target),
                                           "plan_hash": plan.plan_hash})
@@ -101,7 +102,7 @@ async def _dispatch_skill(plan, principal, gate, conn, store, client):
         return _preview(plan, principal, conn)
     workflow_id = compile_ephemeral(plan, principal=principal, conn=conn)
     run_id = await start_run(plan, principal=principal, store=store,
-                             client=client, workflow_id=workflow_id)
+                             client=client, workflow_id=workflow_id, conn=conn)
     return DispatchResult("run_started", {"run_id": run_id,
                                           "workflow_id": workflow_id,
                                           "ephemeral": True,
@@ -149,9 +150,57 @@ def _preview(plan: JobPlan, principal: Any, conn: Any) -> DispatchResult:
     })
 
 
+def _assert_assigned(store: Any, principal: Any, workflow_id: str,
+                     tenant_id: str, conn: Any = None) -> None:
+    """Chat-confirm door for the worker-assignment rule (spec O-3).
+
+    Chat is a SECOND door onto the same effect as ``POST /runs``, so it must apply
+    the same authorisation or it becomes the weak one (the reason the route already
+    re-checks ``runs.trigger`` on a confirm — plan AD-9). The rule is not duplicated
+    here: ``workers/membership.may_run`` is the one implementation, and this reads
+    the workflow row it is about to start so the decision is about that exact row.
+
+    Reads through ``conn`` when the caller already holds one (``dispatch()`` does),
+    else through the store. A target that cannot be read is NOT silently allowed — a
+    confirm whose workflow vanished must fail, and ``create_run``'s FK would fail
+    anyway, later and less legibly.
+
+    The lookup is scoped to the caller's tenant with NO legacy ``tenant_id IS NULL``
+    carve-out, because ``_run_start_service.resolve_workflow_for_run`` has none
+    either ("legacy NULL-tenant rows are likewise not runnable"). Two doors onto the
+    same effect must agree on the hard isolation boundary, or the newer one silently
+    becomes the weak one. Nothing legitimate arrives here with a NULL tenant: the
+    workflow lane's candidates come from ``intent/context`` (``WHERE tenant_id =
+    %(tenant)s``), the skill lane's row is minted by :func:`compile_ephemeral` with
+    the principal's own tenant, and ``start_run`` refuses a tenant-less caller above.
+
+    Raises ``PermissionError`` (not ``DispatchError``): "you may not" is not "the
+    queue is unavailable", and the surface maps the two to different HTTP statuses
+    (403 vs 503 — handoff IR-4).
+    """
+    from services.runtime.workers.membership import fetch_one, may_run
+
+    target = conn if conn is not None else store
+    row = fetch_one(
+        target, "SELECT id, tenant_id, worker_id, visibility FROM workflows "
+                "WHERE id = %(id)s AND tenant_id = %(tenant)s",
+        {"id": workflow_id, "tenant": tenant_id})
+    if not row:
+        raise DispatchError(
+            f"workflow {workflow_id} not found in tenant {tenant_id!r}; refusing "
+            "to start a run for a target that cannot be authorised")
+    decision = may_run(target, principal, row)
+    if not decision.allowed:
+        raise PermissionError(
+            f"{getattr(principal, 'username', '')!r} is not assigned to worker "
+            f"{decision.worker_id!r} which owns workflow {workflow_id} "
+            f"({decision.via})")
+
+
 async def start_run(
     plan: JobPlan, *, principal: Any, store: Any, client: Any, workflow_id: str,
     principal_token: str | None = None, worker_id: str | None = None,
+    conn: Any = None,
 ) -> str:
     """Create the run row then start the durable workflow (one effect, one id).
 
@@ -178,6 +227,7 @@ async def start_run(
     if not tenant_id:
         raise DispatchError(
             "refusing to start a run without a tenant: the caller has no chain")
+    _assert_assigned(store, principal, workflow_id, tenant_id, conn)
     inputs = {**dict(plan.params), "chain": tenant_id, "initiator": initiator,
               "plan_hash": plan.plan_hash}
     # The digital worker that owns the process: plain attribution data (never a

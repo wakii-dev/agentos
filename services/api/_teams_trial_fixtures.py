@@ -20,6 +20,11 @@ import asyncio
 import logging
 from typing import Any
 
+from services.runtime.ai.sample_source_binding import (
+    bind_upload_inputs,
+    read_uploaded_samples,
+)
+
 logger = logging.getLogger("agentos.api.routes_teams")
 
 
@@ -194,6 +199,14 @@ def _inject_intake_sample_fixtures(
 
     slot_frames, by_alias = _slot_frames_and_index(raw_samples)
 
+    # AD-5: the deterministic file↔source link. The Portal stores a taught job's samples
+    # under ITS slot ids (``upload_1``) while the composer names the input after the
+    # business source (``slugify(name)_upload``), so the alias index above can only match
+    # by luck. ``bind_upload_inputs`` resolves the pairing from EVIDENCE (slot id,
+    # source-named slot, the filename appearing in the source's own words, or a forced
+    # residual) and leaves anything ambiguous unbound — never an order-based assignment.
+    bound_samples = bind_upload_inputs(skill_specs, read_uploaded_samples(sess))
+
     # Upload SOURCES = form_upload skills carrying an ``upload`` input. A team with none (a
     # fetch/recording-only team) is unaffected by everything below (spec R-6).
     upload_skills = [
@@ -221,6 +234,11 @@ def _inject_intake_sample_fixtures(
             if not iname:
                 continue
             frame = by_alias.get(str(iname))
+            if frame is None:
+                # The AD-5 link: this input's OWN slot, resolved by evidence.
+                sample = bound_samples.get(str(iname))
+                if sample is not None:
+                    frame = by_alias.get(sample.slot_id)
             if frame is None and not multi_source and slot_frames:
                 # Exactly ONE upload source ⇒ the lone sample is unambiguously ITS sample
                 # (the historical ``intake:<source>``↔``<skill_id>_upload`` alias mismatch).

@@ -1,0 +1,72 @@
+/**
+ * A fake CDP session.
+ *
+ * The recorder and the replayer take a `CdpSession`, so their behaviour is
+ * tested against this instead of a live browser: commands are recorded, page
+ * expressions are answered by a stub, and protocol events are injected by the
+ * test. What cannot be covered this way is the thin `chrome.debugger` adapter
+ * in `src/cdp.ts`, which is exercised by the real-machine E2E in the handoff.
+ */
+import type { CdpEvent, CdpListener, CdpSession } from "../src/cdp";
+
+export type FakeCdp = CdpSession & {
+  /** Every `send(method, params)` in order. */
+  readonly sent: Array<{ method: string; params?: Record<string, unknown> }>;
+  /** Pushes a protocol event to every listener. */
+  emit(event: CdpEvent): void;
+  /** Answers the next `Runtime.evaluate` whose expression matches. */
+  onEvaluate(answer: (expression: string) => unknown): void;
+  detached: boolean;
+};
+
+export function fakeCdp(options: { evaluate?: (expression: string) => unknown } = {}): FakeCdp {
+  const listeners = new Set<CdpListener>();
+  const sent: Array<{ method: string; params?: Record<string, unknown> }> = [];
+  let evaluator = options.evaluate ?? (() => null);
+
+  const session: FakeCdp = {
+    tabId: 7,
+    sent,
+    detached: false,
+    async send(method, params) {
+      sent.push({ method, params });
+      if (method === "Runtime.evaluate") {
+        const expression = String((params as { expression?: string })?.expression ?? "");
+        const value = evaluator(expression);
+        if (value instanceof Error) {
+          return { exceptionDetails: { text: value.message } };
+        }
+        return { result: { value } };
+      }
+      return {};
+    },
+    on(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    emit(event) {
+      for (const listener of [...listeners]) {
+        listener(event);
+      }
+    },
+    onEvaluate(answer) {
+      evaluator = answer;
+    },
+    async detach() {
+      session.detached = true;
+      listeners.clear();
+    },
+  };
+  return session;
+}
+
+/** The "signed in, nothing to see here" answer to `detectLogin`'s probe. */
+export const NO_LOGIN = { password: false, otp: false, url: "https://portal.test/report", title: "Báo cáo" };
+
+/** The "your session has expired" answer. */
+export const LOGIN_WANTED = {
+  password: true,
+  otp: false,
+  url: "https://hoadondientu.gdt.gov.vn/login",
+  title: "Hoá đơn điện tử",
+};

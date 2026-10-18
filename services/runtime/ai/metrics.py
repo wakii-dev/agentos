@@ -53,6 +53,19 @@ STRUCTURED_OUTPUT_FALLBACK = Counter(
     ["feature", "stage"],
 )
 
+# ── Reasoning-channel leak (AD-6, spec v3-teach-byot) ───────────────────────
+# A self-hosted reasoning model can emit its channel control tokens into the
+# visible ``message.content`` (observed: ``<|channel>thought … <channel|>`` in a
+# persisted chat turn). The gateway strips them in ONE place
+# (``llm_thinking_markers``); this counts each stripped marker so an endpoint or
+# model that STARTS leaking is visible instead of silently papered over.
+# ``path`` ∈ {blocking, stream} — bounded by construction.
+LLM_THINKING_MARKERS_STRIPPED = Counter(
+    "agentos_llm_thinking_markers_stripped_total",
+    "Model reasoning-channel markers removed from visible text, by provider path",
+    ["path"],
+)
+
 # ── Content-safety guard (spec llm-guardrails R-10) ─────────────────────────
 # Every guard decision (input + output) is counted so the admin dashboard can
 # show block rates by surface/category and so an error spike pages. Label

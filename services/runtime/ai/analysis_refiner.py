@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from ._job_analyzer_schema_parts import DATA_SOURCE_ITEM_SCHEMA
 from .analysis_confidence import apply_grounded_confidence
 from .gateway import call_tool, capture_spec_policy
 from .llm_service import LLMService, LLMUnavailableError
@@ -36,7 +37,9 @@ _REFINE_TOOL = {
                 "properties": {
                     "domain_detected": {"type": "string"},
                     "confidence": {"type": "number"},
-                    "data_sources": {"type": "array", "items": {"type": "object"}},
+                    # Same item schema as submit_analysis — `role` must be expressible here
+                    # too, or a refine turns a deliverable back into an upload input.
+                    "data_sources": {"type": "array", "items": DATA_SOURCE_ITEM_SCHEMA},
                     "business_rules": {"type": "array", "items": {"type": "object"}},
                     "decision_points": {"type": "array", "items": {"type": "object"}},
                     "human_gates": {"type": "array", "items": {"type": "object"}},

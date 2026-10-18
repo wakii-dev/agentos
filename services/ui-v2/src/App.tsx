@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { type ReactNode } from "react";
 import { api } from "@/lib/api";
 import { AppShell } from "@/components/AppShell";
@@ -10,6 +10,7 @@ import { RunResultPage } from "@/pages/RunResult";
 import { RunsPage } from "@/pages/Runs";
 import { SessionsPage } from "@/pages/Sessions";
 import { TeamCreatePage } from "@/pages/TeamCreate";
+import { TeachWorkflowPage } from "@/pages/TeachWorkflow";
 import { ActivatedWorkflowDetailPage } from "@/pages/ActivatedWorkflowDetail";
 import { WorkflowRunPage } from "@/pages/WorkflowRun";
 import { KbChatPage } from "@/pages/KbChat";
@@ -38,6 +39,12 @@ import { AdminDomainsPage } from "@/pages/admin/AdminDomains";
 import { AdminSettingsPage } from "@/pages/admin/AdminSettings";
 
 /** Chặn truy cập khi chưa đăng nhập (auth default-DENY — spec R-8). */
+/** O-7: link cũ `/teams/...` → đường mới, giữ nguyên mã trong URL. */
+function LegacyRedirect({ to, param }: { to: (id: string) => string; param: string }) {
+  const params = useParams();
+  return <Navigate to={to(encodeURIComponent(params[param] ?? ""))} replace />;
+}
+
 function RequireAuth({ children }: { children: ReactNode }) {
   const location = useLocation();
   if (!api.isAuthed()) {
@@ -64,11 +71,17 @@ export default function App() {
       <Route path="/kb-admin" element={<RequireAuth><KbAdminPage /></RequireAuth>} />
       <Route path="/content-safety" element={<RequireAuth><GuardAdminPage /></RequireAuth>} />
       <Route path="/sessions" element={<RequireAuth><SessionsPage /></RequireAuth>} />
-      <Route path="/teams" element={<RequireAuth><TeamCreatePage /></RequireAuth>} />
-      <Route path="/teams/new" element={<RequireAuth><TeamCreatePage /></RequireAuth>} />
-      <Route path="/teams/workflows/:workflowId" element={<RequireAuth><ActivatedWorkflowDetailPage /></RequireAuth>} />
-      {/* Draft/session mở theo URL (khôi phục khi refresh + Back/Forward) — pattern như /workflows/:id. */}
-      <Route path="/teams/:sessionId" element={<RequireAuth><TeamCreatePage /></RequireAuth>} />
+      {/* Dạy việc (v3-teach-byot O-1/O-2): hội thoại là bề mặt chính, wizard là biểu mẫu
+          dự phòng trên CÙNG phiên. Segment tĩnh "new"/"drafts" thắng "/workflows/:id". */}
+      <Route path="/workflows/new" element={<RequireAuth><TeachWorkflowPage /></RequireAuth>} />
+      <Route path="/workflows/new/:sessionId" element={<RequireAuth><TeachWorkflowPage /></RequireAuth>} />
+      <Route path="/workflows/drafts" element={<RequireAuth><TeamCreatePage /></RequireAuth>} />
+      <Route path="/workflows/:workflowId/detail" element={<RequireAuth><ActivatedWorkflowDetailPage /></RequireAuth>} />
+      {/* O-7: /teams/* không còn là bề mặt người dùng — chuyển hướng để link cũ không chết. */}
+      <Route path="/teams" element={<Navigate to="/workflows/new" replace />} />
+      <Route path="/teams/new" element={<Navigate to="/workflows/new" replace />} />
+      <Route path="/teams/workflows/:workflowId" element={<LegacyRedirect to={(id) => `/workflows/${id}/detail`} param="workflowId" />} />
+      <Route path="/teams/:sessionId" element={<LegacyRedirect to={(id) => `/workflows/new/${id}`} param="sessionId" />} />
       {/* v2 parity (spec v3-v2-parity P-8) — static paths before :params */}
       <Route path="/workforce" element={<RequireAuth><WorkforcePage /></RequireAuth>} />
       <Route path="/workforce/org-chart" element={<RequireAuth><WorkforceOrgChartPage /></RequireAuth>} />

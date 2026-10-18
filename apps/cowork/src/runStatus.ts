@@ -20,6 +20,19 @@ export const TERMINAL_PHASES: readonly RunPhase[] = [
   "degraded",
 ];
 
+/**
+ * Phases where the shift has PARKED waiting for a person — it is not finished
+ * and it will not move on its own, but it will continue once the person acts.
+ *
+ * Mirrors the server's `ai/chat_card_schema.py::PARKED_RUN_PHASES`, and is a
+ * SET for the same reason that one is: `awaiting_approval` used to be compared
+ * as a single value here, so when the server added a second park state
+ * (`awaiting_login`, v3-teach-byot O-5) this side read a parked shift as "still
+ * running" and waited for an event the server had already stopped sending. A new
+ * park state now has exactly one place to be added.
+ */
+export const PARKED_PHASES: readonly RunPhase[] = ["awaiting_approval", "awaiting_login"];
+
 /** `true` when the run will not move again on its own. */
 export function isTerminal(phase: RunPhase): boolean {
   return TERMINAL_PHASES.includes(phase);
@@ -27,7 +40,20 @@ export function isTerminal(phase: RunPhase): boolean {
 
 /** `true` when the run is parked waiting for a person. */
 export function isWaitingForPerson(phase: RunPhase): boolean {
-  return phase === "awaiting_approval";
+  return PARKED_PHASES.includes(phase);
+}
+
+/**
+ * What to tell the person when the shift parks — WHO it waits for differs, so
+ * the copy does too: a manager's approval is out of their hands, a missing login
+ * is something only they can fix. One owner for both sentences, next to the set
+ * that decides when they are shown.
+ */
+export function parkedNotice(phase: RunPhase): string {
+  if (phase === "awaiting_login") {
+    return "Ca làm đang chờ anh chị đăng nhập hệ thống liên quan. Đăng nhập xong em chạy tiếp ạ.";
+  }
+  return "Đã gửi cho quản lý duyệt. Em sẽ cập nhật khi có kết quả.";
 }
 
 /** Short Vietnamese label for a phase. */
@@ -39,6 +65,8 @@ export function phaseLabel(phase: RunPhase): string {
       return "Đang chạy";
     case "awaiting_approval":
       return "Chờ quản lý duyệt";
+    case "awaiting_login":
+      return "Chờ anh chị đăng nhập";
     case "degraded":
       return "Dừng có lý do";
     case "succeeded":

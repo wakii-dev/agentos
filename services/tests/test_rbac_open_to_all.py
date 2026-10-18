@@ -53,6 +53,12 @@ _OPEN_TO_ALL = {
     "workflow.read", "workflow.create", "workflow.edit", "workflow.clone",
     "workflow.publish", "workflow.deprecate", "workflow.delete",
     "workflow.transfer", "issue.report", "issue.triage",
+    # v3-device-execution O-1 (ADR-0066 §2, handoff v3-device-be IR-D1): pairing
+    # or retiring YOUR OWN machine is self-service, same posture as the verbs
+    # above — ownership (user_sub) is the boundary, not this role tuple. Its
+    # sibling devices.manage (someone else's machine) is deliberately NOT here:
+    # that one is admin-floor.
+    "devices.link",
 }
 
 

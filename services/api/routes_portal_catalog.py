@@ -322,6 +322,8 @@ async def delete_portal_catalog(
 
 class RuntimeSessionReadBody(BaseModel):
     worker_id: str
+    #: WHO the run acts for (initiator / schedule creator). BYOT O-5 gate is the vault.
+    on_behalf_of: str | None = None
 
 
 @router.post("/runtime/sessions/{session_key}/storage-state")
@@ -332,17 +334,19 @@ async def runtime_read_session(
     """Return a bound session's storage_state to the worker runtime.
 
     Auth (per-chain service principal, Stage 3I): a runtime token from
-    ``agentos-runtime-<chain>`` only. Two gates, both enforced:
+    ``agentos-runtime-<chain>`` only. Three gates, all enforced:
       1. TENANT — the token's ``chain`` claim must match the session's tenant
          (``vault.get`` denies cross-tenant; a chain-less token is rejected here).
       2. BINDING — the session must be bound to the requested ``worker_id``.
-    Storage_state stays server→runtime; never exposed to human/UI callers.
+      3. RUNNER (BYOT O-5) — for a person's login session, ``on_behalf_of`` must be
+         that person: the binding is global to a fetch worker, so 1+2 alone would
+         let person B's run replay person A's portal session.
 
     Note: the runtime clients carry a ``chain`` claim but no per-worker
     (``worker_id``) claim, so the body ``worker_id`` is trusted and the
     session↔worker binding + tenant scope are the authority. The
-    ``p.worker_id``-vs-body guard below stays as defense-in-depth for any future
-    per-worker-scoped token (it is inert while no such claim is issued).
+    ``p.worker_id``-vs-body guard below is defense-in-depth for a future
+    per-worker-scoped token.
     """
     worker_id = (body.worker_id or "").strip()
     if not worker_id:
@@ -364,8 +368,18 @@ async def runtime_read_session(
             task_id=worker_id, action="read",
             caller_kind="service", caller_worker_id=worker_id,
             tenant_id=p.tenant_id,
+            on_behalf_of=(body.on_behalf_of or "").strip() or None,
         )
     except PermissionError as exc:
+        from services.runtime.session_runner_gate import awaiting_login_detail
+        from services.runtime.session_vault import RUNNER_NOT_OWNER_REASON
+
+        if str(exc) == RUNNER_NOT_OWNER_REASON:
+            # BYOT O-5: do NOT fall back to the bound session — report the refusal
+            # with the code + portal the person must log in to, so the run surfaces
+            # a resolvable "awaiting_login" step instead of acting as someone else.
+            raise HTTPException(403, awaiting_login_detail(
+                vault, session_key, p.tenant_id, str(exc)))
         raise HTTPException(403, {"error": "SESSION_FORBIDDEN", "message": str(exc)})
     if not blob:
         raise HTTPException(404, {"error": "SESSION_NOT_FOUND"})

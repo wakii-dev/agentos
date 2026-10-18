@@ -1212,11 +1212,30 @@ paths:
     get:
       operationId: list_devices
       summary: List paired workstations in the caller's tenant.
-      description: Requires `devices.read`.
+      description: |
+        Requires `devices.link` (open to any authenticated role — your own
+        machines are self-service). The result is scoped to the caller's own
+        `user_sub`; the tenant-wide roster and `user_sub=` filter additionally
+        require `devices.manage` (IT only).
       tags: [devices]
       parameters:
+        - name: scope
+          in: query
+          description: |
+            `mine` (default) is the caller's own roster; `tenant` is the whole
+            unit's and requires `devices.manage`, answering `403` rather than
+            narrowing to `mine` — a silent narrowing would make an IT user
+            believe the tenant had no other machines.
+          required: false
+          schema:
+            type: string
+            enum: [mine, tenant]
+            default: mine
         - name: status
           in: query
+          description: |
+            Exact `DeviceStatus` filter. It overrides the default exclusion of
+            revoked machines, so `?status=revoked` returns them.
           required: false
           schema:
             $ref: '#/components/schemas/DeviceStatus'
@@ -1225,6 +1244,13 @@ paths:
           description: Restrict to one person's devices (IT view).
           required: false
           schema: { type: string }
+        - name: include_revoked
+          in: query
+          description: |
+            Include retired machines when no explicit `status` is given. Default
+            `false`, so a roster shows what can be worked with today.
+          required: false
+          schema: { type: boolean, default: false }
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
       responses:
@@ -1242,9 +1268,10 @@ paths:
       operationId: create_device_pairing
       summary: Issue a single-use pairing token (deep link) for a workstation.
       description: |
-        Requires `devices.manage` (IT only). The response carries the deep link
-        that the Cowork client consumes; only the token's SHA-256 is stored
-        server-side and it expires in ten minutes.
+        Requires `devices.link` — pairing the laptop you are already signed in
+        on is self-service, not an IT capability (ADR-0066 §2). The response
+        carries the deep link that the Cowork client consumes; only the token's
+        SHA-256 is stored server-side and it expires in ten minutes.
       tags: [devices]
       requestBody:
         required: true
@@ -1335,7 +1362,144 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
 
-  # ── issues ────────────────────────────────────────────────────────────────
+  /devices/{device_id}/grants:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    put:
+      operationId: replace_device_grants
+      summary: Replace the folders this workstation may touch.
+      description: |
+        Requires `devices.link` for your own machine, `devices.manage` for
+        someone else's (a machine you do not own is a `404`, not a `403`).
+
+        The body carries the **whole** set of folders the machine should hold
+        after this call, so one verb covers granting, narrowing and taking back;
+        the grant `id` is derived server-side from `root` + `mode`, so sending
+        the same folder twice is byte-identical. The Cowork host is
+        deny-by-default and reads folders only from the **signed policy pack**,
+        so this call re-signs and re-publishes the pack — which is why it
+        answers `applies_on_reconnect`: a machine attached right now keeps
+        enforcing the pack it already holds until its next `hello`.
+
+        A revoked machine is a `409`: handing it a fresh pack would un-revoke it
+        in everything but name.
+      tags: [devices]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceGrantsReplace'
+      responses:
+        '200':
+          description: The re-published pack version and the grants now in it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceGrantsAck'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /devices/recordings:
+    post:
+      operationId: create_device_recording
+      summary: Keep steps recorded in the person's own browser session.
+      description: |
+        Requires `recording.manage` — the same permission every other
+        `skill_recordings` writer resolves, because what is written is a
+        recording.
+
+        **No browser is started here**, which is the whole point of O-2: the
+        steps were captured on the machine, in the session the person is already
+        signed in to, so the sign-in, the OTP and the cookies never leave it.
+        (`POST /{skill_id}/recordings/start` is the opposite — it spins up a
+        server-side recorder — and `PUT /{skill_id}/recordings/{recording_id}`
+        can only edit a row that already exists.)
+
+        `tenant_id` comes from the verified token and `recorded_by`/`created_by`
+        from the caller, so a machine cannot file a recording into another
+        tenant or under somebody else's name. `version` is `MAX + 1` and
+        `status` is always `draft`; promotion stays with the lifecycle module.
+        `steps` is validated against the same step schema the server's own
+        recorder validates with
+        (`services/runtime/skill_types/_schemas.py::RECORDED_STEPS_ARRAY_SCHEMA`)
+        and rejected, never repaired.
+      tags: [devices]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceRecordingCreate'
+      responses:
+        '201':
+          description: The stored recording.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceRecordingAck'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /devices/jobs/waiting:
+    get:
+      operationId: list_waiting_device_jobs
+      summary: The caller's machine steps that are parked on them.
+      description: |
+        Authenticated-only and strictly self-scoped: it answers "what is waiting
+        for *me*" (O-4 notification), which every signed-in person may ask about
+        their own work. There is no tenant-wide variant — that view belongs with
+        the runs surface, not with a personal to-do list. Newest first, capped
+        at 50.
+      tags: [devices]
+      responses:
+        '200':
+          description: Jobs in `degraded` state owned by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceWaitingJobs'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /devices/jobs/{job_id}/retry:
+    parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: retry_device_job
+      summary: '"I have logged in — carry on": put a waiting job back in the outbox.'
+      description: |
+        Requires `devices.link`. The resolution surface for a `degraded` job
+        (O-4): the person signs in to the portal that asked for an OTP, or links
+        a replacement laptop, then calls this. The pin to the previous machine is
+        cleared and the deadline is still the deadline; the step's activity is
+        polling, so **no completed step is re-run** — `(run_id, step_id)` is
+        unique, so the same job row is reused rather than forked.
+
+        Scoped to the job's own `user_scope`: resuming someone else's waiting
+        work is a `404`, not a `403`.
+      tags: [devices]
+      responses:
+        '200':
+          description: The job, back in `queued`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EdgeJobView'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /issues:
     get:
       operationId: list_issues
@@ -1719,6 +1883,16 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+    BadRequest:
+      description: |
+        The request is well-formed JSON but asks for something the server will
+        not do — distinct from `422`, which means the body failed schema
+        validation. Used where the rule spans several fields (naming two owners
+        for one recording, a folder path that is not absolute).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     Forbidden:
       description: Authenticated but the permission check failed.
       content:
@@ -1796,7 +1970,20 @@ components:
       enum: [draft, tested, published, deprecated, archived]
     RunStatus:
       type: string
-      enum: [pending, running, awaiting_approval, degraded, succeeded, failed, cancelled]
+      enum: [pending, running, awaiting_approval, awaiting_login, degraded, succeeded,
+        failed, cancelled]
+      description: |
+        `runs.status` verbatim — the same values the `chk_runs_status` CHECK
+        admits (`services/runtime/migrations/_status_vocab.py`).
+
+        Two of them are PARKED, not finished: the shift stopped and waits for a
+        person, then continues on its own. `awaiting_approval` waits for a
+        manager; `awaiting_login` waits for the person the shift acts for to
+        sign in to the system it needs (v3-teach-byot O-5, BYOT). A client that
+        treats a parked status as terminal reports a shift as over while it is
+        still waiting, and one that treats it as running holds a progress
+        spinner against a shift nothing will move. Terminal: `degraded`,
+        `succeeded`, `failed`, `cancelled`.
     RunStepStatus:
       type: string
       enum: [running, succeeded, failed, skipped, degraded]
@@ -1820,7 +2007,7 @@ components:
         A capability the user approved on their own machine — for example
         `replay_web`, `file.read`, `desktop_action`, `screen`. The approved
         vocabulary is owned by the edge capability registry
-        (services/runtime/edge/capabilities.py) and is deliberately NOT frozen
+        (services/runtime/devices/capabilities.py) and is deliberately NOT frozen
         as an enum here: it is a different vocabulary from the edge job `kind`
         enum in contracts/schemas/edge-job.schema.json, and pinning it is the
         job of the task that creates that registry.
@@ -2203,11 +2390,20 @@ components:
       additionalProperties: false
     Device:
       type: object
-      required: [device_id, display_name, user_sub, status, capabilities, created_at]
+      required: [device_id, display_name, user_sub, status, capabilities, created_at, online]
       properties:
         device_id: { $ref: '#/components/schemas/DeviceId' }
         display_name: { type: string }
         user_sub: { type: string }
+        online:
+          type: boolean
+          description: |
+            Derived server-side from the heartbeat: `last_seen_at` newer than
+            `PRESENCE_TTL_SECONDS` (60 s) ago, computed in SQL by
+            `services/runtime/devices/registry.py::_READ_COLUMNS`. A machine
+            cannot assert it — there is no input for this field — and it is
+            always present, so the Portal reads one boolean instead of
+            re-deriving a TTL from `last_seen_at`.
         os_info: { oneOf: [{ $ref: '#/components/schemas/DeviceOsInfo' }, { type: 'null' }] }
         capabilities:
           type: array
@@ -2306,6 +2502,184 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/Device'
+    DeviceGrant:
+      type: object
+      description: |
+        One folder a machine may touch, in the vocabulary of
+        `contracts/schemas/policy-pack.schema.json`. `id` is absent from the
+        request on purpose — it is derived server-side from `root` + `mode`, so
+        the same folder always yields the same grant and a client cannot pin two
+        different roots to one id.
+      required: [root]
+      properties:
+        root:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          description: |
+            Absolute path on the user's machine. Rejected with `400` if it is
+            relative or contains a `..` segment. The server never browses the
+            disk; the real path resolution (canonicalize, symlinks, firmlinks,
+            Windows reparse points) happens on the machine.
+        mode:
+          type: string
+          enum: [read, read_write]
+          default: read
+        patterns:
+          type: array
+          description: |
+            At most 20 — the bound `routes_device_grants.py::MAX_PATTERNS`
+            enforces. Published rather than left larger than the server's: a
+            client sending a contract-valid 32 would be refused with a `422`
+            nobody could predict from the contract.
+          maxItems: 20
+          items: { type: string }
+        max_bytes: { type: integer, minimum: 1 }
+      additionalProperties: false
+    DeviceGrantsReplace:
+      type: object
+      description: The complete set of folders the machine should hold after the call.
+      required: [grants]
+      properties:
+        grants:
+          type: array
+          description: |
+            At most 20 — the bound `routes_device_grants.py::MAX_GRANTS`
+            enforces. A person works out of a handful of folders, and the pack
+            travels on every handshake.
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/DeviceGrant'
+        reason: { type: string, maxLength: 512 }
+      additionalProperties: false
+    DeviceGrantsAck:
+      type: object
+      required: [device_id, policy_version, grants, applies_on_reconnect]
+      properties:
+        device_id: { $ref: '#/components/schemas/DeviceId' }
+        policy_version:
+          type: integer
+          description: Version of the freshly signed pack. Monotonic per scope.
+        grants:
+          type: array
+          description: The grants now in the pack, each with its derived `id`.
+          items:
+            allOf:
+              - $ref: '#/components/schemas/DeviceGrant'
+              - type: object
+                required: [id, mode]
+                properties:
+                  id: { type: string }
+        applies_on_reconnect:
+          type: boolean
+          description: |
+            Always `true`, and said out loud rather than implied: the pack
+            travels to the machine in the `hello` frame, so a machine attached
+            at this moment keeps enforcing the pack it already holds until it
+            reconnects.
+      additionalProperties: false
+    DeviceRecordingCreate:
+      type: object
+      description: |
+        Steps captured on the machine, plus who owns them. Exactly one owner
+        must be named, because `skill_recordings` says so
+        (`chk_skill_recordings_owner`): either a published `skill_id`, or the
+        provisional pair `source_key` + `team_session_id` for a recording taught
+        before its skill exists. Naming both, or neither, is a `400`.
+      required: [steps]
+      properties:
+        steps:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          description: |
+            Recorded steps, validated against the same schema the server's own
+            recorder uses. A step the replay engine could not read is a `422`,
+            never a repaired step.
+          items: { type: object }
+        skill_id: { type: string, minLength: 1, maxLength: 128 }
+        source_key: { type: string, minLength: 1, maxLength: 128 }
+        team_session_id: { type: string, minLength: 1, maxLength: 128 }
+        name: { type: string, maxLength: 200 }
+        target_url: { type: string, maxLength: 2048 }
+      additionalProperties: false
+    DeviceRecordingAck:
+      type: object
+      required: [recording_id, version, status, step_count, session_phase_end]
+      properties:
+        recording_id: { type: string }
+        skill_id: { type: [string, 'null'] }
+        source_key: { type: [string, 'null'] }
+        team_session_id: { type: [string, 'null'] }
+        version: { type: integer, minimum: 1 }
+        status:
+          type: string
+          enum: [draft]
+          description: Always `draft`; promotion belongs to the lifecycle module.
+        step_count: { type: integer, minimum: 1 }
+        session_phase_end:
+          type: integer
+          description: |
+            Sequence number of the last sign-in step, derived from the
+            `__login_phase_end` marker the recorder inserted, so replay skips
+            exactly the sign-in the person performed by hand and nothing else.
+      additionalProperties: false
+    EdgeJobView:
+      type: object
+      description: |
+        The HTTP projection of one `edge_jobs` row, produced by the single
+        whitelist `services/runtime/devices/jobs.py::to_wire`. A deliberate
+        subset of `contracts/schemas/edge-job.schema.json`, which owns the shape
+        on the device channel: `lease_pod` and `tenant_id` are server
+        bookkeeping and never travel.
+      required: [job_id, run_id, step_id, kind, status]
+      properties:
+        job_id: { type: string }
+        run_id: { type: string }
+        step_id: { type: string }
+        device_id: { type: [string, 'null'] }
+        user_scope: { type: [string, 'null'] }
+        kind: { type: string }
+        payload: { type: object }
+        status: { type: string }
+        seq_last: { type: [integer, 'null'] }
+        result_ref: { type: [object, 'null'] }
+        error: { type: [string, 'null'] }
+        degrade_reason: { type: [string, 'null'] }
+        timeout_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: [string, 'null'], format: date-time }
+        started_at: { type: [string, 'null'], format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }
+      additionalProperties: false
+    DeviceWaitingJobs:
+      type: object
+      description: |
+        Not a `*Page`: this list is capped at 50 and has no cursor, because it is
+        a personal to-do list rather than a browsable collection.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            description: |
+              The columns the waiting list selects — a narrower projection than
+              `EdgeJobView` (no `payload`, no `result_ref`): enough to say what
+              is parked and why, nothing that would ship a portal URL or an
+              artifact pointer into a notification list.
+            required: [job_id, run_id, step_id, kind, status]
+            properties:
+              job_id: { type: string }
+              run_id: { type: string }
+              step_id: { type: string }
+              kind: { type: string }
+              status: { type: string }
+              degrade_reason: { type: [string, 'null'] }
+              device_id: { type: [string, 'null'] }
+              timeout_at: { type: [string, 'null'], format: date-time }
+              created_at: { type: [string, 'null'], format: date-time }
+            additionalProperties: false
+      additionalProperties: false
 
     # ── issue ─────────────────────────────────────────────────────────────
     EvidenceRef:

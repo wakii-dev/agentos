@@ -50,12 +50,12 @@ _WEEKDAY_RE = re.compile(r"th[ứu]\s*([2-7]|hai|ba|t[ưu]|b[ốo]n|n[ăa]m|s[á
 _ISO_RE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 _DMY_RE = re.compile(r"\b(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?\b")
 
-#: Vietnamese copy for each run phase (status_text). One place, so the client
-#: never has to translate a status and two surfaces cannot disagree.
+#: Vietnamese copy per run phase — one place; every RUN_PHASES value must appear.
 _PHASE_TEXT: dict[str, str] = {
     "pending": "Đã nhận việc, đang xếp lịch chạy…",
     "running": "Đang chạy…",
     "awaiting_approval": "Đang chờ quản lý duyệt…",
+    "awaiting_login": "Đang chờ anh chị đăng nhập hệ thống liên quan để chạy tiếp…",
     "degraded": "Đã dừng giữa chừng — cần anh chị xem lại.",
     "succeeded": "Xong việc.",
     "failed": "Việc chạy không thành công.",

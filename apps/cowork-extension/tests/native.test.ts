@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   ENVELOPE_VERSION,
+  EXTENSION_MESSAGE_TYPES,
   EnvelopeError,
+  HOST_MESSAGE_TYPES,
   NATIVE_HOST_NAME,
   extensionMessage,
   parseHostMessage,
@@ -80,6 +82,55 @@ describe("registered names", () => {
     expect(hostManifest.name).toBe(NATIVE_HOST_NAME);
     expect(hostManifest.type).toBe("stdio");
     expect(NATIVE_HOST_NAME).toMatch(/^[a-z0-9_]+(\.[a-z0-9_]+)*$/);
+  });
+});
+
+describe("the two sides of the native channel agree", () => {
+  /** The host's `native.rs`, read as text — the other side of the boundary. */
+  function hostSource(): string {
+    const path = fileURLToPath(new URL("../../cowork/src-tauri/src/native.rs", import.meta.url));
+    return readFileSync(path, "utf8");
+  }
+
+  /** Pulls a `&["a", "b"]` list out of the Rust source. */
+  function rustList(source: string, name: string): string[] {
+    const declaration = source.indexOf(`${name}: &[&str] =`);
+    expect(declaration, `${name} must exist in native.rs`).toBeGreaterThan(-1);
+    // From the `=`, not from the declaration: `&[&str]` has brackets too.
+    const open = source.indexOf("[", source.indexOf("=", declaration));
+    const close = source.indexOf("]", open);
+    return source
+      .slice(open + 1, close)
+      .split(",")
+      .map((part) => part.trim().replace(/^"|"$/g, ""))
+      .filter((part) => part.length > 0);
+  }
+
+  const source = hostSource();
+
+  it("sends exactly the frame types the host sends, in the same order", () => {
+    // RED when one side adds a frame type alone: the host would emit a frame the
+    // extension rejects as `unknown_type`, and the job would wait for an ack
+    // that never comes.
+    expect([...HOST_MESSAGE_TYPES]).toEqual(rustList(source, "HOST_MESSAGE_TYPES"));
+  });
+
+  it("answers with exactly the frame types the host accepts", () => {
+    expect([...EXTENSION_MESSAGE_TYPES]).toEqual(rustList(source, "EXTENSION_MESSAGE_TYPES"));
+  });
+
+  it("shares the envelope version and the host name with the host", () => {
+    expect(source).toContain(`pub const ENVELOPE_VERSION: u64 = ${ENVELOPE_VERSION};`);
+    expect(source).toContain(`pub const NATIVE_HOST_NAME: &str = "${NATIVE_HOST_NAME}";`);
+  });
+
+  it("refuses to claim a host frame type as its own answer", () => {
+    // The host enforces the same rule in reverse (`extension_type:replay.start`).
+    for (const hostType of HOST_MESSAGE_TYPES) {
+      expect(() =>
+        extensionMessage(hostType as unknown as "replay.done", "nm_1", {}),
+      ).toThrowError();
+    }
   });
 });
 

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-teach-pick-files"
+description = "Enables the teach_pick_files command without any pre-configured scope."
+commands.allow = ["teach_pick_files"]
+
+[[permission]]
+identifier = "deny-teach-pick-files"
+description = "Denies the teach_pick_files command without any pre-configured scope."
+commands.deny = ["teach_pick_files"]

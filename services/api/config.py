@@ -39,7 +39,7 @@ class Settings(DatasetSettings):  # type: ignore[misc]
     keycloak_jwks_url: str = "http://localhost:8080/realms/ho-agentos/protocol/openid-connect/certs"
     keycloak_audience: str = "agentos-api"
     s3_endpoint: str = "http://localhost:9000"
-    s3_external_url: str = "http://s3.agentops.test"
+    s3_external_url: str = ""  # AD-2: empty on purpose — why in config_fallback.py
     s3_bucket: str = "agentos-artifacts"
     s3_access_key: str = "minioadmin"
     s3_secret_key: str = "minioadmin12345"

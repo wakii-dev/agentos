@@ -11,9 +11,9 @@
 //! layer maps anything unrecognised onto [`ROUTE_UNMATCHED`] / [`METHOD_OTHER`]
 //! before it reaches this module.
 //!
-//! What is here is what the skeleton can honestly measure. The channel metrics
-//! named in ADR-0066 §8 (live connections, lease age, job latency, job errors)
-//! arrive with the device channel in T-7 and belong on this same registry.
+//! The channel series named in ADR-0066 §8 live on this same registry: attached
+//! machines, connections by outcome, jobs delivered and reported, and the
+//! latency of every call to the core API.
 
 use std::time::Duration;
 
@@ -37,6 +37,11 @@ pub struct Metrics {
     registry: Registry,
     http_requests_total: IntCounterVec,
     http_request_duration_seconds: HistogramVec,
+    connections: IntGaugeVec,
+    connections_total: IntCounterVec,
+    jobs_total: IntCounterVec,
+    core_requests_total: IntCounterVec,
+    core_request_duration_seconds: HistogramVec,
 }
 
 impl Metrics {
@@ -75,11 +80,91 @@ impl Metrics {
         )?;
         registry.register(Box::new(http_request_duration_seconds.clone()))?;
 
+        // Attached machines, right now. A gauge rather than a counter because
+        // "how many laptops can be given work this second" is the operational
+        // question; `connections_total` below answers "how is it going".
+        let connections = IntGaugeVec::new(
+            Opts::new(
+                "agentos_edge_connections",
+                "Machines currently holding an authenticated channel.",
+            ),
+            &["pod"],
+        )?;
+        registry.register(Box::new(connections.clone()))?;
+
+        // `outcome` is a bounded set (see `ConnectionOutcome`), never a message.
+        let connections_total = IntCounterVec::new(
+            Opts::new(
+                "agentos_edge_connections_total",
+                "Channel attempts by outcome — `accepted` plus each refusal reason.",
+            ),
+            &["outcome"],
+        )?;
+        registry.register(Box::new(connections_total.clone()))?;
+
+        let jobs_total = IntCounterVec::new(
+            Opts::new(
+                "agentos_edge_jobs_total",
+                "Job frames by direction and status: `delivered`, or the status a machine reported.",
+            ),
+            &["event"],
+        )?;
+        registry.register(Box::new(jobs_total.clone()))?;
+
+        let core_requests_total = IntCounterVec::new(
+            Opts::new(
+                "agentos_edge_core_requests_total",
+                "Calls to the core API by operation and outcome.",
+            ),
+            &["op", "outcome"],
+        )?;
+        registry.register(Box::new(core_requests_total.clone()))?;
+
+        let core_request_duration_seconds = HistogramVec::new(
+            HistogramOpts::new(
+                "agentos_edge_core_request_duration_seconds",
+                "Time for one core API call, by operation.",
+            ),
+            &["op"],
+        )?;
+        registry.register(Box::new(core_request_duration_seconds.clone()))?;
+
         Ok(Self {
             registry,
             http_requests_total,
             http_request_duration_seconds,
+            connections,
+            connections_total,
+            jobs_total,
+            core_requests_total,
+            core_request_duration_seconds,
         })
+    }
+
+    /// One finished call to the core API. `op` and `outcome` are compile-time
+    /// constants at every call site, so the label set stays bounded.
+    pub fn observe_core_call(&self, op: &str, outcome: &str, elapsed: Duration) {
+        self.core_requests_total
+            .with_label_values(&[op, outcome])
+            .inc();
+        self.core_request_duration_seconds
+            .with_label_values(&[op])
+            .observe(elapsed.as_secs_f64());
+    }
+
+    /// A channel attempt finished its handshake, one way or the other.
+    pub fn record_connection(&self, outcome: &str) {
+        self.connections_total.with_label_values(&[outcome]).inc();
+    }
+
+    /// An authenticated machine attached (`+1`) or detached (`-1`).
+    pub fn attached(&self, pod: &str, delta: i64) {
+        self.connections.with_label_values(&[pod]).add(delta);
+    }
+
+    /// A job was delivered to a machine, or a machine reported one.
+    pub fn record_job_event(&self, event: &str) {
+        self.jobs_total.with_label_values(&[event]).inc();
     }
 
     /// Records one finished request. `route`, `method` and `status` must come

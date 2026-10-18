@@ -303,10 +303,14 @@ def include_v3_routers(app: Any) -> None:
     """
     from . import (
         routes_chat_gateway,
+        routes_devices,
         routes_intent,
         routes_issues,
+        routes_service_grants,
         routes_skills,
         routes_skills_lifecycle,
+        routes_teach,
+        routes_worker_members,
     )
 
     # T-27 — skill CRUD/versions + the lifecycle verbs (tested/archive/unarchive/
@@ -323,6 +327,12 @@ def include_v3_routers(app: Any) -> None:
     # stream. It owns no intent logic of its own — it calls the same
     # intent.gateway_turn as /intent/route, then dispatch.start_run.
     app.include_router(routes_chat_gateway.router)
+    # v3-teach-byot: worker roster (O-3/O-4), service-identity grants (O-6),
+    # teach activation with an owning worker (O-1). v3-device-execution: devices.
+    app.include_router(routes_worker_members.router)
+    app.include_router(routes_service_grants.router)
+    app.include_router(routes_teach.router)
+    app.include_router(routes_devices.router)
 
 
 def install_funnel_metrics(store_factory: Any) -> None:

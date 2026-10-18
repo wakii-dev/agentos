@@ -15,10 +15,26 @@ import {
 import { describeAuthError, describeSession } from "../session";
 import { ChatPanel } from "./ChatPanel";
 import { type InboxHandle, InboxPanel } from "./InboxPanel";
+import { MachinePanel } from "./MachinePanel";
+import { TeachPanel } from "./TeachPanel";
 import { UpdateBanner } from "./UpdateBanner";
 import { useCoworkChat } from "./useCoworkChat";
 
 const SIGNED_OUT: AuthStatus = { authenticated: false, username: null, expires_in_s: null, flow: "none" };
+
+/**
+ * The right-hand surfaces. Three, not three windows: the inbox is what arrives,
+ * "Máy này" is this machine as a tool surface (link, record, resume a shift
+ * waiting for a login), "Dạy việc" is teaching a new one. Desktop only — the
+ * web bundle has no host to ask, and the portal owns both surfaces there.
+ */
+const ASIDE_TABS = [
+  { id: "inbox", label: "Hộp việc" },
+  { id: "machine", label: "Máy này" },
+  { id: "teach", label: "Dạy việc" },
+] as const;
+
+type AsideTab = (typeof ASIDE_TABS)[number]["id"];
 
 function LoginCard({ desktop, onDone, onError }: {
   desktop: boolean;
@@ -70,6 +86,7 @@ export function CoworkApp() {
   const transport = useRef(activeTransport()).current;
   const [status, setStatus] = useState<AuthStatus>(() => ({ ...SIGNED_OUT, authenticated: !desktop && webAuthenticated() }));
   const [authError, setAuthError] = useState("");
+  const [aside, setAside] = useState<AsideTab>("inbox");
   const inbox = useRef<InboxHandle | null>(null);
   const register = useCallback((handle: InboxHandle) => { inbox.current = handle; }, []);
   const chat = useCoworkChat(transport, () => inbox.current?.refresh());
@@ -118,9 +135,33 @@ export function CoworkApp() {
         ) : (
           <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
             <ChatPanel chat={chat} onReview={(id) => void transport.review(id).catch((e: unknown) => setAuthError(String(e)))} />
-            <aside className="min-h-0 overflow-y-auto">
-              <InboxPanel transport={transport} active={status.authenticated} register={register}
-                onDecided={(row) => chat.resumeRun(row.run_id)} />
+            <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+              {desktop && (
+                <nav aria-label="Bảng bên" className="flex gap-1 rounded-xl border border-line bg-card-2 p-1">
+                  {ASIDE_TABS.map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      data-testid={`aside-tab-${tab.id}`}
+                      aria-current={aside === tab.id ? "page" : undefined}
+                      className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition ${
+                        aside === tab.id ? "bg-card text-ink shadow-sm" : "text-muted hover:text-ink"
+                      }`}
+                      onClick={() => setAside(tab.id)}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </nav>
+              )}
+              <div className="min-h-0">
+                {aside === "inbox" && (
+                  <InboxPanel transport={transport} active={status.authenticated} register={register}
+                    onDecided={(row) => chat.resumeRun(row.run_id)} />
+                )}
+                {aside === "machine" && <MachinePanel />}
+                {aside === "teach" && <TeachPanel />}
+              </div>
             </aside>
           </div>
         )}

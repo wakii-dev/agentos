@@ -25,6 +25,8 @@ from typing import Any
 
 import httpx
 
+from .llm_thinking_markers import strip_thinking_markers
+
 # Generous read timeout: a 30B local model on CPU/modest-GPU can take tens of
 # seconds for a long structured-JSON judgement. Bounded (never None) so a wedged
 # endpoint fails loud instead of hanging forever.
@@ -116,20 +118,117 @@ def anthropic_tool_choice_to_openai(tool_choice: Any) -> Any:
     raise ValueError(f"unsupported tool_choice: {tool_choice!r}")
 
 
-def build_messages(system_prompt: str, user_prompt: str,
+def _tool_use_call(block: Any) -> dict[str, Any] | None:
+    """One anthropic ``tool_use`` block (dict OR SDK/compat object) → OpenAI
+    ``tool_calls`` entry. Returns ``None`` for anything that is not a tool_use."""
+    get = block.get if isinstance(block, dict) else lambda k, d=None: getattr(block, k, d)
+    if get("type") != "tool_use":
+        return None
+    return {
+        "id": str(get("id") or ""),
+        "type": "function",
+        "function": {
+            "name": str(get("name") or ""),
+            # OpenAI carries arguments as a JSON *string*, anthropic as an object.
+            "arguments": json.dumps(get("input") or {}, ensure_ascii=False),
+        },
+    }
+
+
+def _blocks_to_openai_messages(role: str, blocks: list[Any]) -> list[dict[str, Any]]:
+    """Translate ONE anthropic block-list message into OpenAI message(s).
+
+    * assistant ``tool_use`` blocks → a single assistant message carrying
+      ``tool_calls`` (text blocks fold into its ``content``).
+    * user ``tool_result`` blocks → one ``role="tool"`` message EACH, keyed by
+      ``tool_call_id`` (OpenAI has no multi-result user message).
+    """
+    texts: list[str] = []
+    tool_calls: list[dict[str, Any]] = []
+    tool_results: list[dict[str, Any]] = []
+    for block in blocks:
+        get = block.get if isinstance(block, dict) else lambda k, d=None: getattr(block, k, d)
+        btype = get("type")
+        if btype == "text":
+            texts.append(str(get("text") or ""))
+        elif btype == "tool_use":
+            call = _tool_use_call(block)
+            if call:
+                tool_calls.append(call)
+        elif btype == "tool_result":
+            content = get("content")
+            tool_results.append({
+                "role": "tool",
+                "tool_call_id": str(get("tool_use_id") or ""),
+                "content": content if isinstance(content, str)
+                else json.dumps(content, ensure_ascii=False, default=str),
+            })
+    out: list[dict[str, Any]] = []
+    if tool_calls:
+        # OpenAI requires `content` present; null is the canonical "tool-only" turn.
+        out.append({"role": "assistant",
+                    "content": "".join(texts) or None,
+                    "tool_calls": tool_calls})
+    elif texts or not tool_results:
+        out.append({"role": role, "content": "".join(texts)})
+    out.extend(tool_results)
+    return out
+
+
+def anthropic_history_to_openai(
+    history: list[dict[str, Any]] | None,
+) -> list[dict[str, Any]]:
+    """Normalise an agentic transcript to pure OpenAI messages.
+
+    The gateway's agentic loop (``chat_worker._agentic_turn``) extends history with
+    ANTHROPIC-shaped turns — an assistant message whose ``content`` is a list of
+    ``tool_use`` blocks, then a user message whose ``content`` is a list of
+    ``tool_result`` blocks. Passed verbatim to an OpenAI-compatible endpoint those
+    are a schema violation (no ``tool_calls`` / no ``role="tool"``), so the model
+    never sees its own tool round: the loop then stalls with an empty reply.
+    Plain string-content messages pass through untouched, so the non-tool path is
+    byte-identical to before.
+    """
+    out: list[dict[str, Any]] = []
+    for msg in history or []:
+        if not isinstance(msg, dict):
+            continue
+        content = msg.get("content")
+        role = str(msg.get("role") or "user")
+        if isinstance(content, list):
+            out.extend(_blocks_to_openai_messages(role, content))
+        else:
+            out.append(msg)
+    return out
+
+
+def build_messages(system_prompt: str, user_prompt: Any,
                    history: list[dict[str, Any]] | None,
                    user_content: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     """Assemble the OpenAI ``messages`` array: a leading ``system`` message (when
-    given), the prior ``history`` verbatim, then the dynamic ``user`` prompt.
+    given), the prior ``history``, then the dynamic ``user`` prompt.
 
     When ``user_content`` is given (a multimodal parts array — text + image_url
     parts, Stage-4 vision) it becomes the user message ``content`` verbatim;
-    otherwise the plain ``user_prompt`` string is used (text path UNCHANGED)."""
+    otherwise the plain ``user_prompt`` string is used (text path UNCHANGED).
+
+    ``history`` and ``user_prompt`` are run through
+    :func:`anthropic_history_to_openai` because the agentic loop feeds back
+    ANTHROPIC-shaped tool turns (``tool_use`` / ``tool_result`` block lists). A
+    string prompt and string-content history are passed through unchanged, so the
+    plain text path is byte-identical.
+    """
     messages: list[dict[str, Any]] = []
     if system_prompt:
         messages.append({"role": "system", "content": system_prompt})
-    messages.extend(history or [])
-    messages.append({"role": "user", "content": user_content if user_content is not None else user_prompt})
+    messages.extend(anthropic_history_to_openai(history))
+    if user_content is not None:
+        messages.append({"role": "user", "content": user_content})
+    elif isinstance(user_prompt, list):
+        # A tool-result round: becomes role="tool" message(s), not a user message.
+        messages.extend(anthropic_history_to_openai([{"role": "user", "content": user_prompt}]))
+    else:
+        messages.append({"role": "user", "content": user_prompt})
     return messages
 
 
@@ -207,7 +306,11 @@ def invoke_openai_compat(
     choices = data.get("choices") or []
     if choices:
         msg = choices[0].get("message") or {}
-        text = msg.get("content") or ""
+        # AD-6: a reasoning model can emit its channel control tokens INTO the visible
+        # content (``<|channel>thought … <channel|>``). Strip here — the gateway is the
+        # one place every feature funnels through, so no caller can forget it and no
+        # consumer re-implements the regex (rules §13.1.3).
+        text = strip_thinking_markers(msg.get("content") or "", path="blocking")
         tool_calls = msg.get("tool_calls") or []
         if tool_calls:
             args = (tool_calls[0].get("function") or {}).get("arguments")

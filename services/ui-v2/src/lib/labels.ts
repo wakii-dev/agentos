@@ -8,14 +8,45 @@ export interface StatusLabel {
   cls: string;
 }
 
+/**
+ * Nhãn trạng thái ca làm. Phủ ĐỦ vốn từ `runs.status` của hợp đồng
+ * (`contracts/openapi/agentos-core.yaml` → `RunStatus`, sinh từ
+ * `migrations/_status_vocab.py`) — thiếu một giá trị thì Badge hiện nguyên chuỗi
+ * máy (`awaiting_login`) cho người dùng cuối. `labels.test.ts` đọc client sinh ra
+ * và đỏ nếu hợp đồng thêm trạng thái mà bảng này không học theo.
+ *
+ * `queued` / `success` là giá trị v2 còn sót trong dữ liệu cũ — giữ để hàng ETL
+ * không hiện chuỗi thô, KHÔNG phải vốn từ v3.
+ */
 const RUN_STATUS: Record<string, StatusLabel> = {
   queued: { text: "Đang chờ", cls: "bg-status-info-bg text-status-info" },
+  pending: { text: "Chờ khởi động", cls: "bg-status-info-bg text-status-info" },
   running: { text: "Đang chạy", cls: "bg-status-info-bg text-status-info" },
+  awaiting_approval: { text: "Chờ duyệt", cls: "bg-status-warn-bg text-status-warn" },
+  awaiting_login: { text: "Chờ đăng nhập", cls: "bg-status-warn-bg text-status-warn" },
+  degraded: { text: "Dừng có lý do", cls: "bg-status-warn-bg text-status-warn" },
   succeeded: { text: "Hoàn thành", cls: "bg-status-ok-bg text-status-ok" },
   success: { text: "Hoàn thành", cls: "bg-status-ok-bg text-status-ok" },
   failed: { text: "Lỗi", cls: "bg-status-err-bg text-status-err" },
   cancelled: { text: "Đã hủy", cls: "bg-status-warn-bg text-status-warn" },
 };
+
+/**
+ * Ca làm đã ĐỖ chờ một người — chưa xong, và tự chạy tiếp khi người đó hành động.
+ * Phản chiếu `ai/chat_card_schema.py::PARKED_RUN_PHASES`: `awaiting_approval` chờ
+ * quản lý duyệt, `awaiting_login` chờ chính người mà ca làm chạy hộ đăng nhập
+ * (v3-teach-byot O-5). Là một TẬP, không phải so một giá trị, nên một trạng thái
+ * đỗ mới chỉ cần thêm ở đúng một chỗ.
+ */
+export const PARKED_RUN_STATUSES: readonly string[] = ["awaiting_approval", "awaiting_login"];
+
+/** Chưa khởi động (`pending`/`queued`) HOẶC đã đỗ chờ người ⇒ thuộc tab "Đang chờ". */
+export const WAITING_RUN_STATUSES: readonly string[] = ["pending", "queued", ...PARKED_RUN_STATUSES];
+
+/** `true` khi ca làm đang chờ (chưa khởi động hoặc đỗ chờ người). */
+export function isWaitingRunStatus(status: string | null | undefined): boolean {
+  return !!status && WAITING_RUN_STATUSES.includes(status);
+}
 
 export function runStatusLabel(status: string | null | undefined): StatusLabel {
   if (!status) return { text: "—", cls: "bg-line-soft text-muted" };

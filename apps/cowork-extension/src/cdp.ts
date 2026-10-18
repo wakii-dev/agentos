@@ -1,0 +1,190 @@
+/**
+ * The Chrome DevTools Protocol seam.
+ *
+ * Everything that touches a page goes through this interface, for two reasons:
+ *
+ * * **One attach point.** `chrome.debugger` may hold one attachment per tab, so
+ *   a second "attach" while a job runs has to fail loudly rather than silently
+ *   stealing the session ([`attachTab`]).
+ * * **Testable.** The recorder and the replayer take a [`CdpSession`], not the
+ *   `chrome` global, so their behaviour is tested against a fake protocol
+ *   instead of a live browser. The only code that cannot be unit-tested is the
+ *   thin adapter at the bottom of this file.
+ *
+ * Why CDP at all, and why the user's own tab: Chrome 136+ refuses CDP on the
+ * default profile from the outside, so the design is "the session the person is
+ * already signed in to, driven from an extension" (ADR-0059 A7). The visible
+ * "being debugged" bar is a feature — the person can see when something is
+ * driving their browser.
+ */
+
+/** A protocol event: `{method, params}` as `chrome.debugger.onEvent` delivers. */
+export type CdpEvent = {
+  readonly method: string;
+  readonly params: Record<string, unknown>;
+};
+
+export type CdpListener = (event: CdpEvent) => void;
+
+/** One attached tab. */
+export type CdpSession = {
+  readonly tabId: number;
+  send(method: string, params?: Record<string, unknown>): Promise<Record<string, unknown>>;
+  /** Subscribes to protocol events; returns the unsubscribe function. */
+  on(listener: CdpListener): () => void;
+  detach(): Promise<void>;
+};
+
+/** Something the browser refused. Carries no page content. */
+export class CdpError extends Error {
+  readonly code: string;
+
+  constructor(code: string, detail?: string) {
+    super(detail ? `${code}: ${detail}` : code);
+    this.name = "CdpError";
+    this.code = code;
+  }
+}
+
+/** Protocol version pinned so a Chrome upgrade cannot change semantics quietly. */
+export const CDP_VERSION = "1.3";
+
+/**
+ * Evaluates an expression in the page and returns its JSON value.
+ *
+ * `returnByValue` with `awaitPromise`: the helpers below are async, and a
+ * remote object handle would leak. An exception in the page becomes a
+ * [`CdpError`] rather than `undefined`, so a failing selector is never read as
+ * "no element, carry on".
+ */
+export async function evaluate<T>(session: CdpSession, expression: string): Promise<T> {
+  const result = (await session.send("Runtime.evaluate", {
+    expression,
+    returnByValue: true,
+    awaitPromise: true,
+    // The recorded steps come from the server, not from a page, so this is not
+    // a "user gesture" lie: it is what makes `click()` on a download link work.
+    userGesture: true,
+  })) as {
+    exceptionDetails?: { text?: string };
+    result?: { value?: T };
+  };
+  if (result.exceptionDetails) {
+    throw new CdpError("page_exception", result.exceptionDetails.text ?? "unknown");
+  }
+  return result.result?.value as T;
+}
+
+/** Waits for one protocol event, or rejects when the budget runs out. */
+export function waitForEvent(
+  session: CdpSession,
+  method: string,
+  timeoutMs: number,
+): Promise<CdpEvent> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      unsubscribe();
+      reject(new CdpError("event_timeout", method));
+    }, timeoutMs);
+    const unsubscribe = session.on((event) => {
+      if (event.method !== method) {
+        return;
+      }
+      clearTimeout(timer);
+      unsubscribe();
+      resolve(event);
+    });
+  });
+}
+
+export function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// ── The adapter over the real `chrome.debugger` ──────────────────────────────
+
+/** Tabs this extension believes it has attached, so it never attaches twice. */
+const attached = new Set<number>();
+
+/**
+ * Attaches to a tab.
+ *
+ * Fails with `tab_busy` when this extension is already driving that tab: two
+ * concurrent jobs in one tab would interleave clicks.
+ */
+export async function attachTab(tabId: number): Promise<CdpSession> {
+  if (attached.has(tabId)) {
+    throw new CdpError("tab_busy", String(tabId));
+  }
+  await new Promise<void>((resolve, reject) => {
+    chrome.debugger.attach({ tabId }, CDP_VERSION, () => {
+      const error = chrome.runtime.lastError;
+      if (error) {
+        reject(new CdpError("attach_failed", error.message));
+        return;
+      }
+      resolve();
+    });
+  });
+  attached.add(tabId);
+
+  const listeners = new Set<CdpListener>();
+  const onEvent = (
+    source: chrome.debugger.DebuggerSession,
+    method: string,
+    params?: object,
+  ) => {
+    if (source.tabId !== tabId) {
+      return;
+    }
+    const event: CdpEvent = { method, params: (params ?? {}) as Record<string, unknown> };
+    for (const listener of listeners) {
+      listener(event);
+    }
+  };
+  chrome.debugger.onEvent.addListener(onEvent);
+
+  let live = true;
+  const session: CdpSession = {
+    tabId,
+    async send(method, params) {
+      if (!live) {
+        throw new CdpError("session_detached", method);
+      }
+      return (await chrome.debugger.sendCommand({ tabId }, method, params)) as Record<
+        string,
+        unknown
+      >;
+    },
+    on(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    async detach() {
+      if (!live) {
+        return;
+      }
+      live = false;
+      listeners.clear();
+      chrome.debugger.onEvent.removeListener(onEvent);
+      attached.delete(tabId);
+      try {
+        await chrome.debugger.detach({ tabId });
+      } catch {
+        // The tab may already be gone — that is a successful detach for our
+        // purposes, and the bookkeeping above has already been undone.
+      }
+    },
+  };
+  return session;
+}
+
+/** The tab a job acts in: the one the person is looking at. */
+export async function activeTabId(): Promise<number> {
+  const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+  const id = tabs[0]?.id;
+  if (typeof id !== "number") {
+    throw new CdpError("no_active_tab");
+  }
+  return id;
+}

@@ -15,7 +15,10 @@ from __future__ import annotations
 import re
 from typing import Any, Callable
 
-from services.runtime.report_delivery.capabilities import normalize_report_format
+from services.runtime.report_delivery.capabilities import (
+    default_format_for_channel,
+    normalize_report_format,
+)
 
 from ._intake_personas import persona_name
 from ._intake_filter_rules import (
@@ -253,10 +256,14 @@ def build_api_skill(
 def _report_format(output: dict[str, Any]) -> str:
     """Preserve the requested format for the proposal-time resolution surface.
 
-    Missing format retains the established XLSX default. An explicit unknown value is
-    deliberately stays visible for the shared validator and user resolution surface.
+    Missing format takes the default for the output's CHANNEL (``xlsx`` for a download or
+    no channel — the established default; a channel-compatible one for ``inline``). An
+    explicit value — known, unknown or channel-incompatible — is preserved as-is so it
+    stays visible for the shared validator and user resolution surface.
     """
-    return normalize_report_format(output.get("format"), default="xlsx")
+    return normalize_report_format(
+        output.get("format"), default=default_format_for_channel(output.get("channel")),
+    )
 
 
 def _output_template(output: dict[str, Any]) -> dict[str, str] | None:

@@ -1,7 +1,7 @@
 # AgentOS v3 — Bảng theo dõi dự án
 
 > **Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.**
-> Cập nhật lần cuối: **2026-10-17 13:30** · Nhánh làm việc: `feat/v3-golden2-leave-cowork` (đã push, chưa MR vào `ci`)
+> Cập nhật lần cuối: **2026-10-18 08:30** · Nhánh làm việc: `feat/v3-golden2-leave-cowork` (đã push, chưa MR vào `ci`)
 
 ## Cách dùng (bắt buộc — rules §1 bước 10)
 
@@ -41,9 +41,10 @@
 | 4 | TD-0470 — 2 test intake builder đỏ do hành vi | ⬜ | cần chốt: report `json` có hỗ trợ không; đếm bước cụt |
 | 5 | T-3 FE `/workforce`, T-4 wizard "Dạy việc" | ⬜ | khối lớn tiếp theo của chặng 1 |
 
-### Phiên tiếp theo — 2 spec song song, theo outcome end-to-end (chờ duyệt)
+### Phiên này — 2 spec song song, theo outcome end-to-end (B duyệt 2026-10-17 18:21) · Stage 2 xong, còn chặn cần B
 - [`v3-teach-byot`](../specs/v3-teach-byot.html): 7 outcome — dạy việc bằng chat (Portal + Cowork), wizard dự phòng, người được giao cho nhân viên số, duyệt theo người, BYOT, danh tính dịch vụ có cấp phép, đổi tên teams→teach.
 - [`v3-device-execution`](../specs/v3-device-execution.html): 7 outcome — liên kết máy, dạy thao tác trên trình duyệt của mình, bước chạy trên máy (CQT cần OTP), hỏi OTP khi cần, lịch chạy với bước máy, an toàn trên máy, chạy trên máy công ty.
+- Trạng thái (2026-10-18): teach TB-3/4/5 ✅ · TB-1/2/6 🟡 · device DE-5 ✅ · DE-2/3/4/6 🟡 · DE-1 ⬜. E2E qua ingress: API outcome 25/25 · Golden 2 50/50 · parity 20/20 · device 37/37 + 17/17. Chặn: **G-5** (kích hoạt sau sửa-bằng-lời 1/4) và **DE OQ-3** (tải tệp trên máy thật dừng ở cổng ghi) — xem [`v3-teach-byot-device-stage-2-done.md`](../_handoff/v3-teach-byot-device-stage-2-done.md).
 
 - Tạo quy trình = **Dạy việc** (T-4): chọn/tạo nhân viên số trước → dạy quy trình → kích hoạt **bắt buộc gán chủ**; route `/teams/new` → `/workflows/new`.
 - **Phân quyền người ↔ nhân viên số**: `worker_members` (quản lý · người dùng · người duyệt) + giao theo bộ phận; kiểm lúc chạy (`POST /runs`, chat Cowork), lọc danh sách quy trình / nhãn ý định.
@@ -150,11 +151,18 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 | OQ-44 | Ai sở hữu route Kong `/agentos/*` | T-52 |
 | OQ-45 | Chính sách version header `AgentOS-Version` | T-48 |
 | OQ-46 | Khi đối tác tăng: portal/replay/auto-… | T-50 |
+| teach OQ-4 (G-5) | Ground bước kiểm tra tất định (ghép cột khác tên + ngưỡng có cấu trúc) và/hoặc đưa `contract_validate` vào vòng chat | O-1 kích hoạt |
+| teach OQ-5 | `/workflows` có động từ gán chủ (hiện publish qua đường này luôn 422) | tạo quy trình ngoài Dạy việc |
+| teach OQ-6 | Gác chủ phiên cho `POST /sessions/{id}/capture` (có sẵn trên HEAD) | an toàn phiên |
+| teach OQ-7 | Wizard "vào bằng file" · `uploaded_samples` trên GET setup · đổi API sang `/teach/*` | O-7 mở rộng |
+| device OQ-3 | Job tải tệp: nối vòng xin duyệt ghi, hay move vào thư mục đã cấp = ghi được phép | DE O-3 trên máy thật |
+| device OQ-4/5 | presence fail-closed · replica gateway trên kind · ack trước khi chạy job | DE vận hành |
 
 ## 6. Nhật ký (mới nhất ở trên)
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-18 | Stage 2 `v3-teach-byot` + `v3-device-execution`: fix-teach (AD-5/6/7 + 7 lỗi generic), 20 đỏ do nhánh đóng, review 5 vùng (~25 bản vá), `awaiting_login` qua hợp đồng; E2E hồi quy xanh; chặn G-5 + DE OQ-3 chờ B | xem commit này |
 | 2026-10-17 | 2 spec `v3-teach-byot` + `v3-device-execution` (theo outcome, song song) — chờ duyệt | xem commit này |
 | 2026-10-17 | B chốt: Dạy việc + phân quyền người↔nhân viên số + BYOT cho phiên tiếp | `467d481` |
 | 2026-10-17 | Full backend test so baseline: 0 đỏ mới, 8 đỏ cũ hết | `86af6b5` |

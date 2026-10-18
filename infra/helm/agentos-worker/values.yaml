@@ -4,6 +4,11 @@ image:
   tag: dev
   pullPolicy: Never
 env:
+  # v3-device-execution: WSS URL handed to a machine at enrolment + signing key id.
+  # NO hostPort here — the kind ingress port (:8443) is in values-local.yaml, for
+  # the same reason as AGENTOS_S3_EXTERNAL_URL below.
+  AGENTOS_EDGE_GATEWAY_URL: "wss://agentos.test/edge/connect"
+  AGENTOS_EDGE_SIGNING_KID: "edge-1"
   AGENTOS_DEV_AUTH: "0"
   # Dedicated internal Prometheus listener. Health remains on 9101.
   AGENTOS_WORKER_METRICS_PORT: "9100"
@@ -74,6 +79,16 @@ env:
   AGENTOS_KEYCLOAK_ISSUER: "http://keycloak.agentos-infra.svc.cluster.local/realms/agentos"
   AGENTOS_KEYCLOAK_JWKS_URL: "http://keycloak.agentos-infra.svc.cluster.local/realms/agentos/protocol/openid-connect/certs"
   AGENTOS_S3_ENDPOINT: "http://minio.agentos-infra.svc.cluster.local:9000"
+  # The host a PRESIGNED url names. Set here as well as on the api because the
+  # WORKER is what mints the URL a machine uploads to
+  # (`activities/edge_dispatch.py` → `devices/artifacts.py::presign_put` →
+  # `get_s3_presign_client`, which reads `s3_external_url`). Missing here, the
+  # code default (now EMPTY — AD-2) degrades to the cluster-internal endpoint,
+  # which a machine outside the cluster cannot dial; it must never fall back to
+  # a host this deployment does not own (handoff v3-e2e-device §4).
+  # Same value as infra/helm/agentos-api/values.yaml on purpose — one object
+  # store, one external name. The local overlay adds the kind hostPort (:8080).
+  AGENTOS_S3_EXTERNAL_URL: "http://s3.agentos.test"
   AGENTOS_S3_BUCKET: "agentos-artifacts"
   AGENTOS_BROWSER_WORKER_URL: "http://agentos-worker-browser:8001"
   # R-03/Stage 3I: the runtime reads bound sessions via the API (not the vault

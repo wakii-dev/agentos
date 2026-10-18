@@ -118,7 +118,15 @@ export type ChatCard =
       card: "run_status";
       run_id: string;
       workflow_id: string;
-      phase: "pending" | "running" | "awaiting_approval" | "degraded" | "succeeded" | "failed" | "cancelled";
+      phase:
+        | "pending"
+        | "running"
+        | "awaiting_approval"
+        | "awaiting_login"
+        | "degraded"
+        | "succeeded"
+        | "failed"
+        | "cancelled";
       step_index: number;
       steps_total: number;
       step_id: string | null;
@@ -350,7 +358,7 @@ export interface EdgeFrameHello {
   server_time?: string | null;
 }
 /**
- * The signed rule set a workstation enforces locally. The server owns and signs it (services/runtime/edge/policy_pack.py); the Cowork host in Rust verifies the signature against the key pinned at pairing and then applies it. This file is the single owner of the shape (B-P1-04): the edge_policy_packs.policy column is documented as 'validated against this schema', and no chapter defines a second policy shape. The host fails closed — a bad signature, an expired pack, a policy_version that moved backwards or a scope that does not match the device denies every job with reason `policy_invalid`. Where tenant, user and device packs overlap, the stricter rule wins.
+ * The signed rule set a workstation enforces locally. The server owns and signs it (services/runtime/devices/policy_pack.py); the Cowork host in Rust verifies the signature against the key pinned at pairing and then applies it. This file is the single owner of the shape (B-P1-04): the edge_policy_packs.policy column is documented as 'validated against this schema', and no chapter defines a second policy shape. The host fails closed — a bad signature, an expired pack, a policy_version that moved backwards or a scope that does not match the device denies every job with reason `policy_invalid`. Where tenant, user and device packs overlap, the stricter rule wins.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "PolicyPack".

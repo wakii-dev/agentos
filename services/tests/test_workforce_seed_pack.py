@@ -319,3 +319,20 @@ def test_the_pack_is_valid_json_and_self_describing():
     data = json.loads(path.read_text(encoding="utf-8"))
     assert data["pack_id"] == PACK_ID
     assert "_comment" in data, "a data pack should say why it exists"
+
+
+def test_every_shipped_pack_worker_passes_the_registry_naming_rule():
+    """A pack worker the registry would SKIP on load (WARNING only) must fail at seed.
+    Observed: ``wk_device_sample_v1`` "Trợ lý lấy dữ liệu trên máy" — in the DB and the
+    owner picker, never in the runtime registry."""
+    from services.runtime.workers.registry import _validate_display_name
+
+    for name in available_packs():
+        _validate_display_name(load_pack(name)["worker"]["display_name"])
+
+
+def test_a_pack_whose_worker_breaks_the_naming_rule_is_refused(store):
+    pack = copy.deepcopy(load_pack(PACK_ID))
+    pack["worker"]["display_name"] = "Trợ lý lấy dữ liệu trên máy"
+    with pytest.raises(PackValidationError, match="persona naming rule"):
+        seed_worker_pack(store, pack, tenant_id=TENANT)

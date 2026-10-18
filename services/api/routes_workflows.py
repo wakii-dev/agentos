@@ -492,6 +492,7 @@ async def publish_workflow(
     one is not yet mandatory.
     """
     from services.runtime.workflow_versions import PublishRefused, publish_version
+    from services.runtime.migrations.workflow_owner_backfill import missing_owner_reason  # O-7
     from .errors import workflow_problem
     store = _get_store()
     wf = _load_owned_workflow(store, wf_id, tenant_of(p), json_cols=["definition_json"])
@@ -504,14 +505,13 @@ async def publish_workflow(
             resolution_en="Check the workflow ID or reload the workflow list.",
             scope="workflow", resource_id=wf_id,
         )
-    # Publishing at department scope or wider is an approval decision (SDD §1.4),
-    # resolved through the RBAC matrix rather than a role tuple hardcoded here.
+    # Department scope or wider is an approval decision (SDD §1.4), via the RBAC matrix.
     if needs_approver(wf.get("visibility")) and \
             not has_lifecycle_permission(p, "workflow.publish_wide"):
-        raise workflow_problem(
-            "PERMISSION_DENIED", scope="workflow", resource_id=wf_id,
-            detail=f"Publish ở phạm vi {wf.get('visibility')} cần người duyệt "
-                   "(quyền workflow.publish_wide)")
+        raise workflow_problem("PERMISSION_DENIED", scope="workflow", resource_id=wf_id, detail=(
+            f"Publish ở phạm vi {wf.get('visibility')} cần người duyệt (quyền workflow.publish_wide)"))
+    if _no_owner := missing_owner_reason(wf):
+        raise workflow_problem("VALIDATION_ERROR", scope="workflow", resource_id=wf_id, detail=_no_owner)
     definition = stamp_raw_dataset_grant(p, wf.get("definition", wf.get("definition_json", {})))
     now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
     try:

@@ -110,7 +110,10 @@ async def test_read_session_state_uses_bound_worker(ctx):
                return_value={"session": FAKE_SESSION_DICT}) as fs:
         state = await _read_session_state(ctx, "cqt-sess")
     assert state == FAKE_SESSION_DICT
-    fs.assert_called_once_with("cqt-sess", "automation_cqt_browser", "fptshop")
+    # BYOT O-5: the read also names WHO the run acts for (4th arg). These ctxs name
+    # nobody, so it is None — and the API then refuses to hand over anybody's session.
+    # The positive case (an identity IS threaded) is pinned in test_tb_byot_resume.
+    fs.assert_called_once_with("cqt-sess", "automation_cqt_browser", "fptshop", None)
 
 
 @pytest.mark.asyncio
@@ -134,7 +137,7 @@ async def test_read_session_state_temporal_nested_inputs():
                return_value={"session": FAKE_SESSION_DICT}) as fs:
         state = await _read_session_state(temporal_ctx, "cqt-sess")
     assert state == FAKE_SESSION_DICT
-    fs.assert_called_once_with("cqt-sess", "automation_cqt_browser", "fptshop")
+    fs.assert_called_once_with("cqt-sess", "automation_cqt_browser", "fptshop", None)
 
 
 @pytest.mark.asyncio
@@ -172,7 +175,7 @@ async def test_bi_reads_via_service_principal(ctx, tmp_path):
             date_range={"from": "01/01/2024", "to": "31/01/2024"},
             bi_session_key="bi-sess", workspace_dir=str(ws),
         )
-    fs.assert_called_once_with("bi-sess", "automation_bi_browser", "fptshop")
+    fs.assert_called_once_with("bi-sess", "automation_bi_browser", "fptshop", None)
     assert result["bi_file"] is not None
 
 

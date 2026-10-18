@@ -83,6 +83,9 @@ def _plan():
 def _start(store, client, vault, monkeypatch, token=RUN_TOKEN):
     monkeypatch.setattr("services.runtime.session_vault.SessionVault",
                         lambda *a, **kw: vault)
+    # The worker-assignment door has its own suite (test_tb_perm_intent_door.py);
+    # this file is about the token round-trip, so the DB-backed gate is a no-op here.
+    monkeypatch.setattr(intent_dispatch, "_assert_assigned", lambda *a, **kw: None)
     return asyncio.run(intent_dispatch.start_run(
         _plan(), principal=FakePrincipal(), store=store, client=client,
         workflow_id="wf_leave_request", principal_token=token))

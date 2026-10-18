@@ -80,7 +80,10 @@
 
 <h2>Changelog</h2>
 <section class="card"><table><tr><th>Date</th><th>Change</th></tr>
-<tr><td>2026-10-17</td><td>Bản đầu. Quyết định B: làm theo <b>outcome end-to-end</b> (mỗi outcome là một luồng giá trị trọn vẹn, dùng được), không theo tầng kỹ thuật; 2 spec chạy song song. <span class="gate">CHỜ <code>approve spec v3-teach-byot</code></span></td></tr></table></section>
+<tr><td>2026-10-17</td><td>Bản đầu. Quyết định B: làm theo <b>outcome end-to-end</b> (mỗi outcome là một luồng giá trị trọn vẹn, dùng được), không theo tầng kỹ thuật; 2 spec chạy song song. </td></tr>
+<tr><td>2026-10-17</td><td><b>B duyệt</b> (18:21, "approve, làm đi") — OQ theo phương án đang chạy; chạy tự động tới xong, song song với spec kia.</td></tr>
+<tr><td>2026-10-18</td><td>Stage 2: E2E thật lộ thêm 7 lỗi generic (G-4, G-6…G-11), 20 test đỏ do nhánh (19 hợp đồng đổi có chủ đích + 1 hồi quy thật <code>awaiting_login</code> ở thẻ chat), F3 <code>awaiting_login</code> chưa qua biên tới Portal/Cowork — đã sửa, mỗi nhóm có test đỏ-khi-gỡ. Chi tiết <code>docs/_handoff/v3-fix-teach-done.md</code> §2b, <code>v3-stage2-regressions-done.md</code>, <code>v3-stage2-awaiting-login-done.md</code>.</td></tr>
+<tr><td>2026-10-18</td><td>E2E thật chặn ở O-1 (kích hoạt) — <b>Lỗi:</b> chạy thử <code>MISSING_SAMPLE_FOR_SOURCE</code>, kích hoạt 422 <code>COLUMN_NOT_IN_SAMPLE</code>, câu trả lời rò token <code>&lt;|channel&gt;thought</code>. <b>Gốc:</b> (1) tầng Context — lượt chat không thấy file đã nạp, file giữ theo slot <code>upload_N</code> còn nguồn đặt theo tên nghiệp vụ, không có liên kết tất định file↔nguồn; (2) gateway openai_compat không lọc kênh suy nghĩ của model. <b>Vì sao trước không bắt được:</b> test trước dùng phiên có slot <code>intake:&lt;nguồn&gt;</code> (bề mặt FE v1 đã xoá), không có phiên dạy-bằng-chat thật. Sửa ở AD-5/AD-6.</td></tr></table></section>
 
 <h2>Context</h2>
 <section class="card">
@@ -115,16 +118,27 @@
 <li>Bảng mới <code>worker_members(worker_id, member_kind user|org_unit, member_ref, role owner|user|approver, granted_by, granted_at, revoked_at)</code> — soft-delete, migration idempotent.</li>
 <li><b>BYOT</b>: (a) đọc phiên replay yêu cầu <code>session.actor == run.initiator</code> (hoặc người đặt lịch) ngoài liên kết nhân viên số; (b) <code>token_strategy</code> mặc định <code>user</code>; <code>client_credentials</code> chỉ khi có bản ghi cấp phép (bảng <code>worker_service_grants</code>: tool, người chịu trách nhiệm, hạn, chỉ đọc); (c) thiếu phiên/token ⇒ trạng thái <code>awaiting_login</code> (degrade-to-resolvable), thông báo Portal + Cowork, tiếp tục bằng signal.</li>
 <li>Không mở đường thứ hai: dùng lại <code>routes_teams_chat</code>, <code>trial_runner</code>, <code>seed_worker_pack</code> (kích hoạt), <code>session_vault</code>, <code>mcp_client_hub</code>.</li>
-</ul></section>
+</ul>
+<h3>Autonomous Decisions</h3>
+<ul>
+<li><b>AD-1 (2026-10-17)</b> — Bỏ ngoại lệ "quy trình visibility=tenant + nhân viên số dùng chung thì ai cũng chạy được". Lý do: nhân viên số mặc định là dùng chung, nên ngoại lệ này mở lại mọi quy trình cho cả tenant, trái câu "Chứng minh" của O-3 (E2E đo được: 17/34 quy trình, 21/21 nhân viên số). Khi nhân viên số đã có danh sách người được giao, chỉ thành viên chạy được; muốn mở cho cả tenant thì giao cho bộ phận gốc. Nhân viên số chưa có danh sách: giữ hành vi cũ (chỉ cần quyền <code>runs.trigger</code>).</li>
+<li><b>AD-2</b> — Lịch chạy chỉ kiểm phần "được giao" cho người đặt lịch, không kiểm lại role (role đã kiểm lúc đặt lịch; lịch cũ không có role lưu kèm).</li>
+<li><b>AD-3</b> — Nhân viên số giữ chỗ cho quy trình cũ chưa có chủ tên <code>An Chờ Giao &lt;Tenant&gt;</code> (đúng luật đặt tên persona; tên vi phạm sẽ bị registry bỏ qua âm thầm).</li>
+<li><b>AD-4</b> — Tín hiệu "đăng nhập xong" đi chung kênh <code>approve</code> của RunWorkflow (khoá <code>login:&lt;run_id&gt;</code>) vì workflow.py đang ở trần kích thước (TD-0478).</li>
+<li><b>AD-5 (2026-10-18, B chọn phương án Core)</b> — <b>Context grounding file↔nguồn ở MỘT chỗ.</b> Module mới <code>services/runtime/ai/sample_source_binding.py</code> (<code>read_uploaded_samples</code>, <code>bind_upload_inputs</code>, <code>columns_by_skill</code>) gắn mỗi input nhận file với ĐÚNG file của nó theo bằng chứng — slot id nêu thẳng · slot <code>intake:&lt;nguồn&gt;</code> · tên file được trích trong mô tả nguồn · trùng từ tên file↔tên nguồn hơn hẳn · phần dư duy nhất — <b>không bao giờ theo thứ tự</b>; mơ hồ ⇒ để trống, chạy thử nêu tên nguồn thiếu (degrade-to-resolvable). Bốn chỗ tiêu thụ cùng một liên kết: mẫu chạy thử (<code>_teams_trial_fixtures</code>), tham chiếu tệp khi chạy thật (<code>trial_fetch_inputs</code>), cột đầu vào theo từng kỹ năng (<code>teams_draft_read_helpers</code> → <code>intake_column_provenance</code>, thay cho hợp mọi header), và khoá/cột so sánh của <code>reconcile</code> lấy từ header thật (<code>_synth_params.grounded_reconcile_columns</code> qua <code>team_compose</code>; cả hai cửa dựng đội — tool chat <code>build_team</code> và <code>routes_teams_propose</code>). Lượt chat mang danh sách file đã nạp <code>uploaded_samples = [{slot, filename, columns}]</code> trong envelope (đã redact; prompt tách sang <code>_chat_worker_prompt.py</code>) để phân tích mô tả đúng file thật — nhưng độ tin cậy đến từ binder + cổng cột tất định, không từ prompt. Không hợp đồng API mới, không bảng mới (liên kết tính lại mỗi lần, không lưu — tên nguồn đổi thì không bị cũ).</li>
+<li><b>AD-6 (2026-10-18, B chọn lọc ở gateway)</b> — Marker kênh suy nghĩ (<code>&lt;think&gt;…&lt;/think&gt;</code>, <code>&lt;|channel&gt;…&lt;channel|&gt;</code>, kênh harmony không-final) bị lọc ở <b>MỘT</b> module <code>services/runtime/ai/llm_thinking_markers.py</code>, dùng cho cả đường blocking (<code>llm_openai_compat</code>) lẫn stream (<code>llm_openai_compat_stream</code>, bộ lọc tăng dần không bao giờ rút lại chữ đã phát). Danh sách control-word đóng (không ăn ngoặc nhọn của người dùng); token mồ côi bỏ token, giữ chữ. Mỗi lần lọc tăng <code>agentos_llm_thinking_markers_stripped_total{path}</code> — model bắt đầu rò thì thấy trên dashboard, không bị che im lặng. Không vá ở consumer (<code>routes_teams_chat</code>).</li>
+<li><b>AD-7 (2026-10-18)</b> — OQ-3 (phân tích trả tiếng Anh) xử cùng AD-5: phân tích của lượt dạy đặt tên nguồn tiếng Việt theo nghĩa nghiệp vụ của file. Đây là copy hiển thị, không phải cơ chế đúng/sai — binder không dựa vào ngôn ngữ của tên nguồn.</li>
+</ul>
+</section>
 
 <h2>Tasks (mỗi outcome một lát dọc, chạy song song khi không chung file)</h2>
 <section class="card"><table><tr><th>ID</th><th>Lát</th><th>TT</th></tr>
-<tr><td>TB-1</td><td>O-1 + O-2: giao diện chat-first dạy việc (Portal) + khung bản nháp = wizard hiện có + đổi tên teams→teach</td><td>⬜</td></tr>
-<tr><td>TB-2</td><td>O-1: dạy việc từ Cowork (cùng backend, kéo file từ máy)</td><td>⬜</td></tr>
-<tr><td>TB-3</td><td>O-3 + O-4: <code>worker_members</code>, hàm quyền chạy dùng chung, màn thành viên trong hồ sơ nhân viên số, duyệt theo người được giao</td><td>⬜</td></tr>
-<tr><td>TB-4</td><td>O-5 + O-6: BYOT trong session_vault + mcp_call, <code>awaiting_login</code>, cấp phép danh tính dịch vụ</td><td>⬜</td></tr>
-<tr><td>TB-5</td><td>O-7 + gán chủ cho quy trình cũ</td><td>⬜</td></tr>
-<tr><td>TB-6</td><td>E2E toàn bộ (các luồng cũ + 7 outcome + kịch bản vượt quyền) · senior review · scan · tracker</td><td>⬜</td></tr></table></section>
+<tr><td>TB-1</td><td>O-1 + O-2: giao diện chat-first dạy việc (Portal) + khung bản nháp = wizard hiện có + đổi tên teams→teach</td><td>🟡 O-2 ✅; O-1 tới chạy thử ✅, kích hoạt sau sửa-bằng-lời 1/4 lượt (G-5, chờ B)</td></tr>
+<tr><td>TB-2</td><td>O-1: dạy việc từ Cowork (cùng backend, kéo file từ máy)</td><td>🟡 code + unit test có (Cowork); chưa E2E dạy-từ-Cowork</td></tr>
+<tr><td>TB-3</td><td>O-3 + O-4: <code>worker_members</code>, hàm quyền chạy dùng chung, màn thành viên trong hồ sơ nhân viên số, duyệt theo người được giao</td><td>✅ E2E API o3a–o3e, o4a–o4e + Playwright O-3 (10/10)</td></tr>
+<tr><td>TB-4</td><td>O-5 + O-6: BYOT trong session_vault + mcp_call, <code>awaiting_login</code>, cấp phép danh tính dịch vụ</td><td>✅ E2E API o5/o6 (25/25 tổng) · awaiting_login qua hợp đồng tới Portal/Cowork (unit)</td></tr>
+<tr><td>TB-5</td><td>O-7 + gán chủ cho quy trình cũ</td><td>✅ E2E o7 + Playwright O-7; cổng publish bắt buộc có chủ</td></tr>
+<tr><td>TB-6</td><td>E2E toàn bộ (các luồng cũ + 7 outcome + kịch bản vượt quyền) · senior review · scan · tracker</td><td>🟡 E2E hồi quy xanh (Golden 2 50/50 · parity 20/20 · API 25/25) · review 5 vùng · còn G-5</td></tr></table></section>
 
 <h2>Verification</h2>
 <section class="card"><ul><li>Mỗi outcome có cột "Chứng minh" ở trên = exit gate.</li><li>Không thoái lui: golden2-leave, parity v2↔v3, Playwright parity 20/20, Cowork E2E.</li><li>Kịch bản vượt quyền: người ngoài, phiên người khác, tool ghi bằng danh tính dịch vụ — đều bị chặn, audit ghi lại.</li></ul></section>
@@ -132,9 +146,20 @@
 <h2>Open Questions</h2>
 <section class="card"><table><tr><th>ID</th><th>Câu hỏi</th><th>Đang chạy theo</th></tr>
 <tr><td>OQ-1</td><td>Danh sách thành viên nhập tay hay lấy từ HRM/SSO</td><td>nhập tay + giao theo bộ phận; nối HRM khi có OQ-41</td></tr>
-<tr><td>OQ-2</td><td>Có ngoại lệ tool ghi bằng danh tính dịch vụ không</td><td>không — tool ghi luôn BYOT</td></tr></table></section>
+<tr><td>OQ-2</td><td>Có ngoại lệ tool ghi bằng danh tính dịch vụ không</td><td>không — tool ghi luôn BYOT</td></tr>
+<tr><td>OQ-4</td><td><b>[cần B] G-5</b> — bước kiểm tra (<code>detect</code>) luôn được dựng khung <code>expr: True</code>; chỉ LLM sửa được bằng lời ⇒ kích hoạt 1/4. Chọn: (1) ground tất định (ghép cột so sánh khác tên + ngưỡng có cấu trúc trong <code>business_rules</code>), (2) đưa kết quả <code>contract_validate</code> vào vòng lặp chat, (3) chấp nhận cổng hiện tại</td><td>dừng vá (luật 2 lần); đề nghị (1)+(2) — <code>docs/_handoff/v3-fix-teach-done.md</code> §6</td></tr>
+<tr><td>OQ-5</td><td><b>[cần B]</b> <code>POST /workflows</code> rồi publish là đường chết 422 (không có động từ gán chủ ngoài <code>/teach/*/activate</code>)</td><td>giữ cổng O-7; đề nghị thêm gán chủ cho <code>/workflows</code> dùng lại <code>_assert_worker_assignable</code></td></tr>
+<tr><td>OQ-6</td><td><b>[cần B, có sẵn trên HEAD]</b> <code>POST /sessions/{id}/capture</code> không gác chủ phiên (chỉ <code>sessions.manage</code> + tenant)</td><td>đã chặn phần khuếch đại của nhánh (resume theo người gọi); chưa thêm cổng</td></tr>
+<tr><td>OQ-7</td><td><b>[cần B]</b> Wizard "vào bằng file" sau O-7 không còn route; <code>GET /v2/setup/teams/{id}</code> có trả <code>uploaded_samples</code>; đổi cả API sang <code>/teach/*</code>?</td><td>giữ nguyên; ghi <code>docs/_handoff/v3-stage2-review-teach-fe.md</code> §9</td></tr></table></section>
 
 <h2>References</h2>
 <section class="card"><ul><li>ADR-0058 · <code>docs/conventions/digital-workforce-glossary.md</code> · <code>services/api/routes_teams_chat.py</code> · <code>services/runtime/session_vault.py</code> · <code>docs/specs/v3-v2-parity.html</code> · <code>docs/specs/v3-device-execution.html</code></li></ul></section>
-<h2>Reviewer Log</h2><section class="card"><p class="muted">Chưa có lượt review.</p></section>
+<h2>Reviewer Log</h2><section class="card">
+<h3>Pass 1 — 2026-10-18</h3>
+<ul>
+<li><b>fix-teach</b> (<code>docs/_handoff/v3-fix-teach-review.md</code>): APPROVED sau 8 bản vá — P0 bộ lọc marker stream cắt tên kênh giữa 2 frame làm sai chữ gửi người dùng; P1 rò control-plane harmony; P1 readiness fail-open với status lạ; P1 nhãn bước sai.</li>
+<li><b>quyền + BYOT</b> (<code>v3-stage2-review-perm-byot.md</code>): 11 finding, 9 vá — P1 resume ca làm theo chủ phiên thay vì người gọi (dùng chéo phiên); P1 cửa chat cho đọc quy trình <code>tenant_id IS NULL</code>; token trong <code>repr</code>; lọc tenant cho nhãn bộ phận + CTE. F3 đã đóng ở lát riêng. Còn OQ-6.</li>
+<li><b>Portal dạy việc</b> (<code>v3-stage2-review-teach-fe.md</code>): 3 P1 vá — 2 mục nav cùng <code>aria-current</code>; nút "Chạy quy trình" tự trỏ về chính nó; slot file mẫu suy từ số đếm ⇒ gộp nguồn sau F5. Còn OQ-7.</li>
+<li>Lượt review chưa đóng ở spec này: OQ-4 (G-5), OQ-5, OQ-6, OQ-7 — chờ B.</li>
+</ul></section>
 </div></body></html>

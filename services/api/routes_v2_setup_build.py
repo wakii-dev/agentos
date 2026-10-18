@@ -275,27 +275,40 @@ async def v2_sample_columns(
     file: UploadFile = File(...),
     input_name: str = Form(""),
     slot_id: str = Form(""),
+    # ``sheet`` PHẢI khai + chuyển tiếp dù route này không tự dùng: hàm bọc gọi
+    # ``sample_columns`` như hàm thường, nên field không truyền giữ mặc định là
+    # chính đối tượng ``Form(...)`` ⇒ ``sheet.strip()`` nổ (500 cho MỌI lần nạp
+    # file mẫu). Luật + test: ``services/tests/test_v2_setup_wrapper_form_forwarding.py``.
+    sheet: str = Form(""),
     p: Principal = Depends(current_principal),
 ) -> dict:
     """Composes ``POST /teams/{sid}/intake/sample-columns`` — detect columns."""
     from ._intake_routes_read import sample_columns
 
     return await sample_columns(
-        session_id, file=file, input_name=input_name, slot_id=slot_id, p=p
+        session_id, file=file, input_name=input_name, slot_id=slot_id, sheet=sheet, p=p
     )
 
 
 @router.post("/teams/{session_id}/intake/infer-join")
 async def v2_infer_join(
     session_id: str,
-    left: UploadFile = File(...),
-    right: UploadFile = File(...),
+    left: UploadFile | None = File(None),
+    right: UploadFile | None = File(None),
+    # Cùng lý do, hậu quả khó thấy hơn: một ``Form("")`` là **truthy** nên
+    # ``if left_source or right_source`` của ``infer_join`` luôn đúng ⇒ 422
+    # MIXED_SAMPLE_MODES cho cả request chỉ gửi file, không traceback nào.
+    left_source: str = Form(""),
+    right_source: str = Form(""),
     p: Principal = Depends(current_principal),
 ) -> dict:
     """Composes ``POST /teams/{sid}/intake/infer-join`` — value-based join discovery."""
     from ._intake_routes_read import infer_join
 
-    return await infer_join(session_id, left=left, right=right, p=p)
+    return await infer_join(
+        session_id, left=left, right=right,
+        left_source=left_source, right_source=right_source, p=p,
+    )
 
 
 # ── B3: dựng team + chạy thử ─────────────────────────────────────────────────

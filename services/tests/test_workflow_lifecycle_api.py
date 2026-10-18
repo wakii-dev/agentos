@@ -21,6 +21,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from services.tests._workflow_owner_support import give_workflow_an_owner
+
 TENANT = "fptshop"
 OWNER_USER = "finance.lead"          # chain fptshop
 STRANGER_USER = "finance.auditor"    # chain fptshop, read-only role
@@ -99,12 +101,21 @@ def api(pg_store):
 
 
 def make_workflow(api, user: str = OWNER_USER, **body) -> str:
-    client, headers, _ = api
+    client, headers, store = api
     payload = {"name": "Đối soát ví", "domain": "finance", "definition": DEFINITION,
                **body}
     resp = client.post("", json=payload, headers=headers(user))
     assert resp.status_code == 200, resp.text
-    return resp.json()["id"]
+    wf_id = resp.json()["id"]
+    # O-7 (docs/specs/v3-teach-byot.html, handoff v3-teach-byot-byot-done.md IR-3):
+    # publishing now REFUSES a process with no owning digital employee. The product
+    # assigns that owner at activation (POST /teach/{sid}/activate, required
+    # worker_id); this surface has no owner verb, so the helper stands in for that
+    # writer — same role set_definition plays for the wizard's definition writer.
+    # The gate itself is pinned below by
+    # TestTransitions::test_publish_refuses_a_workflow_with_no_digital_employee_owner.
+    give_workflow_an_owner(store, wf_id)
+    return wf_id
 
 
 def publish(api, wf_id: str, user: str = OWNER_USER) -> dict:
@@ -369,6 +380,39 @@ class TestVersions:
 
 
 class TestTransitions:
+    def test_publish_refuses_a_workflow_with_no_digital_employee_owner(self, api):
+        """O-7: publishing is when a process becomes real for other people, so it
+        is when "has an owner" stops being optional (spec v3-teach-byot O-7, proof
+        ``workflows.worker_id IS NULL = 0``; gate added by handoff
+        v3-teach-byot-byot-done.md IR-3).
+
+        RED when the gate is removed from ``routes_workflows.publish_workflow`` —
+        which is what keeps ``make_workflow``'s owner assignment honest rather
+        than a way of tiptoeing around a check.
+        """
+        client, headers, store = api
+        # Deliberately NOT make_workflow(): this one must stay owner-less.
+        resp = client.post("", json={"name": "Chưa có chủ", "domain": "finance",
+                                     "definition": DEFINITION}, headers=headers())
+        assert resp.status_code == 200, resp.text
+        wf_id = resp.json()["id"]
+
+        refused = client.post(f"/{wf_id}/publish", headers=headers())
+        assert refused.status_code == 422, refused.text
+        body = refused.json()
+        assert body["code"] == "VALIDATION_ERROR"
+        assert "nhân viên số" in body["detail"], body["detail"]
+
+        with store._conn() as c:
+            row = store._fetchone(
+                c, "SELECT status, worker_id FROM workflows WHERE id=%s", (wf_id,))
+        assert dict(row)["status"] == "draft"      # refusal did not half-publish
+        assert dict(row)["worker_id"] is None
+
+        # …and with an owner the same call goes through.
+        give_workflow_an_owner(store, wf_id)
+        assert client.post(f"/{wf_id}/publish", headers=headers()).status_code == 200
+
     def test_deprecate_requires_a_reason_and_records_it(self, api):
         client, headers, store = api
         wf_id = make_workflow(api)

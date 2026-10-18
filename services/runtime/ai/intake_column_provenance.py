@@ -97,6 +97,7 @@ def skill_input_columns(
     graph: dict[str, Any] | None,
     *,
     known_sample_columns: list[str] | None = None,
+    columns_by_source_skill: dict[str, list[str]] | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     """For each skill, the columns available at its INPUT — from upstream skills in the
     graph + the initial sample header — with provenance (producing skill id/name/op kind).
@@ -110,13 +111,20 @@ def skill_input_columns(
         skill_specs: the session's ``skill_specs`` list.
         graph: the session's ``current_graph`` ({nodes, edges}).
         known_sample_columns: the union of sampled source headers (if available), used
-            as the root known-column set for source skills (no incoming edges).
+            as the root known-column set for source skills (no incoming edges) that have
+            no per-source header of their own.
+        columns_by_source_skill: AD-5 — ``{skill_id: that source's OWN header}`` for the
+            upload skills whose file is known (``sample_source_binding.columns_by_skill``).
+            A source listed here starts from ITS file's columns instead of the union, so a
+            skill reading file A is never told a column of file B is available — the union
+            made the activate/column gate judge every branch against every file.
     """
     if not skill_specs:
         return {}
     g = graph or {}
     nodes: list[dict] = g.get("nodes") or []
     edges: list[dict] = g.get("edges") or []
+    per_source = columns_by_source_skill or {}
 
     # Index specs by skill_id for fast lookup.
     spec_by_id: dict[str, dict] = {
@@ -152,8 +160,15 @@ def skill_input_columns(
         input_items: list[dict[str, Any]] = []
 
         if not upstream_ids:
-            # Source skill (no incoming edges) — starts from sample columns.
-            for item in sample_items:
+            # Source skill (no incoming edges) — starts from ITS OWN file's header when
+            # the file is known (AD-5), else from the sampled union.
+            own = per_source.get(aid)
+            root_items = [
+                {"column": c, "producing_skill_id": "",
+                 "producing_skill_name": "Nguồn", "op_kind": "source"}
+                for c in own if isinstance(c, str) and c.strip()
+            ] if own else sample_items
+            for item in root_items:
                 col = item["column"]
                 if col not in seen:
                     seen.add(col)

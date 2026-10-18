@@ -435,6 +435,22 @@ def test_cancel_running_run_marks_cancelled_and_audits(runs_client):
     assert "run.cancelled" in events
 
 
+def test_cancel_run_parked_awaiting_login_is_allowed(runs_client):
+    """A shift parked waiting for its runner's login must be abandonable.
+
+    ``awaiting_login`` (v3-teach-byot O-5) is NON-TERMINAL on purpose, but the cancel
+    gate listed only ``running``/``awaiting_approval``, so a parked shift answered 409
+    ``CANCEL_INVALID_STATE`` and its only exits were "log in" or wait out the 2h
+    ``LOGIN_WAIT_TIMEOUT`` (found by the O-5 E2E). RED when ``awaiting_login`` is
+    dropped from ``_run_lifecycle_service.assert_run_cancellable``.
+    """
+    client, store = runs_client
+    run_id = _seed_run(store, tenant="fptshop", status="awaiting_login")
+    r = client.post(f"/runs/{run_id}/cancel", headers=_auth(client))
+    assert r.status_code == 200, r.text
+    assert store.get_run(run_id)["status"] == "cancelled"
+
+
 # ── Group 3b: session behaviour (real app + in-memory vault, real PG store) ──
 
 @pytest.fixture
@@ -519,7 +535,14 @@ def test_capture_then_get_reports_captured_status(sessions_client):
     r = client.post(f"/sessions/{sid}/capture", json={"cookies": [{"name": "a", "value": "b"}]},
                     headers=headers)
     assert r.status_code == 200, r.text
-    assert r.json() == {"status": "captured", "session_id": sid}
+    # ``resumed_runs`` is part of the envelope since v3-teach-byot O-5 (handoff
+    # v3-teach-byot-byot-done.md §3, routes_sessions_resume.py): signing in is
+    # ALSO the act that un-parks the caller's own shifts waiting on this portal,
+    # and the list says which ones so the UI can say "2 việc chạy tiếp". Empty
+    # here because nothing was parked. Kept as exact-shape equality on purpose —
+    # this is a characterization test, so a field appearing or disappearing must
+    # be a deliberate edit, not a silent drift.
+    assert r.json() == {"status": "captured", "session_id": sid, "resumed_runs": []}
     got = client.get(f"/sessions/{sid}", headers=headers)
     assert got.status_code == 200, got.text
     body = got.json()
@@ -527,6 +550,50 @@ def test_capture_then_get_reports_captured_status(sessions_client):
     assert body["status"] == "captured"
     for field in ("ttl_remaining", "bound_workers", "bound_workflows", "bound_workflow_count"):
         assert field in body, field
+
+
+def test_capture_resumes_the_login_waits_of_the_caller_not_the_row_owner(
+        sessions_client, monkeypatch):
+    """The post-login resume is keyed on the AUTHENTICATED caller (BYOT O-5).
+
+    ``POST /sessions/{id}/capture`` is gated on ``sessions.manage`` + tenant but NOT
+    on ownership (unlike ``routes_sessions_bindings``, which checks
+    ``meta["actor"] != p.username``), so a colleague can capture onto a session row
+    they do not own. If the resume hook keyed on the ROW's ``actor``, that capture
+    would clear the OWNER's "please log in" waits and restart the owner's parked
+    shifts — which would then read a session carrying the other person's cookies,
+    i.e. exactly the cross-person credential use O-5 exists to prevent.
+
+    RED when ``session_capture`` passes ``meta.get("actor") or p.username`` again:
+    the spy then records the re-owned row's actor instead of the caller.
+    """
+    import services.api.routes_sessions_resume as resume_mod
+
+    client, headers = sessions_client
+    sid = _start_session(client, headers)
+
+    # Re-own the row so the caller (finance.lead) is NOT its actor.
+    from services.api.routes_sessions import _get_vault, _vault_tenant
+    vault = _get_vault()
+    meta = vault._read_meta(sid)
+    vault.put(sid, b"{}", actor="other.person",
+              source_system=meta.get("source_system"),
+              tenant_id=meta.get("tenant_id"))
+    assert vault._read_meta(sid).get("actor") == "other.person"
+
+    seen: list[str] = []
+
+    async def _spy(store, *, tenant_id, actor, source_system, session_key):
+        seen.append(actor)
+        return []
+
+    monkeypatch.setattr(resume_mod, "resume_shifts_awaiting_login", _spy)
+    r = client.post(f"/sessions/{sid}/capture", json={"cookies": []}, headers=headers)
+    assert r.status_code == 200, r.text
+    assert seen == ["finance.lead"], (
+        "the resume hook must be scoped to the authenticated caller, not to "
+        f"sessions.actor (got {seen!r})")
+    assert _vault_tenant is not None  # imported symbol is real (guards a silent rename)
 
 
 def test_list_sessions_row_envelope_fields(sessions_client):

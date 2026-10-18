@@ -24,7 +24,7 @@ tr.blocked{background:color-mix(in srgb,var(--blocked) 7%,transparent)}
 </style></head>
 <body><main>
 <h1>AgentOS v3 — Bảng theo dõi dự án</h1>
-<blockquote><strong>Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.</strong><br>Cập nhật lần cuối: <strong>2026-10-17 13:30</strong> · Nhánh làm việc: <code>feat/v3-golden2-leave-cowork</code> (đã push, chưa MR vào <code>ci</code>)</blockquote>
+<blockquote><strong>Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.</strong><br>Cập nhật lần cuối: <strong>2026-10-18 08:30</strong> · Nhánh làm việc: <code>feat/v3-golden2-leave-cowork</code> (đã push, chưa MR vào <code>ci</code>)</blockquote>
 <h2>Cách dùng (bắt buộc — rules §1 bước 10)</h2>
 <ul><li class="d0">File này là <strong>bảng điều phối</strong>: trạng thái + bằng chứng ngắn + link. Chi tiết vẫn ở nguồn gốc:</li><li class="d1">phạm vi / thiết kế từng việc → <code>docs/specs/v3-digital-workforce.html</code> (§Requirements, §Tasks, §Open Questions)</li><li class="d1">nợ kỹ thuật / bug / issue → <code>docs/techdebt/TECHDEBT.md</code> (ledger, nguồn duy nhất của nợ)</li><li class="d1">log thực thi từng lát → <code>docs/_handoff/&lt;slug&gt;-*.md</code></li><li class="d0"><strong>Cập nhật mỗi khi trạng thái đổi</strong> (xong một task, mở/đóng bug, phát bản, chốt quyết định) — trong <strong>cùng commit</strong> với thay đổi đó. Dòng mới vào <strong>§6 Nhật ký</strong> (mới nhất ở trên).</li><li class="d0">Bản HTML để xem: [<code>tracker.html</code>](tracker.html) — sinh từ file này bằng <code>python3 docs/project/_tools/gen-tracker-html.py</code> (chạy lại trong cùng commit khi sửa .md).</li><li class="d0">Ký hiệu: ✅ xong (code + test + wired + E2E) · 🟡 xong một phần · 🔄 đang làm · ⬜ chưa làm · ⛔ bị chặn (ghi lý do)</li></ul>
 <hr>
@@ -47,8 +47,8 @@ tr.blocked{background:color-mix(in srgb,var(--blocked) 7%,transparent)}
 <tr class="todo"><td>4</td><td>TD-0470 — 2 test intake builder đỏ do hành vi</td><td>⬜</td><td>cần chốt: report <code>json</code> có hỗ trợ không; đếm bước cụt</td></tr>
 <tr class="todo"><td>5</td><td>T-3 FE <code>/workforce</code>, T-4 wizard &quot;Dạy việc&quot;</td><td>⬜</td><td>khối lớn tiếp theo của chặng 1</td></tr>
 </tbody></table></div>
-<h3>Phiên tiếp theo — 2 spec song song, theo outcome end-to-end (chờ duyệt)</h3>
-<ul><li class="d0">[<code>v3-teach-byot</code>](../specs/v3-teach-byot.html): 7 outcome — dạy việc bằng chat (Portal + Cowork), wizard dự phòng, người được giao cho nhân viên số, duyệt theo người, BYOT, danh tính dịch vụ có cấp phép, đổi tên teams→teach.</li><li class="d0">[<code>v3-device-execution</code>](../specs/v3-device-execution.html): 7 outcome — liên kết máy, dạy thao tác trên trình duyệt của mình, bước chạy trên máy (CQT cần OTP), hỏi OTP khi cần, lịch chạy với bước máy, an toàn trên máy, chạy trên máy công ty.</li></ul>
+<h3>Phiên này — 2 spec song song, theo outcome end-to-end (B duyệt 2026-10-17 18:21) · Stage 2 xong, còn chặn cần B</h3>
+<ul><li class="d0">[<code>v3-teach-byot</code>](../specs/v3-teach-byot.html): 7 outcome — dạy việc bằng chat (Portal + Cowork), wizard dự phòng, người được giao cho nhân viên số, duyệt theo người, BYOT, danh tính dịch vụ có cấp phép, đổi tên teams→teach.</li><li class="d0">[<code>v3-device-execution</code>](../specs/v3-device-execution.html): 7 outcome — liên kết máy, dạy thao tác trên trình duyệt của mình, bước chạy trên máy (CQT cần OTP), hỏi OTP khi cần, lịch chạy với bước máy, an toàn trên máy, chạy trên máy công ty.</li><li class="d0">Trạng thái (2026-10-18): teach TB-3/4/5 ✅ · TB-1/2/6 🟡 · device DE-5 ✅ · DE-2/3/4/6 🟡 · DE-1 ⬜. E2E qua ingress: API outcome 25/25 · Golden 2 50/50 · parity 20/20 · device 37/37 + 17/17. Chặn: <strong>G-5</strong> (kích hoạt sau sửa-bằng-lời 1/4) và <strong>DE OQ-3</strong> (tải tệp trên máy thật dừng ở cổng ghi) — xem [<code>v3-teach-byot-device-stage-2-done.md</code>](../_handoff/v3-teach-byot-device-stage-2-done.md).</li></ul>
 <ul><li class="d0">Tạo quy trình = <strong>Dạy việc</strong> (T-4): chọn/tạo nhân viên số trước → dạy quy trình → kích hoạt <strong>bắt buộc gán chủ</strong>; route <code>/teams/new</code> → <code>/workflows/new</code>.</li><li class="d0"><strong>Phân quyền người ↔ nhân viên số</strong>: <code>worker_members</code> (quản lý · người dùng · người duyệt) + giao theo bộ phận; kiểm lúc chạy (<code>POST /runs</code>, chat Cowork), lọc danh sách quy trình / nhãn ý định.</li><li class="d0"><strong>BYOT</strong> (Bring Your Own Token): mọi kỹ năng gọi hệ thống công ty chạy bằng <strong>token / phiên của chính người giao việc</strong>, quyền không vượt quyền sẵn có của họ trong hệ thống đó.</li></ul>
 <h2>3. Task theo chặng (nguồn: spec §Tasks)</h2>
 <h3>Chặng 0 — Nền (tên sạch · schema · hợp đồng)</h3>
@@ -140,9 +140,16 @@ tr.blocked{background:color-mix(in srgb,var(--blocked) 7%,transparent)}
 <tr class=""><td>OQ-44</td><td>Ai sở hữu route Kong <code>/agentos/*</code></td><td>T-52</td></tr>
 <tr class=""><td>OQ-45</td><td>Chính sách version header <code>AgentOS-Version</code></td><td>T-48</td></tr>
 <tr class=""><td>OQ-46</td><td>Khi đối tác tăng: portal/replay/auto-…</td><td>T-50</td></tr>
+<tr class=""><td>teach OQ-4 (G-5)</td><td>Ground bước kiểm tra tất định (ghép cột khác tên + ngưỡng có cấu trúc) và/hoặc đưa <code>contract_validate</code> vào vòng chat</td><td>O-1 kích hoạt</td></tr>
+<tr class=""><td>teach OQ-5</td><td><code>/workflows</code> có động từ gán chủ (hiện publish qua đường này luôn 422)</td><td>tạo quy trình ngoài Dạy việc</td></tr>
+<tr class=""><td>teach OQ-6</td><td>Gác chủ phiên cho <code>POST /sessions/{id}/capture</code> (có sẵn trên HEAD)</td><td>an toàn phiên</td></tr>
+<tr class=""><td>teach OQ-7</td><td>Wizard &quot;vào bằng file&quot; · <code>uploaded_samples</code> trên GET setup · đổi API sang <code>/teach/*</code></td><td>O-7 mở rộng</td></tr>
+<tr class=""><td>device OQ-3</td><td>Job tải tệp: nối vòng xin duyệt ghi, hay move vào thư mục đã cấp = ghi được phép</td><td>DE O-3 trên máy thật</td></tr>
+<tr class=""><td>device OQ-4/5</td><td>presence fail-closed · replica gateway trên kind · ack trước khi chạy job</td><td>DE vận hành</td></tr>
 </tbody></table></div>
 <h2>6. Nhật ký (mới nhất ở trên)</h2>
 <div class="tw"><table><thead><tr><th>Ngày</th><th>Việc</th><th>Commit / bằng chứng</th></tr></thead><tbody>
+<tr class=""><td>2026-10-18</td><td>Stage 2 <code>v3-teach-byot</code> + <code>v3-device-execution</code>: fix-teach (AD-5/6/7 + 7 lỗi generic), 20 đỏ do nhánh đóng, review 5 vùng (~25 bản vá), <code>awaiting_login</code> qua hợp đồng; E2E hồi quy xanh; chặn G-5 + DE OQ-3 chờ B</td><td>xem commit này</td></tr>
 <tr class=""><td>2026-10-17</td><td>2 spec <code>v3-teach-byot</code> + <code>v3-device-execution</code> (theo outcome, song song) — chờ duyệt</td><td>xem commit này</td></tr>
 <tr class=""><td>2026-10-17</td><td>B chốt: Dạy việc + phân quyền người↔nhân viên số + BYOT cho phiên tiếp</td><td><code>467d481</code></td></tr>
 <tr class=""><td>2026-10-17</td><td>Full backend test so baseline: 0 đỏ mới, 8 đỏ cũ hết</td><td><code>86af6b5</code></td></tr>

@@ -5,7 +5,7 @@ type Intent = { to: string; title: string; action: string; icon: LucideIcon; acc
 type Guide = Intent & { description: string; steps: string[] };
 
 const INTENTS: Intent[] = [
-  { to: "/teams", title: "Tự động hóa một việc lặp lại", action: "Tạo quy trình", icon: PlusCircle, accent: "bg-tab-teams-bg text-tab-teams" },
+  { to: "/workflows/new", title: "Tự động hóa một việc lặp lại", action: "Dạy việc", icon: PlusCircle, accent: "bg-tab-teams-bg text-tab-teams" },
   { to: "/workflows", title: "Chạy một việc đã thiết lập", action: "Chọn quy trình", icon: PlayCircle, accent: "bg-tab-workflows-bg text-tab-workflows" },
   { to: "/sessions", title: "Kết nối với portal bên ngoài", action: "Thiết lập đăng nhập", icon: KeyRound, accent: "bg-tab-sessions-bg text-tab-sessions" },
   { to: "/runs", title: "Kiểm tra kết quả hoặc lỗi", action: "Xem ca làm", icon: History, accent: "bg-tab-runs-bg text-tab-runs" },
@@ -34,7 +34,7 @@ export function OverviewPage() {
           <h1 className="mt-4 max-w-xl text-3xl font-semibold leading-tight tracking-[-0.035em] text-on-ai sm:text-4xl">Việc bạn làm mỗi ngày,<br /><span className="text-on-ai">để AI làm cùng.</span></h1>
           <p className="mt-3 max-w-lg text-base leading-7 text-on-ai/75">Cho hệ thống xem một việc mẫu. Bạn kiểm tra kết quả trước, rồi mới quyết định chạy tự động.</p>
           <div className="mt-5 flex flex-wrap gap-3">
-            <PrimaryLink to="/teams">Tạo quy trình</PrimaryLink>
+            <PrimaryLink to="/workflows/new">Dạy việc</PrimaryLink>
             <Link to="/workflows" className="rounded-xl border border-on-ai/25 bg-on-ai/10 px-4 py-2.5 text-sm font-semibold text-on-ai backdrop-blur transition hover:-translate-y-0.5 hover:bg-on-ai/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-on-ai">Chạy quy trình có sẵn</Link>
           </div>
         </div>

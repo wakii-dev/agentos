@@ -120,10 +120,13 @@ class TestWorkerBinding:
         vault.put("b1", b"data", actor="userA", tenant_id="t1")
         vault.bind_worker("b1", "worker_x", bound_by="userA")
         assert vault.bound_workers("b1") == ["worker_x"]
-        # service principal for worker_x can read even though it's not the owner
+        # service principal for worker_x can read even though it's not the owner —
+        # but only ON BEHALF OF the owner (BYOT O-5): the binding authorises the
+        # worker, the run still has to say who it acts for.
         assert vault.get("b1", actor="agentos-runtime", roles=["platform.admin"],
                          task_id="t", tenant_id="t1",
-                         caller_kind="service", caller_worker_id="worker_x") == b"data"
+                         caller_kind="service", caller_worker_id="worker_x",
+                         on_behalf_of="userA") == b"data"
 
     def test_service_wrong_worker_denied(self, vault):
         vault.put("b2", b"data", actor="userA", tenant_id="t1")
@@ -155,7 +158,8 @@ class TestWorkerBinding:
         vault.bind_worker("b5", "worker_x", bound_by="userA")
         with pytest.raises(PermissionError, match="tenant scope"):
             vault.get("b5", actor="agentos-runtime", roles=["platform.admin"],
-                      task_id="t", caller_kind="service", caller_worker_id="worker_x")
+                      task_id="t", caller_kind="service", caller_worker_id="worker_x",
+                      on_behalf_of="userA")
 
     def test_service_cross_tenant_denied(self, vault):
         """A service token scoped to tenant t2 cannot read a t1 session even when
@@ -165,4 +169,6 @@ class TestWorkerBinding:
         with pytest.raises(PermissionError, match="tenant mismatch"):
             vault.get("b6", actor="agentos-runtime", roles=["platform.admin"],
                       task_id="t", tenant_id="t2",
-                      caller_kind="service", caller_worker_id="automation_cqt_browser")
+                      caller_kind="service",
+                      caller_worker_id="automation_cqt_browser",
+                      on_behalf_of="userA")

@@ -101,9 +101,25 @@ class SkillStatus(StrEnum):
 
 
 class RunStatus(StrEnum):
+    """
+    `runs.status` verbatim — the same values the `chk_runs_status` CHECK
+    admits (`services/runtime/migrations/_status_vocab.py`).
+
+    Two of them are PARKED, not finished: the shift stopped and waits for a
+    person, then continues on its own. `awaiting_approval` waits for a
+    manager; `awaiting_login` waits for the person the shift acts for to
+    sign in to the system it needs (v3-teach-byot O-5, BYOT). A client that
+    treats a parked status as terminal reports a shift as over while it is
+    still waiting, and one that treats it as running holds a progress
+    spinner against a shift nothing will move. Terminal: `degraded`,
+    `succeeded`, `failed`, `cancelled`.
+
+    """
+
     pending = 'pending'
     running = 'running'
     awaiting_approval = 'awaiting_approval'
+    awaiting_login = 'awaiting_login'
     degraded = 'degraded'
     succeeded = 'succeeded'
     failed = 'failed'
@@ -153,7 +169,7 @@ class DeviceCapability(RootModel[str]):
     A capability the user approved on their own machine — for example
     `replay_web`, `file.read`, `desktop_action`, `screen`. The approved
     vocabulary is owned by the edge capability registry
-    (services/runtime/edge/capabilities.py) and is deliberately NOT frozen
+    (services/runtime/devices/capabilities.py) and is deliberately NOT frozen
     as an enum here: it is a different vocabulary from the edge job `kind`
     enum in contracts/schemas/edge-job.schema.json, and pinning it is the
     job of the task that creates that registry.
@@ -540,6 +556,16 @@ class Device(BaseModel):
     device_id: DeviceId
     display_name: str
     user_sub: str
+    online: bool
+    """
+    Derived server-side from the heartbeat: `last_seen_at` newer than
+    `PRESENCE_TTL_SECONDS` (60 s) ago, computed in SQL by
+    `services/runtime/devices/registry.py::_READ_COLUMNS`. A machine
+    cannot assert it — there is no input for this field — and it is
+    always present, so the Portal reads one boolean instead of
+    re-deriving a TTL from `last_seen_at`.
+
+    """
     os_info: DeviceOsInfo | None = None
     capabilities: list[DeviceCapability]
     """
@@ -639,6 +665,215 @@ class DevicePage(PageMeta):
     Cursor for the next page; null when the page is the last one.
     """
     has_more: bool
+
+
+class Mode(StrEnum):
+    read = 'read'
+    read_write = 'read_write'
+
+
+class DeviceGrant(BaseModel):
+    """
+    One folder a machine may touch, in the vocabulary of
+    `contracts/schemas/policy-pack.schema.json`. `id` is absent from the
+    request on purpose — it is derived server-side from `root` + `mode`, so
+    the same folder always yields the same grant and a client cannot pin two
+    different roots to one id.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    root: Annotated[str, Field(max_length=1024, min_length=1)]
+    """
+    Absolute path on the user's machine. Rejected with `400` if it is
+    relative or contains a `..` segment. The server never browses the
+    disk; the real path resolution (canonicalize, symlinks, firmlinks,
+    Windows reparse points) happens on the machine.
+
+    """
+    mode: Mode | None = 'read'
+    patterns: Annotated[list[str] | None, Field(max_length=20)] = None
+    """
+    At most 20 — the bound `routes_device_grants.py::MAX_PATTERNS`
+    enforces. Published rather than left larger than the server's: a
+    client sending a contract-valid 32 would be refused with a `422`
+    nobody could predict from the contract.
+
+    """
+    max_bytes: Annotated[int | None, Field(ge=1)] = None
+
+
+class DeviceGrantsReplace(BaseModel):
+    """
+    The complete set of folders the machine should hold after the call.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    grants: Annotated[list[DeviceGrant], Field(max_length=20)]
+    """
+    At most 20 — the bound `routes_device_grants.py::MAX_GRANTS`
+    enforces. A person works out of a handful of folders, and the pack
+    travels on every handshake.
+
+    """
+    reason: Annotated[str | None, Field(max_length=512)] = None
+
+
+class Grant(DeviceGrant):
+    id: str
+    mode: Mode
+
+
+class DeviceGrantsAck(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    device_id: DeviceId
+    policy_version: int
+    """
+    Version of the freshly signed pack. Monotonic per scope.
+    """
+    grants: list[Grant]
+    """
+    The grants now in the pack, each with its derived `id`.
+    """
+    applies_on_reconnect: bool
+    """
+    Always `true`, and said out loud rather than implied: the pack
+    travels to the machine in the `hello` frame, so a machine attached
+    at this moment keeps enforcing the pack it already holds until it
+    reconnects.
+
+    """
+
+
+class DeviceRecordingCreate(BaseModel):
+    """
+    Steps captured on the machine, plus who owns them. Exactly one owner
+    must be named, because `skill_recordings` says so
+    (`chk_skill_recordings_owner`): either a published `skill_id`, or the
+    provisional pair `source_key` + `team_session_id` for a recording taught
+    before its skill exists. Naming both, or neither, is a `400`.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    steps: Annotated[list[dict[str, Any]], Field(max_length=1000, min_length=1)]
+    """
+    Recorded steps, validated against the same schema the server's own
+    recorder uses. A step the replay engine could not read is a `422`,
+    never a repaired step.
+
+    """
+    skill_id: Annotated[str | None, Field(max_length=128, min_length=1)] = None
+    source_key: Annotated[str | None, Field(max_length=128, min_length=1)] = None
+    team_session_id: Annotated[str | None, Field(max_length=128, min_length=1)] = None
+    name: Annotated[str | None, Field(max_length=200)] = None
+    target_url: Annotated[str | None, Field(max_length=2048)] = None
+
+
+class Status(StrEnum):
+    """
+    Always `draft`; promotion belongs to the lifecycle module.
+    """
+
+    draft = 'draft'
+
+
+class DeviceRecordingAck(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    recording_id: str
+    skill_id: str | None = None
+    source_key: str | None = None
+    team_session_id: str | None = None
+    version: Annotated[int, Field(ge=1)]
+    status: Status
+    """
+    Always `draft`; promotion belongs to the lifecycle module.
+    """
+    step_count: Annotated[int, Field(ge=1)]
+    session_phase_end: int
+    """
+    Sequence number of the last sign-in step, derived from the
+    `__login_phase_end` marker the recorder inserted, so replay skips
+    exactly the sign-in the person performed by hand and nothing else.
+
+    """
+
+
+class EdgeJobView(BaseModel):
+    """
+    The HTTP projection of one `edge_jobs` row, produced by the single
+    whitelist `services/runtime/devices/jobs.py::to_wire`. A deliberate
+    subset of `contracts/schemas/edge-job.schema.json`, which owns the shape
+    on the device channel: `lease_pod` and `tenant_id` are server
+    bookkeeping and never travel.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    job_id: str
+    run_id: str
+    step_id: str
+    device_id: str | None = None
+    user_scope: str | None = None
+    kind: str
+    payload: dict[str, Any] | None = None
+    status: str
+    seq_last: int | None = None
+    result_ref: dict[str, Any] | None = None
+    error: str | None = None
+    degrade_reason: str | None = None
+    timeout_at: AwareDatetime | None = None
+    created_at: AwareDatetime | None = None
+    started_at: AwareDatetime | None = None
+    finished_at: AwareDatetime | None = None
+
+
+class Item(BaseModel):
+    """
+    The columns the waiting list selects — a narrower projection than
+    `EdgeJobView` (no `payload`, no `result_ref`): enough to say what
+    is parked and why, nothing that would ship a portal URL or an
+    artifact pointer into a notification list.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    job_id: str
+    run_id: str
+    step_id: str
+    kind: str
+    status: str
+    degrade_reason: str | None = None
+    device_id: str | None = None
+    timeout_at: AwareDatetime | None = None
+    created_at: AwareDatetime | None = None
+
+
+class DeviceWaitingJobs(BaseModel):
+    """
+    Not a `*Page`: this list is capped at 50 and has no cursor, because it is
+    a personal to-do list rather than a browsable collection.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    items: list[Item]
 
 
 class EvidenceRef(BaseModel):
@@ -930,7 +1165,7 @@ class WorkflowUpdate(BaseModel):
     definition: dict[str, Any] | None = None
 
 
-class Status(StrEnum):
+class Status1(StrEnum):
     published = 'published'
 
 
@@ -939,7 +1174,7 @@ class WorkflowPublished(BaseModel):
         extra='forbid',
     )
     id: str
-    status: Status
+    status: Status1
     version_id: str
     """
     The immutable version this publish created (vN+1, never reused).
@@ -1000,7 +1235,7 @@ class WorkflowVersionRestored(BaseModel):
         extra='forbid',
     )
     workflow_id: str
-    status: Status
+    status: Status1
     restored_from: WorkflowVersionRef
     version_id: str
     """
@@ -1021,7 +1256,7 @@ class WorkflowDeprecate(BaseModel):
     """
 
 
-class Status2(StrEnum):
+class Status3(StrEnum):
     deprecated = 'deprecated'
 
 
@@ -1030,7 +1265,7 @@ class WorkflowDeprecated(BaseModel):
         extra='forbid',
     )
     workflow_id: str
-    status: Status2
+    status: Status3
     replaced_by: str | None
     grace_until: AwareDatetime | None
     """
@@ -1049,7 +1284,7 @@ class WorkflowArchive(BaseModel):
     """
 
 
-class Status3(StrEnum):
+class Status4(StrEnum):
     archived = 'archived'
 
 
@@ -1058,7 +1293,7 @@ class WorkflowArchived(BaseModel):
         extra='forbid',
     )
     workflow_id: str
-    status: Status3
+    status: Status4
     already_archived: bool
     """
     True when the call was a no-op — archiving is idempotent.

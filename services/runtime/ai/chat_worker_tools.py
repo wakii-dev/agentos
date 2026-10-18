@@ -332,7 +332,14 @@ def _exec_build_team(
     # build) bumps it and fails this build loud instead of clobbering that edit (R-7/R-8).
     expected_version = int(sess.get("draft_version") or 0)
 
-    result = propose_team(analysis, tenant_id=tenant_id, session_id=session_id, locale="vi")
+    # AD-5: compose AGAINST the files the user actually uploaded — the binder pairs each
+    # source with its own file, so the reconcile key and the per-skill columns come from a
+    # real header instead of prose (``MISSING_SAMPLE_FOR_SOURCE`` / ``left missing key
+    # columns`` both trace back to composing blind).
+    from .sample_source_binding import read_uploaded_samples
+
+    result = propose_team(analysis, tenant_id=tenant_id, session_id=session_id, locale="vi",
+                          samples=read_uploaded_samples(sess))
     if not result.get("ok"):
         return ({"error": result.get("error", "COMPOSE_FAILED"),
                  "message_vi": "Không dựng được đội từ phân tích hiện tại."}, True)

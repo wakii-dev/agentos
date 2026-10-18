@@ -748,6 +748,7 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
     """
     from pathlib import Path
     from .store import Store
+    from services.runtime.schedule_identity import apply_schedule_identity
 
     store = Store()
     # Tenant inheritance: a scheduled run belongs to the workflow's tenant. Resolve
@@ -760,8 +761,7 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
             c, "SELECT tenant_id, definition_json, created_by, owner_role "
                "FROM workflows WHERE id=%s", (workflow_def_id,)
         )
-    # D1b+D2 (harness-hardening): the workflow is GONE (deleted / never persisted) —
-    # an ORPHAN schedule fired this. Falling through to store.create_run below would
+    # D1b+D2: the workflow is GONE (deleted / never persisted) — an ORPHAN schedule fired this. Falling through to store.create_run below would
     # FK-violate runs_workflow_id_fkey and, under the default retry policy, storm the
     # worker forever (the live cluster saw attempt 3439). Instead: (1) REAP the orphan
     # schedule so it never fires again (self-heal), then (2) fail ONCE with a
@@ -774,8 +774,8 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
             type="WorkflowNotFound",
             non_retryable=True,
         )
+    rd = dict(row)
     if row is not None:
-        rd = dict(row)
         t = rd.get("tenant_id")
         tenant_id = t if isinstance(t, str) and t else ""
         # The definition drives WHICH fetch workers the run needs, so a tenant-level
@@ -804,11 +804,11 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
                 type="DatasetRawReadForbidden", non_retryable=True,
             )
 
-    # Seed the run inputs from the schedule's stored default_inputs and stamp the
-    # server-authoritative chain (= the resolved tenant) so create_run records
-    # runs.tenant_id from it — mirroring the manual path's inputs["chain"] = tenant.
+    # Seed run inputs from default_inputs + stamp the server-authoritative chain (as the
+    # manual path does) and the schedule creator's identity (O-3 gate + O-5 BYOT).
     run_inputs: dict[str, Any] = dict(default_inputs or {})
     run_inputs["chain"] = tenant_id
+    apply_schedule_identity(store, workflow_def_id, rd, run_inputs)
 
     # relative-date-inputs (RD-2): a scheduled firing resolves any relative-date
     # descriptor in default_inputs — e.g.
@@ -2243,18 +2243,18 @@ class RunWorkflow:
             # parallel batch drains, reusing today's branches verbatim (incl.
             # _await_terminal + set_run_status).
             if workflow.patched("intra-run-parallel-frontier-v1"):
-                ctl = await self._run_frontier(
-                    steps,
-                    vars_,
-                    outputs,
-                    run_id=run_id,
-                    inputs=inputs,
-                    guard=_guard,
-                    fail_loud_refs=_fail_loud_refs,
-                    route_fetch=_route_fetch,
-                    fetch_task_queue=_fetch_task_queue,
-                    parallel_enabled=_parallel_frontier_enabled,
-                )
+                # O-5 (v3-teach-byot): một bước không đọc được phiên của CHÍNH người
+                # chạy thì ca làm đỗ lại ở `awaiting_login` (có thông báo trong hộp
+                # việc) và chờ người đó đăng nhập, rồi vào lại frontier với CHỈ các
+                # bước chưa xong — chạy tiếp TỪ ĐÚNG BƯỚC ĐÓ. Logic ở `session_resume`
+                # (module này đang đúng ceiling). Ca làm không đỗ thì phát ra đúng
+                # cùng command theo cùng thứ tự ⇒ replay an toàn, không cần patch gate.
+                from .session_resume import frontier_with_login_waits
+                ctl = await frontier_with_login_waits(
+                    self, steps, vars_, outputs, run_id=run_id, inputs=inputs,
+                    guard=_guard, fail_loud_refs=_fail_loud_refs,
+                    route_fetch=_route_fetch, fetch_task_queue=_fetch_task_queue,
+                    parallel_enabled=_parallel_frontier_enabled)
                 if ctl == "return":
                     return outputs
                 # ``break`` from a rejected approval falls through to the terminal

@@ -76,6 +76,10 @@ _ALLOWLIST_SUBSTRINGS = (
     # store credentials). A one-off migration job's secrets must not be added to the
     # serving platform's Settings surface. Mirrors services/tests/test_sot_guard.py.
     "/services/runtime/etl_v2/config.py",
+    # Device layer (v3-device-execution) config home: owns the Edge signing key / kid /
+    # gateway URL reads, fail-loud with no default (rules §6.3). Already a config file
+    # for ``scripts/lint-guardrails.sh`` (``*config.py``) — same class of slip as above.
+    "/services/runtime/devices/config.py",
     # Intent golden eval CLIs (T-15) — endpoint/model/api-key/test-DSN read once in
     # main() so a run can target an arbitrary endpoint. Same class as kb_release_check.
     "/services/runtime/ai/eval/intent_golden_generate.py",

@@ -399,6 +399,10 @@ pub struct Tokens {
     pub refresh: Option<Secret>,
     pub expires_in: Option<u64>,
     pub username: Option<String>,
+    /// Keycloak `sub`. Needed because the device-enrolment proof is a signature
+    /// over `pairing_token || sub` (`DeviceEnrollRequest.proof`), so the host
+    /// must know which subject it is enrolling for.
+    pub subject: Option<String>,
 }
 
 /// Exchanges the authorization code for tokens (public client: no secret).
@@ -488,28 +492,29 @@ async fn post_token(
         .await
         .map_err(|_| AuthError::Token("decode".into()))?;
     Ok(Tokens {
-        username: unverified_preferred_username(&payload.access_token),
+        username: unverified_claim(&payload.access_token, "preferred_username"),
+        subject: unverified_claim(&payload.access_token, "sub"),
         access: Secret::new(payload.access_token),
         refresh: payload.refresh_token.map(Secret::new),
         expires_in: payload.expires_in,
     })
 }
 
-/// Reads `preferred_username` out of a JWT **without verifying the signature**.
+/// Reads a string claim out of a JWT **without verifying the signature**.
 ///
-/// SAFETY: display only. The token was just obtained from the configured token
-/// endpoint over TLS, and every authorization decision is made by the core,
-/// which verifies the signature via JWKS. Do not copy this for any check.
-fn unverified_preferred_username(access_token: &str) -> Option<String> {
+/// SAFETY: display and self-identification only. The token was just obtained
+/// from the configured token endpoint over TLS, and every authorization
+/// decision is made by the core, which verifies the signature via JWKS. The
+/// device-enrolment proof reads `sub` through here: getting it wrong makes the
+/// server reject the proof, it does not let anything through. Do not copy this
+/// for any check.
+fn unverified_claim(access_token: &str, claim: &str) -> Option<String> {
     let payload_segment = access_token.split('.').nth(1)?;
     let decoded = base64::engine::general_purpose::URL_SAFE_NO_PAD
         .decode(payload_segment)
         .ok()?;
     let claims: serde_json::Value = serde_json::from_slice(&decoded).ok()?;
-    claims
-        .get("preferred_username")?
-        .as_str()
-        .map(|s| s.to_string())
+    claims.get(claim)?.as_str().map(|s| s.to_string())
 }
 
 /// Builds the HTTP client used against the realm, reusing the host's single
@@ -760,14 +765,21 @@ mod tests {
     #[test]
     fn username_is_read_from_the_token_payload_for_display_only() {
         // header.payload.signature with payload {"preferred_username":"finance.lead"}
-        let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .encode(br#"{"preferred_username":"finance.lead"}"#);
+        let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(
+            br#"{"preferred_username":"finance.lead","sub":"f1d2c3b4-a596-4c7d-8e9f-0a1b2c3d4e5f"}"#,
+        );
         let token = format!("eyJhbGciOiJSUzI1NiJ9.{payload}.sig");
         assert_eq!(
-            unverified_preferred_username(&token).as_deref(),
+            unverified_claim(&token, "preferred_username").as_deref(),
             Some("finance.lead")
         );
-        assert_eq!(unverified_preferred_username("not-a-jwt"), None);
-        assert_eq!(unverified_preferred_username("a.!!!.c"), None);
+        // The subject is read the same way, for the enrolment proof.
+        assert_eq!(
+            unverified_claim(&token, "sub").as_deref(),
+            Some("f1d2c3b4-a596-4c7d-8e9f-0a1b2c3d4e5f")
+        );
+        assert_eq!(unverified_claim(&token, "missing_claim"), None);
+        assert_eq!(unverified_claim("not-a-jwt", "sub"), None);
+        assert_eq!(unverified_claim("a.!!!.c", "sub"), None);
     }
 }

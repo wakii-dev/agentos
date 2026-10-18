@@ -171,10 +171,47 @@ def test_audit_can_be_switched_off_for_a_measurement_run(intent_db):
 
 # ── S6 dispatch: one executor ────────────────────────────────────────────────
 
+class _FakeCursor:
+    """Serves the ONE read ``start_run``'s authorisation gate makes (spec
+    v3-teach-byot O-3, ``workers/membership.may_run``).
+
+    These tests pin EXECUTOR wiring — "exactly one run, started once, with the plan
+    hash and the tenant inside the inputs" — not authorisation, so the row served is
+    the LEGACY shape: a workflow with no owning digital worker, which ``may_run``
+    allows on ``runs.trigger`` alone (``via='legacy_no_worker'``). The assignment
+    rule itself is covered on real PostgreSQL in ``test_tb_perm_intent_door.py``.
+    """
+
+    def __init__(self, row: dict):
+        self._row = row
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        return False
+
+    def execute(self, sql, params=None):
+        self.last = (sql, params)
+
+    def fetchall(self):
+        return [self._row]
+
+    def fetchone(self):
+        return self._row
+
+
 class FakeStore:
-    def __init__(self):
+    def __init__(self, workflow_row: dict | None = None):
         self.created: list[dict] = []
         self.statuses: list[tuple] = []
+        self.workflow_row = workflow_row or {
+            "id": "wf_a", "tenant_id": "fptshop", "worker_id": None,
+            "visibility": "personal"}
+
+    def cursor(self):
+        """Read access for the authorisation gate (see :class:`_FakeCursor`)."""
+        return _FakeCursor(self.workflow_row)
 
     def create_run(self, **kwargs):
         self.created.append(kwargs)

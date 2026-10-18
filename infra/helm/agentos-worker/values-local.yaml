@@ -50,6 +50,20 @@ env:
   # does not exist here.
   AGENTOS_SSE_BUS_MODE: "auto"
   AGENTOS_REDIS_PUBSUB_URL: "redis://redis.agentos-infra.svc.cluster.local:6379/0"
+  # ── Presigned object-store host: the kind ingress, WITH its hostPort ───────
+  # Byte-identical to infra/helm/agentos-api/values-local.yaml on purpose, and
+  # this is the copy that actually matters for a machine step: the WORKER mints
+  # the presigned PUT a device uploads to (`activities/edge_dispatch.py`), so an
+  # api that is configured correctly while the worker is not produces exactly
+  # the bug the E2E found — every machine handed an upload URL for the other
+  # cluster. Read the longer note in the api overlay for why `:8080` is part of
+  # the signature and not decoration.
+  AGENTOS_S3_EXTERNAL_URL: "http://s3.agentos.test:8080"
+  # ── Device channel URL: the kind ingress, WITH its hostPort ────────────────
+  # Byte-identical to infra/helm/agentos-api/values-local.yaml: both services
+  # read AGENTOS_EDGE_GATEWAY_URL, so a difference between them would make the
+  # address a machine dials depend on which pod answered its enrolment.
+  AGENTOS_EDGE_GATEWAY_URL: "wss://agentos.test:8443/edge/connect"
   # Explicit locally (code default is the same 300s) so `kubectl exec -- env`
   # shows the drain budget when diagnosing a killed ingest.
   AGENTOS_WORKER_GRACEFUL_SHUTDOWN_S: "300"

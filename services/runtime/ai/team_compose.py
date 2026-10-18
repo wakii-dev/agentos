@@ -74,6 +74,7 @@ def _build_op_chain(
     analysis: dict[str, Any],
     chain: CanonicalOpChain,
     source_outputs: list[tuple[str, str]],
+    headers_by_ref: dict[str, list[str]] | None = None,
 ) -> tuple[list[dict], list[dict], list[dict], str | None, str | None]:
     """Build the op-derived transform skills from the canonical op-chain (op→skill + wiring).
 
@@ -93,6 +94,9 @@ def _build_op_chain(
     """
     mission_blob = str(analysis.get("summary") or "")
     business_rules = analysis.get("business_rules") or []
+    # AD-5: the REAL header of each source output (empty when nothing was sampled), in
+    # source order — so a reconcile joins on a column the files actually have.
+    headers = headers_by_ref or {}
     src_refs = [ref for ref, _ in source_outputs]
     src_nodes = [nid for _, nid in source_outputs]
 
@@ -110,7 +114,10 @@ def _build_op_chain(
         op: dict[str, Any] = {
             "id": f"op_{kind}_{idx}",
             "kind": kind,
-            "params": synthesize_op_params(kind, mission=mission_blob, business_rules=business_rules),
+            "params": synthesize_op_params(
+                kind, mission=mission_blob, business_rules=business_rules,
+                source_headers=[headers.get(ref, []) for ref in src_refs],
+            ),
         }
         # BR trace from the SAME sketch work_chain read the description from (kept coupled).
         op_brs = [str(b) for b in (detailed_op_for_kind(analysis, kind).get("source_br") or []) if b]
@@ -180,7 +187,9 @@ def _deliverables(analysis: dict[str, Any], *, extraction: bool = False) -> list
     """Map declared output sources to report deliverables without format coercion."""
     outs = [
         {"name": str(ds.get("name") or "Báo cáo"),
-         "format": str(ds.get("format") or "xlsx"),
+         # No default here: ``build_report_skill_for`` picks the default FOR THE CHANNEL
+         # (an inline deliverable defaulted to xlsx is an op the report runtime rejects).
+         **({"format": str(ds["format"])} if ds.get("format") else {}),
          "description": str(ds.get("description") or ""),
          **({"channel": ds["channel"]} if ds.get("channel") else {}),
          **({"filename": ds["filename"]} if ds.get("filename") else {}),
@@ -259,8 +268,39 @@ def _gate_cards(
     return cards, nodes, edges
 
 
+def _headers_by_output_ref(
+    source_specs: list[dict[str, Any]], samples: list[Any] | None,
+) -> dict[str, list[str]]:
+    """``{source output ref: that source's real header}`` via the ONE file↔source binder.
+
+    AD-5: the uploaded files are keyed by the Portal's slot id, the sources by their
+    business name — ``sample_source_binding.bind_upload_inputs`` is the single place that
+    pairs them (by evidence, never by position). A source with no bound file simply has
+    no entry, and param synthesis falls back to its prose hints for that branch."""
+    if not samples:
+        return {}
+    from .sample_source_binding import bind_upload_inputs
+
+    bound = bind_upload_inputs(source_specs, samples)
+    if not bound:
+        return {}
+    out: dict[str, list[str]] = {}
+    for spec in source_specs:
+        outputs = spec.get("outputs") or []
+        if not outputs or not isinstance(outputs[0], dict):
+            continue
+        ref = str(outputs[0].get("name") or "")
+        for decl in spec.get("inputs") or []:
+            sample = bound.get(str((decl or {}).get("name") or "")) if isinstance(decl, dict) else None
+            if ref and sample is not None:
+                out[ref] = list(sample.columns)
+                break
+    return out
+
+
 def compose_team_from_analysis(
     analysis: dict[str, Any], *, tenant_id: str = "", name: str = "", locale: str = "vi",
+    samples: list[Any] | None = None,
 ) -> dict[str, Any]:
     """Compose an op-derived, role-named, RUNNABLE team from a job ``analysis``.
 
@@ -311,7 +351,7 @@ def compose_team_from_analysis(
     #    ``chain.ops`` → ``op_to_skill``. ──
     chain = analysis_to_chain(analysis, n_sources=len(source_outputs))
     chain_specs, chain_nodes, chain_edges, terminal_output, terminal_node = _build_op_chain(
-        analysis, chain, source_outputs
+        analysis, chain, source_outputs, _headers_by_output_ref(source_specs, samples)
     )
 
     report_specs: list[dict] = []

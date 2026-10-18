@@ -23,13 +23,24 @@ logger = logging.getLogger("agentos.api.routes_runs")
 # ── Cancel ───────────────────────────────────────────────────────────────────
 
 def assert_run_cancellable(run: dict, run_id: str) -> None:
-    if run["status"] not in ("running", "awaiting_approval"):
+    # The cancellable set is "every NON-TERMINAL status a human might want to stop".
+    # ``awaiting_login`` (v3-teach-byot O-5) is non-terminal BY DESIGN — the shift is
+    # parked until the person it runs for logs in — so leaving it out meant a parked
+    # shift could not be abandoned at all: the only exits were logging in or waiting out
+    # the 2h ``LOGIN_WAIT_TIMEOUT`` (found by the O-5 E2E, HTTP 409 CANCEL_INVALID_STATE
+    # on a freshly parked run). The constant is imported from the module that OWNS the
+    # status rather than retyped, so this gate cannot drift from the vocabulary again.
+    from services.runtime.session_resume import AWAITING_LOGIN_STATUS
+
+    if run["status"] not in ("running", "awaiting_approval", AWAITING_LOGIN_STATUS):
         raise workflow_problem(
             "CANCEL_INVALID_STATE",
             detail=f"Không thể hủy lượt chạy đang ở trạng thái '{run['status']}'.",
             detail_en=f"Cannot cancel a run in status '{run['status']}'.",
-            resolution="Chỉ có thể hủy lượt chạy đang chạy (running) hoặc đang chờ phê duyệt.",
-            resolution_en="Only runs in 'running' or 'awaiting_approval' status can be cancelled.",
+            resolution="Chỉ có thể hủy lượt chạy đang chạy (running), đang chờ phê "
+                       "duyệt, hoặc đang chờ đăng nhập.",
+            resolution_en="Only runs in 'running', 'awaiting_approval' or "
+                          "'awaiting_login' status can be cancelled.",
             scope="run", phase="cancel",
             phase_label="Hủy lượt chạy", phase_label_en="Cancel run",
             step_name="Kiểm tra trạng thái", step_name_en="Status check",

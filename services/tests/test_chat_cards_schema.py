@@ -103,6 +103,33 @@ def test_run_phase_vocabulary_is_the_runs_status_check_constraint():
     assert set(schema.RUN_PHASES) == set(VOCAB["runs"]["status"].values)
 
 
+def test_every_run_phase_has_vietnamese_copy():
+    """A phase in the vocabulary with no copy ships an EMPTY ``status_text``.
+
+    This is the half that the set-equality test above cannot see: when
+    ``awaiting_login`` (v3-teach-byot O-5) was added to ``runs.status``, the card
+    tuple AND this map both had to learn it — otherwise a parked run either
+    normalises to "running" (a lie) or shows a blank line. RED when a phase is
+    added to ``RUN_PHASES`` without copy.
+    """
+    from services.runtime.ai.chat_cards import _PHASE_TEXT
+
+    missing = [p for p in schema.RUN_PHASES if not _PHASE_TEXT.get(p, "").strip()]
+    assert not missing, f"run phases with no Vietnamese status_text: {missing}"
+
+
+def test_a_parked_phase_is_in_the_vocabulary_and_is_not_terminal():
+    """``awaiting_login`` must park (turn ends, run continues), never terminate.
+
+    ``Store.set_run_status`` treats terminal statuses as final, so classifying a
+    park state as terminal would wedge the row at ``awaiting_login`` instead of
+    letting it go back to ``running`` after the person signs in.
+    """
+    assert schema.PARKED_RUN_PHASES <= set(schema.RUN_PHASES)
+    assert not (schema.PARKED_RUN_PHASES & schema.TERMINAL_RUN_PHASES)
+    assert "awaiting_login" in schema.PARKED_RUN_PHASES
+
+
 def test_a_bool_is_not_an_integer_field():
     """``True`` passing as ``days`` would reach a workflow as 1 silently."""
     with pytest.raises(schema.CardSchemaError):

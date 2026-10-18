@@ -74,7 +74,7 @@ _EXPECTED_SIGNATURES = {
         "(self, key: 'str', *, actor: 'str | None' = None, roles: 'list[str] | None' = None, "
         "task_id: 'str | None' = None, action: 'str' = 'read', tenant_id: 'str | None' = None, "
         "caller_kind: 'str' = 'human', caller_worker_id: 'str | None' = None, "
-        "is_admin: 'bool' = False) -> 'bytes | None'"
+        "is_admin: 'bool' = False, on_behalf_of: 'str | None' = None) -> 'bytes | None'"
     ),
     "get_portal": "(self, source_system: 'str', *, tenant_id: 'str') -> 'dict | None'",
     # Insert-only add-new path (spec portal-catalog-self-service R-4/R-10): a plain
@@ -382,21 +382,23 @@ def test_get_service_requires_tenant_scope(vault):
     vault.bind_worker("s_svc", "fetch_worker")
     with pytest.raises(PermissionError, match="service read requires tenant scope"):
         vault.get("s_svc", caller_kind="service", caller_worker_id="fetch_worker",
-                  tenant_id=None)
+                  tenant_id=None, on_behalf_of=_OWNER)
 
 
 def test_get_service_requires_binding(vault):
     vault.put("s_svc2", _SECRET, actor=_OWNER, tenant_id=_TENANT)
     with pytest.raises(PermissionError, match="session not bound to this worker"):
         vault.get("s_svc2", caller_kind="service", caller_worker_id="other_worker",
-                  tenant_id=_TENANT)
+                  tenant_id=_TENANT, on_behalf_of=_OWNER)
 
 
 def test_get_service_bound_worker_allowed_without_roles(vault):
+    """A bound service read needs no human role — but it DOES need to name the person
+    it runs for (BYOT O-5), and that person must own the session."""
     vault.put("s_svc3", _SECRET, actor=_OWNER, tenant_id=_TENANT)
     vault.bind_worker("s_svc3", "fetch_worker")
     assert vault.get("s_svc3", caller_kind="service", caller_worker_id="fetch_worker",
-                     tenant_id=_TENANT) == _SECRET
+                     tenant_id=_TENANT, on_behalf_of=_OWNER) == _SECRET
 
 
 def test_get_service_tenant_mismatch_denied(vault):
@@ -404,7 +406,7 @@ def test_get_service_tenant_mismatch_denied(vault):
     vault.bind_worker("s_svc4", "fetch_worker")
     with pytest.raises(PermissionError, match="tenant mismatch"):
         vault.get("s_svc4", caller_kind="service", caller_worker_id="fetch_worker",
-                  tenant_id=_OTHER)
+                  tenant_id=_OTHER, on_behalf_of=_OWNER)
 
 
 def test_get_revoked_denied(vault):

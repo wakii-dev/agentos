@@ -1,0 +1,293 @@
+/**
+ * Điều phối một phiên dạy việc (spec v3-teach-byot O-1 · O-2).
+ *
+ * Nó giữ **một** `teachReducer` làm writer duy nhất cho state phiên, và là chỗ
+ * duy nhất gọi `teachApi`. Component chỉ nhận giá trị + callback — nên không có
+ * state song song (rules §3.6) và luật hợp nhất không bị rải ra giao diện.
+ *
+ * Nguồn sự thật bền là **phiên trên server**: mỗi lần bản nháp đổi (một lượt hội
+ * thoại, hoàn tác, hoặc đóng biểu mẫu wizard) ta làm mất hiệu lực query bản nháp
+ * và nạp lại → `HYDRATE`. Đó là cơ chế làm cho hội thoại ↔ biểu mẫu luôn nói
+ * cùng một chuyện (O-2), thay vì hai bản sao cạnh nhau.
+ */
+import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { teachApi, teachErrorMessage } from "@/lib/teachApi";
+import { workforceApi, type Worker } from "@/lib/workforceApi";
+import {
+  initialTeachState, teachReducer, type TeachState,
+} from "@/components/teach/teachReducer";
+
+/** Tên gợi ý cho quy trình khi người dùng chưa đặt — cắt từ câu mô tả đầu tiên. */
+export function nameFromFirstMessage(message: string): string {
+  const firstLine = message.split("\n")[0]?.trim() ?? "";
+  if (firstLine === "") return "Quy trình mới";
+  return firstLine.length > 80 ? `${firstLine.slice(0, 77)}…` : firstLine;
+}
+
+/**
+ * Slot (danh tính nguồn) của một file mẫu trong phiên = **chính tên file**.
+ *
+ * Vì sao KHÔNG đánh số `upload_1`, `upload_2…`: số thứ tự đó phải suy từ danh
+ * sách file đang có Ở FE, mà danh sách đó **không bền** — mở lại phiên
+ * (`/workflows/new/:sessionId`, F5) thì `state.samples` rỗng vì bản nháp server
+ * không trả về kho mẫu. Lần nạp tiếp theo lại bắt đầu từ `upload_1` và **đè lên
+ * slot cùng tên đã có trên server**: backend thấy slot cũ nên GỘP file mới vào
+ * đó (`_source_sample_writer.persist_uploaded_sample` → append vào `files[]`, và
+ * XOÁ object cũ nếu trùng tên file). Kết quả là một "nguồn" mang tên file A
+ * nhưng cột là A ∪ B — đúng loại silent-wrong mà AD-5 sinh ra để diệt, và FE
+ * vẫn hiện hai thẻ xem trước như thể không có gì.
+ *
+ * Tên file là danh tính ỔN ĐỊNH và không phụ thuộc state tạm: file khác nhau ⇒
+ * slot khác nhau; nạp lại CHÍNH file đó ⇒ cùng slot ⇒ backend thay thế (đúng ý
+ * "nạp lại thì thay"). Backend cũng coi tên file là khoá slot mặc định
+ * (`_intake_routes_read.sample_columns`: `key = slot_id or input_name or filename`),
+ * nên đây là đường có sẵn, không phải quy ước thứ hai. Binder của AD-5 so khớp
+ * bằng `sample.filename`, KHÔNG bằng slot id, nên đổi cách đặt slot không động
+ * tới quy tắc gắn nguồn.
+ *
+ * Cắt 200 ký tự: `_source_sample_writer._source_name` từ chối tên > 240.
+ */
+export function sampleSlotId(filename: string): string {
+  const base = String(filename).split(/[\\/]/).pop() ?? "";
+  // eslint-disable-next-line no-control-regex
+  const clean = base.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  return (clean || "upload").slice(0, 200);
+}
+
+export interface OwnerCandidates {
+  candidates: Worker[];
+  /** Nhóm của người đang đăng nhập — CHỈ dùng để xếp gợi ý, không để phân quyền. */
+  viewerGroups: string[] | undefined;
+  loading: boolean;
+  error: string | null;
+}
+
+export interface UseTeachSession {
+  state: TeachState;
+  /** Đang nạp bản nháp từ server (mở lại phiên). */
+  loadingDraft: boolean;
+  draftError: string | null;
+  owners: OwnerCandidates;
+  sendMessage: (text: string) => void;
+  undoLastTurn: () => void;
+  uploadSamples: (files: File[]) => void;
+  runTrial: () => void;
+  activate: (input: ActivateInput) => void;
+  /** Gọi khi đóng biểu mẫu wizard → nạp lại bản nháp để hội thoại thấy thay đổi. */
+  refreshDraft: () => void;
+}
+
+export interface ActivateInput {
+  worker_id: string;
+  workflow_name: string;
+  schedule_mode: "manual" | "auto";
+  schedule?: string;
+}
+
+/** Ứng viên làm chủ + nhóm của người đang đăng nhập (chỉ để xếp gợi ý). */
+function useOwnerCandidates(): OwnerCandidates {
+  const workers = useQuery({
+    queryKey: ["workers", "owner-candidates"],
+    queryFn: () => workforceApi.listWorkers({ status: "active", limit: 200 }),
+    staleTime: 60_000,
+  });
+  const me = useQuery({
+    queryKey: ["auth", "me"],
+    queryFn: () => api.me(),
+    staleTime: 5 * 60_000,
+  });
+  return {
+    candidates: workers.data?.items ?? [],
+    viewerGroups: me.data?.groups,
+    loading: workers.isLoading,
+    error: workers.isError
+      ? teachErrorMessage(workers.error, "Không tải được danh sách nhân viên số.")
+      : null,
+  };
+}
+
+export function useTeachSession(options: {
+  sessionId: string | null;
+  /** Điều hướng khi phiên vừa được tạo (đưa mã phiên lên URL để F5 không mất). */
+  onSessionCreated: (sessionId: string) => void;
+  /** Điều hướng sau khi kích hoạt xong. */
+  onActivated: (workflowId: string) => void;
+}): UseTeachSession {
+  const { sessionId, onSessionCreated, onActivated } = options;
+  const queryClient = useQueryClient();
+  const [state, dispatch] = useReducer(teachReducer, initialTeachState);
+  const owners = useOwnerCandidates();
+  // Huỷ lượt đang stream khi rời trang. Ref vì nó là handle của một tác vụ đang
+  // chạy, không phải dữ liệu hiển thị (không thuộc state phiên).
+  const abortChat = useRef<(() => void) | null>(null);
+
+  const draftQuery = useQuery({
+    queryKey: ["teach", "draft", sessionId],
+    queryFn: () => teachApi.getDraft(sessionId as string),
+    enabled: sessionId !== null,
+  });
+
+  // Bản nháp từ server → reducer (writer duy nhất). Chạy mỗi khi server trả bản mới.
+  useEffect(() => {
+    if (draftQuery.data) dispatch({ type: "HYDRATE", draft: draftQuery.data });
+  }, [draftQuery.data]);
+
+  // Rời trang giữa một lượt đang stream ⇒ huỷ sạch (không để stream mồ côi).
+  useEffect(() => () => abortChat.current?.(), []);
+
+  const refreshDraft = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ["teach", "draft", sessionId] });
+  }, [queryClient, sessionId]);
+
+  const activeSessionId = sessionId ?? state.sessionId;
+
+  /** Phiên hiện có, hoặc tạo mới từ chính câu người dùng vừa gõ. */
+  const ensureSession = useCallback(async (seed: string): Promise<string> => {
+    if (activeSessionId) return activeSessionId;
+    const created = await teachApi.createSession({
+      name: nameFromFirstMessage(seed),
+      description: seed,
+    });
+    dispatch({ type: "SESSION_CREATED", sessionId: created });
+    onSessionCreated(created);
+    return created;
+  }, [activeSessionId, onSessionCreated]);
+
+  const sendMessage = useCallback((text: string) => {
+    if (state.sending) return;
+    dispatch({ type: "TURN_SENT", message: text });
+    void (async () => {
+      let session: string;
+      try {
+        session = await ensureSession(text);
+      } catch (error) {
+        dispatch({
+          type: "TURN_FAILED",
+          message: teachErrorMessage(error, "Chưa tạo được phiên dạy việc. Thử lại sau ít phút."),
+        });
+        return;
+      }
+      abortChat.current = teachApi.streamChat(session, text, {
+        onDelta: (chunk) => dispatch({ type: "DELTA", text: chunk }),
+        onToolCall: (_name, summaryVi) =>
+          dispatch({ type: "TOOL_CALL", summaryVi: summaryVi || "Đang đọc dữ liệu thật…" }),
+        onDraftUpdated: () => refreshDraft(),
+        onAskUser: (payload) => dispatch({
+          type: "ASK_USER",
+          question: payload.question,
+          options: payload.options,
+          turnId: payload.turn_id,
+        }),
+        onDone: (payload) => {
+          dispatch({
+            type: "TURN_DONE",
+            reply: payload.reply,
+            suggestions: payload.suggested_replies.length
+              ? payload.suggested_replies
+              : payload.clarifying_questions,
+            turnId: payload.turn_id,
+          });
+          if (payload.analysis_changed) {
+            dispatch({ type: "DRAFT_CHANGED", turnId: payload.turn_id });
+            refreshDraft();
+          }
+        },
+        onError: (message) => dispatch({ type: "TURN_FAILED", message }),
+      });
+    })();
+  }, [state.sending, ensureSession, refreshDraft]);
+
+  const undoLastTurn = useCallback(() => {
+    const target = state.undoTurnId;
+    if (!target || !activeSessionId) return;
+    void (async () => {
+      try {
+        await teachApi.undoTurn(activeSessionId, target);
+        dispatch({ type: "UNDONE" });
+        refreshDraft();
+      } catch (error) {
+        dispatch({
+          type: "ERROR",
+          message: teachErrorMessage(error, "Không hoàn tác được thay đổi vừa rồi."),
+        });
+      }
+    })();
+  }, [state.undoTurnId, activeSessionId, refreshDraft]);
+
+  const uploadSamples = useCallback((files: File[]) => {
+    if (files.length === 0 || state.uploading) return;
+    dispatch({ type: "UPLOAD_STARTED" });
+    void (async () => {
+      try {
+        const session = await ensureSession(files.map((file) => file.name).join(", "));
+        for (const file of files) {
+          const preview = await teachApi.uploadSample(session, file, sampleSlotId(file.name));
+          dispatch({ type: "SAMPLE_ADDED", preview });
+        }
+        refreshDraft();
+      } catch (error) {
+        dispatch({
+          type: "ERROR",
+          message: teachErrorMessage(error, "Không đọc được file mẫu. Kiểm tra định dạng rồi thử lại."),
+        });
+      } finally {
+        dispatch({ type: "UPLOAD_ENDED" });
+      }
+    })();
+  }, [state.uploading, ensureSession, refreshDraft]);
+
+  const publishGate = Boolean(state.draft?.publish_gate_enabled);
+  const runTrial = useCallback(() => {
+    if (!activeSessionId || state.trialRunning) return;
+    // Cổng xuất bản của tenant quyết định lane: bật ⇒ phải chạy THẬT mới đủ điều
+    // kiện kích hoạt, nên chạy thử cũng chạy thật (không để người dùng xanh ở FE
+    // rồi bị backend chặn — hai cổng phải nói một chuyện).
+    const mode = publishGate ? "real" : "sample";
+    dispatch({ type: "TRIAL_STARTED" });
+    void (async () => {
+      try {
+        const verdict = await teachApi.runTrial(activeSessionId, mode);
+        dispatch({ type: "TRIAL_DONE", verdict });
+      } catch (error) {
+        dispatch({
+          type: "TRIAL_FAILED",
+          message: teachErrorMessage(error, "Không chạy thử được. Thử lại sau ít phút."),
+        });
+      }
+    })();
+  }, [activeSessionId, state.trialRunning, publishGate]);
+
+  const activate = useCallback((input: ActivateInput) => {
+    if (!activeSessionId || state.activating) return;
+    dispatch({ type: "ACTIVATE_STARTED" });
+    void (async () => {
+      try {
+        const activation = await teachApi.activate(activeSessionId, input);
+        refreshDraft();
+        onActivated(String(activation.workflow_id));
+      } catch (error) {
+        dispatch({
+          type: "ACTIVATE_FAILED",
+          message: teachErrorMessage(error, "Không kích hoạt được. Kiểm tra thông tin rồi thử lại."),
+        });
+      }
+    })();
+  }, [activeSessionId, state.activating, refreshDraft, onActivated]);
+
+  return {
+    state,
+    loadingDraft: draftQuery.isLoading,
+    draftError: draftQuery.isError
+      ? teachErrorMessage(draftQuery.error, "Không mở được bản nháp của phiên này.")
+      : null,
+    owners,
+    sendMessage,
+    undoLastTurn,
+    uploadSamples,
+    runTrial,
+    activate,
+    refreshDraft,
+  };
+}

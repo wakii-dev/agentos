@@ -42,7 +42,24 @@ def collect_recording_session_keys(definition: Any, store: Any,
     recording-replay session too (this is exactly the session whose portal-death made
     a replay die on 'Selector not found' at a login page). Best-effort: a resolution
     error yields an empty set (that session simply isn't probed — no worse than
-    before)."""
+    before).
+
+    Only session_refs that actually RESOLVE TO A SESSION ROW are returned, using the
+    same ``JOIN sessions`` + non-revoked filter as
+    :func:`_resolve_session_from_recording` — the function that decides which session
+    the replay will really read. Without the join the two disagreed: a DANGLING
+    ``session_ref`` (the v2→v3 ETL imports recordings but not the teach-time session
+    rows — ``rec_1b9e46d1e6ed`` → ``sess_3a647b3bf453``, which has no ``sessions``
+    row) was still handed to the liveness gate, which reported it ``unknown /
+    UNPROBEABLE`` and refused the run with 409 ``SESSION_NOT_READY`` +
+    ``recommended_action: "configure"``. That is a dead end no user action can clear,
+    on a process the binder would have served from its live binding — observed on
+    every recording-replay workflow of the agentos cluster (O-5 E2E,
+    docs/_handoff/v3-e2e-api-done.md). A ref with no session row carries NO liveness
+    information; if the worker genuinely has no usable session the fetch step still
+    fails loud at run time (``SessionNotBoundError``) or parks as ``awaiting_login``,
+    which is the resolvable outcome.
+    """
     rec_ids: set[str] = set()
 
     def scan(node: Any) -> None:
@@ -63,11 +80,17 @@ def collect_recording_session_keys(definition: Any, store: Any,
         with store._conn() as c:
             if tenant_id is not None:
                 rows = store._fetchall(
-                    c, "SELECT session_ref FROM skill_recordings "
-                       "WHERE id = ANY(%s) AND tenant_id=%s", (list(rec_ids), tenant_id))
+                    c, "SELECT ar.session_ref FROM skill_recordings ar "
+                       "JOIN sessions s ON s.key = ar.session_ref "
+                       "WHERE ar.id = ANY(%s) AND ar.tenant_id=%s "
+                       "AND COALESCE(s.revoked, FALSE) = FALSE",
+                    (list(rec_ids), tenant_id))
             else:
                 rows = store._fetchall(
-                    c, "SELECT session_ref FROM skill_recordings WHERE id = ANY(%s)",
+                    c, "SELECT ar.session_ref FROM skill_recordings ar "
+                       "JOIN sessions s ON s.key = ar.session_ref "
+                       "WHERE ar.id = ANY(%s) "
+                       "AND COALESCE(s.revoked, FALSE) = FALSE",
                     (list(rec_ids),))
         out = set()
         for r in rows:

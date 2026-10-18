@@ -114,9 +114,14 @@ VOCAB: dict[str, dict[str, Enum]] = {
     # ── Shift record (typed — B-P1-06) ──────────────────────────────────────
     "runs": {
         # 'degraded' = a step fell back off the user's machine (ch.5) and the run
-        # continues in a resolvable state; 'awaiting_approval' = HITL gate.
-        "status": Enum(("pending", "running", "awaiting_approval", "degraded",
-                        "succeeded", "failed", "cancelled")),
+        # continues in a resolvable state; 'awaiting_approval' = HITL gate;
+        # 'awaiting_login' = BYOT gate (v3-teach-byot O-5): the person this run acts
+        # for has no live login session, so the shift PARKS — non-terminal on purpose,
+        # so it keeps awaiting_login → running → succeeded (unlike 'degraded', which
+        # Store.set_run_status treats as terminal and would wedge the row).
+        # Widened on existing databases by migrations/run_awaiting_login.
+        "status": Enum(("pending", "running", "awaiting_approval", "awaiting_login",
+                        "degraded", "succeeded", "failed", "cancelled")),
     },
     "run_steps": {
         "status": Enum(("running", "succeeded", "failed", "skipped", "degraded")),

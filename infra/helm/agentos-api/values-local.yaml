@@ -69,6 +69,24 @@ env:
   # CORS + the OIDC redirect target: this cluster is reached on the ingress
   # hostPort 8443, so the origin carries the port (v2 is the one on :443).
   AGENTOS_CORS_ALLOWED_ORIGINS: "https://agentos.test:8443"
+  # ── Presigned object-store host: the kind ingress, WITH its hostPort ───────
+  # Same reason as the origin above, and it is load-bearing rather than tidy.
+  # `infra/kind/cluster.yaml` maps containerPort 80 → hostPort **8080** (v2 keeps
+  # 80/443), and the MinIO ingress deliberately does NOT rewrite the upstream
+  # Host header because SigV4 signs `host` — so the port must be in the URL that
+  # gets signed. Without `:8080` the presigned URL resolves to v2's ingress on
+  # :80 and the upload 404s against the other system's object store
+  # (handoff v3-e2e-device §4). Kept byte-identical in the worker overlay.
+  AGENTOS_S3_EXTERNAL_URL: "http://s3.agentos.test:8080"
+  # ── Device channel URL: the kind ingress, WITH its hostPort ────────────────
+  # Handed to every machine in the enrolment response (`DeviceEnrollResponse.
+  # gateway_url`), so it has to be the address a laptop outside the cluster can
+  # actually dial: https/wss is on hostPort 8443 here (v2 keeps 443). The base
+  # chart deliberately carries no port. Kept byte-identical in the worker
+  # overlay — the worker mints nothing here, but both read the same variable and
+  # a disagreement would mean "which pod served the enrolment?" decides where a
+  # machine dials.
+  AGENTOS_EDGE_GATEWAY_URL: "wss://agentos.test:8443/edge/connect"
   # ── Keycloak issuer: the PUBLIC one (OQ-2, B 2026-10-17) ───────────────────
   # Keycloak is now reachable from the browser at https://agentos.test:8443/auth
   # (infra/k8s/local/keycloak-ingress.yaml), and the realm's `frontendUrl` makes it

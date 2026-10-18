@@ -802,6 +802,8 @@ pub enum ChatCardPhase {
     Running,
     #[serde(rename = "awaiting_approval")]
     AwaitingApproval,
+    #[serde(rename = "awaiting_login")]
+    AwaitingLogin,
     #[serde(rename = "degraded")]
     Degraded,
     #[serde(rename = "succeeded")]
@@ -817,6 +819,7 @@ impl ::std::fmt::Display for ChatCardPhase {
             Self::Pending => f.write_str("pending"),
             Self::Running => f.write_str("running"),
             Self::AwaitingApproval => f.write_str("awaiting_approval"),
+            Self::AwaitingLogin => f.write_str("awaiting_login"),
             Self::Degraded => f.write_str("degraded"),
             Self::Succeeded => f.write_str("succeeded"),
             Self::Failed => f.write_str("failed"),
@@ -831,6 +834,7 @@ impl ::std::str::FromStr for ChatCardPhase {
             "pending" => Ok(Self::Pending),
             "running" => Ok(Self::Running),
             "awaiting_approval" => Ok(Self::AwaitingApproval),
+            "awaiting_login" => Ok(Self::AwaitingLogin),
             "degraded" => Ok(Self::Degraded),
             "succeeded" => Ok(Self::Succeeded),
             "failed" => Ok(Self::Failed),
@@ -2896,7 +2900,7 @@ impl<'de> ::serde::Deserialize<'de> for EdgeJobStepId {
             })
     }
 }
-#[doc = "The signed rule set a workstation enforces locally. The server owns and signs it (services/runtime/edge/policy_pack.py); the Cowork host in Rust verifies the signature against the key pinned at pairing and then applies it. This file is the single owner of the shape (B-P1-04): the edge_policy_packs.policy column is documented as 'validated against this schema', and no chapter defines a second policy shape. The host fails closed — a bad signature, an expired pack, a policy_version that moved backwards or a scope that does not match the device denies every job with reason `policy_invalid`. Where tenant, user and device packs overlap, the stricter rule wins."]
+#[doc = "The signed rule set a workstation enforces locally. The server owns and signs it (services/runtime/devices/policy_pack.py); the Cowork host in Rust verifies the signature against the key pinned at pairing and then applies it. This file is the single owner of the shape (B-P1-04): the edge_policy_packs.policy column is documented as 'validated against this schema', and no chapter defines a second policy shape. The host fails closed — a bad signature, an expired pack, a policy_version that moved backwards or a scope that does not match the device denies every job with reason `policy_invalid`. Where tenant, user and device packs overlap, the stricter rule wins."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct PolicyPack {

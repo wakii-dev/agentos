@@ -35,16 +35,39 @@ _SHARED_VISIBILITY: tuple[str, ...] = ("tenant", "ho")
 #: word; ``published`` is its v3 equivalent (SDD 2.5 maps active → published).
 _RUNNABLE_STATUS = "published"
 
-_WORKFLOW_SQL = """
+_WORKFLOW_SQL_TEMPLATE = """
     SELECT id, name, description
-    FROM workflows
+    FROM workflows w
     WHERE tenant_id = %(tenant)s
       AND status = %(status)s
       AND NOT ephemeral
       AND (visibility = ANY(%(shared)s::text[]) OR owner_sub = %(sub)s)
+      AND {assignment}
     ORDER BY id
     LIMIT %(cap)s
 """
+
+
+def _workflow_sql() -> str:
+    """The workflow label query, with the worker-assignment predicate composed in.
+
+    Spec O-3: a workflow whose owning digital worker is not assigned to this
+    principal must not even be OFFERED as a candidate label — "Cowork không gợi ý
+    nhãn đó". The predicate text comes from
+    ``workers/membership.assignment_predicate`` (the ONE rule; see that module's
+    "one rule, two shapes" note), so this stays a single bounded statement instead
+    of an authorisation loop per workflow.
+
+    Only the ASSIGNMENT half of ``may_run`` is applied here, not the ``runs.trigger``
+    half: this module decides what may be CONSIDERED (see the module docstring), the
+    permission is enforced at the surface (``intent.route``) and again at the effect
+    door (``runs.trigger`` on confirm → ``dispatch.start_run``). Adding a permission
+    probe here would also mean a DB/RBAC read per turn for a set that is then gated
+    anyway.
+    """
+    from services.runtime.workers.membership import assignment_predicate
+
+    return _WORKFLOW_SQL_TEMPLATE.format(assignment=assignment_predicate("w"))
 
 _SKILL_SQL = """
     SELECT DISTINCT skill_type
@@ -147,7 +170,15 @@ def allowed_labels(
               "shared": list(_SHARED_VISIBILITY), "sub": sub,
               "cap": MAX_PER_FAMILY + 1}
 
-    workflows = _rows(conn, _WORKFLOW_SQL, params)
+    # Spec O-3: the worker-assignment half of the run rule, resolved ONCE per turn
+    # and bound into the workflow query below (``_workflow_sql``). Resolving the
+    # principal's org units costs one read; doing it per candidate row would not.
+    from services.runtime.workers.membership import assignment_params
+
+    workflow_params = {**params,
+                       **assignment_params(conn, principal, tenant_id=tenant_id)}
+
+    workflows = _rows(conn, _workflow_sql(), workflow_params)
     if len(workflows) > MAX_PER_FAMILY:
         capped.append("workflow")
         workflows = workflows[:MAX_PER_FAMILY]

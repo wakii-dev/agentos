@@ -200,6 +200,14 @@ _EXPECTED_DEFAULTS = {
     # open_to_all, so a tenant can narrow routing via the matrix.
     "intent.route": _ALL_VALID_ROLES,
     "intent.confirm": _ALL_VALID_ROLES,
+    # devices.* (spec docs/specs/v3-device-execution.html O-1/O-6, ADR-0066 §2;
+    # registered by handoff v3-device-be IR-D1 via _device_permissions.py). Two
+    # postures on purpose: linking the laptop you are ALREADY signed in on is
+    # self-service (open_to_all — the real boundary is ownership, scoped by
+    # user_sub in the handler), while seeing or retiring SOMEONE ELSE's machine
+    # is IT-only and therefore admin-class (see _ADMIN_CLASS below).
+    "devices.link": _ALL_VALID_ROLES,
+    "devices.manage": _ADMIN_ONLY,
 }
 
 # Permissions whose default set is platform.admin-only (admin-floor class).
@@ -213,7 +221,11 @@ _ADMIN_CLASS = {"admin_flags.manage", "tenants.admin", "domains.admin",
                 "guard.admin",
                 # v3 wave 1: restoring an archived skill/workflow and re-homing
                 # SOMEONE ELSE's process are admin-class (handoffs IR-S3 / IR-L1).
-                "skill.unarchive", "workflow.transfer_any", "workflow.unarchive"}
+                "skill.unarchive", "workflow.transfer_any", "workflow.unarchive",
+                # v3-device-execution O-1: retiring a lost laptop that belongs to
+                # someone else must stay reachable for IT, so platform.admin can
+                # never be matrix-removed from it (_device_permissions.py).
+                "devices.manage"}
 
 
 class TestCatalogCompleteness:

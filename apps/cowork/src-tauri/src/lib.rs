@@ -21,15 +21,37 @@
 //!   ([`updater`]); the package is verified against the pinned public key before
 //!   it can replace the installed bundle.
 //!
-//! Deliberately *not* here yet: the WSS edge client, the policy enforcer,
-//! directory grants, desktop automation and the native-messaging host (SDD
-//! ch.4 §4.11) — separate crates, separate tasks.
+//! * **This machine as a tool surface** — the device identity ([`device`]), the
+//!   outbound WSS channel ([`edge`], [`supervisor`]), the signed policy pack
+//!   ([`policy`]) and the local enforcer ([`enforcer`]) that decides every job
+//!   before anything is touched; the browser extension reaches the app through
+//!   the native-messaging bridge ([`native`], [`bridge`]).
+//! * **Files the user offered** — a native dialog or an OS drop, brokered by
+//!   token so the webview never names a path ([`files`]).
+//!
+//! Deliberately *not* here yet: desktop automation (`desktop_action`) and
+//! `file_write` jobs, which this build refuses loudly rather than attempting.
 
 pub mod auth;
+pub mod bridge;
 pub mod chat;
+pub mod contracts;
+pub mod device;
+pub mod downloads;
+pub mod edge;
+pub mod enforcer;
+pub mod files;
 pub mod http;
 pub mod ipc;
+pub mod ipc_device;
+pub mod ipc_teach;
+pub mod jobs;
 pub mod keychain;
+pub mod native;
+pub mod policy;
+pub mod runtime;
+pub mod supervisor;
+pub mod teach;
 pub mod updater;
 
 use std::sync::Mutex;
@@ -39,8 +61,9 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::{Emitter as _, Manager as _};
 
-pub use ipc::{DeviceStatus, FORBIDDEN_IPC_COMMANDS, IPC_COMMANDS, IpcError};
+pub use ipc::{FORBIDDEN_IPC_COMMANDS, IPC_COMMANDS, IpcError};
 pub use keychain::AuthStatus;
+pub use runtime::DeviceStatus;
 pub use updater::{UpdateState, UpdateStatus};
 
 /// Label of the host-owned window where a decision is taken. Must match
@@ -81,6 +104,10 @@ pub struct HostState {
     core: http::CoreClient,
     tokens: Box<dyn keychain::TokenStore>,
     session: Mutex<keychain::Session>,
+    /// This machine: identity, policy in force, channel state, extension link.
+    device: runtime::DeviceRuntime,
+    /// Files the user offered, addressed by token (never by path).
+    files: files::FileBroker,
     /// Whether a refresh token is believed to be in the keychain.
     ///
     /// Kept so the keeper does not read the OS credential store every tick on a
@@ -106,13 +133,42 @@ impl HostState {
     }
 
     pub fn new(core: http::CoreClient, tokens: Box<dyn keychain::TokenStore>) -> Self {
+        Self::with_device(core, tokens, runtime::DeviceRuntime::from_env())
+    }
+
+    /// Same, with an explicit device runtime — the seam a test uses to avoid
+    /// the real keychain.
+    pub fn with_device(
+        core: http::CoreClient,
+        tokens: Box<dyn keychain::TokenStore>,
+        device: runtime::DeviceRuntime,
+    ) -> Self {
         Self {
             core,
             tokens,
             session: Mutex::new(keychain::Session::default()),
+            device,
+            files: files::FileBroker::new(),
             credential_present: AtomicBool::new(false),
             refresh_cache: Mutex::new(None),
         }
+    }
+
+    pub fn device(&self) -> &runtime::DeviceRuntime {
+        &self.device
+    }
+
+    pub fn files(&self) -> &files::FileBroker {
+        &self.files
+    }
+
+    /// Keycloak `sub` of the signed-in person, when there is a session.
+    pub fn subject(&self) -> Option<String> {
+        self.session
+            .lock()
+            .expect("session lock poisoned")
+            .subject()
+            .map(str::to_string)
     }
 
     pub fn core(&self) -> &http::CoreClient {
@@ -150,13 +206,24 @@ impl HostState {
         }
         {
             let mut session = self.session.lock().expect("session lock poisoned");
-            session.set(tokens.access, tokens.username, tokens.expires_in);
+            session.set(
+                tokens.access,
+                tokens.username,
+                tokens.subject,
+                tokens.expires_in,
+            );
         }
         Ok(self.status())
     }
 
     /// Forgets the session (memory + keychain).
+    ///
+    /// The device link is deliberately left alone: the machine stays enrolled
+    /// across a sign-out, and unlinking it is its own action
+    /// (`device_unlink`). The offered files ARE dropped — they belong to the
+    /// person who chose them.
     pub fn sign_out(&self) -> Result<(), IpcError> {
+        self.files.clear();
         self.session.lock().expect("session lock poisoned").clear();
         self.credential_present.store(false, Ordering::Release);
         *self.refresh_cache.lock().expect("refresh cache poisoned") = None;
@@ -338,7 +405,14 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_deep_link::init())
         // Login happens in the system browser, not in a webview (ADR-0059 §1).
-        .plugin(tauri_plugin_opener::init());
+        .plugin(tauri_plugin_opener::init())
+        // Both plugins are used by the HOST only — no capability grants them to
+        // a window (asserted by `tests/ipc_surface.rs`). The dialog is how a
+        // file enters the app without the webview naming a path; the
+        // notification is how "cần đăng nhập …" reaches someone whose window is
+        // in the background.
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init());
 
     // The updater replaces an installed bundle, which only exists on desktop;
     // mobile is a UI-only mode and updates through its store (ADR-0059 §1).
@@ -352,11 +426,59 @@ pub fn run() {
             let handle = app.handle().clone();
             spawn_session_keeper(handle.clone());
             #[cfg(desktop)]
-            updater::spawn_watcher(handle);
+            updater::spawn_watcher(handle.clone());
+            // The machine side: accept the browser extension's bridge, and
+            // re-attach the device channel if this machine is already linked.
+            #[cfg(desktop)]
+            {
+                supervisor::spawn_bridge(handle.clone());
+                let core_host = app.state::<HostState>().core().config().host().to_string();
+                match app.state::<HostState>().device().restore(&core_host) {
+                    Ok(true) => supervisor::spawn(handle.clone()),
+                    Ok(false) => {}
+                    // A link record this host cannot validate is reported, not
+                    // silently ignored: the user would otherwise see a machine
+                    // that is "not linked" with no reason given.
+                    Err(err) => eprintln!("agentos_cowork_device restore_failed={}", err.code()),
+                }
+            }
             Ok(())
         })
+        .on_window_event(|window, event| {
+            // Files dropped onto the window arrive HERE, in the host, so the
+            // paths never pass through the webview (files.rs).
+            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                let state = window.app_handle().state::<HostState>();
+                match state.files().offer(paths) {
+                    Ok(offered) => {
+                        let _ = window.emit_to(MAIN_WINDOW, ipc_teach::DROP_EVENT, offered);
+                    }
+                    Err(err) => {
+                        let _ = window.emit_to(
+                            MAIN_WINDOW,
+                            ipc_teach::DROP_EVENT,
+                            serde_json::json!({ "error": err.code() }),
+                        );
+                    }
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
-            ipc::device_status,
+            ipc_device::device_status,
+            ipc_device::device_link,
+            ipc_device::device_unlink,
+            ipc_device::device_jobs_waiting,
+            ipc_device::device_job_retry,
+            ipc_device::record_start,
+            ipc_device::record_stop,
+            ipc_device::record_save,
+            ipc_teach::teach_pick_files,
+            ipc_teach::teach_start,
+            ipc_teach::teach_attach,
+            ipc_teach::teach_send,
+            ipc_teach::teach_undo,
+            ipc_teach::teach_workers,
+            ipc_teach::teach_activate,
             ipc::auth_login,
             ipc::auth_status,
             ipc::auth_sign_out,
@@ -403,6 +525,7 @@ mod tests {
             refresh: Some(Secret::new("refresh-1")),
             expires_in: Some(300),
             username: Some("finance.lead".into()),
+            subject: Some("sub-finance-lead".into()),
         })
         .expect("adopt");
 
@@ -415,6 +538,7 @@ mod tests {
             refresh: Some(Secret::new("refresh-2")),
             expires_in: Some(45),
             username: None,
+            subject: None,
         })
         .expect("adopt");
         assert!(host.needs_renewal(), "45s < 60s lead must be due");
@@ -430,6 +554,7 @@ mod tests {
             refresh: Some(Secret::new("refresh-1")),
             expires_in: Some(1),
             username: None,
+            subject: None,
         })
         .expect("adopt");
         assert!(!host.status().authenticated, "1s is inside the expiry skew");
@@ -483,6 +608,7 @@ mod tests {
             refresh: Some(Secret::new(r)),
             expires_in: Some(300),
             username: None,
+            subject: None,
         };
         host.adopt(tokens("refresh-1")).unwrap();
         // Same refresh token re-issued by the realm: no second write.
@@ -512,6 +638,7 @@ mod tests {
             refresh: Some(Secret::new("refresh-1")),
             expires_in: Some(300),
             username: Some("finance.lead".into()),
+            subject: Some("sub-finance-lead".into()),
         })
         .expect("adopt");
         assert_eq!(
@@ -531,6 +658,7 @@ mod tests {
             refresh: Some(Secret::new("refresh-1")),
             expires_in: Some(10),
             username: None,
+            subject: None,
         })
         .expect("adopt");
         assert!(host.needs_renewal());
@@ -554,6 +682,7 @@ mod tests {
             refresh: Some(Secret::new("refresh-1")),
             expires_in: Some(300),
             username: Some("finance.lead".into()),
+            subject: Some("sub-finance-lead".into()),
         })
         .expect("adopt");
 
@@ -587,6 +716,7 @@ mod tests {
             refresh: Some(Secret::new("super-secret-refresh")),
             expires_in: Some(300),
             username: Some("finance.lead".into()),
+            subject: Some("sub-finance-lead".into()),
         })
         .expect("adopt");
         let event = AuthEvent {

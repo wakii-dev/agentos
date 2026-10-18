@@ -4,6 +4,8 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from services.tests._workflow_owner_support import give_workflow_an_owner
+
 
 @pytest.fixture
 def client(pg_store):
@@ -218,26 +220,33 @@ class TestWorkflowsCRUD:
         assert resp.json()["name"] == "Cloned WF"
         assert resp.json()["id"] != wf_id
 
-    def test_publish_workflow(self, client):
+    def test_publish_workflow(self, client, pg_store):
         create_resp = client.post("/workflows", json={
             "name": "Publish WF",
             "domain": "test",
             "definition": {"steps": []},
         })
         wf_id = create_resp.json()["id"]
+        # O-7 (spec v3-teach-byot, handoff v3-teach-byot-byot-done.md IR-3):
+        # publish refuses a process with no owning digital employee. The product
+        # assigns it at activation (POST /teach/{sid}/activate); this surface has
+        # no owner verb, so stand in for that writer. The refusal path itself is
+        # pinned in test_workflow_lifecycle_api.py.
+        give_workflow_an_owner(pg_store, wf_id)
         resp = client.post(f"/workflows/{wf_id}/publish")
-        assert resp.status_code == 200
+        assert resp.status_code == 200, resp.text
         assert resp.json()["status"] == "published"
         assert "version_id" in resp.json()
 
-    def test_workflow_versions(self, client):
+    def test_workflow_versions(self, client, pg_store):
         create_resp = client.post("/workflows", json={
             "name": "Versioned WF",
             "domain": "test",
             "definition": {"steps": []},
         })
         wf_id = create_resp.json()["id"]
-        client.post(f"/workflows/{wf_id}/publish")
+        give_workflow_an_owner(pg_store, wf_id)  # O-7 publish gate, as above
+        assert client.post(f"/workflows/{wf_id}/publish").status_code == 200
         resp = client.get(f"/workflows/{wf_id}/versions")
         assert resp.status_code == 200
         versions = resp.json()

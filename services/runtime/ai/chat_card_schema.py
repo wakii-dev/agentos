@@ -57,16 +57,23 @@ CLARIFY_REASONS: tuple[str, ...] = (
 )
 #: A next step is either a chip the client posts back or a link it opens.
 NEXT_STEP_KINDS: tuple[str, ...] = ("chip", "link")
-#: ``run_status.phase`` is ``runs.status`` VERBATIM — the same seven values the
+#: ``run_status.phase`` is ``runs.status`` VERBATIM — the same eight values the
 #: ``chk_runs_status`` CHECK admits (``migrations/_status_vocab.py``). A phase the
 #: DB cannot hold would be a card about a run that cannot exist.
 RUN_PHASES: tuple[str, ...] = (
-    "pending", "running", "awaiting_approval", "degraded", "succeeded",
-    "failed", "cancelled",
+    "pending", "running", "awaiting_approval", "awaiting_login", "degraded",
+    "succeeded", "failed", "cancelled",
 )
 #: Terminal phases — the turn's stream ends when the run reaches one.
 TERMINAL_RUN_PHASES: frozenset[str] = frozenset(
     {"degraded", "succeeded", "failed", "cancelled"})
+#: Non-terminal phases that still END the turn: the run has PARKED waiting for a
+#: person, so the client reconnects to the run stream rather than holding HTTP
+#: open. ``awaiting_approval`` waits for a manager; ``awaiting_login`` waits for
+#: the person the run acts for to sign in (v3-teach-byot O-5). Keeping both in one
+#: set is why a new park state cannot be left out of the relay's exit condition.
+PARKED_RUN_PHASES: frozenset[str] = frozenset(
+    {"awaiting_approval", "awaiting_login"})
 #: ``approval.state`` — the subset of ``approvals.status`` a requester sees
 #: (``withdrawn`` is an admin lifecycle value, never pushed to a chat card).
 APPROVAL_STATES: tuple[str, ...] = ("pending", "approved", "rejected")
@@ -301,6 +308,7 @@ __all__ = [
     "CARD_CONFIRM", "CARD_FORM", "CARD_HELD", "CARD_KINDS", "CARD_NEXT_STEPS",
     "CARD_RUN_STATUS", "CARD_THINKING", "CLARIFY_REASONS", "CardSchemaError",
     "EFFECTS", "FIELD_SOURCES", "FIELD_TYPES", "HELD_REASONS",
-    "MANAGER_SOURCES", "NEXT_STEP_KINDS", "RUN_PHASES", "TERMINAL_RUN_PHASES",
+    "MANAGER_SOURCES", "NEXT_STEP_KINDS", "PARKED_RUN_PHASES", "RUN_PHASES",
+    "TERMINAL_RUN_PHASES",
     "card_schema", "chat_card_schema", "validate_card",
 ]

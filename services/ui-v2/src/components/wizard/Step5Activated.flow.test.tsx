@@ -28,9 +28,9 @@ describe("step 5 activated workflow", () => {
     });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const router = createMemoryRouter(createRoutesFromElements(<>
-      <Route path="/teams/:sessionId" element={<WizardFlow sessionId="session-1" initialFiles={null} onExit={() => {}} />} />
+      <Route path="/workflows/new/:sessionId" element={<WizardFlow sessionId="session-1" initialFiles={null} onExit={() => {}} />} />
       <Route path="/workflows/:id" element={<WorkflowTarget />} />
-    </>), { initialEntries: ["/teams/session-1"] });
+    </>), { initialEntries: ["/workflows/new/session-1"] });
     render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
 
     expect(await screen.findByText("Tên đã kích hoạt")).toBeTruthy();
@@ -62,9 +62,9 @@ describe("step 5 activated workflow", () => {
     });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const router = createMemoryRouter(createRoutesFromElements(<>
-      <Route path="/teams/:sessionId" element={<WizardFlow sessionId="session-2" initialFiles={null} onExit={() => {}} />} />
+      <Route path="/workflows/new/:sessionId" element={<WizardFlow sessionId="session-2" initialFiles={null} onExit={() => {}} />} />
       <Route path="/workflows/:id" element={<WorkflowTarget />} />
-    </>), { initialEntries: ["/teams/session-2"] });
+    </>), { initialEntries: ["/workflows/new/session-2"] });
     render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
 
     expect(await screen.findByText("Quy trình tạo 1 cột kết quả.")).toBeTruthy();

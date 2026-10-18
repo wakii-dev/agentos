@@ -24,11 +24,27 @@ export const NATIVE_HOST_NAME = "vn.frt.raicowork.host";
 /** Envelope version. Bumped only when the envelope itself changes. */
 export const ENVELOPE_VERSION = 1;
 
-/** Message types the host may send to the extension. */
-export const HOST_MESSAGE_TYPES = ["replay.start", "replay.cancel"] as const;
+/**
+ * Message types the host may send to the extension.
+ *
+ * Exactly the host's `native::HOST_MESSAGE_TYPES`, same order — the two lists
+ * are pinned against each other by
+ * `apps/cowork/src-tauri/tests/native_bridge.rs`.
+ */
+export const HOST_MESSAGE_TYPES = [
+  "replay.start",
+  "replay.cancel",
+  "record.start",
+  "record.stop",
+] as const;
 
-/** Message types the extension may send back to the host. */
-export const EXTENSION_MESSAGE_TYPES = ["replay.event", "replay.done"] as const;
+/** Message types the extension may send back (host `EXTENSION_MESSAGE_TYPES`). */
+export const EXTENSION_MESSAGE_TYPES = [
+  "replay.event",
+  "replay.done",
+  "record.event",
+  "record.done",
+] as const;
 
 export type HostMessageType = (typeof HOST_MESSAGE_TYPES)[number];
 export type ExtensionMessageType = (typeof EXTENSION_MESSAGE_TYPES)[number];
@@ -92,6 +108,13 @@ export function extensionMessage(
   id: string,
   body: Record<string, unknown> = {},
 ): Envelope<ExtensionMessageType> & Record<string, unknown> {
+  // Checked, not trusted, exactly as the host checks its own outbound types
+  // (`native.rs::host_frame`): a mistyped type would be sent, rejected by the
+  // host as `extension_type:…`, and the job would wait for an answer that has
+  // already been thrown away.
+  if (!EXTENSION_MESSAGE_TYPES.includes(type)) {
+    throw new EnvelopeError("unknown_type", String(type));
+  }
   if (id.length === 0) {
     throw new EnvelopeError("bad_envelope", "id must be a non-empty string");
   }

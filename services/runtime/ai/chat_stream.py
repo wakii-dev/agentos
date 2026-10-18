@@ -39,7 +39,7 @@ import logging
 from typing import Any, AsyncIterator, Awaitable, Callable, Iterable, Mapping
 
 from . import chat_cards as cards
-from .chat_card_schema import TERMINAL_RUN_PHASES, validate_card
+from .chat_card_schema import PARKED_RUN_PHASES, TERMINAL_RUN_PHASES, validate_card
 
 logger = logging.getLogger("agentos.runtime.ai.chat_stream")
 
@@ -188,11 +188,13 @@ async def relay_run_status(
     card. Cards are only yielded when something CHANGED, so a quiet run does not
     spam the client.
 
-    Ends when the run reaches a terminal phase, when it parks on
-    ``awaiting_approval`` (plan §2.6 — the client reconnects to the run stream
-    rather than holding HTTP open while a manager sleeps), or at
-    ``max_seconds``. The last case yields nothing extra: the client already has
-    the latest card and can reconnect with ``Last-Event-ID``.
+    Ends when the run reaches a terminal phase, when it PARKS on a person
+    (``awaiting_approval`` — plan §2.6, a manager may sleep for hours; or
+    ``awaiting_login`` — v3-teach-byot O-5, the person the run acts for must sign
+    in first), or at ``max_seconds``. In the park cases the client reconnects to
+    the run stream instead of holding HTTP open. The last case yields nothing
+    extra: the client already has the latest card and can reconnect with
+    ``Last-Event-ID``.
     """
     loop = asyncio.get_running_loop()
     deadline = loop.time() + max(1.0, float(max_seconds))
@@ -218,8 +220,12 @@ async def relay_run_status(
                 if phase == "degraded" else None)
         if phase in TERMINAL_RUN_PHASES:
             return
-        if phase == "awaiting_approval":
-            if read_approval is not None:
+        if phase in PARKED_RUN_PHASES:
+            # Parked on a person. ``awaiting_approval`` has an approval row to
+            # show; ``awaiting_login`` (v3-teach-byot O-5) has none — the card's
+            # own status_text already names what the person must do. Either way
+            # the turn ENDS: holding HTTP open would poll for hours.
+            if phase == "awaiting_approval" and read_approval is not None:
                 row = await asyncio.to_thread(read_approval)
                 if row:
                     yield cards.approval_from_row(row)

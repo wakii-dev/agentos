@@ -5,15 +5,18 @@ import { Download, Search } from "lucide-react";
 import { api } from "@/lib/api";
 import { PageHeader, Spinner, EmptyState, ErrorNote, Badge, Button, TextInput } from "@/components/ui";
 import { fmtDateTime, fmtDuration, csvCell, cn } from "@/lib/format";
-import { runStatusLabel } from "@/lib/labels";
+import { isWaitingRunStatus, runStatusLabel } from "@/lib/labels";
 import type { RunBrief } from "@/lib/types";
 
 type TabKey = "mine" | "team" | "pending" | "errors";
 type DateRange = "7d" | "30d" | "month";
 const PAGE_SIZE = 20;
 
+// "Đang chờ", không phải "Chờ duyệt": tab này giữ MỌI ca làm đang chờ — chờ duyệt
+// VÀ chờ người đăng nhập (`awaiting_login`, v3-teach-byot O-5) — nên nhãn theo
+// tập trong `lib/labels.ts::WAITING_RUN_STATUSES`, không theo một lý do chờ.
 const TAB_LABEL: Record<TabKey, string> = {
-  mine: "Của tôi", team: "Cả nhóm", pending: "Chờ duyệt", errors: "Lỗi",
+  mine: "Của tôi", team: "Cả nhóm", pending: "Đang chờ", errors: "Lỗi",
 };
 
 /**
@@ -55,7 +58,7 @@ export function RunsPage() {
       const ts = new Date(r.started_at ?? r.created_at ?? 0).getTime();
       if (ts && ts < cutoff) return false;
       if (tab === "mine" && me && r.initiator !== me) return false;
-      if (tab === "pending" && !["pending", "awaiting_approval", "queued"].includes(r.status ?? "")) return false;
+      if (tab === "pending" && !isWaitingRunStatus(r.status)) return false;
       if (tab === "errors" && r.status !== "failed") return false;
       if (workflowFilter !== "__all__" && r.workflow_id !== workflowFilter) return false;
       if (query) {

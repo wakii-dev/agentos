@@ -2,24 +2,30 @@
 //!
 //! A user workstation dials **out** to this service over WSS and is handed work
 //! from a per-device outbox; the server never opens a connection into a
-//! workstation (ADR-0066). This crate is the T-35 skeleton of that service: the
-//! process, its configuration, its health and metric surface, and the generated
-//! contract types. The channel itself — WSS, Keycloak + EdDSA device
-//! authentication, the Redis lease, the per-device outbox and revocation
-//! within 5 s — is T-7 and is deliberately absent here.
+//! workstation (ADR-0066). The channel itself lives in [`channel`]: the
+//! challenge/auth handshake, the per-device outbox, and revocation taking
+//! effect within 5 s. State is NOT held here — `services/runtime/devices` owns
+//! the `edge_*` tables and this service reaches them through [`core`], so there
+//! is one owner of "which machine may run this" rather than one per language.
 //!
 //! Layout:
 //!
 //! | Module | Owns |
 //! |---|---|
+//! | [`auth`] | Keycloak token + Ed25519 device proof |
+//! | [`channel`] | the `/edge/connect` session: challenge, outbox, reports |
 //! | [`config`] | every read of the environment, once |
+//! | [`core`] | the core API client — the only data access |
 //! | [`metrics`] | the `agentos_edge_*` registry |
 //! | [`app`] | the HTTP routes |
 //! | [`server`] | bind, serve, graceful shutdown |
 //! | [`contracts`] | generated wire types, included from `contracts/` |
 
 pub mod app;
+pub mod auth;
+pub mod channel;
 pub mod config;
+pub mod core;
 pub mod metrics;
 pub mod server;
 

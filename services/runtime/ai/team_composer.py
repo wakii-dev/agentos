@@ -36,6 +36,7 @@ def propose_team(
     llm: LLMService | None = None,
     mock: bool | None = None,
     locale: str = "vi",
+    samples: list[Any] | None = None,
 ) -> dict[str, Any]:
     """Propose a skill team from a job analysis — DELEGATES to the ONE op→skill composer.
 
@@ -49,7 +50,9 @@ def propose_team(
     """
     from .team_compose import compose_team_from_analysis
 
-    result = compose_team_from_analysis(analysis, tenant_id=tenant_id, locale=locale)
+    result = compose_team_from_analysis(
+        analysis, tenant_id=tenant_id, locale=locale, samples=samples,
+    )
     if not result.get("ok"):
         return {"ok": False, "error": "COMPOSER_FAILED",
                 "issues": result.get("issues", []), "security_events": []}

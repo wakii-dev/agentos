@@ -299,6 +299,50 @@ def _llm_result_to_dsl(tool_input: dict[str, Any]) -> dict[str, Any]:
     return dsl, dsl_nodes, dsl_edges, parallel_groups
 
 
+def _pin_activity_kinds(dsl_nodes: list[dict[str, Any]], team_proposal: dict[str, Any]) -> None:
+    """Keep the I/O-activity step kinds the COMPOSER chose — never the designer's guess.
+
+    An activity-backed kind (``activity_graph.ACTIVITY_BY_SKILL_TYPE`` — ``dataset_source``
+    → ``dataset_read``, ``dataset_sink`` → ``dataset_store``) compiles to a real I/O step
+    with its own required config (a reporting ``period``, a ``dataset_ref``). The LLM
+    designer only sees ``STEP_KINDS`` and once labelled an uploaded-file skill
+    ``dataset_source``: the trial then ran ``dataset_read`` with ``period=None`` and the
+    whole request 500'd (teach E2E 2026-10-18). Rule, deterministic and registry-driven:
+    a node that IS a team skill gets an activity kind iff its skill_type is that activity
+    type; any other activity kind on it falls back to the skill_type's own step kind.
+    Mutates ``dsl_nodes`` in place (``data.stepType`` follows ``type``).
+    """
+    from .activity_graph import ACTIVITY_BY_SKILL_TYPE
+
+    # Keyed exactly the way ``design_orchestration`` derives a node id (``id`` else
+    # ``name``) and read with the SAME accessor ``_rule_design`` uses (``skill_type``
+    # else ``type``) — a second spelling here would silently skip (or mis-pin) the very
+    # nodes it exists to protect.
+    skill_type_by_id = {
+        str(s.get("id") or s.get("name") or ""): str(s.get("skill_type") or s.get("type") or "")
+        for s in team_proposal.get("skills") or []
+        if isinstance(s, dict) and (s.get("id") or s.get("name"))
+    }
+    for node in dsl_nodes:
+        skill_type = skill_type_by_id.get(str(node.get("id")))
+        if not skill_type:
+            # Not a team skill, or a skill with no declared type: no evidence to pin
+            # with, so the designer's kind stands (never guess — rules §0 #4).
+            continue
+        kind = node.get("type")
+        if skill_type in ACTIVITY_BY_SKILL_TYPE:
+            pinned = skill_type
+        elif kind in ACTIVITY_BY_SKILL_TYPE:
+            pinned = _resolve_step_kind(skill_type)[0]
+        else:
+            continue
+        if pinned != kind:
+            logger.info("orchestration: step %s kind %r → %r (skill_type %r)",
+                        node.get("id"), kind, pinned, skill_type)
+            node["type"] = pinned
+            node.setdefault("data", {})["stepType"] = pinned
+
+
 def _llm_design(
     team_proposal: dict[str, Any],
     analysis: dict[str, Any] | None,
@@ -354,6 +398,7 @@ def _llm_design(
                 "validation": {"ok": False, "errors": vresult.errors, "warnings": []},
             }
 
+    _pin_activity_kinds(dsl_nodes, team_proposal)
     return {
         "ok": True,
         "data": {

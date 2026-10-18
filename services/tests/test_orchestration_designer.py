@@ -216,3 +216,66 @@ class TestThreeShapesValidateDsl:
         assert result["ok"] is True
         vr = validate_dsl(result["data"]["dsl"])
         assert vr.ok, f"Shape {team_fn.__name__} failed validate_dsl: {vr.errors}"
+
+
+class TestLlmDesignPinsActivityKinds:
+    """Teach E2E 2026-10-18: the LLM designer labelled an uploaded-file skill
+    ``dataset_source`` ⇒ the trial ran ``dataset_read`` with no period ⇒ HTTP 500. The
+    activity kinds are the COMPOSER's decision; red when ``_pin_activity_kinds`` is gone."""
+
+    def _design(self, monkeypatch, steps):
+        from types import SimpleNamespace
+
+        from services.runtime.ai import orchestration_designer as od
+
+        class _LLM:
+            def complete_with_tool(self, **_kw):
+                return SimpleNamespace(tool_input={
+                    "steps": steps,
+                    "edges": [{"source": "up", "target": "rec"}],
+                    "parallel_groups": [],
+                })
+
+        team = {"skills": [
+            {"id": "up", "name": "An Nạp", "skill_type": "form_upload"},
+            {"id": "rec", "name": "An Khớp", "skill_type": "reconcile"},
+            {"id": "src", "name": "An Kho", "skill_type": "dataset_source"},
+        ]}
+        return od._llm_design(team, None, _LLM(), "fptshop", "ts_x")
+
+    def test_designer_activity_kind_on_a_non_activity_skill_is_dropped(self, monkeypatch):
+        out = self._design(monkeypatch, [
+            {"id": "up", "type": "dataset_source", "label": "Đọc sao kê"},
+            {"id": "rec", "type": "reconcile", "label": "Khớp"},
+            {"id": "src", "type": "transform", "label": "Kho"},
+        ])
+        kinds = {n["id"]: n["type"] for n in out["data"]["graph"]["nodes"]}
+        assert kinds["up"] == "transform"  # form_upload's own step kind, not an I/O read
+        assert kinds["rec"] == "reconcile"  # a non-activity choice is left alone
+        assert kinds["src"] == "dataset_source"  # a real activity skill keeps its kind
+        assert {n["id"]: n["data"]["stepType"] for n in out["data"]["graph"]["nodes"]}["up"] == "transform"
+
+    def test_legacy_skill_shape_type_and_name_is_still_pinned(self):
+        """A proposal may spell the kind ``type`` and carry no ``id`` — the deterministic
+        path (``_rule_design``) reads both spellings, so this one must too. Red when the
+        accessor is narrowed back to ``skill_type``/``id`` only: the dataset_source skill
+        then looks type-less and keeps the designer's ``transform`` guess."""
+        from types import SimpleNamespace
+
+        from services.runtime.ai import orchestration_designer as od
+
+        class _LLM:
+            def complete_with_tool(self, **_kw):
+                return SimpleNamespace(tool_input={
+                    "steps": [{"id": "An Kho", "type": "transform", "label": "Kho"},
+                              {"id": "An Khớp", "type": "reconcile", "label": "Khớp"}],
+                    "edges": [{"source": "An Kho", "target": "An Khớp"}],
+                    "parallel_groups": [],
+                })
+
+        team = {"skills": [{"name": "An Kho", "type": "dataset_source"},
+                           {"name": "An Khớp", "type": "reconcile"}]}
+        out = od._llm_design(team, None, _LLM(), "fptshop", "ts_x")
+        kinds = {n["id"]: n["type"] for n in out["data"]["graph"]["nodes"]}
+        assert kinds["An Kho"] == "dataset_source"
+        assert kinds["An Khớp"] == "reconcile"

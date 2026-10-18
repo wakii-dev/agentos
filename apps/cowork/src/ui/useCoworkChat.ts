@@ -28,7 +28,7 @@ import {
   isChatCard,
 } from "../cards";
 import type { FormValues } from "../form";
-import { isWaitingForPerson } from "../runStatus";
+import { isWaitingForPerson, parkedNotice } from "../runStatus";
 
 export type Turn =
   | { readonly id: string; readonly role: "user"; readonly text: string }
@@ -104,7 +104,7 @@ export function useCoworkChat(
       if (card.card === "run_status") {
         setRuns((all) => ({ ...all, [card.run_id]: card }));
         if (isWaitingForPerson(card.phase)) {
-          notice("Đã gửi cho quản lý duyệt. Em sẽ cập nhật khi có kết quả.", "info");
+          notice(parkedNotice(card.phase), "info");
         }
         return false;
       }

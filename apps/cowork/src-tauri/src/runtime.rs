@@ -1,0 +1,1149 @@
+//! The machine's run-time state, and the loop that keeps it attached.
+//!
+//! One place owns "is this machine linked, what rules does it hold, is it
+//! online, how many jobs is it running" — so the status card, the enforcer and
+//! the channel cannot disagree about it.
+//!
+//! The link record (device id, credential, gateway, policy key) is kept in the
+//! **keychain**, not a file: it carries `device_credential`, which is a
+//! credential. It is read once per launch and cached, because on macOS every
+//! keychain read by an untrusted binary is a password prompt.
+//!
+//! [`supervise`] is the only loop: connect → handshake → serve → reconnect with
+//! [`crate::edge::backoff_delay`]. A device the gateway *rejected* (bad
+//! signature, not active) stops retrying — see [`crate::edge::EdgeError::is_terminal`].
+
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+use base64::Engine as _;
+use serde::{Deserialize, Serialize};
+
+use crate::contracts::{EdgeFrame, EdgeJob, EdgeJobKind, EdgeJobStatus};
+use crate::device::{self, DeviceError, DeviceKey, DeviceLink};
+use crate::edge::{self, EdgeError, SeqTracker};
+use crate::enforcer::{self, Decision, JobRequest};
+use crate::http::CoreClient;
+use crate::jobs::{self, ExtensionOutcome, Outcome};
+use crate::keychain::{Secret, SecretStore};
+use crate::policy::PolicyState;
+
+/// Keychain account holding the link record.
+pub const DEVICE_LINK_ACCOUNT: &str = "device-link";
+
+/// What the webview may know about the machine. No credential, no key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DeviceStatus {
+    /// `true` once the device is enrolled.
+    pub linked: bool,
+    /// Device id, for the "this machine" row in the portal's device list.
+    pub device_id: Option<String>,
+    /// Server-side state: `pending` / `active` / `revoked` / `expired`.
+    pub status: Option<String>,
+    /// Version of the signed policy pack currently applied, if any.
+    pub policy_version: Option<u64>,
+    /// `true` while the WSS channel is attached.
+    pub online: bool,
+    /// `true` when the browser extension is connected through the bridge.
+    pub extension: bool,
+    /// Jobs this machine is running right now.
+    pub jobs_in_flight: u64,
+    /// Whether this build can run local effects at all. Mobile is a UI-only
+    /// mode (ADR-0059 §1), so the UI hides "run on this machine" when false.
+    pub local_runtime: bool,
+    /// Last channel failure, as a stable code — never a payload.
+    pub last_error: Option<String>,
+}
+
+/// The link record as stored. `gateway_url` and the policy key are re-validated
+/// on load: a keychain entry is not a trust anchor for a URL this host dials.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct StoredLink {
+    device_id: String,
+    status: String,
+    approved_caps: Vec<String>,
+    credential: String,
+    credential_kid: String,
+    expires_at: String,
+    gateway_url: String,
+    server_signing_pubkey: String,
+}
+
+/// Everything the machine knows about itself.
+pub struct DeviceRuntime {
+    keys: Box<dyn SecretStore>,
+    links: Box<dyn SecretStore>,
+    link: Mutex<Option<DeviceLink>>,
+    policy: Mutex<PolicyState>,
+    seq: Mutex<SeqTracker>,
+    online: AtomicBool,
+    jobs_in_flight: AtomicU64,
+    last_error: Mutex<Option<String>>,
+    bridge: std::sync::Arc<crate::bridge::ExtensionBridge>,
+}
+
+impl DeviceRuntime {
+    pub fn new(keys: Box<dyn SecretStore>, links: Box<dyn SecretStore>) -> Self {
+        Self {
+            keys,
+            links,
+            link: Mutex::new(None),
+            policy: Mutex::new(PolicyState::new()),
+            seq: Mutex::new(SeqTracker::default()),
+            online: AtomicBool::new(false),
+            jobs_in_flight: AtomicU64::new(0),
+            last_error: Mutex::new(None),
+            bridge: std::sync::Arc::new(crate::bridge::ExtensionBridge::new()),
+        }
+    }
+
+    /// The real OS keychain, two accounts.
+    pub fn from_env() -> Self {
+        use crate::keychain::{DEVICE_KEY_ACCOUNT, OsKeychain};
+        Self::new(
+            Box::new(OsKeychain::for_account(DEVICE_KEY_ACCOUNT)),
+            Box::new(OsKeychain::for_account(DEVICE_LINK_ACCOUNT)),
+        )
+    }
+
+    pub fn bridge(&self) -> std::sync::Arc<crate::bridge::ExtensionBridge> {
+        self.bridge.clone()
+    }
+
+    /// This machine's signing key, minting one on first use.
+    pub fn key(&self) -> Result<DeviceKey, DeviceError> {
+        DeviceKey::load_or_create(self.keys.as_ref())
+    }
+
+    pub fn status(&self) -> DeviceStatus {
+        let link = self.link.lock().expect("link poisoned");
+        DeviceStatus {
+            linked: link.is_some(),
+            device_id: link.as_ref().map(|l| l.device_id.clone()),
+            status: link.as_ref().map(|l| l.status.clone()),
+            policy_version: self.policy.lock().expect("policy poisoned").version(),
+            online: self.online.load(Ordering::Acquire),
+            extension: self.bridge.is_connected(),
+            jobs_in_flight: self.jobs_in_flight.load(Ordering::Relaxed),
+            local_runtime: cfg!(desktop),
+            last_error: self.last_error.lock().expect("error poisoned").clone(),
+        }
+    }
+
+    /// Stores a fresh enrolment.
+    pub fn adopt(&self, link: DeviceLink) -> Result<(), DeviceError> {
+        let stored = StoredLink {
+            device_id: link.device_id.clone(),
+            status: link.status.clone(),
+            approved_caps: link.approved_caps.clone(),
+            credential: link.credential.expose().to_string(),
+            credential_kid: link.credential_kid.clone(),
+            expires_at: link.expires_at.clone(),
+            gateway_url: link.gateway_url.to_string(),
+            server_signing_pubkey: device::B64.encode(link.server_signing_key.to_bytes()),
+        };
+        let json = serde_json::to_string(&stored)
+            .map_err(|e| DeviceError::Response(format!("store:{e}")))?;
+        self.links.save(&Secret::new(json))?;
+        *self.link.lock().expect("link poisoned") = Some(link);
+        Ok(())
+    }
+
+    /// Brings back the link of a previous run. `Ok(false)` = never linked.
+    pub fn restore(&self, core_host: &str) -> Result<bool, DeviceError> {
+        let Some(secret) = self.links.load()? else {
+            return Ok(false);
+        };
+        let stored: StoredLink = serde_json::from_str(secret.expose())
+            .map_err(|e| DeviceError::Response(format!("stored_link:{e}")))?;
+        let link = DeviceLink {
+            device_id: stored.device_id,
+            status: stored.status,
+            approved_caps: stored.approved_caps,
+            credential: Secret::new(stored.credential),
+            credential_kid: stored.credential_kid,
+            expires_at: stored.expires_at,
+            // Re-validated, not trusted: the record is only as good as the
+            // keychain, and this URL is where a signing key answers a challenge.
+            gateway_url: device::validate_gateway_url(&stored.gateway_url, core_host)?,
+            server_signing_key: device::parse_verifying_key(&stored.server_signing_pubkey)?,
+        };
+        *self.link.lock().expect("link poisoned") = Some(link);
+        Ok(true)
+    }
+
+    /// Forgets this machine's link **and** its key, so re-linking enrols a new
+    /// device rather than resurrecting a revoked one.
+    pub fn forget(&self) -> Result<(), DeviceError> {
+        *self.link.lock().expect("link poisoned") = None;
+        self.policy.lock().expect("policy poisoned").forget();
+        *self.seq.lock().expect("seq poisoned") = SeqTracker::default();
+        self.online.store(false, Ordering::Release);
+        self.links.clear()?;
+        self.keys.clear()?;
+        Ok(())
+    }
+
+    /// A snapshot of the link, for the channel loop.
+    pub fn link(&self) -> Option<DeviceLink> {
+        self.link.lock().expect("link poisoned").clone()
+    }
+
+    pub fn set_online(&self, online: bool) {
+        self.online.store(online, Ordering::Release);
+    }
+
+    pub fn set_error(&self, error: Option<String>) {
+        *self.last_error.lock().expect("error poisoned") = error;
+    }
+
+    /// Verifies and installs a policy pack. Returns the version now in force.
+    pub fn apply_policy(
+        &self,
+        raw: &serde_json::Value,
+        user_sub: Option<&str>,
+    ) -> Result<u64, crate::policy::PolicyError> {
+        let link = self
+            .link()
+            .ok_or(crate::policy::PolicyError::Scope("unlinked".into()))?;
+        self.policy.lock().expect("policy poisoned").apply(
+            raw,
+            &link.server_signing_key,
+            &link.device_id,
+            user_sub,
+            chrono::Utc::now(),
+        )
+    }
+
+    /// Decides one job against the pack in force.
+    pub fn decide(&self, request: &JobRequest) -> (Decision, Option<u64>) {
+        let policy = self.policy.lock().expect("policy poisoned");
+        let now = chrono::Utc::now();
+        let pack = policy.current(now);
+        let version = pack.map(|p| p.policy_version.get());
+        (enforcer::decide(pack, request), version)
+    }
+
+    /// Drops the policy pack — a revoked machine denies everything.
+    pub fn revoke(&self) {
+        self.policy.lock().expect("policy poisoned").forget();
+        self.online.store(false, Ordering::Release);
+    }
+
+    /// Resolves a path against the grants in force, returning the path to
+    /// actually open and the grant's per-file ceiling.
+    ///
+    /// The **resolved** path is what gets read, never the string from the
+    /// payload: `resolve_in_grant` follows symlinks and firmlinks, so opening
+    /// the raw path could read a different file than the one the enforcer
+    /// allowed. The ceiling comes from the same grant, so a 2 GB file in a
+    /// folder capped at 10 MB is refused before it is loaded.
+    pub fn resolve_read(
+        &self,
+        path: &std::path::Path,
+    ) -> Result<(std::path::PathBuf, Option<u64>), &'static str> {
+        let policy = self.policy.lock().expect("policy poisoned");
+        let pack = policy
+            .current(chrono::Utc::now())
+            .ok_or(crate::policy::PolicyError::DEGRADE_REASON)?;
+        let (resolved, grant) = enforcer::resolve_in_grant(
+            path,
+            &pack.grants,
+            crate::contracts::PolicyPackGrantMode::Read,
+        )?;
+        Ok((resolved, grant.max_bytes.map(|b| b.get())))
+    }
+
+    /// Resolves a path this host is about to **write**, against the grants.
+    ///
+    /// Mirrors [`Self::resolve_read`] with `ReadWrite`, so a read-only grant
+    /// does not authorise a write: `resolve_in_grant` skips read-only grants for
+    /// this mode, and it also refuses a relative path outright (there is no
+    /// working directory a job may lean on). Used by the download move (AD-1) —
+    /// the same grant the enforcer approved before the job was dispatched.
+    pub fn resolve_write(
+        &self,
+        path: &std::path::Path,
+    ) -> Result<std::path::PathBuf, &'static str> {
+        let policy = self.policy.lock().expect("policy poisoned");
+        let pack = policy
+            .current(chrono::Utc::now())
+            .ok_or(crate::policy::PolicyError::DEGRADE_REASON)?;
+        let (resolved, _grant) = enforcer::resolve_in_grant(
+            path,
+            &pack.grants,
+            crate::contracts::PolicyPackGrantMode::ReadWrite,
+        )?;
+        Ok(resolved)
+    }
+
+    /// Reads a granted file: resolve, check the ceiling, then open.
+    pub fn read_granted(&self, path: &std::path::Path) -> Result<Vec<u8>, String> {
+        let (resolved, max_bytes) = self.resolve_read(path).map_err(|r| r.to_string())?;
+        let meta = std::fs::metadata(&resolved).map_err(|_| "file:unreadable".to_string())?;
+        if !meta.is_file() {
+            return Err("file:not_a_file".to_string());
+        }
+        if let Some(cap) = max_bytes {
+            if meta.len() > cap {
+                return Err(format!("file:over_grant_cap:{}", meta.len()));
+            }
+        }
+        let bytes = std::fs::read(&resolved).map_err(|_| "file:unreadable".to_string())?;
+        // Re-checked after the read: a file can grow between the stat and the
+        // open, and the cap is the grant's promise, not an estimate.
+        if let Some(cap) = max_bytes {
+            if bytes.len() as u64 > cap {
+                return Err(format!("file:over_grant_cap:{}", bytes.len()));
+            }
+        }
+        Ok(bytes)
+    }
+
+    pub fn seq(&self) -> SeqTracker {
+        self.seq.lock().expect("seq poisoned").clone()
+    }
+
+    pub fn accept_in(&self, seq: u64) -> bool {
+        self.seq.lock().expect("seq poisoned").accept_in(seq)
+    }
+
+    pub fn next_out(&self) -> u64 {
+        self.seq.lock().expect("seq poisoned").next_out()
+    }
+
+    pub fn resume_from(&self, seq: u64) {
+        self.seq.lock().expect("seq poisoned").resume_from(seq);
+    }
+
+    fn enter_job(&self) {
+        self.jobs_in_flight.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn leave_job(&self) {
+        // Saturating rather than a bare `fetch_sub`: the counter is read by the
+        // status card and the heartbeat, and an underflow would report
+        // 18 quintillion jobs in flight. Written as a compare-exchange loop on
+        // purpose: `fetch_update` is deprecated from Rust 1.99 and its
+        // replacement `try_update` is 1.95+, while this crate declares MSRV
+        // 1.85 (`Cargo.toml` `rust-version`) — so neither is usable across the
+        // supported range, and clippy rejects both (`deprecated` /
+        // `incompatible_msrv`).
+        let mut seen = self.jobs_in_flight.load(Ordering::Relaxed);
+        while seen > 0 {
+            match self.jobs_in_flight.compare_exchange_weak(
+                seen,
+                seen - 1,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => break,
+                // Another job started or finished in between: re-read and retry
+                // instead of clobbering its update.
+                Err(observed) => seen = observed,
+            }
+        }
+    }
+}
+
+/// What running a job produced, plus what the user should be told.
+pub struct JobReport {
+    pub job: EdgeJob,
+    /// A notification to raise, e.g. "Cần đăng nhập Thuế điện tử".
+    pub notice: Option<String>,
+    /// Recorded steps to persist as a skill recording (`record_web`).
+    pub recording: Option<serde_json::Value>,
+}
+
+/// Runs one dispatched job to a terminal report.
+///
+/// Order matters and is the whole point: **decide, then act**. Nothing touches
+/// the browser, the disk or the network before the enforcer has allowed it.
+pub async fn execute(runtime: &DeviceRuntime, core: &CoreClient, job: &EdgeJob) -> JobReport {
+    runtime.enter_job();
+    let report = execute_inner(runtime, core, job).await;
+    runtime.leave_job();
+    report
+}
+
+async fn execute_inner(runtime: &DeviceRuntime, core: &CoreClient, job: &EdgeJob) -> JobReport {
+    let request = jobs::job_request(job);
+    let (decision, policy_version) = runtime.decide(&request);
+    let hash = policy_version.map(|v| enforcer::decision_hash(&request, v));
+
+    if let Some((status, outcome)) = jobs::refusal(&decision) {
+        edge::observe(
+            "job_denied",
+            outcome.degrade_reason.as_deref().unwrap_or("unknown"),
+        );
+        return JobReport {
+            job: jobs::report(job, status, outcome, policy_version, hash),
+            notice: None,
+            recording: None,
+        };
+    }
+
+    if !jobs::is_supported(&job.kind) {
+        return JobReport {
+            job: jobs::report(
+                job,
+                EdgeJobStatus::Degraded,
+                Outcome::degraded(jobs::UNSUPPORTED_KIND),
+                policy_version,
+                hash,
+            ),
+            notice: None,
+            recording: None,
+        };
+    }
+
+    // A write effect needs a person. The approval travels over the channel as an
+    // `approval_request`; until it is answered the job is not run, and an
+    // unanswered request degrades rather than proceeding.
+    if let Decision::Ask { .. } = decision {
+        return JobReport {
+            job: jobs::report(
+                job,
+                EdgeJobStatus::Degraded,
+                Outcome::degraded(enforcer::WRITE_DENIED),
+                policy_version,
+                hash,
+            ),
+            notice: None,
+            recording: None,
+        };
+    }
+
+    match job.kind {
+        EdgeJobKind::ReplayWeb | EdgeJobKind::RecordWeb => {
+            run_browser_job(runtime, core, job, policy_version, hash).await
+        }
+        EdgeJobKind::FileRead => run_file_read(runtime, core, job, policy_version, hash).await,
+        // Unreachable: `is_supported` above refused these.
+        _ => JobReport {
+            job: jobs::report(
+                job,
+                EdgeJobStatus::Degraded,
+                Outcome::degraded(jobs::UNSUPPORTED_KIND),
+                policy_version,
+                hash,
+            ),
+            notice: None,
+            recording: None,
+        },
+    }
+}
+
+/// Hands a browser job to the extension and turns its answer into a report.
+async fn run_browser_job(
+    runtime: &DeviceRuntime,
+    core: &CoreClient,
+    job: &EdgeJob,
+    policy_version: Option<u64>,
+    hash: Option<String>,
+) -> JobReport {
+    let recording = job.kind == EdgeJobKind::RecordWeb;
+    let kind = if recording {
+        "record.start"
+    } else {
+        "replay.start"
+    };
+    let body = jobs::browser_request_body(job);
+
+    let answer = match runtime.bridge.request(kind, body).await {
+        Ok(frame) => frame,
+        Err(err) => {
+            let reason = if err.code() == "native_app_not_running" {
+                jobs::EXTENSION_MISSING
+            } else {
+                "extension_unavailable"
+            };
+            return JobReport {
+                job: jobs::report(
+                    job,
+                    EdgeJobStatus::Degraded,
+                    Outcome::degraded(reason),
+                    policy_version,
+                    hash,
+                ),
+                notice: Some("Chưa kết nối được tiện ích trình duyệt.".into()),
+                recording: None,
+            };
+        }
+    };
+
+    match jobs::read_extension_outcome(&answer.body) {
+        ExtensionOutcome::LoginRequired { system } => JobReport {
+            job: jobs::report(
+                job,
+                EdgeJobStatus::Degraded,
+                Outcome::degraded(jobs::LOGIN_REQUIRED),
+                policy_version,
+                hash,
+            ),
+            notice: Some(jobs::login_notice(system.as_deref())),
+            recording: None,
+        },
+        ExtensionOutcome::Failed { reason } => JobReport {
+            job: jobs::report(
+                job,
+                EdgeJobStatus::Failed,
+                Outcome::failed(reason),
+                policy_version,
+                hash,
+            ),
+            notice: None,
+            recording: None,
+        },
+        ExtensionOutcome::Recorded { steps } => {
+            // `record_web` IS an artifact kind server-side
+            // (`activities/edge_dispatch.py::ARTIFACT_KINDS`): the server minted
+            // an object key, signed a PUT for it, and `_terminal_outputs` holds
+            // the report to `verify_result_ref(expected_key)`. Reporting
+            // "succeeded" with no `result_ref` therefore failed the step with
+            // "Kết quả từ máy không hợp lệ". So the steps go up as the artifact,
+            // and `recording` is kept only for what the window shows.
+            let outcome = upload_recording(core, job, &steps).await;
+            let status = if outcome.error.is_some() {
+                EdgeJobStatus::Failed
+            } else if outcome.degrade_reason.is_some() {
+                EdgeJobStatus::Degraded
+            } else {
+                EdgeJobStatus::Succeeded
+            };
+            JobReport {
+                job: jobs::report(job, status, outcome, policy_version, hash),
+                notice: None,
+                recording: Some(steps),
+            }
+        }
+        ExtensionOutcome::Done { download } => {
+            // Nothing downloaded ⇒ nothing to upload; the step still succeeded.
+            let Some(name) = download else {
+                return JobReport {
+                    job: jobs::report(
+                        job,
+                        EdgeJobStatus::Succeeded,
+                        Outcome::default(),
+                        policy_version,
+                        hash,
+                    ),
+                    notice: None,
+                    recording: None,
+                };
+            };
+            let outcome = upload_download(runtime, core, job, &name).await;
+            let status = if outcome.error.is_some() {
+                EdgeJobStatus::Failed
+            } else if outcome.degrade_reason.is_some() {
+                EdgeJobStatus::Degraded
+            } else {
+                EdgeJobStatus::Succeeded
+            };
+            JobReport {
+                job: jobs::report(job, status, outcome, policy_version, hash),
+                notice: None,
+                recording: None,
+            }
+        }
+    }
+}
+
+/// PUTs recorded steps to the presigned target as the job's artifact.
+///
+/// The bytes are the canonical recorded-steps JSON — the same shape
+/// `skill_recordings.recorded_steps` holds — so the server can store them
+/// without a translation step. Nothing is written to this machine's disk: a
+/// recording of the user's own tab stays in memory until it is uploaded.
+async fn upload_recording(core: &CoreClient, job: &EdgeJob, steps: &serde_json::Value) -> Outcome {
+    let target = match jobs::upload_target(job) {
+        Ok(target) => target,
+        Err(err) => return Outcome::failed(err.degrade_reason().to_string()),
+    };
+    let bytes = match serde_json::to_vec(steps) {
+        Ok(bytes) => bytes,
+        Err(err) => return Outcome::failed(format!("recording:{err}")),
+    };
+    let reference = match jobs::result_ref(&target, &bytes) {
+        Ok(reference) => reference,
+        Err(err) => return Outcome::failed(err.degrade_reason().to_string()),
+    };
+    match core
+        .put_bytes("edge.recording", &target.url, bytes, &target.content_type)
+        .await
+    {
+        Ok(()) => Outcome::success(reference),
+        Err(err) => Outcome::failed(format!("upload:{}", err.code())),
+    }
+}
+
+/// Verifies the file Chrome downloaded, moves it into the granted folder, and
+/// PUTs it to the presigned target (AD-1).
+///
+/// The extension reports an absolute path because it cannot choose one (see
+/// `crate::downloads`), so the path is treated as a claim and checked in three
+/// steps before a byte is read:
+///
+/// 1. it must resolve inside the user's own download folder — the check that
+///    stops a compromised extension naming `~/.ssh/id_rsa`;
+/// 2. the file must measure exactly what was reported;
+/// 3. the destination inside the job's `download_dir` must pass the **write**
+///    grant, which is the same grant the enforcer approved before the browser
+///    was told anything.
+///
+/// Only then is it moved and read through [`DeviceRuntime::read_granted`], so
+/// the grant's per-file ceiling still applies to what gets uploaded.
+async fn upload_download(
+    runtime: &DeviceRuntime,
+    core: &CoreClient,
+    job: &EdgeJob,
+    report: &jobs::DownloadReport,
+) -> Outcome {
+    let Some(dir) = job
+        .payload
+        .get(jobs::payload::DOWNLOAD_DIR)
+        .and_then(|v| v.as_str())
+    else {
+        return Outcome::failed("payload:download_dir_missing");
+    };
+    let Some(root) = crate::downloads::downloads_root() else {
+        return Outcome::failed(crate::downloads::ROOT_UNKNOWN);
+    };
+    // (1) + (2): inside the download folder, and the size it was reported as.
+    let source = match crate::downloads::accept_downloaded(&report.path, report.bytes, &root) {
+        Ok(path) => path,
+        Err(reason) => return Outcome::degraded(reason),
+    };
+    // The name comes from the resolved file, not from the reported string, so a
+    // directory component can never survive into the destination.
+    let Ok(name) = crate::files::safe_file_name(&source) else {
+        return Outcome::failed("file:name_rejected");
+    };
+    let destination = std::path::Path::new(dir).join(name);
+    // (3) The move is a write, so it goes through the write grant.
+    let destination = match runtime.resolve_write(&destination) {
+        Ok(path) => path,
+        Err(reason) if reason == crate::enforcer::GRANT_MISS => {
+            return Outcome::degraded(crate::enforcer::GRANT_MISS);
+        }
+        Err(reason) => return Outcome::failed(reason),
+    };
+
+    let target = match jobs::upload_target(job) {
+        Ok(target) => target,
+        Err(err) => return Outcome::failed(err.degrade_reason().to_string()),
+    };
+    if let Err(reason) = crate::downloads::move_into(&source, &destination) {
+        return Outcome::failed(reason);
+    }
+    // Read back through the grants: the ceiling is the grant's promise, and the
+    // file now lives where the job said it would.
+    let bytes = match runtime.read_granted(&destination) {
+        Ok(bytes) => bytes,
+        Err(reason) if reason == crate::enforcer::GRANT_MISS => {
+            return Outcome::degraded(crate::enforcer::GRANT_MISS);
+        }
+        Err(reason) => return Outcome::failed(reason),
+    };
+    let reference = match jobs::result_ref(&target, &bytes) {
+        Ok(reference) => reference,
+        Err(err) => return Outcome::failed(err.degrade_reason().to_string()),
+    };
+    match core
+        .put_bytes("edge.result", &target.url, bytes, &target.content_type)
+        .await
+    {
+        Ok(()) => Outcome::success(reference),
+        Err(err) => Outcome::failed(format!("upload:{}", err.code())),
+    }
+}
+
+/// Reads a granted file and uploads it.
+async fn run_file_read(
+    runtime: &DeviceRuntime,
+    core: &CoreClient,
+    job: &EdgeJob,
+    policy_version: Option<u64>,
+    hash: Option<String>,
+) -> JobReport {
+    let outcome = match job
+        .payload
+        .get(jobs::payload::PATH)
+        .and_then(|v| v.as_str())
+    {
+        None => Outcome::failed("payload:path_missing"),
+        Some(path) => match jobs::upload_target(job) {
+            Err(err) => Outcome::failed(err.degrade_reason().to_string()),
+            // Read through the grants, not through the payload string: the
+            // resolved path is the one the enforcer allowed.
+            Ok(target) => match runtime.read_granted(std::path::Path::new(path)) {
+                Err(reason) if reason == crate::enforcer::GRANT_MISS => {
+                    Outcome::degraded(crate::enforcer::GRANT_MISS)
+                }
+                Err(reason) => Outcome::failed(reason),
+                Ok(bytes) => match jobs::result_ref(&target, &bytes) {
+                    Err(err) => Outcome::failed(err.degrade_reason().to_string()),
+                    Ok(reference) => match core
+                        .put_bytes("edge.result", &target.url, bytes, &target.content_type)
+                        .await
+                    {
+                        Ok(()) => Outcome::success(reference),
+                        Err(err) => Outcome::failed(format!("upload:{}", err.code())),
+                    },
+                },
+            },
+        },
+    };
+    let status = if outcome.error.is_some() {
+        EdgeJobStatus::Failed
+    } else if outcome.degrade_reason.is_some() {
+        EdgeJobStatus::Degraded
+    } else {
+        EdgeJobStatus::Succeeded
+    };
+    JobReport {
+        job: jobs::report(job, status, outcome, policy_version, hash),
+        notice: None,
+        recording: None,
+    }
+}
+
+/// Classifies an inbound frame for the channel loop, so the dispatch table is
+/// one testable function rather than a nest inside an async loop.
+///
+/// `Run` carries the job itself, which is a generated type without `PartialEq`;
+/// comparisons in tests therefore match on the variant and read the job's own
+/// fields, rather than this enum growing a hand-written equality for a wire
+/// shape it does not own.
+#[derive(Debug, Clone)]
+pub enum ChannelAction {
+    /// Run this job and report it.
+    Run(Box<EdgeJob>),
+    /// Verify and apply this pack, then ack the sequence.
+    Policy(u64),
+    /// A person decided; `true` when approved.
+    Approval { job_id: String, approved: bool },
+    /// The credential is dead: wipe and stop.
+    Revoked,
+    /// Nothing to do (ack, heartbeat, duplicate).
+    Ignore(&'static str),
+}
+
+impl ChannelAction {
+    /// The variant name, for log lines and for comparing in tests without
+    /// requiring equality on a generated wire type.
+    pub fn label(&self) -> &str {
+        match self {
+            Self::Run(_) => "run",
+            Self::Policy(_) => "policy",
+            Self::Approval { .. } => "approval",
+            Self::Revoked => "revoked",
+            Self::Ignore(reason) => reason,
+        }
+    }
+
+    /// `true` when this frame was dropped as already-handled or not-ours.
+    pub fn is_ignored(&self) -> bool {
+        matches!(self, Self::Ignore(_))
+    }
+}
+
+/// Decides what to do with a frame, applying the duplicate rule.
+pub fn classify(runtime: &DeviceRuntime, frame: &EdgeFrame) -> ChannelAction {
+    match frame {
+        EdgeFrame::Job(job) => {
+            if !runtime.accept_in(job.seq.0) {
+                return ChannelAction::Ignore("duplicate_job");
+            }
+            ChannelAction::Run(Box::new(job.job.clone()))
+        }
+        EdgeFrame::PolicyPack(pack) => {
+            if !runtime.accept_in(pack.seq.0) {
+                return ChannelAction::Ignore("duplicate_policy");
+            }
+            ChannelAction::Policy(pack.seq.0)
+        }
+        EdgeFrame::ApprovalResult(result) => {
+            if !runtime.accept_in(result.seq.0) {
+                return ChannelAction::Ignore("duplicate_approval");
+            }
+            ChannelAction::Approval {
+                job_id: result.job_id.as_str().to_string(),
+                approved: matches!(
+                    result.decision,
+                    crate::contracts::schemas::EdgeFrameApprovalResultDecision::Approved
+                ),
+            }
+        }
+        EdgeFrame::Revoke(_) => ChannelAction::Revoked,
+        EdgeFrame::Ack(_) => ChannelAction::Ignore("ack"),
+        EdgeFrame::Heartbeat(_) => ChannelAction::Ignore("heartbeat"),
+        // Handshake frames outside the handshake are a protocol error the loop
+        // logs; acting on them would be worse than ignoring them.
+        EdgeFrame::Challenge(_) | EdgeFrame::Auth(_) | EdgeFrame::Hello(_) => {
+            ChannelAction::Ignore("handshake_out_of_band")
+        }
+        EdgeFrame::ApprovalRequest(_) => ChannelAction::Ignore("own_frame"),
+    }
+}
+
+/// `true` when the loop should keep retrying after this failure.
+pub fn should_retry(err: &EdgeError) -> bool {
+    !err.is_terminal()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::keychain::MemorySecretStore;
+    use crate::policy::fixtures::{far_future, pack_body, sign, signing_key};
+
+    fn runtime() -> DeviceRuntime {
+        DeviceRuntime::new(
+            Box::new(MemorySecretStore::default()),
+            Box::new(MemorySecretStore::default()),
+        )
+    }
+
+    fn link(server_key: &ed25519_dalek::SigningKey) -> DeviceLink {
+        DeviceLink {
+            device_id: "dev_7c4ab9e1".into(),
+            status: "active".into(),
+            approved_caps: vec!["replay_web".into()],
+            credential: Secret::new("cred"),
+            credential_kid: "kid-1".into(),
+            expires_at: "2026-12-31T00:00:00Z".into(),
+            gateway_url: url::Url::parse("wss://agentos.test:8443/edge/connect").unwrap(),
+            server_signing_key: server_key.verifying_key(),
+        }
+    }
+
+    fn frame(value: serde_json::Value) -> EdgeFrame {
+        edge::parse_frame(&value.to_string()).expect("contract frame")
+    }
+
+    fn job_frame(seq: u64, job_id: &str) -> EdgeFrame {
+        frame(serde_json::json!({
+            "v": 1, "t": "job", "seq": seq,
+            "job": {
+                "job_id": job_id, "run_id": "run_1", "step_id": "s1",
+                "kind": "replay_web", "payload": {}, "status": "queued",
+                "timeout_at": "2026-12-31T00:00:00Z",
+            }
+        }))
+    }
+
+    #[test]
+    fn an_unlinked_machine_says_so_without_inventing_a_device() {
+        let status = runtime().status();
+        assert!(!status.linked);
+        assert_eq!(status.device_id, None);
+        assert_eq!(status.policy_version, None);
+        assert!(!status.online);
+        assert!(!status.extension);
+        assert_eq!(status.jobs_in_flight, 0);
+    }
+
+    #[test]
+    fn the_status_payload_carries_no_credential() {
+        // RED when DeviceStatus grows a credential/key field: the webview must
+        // never be able to read either.
+        let runtime = runtime();
+        runtime.adopt(link(&signing_key())).expect("adopt");
+        let json = serde_json::to_string(&runtime.status()).unwrap();
+        assert!(!json.contains("cred"), "{json}");
+        assert!(!json.contains("kid-1"), "{json}");
+        assert!(json.contains("\"device_id\":\"dev_7c4ab9e1\""), "{json}");
+    }
+
+    #[test]
+    fn a_link_survives_a_restart_and_is_revalidated_on_the_way_back() {
+        let keys = std::sync::Arc::new(MemorySecretStore::default());
+        let links = std::sync::Arc::new(MemorySecretStore::default());
+        struct Shared(std::sync::Arc<MemorySecretStore>);
+        impl SecretStore for Shared {
+            fn save(&self, v: &Secret) -> Result<(), crate::keychain::KeychainError> {
+                self.0.save(v)
+            }
+            fn load(&self) -> Result<Option<Secret>, crate::keychain::KeychainError> {
+                self.0.load()
+            }
+            fn clear(&self) -> Result<(), crate::keychain::KeychainError> {
+                self.0.clear()
+            }
+        }
+        let first = DeviceRuntime::new(
+            Box::new(Shared(keys.clone())),
+            Box::new(Shared(links.clone())),
+        );
+        first.adopt(link(&signing_key())).expect("adopt");
+
+        let second = DeviceRuntime::new(Box::new(Shared(keys)), Box::new(Shared(links)));
+        assert!(second.restore("agentos.test").expect("restore"));
+        assert_eq!(second.status().device_id.as_deref(), Some("dev_7c4ab9e1"));
+
+        // RED when the stored gateway is trusted blindly: a tampered keychain
+        // entry could aim this machine's signing key at another host.
+        assert_eq!(
+            second.restore("other.host").unwrap_err().code(),
+            "gateway_url_rejected"
+        );
+    }
+
+    #[test]
+    fn a_machine_that_was_never_linked_restores_cleanly() {
+        assert!(!runtime().restore("agentos.test").expect("first run"));
+    }
+
+    #[test]
+    fn forgetting_drops_the_link_the_key_and_the_rules() {
+        let runtime = runtime();
+        runtime.adopt(link(&signing_key())).unwrap();
+        let _ = runtime.key().unwrap();
+        runtime
+            .apply_policy(&sign(&pack_body(1, far_future())), None)
+            .expect("policy applies");
+        assert_eq!(runtime.status().policy_version, Some(1));
+
+        runtime.forget().expect("forget");
+        let status = runtime.status();
+        assert!(!status.linked);
+        assert_eq!(status.policy_version, None);
+        assert!(!status.online);
+        // The key is gone too, so re-linking enrols a NEW device rather than
+        // resurrecting one the server may have revoked.
+        assert_eq!(
+            DeviceKey::load(&MemorySecretStore::default())
+                .unwrap_err()
+                .code(),
+            "device_not_linked"
+        );
+    }
+
+    #[test]
+    fn a_policy_pack_only_applies_to_a_linked_machine() {
+        let runtime = runtime();
+        let err = runtime
+            .apply_policy(&sign(&pack_body(1, far_future())), None)
+            .expect_err("an unlinked machine has no pinned key to verify against");
+        assert_eq!(err.code(), "policy_invalid");
+    }
+
+    #[test]
+    fn with_no_pack_in_force_every_job_is_denied() {
+        let runtime = runtime();
+        runtime.adopt(link(&signing_key())).unwrap();
+        let (decision, version) = runtime.decide(&JobRequest::new(EdgeJobKind::FileRead, 0));
+        assert_eq!(decision.deny_reason(), Some("policy_invalid"));
+        assert_eq!(version, None);
+    }
+
+    #[test]
+    fn a_duplicate_job_frame_is_ignored_rather_than_run_twice() {
+        // RED when the seq gate is dropped from classify(): a resumed
+        // connection replays frames, so the same job would run again.
+        let runtime = runtime();
+        assert!(matches!(
+            classify(&runtime, &job_frame(1, "ej_11111111")),
+            ChannelAction::Run(_)
+        ));
+        assert_eq!(
+            classify(&runtime, &job_frame(1, "ej_11111111")).label(),
+            "duplicate_job"
+        );
+        // A newer sequence still runs.
+        assert!(matches!(
+            classify(&runtime, &job_frame(2, "ej_22222222")),
+            ChannelAction::Run(_)
+        ));
+    }
+
+    #[test]
+    fn each_frame_type_is_classified_once_and_only_once() {
+        let runtime = runtime();
+        assert_eq!(
+            classify(
+                &runtime,
+                &frame(serde_json::json!({ "v": 1, "t": "ack", "seq": 1 }))
+            )
+            .label(),
+            "ack"
+        );
+        assert_eq!(
+            classify(
+                &runtime,
+                &frame(serde_json::json!({ "v": 1, "t": "heartbeat" }))
+            )
+            .label(),
+            "heartbeat"
+        );
+        assert_eq!(
+            classify(
+                &runtime,
+                &frame(serde_json::json!({
+                    "v": 1, "t": "revoke", "device_id": "dev_7c4ab9e1", "kid": "kid-1"
+                }))
+            )
+            .label(),
+            "revoked"
+        );
+        let approved = classify(
+            &runtime,
+            &frame(serde_json::json!({
+                "v": 1, "t": "approval_result", "seq": 5,
+                "job_id": "ej_9f1c2d3e", "decision": "approved"
+            })),
+        );
+        assert!(
+            matches!(&approved, ChannelAction::Approval { job_id, approved: true } if job_id == "ej_9f1c2d3e"),
+            "{approved:?}"
+        );
+        let rejected = classify(
+            &runtime,
+            &frame(serde_json::json!({
+                "v": 1, "t": "approval_result", "seq": 6,
+                "job_id": "ej_9f1c2d3e", "decision": "rejected"
+            })),
+        );
+        assert!(
+            matches!(
+                &rejected,
+                ChannelAction::Approval {
+                    approved: false,
+                    ..
+                }
+            ),
+            "{rejected:?}"
+        );
+        assert_eq!(
+            classify(
+                &runtime,
+                &frame(serde_json::json!({ "v": 1, "t": "hello", "lease_id": "l1" }))
+            )
+            .label(),
+            "handshake_out_of_band"
+        );
+    }
+
+    #[test]
+    fn revocation_denies_everything_immediately() {
+        let runtime = runtime();
+        runtime.adopt(link(&signing_key())).unwrap();
+        runtime
+            .apply_policy(&sign(&pack_body(1, far_future())), None)
+            .unwrap();
+        runtime.set_online(true);
+        runtime.revoke();
+        assert_eq!(runtime.status().policy_version, None);
+        assert!(!runtime.status().online);
+        assert_eq!(
+            runtime
+                .decide(&JobRequest::new(EdgeJobKind::FileRead, 0))
+                .0
+                .deny_reason(),
+            Some("policy_invalid")
+        );
+    }
+
+    #[test]
+    fn a_rejected_device_stops_retrying() {
+        assert!(!should_retry(&EdgeError::Rejected(
+            edge::CLOSE_BAD_SIGNATURE
+        )));
+        assert!(!should_retry(&EdgeError::Rejected(edge::CLOSE_NOT_ACTIVE)));
+        assert!(should_retry(&EdgeError::Transport("connect".into())));
+    }
+
+    #[tokio::test]
+    async fn a_downloading_browser_job_currently_stops_at_the_write_gate() {
+        // PINS A KNOWN DEFECT (senior review 2026-10-18, F-1 → TD-0499 P1), on
+        // the pattern the device E2E used for `download_dir_refused`: the day
+        // the approval round-trip lands, this test FAILS and forces an update
+        // rather than letting the behaviour drift.
+        //
+        // The chain, every link verified: a `replay_web` job that downloads must
+        // carry `download_dir` (`upload_download` fails `download_dir_missing`
+        // without it) → `jobs::job_request` puts it in `writes` →
+        // `JobRequest::effect()` is Write → `enforcer::decide` answers `Ask`
+        // under `write_effects = "ask"`, which is what
+        // `services/runtime/devices/policy_pack.py` emits for a machine holding
+        // `file.write` (and `Deny` → `write_denied` for one that does not) →
+        // `execute_inner` has no Ask path, so it degrades. So DE O-3's "file
+        // lands on S3" cannot happen on a real machine today, in either
+        // direction. Not fixed here: wiring `approval_request` changes the
+        // approval contract, which is B's call (rules §3.8, §13.1.6).
+        let runtime = runtime();
+        runtime.adopt(link(&signing_key())).unwrap();
+        let granted = std::env::temp_dir().join(format!("cowork-wgate-{}", std::process::id()));
+        std::fs::create_dir_all(&granted).expect("granted folder");
+        let mut body = pack_body(1, far_future());
+        body["grants"] = serde_json::json!([
+            { "id": "g1", "root": granted.to_string_lossy(), "mode": "read_write" }
+        ]);
+        body["allowlist"] = serde_json::json!({ "origins": ["https://portal.test"], "apps": [] });
+        body["approval"] = serde_json::json!({ "write_effects": "ask" });
+        runtime
+            .apply_policy(&sign(&body), None)
+            .expect("a pack the server would really sign");
+
+        let core =
+            CoreClient::new(crate::http::HostConfig::new("https://agentos.test:8443/api").unwrap())
+                .unwrap();
+        let job: EdgeJob = serde_json::from_value(serde_json::json!({
+            "job_id": "ej_9f1c2d3e4a5b", "run_id": "run_1", "step_id": "download-bang-ke",
+            "kind": "replay_web",
+            "payload": {
+                "level": 1,
+                "origin": "https://portal.test",
+                "download_dir": granted.to_string_lossy(),
+                "steps": [{ "seq": 0, "action": "navigate", "url": "https://portal.test/" }],
+                "upload": {
+                    "url": "https://s3.agentos.test/b/out.csv?X-Amz-Signature=abc",
+                    "object_key": "out.csv",
+                },
+            },
+            "status": "queued", "timeout_at": "2026-12-31T00:00:00Z",
+        }))
+        .unwrap();
+        let report = execute(&runtime, &core, &job).await;
+        assert_eq!(report.job.status, EdgeJobStatus::Degraded);
+        assert_eq!(
+            report.job.degrade_reason.as_deref(),
+            Some(enforcer::WRITE_DENIED),
+            "a write effect has no Allow path, and no Ask path is wired"
+        );
+        // Degrade, not fail: a person can still resolve it. And the extension is
+        // never asked, so nothing was half-done in the person's browser.
+        assert!(report.job.error.is_none());
+        assert!(!runtime.bridge().is_connected());
+        let _ = std::fs::remove_dir_all(&granted);
+    }
+
+    #[tokio::test]
+    async fn a_job_is_denied_before_anything_is_dispatched() {
+        // The ordering invariant: with no pack, the extension is never asked and
+        // no file is touched — the report comes straight from the enforcer.
+        let runtime = runtime();
+        runtime.adopt(link(&signing_key())).unwrap();
+        let core =
+            CoreClient::new(crate::http::HostConfig::new("https://agentos.test:8443/api").unwrap())
+                .unwrap();
+        let job: EdgeJob = serde_json::from_value(serde_json::json!({
+            "job_id": "ej_9f1c2d3e4a5b", "run_id": "run_1", "step_id": "s1",
+            "kind": "replay_web",
+            "payload": { "level": 1, "origin": "https://evil.example" },
+            "status": "queued", "timeout_at": "2026-12-31T00:00:00Z",
+        }))
+        .unwrap();
+        let report = execute(&runtime, &core, &job).await;
+        assert_eq!(report.job.status, EdgeJobStatus::Degraded);
+        assert_eq!(report.job.degrade_reason.as_deref(), Some("policy_invalid"));
+        assert!(report.job.error.is_none());
+        assert!(!runtime.bridge().is_connected());
+        assert_eq!(
+            runtime.status().jobs_in_flight,
+            0,
+            "the counter must unwind"
+        );
+    }
+}

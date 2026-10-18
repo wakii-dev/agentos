@@ -24,7 +24,11 @@ export function ActivatedWorkflowDetailPage() {
         desc="Xem cấu hình, dữ liệu đầu vào và điều chỉnh lịch chạy của quy trình."
         actions={
           <div className="flex gap-2">
-            <Button variant="ghost" onClick={() => navigate("/teams")}>← Về danh sách</Button>
+            <Button variant="ghost" onClick={() => navigate("/workflows/drafts")}>← Về danh sách</Button>
+            {/* Trang CHẠY của quy trình là `/workflows/:id` (WorkflowDetail → nút
+                "Chạy quy trình" của nó mở `/workflows/:id/run`). KHÔNG phải
+                `/workflows/:id/detail` — đó chính là trang này, nút sẽ tự trỏ về
+                mình và người dùng không đi đâu được (test `…nav.test.tsx` ghim). */}
             <Button onClick={() => navigate(`/workflows/${encodeURIComponent(workflowId)}`)}>Chạy quy trình</Button>
           </div>
         }

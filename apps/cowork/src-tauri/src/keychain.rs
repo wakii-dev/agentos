@@ -26,6 +26,12 @@ pub const KEYCHAIN_SERVICE: &str = "vn.frt.raicowork";
 /// Keychain account holding the refresh/offline token.
 pub const REFRESH_TOKEN_ACCOUNT: &str = "refresh-token";
 
+/// Keychain account holding this machine's Ed25519 device private key
+/// (ADR-0066). A **separate** entry from the refresh token on purpose: signing
+/// out must not destroy the machine's identity, and revoking the machine must
+/// not sign the person out of the app.
+pub const DEVICE_KEY_ACCOUNT: &str = "device-key";
+
 /// Treat an access token as expired this long before its real expiry, so a call
 /// does not start with a token that dies mid-flight.
 const EXPIRY_SKEW: Duration = Duration::from_secs(30);
@@ -88,6 +94,18 @@ pub trait TokenStore: Send + Sync {
     fn clear(&self) -> Result<(), KeychainError>;
 }
 
+/// Durable custody of one named secret, for secrets that are **not** the session.
+///
+/// Kept separate from [`TokenStore`] rather than widening it: `TokenStore` is the
+/// auth surface, and a trait that could also read the device key would let an
+/// auth code path reach a signing key it has no business touching.
+pub trait SecretStore: Send + Sync {
+    fn save(&self, value: &Secret) -> Result<(), KeychainError>;
+    /// `Ok(None)` = nothing stored yet (this machine is not linked), not an error.
+    fn load(&self) -> Result<Option<Secret>, KeychainError>;
+    fn clear(&self) -> Result<(), KeychainError>;
+}
+
 /// The real OS keychain.
 pub struct OsKeychain {
     service: String,
@@ -95,16 +113,44 @@ pub struct OsKeychain {
 }
 
 impl OsKeychain {
+    /// The refresh-token entry.
     pub fn new() -> Self {
+        Self::for_account(REFRESH_TOKEN_ACCOUNT)
+    }
+
+    /// An entry under this app's service name, for a named account — e.g.
+    /// [`DEVICE_KEY_ACCOUNT`].
+    pub fn for_account(account: &str) -> Self {
         Self {
             service: KEYCHAIN_SERVICE.to_string(),
-            account: REFRESH_TOKEN_ACCOUNT.to_string(),
+            account: account.to_string(),
         }
     }
 
     fn entry(&self) -> Result<keyring::Entry, KeychainError> {
         keyring::Entry::new(&self.service, &self.account)
             .map_err(|e| KeychainError::Unavailable(describe(&e)))
+    }
+
+    fn write(&self, value: &Secret) -> Result<(), KeychainError> {
+        self.entry()?
+            .set_password(value.expose())
+            .map_err(|e| KeychainError::Write(describe(&e)))
+    }
+
+    fn read(&self) -> Result<Option<Secret>, KeychainError> {
+        match self.entry()?.get_password() {
+            Ok(value) => Ok(Some(Secret::new(value))),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(e) => Err(KeychainError::Read(describe(&e))),
+        }
+    }
+
+    fn remove(&self) -> Result<(), KeychainError> {
+        match self.entry()?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(KeychainError::Write(describe(&e))),
+        }
     }
 }
 
@@ -116,24 +162,29 @@ impl Default for OsKeychain {
 
 impl TokenStore for OsKeychain {
     fn save_refresh(&self, token: &Secret) -> Result<(), KeychainError> {
-        self.entry()?
-            .set_password(token.expose())
-            .map_err(|e| KeychainError::Write(describe(&e)))
+        self.write(token)
     }
 
     fn load_refresh(&self) -> Result<Option<Secret>, KeychainError> {
-        match self.entry()?.get_password() {
-            Ok(value) => Ok(Some(Secret::new(value))),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(KeychainError::Read(describe(&e))),
-        }
+        self.read()
     }
 
     fn clear(&self) -> Result<(), KeychainError> {
-        match self.entry()?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(KeychainError::Write(describe(&e))),
-        }
+        self.remove()
+    }
+}
+
+impl SecretStore for OsKeychain {
+    fn save(&self, value: &Secret) -> Result<(), KeychainError> {
+        self.write(value)
+    }
+
+    fn load(&self) -> Result<Option<Secret>, KeychainError> {
+        self.read()
+    }
+
+    fn clear(&self) -> Result<(), KeychainError> {
+        self.remove()
     }
 }
 
@@ -168,25 +219,72 @@ impl TokenStore for MemoryTokenStore {
     }
 }
 
+/// In-memory [`SecretStore`] for tests — a unit test must never touch the real
+/// keychain (it would prompt, and fail on a headless runner).
+#[derive(Default)]
+pub struct MemorySecretStore {
+    inner: Mutex<Option<Secret>>,
+}
+
+impl MemorySecretStore {
+    /// Seeds the store, for a test that starts from "this machine is linked".
+    pub fn with_value(value: Secret) -> Self {
+        Self {
+            inner: Mutex::new(Some(value)),
+        }
+    }
+}
+
+impl SecretStore for MemorySecretStore {
+    fn save(&self, value: &Secret) -> Result<(), KeychainError> {
+        *self.inner.lock().expect("memory store poisoned") = Some(value.clone());
+        Ok(())
+    }
+
+    fn load(&self) -> Result<Option<Secret>, KeychainError> {
+        Ok(self.inner.lock().expect("memory store poisoned").clone())
+    }
+
+    fn clear(&self) -> Result<(), KeychainError> {
+        *self.inner.lock().expect("memory store poisoned") = None;
+        Ok(())
+    }
+}
+
 /// The live session: the access token and who it belongs to, in host memory.
 #[derive(Debug, Default)]
 pub struct Session {
     access: Option<Secret>,
     username: Option<String>,
+    /// Keycloak `sub` of the signed-in person. Used by device enrolment and by
+    /// policy-pack scope checks; never shown and never sent as an identity.
+    subject: Option<String>,
     expires_at: Option<SystemTime>,
 }
 
 impl Session {
     /// Replaces the session after a successful token exchange.
-    pub fn set(&mut self, access: Secret, username: Option<String>, expires_in: Option<u64>) {
+    pub fn set(
+        &mut self,
+        access: Secret,
+        username: Option<String>,
+        subject: Option<String>,
+        expires_in: Option<u64>,
+    ) {
         self.expires_at = expires_in.map(|s| SystemTime::now() + Duration::from_secs(s));
         self.access = Some(access);
         self.username = username;
+        // A renewal that does not re-state the subject keeps the known one: the
+        // person did not change, only their token did.
+        if subject.is_some() {
+            self.subject = subject;
+        }
     }
 
     pub fn clear(&mut self) {
         self.access = None;
         self.username = None;
+        self.subject = None;
         self.expires_at = None;
     }
 
@@ -213,6 +311,10 @@ impl Session {
 
     pub fn username(&self) -> Option<&str> {
         self.username.as_deref()
+    }
+
+    pub fn subject(&self) -> Option<&str> {
+        self.subject.as_deref()
     }
 
     fn expires_in_s(&self) -> Option<u64> {
@@ -281,6 +383,37 @@ mod tests {
     }
 
     #[test]
+    fn the_device_key_lives_in_its_own_keychain_entry() {
+        // RED when the device key is folded into the refresh-token entry: signing
+        // out would then destroy this machine's identity, and revoking the
+        // machine would sign the person out of the app. Two accounts, one
+        // service, so both are still attributable to this app in the OS UI.
+        assert_ne!(DEVICE_KEY_ACCOUNT, REFRESH_TOKEN_ACCOUNT);
+        assert_eq!(OsKeychain::new().account, REFRESH_TOKEN_ACCOUNT);
+        assert_eq!(
+            OsKeychain::for_account(DEVICE_KEY_ACCOUNT).account,
+            DEVICE_KEY_ACCOUNT
+        );
+        assert_eq!(
+            OsKeychain::for_account(DEVICE_KEY_ACCOUNT).service,
+            KEYCHAIN_SERVICE
+        );
+    }
+
+    #[test]
+    fn memory_secret_store_round_trips_and_clears() {
+        let store = MemorySecretStore::default();
+        assert_eq!(store.load().unwrap(), None);
+        store.save(&Secret::new("device-key-bytes")).unwrap();
+        assert_eq!(
+            store.load().unwrap().map(|s| s.expose().to_string()),
+            Some("device-key-bytes".to_string())
+        );
+        store.clear().unwrap();
+        assert_eq!(store.load().unwrap(), None);
+    }
+
+    #[test]
     fn a_fresh_session_is_not_authenticated() {
         let session = Session::default();
         assert!(!session.is_live());
@@ -294,6 +427,7 @@ mod tests {
         session.set(
             Secret::new("access-1"),
             Some("finance.lead".into()),
+            Some("sub-1".into()),
             Some(300),
         );
         assert!(session.is_live());
@@ -302,7 +436,7 @@ mod tests {
 
         // Inside the skew window ⇒ treated as already gone, so no call starts
         // with a token that dies mid-flight.
-        session.set(Secret::new("access-2"), None, Some(5));
+        session.set(Secret::new("access-2"), None, None, Some(5));
         assert!(!session.is_live());
         assert_eq!(session.bearer(), None);
     }
@@ -313,6 +447,7 @@ mod tests {
         session.set(
             Secret::new("access-1"),
             Some("finance.lead".into()),
+            Some("sub-1".into()),
             Some(300),
         );
         session.clear();
@@ -323,7 +458,7 @@ mod tests {
     #[test]
     fn session_debug_cannot_print_the_token() {
         let mut session = Session::default();
-        session.set(Secret::new("access-token-value"), None, Some(300));
+        session.set(Secret::new("access-token-value"), None, None, Some(300));
         let rendered = format!("{session:?}");
         assert!(!rendered.contains("access-token-value"), "{rendered}");
     }
@@ -331,7 +466,12 @@ mod tests {
     #[test]
     fn auth_status_payload_never_carries_a_token() {
         let mut session = Session::default();
-        session.set(Secret::new("access-1"), Some("finance.lead".into()), None);
+        session.set(
+            Secret::new("access-1"),
+            Some("finance.lead".into()),
+            Some("sub-1".into()),
+            None,
+        );
         let json = serde_json::to_string(&session.status("pkce")).unwrap();
         assert_eq!(
             json,

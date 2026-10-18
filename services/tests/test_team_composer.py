@@ -235,12 +235,25 @@ class TestUnifiedComposer:
                 assert op.get("params"), f"op {op.get('id')} has empty params (not runnable)"
 
     def test_signature_unchanged(self):
-        """propose_team public signature stays stable (callers rely on it)."""
+        """propose_team's public signature stays BACKWARD-COMPATIBLE (callers rely on it).
+
+        The historic parameters must keep their names, order and kinds — and anything
+        added later must be keyword-only WITH a default, so every existing call site
+        keeps working untouched. (AD-5 added ``samples``: the uploaded files the team is
+        composed against. It is optional — omitting it is the pre-AD-5 behaviour.)
+        """
         sig = inspect.signature(propose_team)
         params = list(sig.parameters)
-        assert params == ["analysis", "tenant_id", "session_id", "llm", "mock", "locale"], \
+        historic = ["analysis", "tenant_id", "session_id", "llm", "mock", "locale"]
+        assert params[:len(historic)] == historic, \
             f"propose_team signature drifted: {params}"
         assert sig.parameters["tenant_id"].kind is inspect.Parameter.KEYWORD_ONLY
+        for extra in params[len(historic):]:
+            p = sig.parameters[extra]
+            assert p.kind is inspect.Parameter.KEYWORD_ONLY, \
+                f"{extra} must be keyword-only (positional args would break callers)"
+            assert p.default is not inspect.Parameter.empty, \
+                f"{extra} must have a default (a required arg breaks existing callers)"
 
     def test_input_analysis_not_mutated_in_place(self):
         """The caller's analysis dict must not be mutated by composition (deterministic,

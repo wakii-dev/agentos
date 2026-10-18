@@ -165,17 +165,26 @@ def _claim_or_reuse(
 def _finish(
     store: Any, connection: Any, *, key: str, status: str,
     response_redacted: Any = None, error_reason: str | None = None,
-    latency_ms: int | None = None,
+    latency_ms: int | None = None, identity: Any = None,
 ) -> None:
-    """Close the ledger row. Parameterised; never interpolates the status."""
+    """Close the ledger row. Parameterised; never interpolates the status.
+
+    ``identity`` (O-6) records WHICH identity the call was made as — ``user`` (the
+    requesting person, BYOT) or ``service`` (the platform, under a licensed grant)
+    plus that identity's subject. Written on the SAME row as the outcome so no
+    invocation can be audited without an answer to "who did this run as?".
+    """
     store._exec(
         connection,
         "UPDATE tool_invocations SET status = ?, response_redacted = ?, "
-        "error_reason = ?, latency_ms = ?, finished_at = NOW() "
+        "error_reason = ?, latency_ms = ?, finished_at = NOW(), "
+        "identity_kind = COALESCE(?, identity_kind), "
+        "identity_sub = COALESCE(?, identity_sub) "
         "WHERE idempotency_key = ?",
         (status,
          store._json(response_redacted) if response_redacted is not None else None,
-         error_reason, latency_ms, key),
+         error_reason, latency_ms,
+         getattr(identity, "kind", None), getattr(identity, "sub", None), key),
     )
 
 
@@ -222,7 +231,19 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
         raise McpCallActivityError(
             "Không xác định được đơn vị (tenant) cho lời gọi công cụ.",
             reason="policy")
-    principal_sub = ctx.get("initiator")
+    # WHO this call runs as. Resolved through the canonical run-actor door
+    # (``session_runner_gate.resolve_run_actor``) — the ONE helper that knows both ctx
+    # shapes: in-process puts the run inputs at ``ctx["inputs"]``, the Temporal worker
+    # nests them under ``ctx["inputs"]["_inputs"]``. A bare ``ctx.get("initiator")``
+    # only ever saw the in-process/test shape, so on the REAL Temporal lane every
+    # ``tool_invocations`` row landed with ``principal_sub`` and ``identity_sub`` NULL
+    # (observed in the O-6 E2E: kind='user', sub=None) — the ledger knew WHICH KIND of
+    # identity reached the company system but not WHOSE, which is the one question an
+    # audit of a BYOT call has to answer. The top-level key stays as a last fallback
+    # for any lane that stamps it directly on ctx.
+    from ..session_runner_gate import resolve_run_actor
+
+    principal_sub = resolve_run_actor(ctx) or (str(ctx.get("initiator") or "").strip() or None)
     # The vault is this activity's own door to secrets (same pattern as
     # ``activities/api_fetch.py``: the worker context does not carry one).
     vault = ctx.get("vault")
@@ -285,7 +306,7 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                 connection, tenant_id=tenant_id, server_key=server_key,
                 tool_name=tool_name, arguments=arguments, idempotency_key=key,
                 principal_token=principal_token, vault=vault,
-                worker_id=worker_id,
+                worker_id=worker_id, principal_sub=principal_sub,
             )
         except McpCallError as exc:
             _finish(store, connection, key=key, status="failed",
@@ -295,14 +316,16 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                 actor=principal_sub, event_type="tool.call.failed",
                 tenant_id=tenant_id,
                 payload={"server": server_key, "tool": tool_name,
-                         "reason": exc.reason, "idempotency_key": key},
+                         "reason": exc.reason, "idempotency_key": key,
+                         "worker_id": worker_id},
             )
             connection.commit()
             raise McpCallActivityError(str(exc), reason=exc.reason) from exc
 
         response_redacted = _redact(dict(outcome.output), tenant_id)
         _finish(store, connection, key=key, status="succeeded",
-                response_redacted=response_redacted, latency_ms=outcome.latency_ms)
+                response_redacted=response_redacted, latency_ms=outcome.latency_ms,
+                identity=outcome.identity)
         activity_audit(
             ctx, store, connection=connection, run_id=run_id, actor=principal_sub,
             event_type="tool.call.succeeded", tenant_id=tenant_id,
@@ -311,6 +334,13 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                      "delegation_level": outcome.policy.delegation_level,
                      "policy_revision": outcome.policy.policy_revision,
                      "effects": outcome.policy.effects,
+                     # O-6: which identity reached the company system, and who is
+                     # accountable for it (the grant's accountable human when the
+                     # platform's service identity was used).
+                     "identity_kind": getattr(outcome.identity, "kind", None),
+                     "identity_sub": getattr(outcome.identity, "sub", None),
+                     "service_grant_id": getattr(outcome.identity, "grant_id", None),
+                     "worker_id": worker_id,
                      "response": response_redacted},
         )
         connection.commit()

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .sample_source_binding import bind_upload_inputs, samples_from_upload_bindings
+
 
 class TrialFetchInputMissing(ValueError):
     """A real trial cannot resolve a required Fetch-owned user input."""
@@ -44,6 +46,7 @@ def _binding_ref(binding: Any) -> str | None:
 
 def _upload_refs(
     spec: dict, bindings: dict[str, Any], *, allow_single_legacy_fallback: bool,
+    slot_by_input: dict[str, str] | None = None,
 ) -> dict[str, str]:
     declarations = [
         item for item in spec.get("inputs") or []
@@ -53,6 +56,13 @@ def _upload_refs(
     for item in declarations:
         name = str(item["name"])
         ref = _binding_ref(bindings.get(name))
+        if ref is None and slot_by_input:
+            # AD-5: the binding is keyed by the Portal's SLOT id (``upload_1``) while the
+            # input is named after the business source — resolve through the deterministic
+            # file↔source link instead of guessing (``sample_source_binding``).
+            slot = slot_by_input.get(name)
+            if slot:
+                ref = _binding_ref(bindings.get(slot))
         if ref:
             out[name] = ref
     # A single upload declaration + a single bound file is unambiguous. This
@@ -100,6 +110,13 @@ async def resolve_trial_fetch_inputs(
 
     bindings = upload_bindings if isinstance(upload_bindings, dict) else {}
     scalar_bindings = test_input_bindings if isinstance(test_input_bindings, dict) else {}
+    # AD-5: ONE deterministic file↔source link for the whole call (the bindings are keyed
+    # by the Portal's slot id, the inputs by the business source name).
+    slot_by_input = {
+        name: sample.slot_id for name, sample in bind_upload_inputs(
+            skill_specs, samples_from_upload_bindings(bindings),
+        ).items()
+    }
     upload_declaration_count = sum(
         1
         for spec in skill_specs if isinstance(spec, dict)
@@ -121,6 +138,7 @@ async def resolve_trial_fetch_inputs(
         inputs = _upload_refs(
             spec, bindings,
             allow_single_legacy_fallback=upload_declaration_count == 1,
+            slot_by_input=slot_by_input,
         )
         inputs.update(scalar_inputs)
         if inputs:

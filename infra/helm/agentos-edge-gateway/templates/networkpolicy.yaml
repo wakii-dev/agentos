@@ -36,4 +36,12 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
+    # v3-device-execution: core API is the gateway's only upstream.
+    - to:
+        - podSelector:
+            matchLabels:
+              app: agentos-api
+      ports:
+        - protocol: TCP
+          port: 8000
 {{- end }}

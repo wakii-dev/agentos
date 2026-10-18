@@ -32,8 +32,14 @@ export interface Paginated<T> {
 }
 
 // ── Workflows ───────────────────────────────────────────────────────────────
+// Vốn từ `runs.status` của hợp đồng (`contracts/openapi/agentos-core.yaml` →
+// `RunStatus`) + `queued`/`success` là giá trị v2 còn sót trong dữ liệu ETL.
+// `| string` giữ lại vì hàng cũ có thể mang giá trị ngoài danh sách; cổng thật
+// cho "đã phủ hết vốn từ chưa" là `lib/labels.test.ts` (đọc client sinh ra).
 export type RunStatus =
-  | "queued" | "running" | "succeeded" | "success" | "failed" | "cancelled" | string;
+  | "pending" | "running" | "awaiting_approval" | "awaiting_login" | "degraded"
+  | "succeeded" | "failed" | "cancelled"
+  | "queued" | "success" | string;
 
 export interface RunBrief {
   run_id: string;

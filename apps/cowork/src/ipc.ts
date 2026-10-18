@@ -27,11 +27,63 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type { DecisionStatus } from "./cards";
 
-/** Mirror of `cowork::ipc::DeviceStatus` (snake_case over the IPC boundary). */
+/**
+ * Mirror of `cowork::runtime::DeviceStatus` (snake_case over the IPC
+ * boundary) — what this machine is, never a credential.
+ *
+ * `status` is the SERVER's view (`pending` / `active` / `revoked` / `expired`)
+ * while `online` is this channel's: a device can be `active` and offline
+ * (the app was closed), which is exactly the "chờ khi tôi mở máy" case.
+ */
 export type DeviceStatus = {
   readonly linked: boolean;
+  readonly device_id: string | null;
+  readonly status: string | null;
   readonly policy_version: number | null;
+  readonly online: boolean;
+  readonly extension: boolean;
+  readonly jobs_in_flight: number;
   readonly local_runtime: boolean;
+  readonly last_error: string | null;
+};
+
+/**
+ * Mirror of the `cowork://notice` payload — a shift that stopped and needs a
+ * person. `job_id` is what "Tôi đã đăng nhập" resumes.
+ */
+export type DeviceNotice = {
+  readonly text: string;
+  readonly job_id: string;
+  readonly reason: string | null;
+};
+
+/** One file the person offered, addressed by token — never by path. */
+export type OfferedFile = {
+  readonly token: string;
+  readonly name: string;
+  readonly bytes: number;
+};
+
+/** Mirror of `cowork::teach::TeachSession`. */
+export type TeachSession = {
+  readonly session_id: string;
+  readonly name: string;
+  readonly analyze_status: string;
+};
+
+/** Mirror of `cowork::teach::TeachAttachment`. */
+export type TeachAttachment = {
+  readonly name: string;
+  readonly bytes: number;
+  readonly durable: boolean;
+};
+
+/** Mirror of `cowork::teach::TeachWorker` — the owner picker's rows. */
+export type TeachWorker = {
+  readonly worker_id: string;
+  readonly display_name: string;
+  readonly job_role: string;
+  readonly status: string;
 };
 
 /** Mirror of `cowork::keychain::AuthStatus` — session facts, never a token. */
@@ -81,6 +133,12 @@ export const REVIEW_EVENT = "cowork://review";
 export const AUTH_EVENT = "cowork://auth";
 /** Host → main window: update stage changed. */
 export const UPDATE_EVENT = "cowork://update";
+/** Host → main window: this machine's link/channel state changed. */
+export const DEVICE_EVENT = "cowork://device";
+/** Host → main window: a shift is waiting for a person ("cần đăng nhập …"). */
+export const NOTICE_EVENT = "cowork://notice";
+/** Host → main window: files the person dropped onto the window. */
+export const FILES_DROPPED_EVENT = "cowork://files-dropped";
 
 /**
  * Commands this webview bundle may call.
@@ -96,6 +154,20 @@ export const UPDATE_EVENT = "cowork://update";
  */
 export const IPC_COMMANDS = [
   "device_status",
+  "device_link",
+  "device_unlink",
+  "device_jobs_waiting",
+  "device_job_retry",
+  "record_start",
+  "record_stop",
+  "record_save",
+  "teach_pick_files",
+  "teach_start",
+  "teach_attach",
+  "teach_send",
+  "teach_undo",
+  "teach_workers",
+  "teach_activate",
   "auth_login",
   "auth_status",
   "auth_sign_out",
@@ -119,12 +191,183 @@ export function isDesktopHost(): boolean {
 /**
  * Read-only device link state.
  *
- * Rejects while the host is a skeleton (`not_implemented:T-8`) instead of
- * resolving to a fabricated "not linked" — the UI must be able to tell "no
- * device" apart from "not built yet".
+ * Nine fields, not a guess: `linked` is enrolment, `status` is the server's
+ * view (`pending`/`active`/`revoked`/`expired`) and `online` is this channel's,
+ * so the UI can tell "approved but the app was closed" apart from "not linked".
  */
 export async function deviceStatus(): Promise<DeviceStatus> {
   return await invoke<DeviceStatus>("device_status");
+}
+
+/**
+ * "Liên kết máy này" — enrol this machine for the signed-in person.
+ *
+ * `pairingCode` is set only when the flow started from a portal deep link;
+ * left out, the host mints its own invitation, so one button is enough.
+ */
+export async function deviceLink(
+  displayName?: string,
+  pairingCode?: string,
+): Promise<DeviceStatus> {
+  return await invoke<DeviceStatus>("device_link", {
+    displayName: displayName ?? null,
+    pairingCode: pairingCode ?? null,
+  });
+}
+
+/**
+ * Forgets this machine locally and drops its key.
+ *
+ * Deliberately local: revoking server-side is an administrative action in the
+ * portal, so a machine cannot delete its own audit trail.
+ */
+export async function deviceUnlink(): Promise<DeviceStatus> {
+  return await invoke<DeviceStatus>("device_unlink");
+}
+
+/** Shifts that stopped and need this person (`GET /devices/jobs/waiting`). */
+export async function deviceJobsWaiting(): Promise<unknown> {
+  return await invoke<unknown>("device_jobs_waiting");
+}
+
+/** "Tôi đã đăng nhập" — put one waiting job back in the outbox. */
+export async function deviceJobRetry(jobId: string): Promise<unknown> {
+  return await invoke<unknown>("device_job_retry", { jobId });
+}
+
+/**
+ * Starts recording in the person's own browser tab.
+ *
+ * `startUrl` is optional, as the card says: left out, the extension records the
+ * page the person is already looking at, which is the common case ("mở đúng
+ * trang cần làm rồi bấm Bắt đầu ghi").
+ */
+export async function recordStart(startUrl?: string): Promise<unknown> {
+  const trimmed = startUrl?.trim();
+  return await invoke<unknown>("record_start", { startUrl: trimmed ? trimmed : null });
+}
+
+/** Stops recording and returns the steps (or a `login_required` notice). */
+export async function recordStop(): Promise<unknown> {
+  return await invoke<unknown>("record_stop");
+}
+
+/**
+ * Saves recorded steps as a skill recording.
+ *
+ * `recordingId` left out creates the recording (`POST /devices/recordings` — no
+ * server-side browser); passing one saves into that existing recording. The
+ * reply carries the `recording_id` to follow, because an `active` recording
+ * forks into a new draft version instead of being edited in place.
+ *
+ * The owner is whichever pair the caller holds, and the **server** enforces
+ * that exactly one is named: a published `skillId`, or the provisional
+ * `sourceKey` + `teamSessionId` for steps recorded before any skill exists
+ * (what "Ghi thao tác" on the Máy này tab has). Passing a `recordingId`
+ * additionally requires `skillId` — that path is addressed by skill.
+ */
+export async function recordSave(args: {
+  steps: unknown;
+  skillId?: string;
+  recordingId?: string;
+  sourceKey?: string;
+  teamSessionId?: string;
+  name?: string;
+}): Promise<unknown> {
+  return await invoke<unknown>("record_save", {
+    steps: args.steps,
+    skillId: args.skillId,
+    recordingId: args.recordingId,
+    sourceKey: args.sourceKey,
+    teamSessionId: args.teamSessionId,
+    name: args.name,
+  });
+}
+
+/** Opens the host's file picker; returns tokens, never paths. */
+export async function teachPickFiles(): Promise<OfferedFile[]> {
+  return await invoke<OfferedFile[]>("teach_pick_files");
+}
+
+/** Creates a teaching session from a requirement, optionally with a sample file. */
+export async function teachStart(
+  name: string,
+  description: string,
+  fileTokens: string[],
+): Promise<TeachSession> {
+  return await invoke<TeachSession>("teach_start", { name, description, fileTokens });
+}
+
+/** Uploads more sample files into a session. */
+export async function teachAttach(
+  sessionId: string,
+  fileTokens: string[],
+  contentKind?: string,
+): Promise<TeachAttachment[]> {
+  return await invoke<TeachAttachment[]>("teach_attach", {
+    sessionId,
+    fileTokens,
+    contentKind: contentKind ?? null,
+  });
+}
+
+/** One teaching turn; frames arrive as [`STREAM_CHUNK_EVENT`] events. */
+export async function teachSend(sessionId: string, message: string): Promise<StreamHandle> {
+  return await invoke<StreamHandle>("teach_send", { sessionId, message });
+}
+
+/** Takes back one turn, restoring the draft before it. */
+export async function teachUndo(sessionId: string, turnId: string): Promise<unknown> {
+  return await invoke<unknown>("teach_undo", { sessionId, turnId });
+}
+
+/** The digital workers this person may hand a workflow to. */
+export async function teachWorkers(): Promise<TeachWorker[]> {
+  return await invoke<TeachWorker[]>("teach_workers");
+}
+
+/**
+ * Publishes what was taught. `workerId` is **required**: a workflow with no
+ * owning digital worker has nobody to run or approve it (ADR-0058).
+ *
+ * Sent as one `input` payload, which is also the shape the route takes.
+ */
+export async function teachActivate(input: {
+  sessionId: string;
+  workerId: string;
+  workflowName: string;
+  schedule: string;
+  scheduleMode?: "auto" | "manual";
+  departmentScope?: string[];
+  notifyOn?: string[];
+  supervisor?: string;
+}): Promise<unknown> {
+  return await invoke<unknown>("teach_activate", { input });
+}
+
+/** This machine's link/channel state, pushed by the host's channel loop. */
+export async function onDeviceEvent(
+  handler: (status: DeviceStatus) => void,
+): Promise<UnlistenFn> {
+  return await listen<DeviceStatus>(DEVICE_EVENT, (event) => handler(event.payload));
+}
+
+/** "Cần đăng nhập …" — a shift waiting for a person. */
+export async function onDeviceNotice(
+  handler: (notice: DeviceNotice) => void,
+): Promise<UnlistenFn> {
+  return await listen<DeviceNotice>(NOTICE_EVENT, (event) => handler(event.payload));
+}
+
+/** Files dropped onto the window; the host brokered them into tokens. */
+export async function onFilesDropped(
+  handler: (files: OfferedFile[]) => void,
+): Promise<UnlistenFn> {
+  return await listen<OfferedFile[] | { error: string }>(FILES_DROPPED_EVENT, (event) => {
+    // The host sends `{error}` when it refused the drop (too many files, a
+    // directory, an unreadable path); an empty list is the honest rendering.
+    handler(Array.isArray(event.payload) ? event.payload : []);
+  });
 }
 
 /** Starts the PKCE flow in the system browser. */

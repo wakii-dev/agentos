@@ -104,6 +104,10 @@ _ENV_ALLOWLIST_SUBSTRINGS = (
     # ``scripts/lint-guardrails.sh`` (``is_config_file`` matches ``*config.py``);
     # the omission HERE is the same class of slip as config_flags_extra.py.
     "/services/runtime/etl_v2/config.py",
+    # Device layer (v3-device-execution) config home: owns the Edge signing key / kid /
+    # gateway URL reads, fail-loud with no default (rules §6.3). Already a config file
+    # for ``scripts/lint-guardrails.sh`` (``*config.py``) — same class of slip as above.
+    "/services/runtime/devices/config.py",
     # Intent golden eval CLIs (T-15), same class as kb_release_check: each reads an
     # endpoint / model / api-key / test DSN once in ``main()`` so a run can target an
     # arbitrary endpoint from the shell, and nothing here is served by the API.

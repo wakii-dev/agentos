@@ -73,9 +73,31 @@ async def _read_session_state(ctx: dict, key: str) -> dict:
         )
     chain = _resolve_run_chain(ctx)
     from services.runtime.runtime_session_client import fetch_session, RuntimeSessionError
+    from services.runtime.session_runner_gate import (
+        AWAITING_LOGIN_CODE, resolve_run_actor,
+    )
+    # BYOT O-5: name the person the run acts for. The API refuses a session owned by
+    # anyone else, so a run started by B cannot read A's portal session.
+    on_behalf_of = resolve_run_actor(ctx)
     try:
-        payload = await asyncio.to_thread(fetch_session, key, worker_id, chain)
+        payload = await asyncio.to_thread(
+            fetch_session, key, worker_id, chain, on_behalf_of)
     except RuntimeSessionError as exc:
+        if exc.resolution_code == AWAITING_LOGIN_CODE:
+            # Resolvable by one action (that person logs in) → PARK the shift
+            # (inbox notice naming the portal + `awaiting_login` status) and raise
+            # the typed, non-retryable failure the workflow waits on. No fallback to
+            # another person's session, and no dead end: session_resume re-dispatches
+            # this step once the login lands.
+            from services.runtime.session_resume import (
+                park_and_raise_awaiting_login, park_context,
+            )
+            park = park_context(ctx)
+            await park_and_raise_awaiting_login(
+                park["store"], run_id=park["run_id"],
+                tenant_id=park["tenant_id"] or chain, step_id=park["step_id"],
+                on_behalf_of=on_behalf_of, source_system=exc.source_system,
+                target_url=exc.target_url, worker_id=worker_id, session_key=key)
         raise RuntimeError(f"session {key} unavailable: {exc.code}") from exc
     return payload.get("session") or {}
 

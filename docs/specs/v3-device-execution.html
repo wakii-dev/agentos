@@ -80,7 +80,9 @@
 
 <h2>Changelog</h2>
 <section class="card"><table><tr><th>Date</th><th>Change</th></tr>
-<tr><td>2026-10-17</td><td>Bản đầu. B: máy thật không phải lo; làm theo outcome end-to-end, song song với <code>v3-teach-byot</code>. <span class="gate">CHỜ <code>approve spec v3-device-execution</code></span></td></tr></table></section>
+<tr><td>2026-10-17</td><td>Bản đầu. B: máy thật không phải lo; làm theo outcome end-to-end, song song với <code>v3-teach-byot</code>. </td></tr>
+<tr><td>2026-10-17</td><td><b>B duyệt</b> (18:21, "approve, làm đi") — OQ theo phương án đang chạy; chạy tự động tới xong, song song với spec kia.</td></tr>
+<tr><td>2026-10-18</td><td>Stage 2: fix-device AD-1/AD-2 (tệp vào Downloads mặc định rồi move; host presigned) + review 2 vùng vá 3 P1 server (PATCH thiết bị xoá grant; máy đã thu hồi vẫn hoàn tất job; <code>GET /devices</code> khai param không đọc) + 5 P1 Cowork (bridge cũ tách mất kênh mới; <code>navigate</code> nhận <code>javascript:</code>; presigned http bị sandbox chặn; start URL tuỳ chọn). Còn OQ-3/OQ-4/OQ-5.</td></tr></table></section>
 
 <h2>Context</h2>
 <section class="card"><ul>
@@ -112,14 +114,37 @@
 <li>Dùng lại: schema <code>edge_devices</code>/<code>edge_jobs</code> có sẵn, khung Edge Gateway + extension có sẵn, recording format hiện tại (replay cùng định dạng với server).</li>
 <li>Phiên/cookie không bao giờ gửi lên server; extension chỉ trả file + trạng thái.</li></ul></section>
 
+<h3>Autonomous Decisions</h3>
+<section class="card">
+<p class="muted">Hai quyết định B đã chốt sau khi E2E (<code>docs/_handoff/v3-e2e-device-done.md</code> §4, §7) tìm ra 2 lỗi P1 mà thiết kế ban đầu không thực hiện được. Bằng chứng + output thật: <code>docs/_handoff/v3-fix-device-done.md</code>.</p>
+
+<p><b>AD-1 (đóng IR-E3) — nơi tệp tải về hạ cánh.</b> Thiết kế ban đầu để server chỉ định <code>download_dir</code> và extension trỏ Chrome vào đó. <b>Không khả thi</b>, đo trên Chrome 148: phiên <code>chrome.debugger</code> gắn theo tab không gọi được <code>Browser.setDownloadBehavior</code> (<code>-32601</code>) lẫn <code>Page.setDownloadBehavior</code> (<code>-32000 cannot access browser-level commands</code>), và <code>chrome.downloads</code> từ chối đường dẫn tuyệt đối theo thiết kế ⇒ <b>mọi</b> job <code>replay_web</code> có download đều fail <code>download_dir_refused</code>. Hợp đồng mới:</p>
+<ul>
+<li>Tệp rơi vào <b>thư mục Downloads mặc định của Chrome</b> (thiết lập của người dùng). Extension <b>không còn gọi</b> <code>*.setDownloadBehavior</code>, và host <b>không còn forward</b> <code>download_dir</code> cho extension (<code>jobs::EXTENSION_PAYLOAD_KEYS</code>) — gửi một thư mục bên nhận không thể tôn trọng thì tệ hơn là không gửi.</li>
+<li>Extension báo về host <code>DownloadItem.id</code> + <code>DownloadItem.filename</code> (đường dẫn <b>tuyệt đối</b>) + <code>bytes</code> của <b>chính</b> download do lần replay đó khởi phát (giới hạn bằng <code>chrome.downloads.onCreated</code>, nên tệp người dùng tự tải không bị nhận lầm).</li>
+<li>Host <b>chỉ nhận</b> tệp nếu: đường dẫn resolve <b>nằm trong</b> thư mục Downloads của người dùng (canonicalize qua chính <code>enforcer::resolve_for_comparison</code> + <code>is_within</code> ⇒ symlink trỏ ra ngoài bị resolve TRƯỚC khi so bao hàm nên miss), <b>và</b> kích thước khớp con số đã báo. Đây là chỗ an ninh nằm: thiếu nó, host thành primitive đọc tệp bất kỳ cho bất cứ thứ gì chạy trong trình duyệt.</li>
+<li>Sau đó host <b>move</b> tệp vào <code>download_dir</code> của job — <b>grant kiểm như cũ</b> (write grant <code>ReadWrite</code>, <code>runtime::resolve_write</code>), rồi đọc lại qua <code>read_granted</code> (trần <code>max_bytes</code> của grant vẫn áp) rồi PUT presigned. <code>rename</code> không qua được ranh giới filesystem nên <code>EXDEV</code> fallback copy + remove.</li>
+<li>Báo cáo hỏng (thiếu/sai kiểu field, hoặc bare string của bản extension cũ) là <b>lỗi</b>, không phải "không có download": coi là không-có sẽ báo bước succeeded mà không có artifact.</li>
+<li>Code home mới: <code>apps/cowork/src-tauri/src/downloads.rs</code> (<code>downloads_root</code>/<code>accept_downloaded</code>/<code>move_into</code>) + <code>apps/cowork-extension/src/downloads.ts</code>. Pin hai phía: <code>tests/native_bridge.rs</code>. Assertion ghim lỗi cũ trong E2E 2 đã đổi thành luồng mới PASS (17/17).</li>
+</ul>
+
+<p><b>AD-2 (đóng IR-E1 + IR-E2) — presigned URL phải tới được MinIO của v3.</b> Default trong CODE là host của AgentOps <b>v2</b> (<code>http://s3.agentops.test</code>) và chart <b>worker</b> — nơi thật sự mint presigned URL — không set biến đó, nên cụm chưa patch giao cho mọi máy một URL upload trỏ sang object store của hệ khác (v2 giữ port 80 trên máy dev nên nó <i>trả lời</i> rồi 404, chứ không fail).</p>
+<ul>
+<li>Default code <code>AGENTOS_S3_EXTERNAL_URL = ""</code> (rỗng) ở <code>services/api/config.py</code> + <code>config_fallback.py</code>: <code>s3_client</code> đọc <code>s3_external_url or s3_endpoint</code> nên rỗng ⇒ rơi về endpoint <b>nội bộ</b> (fail loud từ ngoài cụm), <b>không bao giờ</b> về host <code>agentops</code> (ADR-0069).</li>
+<li>Chart <code>agentos-worker/values.yaml</code> thêm key cùng giá trị với <code>agentos-api/values.yaml</code>; cả hai <code>values-local.yaml</code> đặt <code>http://s3.agentos.test:8080</code> — <code>:8080</code> là cổng ingress HTTP của cụm v3 (<code>infra/kind/cluster.yaml</code>: containerPort 80 → hostPort 8080; port 80 là của v2) và nó <b>nằm trong chữ ký</b>: MinIO ingress cố ý không rewrite Host vì SigV4 ký header <code>host</code>.</li>
+<li>Cowork: <code>s3.agentos.test</code> trong danh sách host sandbox của <code>http.rs</code> (DNS pin loopback, exact match; <code>reqwest</code> bỏ port của addr nên port phải nằm trong URL). <code>scripts/set_minio_cors.py</code> bỏ host v2.</li>
+<li>Live-patch <code>kubectl set env</code> đã được xoá và thay bằng deploy <code>--helm api worker</code>; kiểm 3 tầng (pod env · direct-env · ConfigMap) đều là giá trị từ chart. E2E 1 lại 37/37 qua ingress thật.</li>
+</ul>
+</section>
+
 <h2>Tasks (lát dọc theo outcome)</h2>
 <section class="card"><table><tr><th>ID</th><th>Lát</th><th>TT</th></tr>
-<tr><td>DE-1</td><td>O-7 spike trên máy thật (song song với các lát dưới, chặn phát hành pilot không chặn dev)</td><td>⬜</td></tr>
-<tr><td>DE-2</td><td>O-1: <code>routes_devices.py</code> + Edge Gateway WSS + màn Thiết bị (Portal) + "Liên kết máy" (Cowork)</td><td>⬜</td></tr>
-<tr><td>DE-3</td><td>O-2: extension ghi thao tác + native messaging + lưu recording</td><td>⬜</td></tr>
-<tr><td>DE-4</td><td>O-3 + O-4: placement=device, dispatch, replay trong phiên người dùng, presigned, awaiting_login</td><td>⬜</td></tr>
-<tr><td>DE-5</td><td>O-5 + O-6: lịch chạy với bước máy, grant thư mục, audit, revoke</td><td>⬜</td></tr>
-<tr><td>DE-6</td><td>E2E toàn bộ trên máy thật + senior review + scan + tracker</td><td>⬜</td></tr></table></section>
+<tr><td>DE-1</td><td>O-7 spike trên máy thật (song song với các lát dưới, chặn phát hành pilot không chặn dev)</td><td>⬜ chưa chạy trong lượt này</td></tr>
+<tr><td>DE-2</td><td>O-1: <code>routes_devices.py</code> + Edge Gateway WSS + màn Thiết bị (Portal) + "Liên kết máy" (Cowork)</td><td>🟡 API + gateway + Cowork ✅ (E2E 1 37/37); màn Thiết bị trên Portal chưa có</td></tr>
+<tr><td>DE-3</td><td>O-2: extension ghi thao tác + native messaging + lưu recording</td><td>🟡 extension ghi/replay ✅ (E2E 2 17/17); chặng native-messaging chưa E2E tự động</td></tr>
+<tr><td>DE-4</td><td>O-3 + O-4: placement=device, dispatch, replay trong phiên người dùng, presigned, awaiting_login</td><td>🟡 dispatch/replay/presigned ✅ server-side; tải tệp trên máy thật chặn ở cổng ghi (OQ-3)</td></tr>
+<tr><td>DE-5</td><td>O-5 + O-6: lịch chạy với bước máy, grant thư mục, audit, revoke</td><td>✅ E2E 1: lịch có bước máy, grant thư mục, audit, revoke</td></tr>
+<tr><td>DE-6</td><td>E2E toàn bộ trên máy thật + senior review + scan + tracker</td><td>🟡 review 2 vùng xong (device, cowork); còn OQ-3 + E2E máy thật</td></tr></table></section>
 
 <h2>Verification</h2>
 <section class="card"><ul><li>Cột "Chứng minh" của từng outcome = exit gate, chạy trên máy thật + cụm kind qua ingress.</li><li>Không thoái lui các luồng server hiện có.</li></ul></section>
@@ -127,9 +152,17 @@
 <h2>Open Questions</h2>
 <section class="card"><table><tr><th>ID</th><th>Câu hỏi</th><th>Đang chạy theo</th></tr>
 <tr><td>OQ-1</td><td>Portal nào đi đầu cho bước máy (CQT, hoá đơn điện tử, ngân hàng)?</td><td>CQT (tải bảng kê) theo yêu cầu B</td></tr>
-<tr><td>OQ-2</td><td>Chế độ A (profile trình duyệt riêng) có cần trong lần này?</td><td>chỉ chế độ B (phiên đang dùng)</td></tr></table></section>
+<tr><td>OQ-2</td><td>Chế độ A (profile trình duyệt riêng) có cần trong lần này?</td><td>chỉ chế độ B (phiên đang dùng)</td></tr>
+<tr><td>OQ-3</td><td><b>[cần B, P1]</b> Job trình duyệt có tải tệp luôn mang <code>download_dir</code> ⇒ effect ghi ⇒ enforcer <code>Ask</code>/<code>Deny</code>, mà runtime chưa có nhánh Ask ⇒ không tới presigned trên máy thật</td><td>đã ghim bằng test <code>runtime.rs::a_downloading_browser_job_currently_stops_at_the_write_gate</code>; chọn (a) nối vòng xin duyệt hay (b) move vào thư mục đã cấp là ghi được phép theo grant</td></tr>
+<tr><td>OQ-4</td><td><b>[cần B]</b> Presence fail-closed + bắt client backoff-jitter, hay cho bỏ N nhịp presence; kind có hạ <code>replicaCount</code> gateway về 1; giữ cả <code>scope=tenant</code> lẫn <code>user_sub</code> ở <code>GET /devices</code>?</td><td>giữ fail-closed, replica 2, giữ cả hai — <code>docs/_handoff/v3-stage2-review-device.md</code></td></tr>
+<tr><td>OQ-5</td><td><b>[cần B]</b> Supervisor ack <code>seq</code> trước khi chạy job (job + tracker chỉ trong bộ nhớ) ⇒ crash giữa chừng mất job tới <code>timeout_at</code></td><td>giữ; đổi ngữ nghĩa ack chạm hợp đồng gateway</td></tr></table></section>
 
 <h2>References</h2>
 <section class="card"><ul><li>ADR-0059 (Cowork), ADR-0066 (Edge Gateway) · <code>docs/specs/v3-digital-workforce.html</code> T-42/T-6/T-7/T-9/T-10/T-11/T-43 · <code>docs/specs/v3-teach-byot.html</code></li></ul></section>
-<h2>Reviewer Log</h2><section class="card"><p class="muted">Chưa có lượt review.</p></section>
+<h2>Reviewer Log</h2><section class="card">
+<h3>Pass 1 — 2026-10-18</h3>
+<ul>
+<li><b>server + gateway</b> (<code>docs/_handoff/v3-stage2-review-device.md</code>): SẴN SÀNG có điều kiện — 3 P1 vá ở tầng generic, P2: giới hạn khung WSS, lease lỗi tạm không còn đóng mọi kênh, replica ≥2 theo ADR-0066, URL gateway không mang cổng kind ở chart gốc, test grant thư mục (20).</li>
+<li><b>Cowork</b> (<code>v3-stage2-review-cowork.md</code>): CHƯA SẴN SÀNG — 4/5 P1 vá; F-1 (OQ-3) chờ B.</li>
+</ul></section>
 </div></body></html>

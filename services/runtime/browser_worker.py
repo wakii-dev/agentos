@@ -49,6 +49,7 @@ class FetchJob:
     recording_id: str | None = None
     dynamic_params: dict | None = None
     worker_id: str | None = None  # required for recording-replay session read (R-03)
+    on_behalf_of: str | None = None  # BYOT O-5: the person this run acts for
 
 
 @dataclass
@@ -132,22 +133,21 @@ class BrowserWorker:
                 return {"job_id": job.job_id, "ok": False, "error": "recording replay requires worker_id", "mode": "recording"}
             from .runtime_session_client import fetch_session, RuntimeSessionError
             try:
-                # Stage 3I: job.tenant_id is the run's chain — selects the
-                # per-chain runtime credential for the tenant-scoped read.
-                # Run the BLOCKING httpx.post off the event loop (to_thread) — calling
-                # it directly on this async handler starved the loop and, under api
-                # memory pressure, surfaced as a ConnectTimeout (Mode-B replay fails).
-                # Mirrors the live_fetch activity's proven pattern.
+                # Stage 3I: job.tenant_id is the run's chain — selects the per-chain
+                # runtime credential for the tenant-scoped read. job.on_behalf_of
+                # (BYOT O-5) is the person the run acts for; the API refuses a session
+                # owned by anyone else. Run the BLOCKING httpx.post off the event loop
+                # (on the loop it starves it → ConnectTimeout under memory pressure).
                 payload = await asyncio.to_thread(
-                    fetch_session, job.auth_key, job.worker_id, job.tenant_id)
-                # Prefer the endpoint's already-normalized {cookies,origins}; fall
-                # back to the raw session payload (top-level cookies for the
-                # standard capture() shape).
+                    fetch_session, job.auth_key, job.worker_id, job.tenant_id,
+                    job.on_behalf_of)
+                # Prefer the endpoint's normalized {cookies,origins}; else the raw payload.
                 session_payload = payload.get("storage_state") or payload.get("session") or {}
             except RuntimeSessionError as exc:
-                # Bound session missing/expired/forbidden — surface for alerting.
-                return {"job_id": job.job_id, "ok": False, "mode": "recording",
-                        "error": "session unavailable", "code": exc.code}
+                # Missing/expired/forbidden, or (BYOT O-5) owned by somebody other than
+                # the person this run acts for — ONE shared mapper carries the hint.
+                from .session_runner_gate import session_unavailable_result
+                return session_unavailable_result(job.job_id, exc)
             except Exception as exc:
                 # Network/Keycloak/config failure (httpx errors, missing secret):
                 # do NOT let a raw exception escape _handle — synchronous callers

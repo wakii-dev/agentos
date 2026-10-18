@@ -50,6 +50,11 @@ async def start_confirmed_plan(
             workflow_id=str(prepared["workflow_id"]),
             principal_token=principal_token,
             worker_id=str(prepared.get("worker_id") or "") or None)
+    except PermissionError as exc:
+        raise workflow_problem(
+            "PERMISSION_DENIED", detail="Việc này thuộc nhân viên số anh chị chưa được giao.",
+            detail_en=str(exc), scope="chat_gateway", phase="chat",
+            extensions={"reason": "worker_not_assigned"}) from exc
     except DispatchError as exc:
         logger.error("chat confirm: could not start %s: %s",
                      prepared.get("workflow_id"), exc)

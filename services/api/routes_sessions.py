@@ -255,7 +255,25 @@ async def session_capture(
     persist_session_identity(
         vault, session_id, identity, tenant_id=tid, base_meta=new_meta, status="captured"
     )
-    return {"status": "captured", "session_id": session_id}
+    resumed = await _resume_shifts_awaiting_login(
+        tenant_id=tid, actor=p.username,
+        source_system=meta.get("source_system") or "", session_key=session_id,
+    )
+    return {"status": "captured", "session_id": session_id, "resumed_runs": resumed}
+
+
+async def _resume_shifts_awaiting_login(
+    *, tenant_id: str, actor: str, source_system: str, session_key: str,
+) -> list[str]:
+    """O-5: a capture is "đăng nhập xong" — un-park the shifts waiting for THIS
+    person on THIS portal. ``actor`` is the AUTHENTICATED caller, never the session
+    row's ``actor`` (this route is not ownership-gated — see that module's docstring
+    for why the distinction is load-bearing). Logic lives in
+    ``routes_sessions_resume`` (route-file size budget, §6.2); never fatal."""
+    from .routes_sessions_resume import resume_shifts_awaiting_login
+    return await resume_shifts_awaiting_login(
+        _get_store(), tenant_id=tenant_id, actor=actor,
+        source_system=source_system, session_key=session_key)
 
 
 @router.get("/sessions")

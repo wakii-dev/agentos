@@ -28,7 +28,7 @@ export function TeamCreatePage() {
   // refresh (đúng ý: refresh thì WizardFlow load lại từ draft). Không phải nguồn ID.
   const createdFiles = (location.state as { files?: WizardFiles } | null)?.files ?? null;
   const [listMode, setListMode] = useState<"setup" | "activated">("setup");
-  const isNew = location.pathname === "/teams/new";
+  const isNew = location.pathname === "/workflows/new";
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["drafts"],
@@ -49,7 +49,7 @@ export function TeamCreatePage() {
       if (typeof workflowId !== "string" || !workflowId) throw new Error("missing workflow_id");
       return workflowId;
     },
-    onSuccess: (workflowId) => navigate(`/teams/workflows/${encodeURIComponent(workflowId)}`),
+    onSuccess: (workflowId) => navigate(`/workflows/${encodeURIComponent(workflowId)}/detail`),
   });
 
   const drafts = data?.items.filter((item) => item.status !== "activated") ?? [];
@@ -60,12 +60,12 @@ export function TeamCreatePage() {
     return (
       <WizardShell
         step={1}
-        actions={<Button variant="ghost" onClick={() => navigate("/teams")}>← Về danh sách</Button>}
+        actions={<Button variant="ghost" onClick={() => navigate("/workflows/drafts")}>← Về danh sách</Button>}
       >
         <WizardEntry
           onCreated={(sid, files) => {
             qc.invalidateQueries({ queryKey: ["drafts"] });
-            navigate(`/teams/${encodeURIComponent(sid)}`, { state: { files } });
+            navigate(`/workflows/new/${encodeURIComponent(sid)}`, { state: { files } });
           }}
         />
       </WizardShell>
@@ -74,14 +74,14 @@ export function TeamCreatePage() {
 
   if (sessionId !== undefined) {
     // ID rác/sai từ URL → về danh sách an toàn (không gọi API với ID không hợp lệ).
-    if (!isValidSessionId(sessionId)) return <Navigate to="/teams" replace />;
+    if (!isValidSessionId(sessionId)) return <Navigate to="/workflows/drafts" replace />;
     return (
       <WizardFlow
         sessionId={sessionId}
         initialFiles={createdFiles}
         onExit={() => {
           qc.invalidateQueries({ queryKey: ["drafts"] });
-          navigate("/teams");
+          navigate("/workflows/drafts");
         }}
       />
     );
@@ -104,7 +104,7 @@ export function TeamCreatePage() {
               <p className="mt-2 max-w-xl text-sm leading-6 text-muted">Thiết lập công việc thành quy trình nhất quán, có thể kiểm tra và chạy lại.</p>
             </div>
           </div>
-          <Button className="shrink-0 px-5 py-3" onClick={() => navigate("/teams/new")}>
+          <Button className="shrink-0 px-5 py-3" onClick={() => navigate("/workflows/new")}>
             <Plus className="h-4 w-4" aria-hidden="true" /> Tạo quy trình mới
           </Button>
         </div>
@@ -163,7 +163,7 @@ export function TeamCreatePage() {
             <div className="flex items-center gap-2">
               {listMode === "setup" ? (
                 <>
-                  <Button onClick={() => navigate(`/teams/${encodeURIComponent(d.session_id!)}`)}>Tiếp tục thiết lập</Button>
+                  <Button onClick={() => navigate(`/workflows/new/${encodeURIComponent(d.session_id!)}`)}>Tiếp tục thiết lập</Button>
                   <Button variant="danger" disabled={del.isPending} onClick={() => del.mutate(d.session_id!)}>Xóa</Button>
                 </>
               ) : (

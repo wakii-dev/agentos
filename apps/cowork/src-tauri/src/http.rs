@@ -10,9 +10,12 @@
 //!   injected into the webview cannot aim a bearer-carrying client at its own
 //!   host. Same reason [`safe_header_value`] exists: `Idempotency-Key` comes
 //!   from the webview and a CR/LF in it would be header injection.
-//! * **A self-signed certificate is accepted for exactly one hostname** — the
-//!   kind sandbox `agentos.test`. Everywhere else the chain is verified, so a
-//!   staging/prod build cannot silently inherit the sandbox's laxity.
+//! * **A self-signed certificate is accepted only by a client built for the kind
+//!   sandbox** — `agentos.test` and the two other names that one ingress answers
+//!   to. `reqwest` applies that flag per *client*, not per host, so the guard is
+//!   the closed list in [`SELF_SIGNED_HOSTS`]: every name on it is under `.test`
+//!   / `.localhost`, which RFC 6761 reserves and no real deployment can use. A
+//!   staging/prod build therefore cannot inherit the sandbox's laxity.
 //!
 //! There is deliberately no `get(url)`-style escape hatch: adding one would make
 //! the two guards above advisory.
@@ -34,12 +37,19 @@ pub const DEFAULT_CORE_BASE_URL: &str = "https://agentos.test:8443/api";
 /// Env var that points the host at another core (staging, prod).
 pub const CORE_BASE_URL_ENV: &str = "AGENTOS_COWORK_CORE_BASE_URL";
 
-/// Hostnames whose self-signed certificate the host accepts. Exactly one: the
-/// kind ingress. Keep this list closed — it is the only TLS exception.
+/// Hostnames whose self-signed certificate the host accepts. Exactly three: the
+/// kind ingress, under the three names that ingress answers to. Keep this list
+/// closed — it is the only TLS exception.
 // `agentos.localhost` is where the realm is published to the SYSTEM BROWSER
 // (`*.localhost` needs no /etc/hosts line, RFC 6761); the host's own token
 // exchange goes there too, so it shares the sandbox exceptions.
-const SELF_SIGNED_HOSTS: &[&str] = &["agentos.test", "agentos.localhost"];
+// `s3.agentos.test` is the SAME ingress in front of the sandbox object store: a
+// machine step uploads its result to a presigned URL the server mints from
+// `AGENTOS_S3_EXTERNAL_URL`, so without this name the sandbox's own upload hop
+// cannot be exercised at all (no DNS entry, self-signed chain). `.test` is
+// reserved by RFC 6761 and can never be a real deployment, and the match is
+// exact, so this widens nothing outside the sandbox.
+const SELF_SIGNED_HOSTS: &[&str] = &["agentos.test", "agentos.localhost", "s3.agentos.test"];
 
 /// Where the kind ingress actually listens (README: the v3 cluster maps
 /// 8080/8443 on the loopback so it can coexist with v2 on 80/443).
@@ -51,6 +61,13 @@ const SANDBOX_INGRESS: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHO
 
 /// Bodies larger than this are refused instead of buffered.
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
+
+/// Ceiling on one presigned upload. A machine step produces a report or an
+/// export, not a disk image; refusing is better than a 20-minute PUT.
+pub const MAX_UPLOAD_BYTES: usize = 64 * 1024 * 1024;
+
+/// An upload may legitimately take much longer than an API call.
+const UPLOAD_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// Opaque ids (run, approval, conversation, turn) may not be longer.
 pub const MAX_ID_LEN: usize = 128;
@@ -118,6 +135,19 @@ pub fn accepts_self_signed(host: &str) -> bool {
     SELF_SIGNED_HOSTS.contains(&host)
 }
 
+/// `true` when a connection to `host` provably terminates on this machine.
+///
+/// Either a loopback literal, or a name this host itself pins to the loopback
+/// ([`sandbox_address`]) — which is the same thing by construction, since the
+/// pin is what resolves it. The one definition behind the "plain http is only
+/// allowed to this machine" rule, used by [`CoreClient::put_bytes`] and by
+/// `jobs::upload_target`; two copies of it drifted once already (the sandbox
+/// mints `http://s3.agentos.test:8080` as the presigned host, which the literal
+/// check refused while the DNS pin was saying the opposite).
+pub fn is_loopback_target(host: &str) -> bool {
+    matches!(host, "127.0.0.1" | "localhost" | "[::1]" | "::1") || sandbox_address(host).is_some()
+}
+
 /// The loopback address `host` must be dialled at, or `None` for a real host.
 ///
 /// Why pin DNS at all: the kind bootstrap deliberately needs no `sudo`, so
@@ -131,19 +161,54 @@ pub fn sandbox_address(host: &str) -> Option<SocketAddr> {
     accepts_self_signed(host).then_some(SANDBOX_INGRESS)
 }
 
+/// Names a client built for `host` must resolve itself, all pointing at
+/// [`SANDBOX_INGRESS`].
+///
+/// Every sandbox name, not just the requested one — the core ingress and the
+/// object store are the same ingress under two names, and a presigned PUT goes
+/// to the second one on the client built for the first. Empty for a real host:
+/// a pin there would send production traffic to whatever listens on a
+/// developer's loopback.
+pub fn sandbox_pins(host: &str) -> &'static [&'static str] {
+    if accepts_self_signed(host) {
+        SELF_SIGNED_HOSTS
+    } else {
+        &[]
+    }
+}
+
 /// Applies the sandbox exceptions — and nothing else — to a client builder.
 ///
-/// Both of them are scoped by the same closed host list, so a staging or
-/// production host gets a fully verified chain and ordinary DNS. Keeping the two
-/// in one function is what makes "the sandbox is the only exception" checkable:
-/// there is a single call site to review, and the updater goes through it too
-/// instead of configuring its own `reqwest` client.
+/// What the scope actually is, stated precisely because it is a security claim:
+///
+/// * **The TLS exception is client-wide, not per-host.**
+///   `danger_accept_invalid_certs` is a property of the `reqwest::Client`, so a
+///   client built for a sandbox host accepts an unverified chain for *every*
+///   host it later dials (which is why [`CoreClient::put_bytes`] can reach the
+///   sandbox object store at all). What keeps that safe is the list, not the
+///   call: every name in [`SELF_SIGNED_HOSTS`] is under `.test` / `.localhost`,
+///   reserved by RFC 6761 and therefore never a real deployment — pinned by
+///   `the_self_signed_list_can_only_ever_name_the_sandbox`. A client built for
+///   a real host gets a fully verified chain, which is the case that matters.
+/// * **The DNS pin is per-host**, so it is registered for every name in
+///   [`sandbox_pins`] — but only when the host this client is for is itself a
+///   sandbox name. The core ingress and the object store are the same ingress
+///   under two names, and a presigned PUT goes to the second one on a client
+///   built for the first; registering only the requested name left
+///   `s3.agentos.test` unresolvable (there is no `/etc/hosts` entry) and the
+///   upload hop could not be exercised at all. A real host gets no pin
+///   whatsoever: a pin there would send production traffic to whatever listens
+///   on a developer's loopback.
 pub fn apply_host_policy(builder: reqwest::ClientBuilder, host: &str) -> reqwest::ClientBuilder {
-    let builder = builder.danger_accept_invalid_certs(accepts_self_signed(host));
-    match sandbox_address(host) {
-        Some(addr) => builder.resolve(host, addr),
-        None => builder,
+    let pins = sandbox_pins(host);
+    if pins.is_empty() {
+        return builder;
     }
+    let mut builder = builder.danger_accept_invalid_certs(true);
+    for name in pins {
+        builder = builder.resolve(name, SANDBOX_INGRESS);
+    }
+    builder
 }
 
 /// Validates an opaque id that is about to become a URL path segment.
@@ -298,6 +363,17 @@ impl CoreClient {
         &self.config
     }
 
+    /// The host's one `reqwest::Client`.
+    ///
+    /// Exposed for exactly one caller: the device channel upgrades a request on
+    /// this client into a WebSocket (`edge.rs`). Going through the same client
+    /// is the point — the WSS connection then inherits
+    /// [`apply_host_policy`]'s TLS posture and DNS pin instead of a second,
+    /// separately-configured security policy.
+    pub fn shared(&self) -> &reqwest::Client {
+        &self.inner
+    }
+
     /// Starts a request with the bearer attached. `extra_headers` carries
     /// already-validated values (see [`safe_header_value`]).
     pub fn request(
@@ -395,6 +471,54 @@ impl CoreClient {
         }
         serde_json::from_slice(&bytes).map_err(|e| HttpError::Transport(format!("json:{e}")))
     }
+
+    /// Uploads bytes to an **absolute** URL with no credential attached.
+    ///
+    /// The one place this host sends a request somewhere it did not build the
+    /// path for, and the exception is narrow by construction:
+    ///
+    /// * It is used only for a **presigned** object-store PUT, where the URL
+    ///   *is* the capability — so attaching the bearer would hand the user's
+    ///   session to the object store for no reason. Nothing is attached.
+    /// * The caller must have validated that the URL is a presigned target
+    ///   (`jobs::upload_target`); this method additionally refuses anything
+    ///   that is not https, or http on the loopback.
+    /// * A separate client is NOT built: the host's one `reqwest::Client` is
+    ///   reused, so the TLS posture and the sandbox DNS pin still apply.
+    ///
+    /// It is deliberately not reachable from the webview: the only caller is the
+    /// job runner, with a URL that arrived inside a server-dispatched job.
+    pub async fn put_bytes(
+        &self,
+        label: &str,
+        url: &Url,
+        body: Vec<u8>,
+        content_type: &str,
+    ) -> Result<(), HttpError> {
+        let host = url
+            .host_str()
+            .ok_or_else(|| HttpError::InvalidInput("upload_url_no_host".into()))?;
+        match url.scheme() {
+            "https" => {}
+            // Plain http only where the connection provably ends on this
+            // machine: a loopback literal, or a name this host pins to the
+            // loopback itself ([`is_loopback_target`]). The kind sandbox mints
+            // `http://s3.agentos.test:8080` as the presigned host, which is the
+            // same ingress on the same loopback.
+            "http" if is_loopback_target(host) => {}
+            scheme => return Err(HttpError::Insecure(format!("{scheme}://{host}"))),
+        }
+        if body.len() > MAX_UPLOAD_BYTES {
+            return Err(HttpError::TooLarge(body.len()));
+        }
+        let request = self
+            .inner
+            .put(url.clone())
+            .header("Content-Type", content_type)
+            .timeout(UPLOAD_TIMEOUT)
+            .body(body);
+        self.send(label, request).await.map(|_| ())
+    }
 }
 
 /// Short, token-free description of a transport failure.
@@ -433,12 +557,78 @@ mod tests {
     fn self_signed_is_accepted_for_the_sandbox_host_only() {
         assert!(accepts_self_signed("agentos.test"));
         assert!(accepts_self_signed("agentos.localhost"));
+        // The sandbox object store: a machine step PUTs its result to a
+        // presigned URL on this name, so it shares the ingress's exceptions.
+        assert!(accepts_self_signed("s3.agentos.test"));
+        assert!(!accepts_self_signed("s3.agentos.test.attacker.tld"));
         assert!(!accepts_self_signed("evil.agentos.localhost"));
         // Near-misses that a `ends_with` / `contains` check would have let in.
         assert!(!accepts_self_signed("evil-agentos.test"));
         assert!(!accepts_self_signed("agentos.test.attacker.tld"));
         assert!(!accepts_self_signed("agentops.test"));
         assert!(!accepts_self_signed("localhost"));
+    }
+
+    #[test]
+    fn the_self_signed_list_can_only_ever_name_the_sandbox() {
+        // The TLS exception is a property of the CLIENT, not of one host: a
+        // client built for `agentos.test` accepts an unverified chain for
+        // whatever it dials. So the guard is this list, and the invariant that
+        // makes it safe is that every name on it is under a suffix RFC 6761
+        // reserves for local use and no public CA or deployment can hold.
+        // RED the moment a routable name (`staging.frt.vn`) is added.
+        for host in SELF_SIGNED_HOSTS {
+            assert!(
+                host.ends_with(".test") || host.ends_with(".localhost"),
+                "{host} is routable — a client built for it would accept any \
+                 certificate from anywhere"
+            );
+            assert!(
+                !host.contains('*'),
+                "{host}: no wildcards, the match is exact"
+            );
+        }
+    }
+
+    #[test]
+    fn plain_http_is_allowed_only_where_the_connection_ends_on_this_machine() {
+        for local in ["127.0.0.1", "localhost", "[::1]", "::1"] {
+            assert!(is_loopback_target(local), "{local}");
+        }
+        // The sandbox names ARE the loopback: this host pins them there itself,
+        // which is what resolves them at all. RED when the predicate goes back
+        // to literals only — the sandbox mints `http://s3.agentos.test:8080` as
+        // the presigned host, so every machine upload would be refused
+        // `insecure_transport` before a byte left.
+        assert!(is_loopback_target("s3.agentos.test"));
+        assert!(is_loopback_target("agentos.test"));
+        for remote in [
+            "minio.example",
+            "s3.amazonaws.com",
+            "s3.agentos.test.attacker.tld",
+            "evil-agentos.test",
+        ] {
+            assert!(!is_loopback_target(remote), "{remote}");
+        }
+    }
+
+    #[test]
+    fn a_sandbox_client_resolves_every_sandbox_name_not_just_its_own() {
+        // A presigned PUT goes to `s3.agentos.test` on the client built for the
+        // core host `agentos.test` — the same ingress under a second name. With
+        // only the requested name registered, that upload failed with a DNS
+        // error (there is no /etc/hosts entry; the bootstrap takes no sudo).
+        // RED when `sandbox_pins` narrows back to the host it was asked about.
+        assert_eq!(sandbox_pins("agentos.test"), SELF_SIGNED_HOSTS);
+        assert!(sandbox_pins("agentos.test").contains(&"s3.agentos.test"));
+        assert_eq!(sandbox_pins("s3.agentos.test"), SELF_SIGNED_HOSTS);
+        // A real deployment keeps ordinary DNS, which is the case that matters.
+        for real in ["cowork.fptshop.com.vn", "evil-agentos.test", "localhost"] {
+            assert!(sandbox_pins(real).is_empty(), "{real} must not be pinned");
+        }
+        apply_host_policy(reqwest::Client::builder(), "agentos.test")
+            .build()
+            .expect("a sandbox client must build with every sandbox name pinned");
     }
 
     #[test]

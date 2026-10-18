@@ -9,6 +9,7 @@ so nothing about the wire contract or side-effect ordering changes.
 
 Gate order (unchanged):
   1. ``resolve_workflow_for_run``      → WORKFLOW_NOT_FOUND (tenant-scoped lookup)
+                                       → PERMISSION_DENIED  (worker assignment, O-3)
   2. ``parse_definition``              → definition_json decode
   3. ``assert_workflow_runnable``      → RUN_NOT_RUNNABLE (no executable steps)
   4. ``assert_input_date_ranges``      → INVALID_DATE_RANGE
@@ -41,13 +42,20 @@ logger = logging.getLogger("agentos.api.routes_runs")
 
 # ── 1. Workflow resolution ───────────────────────────────────────────────────
 
-def resolve_workflow_for_run(store, workflow_id: str, tenant_id: str) -> dict:
+def resolve_workflow_for_run(store, workflow_id: str, tenant_id: str,
+                             principal=None) -> dict:
     """Tenant-scoped workflow lookup for a run start.
 
     Tenant is the hard isolation boundary — the caller resolves it fail-closed and
     this lookup is scoped by it so a user can only start a run against a workflow
     their own tenant owns (no cross-tenant run start; legacy NULL-tenant rows are
-    likewise not runnable). Bound as TEXT."""
+    likewise not runnable). Bound as TEXT.
+
+    When ``principal`` is given, the worker-assignment gate (:func:`assert_may_run`,
+    spec O-3) runs HERE, on the row just read — one door, authorising exactly the
+    row it is about to run. ``principal`` is keyword-optional only so the call site
+    can be wired in one line (handoff IR-3); every production caller passes it.
+    """
     with store._conn() as c:
         row = store._fetchone(
             c, "SELECT * FROM workflows WHERE id=%s AND tenant_id=%s", (workflow_id, tenant_id)
@@ -62,7 +70,53 @@ def resolve_workflow_for_run(store, workflow_id: str, tenant_id: str) -> dict:
             resolution_en="Check the workflow or reload the list.",
             scope="workflow",
         )
+    if principal is not None:
+        assert_may_run(store, wf_data, principal)
     return wf_data
+
+
+# ── 1b. Worker-assignment gate (spec v3-teach-byot O-3) ──────────────────────
+
+def assert_may_run(store, wf_data: dict, principal) -> None:
+    """Refuse a run of a workflow whose owning digital worker is not assigned to
+    the caller.
+
+    Before this gate ``POST /runs`` checked only ``runs.trigger`` + tenant, so
+    anybody who could run *something* in the tenant could run *everything* in it
+    (spec §Context, "Gap quyền"). The rule itself is NOT here: it lives once in
+    ``runtime/workers/membership.may_run`` and every other door — chat confirm, the
+    intent label set, a scheduled firing, the approval inbox — calls the same
+    function. This wrapper only turns a deny into the canonical problem+json.
+
+    Fail-loud with an ACTIONABLE 403: the reason and the owning worker ride in the
+    RFC 9457 extension members so the portal can say which worker to ask for access,
+    instead of a bare "forbidden".
+    """
+    from ..runtime.workers.membership import may_run
+
+    decision = may_run(store, principal, wf_data)
+    if decision.allowed:
+        return
+    logger.warning(
+        "run start denied: workflow=%s worker=%s actor=%s via=%s",
+        wf_data.get("id"), decision.worker_id,
+        getattr(principal, "username", ""), decision.via)
+    raise workflow_problem(
+        "PERMISSION_DENIED",
+        detail=(decision.reason
+                or "Bạn chưa được giao việc của nhân viên số này."),
+        detail_en="This workflow belongs to a digital worker you are not assigned to.",
+        resolution="Nhờ người quản lý nhân viên số thêm bạn vào danh sách thành viên.",
+        resolution_en="Ask the worker's manager to add you to its members.",
+        scope="run", phase="start",
+        phase_label="Khởi chạy", phase_label_en="Run start",
+        step_name="Kiểm tra quyền", step_name_en="Permission check",
+        step_task="Xác minh bạn được giao việc của nhân viên số chủ.",
+        step_task_en="Verify you are assigned to the owning digital worker.",
+        resource_id=str(wf_data.get("id") or ""),
+        extensions={"reason": decision.via,
+                    "worker_id": decision.worker_id},
+    )
 
 
 # ── 2. Definition decode ─────────────────────────────────────────────────────

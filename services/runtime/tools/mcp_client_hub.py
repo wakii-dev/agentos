@@ -40,7 +40,7 @@ from __future__ import annotations
 import json
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlparse
 
@@ -87,6 +87,29 @@ class McpCallError(Exception):
 
 
 @dataclass(frozen=True)
+class CallIdentity:
+    """WHICH identity a tool call presented. Recorded on every invocation (O-6).
+
+    ``kind='user'`` — the requesting person's own token (BYOT, the default).
+    ``kind='service'`` — the platform's service identity, unlocked by ONE live
+    ``worker_service_grants`` row; ``sub`` is then the human ACCOUNTABLE for that
+    licence, which is the only answer that makes an unattended call attributable.
+
+    ``token`` is a LIVE credential and is excluded from ``repr`` on purpose: this
+    object is attached to the returned :class:`McpCallOutcome`, so a dataclass repr
+    carrying the bearer is one ``logger.debug("%r", outcome)`` (or one exception that
+    formats its arguments) away from writing a usable company-system credential into
+    the logs. ``field(repr=False)`` makes that impossible rather than relying on
+    every future caller remembering.
+    """
+
+    kind: str
+    sub: str | None = None
+    grant_id: str | None = None
+    token: str = field(default="", repr=False)
+
+
+@dataclass(frozen=True)
 class McpCallOutcome:
     """One completed, schema-validated tool call."""
 
@@ -94,6 +117,8 @@ class McpCallOutcome:
     status_code: int
     latency_ms: int
     policy: McpToolPolicy
+    #: The identity the call was made as (``None`` only on paths that never dialled).
+    identity: CallIdentity | None = None
 
 
 def tool_url(base_url: str, tool_name: str) -> str:
@@ -139,30 +164,55 @@ def _validate(payload: Any, schema: dict, *, what: str) -> None:
 
 async def _resolve_token(
     policy: McpToolPolicy, *, principal_token: str | None, vault: Any,
-    worker_id: str | None,
-) -> str:
+    worker_id: str | None, conn: Any = None, principal_sub: str | None = None,
+) -> CallIdentity:
     """The credential to present, per the server's ``token_strategy``.
 
-    ``user`` — the requesting person's own access token is forwarded, so Inside/SSC
-    applies ITS authorisation to the real human instead of to a platform identity.
-    This is the behaviour fact-fix #27 / R-8b assumes and it remains **unverified**
-    until the company SSO metadata lands (OQ-8): the mock asserts it receives a
-    user bearer, which proves OUR side of the contract and nothing about theirs.
+    ``user`` (the DEFAULT — ``mcp_servers.token_strategy`` defaults to ``'user'`` in
+    the schema and the seed loader) — the requesting person's own access token is
+    forwarded, so Inside/SSC applies ITS authorisation to the real human instead of
+    to a platform identity. This is the behaviour fact-fix #27 / R-8b assumes and it
+    remains **unverified** until the company SSO metadata lands (OQ-8): the mock
+    asserts it receives a user bearer, which proves OUR side of the contract and
+    nothing about theirs.
 
-    ``client_credentials`` — a service secret read through the canonical vault door
-    (:mod:`services.runtime.api_credentials`), never a second secret store.
+    ``client_credentials`` — a LICENSED exception (v3-teach-byot O-6). Before the
+    secret is read, :func:`service_grants.assert_service_identity_allowed` must find a
+    live grant for this (tenant, worker, server, tool); a ``write`` tool is refused
+    outright, with no row able to permit it. Only then is the service secret read
+    through the canonical vault door (:mod:`services.runtime.api_credentials`), never
+    a second secret store.
 
-    Fail-closed: a missing credential raises ``auth`` rather than calling
-    anonymously, because an unauthenticated call to a system of record may well
-    succeed and do the wrong thing under a shared service identity.
+    Fail-closed everywhere: a missing credential, a missing licence or a missing DB
+    connection raises rather than calling anonymously or falling back to the person's
+    token — an unauthenticated (or wrongly-attributed) call to a system of record may
+    well succeed and do the wrong thing.
     """
     if policy.token_strategy == "user":
         if not principal_token:
             raise McpCallError(
                 "Thiếu thông tin đăng nhập của người dùng để gọi công cụ "
                 f"{policy.server_key}.{policy.tool_name}.", reason="auth")
-        return principal_token
+        return CallIdentity(kind="user", sub=principal_sub, token=principal_token)
     if policy.token_strategy == "client_credentials":
+        from .service_grants import ServiceGrantDenied, assert_service_identity_allowed
+
+        if conn is None:
+            raise McpCallError(
+                "Không có kết nối dữ liệu để kiểm tra cấp phép danh tính dịch vụ.",
+                reason="auth")
+        try:
+            grant = assert_service_identity_allowed(
+                conn, tenant_id=policy.tenant_id, worker_id=worker_id,
+                server_key=policy.server_key, tool_name=policy.tool_name,
+                effects=policy.effects)
+        except ServiceGrantDenied as exc:
+            # A write tool asking for a platform identity is a POLICY refusal (it can
+            # never be granted); a missing/expired licence is an AUTH refusal (an admin
+            # can grant one). Different reasons so retry/UI classify correctly.
+            reason = ("not_permitted"
+                      if exc.reason == "write_tool_requires_user_token" else "auth")
+            raise McpCallError(str(exc), reason=reason) from exc
         if vault is None:
             raise McpCallError(
                 "Không có vault để đọc thông tin xác thực dịch vụ.", reason="auth")
@@ -177,7 +227,8 @@ async def _resolve_token(
             raise McpCallError(
                 f"Chưa lưu thông tin xác thực dịch vụ cho {policy.server_key}.",
                 reason="auth")
-        return secret
+        return CallIdentity(kind="service", sub=grant.accountable_sub,
+                            grant_id=grant.id, token=secret)
     raise McpCallError(
         f"Chiến lược xác thực không hỗ trợ: {policy.token_strategy!r}", reason="policy")
 
@@ -269,6 +320,7 @@ async def call_tool(
     principal_token: str | None = None,
     vault: Any = None,
     worker_id: str | None = None,
+    principal_sub: str | None = None,
 ) -> McpCallOutcome:
     """Resolve → validate input → authenticate → ONE call → validate output.
 
@@ -298,11 +350,12 @@ async def call_tool(
     started = time.monotonic()
     try:
         _validate(arguments, policy.input_schema, what="Tham số đầu vào")
-        token = await _resolve_token(
-            policy, principal_token=principal_token, vault=vault, worker_id=worker_id)
+        identity = await _resolve_token(
+            policy, principal_token=principal_token, vault=vault, worker_id=worker_id,
+            conn=conn, principal_sub=principal_sub)
         url = tool_url(policy.base_url, policy.tool_name)
         status, body = await _post_tool_call(
-            url, payload=arguments, token=token, timeout_s=policy.timeout_s,
+            url, payload=arguments, token=identity.token, timeout_s=policy.timeout_s,
             idempotency_key=idempotency_key,
         )
         if status >= 400:
@@ -327,7 +380,7 @@ async def call_tool(
     MCP_CALL_SECONDS.labels(*labels).observe(elapsed)
     return McpCallOutcome(
         output=output, status_code=status, latency_ms=int(elapsed * 1000),
-        policy=policy)
+        policy=policy, identity=identity)
 
 
 __all__ = [
@@ -336,6 +389,7 @@ __all__ = [
     "MCP_CALL_SECONDS",
     "MCP_RESPONSE_MAX_BYTES",
     "MCP_TIMEOUT_DEFAULT_S",
+    "CallIdentity",
     "McpCallError",
     "McpCallOutcome",
     "call_tool",

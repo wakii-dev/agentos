@@ -48,14 +48,49 @@ def _recording_dynamic_params(ctx: dict, dynamic_params: dict | None) -> dict[st
     return params
 
 
+def _resolved_recording_params(store, recording_id: str, tenant_id: str, supplied: dict | None):
+    """Resolve the recording's saved param config over the run's values.
+
+    Ported from v2 (lost in the v3 codemod — every parameterised replay raised
+    ``NameError``). An absent config is a no-op (the run's values pass through)."""
+    if not all(hasattr(store, name) for name in ("_conn", "_fetchone")):
+        return supplied  # lightweight unit/test adapters carry no recording rows
+    with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
+        row = store._fetchone(  # noqa: SLF001
+            conn,
+            "SELECT dynamic_param_config, recorded_steps FROM skill_recordings "
+            "WHERE id=? AND tenant_id=?",
+            (recording_id, tenant_id),
+        )
+    if not row:
+        raise RuntimeError(f"recording {recording_id!r} not found for run tenant")
+    data = dict(row)
+    config = data.get("dynamic_param_config") or []
+    steps = data.get("recorded_steps") or []
+    if isinstance(config, str):
+        config = json.loads(config)
+    if isinstance(steps, str):
+        steps = json.loads(steps)
+    if not config:
+        return supplied
+    from ..ai.spec_inputs import extract_recording_param_formats
+    from ..recording_params import resolve_param_config
+    return resolve_param_config(config, supplied, formats=extract_recording_param_formats(steps))
+
+
 def _build_recording_job(ctx: dict, session_key: str, recording_id: str, dynamic_params: dict | None):
     """Build a ``browser_recording`` FetchJob from run ctx (pure, no I/O — testable).
 
     Fails closed: the session must have a run-start-bound fetch worker, the run
     must carry its identity-derived chain (tenant), and a recording_id is
     required — otherwise the replay cannot be tenant-scoped or located.
+
+    BYOT O-5: the job also carries WHO the run acts for (``on_behalf_of``). A run
+    that names nobody is NOT widened to "use whatever session is bound" — the
+    session read then fails closed and the step surfaces ``awaiting_login``.
     """
     from ..browser_worker import FetchJob
+    from ..session_runner_gate import resolve_run_actor
     worker_map = _resolve_session_worker_map(ctx)
     worker_id = worker_map.get(session_key)
     if not worker_id:
@@ -95,6 +130,7 @@ def _build_recording_job(ctx: dict, session_key: str, recording_id: str, dynamic
         recording_id=recording_id,
         worker_id=worker_id,
         dynamic_params=params,
+        on_behalf_of=resolve_run_actor(ctx),
     )
 
 
@@ -130,6 +166,27 @@ async def fetch_via_recording(
     result = await worker._handle(job)  # noqa: SLF001
     if not result.get("ok"):
         err = result.get("error") or result
+        # BYOT O-5: the bound session is not usable BY THIS PERSON (owned by somebody
+        # else, or their own has expired). Resolvable by exactly one action — that
+        # person logs in — so the shift PARKS (inbox notice + `awaiting_login`) and
+        # fails with the `awaiting_login` type naming the portal, NEVER by falling
+        # back to whoever's session happens to be bound. The workflow then waits for
+        # that login and re-dispatches THIS step (session_resume).
+        from ..session_runner_gate import AWAITING_LOGIN_CODE
+        if result.get("resolution_code") == AWAITING_LOGIN_CODE:
+            from ..session_resume import park_and_raise_awaiting_login, park_context
+            park = park_context(ctx)
+            # ctx carries the store on the Temporal path; fall back to the worker's
+            # own store (the in-process path constructs it above). A missing store
+            # only costs the inbox notice — park_login_wait degrades to None and the
+            # raise below still fires, i.e. today's hard failure, never a silent pass.
+            await park_and_raise_awaiting_login(
+                park["store"] or getattr(worker, "store", None),
+                run_id=park["run_id"], tenant_id=park["tenant_id"] or job.tenant_id,
+                step_id=park["step_id"], on_behalf_of=job.on_behalf_of,
+                source_system=result.get("source_system"),
+                target_url=result.get("target_url"), worker_id=job.worker_id,
+                recording_id=recording_id, session_key=session_key)
         # "session unavailable" = the worker's BOUND login session is missing/expired/
         # forbidden (browser_worker._handle's RuntimeSessionError branch). This is
         # DETERMINISTIC + user-fixable by binding a fresh session, so raise the typed
@@ -223,7 +280,7 @@ async def resolve_browser_recording_fetch_data(
             store,
             rec_id,
             _resolve_run_chain(ctx),
-            _runtime_param_values(ctx, (op.get("params") or {}).get("dynamic_params")),
+            _recording_dynamic_params(ctx, (op.get("params") or {}).get("dynamic_params")),
         )
         # ci replay-dedup cache — but keyed by (recording, resolved params): two ops sharing a
         # recording_id yet differing params MUST NOT reuse each other's replay (that would be a

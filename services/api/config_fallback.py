@@ -27,7 +27,21 @@ class _Fallback:
     )
     keycloak_audience = os.environ.get("AGENTOS_KEYCLOAK_AUDIENCE", "agentos-api")
     s3_endpoint = os.environ.get("AGENTOS_S3_ENDPOINT", "http://localhost:9000")
-    s3_external_url = os.environ.get("AGENTOS_S3_EXTERNAL_URL", "http://s3.agentops.test")
+    # Host a PRESIGNED url is minted for — what a browser or an enrolled machine
+    # dials, which is NOT reachable at ``s3_endpoint`` (that one is in-cluster).
+    #
+    # AD-2: the default is EMPTY on purpose, here and in ``Settings``.
+    # ``s3_client.get_s3_presign_client`` reads ``s3_external_url or
+    # s3_endpoint``, so empty degrades to the in-cluster endpoint — a URL that
+    # fails loudly from outside — instead of naming a host this deployment does
+    # not own. It used to default to the PREVIOUS platform's object-store host,
+    # which on a developer machine owns port 80 and therefore *answered*: every
+    # pod that missed the env handed each machine an upload URL pointing at the
+    # other system's store, which 404'd (handoff v3-e2e-device §4). ADR-0069
+    # forbids a v3 default carrying the previous platform's name at all.
+    # The real external host is deployment data: ``AGENTOS_S3_EXTERNAL_URL`` in
+    # ``infra/helm/agentos-{api,worker}/values*.yaml``.
+    s3_external_url = os.environ.get("AGENTOS_S3_EXTERNAL_URL", "")
     s3_bucket = os.environ.get("AGENTOS_S3_BUCKET", "agentos-artifacts")
     s3_access_key = os.environ.get("AGENTOS_S3_ACCESS_KEY", "minioadmin")
     s3_secret_key = os.environ.get("AGENTOS_S3_SECRET_KEY", "minioadmin12345")

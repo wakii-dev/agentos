@@ -37,6 +37,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from temporalio.exceptions import ApplicationError
 
+from services.tests._workflow_owner_support import give_workflow_an_owner
+
 pytestmark = pytest.mark.integration
 
 _TENANT = "fptshop"
@@ -87,6 +89,12 @@ async def test_proof_delete_workflow_leaves_zero_live_schedules(monkeypatch, pro
             definition={"steps": [{"id": "n1", "type": "noop", "depends_on": []}]}),
         p)
     wf_id = created["id"]
+    # O-7 (spec v3-teach-byot, handoff v3-teach-byot-byot-done.md IR-3): publish now
+    # refuses a process with no owning digital employee, and the product assigns that
+    # owner at activation (POST /teach/{sid}/activate — required worker_id). This
+    # probe is about delete→unschedule, so it stands in for that writer rather than
+    # re-proving the gate (pinned in test_workflow_lifecycle_api.py).
+    give_workflow_an_owner(proof_store, wf_id)
     await publish_workflow(wf_id, p)
 
     sched = await create_schedule(

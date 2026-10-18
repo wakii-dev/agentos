@@ -1,0 +1,474 @@
+#!/usr/bin/env python3
+"""device_e2e.py — one real machine, simulated in code, against the real cluster.
+
+Spec `docs/specs/v3-device-execution.html` O-1/O-3/O-4/O-5/O-6, run as the
+handoff `docs/_handoff/v3-device-be-done.md` §7 describes. This is E2E **1**: no
+browser, but nothing else is faked —
+
+* a **real** Keycloak login (password grant, realm `agentos`), so the token is
+  one the API verifies against JWKS; `AGENTOS_DEV_AUTH` stays `0`;
+* the **real ingress** `https://agentos.test:8443` for every HTTP call and for
+  the `wss://…/edge/connect` channel, so the ingress rewrite, the WebSocket
+  timeouts and the TLS hop are all exercised;
+* a **real** Ed25519 device key — the pairing proof and the channel challenge are
+  signed with it, and the private half exists only inside this process;
+* the **real** Temporal worker running `edge_dispatch`, the real `edge_jobs`
+  outbox, and a **real** presigned `PUT` to MinIO.
+
+What is simulated is exactly one thing: the Cowork host's own behaviour (read a
+file from a granted folder, upload it, report). That is what E2E **2**
+(`device_browser_e2e`) covers with a real browser instead.
+
+Why a script and not a pytest case: the harness is PG-only and in-process
+(`TestClient`), which bypasses the ingress, the gateway and Temporal — exactly
+the layers this is meant to prove (rules §5.8). The exit code is the gate.
+
+USAGE
+    python3 scripts/e2e/device_e2e.py            # all scenarios
+    python3 scripts/e2e/device_e2e.py --only O-3
+    python3 scripts/e2e/device_e2e.py --keep     # leave the device linked
+
+Every row this creates is prefixed `e2e-dev-` so the two sibling agents sharing
+this cluster can tell them apart; nothing belonging to another prefix is touched.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import json
+import os
+import ssl
+import time
+import urllib.parse
+from dataclasses import dataclass, field
+from typing import Any
+
+import httpx
+import websockets
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+# ── The sandbox, and the guards that keep this off AgentOps v2 ───────────────
+
+INGRESS_HOST = "agentos.test"
+INGRESS_PORT = 8443
+BASE = f"https://{INGRESS_HOST}:{INGRESS_PORT}"
+#: Where the socket actually goes. `agentos.test` deliberately has **no** hosts
+#: entry (the bootstrap needs no `sudo`), so this is the `curl --resolve
+#: agentos.test:8443:127.0.0.1` equivalent: connect to loopback, keep
+#: `Host: agentos.test` so the ingress routes on it exactly as it would for a
+#: browser. Verified equivalent by hand:
+#:   curl -sk -H 'Host: agentos.test' https://127.0.0.1:8443/api/healthz → {"status":"ok"}
+DIAL = f"https://127.0.0.1:{INGRESS_PORT}"
+API = f"{DIAL}/api"
+REALM = "agentos"
+CLIENT_ID = "agentos-web"
+OWNER = os.environ.get("E2E_DEVICE_USER", "finance.lead")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
+OWNER_PASSWORD = os.environ.get("E2E_DEVICE_PASSWORD", "demo")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
+OTHER = os.environ.get("E2E_DEVICE_OTHER", "admin.platform")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
+OTHER_PASSWORD = os.environ.get("E2E_DEVICE_OTHER_PASSWORD", "demo")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
+PREFIX = "e2e-dev-"
+WORKFLOW_ID = "wf_device_sample"
+
+#: `agentos.test` serves a self-signed certificate, so verification is off for
+#: **this host only** — the same carve-out `kb_golden_run` makes. A hostname that
+#: is not the local sandbox is refused outright below rather than silently
+#: trusted.
+_LOCAL_HOSTS = {"agentos.test", "localhost", "127.0.0.1"}
+
+#: v2 is live on this machine. Any target naming it is a hard stop.
+_FORBIDDEN = "agentops"
+
+
+def _assert_sandbox() -> None:
+    if INGRESS_HOST not in _LOCAL_HOSTS:
+        raise SystemExit(f"refusing a non-sandbox host: {INGRESS_HOST}")
+    if _FORBIDDEN in BASE:
+        raise SystemExit(f"refusing a target that names v2: {BASE}")
+
+
+def _ssl_context() -> ssl.SSLContext:
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    return ctx
+
+
+def _client() -> httpx.Client:
+    """An HTTP client that resolves `agentos.test:8443` to the local ingress.
+
+    Mirrors `curl --resolve`: the Host header stays `agentos.test` (the ingress
+    routes on it) while the connection goes to loopback.
+    """
+    return httpx.Client(
+        base_url=API,
+        verify=_ssl_context(),
+        timeout=60.0,
+        headers={"Host": INGRESS_HOST},
+    )
+
+
+# ── Reporting ────────────────────────────────────────────────────────────────
+
+GREEN, RED, YELLOW, DIM, RESET = "\033[32m", "\033[31m", "\033[33m", "\033[2m", "\033[0m"
+
+
+@dataclass
+class Outcome:
+    name: str
+    ok: bool
+    detail: str = ""
+
+
+@dataclass
+class Report:
+    rows: list[Outcome] = field(default_factory=list)
+
+    def record(self, name: str, ok: bool, detail: str = "") -> bool:
+        self.rows.append(Outcome(name, ok, detail))
+        mark = f"{GREEN}PASS{RESET}" if ok else f"{RED}FAIL{RESET}"
+        print(f"  [{mark}] {name}" + (f" {DIM}— {detail}{RESET}" if detail else ""))
+        return ok
+
+    @property
+    def failed(self) -> list[Outcome]:
+        return [r for r in self.rows if not r.ok]
+
+
+def step(title: str) -> None:
+    print(f"\n{YELLOW}── {title}{RESET}")
+
+
+# ── Real identity ────────────────────────────────────────────────────────────
+
+def login(username: str, password: str) -> str:
+    """A real token from Keycloak through the ingress. No dev-auth anywhere."""
+    with httpx.Client(verify=_ssl_context(), timeout=30.0) as http:
+        answer = http.post(
+            f"{DIAL}/auth/realms/{REALM}/protocol/openid-connect/token",
+            data={"grant_type": "password", "client_id": CLIENT_ID,
+                  "username": username, "password": password, "scope": "openid"},
+            headers={"Host": INGRESS_HOST},
+        )
+    if answer.status_code != 200:
+        raise SystemExit(
+            f"Keycloak refused {username}: {answer.status_code} {answer.text}\n"
+            f"Seed the local roster first: "
+            f"python3 infra/keycloak/seed-local-users.py --apply")
+    return str(answer.json()["access_token"])
+
+
+def bearer(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}", "Host": INGRESS_HOST}
+
+
+class Session:
+    """A real login that stays valid for the whole run.
+
+    Keycloak's access tokens are short-lived (five minutes by default) and the
+    full scenario set takes longer than that — waiting for Temporal, for the
+    outbox and for presence adds up. Minting once at startup therefore fails
+    late and confusingly (`invalid token: Signature has expired` on the last
+    scenario, which is exactly what happened before this existed), so the token
+    is re-minted on demand instead.
+
+    Re-login rather than refresh_token: the password grant is already how this
+    script authenticates, and a refresh adds a second code path to get wrong for
+    no benefit here.
+    """
+
+    #: Re-mint this long before the token actually expires, so a call that is
+    #: made now and answered a few seconds later is still inside the window.
+    SKEW_SECONDS = 60
+
+    def __init__(self, username: str, password: str) -> None:
+        self._username = username
+        self._password = password
+        self._token = ""
+        self._expires_at = 0.0
+
+    @property
+    def token(self) -> str:
+        if time.time() >= self._expires_at:
+            self._token = login(self._username, self._password)
+            # `expires_in` is in the token response; decoding the JWT would work
+            # too but needs no extra parsing to be correct here.
+            self._expires_at = time.time() + _token_lifetime(self._token) \
+                - self.SKEW_SECONDS
+        return self._token
+
+    @property
+    def headers(self) -> dict[str, str]:
+        return bearer(self.token)
+
+
+def _token_lifetime(token: str) -> float:
+    """Seconds until this JWT's `exp`, or a conservative default."""
+    try:
+        payload = token.split(".")[1]
+        padded = payload + "=" * (-len(payload) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(padded))
+        return max(float(claims["exp"]) - time.time(), 30.0)
+    except Exception:  # noqa: BLE001 — an unreadable token just re-mints sooner
+        return 120.0
+
+
+# ── The machine ──────────────────────────────────────────────────────────────
+
+def b64u(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+@dataclass
+class Machine:
+    """A workstation: its key, its credential, and the channel it dials.
+
+    The private key never leaves this object, which is the whole point of the
+    design under test — the server only ever sees the public half and a
+    signature.
+    """
+
+    display_name: str
+    key: Ed25519PrivateKey = field(default_factory=Ed25519PrivateKey.generate)
+    device_id: str = ""
+    credential: str = ""
+    gateway_url: str = ""
+    pack: dict | None = None
+    socket: Any = None
+    seq: int = 0
+
+    @property
+    def pubkey(self) -> str:
+        from cryptography.hazmat.primitives.serialization import (
+            Encoding, PublicFormat,
+        )
+
+        return b64u(self.key.public_key().public_bytes(
+            Encoding.Raw, PublicFormat.Raw))
+
+    # ── O-1: link ────────────────────────────────────────────────────────────
+
+    def link(self, http: httpx.Client, session: "Session", *, username: str,
+             requested_caps: list[str] | None = None) -> dict:
+        """The real two-step link: pairing invitation, then enrolment.
+
+        `requested_caps` matters for O-3: enrolling without naming anything
+        grants only `DEFAULT_CAPABILITIES` (`replay_web`, `record_web`), and the
+        sample pack's `file_read` step needs `file.read` — filesystem access is
+        an explicit opt-in, never implied (`devices/capabilities.py`).
+        """
+        invitation: dict[str, Any] = {"display_name": self.display_name}
+        if requested_caps is not None:
+            invitation["requested_caps"] = requested_caps
+        created = http.post("/devices/pairings", headers=session.headers,
+                            json=invitation)
+        created.raise_for_status()
+        deep_link = created.json()["deep_link"]
+        code = urllib.parse.unquote(deep_link.split("code=", 1)[1])
+
+        # The proof binds the pairing token to the person redeeming it, so a
+        # leaked link cannot register somebody else's key.
+        payload = f"{code}{username}".encode("utf-8")
+        enrolled = http.post("/devices/enroll", headers=session.headers, json={
+            "pairing_token": code,
+            "pubkey_ed25519": self.pubkey,
+            "os_info": {"os": "linux", "arch": "x86_64",
+                        "app_version": "e2e-dev"},
+            "proof": b64u(self.key.sign(payload)),
+        })
+        enrolled.raise_for_status()
+        body = enrolled.json()
+        self.device_id = body["device_id"]
+        self.credential = body["device_credential"]
+        self.gateway_url = body["gateway_url"]
+        return body
+
+    # ── O-1: the channel ─────────────────────────────────────────────────────
+
+    async def connect(self) -> dict:
+        """Dial the gateway through the ingress and complete the handshake.
+
+        `challenge` → sign `nonce || lease_hint` with the enrolled key → `auth`
+        → `hello` carrying the signed policy pack. Exactly the sequence
+        `services/edge-gateway/tests/edge_connect.rs` pins.
+
+        `device_id` travels as a **query parameter** and the credential as the
+        `Authorization` header — `app.rs::edge_connect` reads
+        `Query<ConnectParams>` and `channel.rs:193` refuses a credential whose
+        `device_id` claim does not match it, before the upgrade.
+
+        The URI keeps the real hostname so the `Host` header and the TLS SNI are
+        what the ingress sees from a browser; only the TCP hop is redirected, by
+        handing `websockets` a socket already connected to loopback. (Overriding
+        `Host` through `additional_headers` instead sends it **twice** and nginx
+        answers `400` before the gateway ever sees the request — which is what
+        happened on the first attempt here.)
+        """
+        import socket as _socket
+
+        joiner = "&" if "?" in self.gateway_url else "?"
+        url = (f"{self.gateway_url}{joiner}"
+               f"device_id={urllib.parse.quote(self.device_id)}")
+        sock = _socket.create_connection(("127.0.0.1", INGRESS_PORT), timeout=30)
+        sock.settimeout(None)
+        self.socket = await websockets.connect(
+            url,
+            ssl=_ssl_context(),
+            server_hostname=INGRESS_HOST,
+            sock=sock,
+            additional_headers={"Authorization": f"Bearer {self.credential}"},
+            open_timeout=30,
+            ping_interval=20,
+        )
+        challenge = await self.expect("challenge")
+        nonce = challenge["nonce"]
+        hint = challenge.get("lease_hint") or ""
+        await self.send({"v": 1, "t": "auth",
+                         "sig": b64u(self.key.sign(f"{nonce}{hint}".encode()))})
+        hello = await self.expect("hello")
+        self.pack = hello.get("policy_pack")
+        return hello
+
+    async def send(self, frame: dict) -> None:
+        await self.socket.send(json.dumps(frame))
+
+    async def expect(self, kind: str, *, timeout: float = 30.0) -> dict:
+        """The next frame of this kind, skipping keepalives."""
+        deadline = time.monotonic() + timeout
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError(f"no {kind!r} frame within {timeout}s")
+            raw = await asyncio.wait_for(self.socket.recv(), timeout=left)
+            frame = json.loads(raw)
+            if frame.get("t") == kind:
+                return frame
+            if frame.get("t") in {"ping", "pong"}:
+                continue
+            if frame.get("t") == "revoke":
+                raise RuntimeError(f"revoked while waiting for {kind}: {frame}")
+            # Any other frame is a protocol surprise worth seeing.
+            print(f"    {DIM}(frame {frame.get('t')!r} while waiting "
+                  f"for {kind!r}){RESET}")
+
+    async def close(self) -> None:
+        if self.socket is not None:
+            await self.socket.close()
+            self.socket = None
+
+
+# ── The work a Cowork host would do ──────────────────────────────────────────
+
+#: The S3 ingress of **this** cluster, and the host it answers on. `s3.agentos.test`
+#: has no hosts entry either, so the upload is dialled at loopback with the
+#: hostname preserved — which is mandatory here and not merely tidy: SigV4 signs
+#: the `host` header (`X-Amz-SignedHeaders=content-type;host`), so rewriting it
+#: would invalidate the signature.
+S3_HOST = "s3.agentos.test"
+S3_PORT = 8080
+
+
+def upload(job: dict, body: bytes) -> dict:
+    """PUT the bytes to the presigned URL and build the `result_ref`.
+
+    This is the contract the server holds the report to: the key is the one the
+    server minted (`artifacts.verify_result_ref` refuses any other), the digest
+    is lower-case hex, and `Content-Type` must match what was signed.
+
+    The URL's host is **asserted to belong to v3** before anything is sent. The
+    guard outlived its original cause and is kept deliberately: the code default
+    for `s3_external_url` used to be v2's `http://s3.agentops.test`, v2 owns port
+    80 on this machine, and the worker's chart did not set the variable — so an
+    unpatched cluster handed every machine an upload URL pointing at the *other*
+    system's object store. AD-2 fixed both halves (empty code default + the key
+    in `agentos-{api,worker}` values), so this now guards the fix rather than the
+    bug: a chart that loses the key again fails loudly here instead of uploading
+    a tenant artifact to another cluster.
+    """
+    grant = job["payload"]["upload"]
+    parsed = urllib.parse.urlsplit(grant["url"])
+    hostname = parsed.hostname or ""
+    if _FORBIDDEN in hostname:
+        raise RuntimeError(
+            f"presigned upload names the v2 object store ({hostname}); "
+            f"the worker needs AGENTOS_S3_EXTERNAL_URL — see the handoff IR")
+    # Dial loopback, keep the signed Host — `netloc`, not `hostname`, because
+    # SigV4 signs the authority INCLUDING the port when the URL carries one
+    # (AD-2 puts the kind ingress hostPort in the external URL). Sending the
+    # bare hostname here would be an invisible signature mismatch: the request
+    # would arrive and MinIO would answer 403 SignatureDoesNotMatch.
+    dialled = urllib.parse.urlunsplit(
+        (parsed.scheme, f"127.0.0.1:{S3_PORT}", parsed.path, parsed.query, ""))
+    headers = {**grant.get("headers", {}), "Host": parsed.netloc}
+    with httpx.Client(verify=_ssl_context(), timeout=60.0) as http:
+        answer = http.put(dialled, content=body, headers=headers)
+    answer.raise_for_status()
+    return {"object_key": grant["object_key"],
+            "sha256": hashlib.sha256(body).hexdigest(),
+            "bytes": len(body)}
+
+
+async def report_job(machine: Machine, job: dict, **changes: Any) -> None:
+    """Send a job report on the channel, as the host does."""
+    machine.seq += 1
+    body = {**job, **changes}
+    await machine.send({"v": 1, "t": "job", "seq": machine.seq, "job": body})
+
+
+# ── Server-side observation (read-only SQL through kubectl) ──────────────────
+
+def sql(query: str) -> str:
+    """One read-only query against the cluster's Postgres.
+
+    Through `kubectl exec` rather than a port-forward so this script needs no
+    second process, and against the `agentos` cluster only — the context is
+    pinned and the guard above refuses anything naming v2. **Port 5433 (v2's
+    forward) is never used.**
+    """
+    import subprocess
+
+    out = subprocess.run(
+        ["kubectl", "--context", "kind-agentos", "exec", "-n", "agentos-infra",
+         "postgres-postgresql-0", "--", "env", "PGPASSWORD=agentos", "psql",
+         "-U", "agentos", "-d", "agentos", "-t", "-A", "-c", query],
+        capture_output=True, text=True, timeout=60)
+    if out.returncode != 0:
+        raise RuntimeError(f"sql failed: {out.stderr.strip()}")
+    return out.stdout.strip()
+
+
+def wait_for(predicate, *, timeout: float, what: str, interval: float = 1.0):
+    """Poll until `predicate()` is truthy. Returns its value, or raises."""
+    deadline = time.monotonic() + timeout
+    last = None
+    while time.monotonic() < deadline:
+        last = predicate()
+        if last:
+            return last
+        time.sleep(interval)
+    raise TimeoutError(f"timed out after {timeout}s waiting for {what} "
+                       f"(last={last!r})")
+
+
+def start_run(http: httpx.Client, session: "Session", *, file_name: str) -> str:
+    answer = http.post("/runs", headers=session.headers, json={
+        "workflow_id": WORKFLOW_ID,
+        "inputs": {"file_name": file_name, "period_label": f"{PREFIX}ky"},
+    })
+    if answer.status_code not in (200, 201, 202):
+        raise SystemExit(f"POST /runs refused: {answer.status_code} {answer.text}")
+    body = answer.json()
+    return str(body.get("run_id") or body.get("id"))
+
+
+def job_row(run_id: str, field_list: str = "status,degrade_reason,device_id") -> dict:
+    raw = sql(f"SELECT {field_list} FROM edge_jobs WHERE run_id = "
+              f"'{run_id}' ORDER BY created_at DESC LIMIT 1")
+    if not raw:
+        return {}
+    return dict(zip(field_list.split(","), raw.split("|")))
+
+
+def run_status(run_id: str) -> str:
+    """The shift's status. The key column is `run_id`, not `id`."""
+    return sql(f"SELECT status FROM runs WHERE run_id = '{run_id}'")

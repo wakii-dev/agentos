@@ -48,6 +48,8 @@ from . import kb_sync as _kb_sync  # noqa: F401,E402
 # Speaks plain HTTP through tools/http_gateway, so the `mcp` SDK is NOT a
 # dependency of this image (see the stage-1 handoff fact-fix F-1).
 from . import mcp_call as _mcp_call  # noqa: F401,E402
+# Device step (spec v3-device-execution O-3): a job for the initiator's own machine.
+from . import edge_dispatch as _edge_dispatch  # noqa: F401,E402
 
 # Register the dataset_sink skill_type next to its activities (same feature). Kept out
 # of skill_types/__init__ so that file stays within its code-health size ceiling.
