@@ -467,7 +467,8 @@ def execute_tool(
         # LAST outcome per (action, target) wins → a same-target retry can recover.
         state.mutation_outcomes[key] = (not is_error) and bool(result.get("mutation_receipt"))
         if state.mutation_outcomes[key]:  # committed → O-1b: the activation gate's verdict
-            attach_contract_feedback(result, red, session_id=session_id, tenant_id=tenant_id)
+            state.contract_verdict = attach_contract_feedback(
+                result, red, session_id=session_id, tenant_id=tenant_id)
         return result, is_error
 
     executor = TOOL_EXECUTORS.get(name)

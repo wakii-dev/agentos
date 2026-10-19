@@ -341,6 +341,15 @@ def _agentic_turn(
         # submit_refined_analysis carries its own user reply — fall back to it
         # when the model produced no further prose after the tool round.
         reply = state.tool_reply
+    # R-6 (G-5): deterministic completion for a BLOCKING activation verdict. O-1b already
+    # handed the gate's verdict to the model in the same turn, but the user only ever saw it
+    # if the model chose to relay it — "the model behaves" is the wrong layer (rules §0
+    # invariant 2). The caveat is PLATFORM copy appended to (never replacing) the model's
+    # prose, from the ONE verdict the tool round already computed, so a draft the gate will
+    # refuse can no longer be presented as ready.
+    caveat = str((state.contract_verdict or {}).get("user_message_vi") or "")
+    if caveat and reply and caveat not in reply:
+        reply = f"{reply}\n\n{caveat}"
     # Output guard (R-4, OQ-3): judge the FINAL reply before it is persisted /
     # returned. The builder streamed its deltas already (internal surface), but the
     # authoritative done.reply — the text that lands in the transcript and the next
