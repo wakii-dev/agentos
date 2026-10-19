@@ -291,3 +291,73 @@ fn the_download_report_members_are_the_same_on_both_sides() {
         "the size must be Chrome's own on-disk size, which the host verifies"
     );
 }
+
+/// The fourth contract: **the launch itself**.
+///
+/// Chrome talks only to a host *it* launched, and it launches this very binary
+/// with the calling extension's origin in argv. Everything else in this file
+/// pins the frames that travel once the channel exists; this pins that the
+/// channel can exist at all.
+///
+/// RED when the dispatch in `src/main.rs` is removed: `run_bridge` then has no
+/// caller, Chrome's process starts the whole Tauri app instead of relaying (so
+/// it never exits and this fails on the deadline), and the extension waits on a
+/// native port nobody holds. That is how it shipped in 0.1.8 — the bridge
+/// listener was wired on the app side and nothing ever drove the Chrome side.
+#[test]
+fn chrome_launching_the_binary_relays_instead_of_starting_the_app() {
+    // A pinned id that is deliberately NOT the origin passed in: `check_origin`
+    // refuses before any socket is touched, so the result is the same whether
+    // or not the real app happens to be running on this machine.
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_cowork"))
+        .arg("chrome-extension://abcdefghijklmnopabcdefghijklmnop/")
+        .arg("--parent-window=0")
+        .env(
+            cowork::native::EXTENSION_ORIGIN_ENV,
+            "otherextensionidotherextensionid",
+        )
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn the host binary");
+
+    // Bounded: the failure under test is a process that does NOT return (an
+    // event loop), which must not hang the suite.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let status = loop {
+        match child.try_wait().expect("poll the host binary") {
+            Some(status) => break status,
+            None if std::time::Instant::now() >= deadline => {
+                let _ = child.kill();
+                panic!(
+                    "a native-host invocation did not exit: it is running the app, not relaying"
+                );
+            }
+            None => std::thread::sleep(std::time::Duration::from_millis(100)),
+        }
+    };
+    let output = child.wait_with_output().expect("collect the host output");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !status.success(),
+        "a refused origin must not exit 0; stderr: {stderr}"
+    );
+    assert!(
+        stderr.contains("native_origin_rejected"),
+        "the reason must name the origin check; stderr: {stderr}"
+    );
+    // The diagnostic names WHICH host failed: a machine may have several
+    // registered, and Chrome's log is where a human looks first.
+    assert!(
+        stderr.contains(cowork::native::NATIVE_HOST_NAME),
+        "the diagnostic must name the host; stderr: {stderr}"
+    );
+    // stdout is Chrome's framed channel. Anything unframed on it corrupts the
+    // very first message the extension reads.
+    assert!(
+        output.stdout.is_empty(),
+        "bridge mode wrote {} unframed bytes to stdout",
+        output.stdout.len()
+    );
+}
