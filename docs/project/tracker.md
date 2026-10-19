@@ -1,7 +1,7 @@
 # AgentOS v3 — Bảng theo dõi dự án
 
 > **Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.**
-> Cập nhật lần cuối: **2026-10-19 10:40** · Nhánh làm việc: `feat/v3-golden2-leave-cowork` (đã push, chưa MR vào `ci`)
+> Cập nhật lần cuối: **2026-10-19 10:55** · Nhánh làm việc: `ci` (MR !1 đã merge `1a17d4b`)
 
 ## Cách dùng (bắt buộc — rules §1 bước 10)
 
@@ -35,7 +35,7 @@
 | Ưu tiên | Việc | Trạng thái | Ghi chú |
 |---|---|---|---|
 | 0 | **Big-bang v2 → v3** (spec `v3-v2-parity`, B duyệt 14:33) | 🔄 | ✅ 15 use case → 5 nhân viên số · KB thật (gồm tri thức dẫn xuất) · recording · parity 3/3 giống hệt v2 · 17 màn hình v2 trên ui-v2 (E2E 20/20) · `/admin/users` sửa. Còn: TD-0473 (TD-0373), TD-0474 (TTOL cần phiên), TD-0475 (OQ parity), cutover |
-| 1 | Mở MR `feat/v3-golden2-leave-cowork` → `ci` | 🔄 | MR **draft !1** đã mở; chờ B quyết spec nháp `v3-stage3-unblock` + A làm RAI checklist |
+| 1 | MR !1 → `ci` | ✅ | merge `1a17d4b` (2026-10-19). **A phải làm RAI checklist trước mọi deploy ngoài kind** (ADR-0071) |
 | 2 | Hộp "Phiếu chờ duyệt" chỉ hiện cho người có quyền duyệt | ⬜ | hiện người xin vẫn thấy nút Duyệt (bị chặn 403 + lời giải thích) |
 | 3 | TD-0471 — 33 test vitest ui-v2 đỏ sẵn | ✅ | một lỗi môi trường jsdom/Node; vitest 491/491 |
 | 4 | TD-0470 — 2 test intake builder đỏ do hành vi | ⬜ | cần chốt: report `json` có hỗ trợ không; đếm bước cụt |
@@ -162,6 +162,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-19 | MR !1 merge vào `ci` theo yêu cầu B; ADR-0071 ghi miễn RAI checklist tới trước deploy | `1a17d4b` |
 | 2026-10-19 | B chọn 10A+11A → T-14 dựng lại tham số khi luật đổi, T-15 cổng cột theo từng bước; E2E O-1 kích hoạt **5/5**; `v3-stage3-unblock` đạt toàn bộ O-1…O-8 | xem commit này |
 | 2026-10-18 | `v3-stage3-unblock` xong 4 stage: O-2…O-8 đạt qua ingress (gán chủ, chủ phiên, file mẫu sau F5, gia hạn đăng nhập, API `/teach`, máy bền vững); O-1 kích hoạt 3/5 — câu 10/11 chờ B. Tài liệu DevOps `docs/devops-deployment/agentos-v3-environment.{md,html}` | xem commit này |
 | 2026-10-18 | MR draft !1 → `ci` · spec nháp `v3-stage3-unblock` (G-5, DE OQ-3, OQ nhỏ, TD-0436) chờ duyệt · TD-0471 (vitest 33→0) · TD-0511 (harness PG: lỗi kết nối 1964→0) | xem commit này |
