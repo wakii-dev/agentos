@@ -303,6 +303,25 @@ pub async fn run_bridge(_origin: &str) -> Result<(), NativeError> {
     Err(NativeError::Unsupported("bridge_relay"))
 }
 
+/// Bridge mode from a synchronous entry point: build a runtime, relay, exit.
+///
+/// This is what `main` calls when Chrome launched the binary as the native host
+/// ([`crate::native::native_host_invocation`]). The app's async runtime belongs
+/// to Tauri and this process never starts Tauri — it holds no `HostState`, opens
+/// no window and touches no keychain — so it owns a small current-thread runtime
+/// of its own. `tokio`'s feature list in `Cargo.toml` already carries
+/// `io-std`/`io-util`/`net` for exactly this process.
+///
+/// The origin is checked inside [`run_bridge`], before any socket is touched, so
+/// an unpinned extension never reaches the app.
+pub fn serve_native_host(origin: &str) -> Result<(), NativeError> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|err| NativeError::Transport(err.kind().to_string()))?
+        .block_on(run_bridge(origin))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

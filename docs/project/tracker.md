@@ -162,6 +162,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-19 | `make e2e-local` (7 lane, tự chữa kind) · hướng dẫn demo `docs/demo/agentos-v3-local-demo.{md,html}` + seed · Cowork 0.1.9 cài máy dev (sửa cầu nối native host chưa được nối) — chờ B nạp extension | xem commit này |
 | 2026-10-19 | MR !1 merge vào `ci` theo yêu cầu B; ADR-0071 ghi miễn RAI checklist tới trước deploy | `1a17d4b` |
 | 2026-10-19 | B chọn 10A+11A → T-14 dựng lại tham số khi luật đổi, T-15 cổng cột theo từng bước; E2E O-1 kích hoạt **5/5**; `v3-stage3-unblock` đạt toàn bộ O-1…O-8 | xem commit này |
 | 2026-10-18 | `v3-stage3-unblock` xong 4 stage: O-2…O-8 đạt qua ingress (gán chủ, chủ phiên, file mẫu sau F5, gia hạn đăng nhập, API `/teach`, máy bền vững); O-1 kích hoạt 3/5 — câu 10/11 chờ B. Tài liệu DevOps `docs/devops-deployment/agentos-v3-environment.{md,html}` | xem commit này |

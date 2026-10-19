@@ -3,5 +3,30 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
+    // Two modes, one binary — see the `cowork::native` module docs. Chrome
+    // launches THIS executable as the browser extension's native messaging host
+    // and passes the calling extension's origin in argv, which no ordinary
+    // launch has. That process must do nothing but relay frames between
+    // Chrome's stdio and the running app's per-user socket — no window, no
+    // token, no network — so it returns here instead of falling through and
+    // starting a second copy of the app.
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(origin) = cowork::native::native_host_invocation(&args) {
+        if let Err(err) = cowork::bridge::serve_native_host(&origin) {
+            // Chrome folds a native host's stderr into its own log and treats a
+            // non-zero exit as a failed host. That is what the extension needs
+            // to see: "tiện ích chưa nối" with a reason beats a port nobody
+            // holds. The host NAME is printed because one machine can have
+            // several native hosts registered, and `code()` never carries page
+            // content or a file path.
+            eprintln!(
+                "agentos_cowork_bridge host={} exit={}",
+                cowork::native::NATIVE_HOST_NAME,
+                err.code()
+            );
+            std::process::exit(1);
+        }
+        return;
+    }
     cowork::run();
 }

@@ -97,6 +97,29 @@ cd services/edge-gateway && cargo fmt --check && cargo clippy --all-targets -- -
 cd services/ui-v2 && npm run e2e:kb                     # KB golden E2E (playwright)
 ```
 
+### One command for every local E2E lane · Một lệnh chạy hết E2E local
+
+```bash
+make e2e-local-quick    # golden2 · teach_byot · device1 · device2 · parity   (~10 min)
+make e2e-local          # the same + the real-model Playwright lanes (teach, kb)
+
+bash scripts/e2e-local.sh --list                  # what each lane covers
+bash scripts/e2e-local.sh --only golden2,parity   # or --skip device2 (needs a GUI)
+```
+
+Runs every lane **sequentially through the real ingress** (`https://agentos.test:8443`,
+rules §5.8), pre-flights the cluster (pods Ready · `/api/healthz` + `/bff/healthz` 200 in
+<3s · the Postgres port-forward `teach_byot_e2e.py` needs), and applies the known kind
+heal runbook (kindnet → coredns + BFF, TD-0575) when the ingress stalls — a lane that
+died on infrastructure is retried **once** after a heal and marked as such, a lane that
+failed an assertion is never retried. Per-lane logs land in `tmp/e2e-local/<ts>/`, the run
+ends with a `lane | PASS/FAIL | checks | time | log` table, and exits non-zero on any FAIL.
+
+Chạy tuần tự **qua ingress thật**, tự kiểm tra cụm trước, tự chữa sự cố kindnet đã biết
+(TD-0575); lane chết vì hạ tầng được chạy lại **đúng 1 lần** sau khi chữa (ghi rõ), lane
+sai do sản phẩm **không** bao giờ retry. Log từng lane ở `tmp/e2e-local/<ts>/`, cuối có
+bảng tổng kết, có FAIL thì exit ≠ 0.
+
 ---
 
 ## Repo layout · Cấu trúc
