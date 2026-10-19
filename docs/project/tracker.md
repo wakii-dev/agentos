@@ -24,7 +24,7 @@
 
 | Hạng mục | Số liệu |
 |---|---|
-| Task v3 (spec §Tasks) | **53** · ✅ 5 · 🟡 16 · ⬜ 31 · ⛔ 1 |
+| Task v3 (spec §Tasks) | **53** · ✅ 5 · 🟡 22 · ⬜ 25 · ⛔ 1 |
 | Nợ / bug (TECHDEBT) | **471** dòng · Open **~250** (P1 **25**) · In-progress 8 · Deferred 18 · Done ~160 |
 | Open Questions chờ B | **8** đang mở (OQ-39 … OQ-46) |
 | Golden 2 (nghỉ phép E2E) | ✅ `golden2-leave.sh` 51/51 · host E2E Cowork ALL PASS · Playwright 6/6 |
@@ -66,8 +66,8 @@
 |---|---|---|---|
 | T-1 | Seed cây tổ chức thật | 🟡 | BE ✅ · FE ❌ |
 | T-2 | `routes_workers.py` + org-chart | ✅ | |
-| T-3 | FE `/workforce` | ⬜ | |
-| T-4 | Wizard "Dạy việc" | ⬜ | |
+| T-3 | FE `/workforce` | 🟡 | pages `Workforce*.tsx` + components (~1.5k LOC) wired router (`App.tsx:96-99`) + nav (`workers.read`), đọc xanh; còn FE write path create/transfer/archive (TO-1B) |
+| T-4 | Wizard "Dạy việc" | 🟡 | chat teach flow chạy E2E thật (`teach.spec.ts:419`); reducer SoT `teachReducer.ts` có; nợ INV-1: `WizardFlow.tsx` còn `useState` song song (TO-2A) + `WizardEntry.tsx` dead code (TO-1C); G-5 chưa đóng (TO-3A) |
 | T-26 | Ghim phiên bản workflow khi chạy | 🟡 | |
 | T-27 | `routes_skills.py` + store | 🟡 | BE ✅ · picker FE ❌ |
 | T-28 | Route vòng đời quy trình | 🟡 | 13 route có gate |
@@ -101,10 +101,10 @@
 | T-42 | SPIKE đóng gói (gate vào chặng 2) | ⬜ | |
 | T-5 | Keycloak client `rai-cowork` (PKCE) | ✅ | đăng nhập qua `agentos.localhost:8443/auth`, không cần `/etc/hosts` |
 | T-8 | Cowork Tauri shell | 🟡 | updater ✅ · keychain ✅ · cửa sổ duyệt native ✅ · UI v2 ✅ · icon ✅; còn tray, màn liên kết máy |
-| T-6 | `routes_devices.py` | ⬜ | |
-| T-7 | Edge Gateway Rust | ⬜ | |
-| T-9 | Local runtime Rust | ⬜ | |
-| T-43 | Extension trình duyệt | ⬜ | |
+| T-6 | `routes_devices.py` | 🟡 | BE ✅ — `services/api/routes_devices.py` 7 route (pairings/enroll/list/get/patch/job-retry/waiting) + `routes_device_grants.py` + `_devices_internal.py`, registered `_app_bootstrap.py:335`; FE Thiết bị ❌ (TO-1A) |
+| T-7 | Edge Gateway Rust | 🟡 | `services/edge-gateway` `cargo test` **74 passed** — WSS `/edge/connect`, Ed25519 challenge, policy pack, outbox, revocation ≤5s; còn E2E máy thật (DE-1) |
+| T-9 | Local runtime Rust | 🟡 | `apps/cowork/src-tauri` `cargo test` **282 passed** (device/edge/enforcer/jobs/runtime/supervisor…); còn E2E máy thật |
+| T-43 | Extension trình duyệt | 🟡 | `apps/cowork-extension` vitest **89 passed** + lane E2E tự nạp extension **17/17**; chặng native-messaging Chrome-thật = kiểm tay (OQ-D9) |
 | T-10 / T-11 / T-12 / T-44 / T-13 | Placement · tay file · policy pack · 4 chế độ · Golden E2E máy | ⬜ | |
 | T-17 | Presign input + Golden 1 (MBBank) | ⬜ | |
 | T-18 | Sổ tay cá nhân | ⬜ | |
@@ -162,6 +162,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-19 | **TD-0579 đóng**: guard fail-loud step thiếu `id`/`type` + test red-when-reverted (9/9); 3 run kẹt đã terminate trên Temporal. **Đồng bộ tracker với code thật** (rule §1 bước 10 mới): flip T-3/T-4/T-6/T-7/T-9/T-43 ⬜→🟡 kèm bằng chứng cargo/vitest; spec `v3-overnight-fe-device` duyệt. TD-0580 (tách `workflow.py`) ghi ledger | `e3dfdac` + commit này |
 | 2026-10-19 | `make e2e-local` (7 lane, tự chữa kind) · hướng dẫn demo `docs/demo/agentos-v3-local-demo.{md,html}` + seed · Cowork 0.1.9 cài máy dev (sửa cầu nối native host chưa được nối) — chờ B nạp extension | xem commit này |
 | 2026-10-19 | MR !1 merge vào `ci` theo yêu cầu B; ADR-0071 ghi miễn RAI checklist tới trước deploy | `1a17d4b` |
 | 2026-10-19 | B chọn 10A+11A → T-14 dựng lại tham số khi luật đổi, T-15 cổng cột theo từng bước; E2E O-1 kích hoạt **5/5**; `v3-stage3-unblock` đạt toàn bộ O-1…O-8 | xem commit này |

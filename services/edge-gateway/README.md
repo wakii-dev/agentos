@@ -5,20 +5,19 @@ per-device outbox; the server never opens a connection into a workstation
 (ADR-0066). Rust + tokio + axum, because this layer is fan-out over many
 long-lived connections (ADR-0066 §"Cập nhật quyết định" 1, ADR-0067 §1).
 
-**This is the T-35 skeleton.** It is a real process — it binds, serves, reports
-and stops cleanly — but it does not yet speak to any device. What is here:
+**Trạng thái (2026-10-19): triển khai T-7, có test.** `cargo test --offline` → **74 passed / 0 failed**
+(52 lib + 7 `contracts_edge_job` + 8 `edge_connect` + 5 `http_surface` + 2 `server_lifecycle`).
+Bề mặt đã có:
 
-| Present (T-35) | Absent, and owned by T-7 |
+| Đã có (T-7, test xanh) | Ghi chú |
 |---|---|
-| process, configuration, logging | WSS `/edge/connect` |
-| `GET /healthz`, `GET /metrics` | Keycloak token + EdDSA device signature |
-| `agentos_edge_*` registry | Redis lease, per-device outbox, `seq`/`ack` |
-| generated contract types + boundary tests | revocation inside 5 s, signed policy pack |
-| graceful, bounded shutdown | the channel metrics of ADR-0066 §8 |
+| process, config, logging; `GET /healthz`, `GET /metrics` | `app.rs`, `metrics.rs` |
+| WSS `GET /edge/connect` + authorize trước upgrade | `app.rs:95`, `app.rs:168` |
+| Ed25519 challenge → `hello` → policy pack ký → outbox pull → job report | `channel.rs`, `auth.rs` |
+| revocation ≤5 s; frame bounded (1 MiB/512 KiB/2 MiB, compile-time assert) | `channel.rs:1-60` |
+| generated contract types + boundary tests; graceful shutdown | `tests/*.rs` |
 
-Nothing here is a stub standing in for one of those: the right-hand column is
-simply not implemented, so there is no placeholder to mistake for a working
-feature.
+Còn lại (ngoài crate này): E2E chặng native-messaging với Chrome thật (DE-1, kiểm tay).
 
 ## Run
 

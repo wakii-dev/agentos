@@ -98,7 +98,10 @@ inclusion: always
 7. **E2E thật** — qua **kind cluster** (deploy-fast TRƯỚC), gọi qua **ingress**; **Playwright** cho UI flow; **golden-gate qua ingress** cho AI. KHÔNG E2E bằng `uvicorn`/`pytest` đơn lẻ (bypass ingress/SSE/Temporal/MinIO/auth → false-pass). (Cơ chế E2E-on-kind → §5.8; eval golden → §7.1.)
 8. **Senior review loop** — spawn reviewer (role senior architect, **model cao nhất đang có**), tự patch, rerun test, lặp đến khi 0 finding `[P0]`–`[P3]` (chi tiết → §8).
 9. **Scan bảo mật → commit** — scan secret/PII toàn diff TRƯỚC commit (chi tiết → §9). **Push CHỈ khi được yêu cầu.**
-10. **Cập nhật bảng theo dõi dự án** `docs/project/tracker.md` trong **cùng commit** mỗi khi trạng thái đổi (task xong/dở, bug mở/đóng, phát bản, chốt quyết định) + 1 dòng Nhật ký. File này là bảng điều phối (trạng thái + bằng chứng + link); chi tiết vẫn ở spec §Tasks, `TECHDEBT.md`, handoff — KHÔNG chép nội dung sang.
+10. **Đồng bộ code ↔ backlog ↔ tài liệu — BẮT BUỘC, không có gap.** Mỗi khi trạng thái đổi (task xong/dở, bug mở/đóng, phát bản, chốt quyết định), cập nhật **trong CÙNG commit** với thay đổi code: `docs/project/tracker.md` (+ 1 dòng Nhật ký), spec `§Tasks`, `TECHDEBT.md`, README của module liên quan. Tài liệu là bảng điều phối (trạng thái + bằng chứng + link) — chi tiết ở nguồn gốc, KHÔNG chép nội dung sang.
+    - **Code không được đi trước/sau tài liệu.** Commit đổi hành vi mà không đồng bộ tracker/spec/README = thiếu sót, phải sửa ngay. Tài liệu mô tả trạng thái không khớp code thật = **bug tài liệu**, sửa trong commit chạm tới.
+    - **Nguồn sự thật về trạng thái là CODE, không phải tracker.** Trước khi khẳng định "việc X đã/chưa làm", VERIFY bằng code thật (đọc file / chạy test), KHÔNG tin ô ⬜/✅ trong tracker — tracker có thể lạc hậu (đã trả giá: audit lại mới biết T-3/T-7/T-9 ghi ⬜ nhưng code đã xong + test xanh).
+    - **Phát hiện tracker/README/spec lệch code → sửa ngay trong lượt đó** (đây là dọn gap, không phải lệch scope), và ghi 1 dòng Nhật ký nêu đã đồng bộ cái gì.
 
 **Autonomous.** Duyệt spec = ủy quyền chạy liên tục: implement → test → fix → scope → E2E → review → patch → scan → commit, **KHÔNG dừng hỏi giữa chừng**. Ambiguity nhỏ → chọn option an toàn nhất, ghi vào §Design mục "Autonomous Decisions". Chỉ **DỪNG** ở 2 trường hợp: (a) scan bảo mật **[BLOCK]** (secret/PII — người phải rotate/remove); (b) **đổi scope lớn** ngoài plan (cần B re-approve).
 
@@ -111,6 +114,8 @@ inclusion: always
 - ❌ E2E bằng `uvicorn`/`pytest` đơn lẻ (false-pass).
 - ❌ Hỏi confirm giữa chừng sau khi đã duyệt (trừ 2 exception autonomous).
 - ❌ Commit khi chưa scan; push khi không được yêu cầu.
+- ❌ Commit đổi hành vi mà KHÔNG đồng bộ tracker/spec §Tasks/README/ledger trong cùng commit (để gap code ↔ tài liệu).
+- ❌ Khẳng định trạng thái "đã/chưa làm" dựa vào ô ⬜/✅ trong tracker mà chưa verify bằng code thật.
 
 ### Conformance gate (trước khi done)
 
@@ -120,6 +125,7 @@ inclusion: always
 4. Scope 100% ✅ (code + test + wired, user dùng được)?
 5. E2E thật qua kind/ingress (+ Playwright/golden nếu có UI/flow)?
 6. Senior review 0 `[P0]`–`[P1]`; scan CLEAN (không `[BLOCK]`)?
+7. Tracker + spec §Tasks + README + ledger đã đồng bộ với code trong CÙNG commit (không còn gap trạng thái)?
 
 ---
 
