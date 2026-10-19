@@ -19,6 +19,7 @@ import { GuardAdminPage } from "@/pages/GuardAdmin";
 import { WorkforcePage } from "@/pages/Workforce";
 import { WorkforceWorkerPage } from "@/pages/WorkforceWorker";
 import { WorkforceOrgChartPage } from "@/pages/WorkforceOrgChart";
+import { DevicesPage } from "@/pages/Devices";
 import { SkillTypeProposalsPage } from "@/pages/SkillTypeProposals";
 import { ApprovalsPage } from "@/pages/Approvals";
 import { TasksPage } from "@/pages/Tasks";
@@ -86,6 +87,8 @@ export default function App() {
       <Route path="/workforce" element={<RequireAuth><WorkforcePage /></RequireAuth>} />
       <Route path="/workforce/org-chart" element={<RequireAuth><WorkforceOrgChartPage /></RequireAuth>} />
       <Route path="/workforce/:workerId" element={<RequireAuth><WorkforceWorkerPage /></RequireAuth>} />
+      {/* Thiết bị (v3-overnight-fe-device R-2): máy người dùng đã liên kết. */}
+      <Route path="/devices" element={<RequireAuth><DevicesPage /></RequireAuth>} />
       <Route path="/skill-type-proposals" element={<RequireAuth><SkillTypeProposalsPage /></RequireAuth>} />
       <Route path="/approvals" element={<RequireAuth><ApprovalsPage /></RequireAuth>} />
       <Route path="/tasks" element={<RequireAuth><TasksPage /></RequireAuth>} />

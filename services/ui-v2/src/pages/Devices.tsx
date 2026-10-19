@@ -1,0 +1,276 @@
+/**
+ * "Thiết bị" — máy người dùng đã liên kết với nền tảng (spec
+ * `v3-overnight-fe-device` R-2 · surface của `routes_devices.py` O-1/O-6).
+ *
+ * Bốn việc người dùng làm được ở đây: xem danh sách máy, liên kết máy mới, cấp
+ * quyền thư mục cho một máy, thu hồi một máy.
+ *
+ * Lọc chạy ở SERVER (`status`/`include_revoked`/`scope` là query của
+ * `GET /devices`) để không lệch với phân trang keyset: lọc ở client trên một
+ * trang đã cắt sẽ cho kết quả thiếu mà người dùng không biết. Phân trang theo
+ * `next_cursor` ("Xem thêm") đúng hợp đồng cursor của backend.
+ *
+ * `scope=tenant` (xem máy của cả đơn vị) chỉ hiện khi có `devices.manage` —
+ * route trả 403 thẳng chứ KHÔNG âm thầm thu về "máy của tôi", nên mời người
+ * không có quyền bấm vào đó là mời họ vào một lỗi.
+ */
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Laptop, Plus } from "lucide-react";
+import { Badge, Button, Card, EmptyState, ErrorNote, PageHeader, Spinner } from "@/components/ui";
+import { useCapabilitySet } from "@/lib/useCapability";
+import { fmtDateTime } from "@/lib/format";
+import { DevicePairDialog } from "@/pages/DevicesPairDialog";
+import { DeviceGrantsDialog, DeviceRevokeDialog } from "@/pages/DevicesDialogs";
+import {
+  type Device, capabilityLabel, deviceErrorMessage, deviceStatusChip, devicesApi, osLabel,
+} from "@/lib/devicesApi";
+
+const SELECT_CLASS =
+  "rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+
+/** `registry.STATUS_VALUES` + mục "mọi trạng thái". */
+const STATUS_OPTIONS = [
+  { value: "", label: "Mọi trạng thái" },
+  { value: "pending", label: "Chờ liên kết" },
+  { value: "active", label: "Đang dùng" },
+  { value: "revoked", label: "Đã thu hồi" },
+  { value: "expired", label: "Hết hiệu lực" },
+];
+
+const PAGE_LIMIT = 50;
+
+function DeviceRow({
+  device, onGrant, onRevoke,
+}: { device: Device; onGrant: () => void; onRevoke: () => void }) {
+  const chip = deviceStatusChip(device.status);
+  const caps = device.capabilities ?? [];
+  // Mỗi máy là một vùng có TÊN: người dùng trình đọc màn hình nhảy giữa các máy
+  // thay vì nghe một chuỗi nút "Thu hồi" không biết của máy nào.
+  const headingId = `device-${device.device_id}-name`;
+  return (
+    <section aria-labelledby={headingId}>
+      <Card>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex min-w-0 items-start gap-3">
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent">
+              <Laptop className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 id={headingId} className="truncate text-base font-semibold text-ink">
+                  {device.display_name}
+                </h2>
+                <Badge className={chip.cls}>{chip.text}</Badge>
+                {/* `online` do server tính theo cửa sổ 60s — không tự suy ở FE. */}
+                <Badge className={device.online ? "bg-status-ok-bg text-status-ok" : "bg-line-soft text-muted"}>
+                  {device.online ? "Đang kết nối" : "Không kết nối"}
+                </Badge>
+              </div>
+              <p className="mt-1 text-sm text-muted">
+                {osLabel(device.os_info)} · chủ máy: {device.user_sub ?? "—"}
+              </p>
+              <p className="mt-0.5 text-xs text-muted">
+                Liên kết {fmtDateTime(device.created_at)} · thấy lần cuối {fmtDateTime(device.last_seen_at)}
+              </p>
+              {caps.length > 0 && (
+                <ul className="mt-2 flex flex-wrap gap-1.5">
+                  {caps.map((c) => (
+                    <li key={c}>
+                      <Badge className="bg-card-2 text-muted">{capabilityLabel(c)}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {device.status === "revoked" && (
+                <p className="mt-2 text-xs text-status-err">
+                  Thu hồi {fmtDateTime(device.revoked_at)}
+                  {device.revoke_reason ? ` · ${device.revoke_reason}` : ""}
+                </p>
+              )}
+            </div>
+          </div>
+          {device.status !== "revoked" && (
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <Button
+                variant="ghost"
+                aria-label={`Cấp quyền thư mục cho máy ${device.display_name}`}
+                onClick={onGrant}
+              >
+                Cấp quyền thư mục
+              </Button>
+              <Button
+                variant="danger"
+                aria-label={`Thu hồi máy ${device.display_name}`}
+                onClick={onRevoke}
+              >
+                Thu hồi
+              </Button>
+            </div>
+          )}
+        </div>
+      </Card>
+    </section>
+  );
+}
+
+export function DevicesPage() {
+  const queryClient = useQueryClient();
+  const { can } = useCapabilitySet();
+  const mayManage = can("devices.manage");
+
+  const [status, setStatus] = useState("");
+  const [includeRevoked, setIncludeRevoked] = useState(false);
+  const [tenantScope, setTenantScope] = useState(false);
+  // Mỗi trang keyset là một lần gọi; `cursor` = con trỏ của trang kế.
+  const [cursor, setCursor] = useState<string | undefined>(undefined);
+  const [loaded, setLoaded] = useState<Device[]>([]);
+  const [pairing, setPairing] = useState(false);
+  const [granting, setGranting] = useState<Device | null>(null);
+  const [revoking, setRevoking] = useState<Device | null>(null);
+
+  const reset = () => {
+    setCursor(undefined);
+    setLoaded([]);
+  };
+
+  const refresh = () => {
+    reset();
+    queryClient.invalidateQueries({ queryKey: ["devices"] });
+  };
+
+  const page = useQuery({
+    queryKey: ["devices", { status, includeRevoked, tenantScope, cursor }],
+    queryFn: () =>
+      devicesApi.listDevices({
+        scope: tenantScope ? "tenant" : "mine",
+        status: status || undefined,
+        include_revoked: includeRevoked || undefined,
+        cursor,
+        limit: PAGE_LIMIT,
+      }),
+  });
+
+  // `loaded` giữ các trang TRƯỚC; trang hiện tại luôn lấy tươi từ query.
+  const items = [...loaded, ...(page.data?.items ?? [])];
+  const canLoadMore = !!page.data?.has_more && !!page.data?.next_cursor;
+
+  return (
+    <div className="ao-rise">
+      <PageHeader
+        title="Thiết bị"
+        desc="Những máy bạn đã liên kết để nhân viên số làm việc hộ ngay trên máy của bạn: máy nào đang kết nối, được phép làm gì, và được chạm vào thư mục nào."
+        actions={
+          <Button onClick={() => setPairing(true)}>
+            <Plus className="h-4 w-4" aria-hidden="true" /> Liên kết máy mới
+          </Button>
+        }
+      />
+
+      <div className="mb-5 flex flex-wrap items-end gap-4">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="device-status" className="text-sm font-medium text-ink">Trạng thái</label>
+          <select
+            id="device-status"
+            className={SELECT_CLASS}
+            value={status}
+            onChange={(e) => {
+              reset();
+              setStatus(e.target.value);
+            }}
+          >
+            {STATUS_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
+        </div>
+
+        <label className="flex items-center gap-2 pb-2 text-sm text-ink">
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-accent"
+            checked={includeRevoked}
+            onChange={(e) => {
+              reset();
+              setIncludeRevoked(e.target.checked);
+            }}
+          />
+          Hiện cả máy đã thu hồi
+        </label>
+
+        {mayManage && (
+          <label className="flex items-center gap-2 pb-2 text-sm text-ink">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-accent"
+              checked={tenantScope}
+              onChange={(e) => {
+                reset();
+                setTenantScope(e.target.checked);
+              }}
+            />
+            Xem máy của cả đơn vị (IT)
+          </label>
+        )}
+      </div>
+
+      {page.isLoading && items.length === 0 && <Spinner label="Đang tải danh sách máy…" />}
+      {page.isError && (
+        <ErrorNote message={deviceErrorMessage(page.error, "Không tải được danh sách máy.")} />
+      )}
+
+      {!page.isLoading && !page.isError && items.length === 0 && (
+        <EmptyState
+          title="Chưa có máy nào được liên kết"
+          hint={
+            status || includeRevoked
+              ? "Không có máy nào khớp bộ lọc. Thử xoá bớt điều kiện."
+              : "Bấm “Liên kết máy mới” để lấy link liên kết, rồi mở link đó trên máy cần dùng."
+          }
+        />
+      )}
+
+      {items.length > 0 && (
+        <>
+          <div className="flex flex-col gap-4">
+            {items.map((device) => (
+              <DeviceRow
+                key={device.device_id}
+                device={device}
+                onGrant={() => setGranting(device)}
+                onRevoke={() => setRevoking(device)}
+              />
+            ))}
+          </div>
+          <div className="mt-6 flex items-center justify-center gap-3">
+            {canLoadMore && (
+              <Button
+                variant="ghost"
+                disabled={page.isFetching}
+                onClick={() => {
+                  setLoaded(items);
+                  setCursor(page.data?.next_cursor ?? undefined);
+                }}
+              >
+                {page.isFetching ? "Đang tải…" : "Xem thêm"}
+              </Button>
+            )}
+            <span className="text-xs text-muted">Đang hiện {items.length} máy</span>
+          </div>
+        </>
+      )}
+
+      {pairing && <DevicePairDialog onClose={() => setPairing(false)} onPaired={refresh} />}
+      {granting && (
+        <DeviceGrantsDialog device={granting} onClose={() => setGranting(null)} />
+      )}
+      {revoking && (
+        <DeviceRevokeDialog
+          device={revoking}
+          onClose={() => setRevoking(null)}
+          onRevoked={refresh}
+        />
+      )}
+    </div>
+  );
+}

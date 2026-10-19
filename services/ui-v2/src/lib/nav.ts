@@ -1,4 +1,4 @@
-import { PlayCircle, PlusCircle, KeyRound, History, BookOpen, MessagesSquare, Library, ShieldCheck, Users, Lightbulb, Stamp, Inbox, ScrollText, LayoutTemplate, TrendingUp, ShieldHalf, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { PlayCircle, PlusCircle, KeyRound, History, BookOpen, MessagesSquare, Library, ShieldCheck, Users, Lightbulb, Stamp, Inbox, ScrollText, LayoutTemplate, TrendingUp, ShieldHalf, SlidersHorizontal, Laptop, type LucideIcon } from "lucide-react";
 
 /** Một mục điều hướng chính của Portal v2. */
 export interface NavItem {
@@ -28,6 +28,11 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/approvals", label: "Phiếu duyệt", icon: Stamp },
   { to: "/tasks", label: "Việc chờ tôi", icon: Inbox, capability: "tasks.manage" },
   { to: "/workforce", label: "Nhân viên số", icon: Users, capability: "workers.read" },
+  // `devices.link` là open-to-all (mọi role đã đăng nhập đều có — xem
+  // `_device_permissions.py`): liên kết laptop của chính mình là tự phục vụ,
+  // không phải quyền của IT. Khai capability ở đây để mục nav biến mất đúng lúc
+  // nếu một ngày quyền đó bị siết, chứ không phải để ẩn với ai hôm nay.
+  { to: "/devices", label: "Thiết bị", icon: Laptop, capability: "devices.link" },
   { to: "/templates", label: "Mẫu quy trình", icon: LayoutTemplate },
   { to: "/insights", label: "Giá trị & điểm nghẽn", icon: TrendingUp, capability: "metrics.read" },
   { to: "/audit", label: "Nhật ký", icon: ScrollText, capability: "audit.read" },

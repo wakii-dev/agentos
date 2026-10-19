@@ -16,6 +16,7 @@ import { ArrowLeft } from "lucide-react";
 import { Badge, ErrorNote, PageHeader, Spinner } from "@/components/ui";
 import { findJobRoleSkillTypes } from "@/components/workforce/orgChartModel";
 import { WorkerFacts, WorkerSkills, WorkerWorkflows } from "@/components/workforce/WorkerPanels";
+import { WorkerLifecycle } from "@/components/workforce/WorkerLifecycle";
 import { WorkerMembers } from "@/components/workforce/WorkerMembers";
 import { workerStatusChip, workforceApi, workforceErrorMessage } from "@/lib/workforceApi";
 
@@ -88,6 +89,8 @@ export function WorkforceWorkerPage() {
         </div>
         {/* v3-teach-byot O-3: ai được giao nhân viên số này (quyền chạy + người duyệt là dữ liệu). */}
         <WorkerMembers workerId={workerId} />
+        {/* R-3: chuyển người sở hữu / lưu trữ — ghi qua `/workers/{id}/…`. */}
+        <WorkerLifecycle worker={data} />
       </div>
     </div>
   );

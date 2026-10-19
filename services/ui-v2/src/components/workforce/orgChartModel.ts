@@ -75,3 +75,60 @@ export function findJobRoleSkillTypes(nodes: OrgUnitNode[], jobRoleId: string | 
   }
   return null;
 }
+
+// ── Lựa chọn cho biểu mẫu tạo nhân viên số (R-3) ────────────────────────────
+
+/** Một bộ phận CHỌN ĐƯỢC, kèm đường dẫn tổ tiên để người dùng không lẫn tên trùng. */
+export interface OrgUnitOption {
+  org_unit_id: string;
+  /** Tên bộ phận. */
+  name: string;
+  /** "Khối Tài chính › Phòng Kế toán" — đủ ngữ cảnh khi hai phòng trùng tên. */
+  label: string;
+  job_roles: OrgChartJobRole[];
+}
+
+/**
+ * Làm phẳng cây thành danh sách bộ phận chọn được.
+ *
+ * Bỏ node `org_unit_id === null`: đó là rổ "Chưa thuộc bộ phận" do backend dựng
+ * (`routes_org_chart._orphans`), không phải một bộ phận thật — gán nhân viên số
+ * vào đó sẽ là 422 `unknown org_unit_id`. Muốn "chưa thuộc bộ phận" thì KHÔNG gửi
+ * `org_unit_id`, chứ không chọn rổ này.
+ */
+export function flattenOrgUnitOptions(nodes: OrgUnitNode[], trail: string[] = []): OrgUnitOption[] {
+  const out: OrgUnitOption[] = [];
+  for (const node of nodes) {
+    const path = [...trail, node.name];
+    if (node.org_unit_id) {
+      out.push({
+        org_unit_id: node.org_unit_id,
+        name: node.name,
+        label: path.join(" › "),
+        job_roles: node.job_roles,
+      });
+    }
+    out.push(...flattenOrgUnitOptions(node.children, path));
+  }
+  return out;
+}
+
+/**
+ * Chức danh chọn được: của ĐÚNG bộ phận đang chọn, hoặc toàn bộ cây khi chưa chọn
+ * bộ phận (backend cho phép gán chức danh mà chưa gán bộ phận). Lọc trùng theo
+ * `job_role_id` vì một chức danh có thể xuất hiện ở nhiều nhánh.
+ */
+export function jobRoleOptions(
+  nodes: OrgUnitNode[], orgUnitId: string | null | undefined,
+): OrgChartJobRole[] {
+  const units = flattenOrgUnitOptions(nodes);
+  const pool = orgUnitId
+    ? (units.find((u) => u.org_unit_id === orgUnitId)?.job_roles ?? [])
+    : units.flatMap((u) => u.job_roles);
+  const seen = new Set<string>();
+  return pool.filter((r) => {
+    if (seen.has(r.job_role_id)) return false;
+    seen.add(r.job_role_id);
+    return true;
+  });
+}

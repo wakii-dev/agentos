@@ -83,6 +83,42 @@ export interface WorkerListParams {
   limit?: number;
 }
 
+// ── Vòng đời nhân viên số: tạo / chuyển / lưu trữ (R-3) ─────────────────────
+
+/**
+ * Body của `POST /workers` — nguyên từ `routes_workers.py::WorkerCreateBody`.
+ *
+ * Backend khai `extra="forbid"` (= `additionalProperties: false` của contract) nên
+ * một field lạ là **422**, không bị bỏ im lặng ⇒ chỉ gửi đúng 6 khoá dưới đây, và
+ * bỏ hẳn khoá rỗng thay vì gửi chuỗi "".
+ *
+ * KHÔNG có `delegation_level`: mức uỷ quyền là dữ liệu DẪN XUẤT từ chức danh
+ * (`roster_store._delegation_for`), không phải thứ người tạo đặt tay.
+ * Cũng KHÔNG có `tenant_id`: nhân viên số luôn sinh ra trong chuỗi của chính người
+ * tạo (`ho_access.writable_tenant` — quyền đọc chéo chuỗi là READ-ONLY, T-23).
+ */
+export interface WorkerCreateBody {
+  display_name: string;
+  job_role_id?: string;
+  org_unit_id?: string;
+  visibility?: string;
+  workplace?: string;
+  manager_sub?: string;
+}
+
+/**
+ * Trả lời của `POST /workers/{id}/archive` — `WorkerLifecycleAck`.
+ * Lưu trữ là **soft-delete** (`status='archived'`), KHÔNG xoá dòng, nên hồ sơ vẫn
+ * mở được sau đó và thao tác này lặp lại được (idempotent phía backend).
+ */
+export interface WorkerLifecycleAck {
+  status: string;
+  worker_id: string;
+}
+
+/** `display_name`: 1–128 ký tự (`roster_store._check_display_name`, VARCHAR(128)). */
+export const WORKER_NAME_MAX = 128;
+
 // ── Sơ đồ tổ chức (org chart) ───────────────────────────────────────────────
 
 export interface OrgChartWorker {
@@ -327,6 +363,47 @@ export const workforceApi = {
   /** `GET /workers/{id}` — kèm quy trình phụ trách, số đo, số việc đang mở. */
   getWorker(workerId: string): Promise<Worker> {
     return call(`/workers/${encodeURIComponent(workerId)}`);
+  },
+
+  /**
+   * `POST /workers` → 201 + `Worker` vừa tạo.
+   *
+   * Người gọi là người sở hữu mặc định. Phạm vi chia sẻ khác `personal` cần thêm
+   * quyền `workers.publish` (backend `_guard_publish` trả 403 có mã
+   * `WORKER_PUBLISH_FORBIDDEN`) — FE không đoán trước, cứ gửi và hiện chữ của
+   * backend nếu bị từ chối.
+   */
+  createWorker(body: WorkerCreateBody): Promise<Worker> {
+    return call(`/workers`, { method: "POST", body });
+  },
+
+  /**
+   * `POST /workers/{id}/transfer` — chuyển quyền sở hữu sang người khác.
+   *
+   * `to_sub` là `sub` của Keycloak (tên đăng nhập trong hệ thống). Sau khi chuyển,
+   * một nhân viên số `personal` RỜI khỏi phạm vi xem của người vừa chuyển — đó là
+   * lý do backend đọc-sau-ghi bằng `_written()` thay vì đọc có khoanh phạm vi.
+   */
+  transferWorker(workerId: string, toSub: string): Promise<Worker> {
+    return call(`/workers/${encodeURIComponent(workerId)}/transfer`, {
+      method: "POST",
+      body: { to_sub: toSub },
+    });
+  },
+
+  /**
+   * `POST /workers/{id}/archive` — lưu trữ (soft-delete bằng `status`).
+   *
+   * `reason` là tuỳ chọn của contract và đi vào VẾT KIỂM TOÁN
+   * (`store.audit(event_type="worker.archived")`), nên màn có thu lý do; không
+   * nhập thì gửi `null` chứ không gửi chuỗi rỗng.
+   */
+  archiveWorker(workerId: string, reason?: string): Promise<WorkerLifecycleAck> {
+    const trimmed = (reason ?? "").trim();
+    return call(`/workers/${encodeURIComponent(workerId)}/archive`, {
+      method: "POST",
+      body: { reason: trimmed === "" ? null : trimmed },
+    });
   },
 
   /** `GET /workforce/org-chart` — cây bộ phận → chức danh → nhân viên số. */
